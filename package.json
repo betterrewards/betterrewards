@@ -3,24 +3,26 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@11.4.0",
-  "engines": {
-    "node": ">=24"
-  },
   "scripts": {
     "dev": "pnpm --filter @better-rewards/app dev",
     "dev:worker": "pnpm --filter @better-rewards/worker dev",
     "build": "pnpm -r --workspace-concurrency=1 build",
     "typecheck": "pnpm -r typecheck",
-    "lint": "biome check . && node scripts/check-brand.mjs",
-    "format": "biome check --write .",
+    "lint": "oxlint --type-aware --deny-warnings && oxfmt --check && node scripts/check-brand.mjs",
+    "format": "oxfmt && oxlint --fix",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
     "@types/node": "24.19.2",
-    "typescript": "5.9.3",
+    "oxfmt": "0.79.0",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2008",
+    "typescript": "7.0.2",
     "vitest": "5.1.1"
-  }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@11.4.0"
 }
