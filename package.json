@@ -2,6 +2,7 @@
   "name": "better-rewards",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "pnpm --filter @better-rewards/app dev",
@@ -13,7 +14,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "seed": "pnpm --filter @better-rewards/app seed",
-    "db:migrate": "pnpm --filter @better-rewards/worker build && node apps/worker/dist/index.mjs migrate"
+    "db:migrate": "pnpm --filter @better-rewards/worker build && node apps/worker/dist/index.mjs migrate",
+    "create-owner": "pnpm --filter @better-rewards/worker build >/dev/null && node apps/worker/dist/index.mjs create-owner"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

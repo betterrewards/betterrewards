@@ -2,6 +2,7 @@
   "name": "@better-rewards/worker",
   "version": "0.0.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite build --watch & node --watch dist/index.mjs",
