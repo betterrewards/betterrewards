@@ -38,9 +38,9 @@ function JoinPage() {
         : t("durationLifetime");
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
+    <main className="force-light flex min-h-screen items-center justify-center p-6">
       <div className="w-full max-w-md rounded-xl border bg-card p-6">
-        <h1 className="text-xl font-semibold">{t("title", { program: program.name })}</h1>
+        <h1 className="text-2xl">{t("title", { program: program.name })}</h1>
         <p className="mt-3 text-sm">
           {rate} {duration}
         </p>

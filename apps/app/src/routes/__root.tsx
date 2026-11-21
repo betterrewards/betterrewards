@@ -1,6 +1,7 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
+import { THEME_BOOT_SCRIPT } from "~/components/theme";
 import { Toaster } from "~/components/ui/sonner";
 import { getLocale } from "~/i18n/locale";
 import { MESSAGES } from "~/i18n/messages";
@@ -34,8 +35,10 @@ function RootComponent() {
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Applies the saved light/dark theme before first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         <HeadContent />
       </head>
       <body>

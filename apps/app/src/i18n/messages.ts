@@ -22,6 +22,9 @@ export const en = {
     program: "Program",
     error: "Something went wrong",
     language: "Language",
+    themeLight: "Light theme (click for dark)",
+    themeDark: "Dark theme (click to follow the system)",
+    themeSystem: "System theme (click for light)",
   },
   states: {
     pending: "Pending",
@@ -258,6 +261,9 @@ export const zh: DeepStrings<Messages> = {
     program: "推广计划",
     error: "出错了",
     language: "语言",
+    themeLight: "亮色主题（点击切换为暗色）",
+    themeDark: "暗色主题（点击改为跟随系统）",
+    themeSystem: "跟随系统（点击切换为亮色）",
   },
   states: {
     pending: "待确认",

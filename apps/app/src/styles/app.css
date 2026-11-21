@@ -1,70 +1,134 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Neutral shadcn/ui theme (Tailwind v4). Dark mode follows the OS preference. */
-@custom-variant dark (@media (prefers-color-scheme: dark));
+/* Dark mode is a class on <html> (set by the theme toggle, default: follow the system). */
+@custom-variant dark (&:is(.dark *));
 
-:root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --placeholder: oklch(0.7 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --overlay: rgb(0 0 0 / 0.5);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
+/*
+ * Dashboard palettes (shadcn/ui tokens, Tailwind v4), carried over from the predecessor's
+ * dashboard design:
+ *   light  - cream surfaces, ink text, cobalt primary, sun-orange focus ring
+ *   dark   - ink sky, cream text, peach primary
+ *   sidebar - cobalt with a halftone dot pattern (deep ink in dark mode)
+ * `.force-light` pins a subtree (sign-in and join pages) to the light palette.
+ */
+:root,
+.force-light {
+  --radius: 1rem;
+
+  --background: #fcebd2; /* page / inset surface */
+  --foreground: #17183b; /* ink: body text */
+  --card: #fff5e6; /* cards, popovers, inputs */
+  --card-foreground: #17183b;
+  --popover: #fff5e6;
+  --popover-foreground: #17183b;
+
+  --primary: #1c2bb5; /* cobalt: buttons, active states */
+  --primary-foreground: #fcebd2;
+  --secondary: #f8e0bf; /* secondary buttons, tab lists */
+  --secondary-foreground: #17183b;
+  --muted: #f8e0bf;
+  --muted-foreground: #4a4b6a; /* captions, table headers */
+  /* Lighter than muted-foreground so a placeholder never reads as typed text. */
+  --placeholder: #8f8371;
+  --accent: #f8e0bf; /* menu / row hover */
+  --accent-foreground: #17183b;
+  --destructive: #b42318; /* reversals, errors */
+  --destructive-foreground: #fcebd2;
+
+  --border: #ebd3af; /* card and table hairlines */
+  --input: #d9bf98; /* input / outline borders */
+  --ring: #f0663a; /* sun: focus ring */
+
+  /* Tint every shadow with the ink family instead of black. */
+  --tw-shadow-color: rgb(23 24 59 / 0.12);
+  --overlay: rgb(23 24 59 / 0.5);
+
+  /* Chart series, in order. */
+  --chart-1: #1c2bb5;
+  --chart-2: #f0663a;
+  --chart-3: #66ae3e;
+  --chart-4: #6a2e7e;
+  --chart-5: #f7b07a;
+
+  --sidebar: #1c2bb5;
+  --sidebar-foreground: #fcebd2;
+  --sidebar-primary: #fcebd2; /* active nav item */
+  --sidebar-primary-foreground: #17183b;
+  --sidebar-accent: rgb(252 235 210 / 0.12);
+  --sidebar-accent-foreground: #fcebd2;
+  --sidebar-border: rgb(252 235 210 / 0.18);
+  --sidebar-ring: #f0663a;
+
+  --success: #1e8e3e; /* live, verified, paid */
+  --success-soft: #e3f3e6;
+  --success-foreground: #1e6b33;
+  --sun: #f0663a;
+  --peach: #f7b07a;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --placeholder: oklch(0.5 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-  }
+/* Re-apply the resolved colors so a forced-light subtree does not inherit dark values. */
+.force-light {
+  color-scheme: light;
+  color: var(--foreground);
+  background-color: var(--background);
+}
+
+.dark {
+  --background: #17183b;
+  --foreground: #fcebd2;
+  --card: #1f2150;
+  --card-foreground: #fcebd2;
+  --popover: #1f2150;
+  --popover-foreground: #fcebd2;
+  --primary: #f7b07a;
+  --primary-foreground: #17183b;
+  --secondary: #2a2c63;
+  --secondary-foreground: #fcebd2;
+  --muted: #2a2c63;
+  --muted-foreground: #c9c5dc;
+  /* Dimmer than muted-foreground: at dark lightness they would otherwise look alike. */
+  --placeholder: rgb(252 235 210 / 0.45);
+  --accent: #2a2c63;
+  --accent-foreground: #fcebd2;
+  --destructive: #f97066;
+  --destructive-foreground: #17183b;
+  --border: rgb(252 235 210 / 0.14);
+  --input: rgb(252 235 210 / 0.22);
+  --ring: #f0663a;
+  --tw-shadow-color: rgb(0 0 0 / 0.55);
+  --overlay: rgb(0 0 0 / 0.6);
+  --chart-1: #8c96ff;
+  --chart-2: #f0663a;
+  --chart-3: #66ae3e;
+  --chart-4: #c58ad8;
+  --chart-5: #f7b07a;
+  --sidebar: #10113a;
+  --sidebar-foreground: #fcebd2;
+  --sidebar-primary: #fcebd2;
+  --sidebar-primary-foreground: #17183b;
+  --sidebar-accent: rgb(252 235 210 / 0.1);
+  --sidebar-accent-foreground: #fcebd2;
+  --sidebar-border: rgb(252 235 210 / 0.14);
+  --sidebar-ring: #f0663a;
+  --success: #3fb35f;
+  --success-soft: rgb(63 179 95 / 0.16);
+  --success-foreground: #8fdca4;
+  --sun: #f0663a;
+  --peach: #f7b07a;
 }
 
 @theme inline {
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: ui-serif, Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 6px);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -88,6 +152,36 @@
   --color-overlay: var(--overlay);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-foreground: var(--success-foreground);
+  --color-sun: var(--sun);
+  --color-peach: var(--peach);
+}
+
+/* 9px halftone dots. Pair with bg-sidebar or bg-primary. */
+@utility halftone {
+  background-image: radial-gradient(rgb(252 235 210 / 0.16) 1.2px, transparent 1.6px);
+  background-size: 9px 9px;
+}
+
+/* Small uppercase label for sign-in and join pages. */
+@utility eyebrow-hero {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
 }
 
 @layer base {
@@ -95,10 +189,28 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+  h1,
+  .font-display {
+    font-family: var(--font-display);
+    font-weight: 400;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
   }
   input::placeholder,
   textarea::placeholder {
     color: var(--placeholder);
+  }
+  /* Tailwind v4 dropped the pointer cursor on buttons. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 20%, transparent) transparent;
   }
 }

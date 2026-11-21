@@ -2,6 +2,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { ThemeToggle } from "~/components/theme";
 import { Button } from "~/components/ui/button";
 import { setLocale } from "~/i18n/locale";
 import { authClient } from "~/lib/auth-client";
@@ -14,9 +15,9 @@ export function AppShell(props: { nav: NavItem[]; email: string; children: React
   const locale = useLocale();
   return (
     <div className="min-h-screen md:grid md:grid-cols-[220px_1fr]">
-      <aside className="border-b bg-muted/40 md:min-h-screen md:border-r md:border-b-0">
-        <div className="flex items-center justify-between px-4 py-4 md:block">
-          <Link to="/" className="text-sm font-semibold tracking-tight">
+      <aside className="halftone bg-sidebar text-sidebar-foreground md:min-h-screen">
+        <div className="flex items-center justify-between px-4 py-5 md:block">
+          <Link to="/" className="font-display text-lg tracking-tight">
             {t("appName")}
           </Link>
         </div>
@@ -26,7 +27,7 @@ export function AppShell(props: { nav: NavItem[]; email: string; children: React
               key={item.to}
               to={item.to}
               activeOptions={{ exact: item.exact ?? false }}
-              className="flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-accent-foreground data-[status=active]:bg-accent data-[status=active]:font-medium data-[status=active]:text-foreground"
+              className="flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[status=active]:bg-sidebar-primary data-[status=active]:font-medium data-[status=active]:text-sidebar-primary-foreground"
             >
               <item.icon className="size-4" aria-hidden />
               {item.label}
@@ -49,6 +50,9 @@ export function AppShell(props: { nav: NavItem[]; email: string; children: React
             <option value="en">English</option>
             <option value="zh">中文</option>
           </select>
+          <ThemeToggle
+            labels={{ light: t("themeLight"), dark: t("themeDark"), system: t("themeSystem") }}
+          />
           <span className="hidden text-muted-foreground sm:inline">{props.email}</span>
           <Button
             variant="outline"

@@ -272,6 +272,14 @@ enough.
 | 6 | README, ARCHITECTURE, SECURITY, CONTRIBUTING, guides | `docs: …` |
 | 7 | brand grep gate, secret scan, fixture review, acceptance E2E green → **CHECKPOINT 3** | `chore: scrub and verify` |
 
+## 5d. Decisions taken at CHECKPOINT 3 (owner, 2026-11-22)
+
+| Topic | Decision | Effect |
+|---|---|---|
+| Dashboard design | **Keep the predecessor's dashboard color palettes.** | Ported to `apps/app/src/styles/app.css`: cream/ink/cobalt light palette with sun-orange focus ring, ink dark palette, cobalt halftone sidebar, 5-color chart palette, success/sun/peach tokens, 1rem radius; light/dark/system toggle; sign-in and join pages pinned to light. Brand fonts were not copied (system fonts). |
+| Webhook payouts | **Manual payouts only.** | The webhook payout adapter is removed. Marking a payout paid sends `payout.confirmed` as a notification (with reference and paid_at); delivery results never change payout state. Migrations regenerated (unreleased). |
+| `OWNER_EMAIL` | Explained (see reply); pending confirmation. | |
+
 ## 7. Verification report (Phase 7, CHECKPOINT 3)
 
 Source `modern` @ `16debc4`. Target history: fresh, 18 local commits, nothing pushed.
@@ -297,9 +305,7 @@ Source `modern` @ `16debc4`. Target history: fresh, 18 local commits, nothing pu
 ### Open questions for CHECKPOINT 3
 
 1. **`OWNER_EMAIL` is required.** It decides who becomes owner instead of "first sign-up wins". OK?
-2. **Webhook payout adapter semantics:** `payout.confirmed` is sent when the batch is created; a
-   2xx from your endpoint marks the payout paid, and exhausting retries fails it. Alternative:
-   emit it after a manual "mark paid" as a notification only. Which do you want?
+2. ~~Webhook payout adapter semantics~~: decided, manual payouts only (5d).
 3. **UI port depth:** the shadcn primitives, status tones and table patterns were ported. The
    pages were rewritten for the single-business model, because the predecessor's pages were tied
    to organizations, products, settlements and Wise. The theme is now neutral. Do you want more of

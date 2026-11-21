@@ -12,7 +12,7 @@ export function PageHeader(props: { title: string; actions?: ReactNode; descript
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{props.title}</h1>
+        <h1 className="text-3xl tracking-tight">{props.title}</h1>
         {props.description ? (
           <p className="mt-1 text-sm text-muted-foreground">{props.description}</p>
         ) : null}
@@ -133,10 +133,10 @@ export function ClicksChart(props: { data: { day: string; clicks: number; visits
           title={`${day.day}: ${day.clicks} / ${day.visits}`}
         >
           <div
-            className="w-full rounded-t-sm bg-chart-2/30"
+            className="w-full rounded-t-sm bg-chart-5/60"
             style={{ height: `${((day.clicks - day.visits) / max) * 100}%` }}
           />
-          <div className="w-full bg-chart-2" style={{ height: `${(day.visits / max) * 100}%` }} />
+          <div className="w-full bg-chart-1" style={{ height: `${(day.visits / max) * 100}%` }} />
         </div>
       ))}
     </div>

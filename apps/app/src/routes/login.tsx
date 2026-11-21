@@ -25,9 +25,9 @@ function LoginPage() {
   const callbackURL = next ?? "/";
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
+    <main className="force-light flex min-h-screen items-center justify-center p-6">
       <div className="w-full max-w-sm rounded-xl border bg-card p-6">
-        <h1 className="text-xl font-semibold">{t("title")}</h1>
+        <h1 className="text-2xl">{t("title")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
         {state === "sent" ? (
           <p className="mt-6 rounded-md border bg-muted p-3 text-sm">{t("sent")}</p>
