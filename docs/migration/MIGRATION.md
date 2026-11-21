@@ -35,7 +35,7 @@ payment default, Wise, public discovery). Those go to the "move to platform repo
 | Lint/format | *(superseded by 5c Q21: oxlint + oxfmt)* **Biome** (single dev dependency) instead of the source's ESLint + typescript-eslint + Prettier + shared `@lym/config` | Source config is brand-namespaced and spread over five packages; Biome covers lint + format, including React hooks rules, with one pinned binary |
 | Task runner | plain `pnpm -r` (topological) instead of Turborepo | six workspaces; caching not worth a dependency |
 | Tests | Vitest 4 for unit + integration (real Postgres from docker-compose / CI service). The E2E flow test calls the real route handlers in-process with signed Stripe fixtures. | Source's Playwright-API harness existed to boot a Hono server; Start handlers can be called directly |
-| Fonts/branding | System font stack, neutral wordmark | avoids shipping the source's OFL font files and brand assets |
+| Fonts/branding | *(superseded at checkpoint 3: the brand fonts are ported, see 5d)* System font stack, neutral wordmark | avoids shipping the source's OFL font files and brand assets |
 
 **Queue: pg-boss over graphile-worker.** Both are Postgres-only and fit. pg-boss wins on what this
 worker actually does. It has **built-in cron scheduling** (approve-after-hold, payout batch
@@ -279,6 +279,7 @@ enough.
 | Dashboard design | **Keep the predecessor's dashboard color palettes.** | Ported to `apps/app/src/styles/app.css`: cream/ink/cobalt light palette with sun-orange focus ring, ink dark palette, cobalt halftone sidebar, 5-color chart palette, success/sun/peach tokens, 1rem radius; light/dark/system toggle; sign-in and join pages pinned to light. Brand fonts were not copied (system fonts). |
 | Webhook payouts | **Manual payouts only.** | The webhook payout adapter is removed. Marking a payout paid sends `payout.confirmed` as a notification (with reference and paid_at); delivery results never change payout state. Migrations regenerated (unreleased). |
 | `OWNER_EMAIL` | **Replaced by a `create-owner <email> [--replace]` command run after deploying.** | `OWNER_EMAIL` removed. New accounts are always partners; the command pre-creates (or promotes) the owner account and refuses a second owner without `--replace`. The login page explains the command while no owner exists. |
+| Fonts | **Bring over the predecessor's dashboard fonts.** | Gloock (headings), Archivo (text), IBM Plex Mono (code) self-hosted in `apps/app/public/fonts` with unicode-range subsets and metric-matched fallbacks. All SIL OFL 1.1: the official OFL texts (from the fonts' upstream repositories) are shipped next to the files; copyright lines were checked against the fonts' name tables. |
 | License | **MIT.** | `LICENSE` added (copyright "The better-rewards authors"); `license: MIT` in every package. |
 
 ## 7. Verification report (Phase 7, CHECKPOINT 3)

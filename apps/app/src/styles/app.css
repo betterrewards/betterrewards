@@ -1,3 +1,4 @@
+@import "./fonts.css";
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -10,6 +11,7 @@
  *   light  - cream surfaces, ink text, cobalt primary, sun-orange focus ring
  *   dark   - ink sky, cream text, peach primary
  *   sidebar - cobalt with a halftone dot pattern (deep ink in dark mode)
+ *   type   - Gloock for headings, Archivo for text, IBM Plex Mono for code (fonts.css)
  * `.force-light` pins a subtree (sign-in and join pages) to the light palette.
  */
 :root,
@@ -119,10 +121,9 @@
 }
 
 @theme inline {
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: ui-serif, Georgia, "Times New Roman", serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-gloock), Georgia, serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 
   --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 4px);

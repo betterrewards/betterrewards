@@ -98,4 +98,5 @@ pnpm typecheck && pnpm build
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The bundled fonts (Gloock, Archivo, IBM Plex Mono in `apps/app/public/fonts`) are
+licensed under the SIL Open Font License 1.1; their license texts are next to the font files.
