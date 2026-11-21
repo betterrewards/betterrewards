@@ -15,6 +15,7 @@ import {
   promotionCodes,
   referralCodes,
   settings,
+  users,
 } from "../db/schema/index";
 import type { StripeAccount } from "../stripe/account";
 import { normalizeCode } from "../tracking/clicks";
@@ -183,12 +184,18 @@ export async function createPartner(
 ): Promise<string> {
   const id = createId("ptr");
   const status: PartnerStatus = input.approve ? "approved" : "pending";
+  // Link to an existing account with this email (a partner joining another program).
+  const [existingUser] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${input.email.toLowerCase()}`);
   try {
     await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(partners)
         .values({
           id,
+          userId: existingUser?.id ?? null,
           programId: input.programId,
           status,
           name: input.name,

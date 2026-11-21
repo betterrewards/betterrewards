@@ -85,6 +85,19 @@ describe.skipIf(!hasTestDatabase)("memberships, payee details and notifications"
         "usr_owner",
       ),
     ).rejects.toMatchObject({ code: "duplicate" });
+    // A membership the owner (or the network link) creates later joins the same account.
+    const agency = await program("Agency", "agency");
+    await createPartner(
+      db,
+      null,
+      { name: "Pat", email: "pat@example.com", programId: agency, externalId: null, approve: true },
+      "usr_owner",
+    );
+    expect((await partnersForUser(db, "usr_pat")).map((row) => row.program.name)).toEqual([
+      "Pro",
+      "Teams",
+      "Agency",
+    ]);
   });
 
   it("stores payee details encrypted and audits without the details", async () => {
