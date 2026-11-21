@@ -27,7 +27,14 @@
     "typescript/no-floating-promises": "error",
     "typescript/no-misused-promises": "error",
     "typescript/await-thenable": "error",
-    "import/no-cycle": "error"
+    "import/no-cycle": "error",
+    "promise/always-return": "off",
+    "react/no-unstable-nested-components": [
+      "error",
+      {
+        "allowAsProps": true
+      }
+    ]
   },
   "overrides": [
     {
@@ -64,6 +71,12 @@
       "rules": {
         "typescript/no-unsafe-type-assertion": "off",
         "typescript/no-non-null-assertion": "off"
+      }
+    },
+    {
+      "files": ["apps/app/src/components/ui/**"],
+      "rules": {
+        "typescript/no-unsafe-type-assertion": "off"
       }
     }
   ]

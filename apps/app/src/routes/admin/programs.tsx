@@ -1,0 +1,421 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
+import {
+  Card,
+  CopyField,
+  Field,
+  nativeSelectClass,
+  PageHeader,
+  StatusBadge,
+  useAction,
+} from "~/components/kit";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { formatMoney } from "~/lib/format";
+import {
+  archiveProgramFn,
+  createProgramFn,
+  getPrograms,
+  updateProgramFn,
+} from "~/server/fns/admin";
+
+export const Route = createFileRoute("/admin/programs")({
+  loader: () => getPrograms(),
+  component: ProgramsPage,
+});
+
+type Data = Awaited<ReturnType<typeof getPrograms>>;
+type Program = Data["programs"][number];
+
+function ProgramsPage() {
+  const t = useTranslations("programs");
+  const tc = useTranslations("common");
+  const locale = useLocale();
+  const data = Route.useLoaderData();
+  const { run, pending } = useAction();
+  const [editing, setEditing] = useState<Program | "new" | null>(
+    data.programs.length === 0 ? "new" : null,
+  );
+
+  return (
+    <>
+      <PageHeader
+        title={t("title")}
+        actions={<Button onClick={() => setEditing("new")}>{t("add")}</Button>}
+      />
+      {editing ? (
+        <ProgramForm
+          key={editing === "new" ? "new" : editing.id}
+          program={editing === "new" ? null : editing}
+          data={data}
+          onDone={() => setEditing(null)}
+        />
+      ) : null}
+      <div className="grid gap-4">
+        {data.programs.map((program) => (
+          <Card
+            key={program.id}
+            title={program.name}
+            actions={
+              <div className="flex items-center gap-2">
+                {program.isDefault ? (
+                  <span className="rounded-full border px-2 py-0.5 text-xs">{t("default")}</span>
+                ) : null}
+                <StatusBadge state={program.status} />
+                <Button size="sm" variant="outline" onClick={() => setEditing(program)}>
+                  {t("edit")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={() =>
+                    void run(() =>
+                      archiveProgramFn({
+                        data: { id: program.id, archived: program.status === "active" },
+                      }),
+                    )
+                  }
+                >
+                  {program.status === "active" ? t("archive") : t("restore")}
+                </Button>
+              </div>
+            }
+          >
+            <dl className="grid gap-2 text-sm sm:grid-cols-4">
+              <div>
+                <dt className="text-muted-foreground">{t("rate")}</dt>
+                <dd>
+                  {program.rateType === "percent"
+                    ? `${(program.rateBps ?? 0) / 100}%`
+                    : formatMoney(program.rateAmount ?? 0, program.rateCurrency ?? "usd", locale)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{t("duration")}</dt>
+                <dd>
+                  {program.durationKind === "first_payment"
+                    ? t("firstPayment")
+                    : program.durationKind === "lifetime"
+                      ? t("lifetime")
+                      : `${program.durationMonths} ${t("months")}`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{t("holdDays")}</dt>
+                <dd>{program.holdDays}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{t("discount")}</dt>
+                <dd>
+                  {program.discountBps
+                    ? `${program.discountBps / 100}% (${program.couponDuration})`
+                    : tc("none")}
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-4">
+              <div className="mb-1 text-xs text-muted-foreground">{t("joinLink")}</div>
+              <CopyField
+                value={`${typeof window === "undefined" ? "" : window.location.origin}/join/${program.slug}`}
+              />
+            </div>
+          </Card>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function ProgramForm(props: { program: Program | null; data: Data; onDone: () => void }) {
+  const t = useTranslations("programs");
+  const tc = useTranslations("common");
+  const { run, pending } = useAction();
+  const p = props.program;
+  const [form, setForm] = useState({
+    name: p?.name ?? "",
+    destinationUrl: p?.destinationUrl ?? "https://",
+    rateType: p?.rateType ?? "percent",
+    percent: p?.rateBps != null ? String(p.rateBps / 100) : "30",
+    flatAmount: p?.rateAmount != null ? String(p.rateAmount) : "",
+    flatCurrency: p?.rateCurrency ?? "usd",
+    durationKind: p?.durationKind ?? "first_payment",
+    months: p?.durationMonths != null ? String(p.durationMonths) : "12",
+    holdDays: String(p?.holdDays ?? 30),
+    windowDays: String(p?.attributionWindowDays ?? 30),
+    discount: false,
+    discountPercent: "10",
+    discountDuration: "once" as "once" | "forever" | "repeating",
+    discountMonths: "3",
+    eligible: p?.eligibleStripeProductIds ?? [],
+    isDefault: p?.isDefault ?? false,
+  });
+  const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
+
+  function payload() {
+    return {
+      name: form.name,
+      destinationUrl: form.destinationUrl,
+      rate:
+        form.rateType === "percent"
+          ? { type: "percent" as const, bps: Math.round(Number(form.percent) * 100) }
+          : { type: "flat" as const, amount: Number(form.flatAmount), currency: form.flatCurrency },
+      duration:
+        form.durationKind === "fixed_months"
+          ? { kind: "fixed_months" as const, months: Number(form.months) }
+          : { kind: form.durationKind },
+      holdDays: Number(form.holdDays),
+      attributionWindowDays: Number(form.windowDays),
+      eligibleStripeProductIds: form.eligible,
+      isDefault: form.isDefault,
+    };
+  }
+
+  return (
+    <Card className="mb-4" title={p ? p.name : t("add")}>
+      <form
+        className="grid gap-4 md:grid-cols-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const action: () => Promise<unknown> = p
+            ? () => updateProgramFn({ data: { id: p.id, ...payload() } })
+            : () =>
+                createProgramFn({
+                  data: {
+                    ...payload(),
+                    discount: form.discount
+                      ? {
+                          bps: Math.round(Number(form.discountPercent) * 100),
+                          duration: form.discountDuration,
+                          months:
+                            form.discountDuration === "repeating"
+                              ? Number(form.discountMonths)
+                              : null,
+                        }
+                      : null,
+                  },
+                });
+          void run(action, tc("save")).then((result) => {
+            if (result !== undefined || p) props.onDone();
+          });
+        }}
+      >
+        <Field label={tc("name")}>
+          <Input required value={form.name} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label={t("destinationUrl")}>
+          <Input
+            required
+            type="url"
+            value={form.destinationUrl}
+            onChange={(e) => set({ destinationUrl: e.target.value })}
+          />
+        </Field>
+        <Field label={t("rate")}>
+          <select
+            className={nativeSelectClass}
+            value={form.rateType}
+            onChange={(e) => set({ rateType: e.target.value === "flat" ? "flat" : "percent" })}
+          >
+            <option value="percent">{t("percent")}</option>
+            <option value="flat">{t("flat")}</option>
+          </select>
+        </Field>
+        {form.rateType === "percent" ? (
+          <Field label={t("percentValue")}>
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              step="0.01"
+              required
+              value={form.percent}
+              onChange={(e) => set({ percent: e.target.value })}
+            />
+          </Field>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={t("flatAmount")}>
+              <Input
+                type="number"
+                min={1}
+                required
+                value={form.flatAmount}
+                onChange={(e) => set({ flatAmount: e.target.value })}
+              />
+            </Field>
+            <Field label={tc("currency")}>
+              <Input
+                maxLength={3}
+                required
+                value={form.flatCurrency}
+                onChange={(e) => set({ flatCurrency: e.target.value.toLowerCase() })}
+              />
+            </Field>
+          </div>
+        )}
+        <Field label={t("duration")}>
+          <select
+            className={nativeSelectClass}
+            value={form.durationKind}
+            onChange={(e) =>
+              set({
+                durationKind:
+                  e.target.value === "lifetime"
+                    ? "lifetime"
+                    : e.target.value === "fixed_months"
+                      ? "fixed_months"
+                      : "first_payment",
+              })
+            }
+          >
+            <option value="first_payment">{t("firstPayment")}</option>
+            <option value="fixed_months">{t("fixedMonths")}</option>
+            <option value="lifetime">{t("lifetime")}</option>
+          </select>
+        </Field>
+        {form.durationKind === "fixed_months" ? (
+          <Field label={t("months")}>
+            <Input
+              type="number"
+              min={1}
+              max={120}
+              required
+              value={form.months}
+              onChange={(e) => set({ months: e.target.value })}
+            />
+          </Field>
+        ) : (
+          <span />
+        )}
+        <Field label={t("holdDays")}>
+          <Input
+            type="number"
+            min={0}
+            max={365}
+            required
+            value={form.holdDays}
+            onChange={(e) => set({ holdDays: e.target.value })}
+          />
+        </Field>
+        <Field label={t("windowDays")}>
+          <Input
+            type="number"
+            min={1}
+            max={365}
+            required
+            value={form.windowDays}
+            onChange={(e) => set({ windowDays: e.target.value })}
+          />
+        </Field>
+
+        <fieldset className="grid gap-2 md:col-span-2">
+          <legend className="mb-1 text-sm font-medium">{t("discount")}</legend>
+          {p ? (
+            <p className="text-xs text-muted-foreground">{t("discountLocked")}</p>
+          ) : !props.data.stripeConfigured ? (
+            <p className="text-xs text-muted-foreground">{t("needsStripe")}</p>
+          ) : (
+            <>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.discount}
+                  onChange={(e) => set({ discount: e.target.checked })}
+                />
+                {t("discount")}
+              </label>
+              {form.discount ? (
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Field label={t("discountPercent")}>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={form.discountPercent}
+                      onChange={(e) => set({ discountPercent: e.target.value })}
+                    />
+                  </Field>
+                  <Field label={t("discountDuration")}>
+                    <select
+                      className={nativeSelectClass}
+                      value={form.discountDuration}
+                      onChange={(e) =>
+                        set({
+                          discountDuration:
+                            e.target.value === "forever"
+                              ? "forever"
+                              : e.target.value === "repeating"
+                                ? "repeating"
+                                : "once",
+                        })
+                      }
+                    >
+                      <option value="once">{t("once")}</option>
+                      <option value="forever">{t("forever")}</option>
+                      <option value="repeating">{t("repeating")}</option>
+                    </select>
+                  </Field>
+                  {form.discountDuration === "repeating" ? (
+                    <Field label={t("months")}>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={120}
+                        value={form.discountMonths}
+                        onChange={(e) => set({ discountMonths: e.target.value })}
+                      />
+                    </Field>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
+          )}
+        </fieldset>
+
+        <fieldset className="grid gap-1 md:col-span-2">
+          <legend className="mb-1 text-sm font-medium">{t("eligibleProducts")}</legend>
+          {props.data.catalog.length === 0 ? (
+            <p className="text-xs text-muted-foreground">{t("allProducts")}</p>
+          ) : (
+            props.data.catalog.map((product) => (
+              <label key={product.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.eligible.includes(product.id)}
+                  onChange={(e) =>
+                    set({
+                      eligible: e.target.checked
+                        ? [...form.eligible, product.id]
+                        : form.eligible.filter((id) => id !== product.id),
+                    })
+                  }
+                />
+                {product.name}{" "}
+                <span className="font-mono text-xs text-muted-foreground">{product.id}</span>
+              </label>
+            ))
+          )}
+        </fieldset>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={form.isDefault}
+            onChange={(e) => set({ isDefault: e.target.checked })}
+          />
+          {t("makeDefault")}
+        </label>
+        <div className="flex justify-end gap-2 md:col-span-2">
+          <Button type="button" variant="outline" onClick={props.onDone}>
+            {tc("cancel")}
+          </Button>
+          <Button type="submit" disabled={pending}>
+            {tc("save")}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}

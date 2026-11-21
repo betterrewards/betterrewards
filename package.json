@@ -11,7 +11,9 @@
     "lint": "oxlint --type-aware --deny-warnings && oxfmt --check && node scripts/check-brand.mjs",
     "format": "oxfmt && oxlint --fix",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "seed": "pnpm --filter @better-rewards/app seed",
+    "db:migrate": "pnpm --filter @better-rewards/worker build && node apps/worker/dist/index.mjs migrate"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

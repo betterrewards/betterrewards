@@ -5,6 +5,7 @@ import { createDatabase, type Database } from "./db/index";
 import { createSmtpMailer, type Mailer } from "./email/mailer";
 import { type Env, getEnv } from "./env";
 import { createBoss, type JobSender, QUEUES } from "./queue";
+import { createStripeAccount, type StripeAccount } from "./stripe/account";
 import { createStripeClient, createStripeGateway, type StripeGateway } from "./stripe/gateway";
 
 /** Process-wide singletons for request handlers. Created on first use. */
@@ -15,6 +16,8 @@ export type AppContext = {
   /** Null until STRIPE_API_KEY is configured. */
   stripe: Stripe | null;
   gateway: StripeGateway | null;
+  /** Setup checks, catalog import, coupons and promotion codes. Null without a key. */
+  account: StripeAccount | null;
   /** Verifies webhook signatures; works without an API key. */
   webhookVerifier: Stripe;
   mailer: Mailer;
@@ -49,10 +52,16 @@ export function getContext(): AppContext {
     jobs: createJobSender(env.DATABASE_URL),
     stripe,
     gateway: stripe ? createStripeGateway(stripe) : null,
+    account: stripe ? createStripeAccount(stripe, stripeWebhookUrl(env.APP_URL)) : null,
     // Signature verification only uses the webhook secret, never the key.
     webhookVerifier: stripe ?? createStripeClient("sk_unconfigured"),
     mailer,
     auth: createAuth({ db, env, mailer }),
   };
   return context;
+}
+
+/** The URL to register in the Stripe Dashboard as the webhook endpoint. */
+export function stripeWebhookUrl(appUrl: string): string {
+  return new URL("/api/stripe/webhook", appUrl).toString();
 }

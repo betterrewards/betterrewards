@@ -19,6 +19,9 @@ import type { Env } from "../env";
 
 export const MAGIC_LINK_EXPIRES_IN_SECONDS = 10 * 60;
 
+/** Set by the auth route from the socket (or trusted proxy) address; never from the client. */
+export const CLIENT_IP_HEADER = "x-better-rewards-client-ip";
+
 const ID_PREFIX: Record<string, string> = {
   user: "usr",
   session: "ses",
@@ -61,9 +64,7 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
     rateLimit: { enabled: true, storage: "database", window: 60, max: 30 },
     advanced: {
       database: { generateId: ({ model }) => createId(ID_PREFIX[model] ?? model.slice(0, 3)) },
-      ipAddress: {
-        ipAddressHeaders: env.TRUST_PROXY ? ["x-forwarded-for", "x-real-ip"] : [],
-      },
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     },
     databaseHooks: {
       user: {

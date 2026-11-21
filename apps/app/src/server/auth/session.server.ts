@@ -1,4 +1,3 @@
-import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { getContext } from "../context";
 import type { Role, SessionUser } from "./auth";
@@ -47,6 +46,3 @@ export async function requireOwner(): Promise<SessionUser> {
   if (user.role !== "owner") throw new HttpError(403, "Owner only");
   return user;
 }
-
-/** For route guards: who is signed in (no data beyond what the UI shows). */
-export const getViewer = createServerFn({ method: "GET" }).handler(async () => currentUser());

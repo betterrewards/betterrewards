@@ -3,6 +3,7 @@ import { createClickId } from "@better-rewards/core";
 import { and, eq, isNull } from "drizzle-orm";
 import { isbot } from "isbot";
 import type { Database } from "../db/index";
+import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import { clicks, partners, programs, promotionCodes, referralCodes } from "../db/schema/index";
 
 /** Codes are case-insensitive and stored lowercase. */
@@ -62,7 +63,7 @@ export async function findActiveCode(db: Database, rawCode: string): Promise<Act
   return row ?? null;
 }
 
-/** Records a click and returns its id. One insert; analytics are queried from this table. */
+/** Records a click through the AnalyticsStore and returns its id (the attribution reference). */
 export async function recordClick(
   db: Database,
   input: {
@@ -76,19 +77,18 @@ export async function recordClick(
     authSecret: string;
   },
 ): Promise<string> {
-  const referrer = safeUrl(input.referrer);
   const id = createClickId();
-  await db.insert(clicks).values({
-    id,
+  await createPostgresAnalyticsStore(db).recordClick({
+    clickId: id,
     partnerId: input.code.partnerId,
     code: input.code.code,
     source: input.source,
     landingUrl: safeUrl(input.landingUrl),
-    referrer,
-    referrerHost: referrer ? new URL(referrer).hostname : null,
+    referrer: safeUrl(input.referrer),
     country: input.country && /^[A-Z]{2}$/.test(input.country) ? input.country : null,
     isBot: isLikelyBot(input.userAgent),
     ipHash: input.ip === "unknown" ? null : hashIp(input.ip, input.authSecret),
+    occurredAt: new Date(),
   });
   return id;
 }
