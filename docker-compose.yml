@@ -13,6 +13,7 @@ x-app-env: &app-env
   TRACKING_DOMAIN: ${TRACKING_DOMAIN:-}
   DATABASE_URL: postgres://${POSTGRES_USER:-better_rewards}:${POSTGRES_PASSWORD:-better_rewards}@postgres:5432/${POSTGRES_DB:-better_rewards}
   AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env (openssl rand -base64 32)}
+  OWNER_EMAIL: ${OWNER_EMAIL:?Set OWNER_EMAIL in .env (your sign-in email)}
   STRIPE_API_KEY: ${STRIPE_API_KEY:-}
   STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

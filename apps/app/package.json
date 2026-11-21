@@ -7,8 +7,8 @@
     "./db": "./src/server/db/index.ts"
   },
   "scripts": {
-    "dev": "vite dev",
-    "build": "vite build",
+    "dev": "node scripts/copy-snippet.mjs && vite dev",
+    "build": "node scripts/copy-snippet.mjs && vite build",
     "start": "node .output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
@@ -18,14 +18,19 @@
     "@better-rewards/core": "workspace:*",
     "@tanstack/react-router": "1.170.46",
     "@tanstack/react-start": "1.169.7",
+    "better-auth": "1.7.27",
     "drizzle-orm": "0.45.4",
+    "isbot": "5.2.3",
     "nodemailer": "10.6.1",
     "pg": "8.23.1",
+    "pg-boss": "12.38.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "stripe": "23.2.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@better-rewards/sdk": "workspace:*",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",

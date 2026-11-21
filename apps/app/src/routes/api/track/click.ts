@@ -1,0 +1,58 @@
+import { DEFAULT_CLICK_COOKIE_DAYS } from "@better-rewards/core";
+import { createFileRoute } from "@tanstack/react-router";
+import { getRequestIP } from "@tanstack/react-start/server";
+import { z } from "zod";
+import { getContext } from "~/server/context";
+import {
+  clientIp,
+  corsHeaders,
+  errorResponse,
+  json,
+  readJson,
+  tooManyRequests,
+} from "~/server/http";
+import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
+import { findActiveCode, recordClick } from "~/server/tracking/clicks";
+
+const bodySchema = z.object({
+  code: z.string().min(1).max(64),
+  url: z.string().max(2048).optional(),
+  referrer: z.string().max(2048).optional(),
+});
+
+// Called by the browser snippet when a visitor lands on the SaaS site with ?via=<code>.
+// Thin: validate, insert one row, return the click id for the first-party cookie.
+export const Route = createFileRoute("/api/track/click")({
+  server: {
+    handlers: {
+      OPTIONS: ({ request }) => new Response(null, { status: 204, headers: corsHeaders(request) }),
+      POST: async ({ request }) => {
+        const cors = corsHeaders(request);
+        const ctx = getContext();
+        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP());
+        const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.click, ip);
+        if (!limit.allowed) return tooManyRequests(limit);
+
+        const parsed = bodySchema.safeParse(await readJson(request).catch(() => null));
+        if (!parsed.success) {
+          return errorResponse(400, "invalid_request", "Expected { code, url?, referrer? }", {
+            headers: cors,
+          });
+        }
+        const code = await findActiveCode(ctx.db, parsed.data.code);
+        if (!code) return errorResponse(404, "unknown_code", "Unknown code", { headers: cors });
+
+        const clickId = await recordClick(ctx.db, {
+          code,
+          source: "snippet",
+          landingUrl: parsed.data.url,
+          referrer: parsed.data.referrer,
+          userAgent: request.headers.get("user-agent"),
+          ip,
+          authSecret: ctx.env.AUTH_SECRET,
+        });
+        return json({ clickId, cookieDays: DEFAULT_CLICK_COOKIE_DAYS }, { headers: cors });
+      },
+    },
+  },
+});

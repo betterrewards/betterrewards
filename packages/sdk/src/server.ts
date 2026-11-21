@@ -1,0 +1,55 @@
+import { CLICK_COOKIE, CLICK_METADATA_KEY, isClickId } from "./shared";
+
+// Server-side helpers for the SaaS that embeds better-rewards. They only shape Stripe
+// parameters (no Stripe dependency): pass the results to your own Stripe client.
+
+/** Reads the click id from a Cookie header (e.g. request.headers.get("cookie")). */
+export function readClickId(cookieHeader: string | null | undefined): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const index = part.indexOf("=");
+    if (index === -1) continue;
+    if (part.slice(0, index).trim() !== CLICK_COOKIE) continue;
+    const value = decodeURIComponent(part.slice(index + 1).trim());
+    return isClickId(value) ? value : null;
+  }
+  return null;
+}
+
+/** Metadata to set on the Stripe customer at signup: `stripe.customers.create({ metadata })`. */
+export function referralMetadata(clickId: string | null | undefined): Record<string, string> {
+  return isClickId(clickId) ? { [CLICK_METADATA_KEY]: clickId } : {};
+}
+
+type CheckoutParams = {
+  mode?: string;
+  client_reference_id?: string;
+  metadata?: Record<string, string>;
+  subscription_data?: { metadata?: Record<string, string> } & Record<string, unknown>;
+} & Record<string, unknown>;
+
+/**
+ * Adds the click id to Checkout Session params: `client_reference_id` (unless you already use
+ * it) and `metadata.br_click_id`, plus the subscription's metadata in subscription mode.
+ * Once the customer is attributed, renewals are attributed without the cookie.
+ */
+export function withReferral<T extends CheckoutParams>(
+  params: T,
+  clickId: string | null | undefined,
+): T {
+  if (!isClickId(clickId)) return params;
+  const metadata = { ...params.metadata, [CLICK_METADATA_KEY]: clickId };
+  return {
+    ...params,
+    client_reference_id: params.client_reference_id ?? clickId,
+    metadata,
+    ...(params.mode === "subscription"
+      ? {
+          subscription_data: {
+            ...params.subscription_data,
+            metadata: { ...params.subscription_data?.metadata, [CLICK_METADATA_KEY]: clickId },
+          },
+        }
+      : {}),
+  };
+}

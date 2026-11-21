@@ -1,0 +1,28 @@
+import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
+import { getRequestIP } from "@tanstack/react-start/server";
+import { getContext } from "./server/context";
+import { handleTrackingHost } from "./server/tracking/redirect";
+
+// The app serves APP_URL and, when set, TRACKING_DOMAIN. Requests for the tracking host are
+// answered here (short-link redirects) before routing.
+const trackingHost = createMiddleware().server(async ({ request, next }) => {
+  const response = await handleTrackingHost(request, getContext(), getRequestIP());
+  return response ?? next();
+});
+
+// Public cross-origin endpoints (Stripe, the tracking snippet) authenticate by signature or
+// are anonymous by design; everything else that changes state must be same-origin.
+const PUBLIC_PREFIXES = ["/api/stripe/", "/api/track/"];
+
+export const startInstance = createStart(() => ({
+  requestMiddleware: [
+    trackingHost,
+    createCsrfMiddleware({
+      filter: ({ request }) =>
+        request.method !== "GET" &&
+        request.method !== "HEAD" &&
+        request.method !== "OPTIONS" &&
+        !PUBLIC_PREFIXES.some((prefix) => new URL(request.url).pathname.startsWith(prefix)),
+    }),
+  ],
+}));

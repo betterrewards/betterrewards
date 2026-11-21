@@ -1,0 +1,41 @@
+import { PgBoss } from "pg-boss";
+
+/** Background job queues (pg-boss, Postgres-backed). The worker process runs the handlers. */
+export const QUEUES = {
+  /** Process one verified Stripe event. data: { eventId } */
+  stripeEvent: "stripe-event",
+  /** Approve pending ledger entries whose hold period elapsed. Scheduled. */
+  approveDue: "approve-due",
+  /** Build a payout batch from approved entries. Scheduled or on demand. */
+  payoutBatch: "payout-batch",
+  /** Deliver due outbound webhooks. Scheduled, and enqueued after new deliveries. */
+  webhookDelivery: "webhook-delivery",
+} as const;
+
+export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
+
+export const PG_BOSS_SCHEMA = "pgboss";
+
+/** Retries for job handlers (not for outbound webhooks, which keep their own schedule). */
+export const JOB_RETRY = { retryLimit: 8, retryDelay: 15, retryBackoff: true, retryDelayMax: 3600 };
+
+export function createBoss(connectionString: string, options: { supervise: boolean }): PgBoss {
+  return new PgBoss({
+    connectionString,
+    schema: PG_BOSS_SCHEMA,
+    // Only the worker maintains queues and fires cron schedules; the app just sends jobs.
+    supervise: options.supervise,
+    schedule: options.supervise,
+  });
+}
+
+export async function ensureQueues(boss: PgBoss): Promise<void> {
+  for (const name of Object.values(QUEUES)) {
+    if (!(await boss.getQueue(name))) await boss.createQueue(name, JOB_RETRY);
+  }
+}
+
+/** Minimal sending interface used by request handlers (a fake in tests). */
+export type JobSender = {
+  send(name: QueueName, data: object, options?: { singletonKey?: string }): Promise<unknown>;
+};

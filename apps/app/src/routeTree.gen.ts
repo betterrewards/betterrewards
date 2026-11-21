@@ -11,6 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
+import { Route as ApiTrackPromotionCodeRouteImport } from './routes/api/track/promotion-code'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -22,31 +26,86 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
   path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
+  id: '/api/stripe/webhook',
+  path: '/api/stripe/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTrackClickRoute = ApiTrackClickRouteImport.update({
+  id: '/api/track/click',
+  path: '/api/track/click',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTrackPromotionCodeRoute = ApiTrackPromotionCodeRouteImport.update({
+  id: '/api/track/promotion-code',
+  path: '/api/track/promotion-code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/track/click': typeof ApiTrackClickRoute
+  '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/track/click': typeof ApiTrackClickRoute
+  '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/track/click': typeof ApiTrackClickRoute
+  '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/health'
+  fullPaths:
+    | '/'
+    | '/api/health'
+    | '/api/auth/$'
+    | '/api/stripe/webhook'
+    | '/api/track/click'
+    | '/api/track/promotion-code'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/health'
-  id: '__root__' | '/' | '/api/health'
+  to:
+    | '/'
+    | '/api/health'
+    | '/api/auth/$'
+    | '/api/stripe/webhook'
+    | '/api/track/click'
+    | '/api/track/promotion-code'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/health'
+    | '/api/auth/$'
+    | '/api/stripe/webhook'
+    | '/api/track/click'
+    | '/api/track/promotion-code'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  ApiTrackClickRoute: typeof ApiTrackClickRoute
+  ApiTrackPromotionCodeRoute: typeof ApiTrackPromotionCodeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -65,22 +124,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/stripe/webhook': {
+      id: '/api/stripe/webhook'
+      path: '/api/stripe/webhook'
+      fullPath: '/api/stripe/webhook'
+      preLoaderRoute: typeof ApiStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/track/click': {
+      id: '/api/track/click'
+      path: '/api/track/click'
+      fullPath: '/api/track/click'
+      preLoaderRoute: typeof ApiTrackClickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/track/promotion-code': {
+      id: '/api/track/promotion-code'
+      path: '/api/track/promotion-code'
+      fullPath: '/api/track/promotion-code'
+      preLoaderRoute: typeof ApiTrackPromotionCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  ApiTrackClickRoute: ApiTrackClickRoute,
+  ApiTrackPromotionCodeRoute: ApiTrackPromotionCodeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

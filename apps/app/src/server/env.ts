@@ -25,6 +25,8 @@ export const envSchema = z
     DATABASE_URL: z.string().min(1),
     /** Signs sessions and derived tokens. At least 32 characters. */
     AUTH_SECRET: z.string().min(32),
+    /** The account with this email becomes the owner when it first signs in. */
+    OWNER_EMAIL: z.email().transform((email) => email.toLowerCase()),
     /** Owner's own Stripe restricted key (rk_...). Optional so the app can boot before setup. */
     STRIPE_API_KEY: optionalString,
     /** Signing secret of the owner's webhook endpoint (whsec_...). */

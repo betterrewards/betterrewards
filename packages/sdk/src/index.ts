@@ -1,2 +1,3 @@
-// Browser tracking snippet and server-side Stripe helpers for the SaaS that embeds better-rewards.
-export const SDK_PACKAGE = "@better-rewards/sdk";
+// @better-rewards/sdk: browser snippet (built to dist/br.js) and server-side helpers.
+export * from "./server";
+export * from "./shared";

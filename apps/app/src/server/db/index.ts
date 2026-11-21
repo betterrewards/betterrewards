@@ -6,6 +6,9 @@ import * as schema from "./schema/index";
 export { schema };
 
 export type Database = NodePgDatabase<typeof schema> & { $client: Pool };
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+/** Either the pool-backed database or an open transaction. */
+export type Executor = Database | Transaction;
 
 /** One pool per process. Plain Postgres over node-postgres (the driver pg-boss uses too). */
 export function createDatabase(connectionString: string, options: { max?: number } = {}): Database {

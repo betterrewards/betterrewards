@@ -1,0 +1,124 @@
+import { createHmac } from "node:crypto";
+import { createClickId } from "@better-rewards/core";
+import { and, eq, isNull } from "drizzle-orm";
+import { isbot } from "isbot";
+import type { Database } from "../db/index";
+import { clicks, partners, programs, promotionCodes, referralCodes } from "../db/schema/index";
+
+/** Codes are case-insensitive and stored lowercase. */
+export function normalizeCode(code: string): string | null {
+  const value = code.trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]{1,62}$/.test(value) ? value : null;
+}
+
+/** A real browser always sends a User-Agent; none at all is treated as a bot. */
+export function isLikelyBot(userAgent: string | null): boolean {
+  return !userAgent || isbot(userAgent);
+}
+
+/** Keyed hash so raw IPs are never stored; the key is derived from AUTH_SECRET. */
+export function hashIp(ip: string, authSecret: string): string {
+  const key = createHmac("sha256", authSecret).update("better-rewards:ip-hash").digest();
+  return createHmac("sha256", key).update(ip).digest("hex").slice(0, 32);
+}
+
+function safeUrl(value: string | null | undefined, maxLength = 2048): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return url.toString().slice(0, maxLength);
+  } catch {
+    return null;
+  }
+}
+
+export type ActiveCode = {
+  code: string;
+  partnerId: string;
+  destinationUrl: string;
+};
+
+/** A referral code that may produce clicks: code enabled and partner approved. */
+export async function findActiveCode(db: Database, rawCode: string): Promise<ActiveCode | null> {
+  const code = normalizeCode(rawCode);
+  if (!code) return null;
+  const [row] = await db
+    .select({
+      code: referralCodes.code,
+      partnerId: referralCodes.partnerId,
+      destinationUrl: programs.destinationUrl,
+    })
+    .from(referralCodes)
+    .innerJoin(partners, eq(partners.id, referralCodes.partnerId))
+    .innerJoin(programs, eq(programs.id, partners.programId))
+    .where(
+      and(
+        eq(referralCodes.code, code),
+        isNull(referralCodes.disabledAt),
+        eq(partners.status, "approved"),
+      ),
+    );
+  return row ?? null;
+}
+
+/** Records a click and returns its id. One insert; analytics are queried from this table. */
+export async function recordClick(
+  db: Database,
+  input: {
+    code: ActiveCode;
+    source: "snippet" | "short_link";
+    landingUrl?: string | null;
+    referrer?: string | null;
+    userAgent: string | null;
+    ip: string;
+    country?: string | null;
+    authSecret: string;
+  },
+): Promise<string> {
+  const referrer = safeUrl(input.referrer);
+  const id = createClickId();
+  await db.insert(clicks).values({
+    id,
+    partnerId: input.code.partnerId,
+    code: input.code.code,
+    source: input.source,
+    landingUrl: safeUrl(input.landingUrl),
+    referrer,
+    referrerHost: referrer ? new URL(referrer).hostname : null,
+    country: input.country && /^[A-Z]{2}$/.test(input.country) ? input.country : null,
+    isBot: isLikelyBot(input.userAgent),
+    ipHash: input.ip === "unknown" ? null : hashIp(input.ip, input.authSecret),
+  });
+  return id;
+}
+
+/** The partner's active Stripe promotion code for a click, for pre-applying it at checkout. */
+export async function promotionCodeForClick(
+  db: Database,
+  clickId: string,
+): Promise<{ code: string; id: string } | null> {
+  const [row] = await db
+    .select({ code: promotionCodes.code, id: promotionCodes.stripePromotionCodeId })
+    .from(clicks)
+    .innerJoin(partners, eq(partners.id, clicks.partnerId))
+    .innerJoin(
+      promotionCodes,
+      and(
+        eq(promotionCodes.partnerId, partners.id),
+        eq(promotionCodes.programId, partners.programId),
+        eq(promotionCodes.active, true),
+      ),
+    )
+    .where(and(eq(clicks.id, clickId), eq(partners.status, "approved")))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Appends ?via=<code>&br_click=<id> to the program's destination for a short-link redirect. */
+export function redirectTarget(destinationUrl: string, code: string, clickId: string): string {
+  const url = new URL(destinationUrl);
+  url.searchParams.set("via", code);
+  url.searchParams.set("br_click", clickId);
+  return url.toString();
+}

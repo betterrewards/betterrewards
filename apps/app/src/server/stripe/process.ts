@@ -1,0 +1,470 @@
+import {
+  classifyStripeEventType,
+  createId,
+  decideAttribution,
+  type LedgerEntry,
+  type NormalizedPayment,
+  planEarning,
+  planReversal,
+  type RevenueLineItem,
+} from "@better-rewards/core";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import type Stripe from "stripe";
+import type { Database, Transaction as Tx } from "../db/index";
+import {
+  clicks,
+  commissionEntries,
+  promotionCodes,
+  referrals,
+  stripeEvents,
+} from "../db/schema/index";
+import { loadAttributionPartners, loadPartnerTerms } from "../services/terms";
+import type { StripeGateway } from "./gateway";
+import { promotionCodeIdsFromDiscounts } from "./gateway";
+import {
+  type ChargePayload,
+  type CheckoutSessionPayload,
+  clickIdFromSignals,
+  type DisputePayload,
+  type InvoicePayload,
+  invoiceLineToRevenue,
+  type SubscriptionPayload,
+  stripeIdOf,
+} from "./normalize";
+
+export type ProcessDeps = {
+  db: Database;
+  /** Null when STRIPE_API_KEY is not configured; events needing API reads then fail and retry. */
+  gateway: StripeGateway | null;
+  now: () => Date;
+};
+
+type Outcome = Record<string, unknown> & { result: string };
+
+class NotConfiguredError extends Error {}
+
+function requireGateway(deps: ProcessDeps): StripeGateway {
+  if (!deps.gateway) throw new NotConfiguredError("STRIPE_API_KEY is not configured");
+  return deps.gateway;
+}
+
+/**
+ * Processes one recorded Stripe event (worker job). Safe to run more than once: finished
+ * events are skipped, earnings are unique per payment, reversals are cumulative.
+ * On success the stored payload is cleared so no Stripe customer data is retained.
+ */
+export async function processStripeEvent(deps: ProcessDeps, eventId: string): Promise<Outcome> {
+  const [row] = await deps.db.select().from(stripeEvents).where(eq(stripeEvents.id, eventId));
+  if (!row) return { result: "unknown_event" };
+  if (row.status === "processed" || row.status === "ignored") return { result: "already_done" };
+  const event = row.payload as Stripe.Event | null;
+  if (!event) return { result: "no_payload" };
+
+  try {
+    const outcome = await dispatch(deps, event);
+    await deps.db
+      .update(stripeEvents)
+      .set({
+        status: outcome.result === "ignored" ? "ignored" : "processed",
+        outcome,
+        error: null,
+        payload: null,
+        processedAt: deps.now(),
+      })
+      .where(eq(stripeEvents.id, eventId));
+    return outcome;
+  } catch (error) {
+    await deps.db
+      .update(stripeEvents)
+      .set({ status: "failed", error: error instanceof Error ? error.message : String(error) })
+      .where(eq(stripeEvents.id, eventId));
+    throw error;
+  }
+}
+
+async function dispatch(deps: ProcessDeps, event: Stripe.Event): Promise<Outcome> {
+  const object = event.data.object as unknown;
+  const occurredAt = new Date(event.created * 1000);
+  switch (classifyStripeEventType(event.type)) {
+    case "checkout_completed":
+      return handleCheckout(deps, event.id, object as CheckoutSessionPayload, occurredAt);
+    case "invoice_paid":
+      return handleInvoicePaid(deps, event.id, object as InvoicePayload, occurredAt);
+    case "charge_refunded": {
+      const charge = object as ChargePayload;
+      return applyReversal(deps, {
+        eventId: event.id,
+        paymentIntentId: stripeIdOf(charge.payment_intent),
+        chargeAmount: charge.amount,
+        reversedAmount: charge.amount_refunded,
+        reason: "refund",
+      });
+    }
+    case "dispute_created": {
+      const dispute = object as DisputePayload;
+      const chargeId = stripeIdOf(dispute.charge);
+      if (!chargeId) return { result: "skipped", reason: "dispute_without_charge" };
+      const charge = await requireGateway(deps).getCharge(chargeId);
+      return applyReversal(deps, {
+        eventId: event.id,
+        paymentIntentId: stripeIdOf(dispute.payment_intent) ?? charge.paymentIntentId,
+        chargeAmount: charge.amount,
+        reversedAmount: Math.min(charge.amount, charge.amountRefunded + dispute.amount),
+        reason: "dispute",
+      });
+    }
+    case "subscription_updated":
+    case "subscription_deleted":
+      return handleSubscription(deps, object as SubscriptionPayload, event.type);
+    default:
+      return { result: "ignored" };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Attribution
+
+type Signals = { clickId: string | null; promotionCodeIds: string[] };
+
+async function resolveReferral(
+  tx: Tx,
+  input: { customerKey: string; signals: () => Promise<Signals>; occurredAt: Date },
+): Promise<{ referral: typeof referrals.$inferSelect | null; decision: string }> {
+  const [existing] = await tx
+    .select()
+    .from(referrals)
+    .where(eq(referrals.stripeCustomerId, input.customerKey));
+  if (existing) return { referral: existing, decision: "existing" };
+
+  const signals = await input.signals();
+  const [promo] = signals.promotionCodeIds.length
+    ? await tx
+        .select({ id: promotionCodes.id, partnerId: promotionCodes.partnerId })
+        .from(promotionCodes)
+        .where(
+          and(
+            inArray(promotionCodes.stripePromotionCodeId, signals.promotionCodeIds),
+            eq(promotionCodes.active, true),
+          ),
+        )
+    : [];
+  const [click] = signals.clickId
+    ? await tx
+        .select({ clickId: clicks.id, partnerId: clicks.partnerId, createdAt: clicks.createdAt })
+        .from(clicks)
+        .where(eq(clicks.id, signals.clickId))
+    : [];
+
+  const partners = await loadAttributionPartners(
+    tx,
+    [promo?.partnerId, click?.partnerId].filter((id): id is string => Boolean(id)),
+  );
+  const decision = decideAttribution({
+    existingReferral: null,
+    promotionCodePartnerId: promo?.partnerId ?? null,
+    click: click ?? null,
+    partners,
+    occurredAt: input.occurredAt,
+  });
+  if (decision.kind !== "new") {
+    return { referral: null, decision: decision.kind === "none" ? decision.reason : decision.kind };
+  }
+
+  await tx
+    .insert(referrals)
+    .values({
+      id: createId("ref"),
+      partnerId: decision.partnerId,
+      stripeCustomerId: input.customerKey,
+      source: decision.source,
+      clickId: decision.clickId,
+      promotionCodeId: decision.source === "promotion_code" ? (promo?.id ?? null) : null,
+    })
+    .onConflictDoNothing({ target: referrals.stripeCustomerId });
+  const [created] = await tx
+    .select()
+    .from(referrals)
+    .where(eq(referrals.stripeCustomerId, input.customerKey));
+  return { referral: created ?? null, decision: `new_${decision.source}` };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Earnings
+
+async function recordEarning(
+  deps: ProcessDeps,
+  tx: Tx,
+  input: {
+    referral: typeof referrals.$inferSelect;
+    payment: NormalizedPayment;
+    eventId: string;
+  },
+): Promise<Outcome> {
+  const terms = await loadPartnerTerms(tx, input.referral.partnerId);
+  if (!terms) return { result: "skipped", reason: "partner_missing" };
+
+  const [first] = await tx
+    .select({ createdAt: commissionEntries.createdAt })
+    .from(commissionEntries)
+    .where(
+      and(
+        eq(commissionEntries.referralId, input.referral.id),
+        eq(commissionEntries.kind, "earning"),
+      ),
+    )
+    .orderBy(asc(commissionEntries.createdAt))
+    .limit(1);
+
+  const plan = planEarning({
+    payment: input.payment,
+    partnerId: terms.partnerId,
+    partnerStatus: terms.status,
+    referralId: input.referral.id,
+    firstEarnedAt: first?.createdAt,
+    program: terms.program,
+    override: terms.override,
+    now: deps.now(),
+  });
+  if (plan.action === "skip") return { result: "skipped", reason: plan.reason };
+
+  const inserted = await tx
+    .insert(commissionEntries)
+    .values({
+      ...entryColumns(plan.entry),
+      programId: terms.programId,
+      commissionableRevenue: plan.commissionableRevenue,
+      stripeEventId: input.eventId,
+    })
+    .onConflictDoNothing()
+    .returning({ id: commissionEntries.id });
+  return inserted.length > 0
+    ? { result: "earned", entryId: plan.entry.id, amount: plan.entry.amount }
+    : { result: "skipped", reason: "already_earned" };
+}
+
+function entryColumns(entry: LedgerEntry) {
+  return {
+    id: entry.id,
+    partnerId: entry.partnerId,
+    referralId: entry.referralId,
+    kind: entry.kind,
+    amount: entry.amount,
+    currency: entry.currency,
+    availableAt: entry.availableAt,
+    paymentKey: entry.paymentKey,
+    reversesEntryId: entry.reversesEntryId,
+    createdAt: entry.createdAt,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Handlers
+
+async function handleCheckout(
+  deps: ProcessDeps,
+  eventId: string,
+  session: CheckoutSessionPayload,
+  occurredAt: Date,
+): Promise<Outcome> {
+  // Guest payments have no Stripe customer; they are keyed by the session (no renewals).
+  const customerKey = stripeIdOf(session.customer) ?? `guest:${session.id}`;
+  const signals: Signals = {
+    clickId: clickIdFromSignals({
+      clientReferenceId: session.client_reference_id,
+      metadata: session.metadata,
+    }),
+    promotionCodeIds: promotionCodeIdsFromDiscounts(session.discounts),
+  };
+
+  // One-time payments are commissioned from the session. Subscription payments are
+  // commissioned from invoice.paid, which Stripe sends for the first invoice as well.
+  const paymentIntentId = stripeIdOf(session.payment_intent);
+  const isPaidOneTime =
+    session.mode === "payment" && session.payment_status === "paid" && paymentIntentId !== null;
+  const lineItems: RevenueLineItem[] | null = isPaidOneTime
+    ? await requireGateway(deps).listCheckoutLineItems(session.id)
+    : null;
+
+  return deps.db.transaction(async (tx) => {
+    const { referral, decision } = await resolveReferral(tx, {
+      customerKey,
+      signals: async () => signals,
+      occurredAt,
+    });
+    if (!referral) return { result: "unattributed", reason: decision };
+    if (!isPaidOneTime || !lineItems || !paymentIntentId || !session.currency) {
+      return { result: "attributed", referralId: referral.id, decision };
+    }
+    const earning = await recordEarning(deps, tx, {
+      referral,
+      eventId,
+      payment: {
+        paymentKey: paymentIntentId,
+        currency: session.currency,
+        occurredAt,
+        lineItems,
+      },
+    });
+    return { ...earning, referralId: referral.id, decision };
+  });
+}
+
+async function handleInvoicePaid(
+  deps: ProcessDeps,
+  eventId: string,
+  invoice: InvoicePayload,
+  occurredAt: Date,
+): Promise<Outcome> {
+  const customerId = stripeIdOf(invoice.customer);
+  if (!customerId) return { result: "skipped", reason: "no_customer" };
+  if (invoice.amount_paid <= 0) return { result: "skipped", reason: "nothing_paid" };
+
+  const gateway = requireGateway(deps);
+  const subscriptionId = stripeIdOf(invoice.parent?.subscription_details?.subscription);
+  const lineItems = invoice.lines.has_more
+    ? await gateway.listInvoiceLines(invoice.id)
+    : invoice.lines.data.map(invoiceLineToRevenue);
+  const paymentKey =
+    (await gateway.getInvoicePaymentIntentId(invoice.id)) ?? `invoice:${invoice.id}`;
+  const paidAt = invoice.status_transitions?.paid_at;
+
+  // Attribution signals are only fetched when the customer has no referral yet: the customer's
+  // metadata (SDK at signup), the Checkout Session that created the subscription (it may be
+  // processed after this invoice), and promotion codes on the invoice.
+  const signals = async (): Promise<Signals> => {
+    const [metadata, session, invoiceCodes] = await Promise.all([
+      gateway.getCustomerMetadata(customerId),
+      subscriptionId ? gateway.findCheckoutSessionForSubscription(subscriptionId) : null,
+      gateway.getInvoicePromotionCodeIds(invoice.id),
+    ]);
+    return {
+      clickId: (session ? clickIdFromSignals(session) : null) ?? clickIdFromSignals({ metadata }),
+      promotionCodeIds: [...(session?.promotionCodeIds ?? []), ...invoiceCodes],
+    };
+  };
+
+  return deps.db.transaction(async (tx) => {
+    const { referral, decision } = await resolveReferral(tx, {
+      customerKey: customerId,
+      signals,
+      occurredAt,
+    });
+    if (!referral) return { result: "unattributed", reason: decision };
+    const earning = await recordEarning(deps, tx, {
+      referral,
+      eventId,
+      payment: {
+        paymentKey,
+        currency: invoice.currency,
+        occurredAt: paidAt ? new Date(paidAt * 1000) : occurredAt,
+        lineItems,
+      },
+    });
+    return { ...earning, referralId: referral.id, decision };
+  });
+}
+
+async function applyReversal(
+  deps: ProcessDeps,
+  input: {
+    eventId: string;
+    paymentIntentId: string | null;
+    chargeAmount: number;
+    reversedAmount: number;
+    reason: "refund" | "dispute";
+  },
+): Promise<Outcome> {
+  if (!input.paymentIntentId) return { result: "skipped", reason: "no_payment_intent" };
+  const paymentIntentId = input.paymentIntentId;
+
+  return deps.db.transaction(async (tx) => {
+    // Lock the earning so concurrent refund/dispute events append reversals one at a time.
+    const [earning] = await tx
+      .select()
+      .from(commissionEntries)
+      .where(
+        and(
+          eq(commissionEntries.kind, "earning"),
+          eq(commissionEntries.paymentKey, paymentIntentId),
+        ),
+      )
+      .for("update");
+    if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
+
+    const reversals = await tx
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.reversesEntryId, earning.id));
+
+    const plan = planReversal({
+      earning: toLedgerEntry(earning),
+      existingReversals: reversals.map(toLedgerEntry),
+      chargeAmount: input.chargeAmount,
+      reversedAmount: input.reversedAmount,
+      now: deps.now(),
+    });
+
+    if (plan.action === "none")
+      return { result: "skipped", reason: plan.reason, entryId: earning.id };
+    if (plan.action === "reverse") {
+      await tx.insert(commissionEntries).values({
+        ...entryColumns(plan.entry),
+        programId: earning.programId,
+        stripeEventId: input.eventId,
+      });
+      return { result: "reversed", entryId: plan.entry.id, amount: plan.entry.amount };
+    }
+    await tx
+      .update(commissionEntries)
+      .set({ state: "void", voidReason: input.reason })
+      .where(
+        and(inArray(commissionEntries.id, plan.entryIds), eq(commissionEntries.state, "pending")),
+      );
+    return { result: "voided", entryIds: plan.entryIds };
+  });
+}
+
+function toLedgerEntry(row: typeof commissionEntries.$inferSelect): LedgerEntry {
+  return {
+    id: row.id,
+    partnerId: row.partnerId,
+    referralId: row.referralId,
+    kind: row.kind,
+    amount: row.amount,
+    currency: row.currency,
+    state: row.state,
+    availableAt: row.availableAt,
+    paymentKey: row.paymentKey,
+    reversesEntryId: row.reversesEntryId,
+    createdAt: row.createdAt,
+  };
+}
+
+async function handleSubscription(
+  deps: ProcessDeps,
+  subscription: SubscriptionPayload,
+  type: string,
+): Promise<Outcome> {
+  const customerId = stripeIdOf(subscription.customer);
+  if (!customerId) return { result: "skipped", reason: "no_customer" };
+  const ended = type === "customer.subscription.deleted";
+  const updated = await deps.db
+    .update(referrals)
+    .set({
+      subscriptionStatus: subscription.status,
+      ...(ended
+        ? {
+            subscriptionEndedAt: subscription.ended_at
+              ? new Date(subscription.ended_at * 1000)
+              : deps.now(),
+          }
+        : {}),
+    })
+    .where(eq(referrals.stripeCustomerId, customerId))
+    .returning({ id: referrals.id });
+  return updated.length > 0
+    ? { result: ended ? "subscription_ended" : "subscription_updated", referralId: updated[0]?.id }
+    : { result: "skipped", reason: "customer_not_referred" };
+}
+
+export { NotConfiguredError };

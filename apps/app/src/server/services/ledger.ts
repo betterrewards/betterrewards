@@ -1,0 +1,84 @@
+import { and, eq, lte, sql } from "drizzle-orm";
+import type { Database } from "../db/index";
+import { commissionEntries } from "../db/schema/index";
+import { recordAudit } from "./audit";
+import { notFound, ServiceError } from "./errors";
+
+/**
+ * Approves pending entries whose hold period has elapsed (core's selectDueForApproval rule,
+ * as one set-based UPDATE). Reversals share their earning's availableAt, so both are approved
+ * together. The database trigger stamps approved_at and logs each transition.
+ */
+export async function approveDueEntries(db: Database, now: Date): Promise<number> {
+  const approved = await db
+    .update(commissionEntries)
+    .set({ state: "approved" })
+    .where(and(eq(commissionEntries.state, "pending"), lte(commissionEntries.availableAt, now)))
+    .returning({ id: commissionEntries.id });
+  return approved.length;
+}
+
+/**
+ * Manual void of an approved entry (e.g. confirmed fraud). Refunds never do this (Q4).
+ * Pending entries can be voided too; paid entries cannot (the money has moved).
+ */
+export async function voidEntry(
+  db: Database,
+  entryId: string,
+  reason: string,
+  actorUserId: string,
+): Promise<void> {
+  const [entry] = await db
+    .select()
+    .from(commissionEntries)
+    .where(eq(commissionEntries.id, entryId));
+  if (!entry) throw notFound("Entry");
+  if (entry.state !== "pending" && entry.state !== "approved") {
+    throw new ServiceError("invalid_state", `A ${entry.state} entry cannot be voided`);
+  }
+  const [inPayout] = await db
+    .execute<{ one: number }>(
+      sql`select 1 as one from payout_items i join payouts p on p.id = i.payout_id
+        where i.entry_id = ${entryId} and p.status <> 'failed' limit 1`,
+    )
+    .then((result) => result.rows);
+  if (inPayout) {
+    throw new ServiceError("in_payout", "This entry is part of a payout; fail the payout first");
+  }
+  await db.transaction(async (tx) => {
+    await tx
+      .update(commissionEntries)
+      .set({ state: "void", voidReason: reason.slice(0, 500) || "manual" })
+      .where(eq(commissionEntries.id, entryId));
+    await recordAudit(tx, {
+      type: "entry.voided",
+      actorUserId,
+      subjectType: "commission_entry",
+      subjectId: entryId,
+      data: { reason },
+    });
+  });
+}
+
+export type Balance = {
+  currency: string;
+  pending: number;
+  approved: number;
+  paid: number;
+};
+
+/** Per-currency totals by state, for one partner or all partners. Void entries are excluded. */
+export async function balances(db: Database, partnerId?: string): Promise<Balance[]> {
+  const rows = await db
+    .select({
+      currency: commissionEntries.currency,
+      pending: sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} = 'pending'), 0)::int`,
+      approved: sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} = 'approved'), 0)::int`,
+      paid: sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} = 'paid'), 0)::int`,
+    })
+    .from(commissionEntries)
+    .where(partnerId ? eq(commissionEntries.partnerId, partnerId) : undefined)
+    .groupBy(commissionEntries.currency)
+    .orderBy(commissionEntries.currency);
+  return rows;
+}
