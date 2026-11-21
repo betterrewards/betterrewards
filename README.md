@@ -2,33 +2,64 @@
 
 Self-hosted referral tracking and partner commissions for your SaaS.
 
-better-rewards runs next to your product. It tracks referral clicks, reads payments from **your own
-Stripe account**, computes partner commissions in an append-only ledger, and tells you whom to pay
-and how much. Money never flows through better-rewards or any third party.
+better-rewards runs next to your product. It tracks referral clicks, reads payments from
+**your own Stripe account**, computes partner commissions in an append-only ledger, and tells
+you whom to pay and how much. Money never flows through better-rewards or any third party: you
+pay partners yourself (CSV export) or let your own system do it (signed webhook).
 
-> **Status:** under active migration from a private predecessor project. See
-> [`docs/migration/`](docs/migration/) for the plan. Not ready for production use yet.
+> **TODO (license):** No license has been chosen yet. Until a `LICENSE` file is added, all
+> rights are reserved. Do not publish this repository before the license decision is made.
 
-> **TODO (license):** No license has been chosen yet. Until a `LICENSE` file is added, all rights
-> are reserved. Do not publish this repository before the license decision is made.
+## What it does
+
+- **Tracking:** `https://your-saas.com/?via=<code>` plus a 2.4 KB snippet, or optional short
+  links on your own domain (`https://go.your-saas.com/<code>`). First-party cookies only.
+- **Attribution:** the click id is written into Stripe at signup or checkout, so renewals are
+  attributed without cookies. A partner's Stripe promotion code beats a click.
+- **Commissions:** percent or flat; first payment, N months or lifetime; per-partner
+  overrides; a hold period during which refunds and chargebacks reverse the commission.
+- **Ledger:** append-only entries (pending → approved → paid | void), enforced by the database.
+- **Payouts:** batches per partner and currency, CSV export and "mark paid", or a signed
+  `payout.confirmed` webhook to your own system.
+- **Partner portal:** links, discount code, clicks, earnings, payouts. English and Chinese.
 
 ## Quickstart
 
+You need Docker, an SMTP server (sign-in is by email magic link) and a Stripe account.
+
 ```sh
-cp .env.example .env        # set AUTH_SECRET (openssl rand -base64 32), SMTP and your Stripe keys
+cp .env.example .env
+#   AUTH_SECRET=$(openssl rand -base64 32)
+#   OWNER_EMAIL=you@example.com          # becomes the owner on first sign-in
+#   SMTP_HOST=... EMAIL_FROM=...         # or use the bundled mail catcher, below
+#   STRIPE_API_KEY=rk_... STRIPE_WEBHOOK_SECRET=whsec_...
 docker compose up
 ```
 
-Then open http://localhost:3000. You need PostgreSQL (bundled in compose), your Stripe keys and an
-SMTP server, because sign-in is by email magic link (Google sign-in is optional). To try it
-locally without a mail provider, set `SMTP_HOST=mailpit`, `SMTP_PORT=1025` and run
-`docker compose --profile dev-mail up`. The inbox is at http://localhost:8025.
+Open http://localhost:3000, sign in with `OWNER_EMAIL`, and follow the Stripe page in the admin
+UI. Only PostgreSQL (bundled), your Stripe keys and SMTP are required.
 
-HTTPS on your own hostnames (app plus an optional short-link domain) through the bundled Caddy:
+No mail provider yet? Set `SMTP_HOST=mailpit` and `SMTP_PORT=1025`, run
+`docker compose --profile dev-mail up`, and read sign-in emails at http://localhost:8025.
+
+Next steps:
+
+1. [Stripe setup](docs/guides/stripe-setup.md): restricted key permissions and webhook events.
+2. [Tracking and domains](docs/guides/tracking-and-domains.md): the snippet, short links and
+   passing the click id to Stripe. Includes the Safari cookie caveat.
+3. [Payouts and webhooks](docs/guides/payouts-and-webhooks.md): CSV payouts or `payout.confirmed`.
+
+### HTTPS on your own domains
+
+The optional Caddy profile serves the app and the tracking domain with automatic certificates:
 
 ```sh
-# .env: APP_URL=https://rewards.example.com, TRACKING_DOMAIN=go.example.com,
-#       CADDY_SITES="rewards.example.com, go.example.com", TRUST_PROXY=true
+# .env
+APP_URL=https://rewards.example.com
+TRACKING_DOMAIN=go.example.com
+CADDY_SITES="rewards.example.com, go.example.com"
+TRUST_PROXY=true
+
 docker compose --profile https up -d
 ```
 
@@ -37,23 +68,26 @@ docker compose --profile https up -d
 | Path | Contents |
 |---|---|
 | `apps/app` | TanStack Start: admin UI, partner portal, API, Stripe webhook and tracking routes |
-| `apps/worker` | Background jobs (same Docker image, `node worker/index.mjs`) |
-| `packages/core` | Commission rules, ledger, attribution: pure TypeScript, no framework imports |
-| `packages/sdk` | Browser tracking snippet and server-side Stripe helpers |
-| `packages/protocol` | Wire types for the optional network connection (skeleton) |
-| `docs/` | Product, architecture and migration documentation |
+| `apps/worker` | Background jobs and `migrate` (same Docker image, `node worker/index.mjs`) |
+| `packages/core` | Commission rules, ledger, attribution, payouts: pure TypeScript, no framework imports |
+| `packages/sdk` | Browser snippet (`/v1/br.js`) and server-side Stripe helpers |
+| `packages/protocol` | Wire types for the optional network connection (skeleton, off by default) |
+| `docs/` | Architecture, guides, product docs, decisions, migration notes |
+
+See [ARCHITECTURE.md](docs/ARCHITECTURE.md), [SECURITY.md](SECURITY.md) and
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Development
 
-Requires Node 24 and pnpm 11. TypeScript 7 (native `tsc`).
+Requires Node 24, pnpm 11 and Docker (for Postgres). TypeScript 7 (native `tsc`).
 
 ```sh
 pnpm install
 docker compose up -d postgres
-pnpm dev            # app on http://localhost:3000
-pnpm test           # unit + integration tests
-pnpm lint           # oxlint (type-aware) + oxfmt --check + brand check
-pnpm format         # oxfmt + oxlint --fix
-pnpm typecheck
-pnpm build
+export DATABASE_URL=postgres://better_rewards:better_rewards@localhost:5432/better_rewards
+pnpm db:migrate && pnpm seed       # schema + fictional demo data
+pnpm dev                           # app on http://localhost:3000 (needs the .env variables)
+pnpm test                          # set TEST_DATABASE_URL to include the Postgres tests
+pnpm lint                          # oxlint (type-aware) + oxfmt --check + brand check
+pnpm typecheck && pnpm build
 ```

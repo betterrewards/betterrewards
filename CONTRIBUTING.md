@@ -1,0 +1,64 @@
+# Contributing
+
+Thanks for helping. This guide covers the local setup, the rules the code follows and how to test.
+
+## Setup
+
+Node 24, pnpm 11, Docker.
+
+```sh
+pnpm install
+docker compose up -d postgres
+export DATABASE_URL=postgres://better_rewards:better_rewards@localhost:5432/better_rewards
+export TEST_DATABASE_URL=$DATABASE_URL          # integration tests create throwaway databases
+pnpm db:migrate && pnpm seed
+cp .env.example .env                           # fill in, then:
+pnpm dev
+```
+
+`docker compose --profile dev-mail up -d mailpit` gives you a local inbox for sign-in emails
+(`SMTP_HOST=localhost`, `SMTP_PORT=1025`, inbox at http://localhost:8025).
+
+## Before opening a pull request
+
+```sh
+pnpm lint        # oxlint --type-aware, oxfmt --check, and the brand check
+pnpm typecheck   # TypeScript 7
+pnpm test        # unit tests; Postgres tests run when TEST_DATABASE_URL is set
+pnpm build
+```
+
+`pnpm format` fixes formatting. CI runs all of the above plus a gitleaks scan and a Docker build.
+
+## Where code goes
+
+| Change | Place |
+|---|---|
+| A business rule (commission math, durations, ledger transitions, attribution, payouts) | `packages/core`, with a unit test written first. No Node, database or framework imports (lint enforces this). |
+| Persistence, Stripe calls, orchestration | `apps/app/src/server/services` or `stripe/` |
+| UI data access | a server function in `apps/app/src/server/fns`, which checks the role and calls a service |
+| HTTP endpoint | a route in `apps/app/src/routes/api`, kept thin: validate, call a service, return |
+| Background work | a handler in `apps/app/src/server/jobs`, registered in `apps/worker` |
+| Schema | `apps/app/src/server/db/schema`, then `pnpm --filter @better-rewards/app db:generate`. Hand-written SQL (triggers) goes in a `db:custom` migration. Never edit an applied migration. |
+
+The commission ledger is append-only. Do not add code that updates amounts or deletes entries;
+add a reversing entry instead. The database will refuse it anyway.
+
+## Tests
+
+- `packages/core/test`: fast unit tests for every rule.
+- `apps/app/test/db`: schema, constraints and ledger triggers against Postgres.
+- `apps/app/test/e2e`: the acceptance flow (signed Stripe test fixtures through the webhook
+  intake, processing, approval, refunds, payouts) and the worker jobs.
+
+Fixtures use fictional data only (`example.com`, made-up Stripe ids). Never paste real customer
+data, real keys or real event payloads into tests.
+
+## UI text
+
+Every visible string is in `apps/app/src/i18n/messages.ts` in English and Chinese. Add both
+when you add one.
+
+## Commits
+
+Small, focused commits in English. Describe what changed and why.

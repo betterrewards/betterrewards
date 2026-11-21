@@ -1,0 +1,65 @@
+# Security
+
+## Reporting a vulnerability
+
+Please report vulnerabilities privately rather than in a public issue.
+**TODO before publishing:** add the security contact (address or private advisory link).
+
+Include the version or commit, a description, and steps to reproduce. We aim to acknowledge
+reports within a few working days.
+
+## Security model
+
+better-rewards is self-hosted. You operate the instance, its database and its secrets.
+
+### Secrets
+
+- Every secret comes from environment variables: `AUTH_SECRET`, `STRIPE_API_KEY`,
+  `STRIPE_WEBHOOK_SECRET`, `SMTP_PASSWORD`, `GOOGLE_CLIENT_SECRET`, the database password.
+  None are written to the database or logs.
+- Outbound webhook signing secrets are derived from `AUTH_SECRET` and the endpoint id (HMAC).
+  They are not stored; rotating `AUTH_SECRET` rotates them, and also signs everyone out.
+- Use a restricted Stripe key with only the permissions in
+  [docs/guides/stripe-setup.md](docs/guides/stripe-setup.md). Write access is needed only for
+  coupons and promotion codes, and only if you offer customer discounts.
+
+### Money
+
+The instance never holds, moves or has credentials to move money. It computes what you owe and
+either exports a CSV or sends a signed `payout.confirmed` webhook to a system you control.
+
+### Authentication and authorization
+
+- Sign-in is by email magic link (single use, 10 minutes) or Google. There are no passwords.
+- Roles: `owner` (the account matching `OWNER_EMAIL`), `admin` (added by the owner), `partner`.
+  Every admin server function checks the session role. Partners only see their own data.
+- Sessions are httpOnly cookies managed by better-auth. State-changing requests must be
+  same-origin (CSRF middleware); only the Stripe webhook and the public tracking endpoints are
+  exempt, and those are authenticated by signature or anonymous by design.
+
+### Public endpoints
+
+`/api/stripe/webhook`, `/api/track/*` and short links on `TRACKING_DOMAIN` are rate limited per
+client IP. The Stripe webhook verifies the signature on the raw body and stores each event once.
+`X-Forwarded-For` is trusted only when `TRUST_PROXY=true`; set it only behind your own proxy.
+
+### Integrity of the commission ledger
+
+Database triggers make `commission_entries` append-only (only the state may change, and only
+forward) and refuse deletes and truncation. Every transition is logged in the append-only
+`commission_entry_events`. Owner and admin actions are recorded in `audit_events`.
+
+### Data minimization
+
+- Clicks store a keyed hash of the IP, not the IP, and no user agent.
+- Stripe event payloads are deleted once processed. The instance keeps Stripe ids (customer,
+  payment), amounts and currencies, not customer names, emails or addresses.
+- The optional network connection (`NETWORK_URL`, off by default and not implemented yet) is
+  specified to carry aggregates only, never customer PII or partner payout details.
+
+## Hardening checklist
+
+- Serve over HTTPS (the bundled Caddy profile does this) and set `APP_URL` to the `https://` URL.
+- Generate `AUTH_SECRET` with `openssl rand -base64 32`.
+- Keep Postgres private: compose publishes it on `127.0.0.1` only.
+- Back up the database. The ledger is the record of what you owe.
