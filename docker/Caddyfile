@@ -1,0 +1,7 @@
+# Automatic HTTPS for the app host and the optional tracking host.
+# Both point at the same app container; the app routes by the Host header.
+# Set TRUST_PROXY=true in .env when running behind this proxy.
+{$CADDY_SITES} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}

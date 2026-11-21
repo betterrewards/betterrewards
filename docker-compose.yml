@@ -1,0 +1,88 @@
+# Quickstart:
+#   cp .env.example .env   # set AUTH_SECRET and your Stripe keys
+#   docker compose up
+# HTTPS on your own hostnames (app + optional tracking domain):
+#   docker compose --profile https up
+name: better-rewards
+
+x-app-env: &app-env
+  NODE_ENV: production
+  APP_URL: ${APP_URL:-http://localhost:3000}
+  TRACKING_DOMAIN: ${TRACKING_DOMAIN:-}
+  DATABASE_URL: postgres://${POSTGRES_USER:-better_rewards}:${POSTGRES_PASSWORD:-better_rewards}@postgres:5432/${POSTGRES_DB:-better_rewards}
+  AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env (openssl rand -base64 32)}
+  STRIPE_API_KEY: ${STRIPE_API_KEY:-}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  SMTP_URL: ${SMTP_URL:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  NETWORK_URL: ${NETWORK_URL:-}
+  TRUST_PROXY: ${TRUST_PROXY:-false}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-better_rewards}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-better_rewards}
+      POSTGRES_DB: ${POSTGRES_DB:-better_rewards}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # Published on loopback only, for local tooling (migrations, psql).
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    image: better-rewards:local
+    restart: unless-stopped
+    environment: *app-env
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    image: better-rewards:local
+    pull_policy: never
+    restart: unless-stopped
+    command: ["node", "worker/index.mjs"]
+    environment: *app-env
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      app:
+        condition: service_started
+
+  caddy:
+    profiles: ["https"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      # Comma-separated hostnames, e.g. "rewards.example.com, go.example.com"
+      CADDY_SITES: ${CADDY_SITES:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

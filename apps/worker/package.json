@@ -1,0 +1,22 @@
+{
+  "name": "@better-rewards/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch & node --watch dist/index.mjs",
+    "build": "vite build",
+    "start": "node dist/index.mjs",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@better-rewards/core": "workspace:*",
+    "pg": "8.23.1",
+    "pg-boss": "12.38.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "vite": "8.3.8"
+  }
+}

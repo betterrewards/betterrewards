@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { parseEnv } from "~/server/env";
+
+const base = {
+  APP_URL: "http://localhost:3000",
+  DATABASE_URL: "postgres://postgres:postgres@localhost:5432/better_rewards",
+  AUTH_SECRET: "x".repeat(32),
+};
+
+describe("parseEnv", () => {
+  it("accepts the minimal configuration", () => {
+    const env = parseEnv(base);
+    expect(env.APP_URL).toBe("http://localhost:3000");
+    expect(env.TRACKING_DOMAIN).toBeUndefined();
+    expect(env.NETWORK_URL).toBeUndefined();
+    expect(env.TRUST_PROXY).toBe(false);
+  });
+
+  it("treats empty optional values as unset", () => {
+    const env = parseEnv({ ...base, STRIPE_API_KEY: "", NETWORK_URL: "", TRACKING_DOMAIN: "" });
+    expect(env.STRIPE_API_KEY).toBeUndefined();
+    expect(env.NETWORK_URL).toBeUndefined();
+    expect(env.TRACKING_DOMAIN).toBeUndefined();
+  });
+
+  it("rejects a tracking domain with a scheme", () => {
+    expect(() => parseEnv({ ...base, TRACKING_DOMAIN: "https://go.example.com" })).toThrow(
+      /TRACKING_DOMAIN/,
+    );
+  });
+
+  it("rejects a short auth secret", () => {
+    expect(() => parseEnv({ ...base, AUTH_SECRET: "short" })).toThrow(/AUTH_SECRET/);
+  });
+});
