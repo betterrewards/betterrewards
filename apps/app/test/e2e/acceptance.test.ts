@@ -1,4 +1,4 @@
-import { referralMetadata } from "@better-rewards/sdk";
+import { referralMetadata } from "@betterrewards/sdk";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";

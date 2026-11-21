@@ -51,11 +51,11 @@ await window.BetterRewards.getPromotionCode(); // { code, id } of the partner's 
 ## Pass the click id to Stripe
 
 Attribution happens when Stripe tells the instance about a customer or payment that carries
-the click id. Write it at signup **and** checkout. `@better-rewards/sdk` has helpers (they only
+the click id. Write it at signup **and** checkout. `@betterrewards/sdk` has helpers (they only
 shape parameters; use your own Stripe client):
 
 ```ts
-import { readClickId, referralMetadata, withReferral } from "@better-rewards/sdk";
+import { readClickId, referralMetadata, withReferral } from "@betterrewards/sdk";
 
 // Signup: tag the Stripe customer, so every future payment is attributed.
 const clickId = readClickId(request.headers.get("cookie"));

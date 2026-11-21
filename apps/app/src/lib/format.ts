@@ -1,4 +1,4 @@
-import { currencyExponent } from "@better-rewards/core";
+import { currencyExponent } from "@betterrewards/core";
 
 export function formatMoney(amount: number, currency: string, locale: string): string {
   const exponent = currencyExponent(currency);

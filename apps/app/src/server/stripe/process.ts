@@ -7,7 +7,7 @@ import {
   planEarning,
   planReversal,
   type RevenueLineItem,
-} from "@better-rewards/core";
+} from "@betterrewards/core";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
 import type { Database, Transaction as Tx } from "../db/index";

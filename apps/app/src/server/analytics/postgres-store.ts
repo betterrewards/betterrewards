@@ -4,7 +4,7 @@ import type {
   ClickEvent,
   DailyClicks,
   ReferrerCount,
-} from "@better-rewards/core";
+} from "@betterrewards/core";
 import { sql } from "drizzle-orm";
 import type { Database } from "../db/index";
 import { clicks } from "../db/schema/index";

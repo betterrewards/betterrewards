@@ -29,7 +29,7 @@ importers:
 
   apps/app:
     dependencies:
-      '@better-rewards/core':
+      '@betterrewards/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@tanstack/react-router':
@@ -90,7 +90,7 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@better-rewards/sdk':
+      '@betterrewards/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
       '@tailwindcss/vite':
@@ -129,10 +129,10 @@ importers:
 
   apps/worker:
     dependencies:
-      '@better-rewards/app':
+      '@betterrewards/app':
         specifier: workspace:*
         version: link:../app
-      '@better-rewards/core':
+      '@betterrewards/core':
         specifier: workspace:*
         version: link:../../packages/core
       pg:

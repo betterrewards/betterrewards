@@ -81,7 +81,7 @@ The signing secret is shown under Admin → Webhooks → **Show signing secret**
 `AUTH_SECRET`, so rotating `AUTH_SECRET` rotates it. Verify like this:
 
 ```ts
-import { verifyWebhookSignature } from "@better-rewards/core";
+import { verifyWebhookSignature } from "@betterrewards/core";
 
 const ok = await verifyWebhookSignature({
   secret: process.env.BETTER_REWARDS_WEBHOOK_SECRET!,

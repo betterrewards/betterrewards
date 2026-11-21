@@ -1,4 +1,4 @@
-import { createId } from "@better-rewards/core";
+import { createId } from "@betterrewards/core";
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index";

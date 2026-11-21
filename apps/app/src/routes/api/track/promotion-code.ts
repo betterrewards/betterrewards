@@ -1,4 +1,4 @@
-import { parseClickId } from "@better-rewards/core";
+import { parseClickId } from "@betterrewards/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { getContext } from "~/server/context";

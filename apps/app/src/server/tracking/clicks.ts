@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { createClickId } from "@better-rewards/core";
+import { createClickId } from "@betterrewards/core";
 import { and, eq, isNull } from "drizzle-orm";
 import { isbot } from "isbot";
 import type { Database } from "../db/index";

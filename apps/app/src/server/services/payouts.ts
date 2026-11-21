@@ -1,4 +1,4 @@
-import { buildPayoutBatch, createId, payoutsToCsv } from "@better-rewards/core";
+import { buildPayoutBatch, createId, payoutsToCsv } from "@betterrewards/core";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index";
 import {

@@ -3,7 +3,7 @@ import {
   createId,
   verifyWebhookSignature,
   WEBHOOK_MAX_ATTEMPTS,
-} from "@better-rewards/core";
+} from "@betterrewards/core";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";

@@ -5,7 +5,7 @@ import type {
   PartnerOverride,
   PartnerStatus,
   ProgramTerms,
-} from "@better-rewards/core";
+} from "@betterrewards/core";
 import { eq, inArray } from "drizzle-orm";
 import type { Executor } from "../db/index";
 import { partnerOverrides, partners, programEligibleProducts, programs } from "../db/schema/index";

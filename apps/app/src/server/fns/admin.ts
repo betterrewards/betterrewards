@@ -1,4 +1,4 @@
-import { createId } from "@better-rewards/core";
+import { createId } from "@betterrewards/core";
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -39,7 +39,7 @@ import {
   payableSummary,
 } from "../services/queries";
 import { endpointSecret, OUTBOUND_EVENT_TYPES } from "../services/webhooks";
-import { HANDLED_STRIPE_EVENTS } from "@better-rewards/core";
+import { HANDLED_STRIPE_EVENTS } from "@betterrewards/core";
 
 // Server functions behind the admin UI (owner and admins). Each one checks the session.
 

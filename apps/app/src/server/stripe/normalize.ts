@@ -1,4 +1,4 @@
-import { CLICK_METADATA_KEY, parseClickId, type RevenueLineItem } from "@better-rewards/core";
+import { CLICK_METADATA_KEY, parseClickId, type RevenueLineItem } from "@betterrewards/core";
 
 // Pure mapping from Stripe objects to core inputs. Structural types keep this testable with
 // plain fixtures and independent of the SDK's large type surface.

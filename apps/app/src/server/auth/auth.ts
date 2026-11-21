@@ -1,4 +1,4 @@
-import { createId } from "@better-rewards/core";
+import { createId } from "@betterrewards/core";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { magicLink } from "better-auth/plugins/magic-link";

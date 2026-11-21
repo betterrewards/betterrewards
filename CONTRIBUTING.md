@@ -39,7 +39,7 @@ pnpm build
 | UI data access | a server function in `apps/app/src/server/fns`, which checks the role and calls a service |
 | HTTP endpoint | a route in `apps/app/src/routes/api`, kept thin: validate, call a service, return |
 | Background work | a handler in `apps/app/src/server/jobs`, registered in `apps/worker` |
-| Schema | `apps/app/src/server/db/schema`, then `pnpm --filter @better-rewards/app db:generate`. Hand-written SQL (triggers) goes in a `db:custom` migration. Never edit an applied migration. |
+| Schema | `apps/app/src/server/db/schema`, then `pnpm --filter @betterrewards/app db:generate`. Hand-written SQL (triggers) goes in a `db:custom` migration. Never edit an applied migration. |
 
 The commission ledger is append-only. Do not add code that updates amounts or deletes entries;
 add a reversing entry instead. The database will refuse it anyway.

@@ -1,7 +1,7 @@
 // Demo data for local development: `DATABASE_URL=... SEED_OWNER_EMAIL=you@example.com pnpm seed`.
 // Everything here is fictional (example.com addresses, made-up Stripe ids). Run it on an empty,
 // migrated database; it refuses to run when partners already exist.
-import { createClickId, createEarning, createId } from "@better-rewards/core";
+import { createClickId, createEarning, createId } from "@betterrewards/core";
 import { eq } from "drizzle-orm";
 import { closeDatabase, createDatabase } from "../src/server/db/index";
 import {

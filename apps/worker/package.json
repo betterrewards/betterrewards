@@ -1,5 +1,5 @@
 {
-  "name": "@better-rewards/worker",
+  "name": "@betterrewards/worker",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
@@ -12,8 +12,8 @@
     "migrate": "node dist/index.mjs migrate"
   },
   "dependencies": {
-    "@better-rewards/app": "workspace:*",
-    "@better-rewards/core": "workspace:*",
+    "@betterrewards/app": "workspace:*",
+    "@betterrewards/core": "workspace:*",
     "pg": "8.23.1",
     "pg-boss": "12.38.2",
     "zod": "4.6.7"

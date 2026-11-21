@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { closeDatabase, createDatabase, runMigrations } from "@better-rewards/app/db";
+import { closeDatabase, createDatabase, runMigrations } from "@betterrewards/app/db";
 import {
   type JobDeps,
   runApproveDueJob,
@@ -7,10 +7,10 @@ import {
   runPayoutBatchJob,
   runStripeEventJob,
   runWebhookDeliveryJob,
-} from "@better-rewards/app/jobs";
-import { createOwner } from "@better-rewards/app/owner";
-import { createBoss, ensureQueues, QUEUES, type QueueName } from "@better-rewards/app/queue";
-import { createStripeClient, createStripeGateway } from "@better-rewards/app/stripe";
+} from "@betterrewards/app/jobs";
+import { createOwner } from "@betterrewards/app/owner";
+import { createBoss, ensureQueues, QUEUES, type QueueName } from "@betterrewards/app/queue";
+import { createStripeClient, createStripeGateway } from "@betterrewards/app/stripe";
 import type { PgBoss } from "pg-boss";
 import { parseWorkerEnv, type WorkerEnv } from "./env";
 

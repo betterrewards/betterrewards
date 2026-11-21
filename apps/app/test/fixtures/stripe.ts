@@ -1,4 +1,4 @@
-import type { RevenueLineItem } from "@better-rewards/core";
+import type { RevenueLineItem } from "@betterrewards/core";
 import type { StripeGateway } from "~/server/stripe/gateway";
 import { createStripeClient } from "~/server/stripe/gateway";
 

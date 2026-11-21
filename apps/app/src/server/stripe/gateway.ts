@@ -1,4 +1,4 @@
-import type { RevenueLineItem } from "@better-rewards/core";
+import type { RevenueLineItem } from "@betterrewards/core";
 import { Stripe } from "stripe";
 import { checkoutLineItemToRevenue, invoiceLineToRevenue } from "./normalize";
 

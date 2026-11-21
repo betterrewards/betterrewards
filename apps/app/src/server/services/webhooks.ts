@@ -5,7 +5,7 @@ import {
   type OutboundEventType,
   signWebhookPayload,
   WEBHOOK_SIGNATURE_HEADER,
-} from "@better-rewards/core";
+} from "@betterrewards/core";
 import { and, asc, eq, lte } from "drizzle-orm";
 import type { Database, Executor } from "../db/index";
 import { webhookDeliveries, webhookEndpoints } from "../db/schema/index";

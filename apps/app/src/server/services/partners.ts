@@ -4,7 +4,7 @@ import {
   createId,
   type PartnerStatus,
   validateCommissionRule,
-} from "@better-rewards/core";
+} from "@betterrewards/core";
 import { and, eq, sql } from "drizzle-orm";
 import { pgErrorCode, UNIQUE_VIOLATION } from "../db/errors";
 import type { Database, Executor } from "../db/index";

@@ -1,4 +1,4 @@
-import { HANDLED_STRIPE_EVENTS } from "@better-rewards/core";
+import { HANDLED_STRIPE_EVENTS } from "@betterrewards/core";
 import { Stripe } from "stripe";
 
 /**

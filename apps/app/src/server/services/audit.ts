@@ -1,4 +1,4 @@
-import { createId } from "@better-rewards/core";
+import { createId } from "@betterrewards/core";
 import type { Executor } from "../db/index";
 import { auditEvents } from "../db/schema/index";
 

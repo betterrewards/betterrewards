@@ -1,5 +1,5 @@
 {
-  "name": "@better-rewards/app",
+  "name": "@betterrewards/app",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
@@ -21,7 +21,7 @@
     "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
-    "@better-rewards/core": "workspace:*",
+    "@betterrewards/core": "workspace:*",
     "@tanstack/react-router": "1.170.46",
     "@tanstack/react-start": "1.169.7",
     "better-auth": "1.7.27",
@@ -43,7 +43,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@better-rewards/sdk": "workspace:*",
+    "@betterrewards/sdk": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.0",

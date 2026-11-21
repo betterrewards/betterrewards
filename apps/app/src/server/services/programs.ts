@@ -3,7 +3,7 @@ import {
   type CommissionRate,
   createId,
   validateCommissionRule,
-} from "@better-rewards/core";
+} from "@betterrewards/core";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index";

@@ -1,4 +1,4 @@
-import { DEFAULT_CLICK_COOKIE_DAYS } from "@better-rewards/core";
+import { DEFAULT_CLICK_COOKIE_DAYS } from "@betterrewards/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
