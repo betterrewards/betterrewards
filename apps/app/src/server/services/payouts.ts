@@ -16,7 +16,7 @@ import { enqueueWebhookEvent } from "./webhooks";
 /**
  * Builds a payout batch from approved entries not already in a live payout (core
  * buildPayoutBatch: per partner and currency, reversals netted, minimums applied).
- * Payouts are manual: the owner downloads the CSV, pays outside better-rewards, then marks each
+ * Payouts are manual: the owner downloads the CSV, pays outside betterrewards, then marks each
  * payout paid. Marking paid sends a signed `payout.confirmed` notification to webhook endpoints.
  *
  * Returns null when nothing is payable.
@@ -27,7 +27,7 @@ export async function createPayoutBatch(
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
     // Serialize batch creation so two runs cannot claim the same entries.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('better-rewards:payout-batch'))`);
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('betterrewards:payout-batch'))`);
 
     const [config] = await tx.select().from(settings);
     const payable = await tx

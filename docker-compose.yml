@@ -6,13 +6,13 @@
 #   docker compose --profile https up
 # Local mail catcher instead of a real SMTP server (SMTP_HOST=mailpit, SMTP_PORT=1025):
 #   docker compose --profile dev-mail up   # inbox at http://localhost:8025
-name: better-rewards
+name: betterrewards
 
 x-app-env: &app-env
   NODE_ENV: production
   APP_URL: ${APP_URL:-http://localhost:3000}
   TRACKING_DOMAIN: ${TRACKING_DOMAIN:-}
-  DATABASE_URL: postgres://${POSTGRES_USER:-better_rewards}:${POSTGRES_PASSWORD:-better_rewards}@postgres:5432/${POSTGRES_DB:-better_rewards}
+  DATABASE_URL: postgres://${POSTGRES_USER:-betterrewards}:${POSTGRES_PASSWORD:-betterrewards}@postgres:5432/${POSTGRES_DB:-betterrewards}
   AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env (openssl rand -base64 32)}
   STRIPE_API_KEY: ${STRIPE_API_KEY:-}
   STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
@@ -34,9 +34,9 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-better_rewards}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-better_rewards}
-      POSTGRES_DB: ${POSTGRES_DB:-better_rewards}
+      POSTGRES_USER: ${POSTGRES_USER:-betterrewards}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-betterrewards}
+      POSTGRES_DB: ${POSTGRES_DB:-betterrewards}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     # Published on loopback only, for local tooling (migrations, psql).
@@ -51,7 +51,7 @@ services:
   # Applies database migrations once, then exits. app and worker wait for it.
   migrate:
     build: .
-    image: better-rewards:local
+    image: betterrewards:local
     command: ["node", "worker/index.mjs", "migrate"]
     environment: *app-env
     healthcheck:
@@ -61,7 +61,7 @@ services:
         condition: service_healthy
 
   app:
-    image: better-rewards:local
+    image: betterrewards:local
     pull_policy: never
     restart: unless-stopped
     environment: *app-env
@@ -72,7 +72,7 @@ services:
         condition: service_completed_successfully
 
   worker:
-    image: better-rewards:local
+    image: betterrewards:local
     pull_policy: never
     restart: unless-stopped
     command: ["node", "worker/index.mjs"]

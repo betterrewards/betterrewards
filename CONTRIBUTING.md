@@ -9,7 +9,7 @@ Node 24, pnpm 11, Docker.
 ```sh
 pnpm install
 docker compose up -d postgres
-export DATABASE_URL=postgres://better_rewards:better_rewards@localhost:5432/better_rewards
+export DATABASE_URL=postgres://betterrewards:betterrewards@localhost:5432/betterrewards
 export TEST_DATABASE_URL=$DATABASE_URL          # integration tests create throwaway databases
 pnpm db:migrate && pnpm seed                   # demo data; owner is owner@example.com
 cp .env.example .env                           # fill in, then:

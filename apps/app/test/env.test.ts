@@ -3,7 +3,7 @@ import { parseEnv } from "~/server/env";
 
 const base = {
   APP_URL: "http://localhost:3000",
-  DATABASE_URL: "postgres://postgres:postgres@localhost:5432/better_rewards",
+  DATABASE_URL: "postgres://postgres:postgres@localhost:5432/betterrewards",
   AUTH_SECRET: "x".repeat(32),
   SMTP_HOST: "smtp.example.com",
   EMAIL_FROM: "Rewards <rewards@example.com>",

@@ -20,7 +20,7 @@ import type { Env } from "../env";
 export const MAGIC_LINK_EXPIRES_IN_SECONDS = 10 * 60;
 
 /** Set by the auth route from the socket (or trusted proxy) address; never from the client. */
-export const CLIENT_IP_HEADER = "x-better-rewards-client-ip";
+export const CLIENT_IP_HEADER = "x-betterrewards-client-ip";
 
 const ID_PREFIX: Record<string, string> = {
   user: "usr",
@@ -38,7 +38,7 @@ const ID_PREFIX: Record<string, string> = {
 export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
   const { db, env, mailer } = input;
   return betterAuth({
-    appName: "better-rewards",
+    appName: "betterrewards",
     baseURL: env.APP_URL,
     basePath: "/api/auth",
     secret: env.AUTH_SECRET,

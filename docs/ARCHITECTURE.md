@@ -1,6 +1,6 @@
 # Architecture
 
-better-rewards is a single-business, self-hosted service. One instance belongs to one SaaS
+betterrewards is a single-business, self-hosted service. One instance belongs to one SaaS
 business and reads one Stripe account. It is the source of truth for clicks, attributed
 customers, the commission ledger and payouts. It never holds or moves money.
 
@@ -38,7 +38,7 @@ Postgres is the only dependency. Queues live in the `pgboss` schema.
 | `packages/core` | Pure business logic: commission rules, durations, the ledger state machine and reversals, attribution, payout batching, CSV, webhook signing, the `AnalyticsStore` and `PayoutAdapter` interfaces. No Node, database or framework imports; a lint rule and its tsconfig enforce this. |
 | `apps/app/src/server` | Adapters around core: Drizzle schema and queries, Stripe gateway, services, server functions, routes. Route files only call services. |
 | `apps/worker` | Wires pg-boss queues and schedules to the job handlers in `apps/app/src/server/jobs`. |
-| `packages/sdk` | Browser snippet and Stripe parameter helpers for the SaaS that embeds better-rewards. |
+| `packages/sdk` | Browser snippet and Stripe parameter helpers for the SaaS that embeds betterrewards. |
 | `packages/protocol` | Versioned (`/v1`) wire types for an optional network connection: Ed25519-signed requests with timestamp and idempotency key, aggregate-only reports. Used by the optional network connection (`apps/app/src/server/services/network.ts`, see [the guide](guides/network.md)); nothing connects unless `NETWORK_URL` and `NETWORK_PRIVATE_KEY` are set. |
 
 ## Request paths
@@ -101,7 +101,7 @@ trigger enforces this, refuses deletes and truncation, and logs every transition
 
 `createPayoutBatch` groups approved entries that are not already in a live payout, per partner
 and currency, nets reversals, and applies per-currency minimums (no FX). Paying is manual:
-download the CSV (formula-injection safe), pay outside better-rewards, then mark each payout
+download the CSV (formula-injection safe), pay outside betterrewards, then mark each payout
 paid (its entries become paid) or failed (its entries return to the payable pool). Marking paid
 queues a signed `payout.confirmed` notification, keyed by the partner's external id, for the
 owner's webhook endpoints.

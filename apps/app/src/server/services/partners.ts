@@ -94,7 +94,7 @@ export async function ensurePromotionCode(
   const promo = await account.createPromotionCode({
     couponId: row.program.stripeCouponId,
     code: referralCode.toUpperCase(),
-    metadata: { better_rewards_partner_id: partnerId },
+    metadata: { betterrewards_partner_id: partnerId },
   });
   await db.insert(promotionCodes).values({
     id: createId("prc"),

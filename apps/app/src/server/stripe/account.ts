@@ -150,7 +150,7 @@ export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeA
         ...(input.duration === "repeating" && input.durationInMonths
           ? { duration_in_months: input.durationInMonths }
           : {}),
-        metadata: { source: "better-rewards" },
+        metadata: { source: "betterrewards" },
       });
       return coupon.id;
     },

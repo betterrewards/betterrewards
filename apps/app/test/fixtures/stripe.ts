@@ -5,7 +5,7 @@ import { createStripeClient } from "~/server/stripe/gateway";
 // Synthetic Stripe test-mode events (no real account data), signed exactly like Stripe signs
 // webhook deliveries, so the real signature verification runs in tests.
 
-export const TEST_WEBHOOK_SECRET = "whsec_test_better_rewards_fixture_secret";
+export const TEST_WEBHOOK_SECRET = "whsec_test_betterrewards_fixture_secret";
 export const stripe = createStripeClient("sk_test_fixture_not_a_real_key");
 
 let counter = 0;

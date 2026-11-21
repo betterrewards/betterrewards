@@ -1,6 +1,6 @@
 /**
  * Extension point for paying partners through a provider. The core never holds funds.
- * Built in is only the manual flow: CSV export, pay outside better-rewards, mark paid (which
+ * Built in is only the manual flow: CSV export, pay outside betterrewards, mark paid (which
  * sends a signed `payout.confirmed` notification). Stripe Connect, PayPal or Wise could be
  * added later as optional adapters implementing this interface.
  */

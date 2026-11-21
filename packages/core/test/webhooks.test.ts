@@ -6,7 +6,7 @@ import {
   WEBHOOK_MAX_ATTEMPTS,
 } from "../src/index";
 
-const secret = "whsec_test_better_rewards_outbound";
+const secret = "whsec_test_betterrewards_outbound";
 const body = JSON.stringify({ type: "payout.confirmed", data: { payout_id: "pay_1" } });
 
 describe("outbound webhook signatures", () => {

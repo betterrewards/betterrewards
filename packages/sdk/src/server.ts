@@ -1,6 +1,6 @@
 import { CLICK_COOKIE, CLICK_METADATA_KEY, isClickId } from "./shared";
 
-// Server-side helpers for the SaaS that embeds better-rewards. They only shape Stripe
+// Server-side helpers for the SaaS that embeds betterrewards. They only shape Stripe
 // parameters (no Stripe dependency): pass the results to your own Stripe client.
 
 /** Reads the click id from a Cookie header (e.g. request.headers.get("cookie")). */

@@ -19,7 +19,7 @@ export function isLikelyBot(userAgent: string | null): boolean {
 
 /** Keyed hash so raw IPs are never stored; the key is derived from AUTH_SECRET. */
 export function hashIp(ip: string, authSecret: string): string {
-  const key = createHmac("sha256", authSecret).update("better-rewards:ip-hash").digest();
+  const key = createHmac("sha256", authSecret).update("betterrewards:ip-hash").digest();
   return createHmac("sha256", key).update(ip).digest("hex").slice(0, 32);
 }
 

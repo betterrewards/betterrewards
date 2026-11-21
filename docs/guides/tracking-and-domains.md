@@ -88,7 +88,7 @@ click. It beats a click from another partner.
 
 Do not rely on long cookie lifetimes. Safari (Intelligent Tracking Prevention) caps cookies set
 by JavaScript at 7 days, and shorter in some cases. Other browsers increasingly do the same.
-better-rewards is designed around this:
+betterrewards is designed around this:
 
 - The cookie only has to survive from the landing page to **signup or checkout**, which usually
   happens in the same visit or within days. It defaults to 7 days.

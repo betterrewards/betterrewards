@@ -10,7 +10,7 @@ reports within a few working days.
 
 ## Security model
 
-better-rewards is self-hosted. You operate the instance, its database and its secrets.
+betterrewards is self-hosted. You operate the instance, its database and its secrets.
 
 ### Secrets
 

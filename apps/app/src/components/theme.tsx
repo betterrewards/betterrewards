@@ -29,7 +29,7 @@ function applyTheme(theme: Theme): void {
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
 }
 
-const CHANGE_EVENT = "better-rewards:theme";
+const CHANGE_EVENT = "betterrewards:theme";
 
 function subscribe(onChange: () => void): () => void {
   window.addEventListener(CHANGE_EVENT, onChange);

@@ -1,10 +1,10 @@
-# better-rewards
+# betterrewards
 
 Self-hosted referral tracking and partner commissions for your SaaS.
 
-better-rewards runs next to your product. It tracks referral clicks, reads payments from
+betterrewards runs next to your product. It tracks referral clicks, reads payments from
 **your own Stripe account**, computes partner commissions in an append-only ledger, and tells
-you whom to pay and how much. Money never flows through better-rewards or any third party: you
+you whom to pay and how much. Money never flows through betterrewards or any third party: you
 pay partners yourself from a CSV export and mark them paid; your own systems can follow along
 through a signed `payout.confirmed` webhook.
 
@@ -87,7 +87,7 @@ Requires Node 24, pnpm 11 and Docker (for Postgres). TypeScript 7 (native `tsc`)
 ```sh
 pnpm install
 docker compose up -d postgres
-export DATABASE_URL=postgres://better_rewards:better_rewards@localhost:5432/better_rewards
+export DATABASE_URL=postgres://betterrewards:betterrewards@localhost:5432/betterrewards
 pnpm db:migrate && pnpm seed       # schema + fictional demo data (owner: owner@example.com)
 pnpm create-owner you@example.com  # or make yourself the owner
 pnpm dev                           # app on http://localhost:3000 (needs the .env variables)

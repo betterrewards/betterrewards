@@ -18,7 +18,7 @@ export const OUTBOUND_EVENT_TYPES: readonly OutboundEventType[] = ["payout.confi
  */
 export function endpointSecret(authSecret: string, endpointId: string): string {
   const digest = createHmac("sha256", authSecret)
-    .update(`better-rewards:webhook-endpoint:${endpointId}`)
+    .update(`betterrewards:webhook-endpoint:${endpointId}`)
     .digest("base64url");
   return `whsec_${digest}`;
 }
@@ -152,7 +152,7 @@ async function attempt(
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "user-agent": "better-rewards-webhooks",
+        "user-agent": "betterrewards-webhooks",
         [WEBHOOK_SIGNATURE_HEADER]: signature,
         "idempotency-key": delivery.eventId,
       },

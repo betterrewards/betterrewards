@@ -2,7 +2,7 @@
 
 export const en = {
   common: {
-    appName: "better-rewards",
+    appName: "betterrewards",
     signOut: "Sign out",
     save: "Save",
     cancel: "Cancel",
@@ -280,7 +280,7 @@ type DeepStrings<T> = { [K in keyof T]: T[K] extends string ? string : DeepStrin
 
 export const zh: DeepStrings<Messages> = {
   common: {
-    appName: "better-rewards",
+    appName: "betterrewards",
     signOut: "退出登录",
     save: "保存",
     cancel: "取消",

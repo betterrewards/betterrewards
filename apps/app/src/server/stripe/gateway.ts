@@ -37,7 +37,7 @@ const idOf = (value: string | { id: string } | null | undefined): string | null 
 
 export function createStripeClient(apiKey: string): Stripe {
   return new Stripe(apiKey, {
-    appInfo: { name: "better-rewards" },
+    appInfo: { name: "betterrewards" },
     maxNetworkRetries: 2,
     timeout: 20_000,
   });

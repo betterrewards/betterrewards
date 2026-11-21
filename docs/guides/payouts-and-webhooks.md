@@ -1,6 +1,6 @@
 # Payouts and outbound webhooks
 
-better-rewards never holds or sends money. It tells you whom to pay, you pay, and you mark
+betterrewards never holds or sends money. It tells you whom to pay, you pay, and you mark
 the payout paid.
 
 ## Lifecycle of a commission
@@ -97,4 +97,4 @@ constant time. Reject timestamps more than 5 minutes from now.
 ## Adding a payout provider
 
 `PayoutAdapter` in `packages/core` is the extension point for paying through Stripe Connect,
-PayPal or Wise. None is built in; paying is manual, so funds never pass through better-rewards.
+PayPal or Wise. None is built in; paying is manual, so funds never pass through betterrewards.

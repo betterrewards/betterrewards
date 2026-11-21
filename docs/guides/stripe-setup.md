@@ -1,6 +1,6 @@
 # Stripe setup
 
-better-rewards reads payments from **your own** Stripe account with a restricted API key and
+betterrewards reads payments from **your own** Stripe account with a restricted API key and
 receives events through a webhook endpoint you create. There is no Stripe Connect and no OAuth.
 
 You need two values in `.env`:
