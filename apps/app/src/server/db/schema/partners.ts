@@ -36,6 +36,8 @@ export const partners = pgTable(
     email: text("email").notNull(),
     /** The owner's own id for this partner; keys the `payout.confirmed` webhook. */
     externalId: text("external_id").unique(),
+    /** Network profile id when the partner joined through the network and shared details. */
+    networkProfileId: text("network_profile_id").unique(),
     /** Optional note from the partner's application (e.g. where they promote). */
     applicationNote: text("application_note"),
     statusChangedAt: timestamptz("status_changed_at"),

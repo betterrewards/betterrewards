@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as PortalRouteRouteImport } from './routes/portal/route'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminCommissionsRouteImport } from './routes/admin/commissions'
+import { Route as AdminNetworkRouteImport } from './routes/admin/network'
 import { Route as AdminPayoutsRouteImport } from './routes/admin/payouts'
 import { Route as AdminProgramsRouteImport } from './routes/admin/programs'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
@@ -26,6 +27,8 @@ import { Route as PortalIndexRouteImport } from './routes/portal/index'
 import { Route as AdminPartnersIndexRouteImport } from './routes/admin/partners/index'
 import { Route as AdminPartnersIdRouteImport } from './routes/admin/partners/$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiNetworkConsentRouteImport } from './routes/api/network/consent'
+import { Route as ApiNetworkLinkRouteImport } from './routes/api/network/link'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackPromotionCodeRouteImport } from './routes/api/track/promotion-code'
@@ -59,6 +62,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminCommissionsRoute = AdminCommissionsRouteImport.update({
   id: '/commissions',
   path: '/commissions',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminNetworkRoute = AdminNetworkRouteImport.update({
+  id: '/network',
+  path: '/network',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminPayoutsRoute = AdminPayoutsRouteImport.update({
@@ -116,6 +124,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiNetworkConsentRoute = ApiNetworkConsentRouteImport.update({
+  id: '/api/network/consent',
+  path: '/api/network/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiNetworkLinkRoute = ApiNetworkLinkRouteImport.update({
+  id: '/api/network/link',
+  path: '/api/network/link',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   id: '/api/stripe/webhook',
   path: '/api/stripe/webhook',
@@ -144,6 +162,7 @@ export interface FileRoutesByFullPath {
   '/portal': typeof PortalRouteRouteWithChildren
   '/login': typeof LoginRoute
   '/admin/commissions': typeof AdminCommissionsRoute
+  '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -155,6 +174,8 @@ export interface FileRoutesByFullPath {
   '/portal/': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/network/consent': typeof ApiNetworkConsentRoute
+  '/api/network/link': typeof ApiNetworkLinkRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
@@ -165,6 +186,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/admin/commissions': typeof AdminCommissionsRoute
+  '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -176,6 +198,8 @@ export interface FileRoutesByTo {
   '/portal': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/network/consent': typeof ApiNetworkConsentRoute
+  '/api/network/link': typeof ApiNetworkLinkRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
@@ -189,6 +213,7 @@ export interface FileRoutesById {
   '/portal': typeof PortalRouteRouteWithChildren
   '/login': typeof LoginRoute
   '/admin/commissions': typeof AdminCommissionsRoute
+  '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -200,6 +225,8 @@ export interface FileRoutesById {
   '/portal/': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/network/consent': typeof ApiNetworkConsentRoute
+  '/api/network/link': typeof ApiNetworkLinkRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
@@ -214,6 +241,7 @@ export interface FileRouteTypes {
     | '/portal'
     | '/login'
     | '/admin/commissions'
+    | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
     | '/admin/settings'
@@ -225,6 +253,8 @@ export interface FileRouteTypes {
     | '/portal/'
     | '/admin/partners/$id'
     | '/api/auth/$'
+    | '/api/network/consent'
+    | '/api/network/link'
     | '/api/stripe/webhook'
     | '/api/track/click'
     | '/api/track/promotion-code'
@@ -235,6 +265,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/admin/commissions'
+    | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
     | '/admin/settings'
@@ -246,6 +277,8 @@ export interface FileRouteTypes {
     | '/portal'
     | '/admin/partners/$id'
     | '/api/auth/$'
+    | '/api/network/consent'
+    | '/api/network/link'
     | '/api/stripe/webhook'
     | '/api/track/click'
     | '/api/track/promotion-code'
@@ -258,6 +291,7 @@ export interface FileRouteTypes {
     | '/portal'
     | '/login'
     | '/admin/commissions'
+    | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
     | '/admin/settings'
@@ -269,6 +303,8 @@ export interface FileRouteTypes {
     | '/portal/'
     | '/admin/partners/$id'
     | '/api/auth/$'
+    | '/api/network/consent'
+    | '/api/network/link'
     | '/api/stripe/webhook'
     | '/api/track/click'
     | '/api/track/promotion-code'
@@ -284,6 +320,8 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   JoinSlugRoute: typeof JoinSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiNetworkConsentRoute: typeof ApiNetworkConsentRoute
+  ApiNetworkLinkRoute: typeof ApiNetworkLinkRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackPromotionCodeRoute: typeof ApiTrackPromotionCodeRoute
@@ -332,6 +370,13 @@ declare module '@tanstack/react-router' {
       path: '/commissions'
       fullPath: '/admin/commissions'
       preLoaderRoute: typeof AdminCommissionsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/network': {
+      id: '/admin/network'
+      path: '/network'
+      fullPath: '/admin/network'
+      preLoaderRoute: typeof AdminNetworkRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/payouts': {
@@ -411,6 +456,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/network/consent': {
+      id: '/api/network/consent'
+      path: '/api/network/consent'
+      fullPath: '/api/network/consent'
+      preLoaderRoute: typeof ApiNetworkConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/network/link': {
+      id: '/api/network/link'
+      path: '/api/network/link'
+      fullPath: '/api/network/link'
+      preLoaderRoute: typeof ApiNetworkLinkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/stripe/webhook': {
       id: '/api/stripe/webhook'
       path: '/api/stripe/webhook'
@@ -444,6 +503,7 @@ declare module '@tanstack/react-router' {
 
 interface AdminRouteRouteChildren {
   AdminCommissionsRoute: typeof AdminCommissionsRoute
+  AdminNetworkRoute: typeof AdminNetworkRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
   AdminProgramsRoute: typeof AdminProgramsRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
@@ -456,6 +516,7 @@ interface AdminRouteRouteChildren {
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminCommissionsRoute: AdminCommissionsRoute,
+  AdminNetworkRoute: AdminNetworkRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,
   AdminProgramsRoute: AdminProgramsRoute,
   AdminSettingsRoute: AdminSettingsRoute,
@@ -490,6 +551,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   JoinSlugRoute: JoinSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiNetworkConsentRoute: ApiNetworkConsentRoute,
+  ApiNetworkLinkRoute: ApiNetworkLinkRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackPromotionCodeRoute: ApiTrackPromotionCodeRoute,

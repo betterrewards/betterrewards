@@ -8,6 +8,7 @@ import { createPayoutBatch } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
 import type { StripeGateway } from "../stripe/gateway";
 import { processStripeEvent } from "../stripe/process";
+import { type NetworkConfig, reportToNetwork, syncNetwork } from "../services/network";
 
 // Job handlers run by apps/worker. Kept here so they share the app's services and schema.
 
@@ -18,6 +19,8 @@ export type JobDeps = {
   authSecret: string;
   fetch: typeof fetch;
   now: () => Date;
+  /** Null unless NETWORK_URL and NETWORK_PRIVATE_KEY are set. */
+  network: NetworkConfig | null;
 };
 
 export async function runStripeEventJob(deps: JobDeps, eventId: string) {
@@ -62,4 +65,13 @@ export async function runMaintenanceJob(deps: JobDeps) {
   }
   await pruneRateLimits(deps.db, deps.now());
   return { requeued: stale.length };
+}
+
+/** Network sync round; does nothing unless the instance is connected. */
+export async function runNetworkSyncJob(deps: JobDeps) {
+  return syncNetwork(deps.db, deps.network, { fetch: deps.fetch, now: deps.now });
+}
+
+export async function runNetworkReportJob(deps: JobDeps) {
+  return reportToNetwork(deps.db, deps.network, { fetch: deps.fetch, now: deps.now });
 }

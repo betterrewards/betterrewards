@@ -4,11 +4,15 @@ import {
   type JobDeps,
   runApproveDueJob,
   runMaintenanceJob,
+  runNetworkReportJob,
+  runNetworkSyncJob,
   runPayoutBatchJob,
   runStripeEventJob,
   runWebhookDeliveryJob,
 } from "@betterrewards/app/jobs";
+import { networkConfig } from "@betterrewards/app/network";
 import { createOwner } from "@betterrewards/app/owner";
+import { generateKeyPairStrings } from "@betterrewards/protocol";
 import { createBoss, ensureQueues, QUEUES, type QueueName } from "@betterrewards/app/queue";
 import { createStripeClient, createStripeGateway } from "@betterrewards/app/stripe";
 import type { PgBoss } from "pg-boss";
@@ -17,6 +21,7 @@ import { parseWorkerEnv, type WorkerEnv } from "./env";
 // Commands (same Docker image as the app):
 //   node worker/index.mjs migrate                               apply migrations, then exit
 //   node worker/index.mjs create-owner <email> [--replace]      set the instance owner, then exit
+//   node worker/index.mjs create-network-key                    print a NETWORK_PRIVATE_KEY
 //   node worker/index.mjs                                       run background jobs
 // The build copies the SQL migrations next to the bundle (dist/migrations).
 const MIGRATIONS_FOLDER =
@@ -47,6 +52,13 @@ async function setOwner(databaseUrl: string, args: string[]): Promise<void> {
   }
 }
 
+/** Prints a fresh Ed25519 key for the optional network connection. Nothing is stored. */
+async function createNetworkKey(): Promise<void> {
+  const { privateKey, publicKey } = await generateKeyPairStrings();
+  console.info(`NETWORK_PRIVATE_KEY=${privateKey}`);
+  console.error(`# public key (registered with the network on connect): ${publicKey}`);
+}
+
 async function setSchedule(boss: PgBoss, name: QueueName, cron: string, data: object = {}) {
   if (cron) await boss.schedule(name, cron, data, { tz: "UTC" });
   else await boss.unschedule(name);
@@ -68,6 +80,14 @@ async function work(env: WorkerEnv): Promise<void> {
     authSecret: env.AUTH_SECRET,
     fetch: globalThis.fetch,
     now: () => new Date(),
+    network:
+      env.APP_URL && env.NETWORK_URL && env.NETWORK_PRIVATE_KEY
+        ? networkConfig({
+            APP_URL: env.APP_URL,
+            NETWORK_URL: env.NETWORK_URL,
+            NETWORK_PRIVATE_KEY: env.NETWORK_PRIVATE_KEY,
+          })
+        : null,
   };
 
   const options = { localConcurrency: env.WORKER_CONCURRENCY };
@@ -78,11 +98,16 @@ async function work(env: WorkerEnv): Promise<void> {
   await boss.work(QUEUES.payoutBatch, async () => runPayoutBatchJob(deps));
   await boss.work(QUEUES.webhookDelivery, async () => runWebhookDeliveryJob(deps));
   await boss.work(QUEUES.maintenance, async () => runMaintenanceJob(deps));
+  await boss.work(QUEUES.networkSync, async () => runNetworkSyncJob(deps));
+  await boss.work(QUEUES.networkReport, async () => runNetworkReportJob(deps));
 
   await setSchedule(boss, QUEUES.approveDue, env.APPROVE_CRON);
   await setSchedule(boss, QUEUES.webhookDelivery, env.WEBHOOK_DELIVERY_CRON);
   await setSchedule(boss, QUEUES.maintenance, env.MAINTENANCE_CRON);
   await setSchedule(boss, QUEUES.payoutBatch, env.PAYOUT_BATCH_CRON);
+  // Network jobs only run while the connection is configured.
+  await setSchedule(boss, QUEUES.networkSync, deps.network ? env.NETWORK_SYNC_CRON : "");
+  await setSchedule(boss, QUEUES.networkReport, deps.network ? env.NETWORK_REPORT_CRON : "");
   console.info("[worker] started");
 
   const shutdown = async (signal: string) => {
@@ -97,6 +122,7 @@ async function work(env: WorkerEnv): Promise<void> {
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
+  if (command === "create-network-key") return createNetworkKey();
   if (command === "migrate" || command === "create-owner") {
     const url = process.env.DATABASE_URL;
     if (!url) throw new UsageError("DATABASE_URL is required");
@@ -104,7 +130,9 @@ async function main(): Promise<void> {
     return;
   }
   if (command) {
-    throw new UsageError(`Unknown command "${command}" (expected migrate or create-owner)`);
+    throw new UsageError(
+      `Unknown command "${command}" (expected migrate, create-owner or create-network-key)`,
+    );
   }
   await work(parseWorkerEnv(process.env));
 }

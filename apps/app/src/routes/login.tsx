@@ -10,7 +10,12 @@ import { errorMessage } from "~/lib/format";
 import { getLoginOptions } from "~/server/fns/session";
 
 export const Route = createFileRoute("/login")({
-  validateSearch: z.object({ next: z.string().startsWith("/").optional() }),
+  validateSearch: z.object({
+    next: z.string().startsWith("/").optional(),
+    /** Prefilled after a network partner shared their details (see /api/network/consent). */
+    email: z.email().optional(),
+    linked: z.literal("1").optional(),
+  }),
   loader: () => getLoginOptions(),
   component: LoginPage,
 });
@@ -18,8 +23,8 @@ export const Route = createFileRoute("/login")({
 function LoginPage() {
   const t = useTranslations("login");
   const options = Route.useLoaderData();
-  const { next } = Route.useSearch();
-  const [email, setEmail] = useState("");
+  const { next, email: suggestedEmail, linked } = Route.useSearch();
+  const [email, setEmail] = useState(suggestedEmail ?? "");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
   const callbackURL = next ?? "/";
@@ -34,6 +39,9 @@ function LoginPage() {
             {t("ownerMissing")}{" "}
             <code className="font-mono">node worker/index.mjs create-owner you@example.com</code>
           </p>
+        ) : null}
+        {linked ? (
+          <p className="mt-4 rounded-md border bg-muted p-3 text-sm">{t("linked")}</p>
         ) : null}
         {state === "sent" ? (
           <p className="mt-6 rounded-md border bg-muted p-3 text-sm">{t("sent")}</p>

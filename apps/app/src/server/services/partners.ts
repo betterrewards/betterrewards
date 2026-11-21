@@ -170,7 +170,7 @@ export async function createPartner(
     externalId: string | null;
     approve: boolean;
   },
-  actorUserId: string,
+  actorUserId: string | null,
 ): Promise<string> {
   const id = createId("ptr");
   const status: PartnerStatus = input.approve ? "approved" : "pending";

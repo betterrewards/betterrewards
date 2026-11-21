@@ -14,6 +14,7 @@
   "dependencies": {
     "@betterrewards/app": "workspace:*",
     "@betterrewards/core": "workspace:*",
+    "@betterrewards/protocol": "workspace:*",
     "pg": "8.23.1",
     "pg-boss": "12.38.2",
     "zod": "4.6.7"

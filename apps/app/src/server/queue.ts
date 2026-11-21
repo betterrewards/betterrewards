@@ -12,6 +12,10 @@ export const QUEUES = {
   webhookDelivery: "webhook-delivery",
   /** Housekeeping: re-enqueue stalled Stripe events, prune rate-limit counters. Scheduled. */
   maintenance: "maintenance",
+  /** Network: publish listings, pull applications, send decisions. Scheduled; no-op when off. */
+  networkSync: "network-sync",
+  /** Network: daily aggregate report. Scheduled; no-op when off. */
+  networkReport: "network-report",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];

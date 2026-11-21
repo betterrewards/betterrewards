@@ -56,8 +56,12 @@ forward) and refuse deletes and truncation. Every transition is logged in the ap
 - Clicks store a keyed hash of the IP, not the IP, and no user agent.
 - Stripe event payloads are deleted once processed. The instance keeps Stripe ids (customer,
   payment), amounts and currencies, not customer names, emails or addresses.
-- The optional network connection (`NETWORK_URL`, off by default and not implemented yet) is
-  specified to carry aggregates only, never customer PII or partner payout details.
+- The optional network connection (off unless `NETWORK_URL` and `NETWORK_PRIVATE_KEY` are set)
+  sends program terms of the programs you list, application decisions and daily counts. It
+  never sends customer data, Stripe ids, per-customer revenue or partner payout details. Every
+  request is Ed25519-signed with a key that lives only in the environment. Partner emails
+  arrive from the network only after the partner agrees there, as an assertion signed by the
+  network's published key. Details: [docs/guides/network.md](docs/guides/network.md).
 
 ## Hardening checklist
 

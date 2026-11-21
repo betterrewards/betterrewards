@@ -28,6 +28,13 @@ export const workerEnvSchema = z.object({
   MAINTENANCE_CRON: cron("*/10 * * * *"),
   /** Create a payout batch automatically, e.g. "0 9 1 * *". Empty = only from the admin UI. */
   PAYOUT_BATCH_CRON: cron(""),
+  /** Optional network connection (same values as the app). Both empty = off. */
+  APP_URL: optional,
+  NETWORK_URL: optional,
+  NETWORK_PRIVATE_KEY: optional,
+  /** Network sync (listings, applications, decisions) and the daily report. */
+  NETWORK_SYNC_CRON: cron("*/2 * * * *"),
+  NETWORK_REPORT_CRON: cron("20 0 * * *"),
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;

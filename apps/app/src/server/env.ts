@@ -46,8 +46,24 @@ export const envSchema = z
     SMTP_PASSWORD: optionalString,
     /** Sender, e.g. "Rewards <rewards@example.com>". */
     EMAIL_FROM: z.string().trim().min(3),
-    /** Optional network integration. Empty = off (default). */
-    NETWORK_URL: optionalString,
+    /**
+     * Optional network integration: the network's origin, e.g. https://app.betterrewards.network.
+     * Empty = off (default). Needs NETWORK_PRIVATE_KEY too.
+     */
+    NETWORK_URL: z
+      .url()
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+    /**
+     * This instance's Ed25519 key for the network (PKCS#8, base64url). Generate with
+     * `node worker/index.mjs create-network-key`. Never stored in the database.
+     */
+    NETWORK_PRIVATE_KEY: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{40,}$/, "PKCS#8 key, base64url")
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
     /** Trust X-Forwarded-For for client IPs (only behind your own reverse proxy). */
     TRUST_PROXY: booleanString.transform((value) => value ?? false),
   })

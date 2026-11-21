@@ -74,7 +74,7 @@ docker compose --profile https up -d
 | `apps/worker` | Background jobs and `migrate` (same Docker image, `node worker/index.mjs`) |
 | `packages/core` | Commission rules, ledger, attribution, payouts: pure TypeScript, no framework imports |
 | `packages/sdk` | Browser snippet (`/v1/br.js`) and server-side Stripe helpers |
-| `packages/protocol` | Wire types for the optional network connection (skeleton, off by default) |
+| `packages/protocol` | Wire types and signing for the optional network connection (off by default) |
 | `docs/` | Architecture, guides, product docs, decisions, migration notes |
 
 See [ARCHITECTURE.md](docs/ARCHITECTURE.md), [SECURITY.md](SECURITY.md) and

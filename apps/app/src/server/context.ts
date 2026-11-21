@@ -5,6 +5,7 @@ import { createDatabase, type Database } from "./db/index";
 import { createSmtpMailer, type Mailer } from "./email/mailer";
 import { type Env, getEnv } from "./env";
 import { createBoss, type JobSender, QUEUES } from "./queue";
+import { type NetworkConfig, networkConfig } from "./services/network";
 import { createStripeAccount, type StripeAccount } from "./stripe/account";
 import { createStripeClient, createStripeGateway, type StripeGateway } from "./stripe/gateway";
 
@@ -22,6 +23,8 @@ export type AppContext = {
   webhookVerifier: Stripe;
   mailer: Mailer;
   auth: Auth;
+  /** Null unless NETWORK_URL and NETWORK_PRIVATE_KEY are set (the integration is optional). */
+  network: NetworkConfig | null;
 };
 
 let context: AppContext | undefined;
@@ -57,6 +60,7 @@ export function getContext(): AppContext {
     webhookVerifier: stripe ?? createStripeClient("sk_unconfigured"),
     mailer,
     auth: createAuth({ db, env, mailer }),
+    network: networkConfig(env),
   };
   return context;
 }

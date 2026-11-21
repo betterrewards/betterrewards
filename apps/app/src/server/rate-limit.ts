@@ -11,6 +11,7 @@ export const RATE_LIMITS = {
   promotionCode: { name: "promotion-code", limit: 60, windowSeconds: 60 },
   stripeWebhook: { name: "stripe-webhook", limit: 600, windowSeconds: 60 },
   join: { name: "join", limit: 10, windowSeconds: 600 },
+  networkConsent: { name: "network-consent", limit: 30, windowSeconds: 600 },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitResult = { allowed: true } | { allowed: false; retryAfterSeconds: number };

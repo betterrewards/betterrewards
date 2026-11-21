@@ -7,6 +7,7 @@ import {
   Settings,
   Users,
   Webhook,
+  Globe,
   Workflow,
 } from "lucide-react";
 import { useTranslations } from "use-intl";
@@ -37,6 +38,7 @@ function AdminLayout() {
         { to: "/admin/payouts", label: t("payouts"), icon: Banknote },
         { to: "/admin/stripe", label: t("stripe"), icon: CreditCard },
         { to: "/admin/webhooks", label: t("webhooks"), icon: Webhook },
+        { to: "/admin/network", label: t("network"), icon: Globe },
         { to: "/admin/settings", label: t("settings"), icon: Settings },
       ]}
     >
