@@ -15,7 +15,7 @@ import {
   type WellKnown,
   wellKnownSchema,
 } from "./messages";
-import { signRequest } from "./signing";
+import { type Key, signRequest } from "./signing";
 
 export class ProtocolError extends Error {
   constructor(
@@ -50,7 +50,7 @@ export function createProtocolClient(options: ProtocolClientOptions) {
   const now = options.now ?? (() => new Date());
   const newKey = options.newIdempotencyKey ?? (() => crypto.randomUUID());
   let instanceId = options.instanceId;
-  let keyPromise: Promise<CryptoKey> | undefined;
+  let keyPromise: Promise<Key> | undefined;
   const key = () => (keyPromise ??= importPrivateKey(options.privateKey));
 
   async function call(

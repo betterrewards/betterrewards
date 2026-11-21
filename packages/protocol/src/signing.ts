@@ -2,6 +2,9 @@
 
 export const SIGNATURE_TOLERANCE_SECONDS = 300;
 
+/** A WebCrypto key, typed without the DOM lib so Node-only consumers compile too. */
+export type Key = Awaited<ReturnType<typeof crypto.subtle.importKey>>;
+
 const encoder = new TextEncoder();
 
 function toHex(bytes: ArrayBuffer | Uint8Array): string {
@@ -45,16 +48,13 @@ export async function canonicalRequest(request: SignableRequest): Promise<string
   ].join("\n");
 }
 
-export async function signRequest(
-  privateKey: CryptoKey,
-  request: SignableRequest,
-): Promise<string> {
+export async function signRequest(privateKey: Key, request: SignableRequest): Promise<string> {
   const message = encoder.encode(await canonicalRequest(request));
   return toBase64Url(await crypto.subtle.sign({ name: "Ed25519" }, privateKey, message));
 }
 
 export async function verifyRequest(input: {
-  publicKey: CryptoKey;
+  publicKey: Key;
   request: SignableRequest;
   signature: string;
   now: Date;

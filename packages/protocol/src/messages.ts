@@ -24,6 +24,12 @@ export const PATHS = {
   reports: "/v1/reports",
   /** Network's public key for verifying consent assertions (GET, unsigned). */
   wellKnown: "/.well-known/betterrewards-network.json",
+  /**
+   * Browser page on the network where a partner agrees to share their email and name with an
+   * instance. Query: `instance`, `state` (16-128 base64url chars), `returnUrl` (on the
+   * instance's APP_URL origin). The network redirects to `returnUrl` with `assertion`.
+   */
+  consent: "/consent",
 } as const;
 
 const id = z.string().min(1).max(128);
