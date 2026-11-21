@@ -5,6 +5,8 @@ const base = {
   APP_URL: "http://localhost:3000",
   DATABASE_URL: "postgres://postgres:postgres@localhost:5432/better_rewards",
   AUTH_SECRET: "x".repeat(32),
+  SMTP_HOST: "smtp.example.com",
+  EMAIL_FROM: "Rewards <rewards@example.com>",
 };
 
 describe("parseEnv", () => {
@@ -27,6 +29,21 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...base, TRACKING_DOMAIN: "https://go.example.com" })).toThrow(
       /TRACKING_DOMAIN/,
     );
+  });
+
+  it("requires SMTP settings for magic link sign-in", () => {
+    const { SMTP_HOST: _host, ...withoutSmtp } = base;
+    expect(() => parseEnv(withoutSmtp)).toThrow(/SMTP_HOST/);
+  });
+
+  it("derives implicit TLS from the SMTP port", () => {
+    expect(parseEnv(base).SMTP_SECURE).toBe(false);
+    expect(parseEnv({ ...base, SMTP_PORT: "465" }).SMTP_SECURE).toBe(true);
+    expect(parseEnv({ ...base, SMTP_PORT: "465", SMTP_SECURE: "false" }).SMTP_SECURE).toBe(false);
+  });
+
+  it("requires SMTP user and password together", () => {
+    expect(() => parseEnv({ ...base, SMTP_USER: "mailer" })).toThrow(/SMTP_PASSWORD/);
   });
 
   it("rejects a short auth secret", () => {

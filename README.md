@@ -15,12 +15,14 @@ and how much. Money never flows through better-rewards or any third party.
 ## Quickstart
 
 ```sh
-cp .env.example .env        # set AUTH_SECRET (openssl rand -base64 32) and your Stripe keys
+cp .env.example .env        # set AUTH_SECRET (openssl rand -base64 32), SMTP and your Stripe keys
 docker compose up
 ```
 
-Then open http://localhost:3000. Only PostgreSQL (bundled in compose) and your Stripe keys are
-required.
+Then open http://localhost:3000. You need PostgreSQL (bundled in compose), your Stripe keys and an
+SMTP server, because sign-in is by email magic link (Google sign-in is optional). To try it
+locally without a mail provider, set `SMTP_HOST=mailpit`, `SMTP_PORT=1025` and run
+`docker compose --profile dev-mail up`. The inbox is at http://localhost:8025.
 
 HTTPS on your own hostnames (app plus an optional short-link domain) through the bundled Caddy:
 
@@ -43,14 +45,15 @@ docker compose --profile https up -d
 
 ## Development
 
-Requires Node 24 and pnpm 11.
+Requires Node 24 and pnpm 11. TypeScript 7 (native `tsc`).
 
 ```sh
 pnpm install
 docker compose up -d postgres
 pnpm dev            # app on http://localhost:3000
 pnpm test           # unit + integration tests
-pnpm lint           # Biome + brand check
+pnpm lint           # oxlint (type-aware) + oxfmt --check + brand check
+pnpm format         # oxfmt + oxlint --fix
 pnpm typecheck
 pnpm build
 ```

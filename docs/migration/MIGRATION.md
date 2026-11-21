@@ -32,7 +32,7 @@ payment default, Wise, public discovery). Those go to the "move to platform repo
 | Analytics | `AnalyticsStore` interface in `packages/core`, Postgres implementation in the app (`clicks` table + SQL rollups) | Brief; replaces Analytics Engine, which never had real dashboard wiring (mock data) |
 | Outbound webhooks | Built-in: `webhook_endpoints`, `webhook_deliveries`; HMAC-SHA256 signature over `timestamp.body`; delivered by worker with exponential backoff | Brief; source has none |
 | Auth | better-auth (same lib as source) in `apps/app`: email+password by default, optional magic link (SMTP) and Google | Q8 |
-| Lint/format | **Biome** (single dev dependency) instead of the source's ESLint + typescript-eslint + Prettier + shared `@lym/config` | Source config is brand-namespaced and spread over five packages; Biome covers lint + format, including React hooks rules, with one pinned binary |
+| Lint/format | *(superseded by 5c Q21: oxlint + oxfmt)* **Biome** (single dev dependency) instead of the source's ESLint + typescript-eslint + Prettier + shared `@lym/config` | Source config is brand-namespaced and spread over five packages; Biome covers lint + format, including React hooks rules, with one pinned binary |
 | Task runner | plain `pnpm -r` (topological) instead of Turborepo | six workspaces; caching not worth a dependency |
 | Tests | Vitest 4 for unit + integration (real Postgres from docker-compose / CI service). The E2E flow test calls the real route handlers in-process with signed Stripe fixtures. | Source's Playwright-API harness existed to boot a Hono server; Start handlers can be called directly |
 | Fonts/branding | System font stack, neutral wordmark | avoids shipping the source's OFL font files and brand assets |
@@ -217,7 +217,15 @@ These override the recommendations in §5 and, where noted, the original brief.
 Additional implementation decision: **node-postgres (`pg`) instead of `postgres.js`.** pg-boss
 requires `pg`, so using it for Drizzle too keeps a single Postgres driver.
 
-## 5b. Open questions for CHECKPOINT 2
+## 5c. Decisions taken at CHECKPOINT 2 (owner, 2026-11-22)
+
+| # | Decision | Effect |
+|---|---|---|
+| Q19 | **Email is required. Sign-in is by better-auth magic link only, sent with Nodemailer over SMTP.** Google is optional. | `SMTP_HOST`, `EMAIL_FROM` required; `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` optional. *Adjusts the acceptance criterion:* a working instance needs Postgres + Stripe keys **+ SMTP**. For local use, compose has an opt-in `dev-mail` profile (Mailpit). No email + password sign-up. |
+| Q20 | **Nitro not pinned exactly** (stable is imminent). | `nitro: ^3.0.261103-rc`. TanStack Start and Router stay exactly pinned. |
+| Q21 | **TypeScript 7, oxlint and oxfmt.** | `typescript@7.0.2` (native `tsc`). Biome removed. `oxlint --type-aware` (with `oxlint-tsgolint`) plus `oxfmt --check` in `pnpm lint`. The §2 lint/format row is superseded. |
+
+## 5b. Open questions for CHECKPOINT 2 (answered, see 5c)
 
 | # | Question | Recommendation |
 |---|---|---|

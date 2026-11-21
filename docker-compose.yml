@@ -3,6 +3,8 @@
 #   docker compose up
 # HTTPS on your own hostnames (app + optional tracking domain):
 #   docker compose --profile https up
+# Local mail catcher instead of a real SMTP server (SMTP_HOST=mailpit, SMTP_PORT=1025):
+#   docker compose --profile dev-mail up   # inbox at http://localhost:8025
 name: better-rewards
 
 x-app-env: &app-env
@@ -15,8 +17,12 @@ x-app-env: &app-env
   STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
   GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-  SMTP_URL: ${SMTP_URL:-}
-  EMAIL_FROM: ${EMAIL_FROM:-}
+  SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST in .env (sign-in is by email magic link)}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURE: ${SMTP_SECURE:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  EMAIL_FROM: ${EMAIL_FROM:?Set EMAIL_FROM in .env}
   NETWORK_URL: ${NETWORK_URL:-}
   TRUST_PROXY: ${TRUST_PROXY:-false}
 
@@ -63,6 +69,13 @@ services:
         condition: service_healthy
       app:
         condition: service_started
+
+  mailpit:
+    profiles: ["dev-mail"]
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
 
   caddy:
     profiles: ["https"]

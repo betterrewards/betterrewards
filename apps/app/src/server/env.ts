@@ -15,32 +15,47 @@ const hostname = z
   .toLowerCase()
   .regex(/^[a-z0-9.-]+(:\d+)?$/, "must be a bare hostname (optionally with :port), no scheme");
 
-export const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  /** Public origin of the dashboard, partner portal and API, e.g. https://rewards.example.com */
-  APP_URL: z.url(),
-  /** Optional short-link host served by the same app, e.g. go.example.com */
-  TRACKING_DOMAIN: hostname.optional().or(z.literal("").transform(() => undefined)),
-  DATABASE_URL: z.string().min(1),
-  /** Signs sessions and derived tokens. At least 32 characters. */
-  AUTH_SECRET: z.string().min(32),
-  /** Owner's own Stripe restricted key (rk_...). Optional so the app can boot before setup. */
-  STRIPE_API_KEY: optionalString,
-  /** Signing secret of the owner's webhook endpoint (whsec_...). */
-  STRIPE_WEBHOOK_SECRET: optionalString,
-  GOOGLE_CLIENT_ID: optionalString,
-  GOOGLE_CLIENT_SECRET: optionalString,
-  /** smtp(s)://user:pass@host:port, used for email sign-in. */
-  SMTP_URL: optionalString,
-  EMAIL_FROM: optionalString,
-  /** Optional network integration. Empty = off (default). */
-  NETWORK_URL: optionalString,
-  /** Trust X-Forwarded-For for client IPs (only behind your own reverse proxy). */
-  TRUST_PROXY: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((value) => value === "true"),
-});
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    /** Public origin of the dashboard, partner portal and API, e.g. https://rewards.example.com */
+    APP_URL: z.url(),
+    /** Optional short-link host served by the same app, e.g. go.example.com */
+    TRACKING_DOMAIN: hostname.optional().or(z.literal("").transform(() => undefined)),
+    DATABASE_URL: z.string().min(1),
+    /** Signs sessions and derived tokens. At least 32 characters. */
+    AUTH_SECRET: z.string().min(32),
+    /** Owner's own Stripe restricted key (rk_...). Optional so the app can boot before setup. */
+    STRIPE_API_KEY: optionalString,
+    /** Signing secret of the owner's webhook endpoint (whsec_...). */
+    STRIPE_WEBHOOK_SECRET: optionalString,
+    GOOGLE_CLIENT_ID: optionalString,
+    GOOGLE_CLIENT_SECRET: optionalString,
+    // Outgoing mail is required: sign-in is by magic link (better-auth), delivered over SMTP.
+    SMTP_HOST: z.string().trim().min(1),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
+    /** Implicit TLS (usually port 465). Defaults to true only for port 465; 587 uses STARTTLS. */
+    SMTP_SECURE: z.enum(["true", "false"]).optional(),
+    SMTP_USER: optionalString,
+    SMTP_PASSWORD: optionalString,
+    /** Sender, e.g. "Rewards <rewards@example.com>". */
+    EMAIL_FROM: z.string().trim().min(3),
+    /** Optional network integration. Empty = off (default). */
+    NETWORK_URL: optionalString,
+    /** Trust X-Forwarded-For for client IPs (only behind your own reverse proxy). */
+    TRUST_PROXY: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((value) => value === "true"),
+  })
+  .refine((env) => (env.SMTP_USER === undefined) === (env.SMTP_PASSWORD === undefined), {
+    message: "set both SMTP_USER and SMTP_PASSWORD, or neither",
+    path: ["SMTP_PASSWORD"],
+  })
+  .transform(({ SMTP_SECURE, ...env }) => ({
+    ...env,
+    SMTP_SECURE: SMTP_SECURE === undefined ? env.SMTP_PORT === 465 : SMTP_SECURE === "true",
+  }));
 
 export type Env = z.infer<typeof envSchema>;
 
