@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 // Built from parts so this file does not match itself.
 const name = ["l", "y", "m"].join("");
 const patterns = [name, `${name}.sh`];
-const regex = `\\b(${patterns.map((p) => p.replace(".", "\\.")).join("|")})\\b`;
+const regex = `(${patterns.map((p) => p.replace(".", "\\.")).join("|")})`;
 
 let output = "";
 try {
@@ -16,6 +16,7 @@ try {
       "grep",
       "--untracked",
       "-n",
+      "-w",
       "-i",
       "-I",
       "-E",
