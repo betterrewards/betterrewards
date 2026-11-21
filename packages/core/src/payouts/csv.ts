@@ -9,6 +9,11 @@ export type PayoutCsvRow = {
   currency: string;
   /** Minor units. */
   amount: number;
+  /** The program the payout is for (a partner can be in several). */
+  programName?: string;
+  /** How the partner asked to be paid, as entered in the portal. */
+  payoutMethod?: string | null;
+  payoutDetails?: string | null;
 };
 
 const HEADER = [
@@ -20,6 +25,9 @@ const HEADER = [
   "currency",
   "amount",
   "amount_minor",
+  "program",
+  "payout_method",
+  "payout_details",
 ];
 
 /**
@@ -47,6 +55,9 @@ export function payoutsToCsv(rows: readonly PayoutCsvRow[]): string {
         cell(row.currency.toUpperCase()),
         formatMinorUnits(row.amount, row.currency),
         String(row.amount),
+        cell(row.programName ?? ""),
+        cell(row.payoutMethod ?? ""),
+        cell(row.payoutDetails ?? ""),
       ].join(","),
     );
   }

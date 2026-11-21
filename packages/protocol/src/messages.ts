@@ -99,6 +99,20 @@ export const channelSchema = z
   .object({ url: httpUrl, type: z.string().max(40).nullable() })
   .strict();
 
+/** The network's reputation of a partner, from counts other instances reported. */
+export const reputationSchema = z
+  .object({
+    level: z.enum(["new", "rising", "established", "trusted"]),
+    /** Companies where the partner referred customers. */
+    companies: count,
+    referrals: count,
+    activeCustomers: count,
+    /** Share of settled commissions that were voided, 0..1. */
+    voidRate: z.number().min(0).max(1),
+  })
+  .strict();
+export type Reputation = z.infer<typeof reputationSchema>;
+
 /** What an instance learns about an applicant before consent: no email, no real name. */
 export const applicationSchema = z
   .object({
@@ -110,6 +124,8 @@ export const applicationSchema = z
     channels: z.array(channelSchema).max(10),
     note: z.string().max(1000).nullable(),
     createdAt: z.iso.datetime(),
+    /** Optional so instances and networks can upgrade independently. */
+    reputation: reputationSchema.optional(),
   })
   .strict();
 export type Application = z.infer<typeof applicationSchema>;

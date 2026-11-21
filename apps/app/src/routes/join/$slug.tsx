@@ -44,6 +44,9 @@ function JoinPage() {
         <p className="mt-3 text-sm">
           {rate} {duration}
         </p>
+        {program.description ? (
+          <p className="mt-3 text-sm text-muted-foreground">{program.description}</p>
+        ) : null}
         {program.discountBps ? (
           <p className="mt-1 text-sm text-muted-foreground">
             {t("discount", { percent: `${program.discountBps / 100}%` })}
@@ -55,7 +58,9 @@ function JoinPage() {
             <div className="grid gap-3">
               <p className="text-sm">{t("approved")}</p>
               <Button asChild>
-                <Link to="/portal">{t("openPortal")}</Link>
+                <Link to="/portal" search={{ program: program.id }}>
+                  {t("openPortal")}
+                </Link>
               </Button>
             </div>
           ) : partnerStatus ? (

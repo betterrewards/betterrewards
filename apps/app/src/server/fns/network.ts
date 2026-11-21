@@ -12,7 +12,9 @@ import {
   disconnectNetwork,
   listNetworkApplications,
   networkStatus,
+  rotateNetworkKey,
 } from "../services/network";
+import { QUEUES } from "../queue";
 
 // Admin → Network: the optional connection to a betterrewards network.
 
@@ -70,9 +72,25 @@ export const decideNetworkApplicationFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const user = await requireStaff();
-    await decideNetworkApplication(getContext().db, {
-      id: data.id,
-      decision: data.decision,
-      actorUserId: user.id,
-    });
+    const ctx = getContext();
+    const { created } = await decideNetworkApplication(
+      ctx.db,
+      { id: data.id, decision: data.decision, actorUserId: user.id },
+      new Date(),
+      ctx.account,
+    );
+    for (const partnerId of created) {
+      await ctx.jobs.send(
+        QUEUES.notification,
+        { type: "partner_approved", partnerId },
+        { singletonKey: `approved:${partnerId}` },
+      );
+    }
   });
+
+/** Switches the registration to NETWORK_PRIVATE_KEY (signed with the previous key). */
+export const rotateNetworkKeyFn = createServerFn({ method: "POST" }).handler(async () => {
+  const owner = await requireOwner();
+  const ctx = getContext();
+  await rotateNetworkKey(ctx.db, ctx.network, owner.id);
+});

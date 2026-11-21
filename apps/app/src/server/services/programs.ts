@@ -40,6 +40,8 @@ const discountSchema = z
 
 export const programInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
+  /** Shown on the join page and in the network directory. */
+  description: z.string().trim().max(2000).nullable().optional(),
   slug: z
     .string()
     .trim()
@@ -135,6 +137,7 @@ export async function createProgram(
       slug: input.slug ?? `${slugify(input.name)}-${id.slice(-6)}`,
       isDefault: makeDefault,
       destinationUrl: input.destinationUrl,
+      description: input.description ?? null,
       ...rateColumns(input.rate),
       ...durationColumns(input.duration),
       holdDays: input.holdDays,
@@ -182,6 +185,7 @@ export async function updateProgram(
       .set({
         name: input.name,
         destinationUrl: input.destinationUrl,
+        description: input.description ?? null,
         ...rateColumns(input.rate),
         ...durationColumns(input.duration),
         holdDays: input.holdDays,

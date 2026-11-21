@@ -7,8 +7,10 @@ import {
   payoutBatches,
   payoutItems,
   payouts,
+  programs,
   settings,
 } from "../db/schema/index";
+import { payeeDetailsByUser } from "./payees";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { enqueueWebhookEvent } from "./webhooks";
@@ -74,7 +76,12 @@ export async function createPayoutBatch(
   });
 }
 
-export async function payoutBatchCsv(db: Database, batchId: string): Promise<string> {
+/** CSV for paying a batch by hand, with each partner's payout method (decrypted). */
+export async function payoutBatchCsv(
+  db: Database,
+  batchId: string,
+  authSecret: string,
+): Promise<string> {
   const rows = await db
     .select({
       payoutId: payouts.id,
@@ -82,15 +89,28 @@ export async function payoutBatchCsv(db: Database, batchId: string): Promise<str
       partnerExternalId: partners.externalId,
       partnerName: partners.name,
       partnerEmail: partners.email,
+      userId: partners.userId,
+      programName: programs.name,
       currency: payouts.currency,
       amount: payouts.amount,
     })
     .from(payouts)
     .innerJoin(partners, eq(partners.id, payouts.partnerId))
+    .innerJoin(programs, eq(programs.id, partners.programId))
     .where(eq(payouts.batchId, batchId))
-    .orderBy(asc(partners.name), asc(payouts.currency));
+    .orderBy(asc(partners.email), asc(payouts.currency));
   if (rows.length === 0) throw notFound("Payout batch");
-  return payoutsToCsv(rows);
+  const details = await payeeDetailsByUser(
+    db,
+    authSecret,
+    rows.flatMap((row) => (row.userId ? [row.userId] : [])),
+  );
+  return payoutsToCsv(
+    rows.map(({ userId, ...row }) => {
+      const payee = userId ? details.get(userId) : undefined;
+      return { ...row, payoutMethod: payee?.method ?? null, payoutDetails: payee?.details ?? null };
+    }),
+  );
 }
 
 /**

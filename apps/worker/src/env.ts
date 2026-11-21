@@ -32,6 +32,17 @@ export const workerEnvSchema = z.object({
   APP_URL: optional,
   NETWORK_URL: optional,
   NETWORK_PRIVATE_KEY: optional,
+  NETWORK_PREVIOUS_PRIVATE_KEY: optional,
+  /** Notification emails (same values as the app). Without SMTP_HOST they are skipped. */
+  SMTP_HOST: optional,
+  SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
+  SMTP_SECURE: z
+    .enum(["true", "false", ""])
+    .optional()
+    .transform((value) => (value === "" || value === undefined ? undefined : value === "true")),
+  SMTP_USER: optional,
+  SMTP_PASSWORD: optional,
+  EMAIL_FROM: optional,
   /** Network sync (listings, applications, decisions) and the daily report. */
   NETWORK_SYNC_CRON: cron("*/2 * * * *"),
   NETWORK_REPORT_CRON: cron("20 0 * * *"),

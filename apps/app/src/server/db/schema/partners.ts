@@ -20,14 +20,16 @@ export const partnerStatus = pgEnum("partner_status", [
   "suspended",
 ]);
 
+/**
+ * A person's membership in one program. One account (user_id, email) can hold several, one per
+ * program; attribution, codes, overrides, the ledger and payouts all hang off this row.
+ */
 export const partners = pgTable(
   "partners",
   {
     id: text("id").primaryKey(),
     /** Portal login. Null for partners the owner created without an account yet. */
-    userId: text("user_id")
-      .unique()
-      .references(() => users.id, { onDelete: "set null" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
     programId: text("program_id")
       .notNull()
       .references(() => programs.id),
@@ -35,9 +37,9 @@ export const partners = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull(),
     /** The owner's own id for this partner; keys the `payout.confirmed` webhook. */
-    externalId: text("external_id").unique(),
+    externalId: text("external_id"),
     /** Network profile id when the partner joined through the network and shared details. */
-    networkProfileId: text("network_profile_id").unique(),
+    networkProfileId: text("network_profile_id"),
     /** Optional note from the partner's application (e.g. where they promote). */
     applicationNote: text("application_note"),
     statusChangedAt: timestamptz("status_changed_at"),
@@ -45,10 +47,32 @@ export const partners = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
-    uniqueIndex("partners_email_lower_unique").on(sql`lower(${table.email})`),
+    uniqueIndex("partners_email_program_unique").on(sql`lower(${table.email})`, table.programId),
+    uniqueIndex("partners_user_program_unique").on(table.userId, table.programId),
+    uniqueIndex("partners_external_id_program_unique").on(table.externalId, table.programId),
+    uniqueIndex("partners_network_profile_program_unique").on(
+      table.networkProfileId,
+      table.programId,
+    ),
     index("partners_program_status_idx").on(table.programId, table.status),
+    index("partners_email_idx").on(sql`lower(${table.email})`),
   ],
 );
+
+/**
+ * How a partner wants to be paid, entered by the partner in the portal and shown to the owner
+ * in the payout CSV. One row per account (shared by all the account's programs). The details
+ * are encrypted at rest with a key derived from AUTH_SECRET.
+ */
+export const payeeDetails = pgTable("payee_details", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  method: text("method", { enum: ["paypal", "wise", "bank_transfer", "other"] }).notNull(),
+  /** AES-256-GCM: base64url(iv).base64url(ciphertext+tag). */
+  detailsEncrypted: text("details_encrypted").notNull(),
+  updatedAt: updatedAt(),
+});
 
 /** Per-partner commission override. A null column inherits the program's value. */
 export const partnerOverrides = pgTable(

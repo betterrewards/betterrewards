@@ -1,0 +1,147 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Database } from "~/server/db/index";
+import { payeeDetails, payouts, users } from "~/server/db/schema/index";
+import type { EmailMessage } from "~/server/email/mailer";
+import { sendNotification } from "~/server/services/notifications";
+import { applyToProgram, createPartner } from "~/server/services/partners";
+import {
+  decryptPayeeDetails,
+  encryptPayeeDetails,
+  getPayeeDetails,
+  savePayeeDetails,
+} from "~/server/services/payees";
+import { createProgram } from "~/server/services/programs";
+import { partnersForUser } from "~/server/services/queries";
+import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+
+const SECRET = "s".repeat(40);
+
+describe("payee details encryption", () => {
+  it("round-trips and fails closed with another secret", () => {
+    const sealed = encryptPayeeDetails(SECRET, "IBAN DE00 0000 0000 0000 0000 00");
+    expect(sealed).not.toContain("IBAN");
+    expect(decryptPayeeDetails(SECRET, sealed)).toBe("IBAN DE00 0000 0000 0000 0000 00");
+    expect(decryptPayeeDetails("t".repeat(40), sealed)).toBeNull();
+    expect(decryptPayeeDetails(SECRET, "garbage")).toBeNull();
+  });
+});
+
+describe.skipIf(!hasTestDatabase)("memberships, payee details and notifications", () => {
+  let db: Database;
+  let drop: () => Promise<void>;
+  const sent: EmailMessage[] = [];
+  const mailer = { send: async (message: EmailMessage) => void sent.push(message) };
+  const program = (name: string, slug: string) =>
+    createProgram(
+      db,
+      null,
+      {
+        name,
+        slug,
+        destinationUrl: "https://www.saas.example.com/",
+        rate: { type: "percent", bps: 2000 },
+        duration: { kind: "lifetime" },
+        holdDays: 30,
+        attributionWindowDays: 30,
+        discount: null,
+        eligibleStripeProductIds: [],
+      },
+      "usr_owner",
+    );
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDatabase());
+    await db.insert(users).values([
+      { id: "usr_owner", email: "owner@example.com", role: "owner" },
+      { id: "usr_pat", email: "pat@example.com", role: "partner" },
+    ]);
+    await program("Pro", "pro");
+    await program("Teams", "teams");
+  });
+  afterAll(async () => {
+    await drop?.();
+  });
+
+  it("lets one account join several programs, once each", async () => {
+    const input = { userId: "usr_pat", email: "pat@example.com", name: "Pat", note: null };
+    const pro = await applyToProgram(db, null, { ...input, programSlug: "pro" });
+    const teams = await applyToProgram(db, null, { ...input, programSlug: "teams" });
+    expect(pro.id).not.toBe(teams.id);
+    expect((await applyToProgram(db, null, { ...input, programSlug: "pro" })).id).toBe(pro.id);
+    const rows = await partnersForUser(db, "usr_pat");
+    expect(rows.map((row) => row.program.name)).toEqual(["Pro", "Teams"]);
+    await expect(
+      createPartner(
+        db,
+        null,
+        {
+          name: "Pat",
+          email: "PAT@example.com",
+          programId: pro.programId,
+          externalId: null,
+          approve: true,
+        },
+        "usr_owner",
+      ),
+    ).rejects.toMatchObject({ code: "duplicate" });
+  });
+
+  it("stores payee details encrypted and audits without the details", async () => {
+    await savePayeeDetails(db, SECRET, "usr_pat", {
+      method: "paypal",
+      details: "pat@paypal.example.com",
+    });
+    const [row] = await db.select().from(payeeDetails).where(eq(payeeDetails.userId, "usr_pat"));
+    expect(row?.detailsEncrypted).not.toContain("paypal.example.com");
+    expect(await getPayeeDetails(db, SECRET, "usr_pat")).toMatchObject({
+      method: "paypal",
+      details: "pat@paypal.example.com",
+    });
+    const audit = await db.execute<{ data: unknown }>(
+      "select data from audit_events where type = 'payee_details.updated'",
+    );
+    expect(JSON.stringify(audit.rows)).not.toContain("paypal.example.com");
+  });
+
+  it("emails staff about applications and partners about approval and payouts", async () => {
+    const [pro] = await partnersForUser(db, "usr_pat");
+    if (!pro) throw new Error("membership");
+    const deps = { db, mailer, appUrl: "https://rewards.example.com" };
+    expect(
+      await sendNotification(deps, { type: "partner_applied", partnerId: pro.partner.id }),
+    ).toBe(1);
+    expect(sent.at(-1)).toMatchObject({
+      to: "owner@example.com",
+      subject: "New partner application: Pat",
+    });
+    // Not approved yet: no welcome email.
+    expect(
+      await sendNotification(deps, { type: "partner_approved", partnerId: pro.partner.id }),
+    ).toBe(0);
+    expect(await sendNotification(deps, { type: "network_applications", count: 2 })).toBe(1);
+    expect(sent.at(-1)?.subject).toBe("2 new partner applications from the network");
+
+    await db.execute(`update partners set status = 'approved' where id = '${pro.partner.id}'`);
+    expect(
+      await sendNotification(deps, { type: "partner_approved", partnerId: pro.partner.id }),
+    ).toBe(1);
+    expect(sent.at(-1)).toMatchObject({ to: "pat@example.com", subject: "Welcome to Pro" });
+    expect(sent.at(-1)?.text).toContain(`/portal?program=${pro.program.id}`);
+
+    await db.execute("insert into payout_batches (id) values ('pob_1')");
+    await db.insert(payouts).values({
+      id: "pay_1",
+      batchId: "pob_1",
+      partnerId: pro.partner.id,
+      currency: "usd",
+      amount: 1_234,
+      status: "paid",
+      reference: "ref-1",
+    });
+    expect(await sendNotification(deps, { type: "payout_paid", payoutId: "pay_1" })).toBe(1);
+    expect(sent.at(-1)).toMatchObject({ subject: "Payout sent: 12.34 USD" });
+    expect(sent.at(-1)?.text).toContain("ref-1");
+    await expect(sendNotification(deps, { type: "unknown" })).rejects.toThrow(/Invalid/);
+  });
+});

@@ -64,6 +64,16 @@ export const envSchema = z
       .regex(/^[A-Za-z0-9_-]{40,}$/, "PKCS#8 key, base64url")
       .optional()
       .or(z.literal("").transform(() => undefined)),
+    /**
+     * During a key rotation: the old NETWORK_PRIVATE_KEY, so the instance keeps working until
+     * the owner clicks Rotate in Admin → Network. Remove it afterwards.
+     */
+    NETWORK_PREVIOUS_PRIVATE_KEY: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{40,}$/, "PKCS#8 key, base64url")
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
     /** Trust X-Forwarded-For for client IPs (only behind your own reverse proxy). */
     TRUST_PROXY: booleanString.transform((value) => value ?? false),
   })

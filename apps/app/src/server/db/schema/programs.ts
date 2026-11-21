@@ -70,6 +70,8 @@ export const programs = pgTable(
     /** Stripe Coupon created for this program when it has a discount. */
     stripeCouponId: text("stripe_coupon_id"),
     endsAt: timestamptz("ends_at"),
+    /** Shown on the join page and, when listed, in the network directory. */
+    description: text("description"),
     /** Published to the connected network's directory (only while the instance is connected). */
     networkListed: boolean("network_listed").notNull().default(false),
     createdAt: createdAt(),

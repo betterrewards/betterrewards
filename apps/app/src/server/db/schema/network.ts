@@ -54,6 +54,14 @@ export const networkApplications = pgTable(
     profileId: text("profile_id").notNull(),
     displayName: text("display_name").notNull(),
     verified: boolean("verified").notNull(),
+    /** The network's reputation snapshot when the application was pulled (null if not sent). */
+    reputation: jsonb("reputation").$type<{
+      level: "new" | "rising" | "established" | "trusted";
+      companies: number;
+      referrals: number;
+      activeCustomers: number;
+      voidRate: number;
+    }>(),
     channels: jsonb("channels").$type<{ url: string; type: string }[]>().notNull(),
     note: text("note"),
     status: networkApplicationStatus("status").notNull().default("pending"),

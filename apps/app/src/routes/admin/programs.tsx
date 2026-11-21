@@ -12,6 +12,7 @@ import {
 } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { Textarea } from "~/components/ui/textarea";
 import { formatMoney } from "~/lib/format";
 import {
   archiveProgramFn,
@@ -136,6 +137,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
   const [form, setForm] = useState({
     name: p?.name ?? "",
     destinationUrl: p?.destinationUrl ?? "https://",
+    description: p?.description ?? "",
     rateType: p?.rateType ?? "percent",
     percent: p?.rateBps != null ? String(p.rateBps / 100) : "30",
     flatAmount: p?.rateAmount != null ? String(p.rateAmount) : "",
@@ -157,6 +159,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     return {
       name: form.name,
       destinationUrl: form.destinationUrl,
+      description: form.description.trim() || null,
       rate:
         form.rateType === "percent"
           ? { type: "percent" as const, bps: Math.round(Number(form.percent) * 100) }
@@ -212,6 +215,16 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
             onChange={(e) => set({ destinationUrl: e.target.value })}
           />
         </Field>
+        <div className="md:col-span-2">
+          <Field label={t("description")} hint={t("descriptionHint")}>
+            <Textarea
+              rows={2}
+              maxLength={2000}
+              value={form.description}
+              onChange={(e) => set({ description: e.target.value })}
+            />
+          </Field>
+        </div>
         <Field label={t("rate")}>
           <select
             className={nativeSelectClass}

@@ -18,6 +18,7 @@ import {
   decideNetworkApplicationFn,
   disconnectNetworkFn,
   getNetworkFn,
+  rotateNetworkKeyFn,
   setProgramListedFn,
 } from "~/server/fns/network";
 
@@ -62,7 +63,18 @@ function NetworkPage() {
                   {t("lastSync", { date: formatDate(status.connection.lastSyncAt, locale) })}
                 </p>
               ) : null}
-              {!status.connection.keyMatches ? (
+              {status.connection.canRotate && isOwner ? (
+                <div className="grid gap-2 rounded-md border p-3">
+                  <p>{t("rotateHint")}</p>
+                  <Button
+                    className="w-fit"
+                    disabled={pending}
+                    onClick={() => void run(() => rotateNetworkKeyFn(), t("rotated"))}
+                  >
+                    {t("rotate")}
+                  </Button>
+                </div>
+              ) : !status.connection.keyMatches ? (
                 <p className="text-destructive">{t("keyMismatch")}</p>
               ) : null}
               {status.connection.lastError ? (
@@ -166,6 +178,16 @@ function NetworkPage() {
                         <span className="ml-2 text-xs text-muted-foreground">{t("verified")}</span>
                       ) : null}
                     </div>
+                    {application.reputation ? (
+                      <div className="text-xs">
+                        {t(`levels.${application.reputation.level}`)} ·{" "}
+                        {t("reputationStats", {
+                          companies: application.reputation.companies,
+                          referrals: application.reputation.referrals,
+                          active: application.reputation.activeCustomers,
+                        })}
+                      </div>
+                    ) : null}
                     {application.note ? (
                       <div className="max-w-xs text-xs text-muted-foreground">
                         {application.note}

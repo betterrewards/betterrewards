@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { getContext } from "~/server/context";
+import { QUEUES } from "~/server/queue";
 import { clientIp, tooManyRequests } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
 import { ServiceError } from "~/server/services/errors";
@@ -27,13 +28,23 @@ export const Route = createFileRoute("/api/network/consent")({
         const assertion = new URL(request.url).searchParams.get("assertion") ?? "";
         const clear = `${CONSENT_STATE_COOKIE}=; Path=/api/network; HttpOnly; SameSite=Lax; Max-Age=0`;
         try {
-          const { email } = await completeConsent(ctx.db, ctx.account, ctx.network, {
-            assertion,
-            state: readCookie(request, CONSENT_STATE_COOKIE),
-          });
+          const { email, created, programId } = await completeConsent(
+            ctx.db,
+            ctx.account,
+            ctx.network,
+            { assertion, state: readCookie(request, CONSENT_STATE_COOKIE) },
+          );
+          for (const partnerId of created) {
+            await ctx.jobs.send(
+              QUEUES.notification,
+              { type: "partner_approved", partnerId },
+              { singletonKey: `approved:${partnerId}` },
+            );
+          }
           const login = new URL("/login", ctx.env.APP_URL);
           login.searchParams.set("email", email);
           login.searchParams.set("linked", "1");
+          if (programId) login.searchParams.set("next", `/portal?program=${programId}`);
           return new Response(null, {
             status: 302,
             headers: {

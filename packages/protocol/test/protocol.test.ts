@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  applicationSchema,
   aggregateReportSchema,
   canonicalRequest,
   PROTOCOL_VERSION,
@@ -33,6 +34,44 @@ describe("aggregate report schema", () => {
         commissions: [{ currency: "usd", earned: 1, paid: 0, partnerIban: "DE00" }],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe("application schema", () => {
+  const base = {
+    applicationId: "apl_1",
+    programId: "prg_1",
+    profileId: "pro_1",
+    displayName: "Pat",
+    verified: false,
+    channels: [{ url: "https://www.youtube.com/@pat", type: "YouTube" }],
+    note: null,
+    createdAt: "2026-11-22T00:00:00.000Z",
+  };
+
+  it("accepts applications with or without a reputation snapshot", () => {
+    expect(applicationSchema.safeParse(base).success).toBe(true);
+    const reputation = {
+      level: "trusted",
+      companies: 3,
+      referrals: 40,
+      activeCustomers: 30,
+      voidRate: 0.05,
+    };
+    expect(applicationSchema.safeParse({ ...base, reputation }).success).toBe(true);
+  });
+
+  it("rejects an email or unknown reputation fields", () => {
+    expect(applicationSchema.safeParse({ ...base, email: "pat@example.com" }).success).toBe(false);
+    const reputation = {
+      level: "new",
+      companies: 0,
+      referrals: 0,
+      activeCustomers: 0,
+      voidRate: 0,
+      email: "x",
+    };
+    expect(applicationSchema.safeParse({ ...base, reputation }).success).toBe(false);
   });
 });
 

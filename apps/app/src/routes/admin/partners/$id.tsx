@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
@@ -104,6 +104,32 @@ function PartnerPage() {
             <p className="mt-4 text-sm text-muted-foreground">
               {t("applicationNote")}: {partner.applicationNote}
             </p>
+          ) : null}
+          <div className="mt-4 grid gap-1 text-sm">
+            <span className="font-medium">{t("payee")}</span>
+            {data.payee ? (
+              <span className="whitespace-pre-wrap text-muted-foreground">
+                {t(`payeeMethods.${data.payee.method}`)}:{" "}
+                {data.payee.details ?? t("payeeUnreadable")}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">{t("payeeMissing")}</span>
+            )}
+          </div>
+          {data.otherPrograms.length > 0 ? (
+            <div className="mt-4 grid gap-1 text-sm">
+              <span className="font-medium">{t("otherPrograms")}</span>
+              {data.otherPrograms.map((other) => (
+                <Link
+                  key={other.partnerId}
+                  to="/admin/partners/$id"
+                  params={{ id: other.partnerId }}
+                  className="underline"
+                >
+                  {other.programName} ({other.status})
+                </Link>
+              ))}
+            </div>
           ) : null}
         </Card>
 

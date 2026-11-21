@@ -38,6 +38,8 @@ import type { StripeAccount } from "../stripe/account";
 export type NetworkConfig = {
   networkUrl: string;
   privateKey: string;
+  /** The key being rotated away from (NETWORK_PREVIOUS_PRIVATE_KEY), until the rotation. */
+  previousPrivateKey: string | null;
   appUrl: string;
 };
 
@@ -50,14 +52,36 @@ export type NetworkDeps = {
 export function networkConfig(env: {
   NETWORK_URL?: string;
   NETWORK_PRIVATE_KEY?: string;
+  NETWORK_PREVIOUS_PRIVATE_KEY?: string;
   APP_URL: string;
 }): NetworkConfig | null {
   if (!env.NETWORK_URL || !env.NETWORK_PRIVATE_KEY) return null;
   return {
     networkUrl: new URL(env.NETWORK_URL).origin,
     privateKey: env.NETWORK_PRIVATE_KEY,
+    previousPrivateKey: env.NETWORK_PREVIOUS_PRIVATE_KEY ?? null,
     appUrl: env.APP_URL,
   };
+}
+
+/**
+ * The private key matching the public key the network knows: NETWORK_PRIVATE_KEY, or during a
+ * rotation NETWORK_PREVIOUS_PRIVATE_KEY (so syncing continues until the owner rotates).
+ */
+async function signingKey(config: NetworkConfig, registeredPublicKey: string): Promise<string> {
+  if ((await publicKeyFromPrivateKey(config.privateKey)) === registeredPublicKey) {
+    return config.privateKey;
+  }
+  if (
+    config.previousPrivateKey &&
+    (await publicKeyFromPrivateKey(config.previousPrivateKey)) === registeredPublicKey
+  ) {
+    return config.previousPrivateKey;
+  }
+  throw new ServiceError(
+    "key_mismatch",
+    "NETWORK_PRIVATE_KEY is not the registered key. Put the old key in NETWORK_PREVIOUS_PRIVATE_KEY and rotate, or reconnect.",
+  );
 }
 
 async function getConnection(db: Database) {
@@ -65,10 +89,15 @@ async function getConnection(db: Database) {
   return row ?? null;
 }
 
-function clientFor(config: NetworkConfig, deps: NetworkDeps, instanceId?: string) {
+function clientFor(
+  config: NetworkConfig,
+  deps: NetworkDeps,
+  instanceId?: string,
+  privateKey = config.privateKey,
+) {
   return createProtocolClient({
     baseUrl: config.networkUrl,
-    privateKey: config.privateKey,
+    privateKey,
     instanceId,
     fetch: deps.fetch,
     now: deps.now,
@@ -80,6 +109,9 @@ export async function networkStatus(db: Database, env: Parameters<typeof network
   const config = networkConfig(env);
   const connection = await getConnection(db);
   const publicKey = config ? await publicKeyFromPrivateKey(config.privateKey) : null;
+  const previousPublicKey = config?.previousPrivateKey
+    ? await publicKeyFromPrivateKey(config.previousPrivateKey).catch(() => null)
+    : null;
   return {
     networkUrl: env.NETWORK_URL ?? null,
     keyConfigured: Boolean(env.NETWORK_PRIVATE_KEY),
@@ -90,6 +122,11 @@ export async function networkStatus(db: Database, env: Parameters<typeof network
           networkUrl: connection.networkUrl,
           status: connection.status,
           keyMatches: connection.publicKey === publicKey,
+          /** The old key is configured and still registered: the owner can rotate. */
+          canRotate:
+            connection.status === "connected" &&
+            connection.publicKey !== publicKey &&
+            connection.publicKey === previousPublicKey,
           lastSyncAt: connection.lastSyncAt,
           lastError: connection.lastError,
           lastReportDay: connection.lastReportDay,
@@ -163,10 +200,15 @@ export async function disconnectNetwork(
   if (!connection || connection.status !== "connected") throw notFound("Network connection");
   if (config) {
     try {
-      await clientFor(config, deps, connection.instanceId).disconnect();
+      const key = await signingKey(config, connection.publicKey);
+      await clientFor(config, deps, connection.instanceId, key).disconnect();
     } catch (error) {
-      // A revoked or unreachable network should not keep the owner connected locally.
-      if (!(error instanceof ProtocolError) && !(error instanceof TypeError)) throw error;
+      // A revoked or unreachable network, or a lost key, should not keep the owner connected.
+      const expected =
+        error instanceof ProtocolError ||
+        error instanceof TypeError ||
+        error instanceof ServiceError;
+      if (!expected) throw error;
     }
   }
   await db
@@ -187,7 +229,7 @@ export async function listingsToPublish(db: Database): Promise<Listing[]> {
   return rows.map((program) => ({
     programId: program.id,
     name: program.name,
-    description: null,
+    description: program.description?.slice(0, 2000) ?? null,
     rate:
       program.rateType === "percent"
         ? { type: "percent", bps: program.rateBps ?? 0 }
@@ -223,8 +265,13 @@ export async function syncNetwork(
   const connection = await getConnection(db);
   if (!config || connection?.status !== "connected") return { skipped: true as const };
   const now = deps.now ?? (() => new Date());
-  const client = clientFor(config, deps, connection.instanceId);
   try {
+    const client = clientFor(
+      config,
+      deps,
+      connection.instanceId,
+      await signingKey(config, connection.publicKey),
+    );
     const listings = await listingsToPublish(db);
     const hash = await sha256(JSON.stringify(listings));
     let published = false;
@@ -257,6 +304,7 @@ export async function syncNetwork(
             verified: application.verified,
             channels: application.channels.map((c) => ({ url: c.url, type: c.type ?? "Other" })),
             note: application.note,
+            reputation: application.reputation ?? null,
             appliedAt: new Date(application.createdAt),
           }));
         if (rows.length) await db.insert(networkApplications).values(rows).onConflictDoNothing();
@@ -312,23 +360,133 @@ export async function syncNetwork(
 }
 
 /** The owner approves or rejects a network application; the next sync tells the network. */
+/**
+ * The owner approves or rejects a network application; the next sync tells the network. When
+ * the partner already shared their details for another program here, approval creates the
+ * membership right away. Returns the ids of partners created.
+ */
 export async function decideNetworkApplication(
   db: Database,
   input: { id: string; decision: "approved" | "rejected"; actorUserId: string },
   now = new Date(),
-) {
+  account: StripeAccount | null = null,
+): Promise<{ created: string[] }> {
   const updated = await db
     .update(networkApplications)
     .set({ status: input.decision, decidedAt: now, decidedByUserId: input.actorUserId })
     .where(and(eq(networkApplications.id, input.id), eq(networkApplications.status, "pending")))
-    .returning({ id: networkApplications.id });
-  if (updated.length === 0) throw notFound("Pending application");
+    .returning({ profileId: networkApplications.profileId });
+  const application = updated[0];
+  if (!application) throw notFound("Pending application");
   await recordAudit(db, {
     type: `network_application.${input.decision}`,
     actorUserId: input.actorUserId,
     subjectType: "network_application",
     subjectId: input.id,
   });
+  if (input.decision !== "approved") return { created: [] };
+  const [known] = await db
+    .select({ email: partners.email, name: partners.name })
+    .from(partners)
+    .where(eq(partners.networkProfileId, application.profileId))
+    .limit(1);
+  if (!known) return { created: [] };
+  return {
+    created: await linkApprovedApplications(db, account, {
+      profileId: application.profileId,
+      email: known.email,
+      name: known.name,
+    }),
+  };
+}
+
+/**
+ * Turns every approved, not yet linked network application of a profile into a membership
+ * (one partner row per program), reusing a membership the same email already has in that
+ * program. Returns the ids of partners created.
+ */
+async function linkApprovedApplications(
+  db: Database,
+  account: StripeAccount | null,
+  input: { profileId: string; email: string; name: string },
+): Promise<string[]> {
+  const approved = await db
+    .select()
+    .from(networkApplications)
+    .where(
+      and(
+        eq(networkApplications.profileId, input.profileId),
+        eq(networkApplications.status, "approved"),
+        isNull(networkApplications.partnerId),
+      ),
+    )
+    .orderBy(asc(networkApplications.decidedAt));
+  const created: string[] = [];
+  for (const application of approved) {
+    const [existing] = await db
+      .select({ id: partners.id })
+      .from(partners)
+      .where(
+        and(
+          eq(partners.programId, application.programId),
+          sql`(${partners.networkProfileId} = ${input.profileId} or lower(${partners.email}) = ${input.email})`,
+        ),
+      );
+    let partnerId = existing?.id;
+    if (partnerId) {
+      await db
+        .update(partners)
+        .set({ networkProfileId: input.profileId })
+        .where(and(eq(partners.id, partnerId), isNull(partners.networkProfileId)));
+    } else {
+      partnerId = await createPartner(
+        db,
+        account,
+        {
+          name: input.name,
+          email: input.email,
+          programId: application.programId,
+          externalId: null,
+          approve: true,
+        },
+        application.decidedByUserId,
+      );
+      await db
+        .update(partners)
+        .set({ networkProfileId: input.profileId, applicationNote: application.note })
+        .where(eq(partners.id, partnerId));
+      created.push(partnerId);
+    }
+    await db
+      .update(networkApplications)
+      .set({ partnerId })
+      .where(eq(networkApplications.id, application.id));
+  }
+  return created;
+}
+
+/** Rotates to NETWORK_PRIVATE_KEY, signing the change with NETWORK_PREVIOUS_PRIVATE_KEY. */
+export async function rotateNetworkKey(
+  db: Database,
+  config: NetworkConfig | null,
+  actorUserId: string,
+  deps: NetworkDeps = {},
+) {
+  const connection = await getConnection(db);
+  if (!config || connection?.status !== "connected") throw notFound("Network connection");
+  const publicKey = await publicKeyFromPrivateKey(config.privateKey);
+  if (connection.publicKey === publicKey) {
+    throw new ServiceError("already_current", "NETWORK_PRIVATE_KEY is already registered");
+  }
+  const oldKey = await signingKey(config, connection.publicKey);
+  try {
+    await clientFor(config, deps, connection.instanceId, oldKey).rotateKey({ publicKey });
+  } catch (error) {
+    if (error instanceof ProtocolError) throw new ServiceError(error.code, error.message);
+    throw error;
+  }
+  await db.update(networkConnection).set({ publicKey }).where(eq(networkConnection.id, 1));
+  await recordAudit(db, { type: "network.key_rotated", actorUserId });
 }
 
 export async function listNetworkApplications(db: Database) {
@@ -389,7 +547,7 @@ export async function buildReport(
     .select({ id: partners.id, profileId: partners.networkProfileId })
     .from(partners)
     .where(isNotNull(partners.networkProfileId));
-  const partnerStats = [];
+  const partnerStats: AggregateReport["partners"] = [];
   for (const partner of linked) {
     const [refs] = await db
       .select({
@@ -409,13 +567,21 @@ export async function buildReport(
       .where(
         and(eq(commissionEntries.partnerId, partner.id), eq(commissionEntries.kind, "earning")),
       );
-    partnerStats.push({
-      profileId: partner.profileId ?? "",
-      referrals: refs?.total ?? 0,
-      activeCustomers: refs?.active ?? 0,
-      approvedCommissions: entries?.approved ?? 0,
-      voidedCommissions: entries?.voided ?? 0,
-    });
+    // A partner in several programs reports once, with the programs added up.
+    const profileId = partner.profileId ?? "";
+    const current = partnerStats.find((row) => row.profileId === profileId);
+    const row = current ?? {
+      profileId,
+      referrals: 0,
+      activeCustomers: 0,
+      approvedCommissions: 0,
+      voidedCommissions: 0,
+    };
+    row.referrals += refs?.total ?? 0;
+    row.activeCustomers += refs?.active ?? 0;
+    row.approvedCommissions += entries?.approved ?? 0;
+    row.voidedCommissions += entries?.voided ?? 0;
+    if (!current) partnerStats.push(row);
   }
 
   return {
@@ -451,7 +617,12 @@ export async function reportToNetwork(
   } else {
     day = new Date(today.getTime() - DAY_MS);
   }
-  const client = clientFor(config, deps, connection.instanceId);
+  const client = clientFor(
+    config,
+    deps,
+    connection.instanceId,
+    await signingKey(config, connection.publicKey),
+  );
   let sent = 0;
   for (; day < today; day = new Date(day.getTime() + DAY_MS)) {
     const report = await buildReport(db, connection.instanceId, day);
@@ -530,8 +701,8 @@ export async function completeConsent(
     throw new ServiceError("bad_assertion", "The confirmation is for another program");
   }
 
-  const [application] = await db
-    .select()
+  const [approved] = await db
+    .select({ id: networkApplications.id })
     .from(networkApplications)
     .where(
       and(
@@ -539,52 +710,27 @@ export async function completeConsent(
         eq(networkApplications.status, "approved"),
       ),
     )
-    .orderBy(asc(networkApplications.decidedAt))
     .limit(1);
-  if (!application) {
+  if (!approved) {
     throw new ServiceError("not_approved", "Your application has not been approved yet");
   }
 
   const email = assertion.email.toLowerCase();
-  const [linked] = await db
-    .select({ id: partners.id })
+  const created = await linkApprovedApplications(db, account, {
+    profileId: assertion.profileId,
+    email,
+    name: assertion.displayName,
+  });
+  const memberships = await db
+    .select({ id: partners.id, programId: partners.programId })
     .from(partners)
-    .where(
-      sql`${partners.networkProfileId} = ${assertion.profileId} or lower(${partners.email}) = ${email}`,
-    );
-  let partnerId = linked?.id;
-  if (partnerId) {
-    await db
-      .update(partners)
-      .set({ networkProfileId: assertion.profileId })
-      .where(and(eq(partners.id, partnerId), isNull(partners.networkProfileId)));
-  } else {
-    partnerId = await createPartner(
-      db,
-      account,
-      {
-        name: assertion.displayName,
-        email,
-        programId: application.programId,
-        externalId: null,
-        approve: true,
-      },
-      application.decidedByUserId,
-    );
-    await db
-      .update(partners)
-      .set({ networkProfileId: assertion.profileId, applicationNote: application.note })
-      .where(eq(partners.id, partnerId));
-  }
-  await db
-    .update(networkApplications)
-    .set({ partnerId })
-    .where(eq(networkApplications.id, application.id));
+    .where(eq(partners.networkProfileId, assertion.profileId))
+    .orderBy(asc(partners.createdAt));
   await recordAudit(db, {
     type: "network.partner_linked",
-    subjectType: "partner",
-    subjectId: partnerId,
-    data: { profileId: assertion.profileId, consentId: assertion.consentId },
+    subjectType: "network_profile",
+    subjectId: assertion.profileId,
+    data: { consentId: assertion.consentId, partners: memberships.map((row) => row.id) },
   });
-  return { partnerId, email };
+  return { email, created, programId: memberships[0]?.programId ?? null };
 }

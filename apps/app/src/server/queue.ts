@@ -16,6 +16,8 @@ export const QUEUES = {
   networkSync: "network-sync",
   /** Network: daily aggregate report. Scheduled; no-op when off. */
   networkReport: "network-report",
+  /** Send one notification email. data: services/notifications Notification */
+  notification: "notification",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];

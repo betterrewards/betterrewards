@@ -66,12 +66,15 @@ describe("payoutsToCsv", () => {
         partnerEmail: "ada@example.com",
         currency: "usd",
         amount: 10_000,
+        programName: "Pro",
+        payoutMethod: "paypal",
+        payoutDetails: "ada@example.com",
       },
     ]);
     expect(csv).toBe(
       [
-        "payout_id,partner_id,partner_external_id,partner_name,partner_email,currency,amount,amount_minor",
-        'pay_1,ptr_a,ext-42,"Ada, Inc.",ada@example.com,USD,100.00,10000',
+        "payout_id,partner_id,partner_external_id,partner_name,partner_email,currency,amount,amount_minor,program,payout_method,payout_details",
+        'pay_1,ptr_a,ext-42,"Ada, Inc.",ada@example.com,USD,100.00,10000,Pro,paypal,ada@example.com',
         "",
       ].join("\r\n"),
     );
@@ -90,6 +93,6 @@ describe("payoutsToCsv", () => {
       },
     ]);
     const row = csv.split("\r\n")[1];
-    expect(row).toBe(`pay_2,ptr_b,,"'=HYPERLINK(""http://evil"")",'+cmd@example.com,EUR,0.01,1`);
+    expect(row).toBe(`pay_2,ptr_b,,"'=HYPERLINK(""http://evil"")",'+cmd@example.com,EUR,0.01,1,,,`);
   });
 });

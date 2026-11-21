@@ -8,7 +8,9 @@ import { createPayoutBatch } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
 import type { StripeGateway } from "../stripe/gateway";
 import { processStripeEvent } from "../stripe/process";
+import type { Mailer } from "../email/mailer";
 import { type NetworkConfig, reportToNetwork, syncNetwork } from "../services/network";
+import { sendNotification } from "../services/notifications";
 
 // Job handlers run by apps/worker. Kept here so they share the app's services and schema.
 
@@ -21,6 +23,9 @@ export type JobDeps = {
   now: () => Date;
   /** Null unless NETWORK_URL and NETWORK_PRIVATE_KEY are set. */
   network: NetworkConfig | null;
+  /** Null when the worker has no SMTP settings: notifications are then skipped. */
+  mailer: Mailer | null;
+  appUrl: string | null;
 };
 
 export async function runStripeEventJob(deps: JobDeps, eventId: string) {
@@ -69,7 +74,25 @@ export async function runMaintenanceJob(deps: JobDeps) {
 
 /** Network sync round; does nothing unless the instance is connected. */
 export async function runNetworkSyncJob(deps: JobDeps) {
-  return syncNetwork(deps.db, deps.network, { fetch: deps.fetch, now: deps.now });
+  const result = await syncNetwork(deps.db, deps.network, { fetch: deps.fetch, now: deps.now });
+  if (!result.skipped && result.received > 0) {
+    await deps.jobs.send(QUEUES.notification, {
+      type: "network_applications",
+      count: result.received,
+    });
+  }
+  return result;
+}
+
+/** Sends one queued notification email. */
+export async function runNotificationJob(deps: JobDeps, data: unknown) {
+  if (!deps.mailer || !deps.appUrl) {
+    console.warn("[worker] notification skipped: set SMTP_HOST, EMAIL_FROM and APP_URL");
+    return { sent: 0 };
+  }
+  return {
+    sent: await sendNotification({ db: deps.db, mailer: deps.mailer, appUrl: deps.appUrl }, data),
+  };
 }
 
 export async function runNetworkReportJob(deps: JobDeps) {

@@ -10,7 +10,8 @@
     "./queue": "./src/server/queue.ts",
     "./stripe": "./src/server/stripe/gateway.ts",
     "./owner": "./src/server/services/owner.ts",
-    "./network": "./src/server/services/network.ts"
+    "./network": "./src/server/services/network.ts",
+    "./mailer": "./src/server/email/mailer.ts"
   },
   "scripts": {
     "dev": "node scripts/copy-snippet.mjs && vite dev",

@@ -24,6 +24,7 @@ import {
   type NetworkConfig,
   networkConfig,
   reportToNetwork,
+  rotateNetworkKey,
   syncNetwork,
 } from "~/server/services/network";
 import { createProgram } from "~/server/services/programs";
@@ -43,6 +44,7 @@ function fakeNetwork(signingKey: Key, publicKeyString: string) {
     decisions: [] as { id: string; decision: string }[],
     reports: [] as { body: AggregateReport; key: string }[],
     disconnected: false,
+    rotations: 0,
     bodies: [] as string[],
   };
   const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -103,6 +105,11 @@ function fakeNetwork(signingKey: Key, publicKeyString: string) {
       state.reports.push({ body: JSON.parse(body), key: signed.idempotencyKey });
       return Response.json({ ok: true });
     }
+    if (method === "POST" && path === PATHS.rotateKey) {
+      state.instanceKey = await importPublicKey(JSON.parse(body).publicKey);
+      state.rotations++;
+      return Response.json({ ok: true });
+    }
     if (method === "DELETE" && path === PATHS.self) {
       state.disconnected = true;
       return Response.json({ ok: true });
@@ -134,12 +141,14 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
   let network: ReturnType<typeof fakeNetwork>;
   let networkKeys: { publicKey: string; privateKey: string };
   let listedProgram = "";
+  let secondProgram = "";
+  let instanceKeys: { publicKey: string; privateKey: string };
   let now = new Date("2026-06-10T08:00:00.000Z");
   const deps = () => ({ fetch: network.fetch, now: () => now });
 
-  const application = (id: string, profileId: string): Application => ({
+  const application = (id: string, profileId: string, programId = listedProgram): Application => ({
     applicationId: id,
-    programId: listedProgram,
+    programId,
     profileId,
     displayName: `Partner ${profileId}`,
     verified: true,
@@ -165,7 +174,7 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
     await db.insert(users).values({ id: "usr_owner", email: "owner@example.com", role: "owner" });
-    const instanceKeys = await generateKeyPairStrings();
+    instanceKeys = await generateKeyPairStrings();
     networkKeys = await generateKeyPairStrings();
     network = fakeNetwork(await importPrivateKey(networkKeys.privateKey), networkKeys.publicKey);
     const resolved = networkConfig({
@@ -193,6 +202,7 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
       );
     listedProgram = await program("Listed");
     await program("Private");
+    secondProgram = await program("Second");
     await db.update(programs).set({ networkListed: true }).where(eq(programs.id, listedProgram));
   });
 
@@ -224,7 +234,19 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
   });
 
   it("publishes only listed programs, and only when they change", async () => {
-    network.state.queue.push(application("apl_1", "pro_1"), application("apl_2", "pro_2"));
+    network.state.queue.push(
+      {
+        ...application("apl_1", "pro_1"),
+        reputation: {
+          level: "rising",
+          companies: 1,
+          referrals: 3,
+          activeCustomers: 2,
+          voidRate: 0,
+        },
+      },
+      application("apl_2", "pro_2"),
+    );
     const first = await syncNetwork(db, config, deps());
     expect(first).toMatchObject({ published: true, received: 2 });
     expect(network.state.listings).toEqual([
@@ -236,8 +258,10 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
   });
 
   it("stores applications without email or partner rows, then sends decisions once", async () => {
-    const rows = await db.select().from(networkApplications);
+    const rows = await db.select().from(networkApplications).orderBy(networkApplications.id);
     expect(rows.map((row) => row.status)).toEqual(["pending", "pending"]);
+    expect(rows[0]?.reputation).toMatchObject({ level: "rising", referrals: 3 });
+    expect(rows[1]?.reputation).toBeNull();
     expect(await db.select().from(partners)).toHaveLength(0);
 
     await decideNetworkApplication(db, {
@@ -283,8 +307,11 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
       code: "not_approved",
     });
 
-    const { partnerId, email } = await run(await assertion());
+    const { created, email, programId } = await run(await assertion());
     expect(email).toBe("pat@example.com");
+    expect(programId).toBe(listedProgram);
+    expect(created).toHaveLength(1);
+    const partnerId = created[0] ?? "";
     const [partner] = await db.select().from(partners).where(eq(partners.id, partnerId));
     expect(partner).toMatchObject({
       status: "approved",
@@ -293,8 +320,28 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
       networkProfileId: "pro_1",
       programId: listedProgram,
     });
-    // Repeating the flow links the same partner.
-    expect((await run(await assertion())).partnerId).toBe(partnerId);
+    // Repeating the flow creates nothing new.
+    expect((await run(await assertion())).created).toEqual([]);
+  });
+
+  it("adds a membership per program once the partner's details are known", async () => {
+    network.state.queue.push(application("apl_3", "pro_1", secondProgram));
+    await syncNetwork(db, config, deps());
+    const { created } = await decideNetworkApplication(
+      db,
+      { id: "apl_3", decision: "approved", actorUserId: "usr_owner" },
+      now,
+    );
+    expect(created).toHaveLength(1);
+    const memberships = await db
+      .select()
+      .from(partners)
+      .where(eq(partners.networkProfileId, "pro_1"))
+      .orderBy(partners.createdAt);
+    expect(memberships.map((row) => [row.programId, row.email, row.status])).toEqual([
+      [listedProgram, "pat@example.com", "approved"],
+      [secondProgram, "pat@example.com", "approved"],
+    ]);
   });
 
   it("reports daily counts with only linked partners and no personal data", async () => {
@@ -307,10 +354,33 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
       instanceId: "ins_fake",
       periodStart: "2026-06-11T00:00:00.000Z",
       periodEnd: "2026-06-12T00:00:00.000Z",
+      // Two memberships, one partner entry.
       partners: [{ profileId: "pro_1", referrals: 0, activeCustomers: 0 }],
     });
     expect(JSON.stringify(network.state.reports)).not.toMatch(/@|cus_|acct_/);
     expect(await reportToNetwork(db, config, deps())).toEqual({ sent: 0 });
+  });
+
+  it("rotates the key: syncing continues with the previous key until the rotation", async () => {
+    const next = await generateKeyPairStrings();
+    const rotating = networkConfig({
+      APP_URL,
+      NETWORK_URL: NETWORK,
+      NETWORK_PRIVATE_KEY: next.privateKey,
+      NETWORK_PREVIOUS_PRIVATE_KEY: instanceKeys.privateKey,
+    });
+    const newOnly = networkConfig({
+      APP_URL,
+      NETWORK_URL: NETWORK,
+      NETWORK_PRIVATE_KEY: next.privateKey,
+    });
+    if (!rotating || !newOnly) throw new Error("config");
+    await expect(syncNetwork(db, newOnly, deps())).rejects.toMatchObject({ code: "key_mismatch" });
+    await syncNetwork(db, rotating, deps());
+    await rotateNetworkKey(db, rotating, "usr_owner", deps());
+    expect(network.state.rotations).toBe(1);
+    await syncNetwork(db, newOnly, deps());
+    config = newOnly;
   });
 
   it("disconnects and stops syncing", async () => {

@@ -120,13 +120,22 @@ export async function applyToProgram(
     .where(and(eq(programs.slug, input.programSlug), eq(programs.status, "active")));
   if (!program) throw notFound("Program");
 
+  // One membership per program; the same account may join several programs.
   const [existing] = await db
     .select()
     .from(partners)
     .where(
-      sql`${partners.userId} = ${input.userId} or lower(${partners.email}) = ${input.email.toLowerCase()}`,
+      and(
+        eq(partners.programId, program.id),
+        sql`(${partners.userId} = ${input.userId} or lower(${partners.email}) = ${input.email.toLowerCase()})`,
+      ),
     );
-  if (existing) return existing;
+  if (existing) {
+    if (!existing.userId) {
+      await db.update(partners).set({ userId: input.userId }).where(eq(partners.id, existing.id));
+    }
+    return existing;
+  }
 
   const [config] = await db.select().from(settings);
   const status: PartnerStatus = config?.autoApprovePartners ? "approved" : "pending";
@@ -198,7 +207,10 @@ export async function createPartner(
     });
   } catch (error) {
     if (pgErrorCode(error) === UNIQUE_VIOLATION) {
-      throw new ServiceError("duplicate", "A partner with this email or external id exists");
+      throw new ServiceError(
+        "duplicate",
+        "This email or external id is already a partner in this program",
+      );
     }
     throw error;
   }

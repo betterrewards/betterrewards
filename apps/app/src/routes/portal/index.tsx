@@ -1,5 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { z } from "zod";
 import { EntriesTable } from "~/components/entries-table";
 import {
   Card,
@@ -7,10 +9,15 @@ import {
   CopyField,
   Empty,
   Money,
+  Field,
+  nativeSelectClass,
   PageHeader,
   Stat,
   StatusBadge,
+  useAction,
 } from "~/components/kit";
+import { Button } from "~/components/ui/button";
+import { Textarea } from "~/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -20,12 +27,97 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { formatDate, formatMoney } from "~/lib/format";
-import { getPortal } from "~/server/fns/portal";
+import { getPortal, savePayeeFn } from "~/server/fns/portal";
+
+const METHODS = ["paypal", "wise", "bank_transfer", "other"] as const;
 
 export const Route = createFileRoute("/portal/")({
-  loader: () => getPortal().catch(() => null),
+  validateSearch: z.object({ program: z.string().max(64).optional() }),
+  loaderDeps: ({ search }) => ({ program: search.program }),
+  loader: ({ deps }) => getPortal({ data: deps }).catch(() => null),
   component: PortalPage,
 });
+
+type PortalData = Awaited<ReturnType<typeof getPortal>>;
+
+/** Switches between the account's programs. */
+function ProgramSwitcher({ data }: { data: PortalData }) {
+  const t = useTranslations("portal");
+  const ts = useTranslations("states");
+  const navigate = useNavigate({ from: Route.fullPath });
+  if (data.memberships.length < 2) return null;
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      {t("program")}
+      <select
+        className={nativeSelectClass}
+        value={data.program.id}
+        onChange={(event) => void navigate({ search: { program: event.target.value } })}
+      >
+        {data.memberships.map((row) => (
+          <option key={row.programId} value={row.programId}>
+            {row.name} ({ts(row.status)})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Payout method, shared by all the account's programs on this instance. */
+function PayeeCard({ data }: { data: PortalData }) {
+  const t = useTranslations("portal");
+  const tc = useTranslations("common");
+  const { run, pending } = useAction();
+  const [method, setMethod] = useState<(typeof METHODS)[number]>(data.payee?.method ?? "paypal");
+  const [details, setDetails] = useState(data.payee?.details ?? "");
+  return (
+    <Card title={t("payee")} className="mt-4">
+      {!data.payee ? <p className="mb-3 text-sm text-destructive">{t("payeeMissing")}</p> : null}
+      <form
+        className="grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run(() => savePayeeFn({ data: { method, details } }), tc("save"));
+        }}
+      >
+        <Field label={t("payeeMethod")}>
+          <select
+            aria-label={t("payeeMethod")}
+            className={nativeSelectClass}
+            value={method}
+            onChange={(event) =>
+              setMethod(METHODS.find((value) => value === event.target.value) ?? "other")
+            }
+          >
+            {METHODS.map((value) => (
+              <option key={value} value={value}>
+                {t(`methods.${value}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("payeeDetails")} hint={t("payeeHint")}>
+          <Textarea
+            aria-label={t("payeeDetails")}
+            required
+            minLength={3}
+            maxLength={1000}
+            rows={3}
+            placeholder={t("payeeDetailsPlaceholder")}
+            value={details}
+            onChange={(event) => setDetails(event.target.value)}
+          />
+        </Field>
+        <div className="flex justify-end">
+          <Button type="submit" disabled={pending}>
+            {tc("save")}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
 
 function PortalPage() {
   const t = useTranslations("portal");
@@ -43,9 +135,17 @@ function PortalPage() {
     );
   if (!data.overview) {
     return (
-      <Card>
-        <Empty>{data.partner.status === "rejected" ? t("rejected") : t("pendingReview")}</Empty>
-      </Card>
+      <>
+        <PageHeader
+          title={t("title")}
+          description={data.program.name}
+          actions={<ProgramSwitcher data={data} />}
+        />
+        <Card>
+          <Empty>{data.partner.status === "rejected" ? t("rejected") : t("pendingReview")}</Empty>
+        </Card>
+        <PayeeCard data={data} />
+      </>
     );
   }
   const { overview, program } = data;
@@ -58,7 +158,11 @@ function PortalPage() {
 
   return (
     <>
-      <PageHeader title={t("title")} description={program.name} />
+      <PageHeader
+        title={t("title")}
+        description={program.name}
+        actions={<ProgramSwitcher data={data} />}
+      />
       {data.partner.status === "suspended" ? (
         <div className="mb-4">
           <StatusBadge state="suspended" />
@@ -153,6 +257,7 @@ function PortalPage() {
           </Table>
         )}
       </Card>
+      <PayeeCard data={data} />
     </>
   );
 }

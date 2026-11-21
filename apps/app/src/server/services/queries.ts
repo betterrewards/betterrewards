@@ -102,9 +102,21 @@ export async function partnerDetail(db: Database, partnerId: string) {
     balances(db, partnerId),
     listEntries(db, { partnerId, limit: 50 }),
   ]);
+  // The same person's memberships in other programs (same email).
+  const otherPrograms = await db
+    .select({ partnerId: partners.id, programName: programs.name, status: partners.status })
+    .from(partners)
+    .innerJoin(programs, eq(programs.id, partners.programId))
+    .where(
+      and(
+        sql`lower(${partners.email}) = ${row.partner.email.toLowerCase()}`,
+        sql`${partners.id} <> ${partnerId}`,
+      ),
+    );
   return {
     partner: row.partner,
     program: row.program,
+    otherPrograms,
     override: overrideFromRow(row.override ?? undefined),
     codes,
     promotionCodes: promos,
@@ -247,13 +259,20 @@ export async function getSettings(db: Database) {
 // ---------------------------------------------------------------------------------------------
 // Partner portal
 
-export async function partnerForUser(db: Database, userId: string) {
-  const [row] = await db
+/** Every program membership of an account, oldest first. */
+export async function partnersForUser(db: Database, userId: string) {
+  return db
     .select({ partner: partners, program: programs })
     .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
-    .where(eq(partners.userId, userId));
-  return row ?? null;
+    .where(eq(partners.userId, userId))
+    .orderBy(asc(partners.createdAt));
+}
+
+/** The account's membership in one program, if any. */
+export async function partnerForUserInProgram(db: Database, userId: string, programId: string) {
+  const rows = await partnersForUser(db, userId);
+  return rows.find((row) => row.program.id === programId) ?? null;
 }
 
 export async function portalOverview(db: Database, partnerId: string, now: Date) {

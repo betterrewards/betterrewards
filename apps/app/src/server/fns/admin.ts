@@ -7,6 +7,7 @@ import { getContext, stripeWebhookUrl } from "../context";
 import { settings, users, webhookEndpoints } from "../db/schema/index";
 import { QUEUES } from "../queue";
 import { recordAudit } from "../services/audit";
+import { getPayeeDetails } from "../services/payees";
 import { checkStripe, importCatalog } from "../services/catalog";
 import { ServiceError } from "../services/errors";
 import { voidEntry } from "../services/ledger";
@@ -79,7 +80,10 @@ export const getPartner = createServerFn({ method: "GET" })
     const ctx = getContext();
     const detail = await partnerDetail(ctx.db, data.id);
     if (!detail) throw new ServiceError("not_found", "Partner not found", 404);
-    return { ...detail, trackingDomain: ctx.env.TRACKING_DOMAIN ?? null };
+    const payee = detail.partner.userId
+      ? await getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, detail.partner.userId)
+      : null;
+    return { ...detail, payee, trackingDomain: ctx.env.TRACKING_DOMAIN ?? null };
   });
 
 export const createPartnerFn = createServerFn({ method: "POST" })
@@ -95,12 +99,20 @@ export const createPartnerFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
-    return createPartner(
+    const partnerId = await createPartner(
       ctx.db,
       ctx.account,
       { ...data, externalId: data.externalId || null },
       user.id,
     );
+    if (data.approve) {
+      await ctx.jobs.send(
+        QUEUES.notification,
+        { type: "partner_approved", partnerId },
+        { singletonKey: `approved:${partnerId}` },
+      );
+    }
+    return partnerId;
   });
 
 export const setPartnerStatusFn = createServerFn({ method: "POST" })
@@ -109,6 +121,13 @@ export const setPartnerStatusFn = createServerFn({ method: "POST" })
     const user = await requireStaff();
     const ctx = getContext();
     await setPartnerStatus(ctx.db, ctx.account, data.id, data.status, user.id);
+    if (data.status === "approved") {
+      await ctx.jobs.send(
+        QUEUES.notification,
+        { type: "partner_approved", partnerId: data.id },
+        { singletonKey: `approved:${data.id}` },
+      );
+    }
   });
 
 export const setPartnerOverrideFn = createServerFn({ method: "POST" })
@@ -224,8 +243,16 @@ export const markPayoutPaidFn = createServerFn({ method: "POST" })
       actorUserId: user.id,
       now: new Date(),
     });
-    // Deliver the payout.confirmed notification now rather than at the next scheduled run.
-    if (newlyPaid) await ctx.jobs.send(QUEUES.webhookDelivery, {});
+    // Deliver the payout.confirmed notification now rather than at the next scheduled run,
+    // and tell the partner.
+    if (newlyPaid) {
+      await ctx.jobs.send(QUEUES.webhookDelivery, {});
+      await ctx.jobs.send(
+        QUEUES.notification,
+        { type: "payout_paid", payoutId: data.id },
+        { singletonKey: `paid:${data.id}` },
+      );
+    }
   });
 
 export const markPayoutFailedFn = createServerFn({ method: "POST" })

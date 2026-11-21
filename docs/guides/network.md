@@ -43,6 +43,12 @@ pulls new applications and sends your decisions. A daily report goes out after m
 
 ## Partners from the network
 
+A partner can join several of your programs. Each approved program becomes its own
+membership (own codes, terms and payouts) under the same email; the portal has a program
+switcher. Applications show the partner's network reputation (level and counts reported by
+other companies) next to their channels.
+
+
 1. A partner applies on the network. The application shows up under **Admin → Network**.
 2. You approve or reject it. The network tells the partner.
 3. An approved partner clicks **Share details** on the network. Their browser comes to
@@ -52,8 +58,16 @@ pulls new applications and sends your decisions. A daily report goes out after m
    expiry and the instance id, then creates the partner (approved) with the shared email.
 4. The partner signs in with that email and gets their referral link like any other partner.
 
+## Rotating the key
+
+1. `create-network-key` for a new key.
+2. Put the current value of `NETWORK_PRIVATE_KEY` into `NETWORK_PREVIOUS_PRIVATE_KEY` and the
+   new key into `NETWORK_PRIVATE_KEY`; restart the app and the worker. Syncing keeps working
+   with the previous key.
+3. Admin → Network → **Rotate key** (owner). The network now only accepts the new key.
+4. Remove `NETWORK_PREVIOUS_PRIVATE_KEY`.
+
 ## Disconnecting
 
 **Admin → Network → Disconnect** removes your listings from the directory. Partners you
-already have keep working. To rotate the key, disconnect, set a new `NETWORK_PRIVATE_KEY`,
-and connect again with a new code.
+already have keep working.

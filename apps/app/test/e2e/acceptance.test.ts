@@ -314,9 +314,11 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
     const [payout] = await db.select().from(payouts);
     expect(payout).toMatchObject({ partnerId, currency: "usd", amount: 1_500, status: "pending" });
 
-    const csv = await payoutBatchCsv(db, batchId!);
-    expect(csv.split("\r\n")[1]).toBe(
-      `${payout!.id},${partnerId},ext-ada,Ada Example,ada@example.com,USD,15.00,1500`,
+    const csv = await payoutBatchCsv(db, batchId!, "x".repeat(32));
+    expect(csv.split("\r\n")[1]).toMatch(
+      new RegExp(
+        `^${payout!.id},${partnerId},ext-ada,Ada Example,ada@example.com,USD,15.00,1500,[^,]+,,$`,
+      ),
     );
 
     // Entries already in a batch are not paid twice.

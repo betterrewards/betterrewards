@@ -6,10 +6,12 @@ import {
   runMaintenanceJob,
   runNetworkReportJob,
   runNetworkSyncJob,
+  runNotificationJob,
   runPayoutBatchJob,
   runStripeEventJob,
   runWebhookDeliveryJob,
 } from "@betterrewards/app/jobs";
+import { createSmtpMailer } from "@betterrewards/app/mailer";
 import { networkConfig } from "@betterrewards/app/network";
 import { createOwner } from "@betterrewards/app/owner";
 import { generateKeyPairStrings } from "@betterrewards/protocol";
@@ -86,8 +88,21 @@ async function work(env: WorkerEnv): Promise<void> {
             APP_URL: env.APP_URL,
             NETWORK_URL: env.NETWORK_URL,
             NETWORK_PRIVATE_KEY: env.NETWORK_PRIVATE_KEY,
+            NETWORK_PREVIOUS_PRIVATE_KEY: env.NETWORK_PREVIOUS_PRIVATE_KEY,
           })
         : null,
+    mailer:
+      env.SMTP_HOST && env.EMAIL_FROM
+        ? createSmtpMailer({
+            SMTP_HOST: env.SMTP_HOST,
+            SMTP_PORT: env.SMTP_PORT,
+            SMTP_SECURE: env.SMTP_SECURE ?? env.SMTP_PORT === 465,
+            SMTP_USER: env.SMTP_USER,
+            SMTP_PASSWORD: env.SMTP_PASSWORD,
+            EMAIL_FROM: env.EMAIL_FROM,
+          })
+        : null,
+    appUrl: env.APP_URL ?? null,
   };
 
   const options = { localConcurrency: env.WORKER_CONCURRENCY };
@@ -100,6 +115,9 @@ async function work(env: WorkerEnv): Promise<void> {
   await boss.work(QUEUES.maintenance, async () => runMaintenanceJob(deps));
   await boss.work(QUEUES.networkSync, async () => runNetworkSyncJob(deps));
   await boss.work(QUEUES.networkReport, async () => runNetworkReportJob(deps));
+  await boss.work(QUEUES.notification, options, async ([job]) =>
+    job ? runNotificationJob(deps, job.data) : null,
+  );
 
   await setSchedule(boss, QUEUES.approveDue, env.APPROVE_CRON);
   await setSchedule(boss, QUEUES.webhookDelivery, env.WEBHOOK_DELIVERY_CRON);

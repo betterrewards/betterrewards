@@ -33,3 +33,93 @@ export function magicLinkEmail(input: {
     ].join("\n"),
   };
 }
+
+function simpleEmail(input: {
+  to: string;
+  subject: string;
+  lines: string[];
+  link?: { label: string; url: string };
+}): EmailMessage {
+  const text = [
+    ...input.lines,
+    ...(input.link ? ["", `${input.link.label}: ${input.link.url}`] : []),
+  ];
+  const html = [
+    ...input.lines.map((line) => `<p>${escapeHtml(line)}</p>`),
+    ...(input.link
+      ? [
+          `<p><a href="${escapeHtml(input.link.url)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">${escapeHtml(input.link.label)}</a></p>`,
+        ]
+      : []),
+  ];
+  return { to: input.to, subject: input.subject, text: text.join("\n"), html: html.join("\n") };
+}
+
+/** To the owner and admins: someone applied through the join page. */
+export function partnerAppliedEmail(input: {
+  to: string;
+  partnerName: string;
+  programName: string;
+  url: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `New partner application: ${input.partnerName}`,
+    lines: [`${input.partnerName} applied to ${input.programName}.`],
+    link: { label: "Review application", url: input.url },
+  });
+}
+
+/** To the owner and admins: new applications arrived from the network. */
+export function networkApplicationsEmail(input: {
+  to: string;
+  count: number;
+  url: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `${input.count} new partner ${input.count === 1 ? "application" : "applications"} from the network`,
+    lines: [
+      "Partners applied to your listed programs. They share their email only after you approve and they agree.",
+    ],
+    link: { label: "Review applications", url: input.url },
+  });
+}
+
+/** To a partner whose membership was approved. */
+export function partnerApprovedEmail(input: {
+  to: string;
+  name: string;
+  programName: string;
+  url: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `Welcome to ${input.programName}`,
+    lines: [
+      `Hi ${input.name}, you're in: ${input.programName} approved your partner account.`,
+      "Sign in with this email to get your referral link and see your commissions.",
+    ],
+    link: { label: "Open your partner portal", url: input.url },
+  });
+}
+
+/** To a partner whose payout was marked paid. */
+export function payoutPaidEmail(input: {
+  to: string;
+  name: string;
+  amount: string;
+  programName: string;
+  reference: string | null;
+  url: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `Payout sent: ${input.amount}`,
+    lines: [
+      `Hi ${input.name}, your payout of ${input.amount} for ${input.programName} was marked as paid.`,
+      ...(input.reference ? [`Reference: ${input.reference}`] : []),
+    ],
+    link: { label: "See your payouts", url: input.url },
+  });
+}

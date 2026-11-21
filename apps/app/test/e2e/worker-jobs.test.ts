@@ -46,6 +46,8 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
     db,
     gateway: null,
     network: null,
+    mailer: null,
+    appUrl: null,
     jobs: {
       send: async (name, data) => {
         sent.push({ name, data });

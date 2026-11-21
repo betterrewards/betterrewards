@@ -21,7 +21,7 @@ payment ─▶ pending ──(hold period ends)──▶ approved ──(payout 
 
 Admin → Payouts → **Create payout batch** (or set `PAYOUT_BATCH_CRON`, for example
 `0 9 1 * *` for 09:00 UTC on the 1st, to create batches automatically). A batch has one payout
-per partner and currency:
+per partner membership (a person in several programs gets one per program) and currency:
 
 - includes every approved commission not already in a payout, with reversals netted;
 - skips balances below the currency's minimum (Settings, for example `usd=5000`); they carry over;
@@ -30,12 +30,16 @@ per partner and currency:
 Paying is always manual:
 
 1. **Download CSV**: `payout_id, partner_id, partner_external_id, partner_name, partner_email,
-   currency, amount, amount_minor`. Cells that a spreadsheet would run as formulas are prefixed
-   with `'`.
+   currency, amount, amount_minor, program, payout_method, payout_details`. Partners enter
+   their payout method (PayPal, Wise, bank transfer or other) once in the portal; it is stored
+   encrypted with a key derived from `AUTH_SECRET` (changing the secret means partners enter it
+   again) and shown on the partner page. Cells that a spreadsheet would run as formulas are
+   prefixed with `'`.
 2. Pay each partner in your bank, PayPal, Wise or anything else.
 3. **Mark paid** with your transfer reference. The payout's commissions become paid, and a
    `payout.confirmed` notification is sent to your webhook endpoints (below).
-   **Mark failed** releases the commissions for the next batch.
+   **Mark failed** releases the commissions for the next batch. The partner gets a
+   "payout sent" email.
 
 ## `payout.confirmed` webhook
 
@@ -98,3 +102,14 @@ constant time. Reject timestamps more than 5 minutes from now.
 
 `PayoutAdapter` in `packages/core` is the extension point for paying through Stripe Connect,
 PayPal or Wise. None is built in; paying is manual, so funds never pass through betterrewards.
+
+## Notification emails
+
+The worker sends these (queued, retried; skipped with a warning when the worker has no
+`SMTP_HOST`/`EMAIL_FROM`):
+
+| To | When |
+|---|---|
+| Owner and admins | someone applies on a join page; new applications arrive from the network |
+| Partner | their membership in a program is approved (link to that program's portal) |
+| Partner | a payout is marked paid |
