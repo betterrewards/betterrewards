@@ -8,9 +8,6 @@ you whom to pay and how much. Money never flows through better-rewards or any th
 pay partners yourself from a CSV export and mark them paid; your own systems can follow along
 through a signed `payout.confirmed` webhook.
 
-> **TODO (license):** No license has been chosen yet. Until a `LICENSE` file is added, all
-> rights are reserved. Do not publish this repository before the license decision is made.
-
 ## What it does
 
 - **Tracking:** `https://your-saas.com/?via=<code>` plus a 2.4 KB snippet, or optional short
@@ -31,14 +28,19 @@ You need Docker, an SMTP server (sign-in is by email magic link) and a Stripe ac
 ```sh
 cp .env.example .env
 #   AUTH_SECRET=$(openssl rand -base64 32)
-#   OWNER_EMAIL=you@example.com          # becomes the owner on first sign-in
 #   SMTP_HOST=... EMAIL_FROM=...         # or use the bundled mail catcher, below
 #   STRIPE_API_KEY=rk_... STRIPE_WEBHOOK_SECRET=whsec_...
-docker compose up
+docker compose up -d
+
+# Make yourself the owner (once):
+docker compose exec worker node worker/index.mjs create-owner you@example.com
 ```
 
-Open http://localhost:3000, sign in with `OWNER_EMAIL`, and follow the Stripe page in the admin
-UI. Only PostgreSQL (bundled), your Stripe keys and SMTP are required.
+Open http://localhost:3000, sign in with that email, and follow the Stripe page in the admin UI.
+Only PostgreSQL (bundled), your Stripe keys and SMTP are required.
+
+Everyone else who signs in gets a partner account. To hand ownership to someone else later, run
+`create-owner other@example.com --replace` (the current owner becomes an admin).
 
 No mail provider yet? Set `SMTP_HOST=mailpit` and `SMTP_PORT=1025`, run
 `docker compose --profile dev-mail up`, and read sign-in emails at http://localhost:8025.
@@ -86,9 +88,14 @@ Requires Node 24, pnpm 11 and Docker (for Postgres). TypeScript 7 (native `tsc`)
 pnpm install
 docker compose up -d postgres
 export DATABASE_URL=postgres://better_rewards:better_rewards@localhost:5432/better_rewards
-pnpm db:migrate && pnpm seed       # schema + fictional demo data
+pnpm db:migrate && pnpm seed       # schema + fictional demo data (owner: owner@example.com)
+pnpm create-owner you@example.com  # or make yourself the owner
 pnpm dev                           # app on http://localhost:3000 (needs the .env variables)
 pnpm test                          # set TEST_DATABASE_URL to include the Postgres tests
 pnpm lint                          # oxlint (type-aware) + oxfmt --check + brand check
 pnpm typecheck && pnpm build
 ```
+
+## License
+
+[MIT](LICENSE)

@@ -278,7 +278,8 @@ enough.
 |---|---|---|
 | Dashboard design | **Keep the predecessor's dashboard color palettes.** | Ported to `apps/app/src/styles/app.css`: cream/ink/cobalt light palette with sun-orange focus ring, ink dark palette, cobalt halftone sidebar, 5-color chart palette, success/sun/peach tokens, 1rem radius; light/dark/system toggle; sign-in and join pages pinned to light. Brand fonts were not copied (system fonts). |
 | Webhook payouts | **Manual payouts only.** | The webhook payout adapter is removed. Marking a payout paid sends `payout.confirmed` as a notification (with reference and paid_at); delivery results never change payout state. Migrations regenerated (unreleased). |
-| `OWNER_EMAIL` | Explained (see reply); pending confirmation. | |
+| `OWNER_EMAIL` | **Replaced by a `create-owner <email> [--replace]` command run after deploying.** | `OWNER_EMAIL` removed. New accounts are always partners; the command pre-creates (or promotes) the owner account and refuses a second owner without `--replace`. The login page explains the command while no owner exists. |
+| License | **MIT.** | `LICENSE` added (copyright "The better-rewards authors"); `license: MIT` in every package. |
 
 ## 7. Verification report (Phase 7, CHECKPOINT 3)
 
@@ -294,7 +295,7 @@ Source `modern` @ `16debc4`. Target history: fresh, 18 local commits, nothing pu
 | No "LYM"/"lym.sh" outside docs/migration | **Met** | `scripts/check-brand.mjs` (in `pnpm lint` and CI); also no other source names, personal emails, Cloudflare/Wise ids. |
 | Secret scan clean | **Met** | gitleaks v8.28.0: history (all commits) and working tree, no leaks. In CI as its own job. |
 | No customer data in fixtures | **Met** | Only `example.com` addresses and made-up Stripe ids; seed data is fictional. |
-| No LICENSE file; README TODO | **Met** | README "TODO (license)". SECURITY.md also has a TODO for the security contact. |
+| No LICENSE file; README TODO | **Superseded**: MIT chosen at checkpoint 3, `LICENSE` added. | SECURITY.md still has a TODO for the security contact. |
 
 ### Bugs found by verification
 
@@ -304,13 +305,13 @@ Source `modern` @ `16debc4`. Target history: fresh, 18 local commits, nothing pu
 
 ### Open questions for CHECKPOINT 3
 
-1. **`OWNER_EMAIL` is required.** It decides who becomes owner instead of "first sign-up wins". OK?
+1. ~~`OWNER_EMAIL`~~: decided, `create-owner` command (5d).
 2. ~~Webhook payout adapter semantics~~: decided, manual payouts only (5d).
 3. **UI port depth:** the shadcn primitives, status tones and table patterns were ported. The
    pages were rewritten for the single-business model, because the predecessor's pages were tied
    to organizations, products, settlements and Wise. The theme is now neutral. Do you want more of
    the predecessor's dashboard design (sidebar, charts with recharts, detail sheets) ported?
-4. **Security contact** for SECURITY.md (and the license, already a TODO).
+4. **Security contact** for SECURITY.md. (License decided: MIT.)
 5. **Not ported, as decided:** Wise payouts (Q13), the better-auth plugin (Q9), the marketing site
    and marketplace (Q10). Abandoned checkouts and FX were dropped (Q11).
 

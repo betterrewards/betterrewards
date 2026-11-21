@@ -8,14 +8,16 @@ import {
   runStripeEventJob,
   runWebhookDeliveryJob,
 } from "@better-rewards/app/jobs";
+import { createOwner } from "@better-rewards/app/owner";
 import { createBoss, ensureQueues, QUEUES, type QueueName } from "@better-rewards/app/queue";
 import { createStripeClient, createStripeGateway } from "@better-rewards/app/stripe";
 import type { PgBoss } from "pg-boss";
 import { parseWorkerEnv, type WorkerEnv } from "./env";
 
 // Commands (same Docker image as the app):
-//   node worker/index.mjs migrate   apply database migrations, then exit
-//   node worker/index.mjs           run background jobs
+//   node worker/index.mjs migrate                               apply migrations, then exit
+//   node worker/index.mjs create-owner <email> [--replace]      set the instance owner, then exit
+//   node worker/index.mjs                                       run background jobs
 // The build copies the SQL migrations next to the bundle (dist/migrations).
 const MIGRATIONS_FOLDER =
   process.env.MIGRATIONS_DIR ?? fileURLToPath(new URL("./migrations", import.meta.url));
@@ -25,6 +27,21 @@ async function migrate(databaseUrl: string): Promise<void> {
   try {
     await runMigrations(db, MIGRATIONS_FOLDER);
     console.info("[migrate] database is up to date");
+  } finally {
+    await closeDatabase(db);
+  }
+}
+
+/** Sets the instance owner. They then sign in at APP_URL with a magic link or Google. */
+async function setOwner(databaseUrl: string, args: string[]): Promise<void> {
+  const email = args.find((arg) => !arg.startsWith("--"));
+  if (!email) throw new UsageError("Usage: create-owner <email> [--replace]");
+  const db = createDatabase(databaseUrl, { max: 1 });
+  try {
+    const result = await createOwner(db, email, { replace: args.includes("--replace") });
+    const demoted = result.demoted.length ? ` (now admin: ${result.demoted.join(", ")})` : "";
+    console.info(`[create-owner] ${result.email} is the owner (${result.outcome})${demoted}`);
+    console.info("[create-owner] sign in with this email at APP_URL");
   } finally {
     await closeDatabase(db);
   }
@@ -79,16 +96,26 @@ async function work(env: WorkerEnv): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (process.argv[2] === "migrate") {
+  const [command, ...args] = process.argv.slice(2);
+  if (command === "migrate" || command === "create-owner") {
     const url = process.env.DATABASE_URL;
-    if (!url) throw new Error("DATABASE_URL is required");
-    await migrate(url);
+    if (!url) throw new UsageError("DATABASE_URL is required");
+    await (command === "migrate" ? migrate(url) : setOwner(url, args));
     return;
+  }
+  if (command) {
+    throw new UsageError(`Unknown command "${command}" (expected migrate or create-owner)`);
   }
   await work(parseWorkerEnv(process.env));
 }
 
+class UsageError extends Error {}
+
 main().catch((error: unknown) => {
-  console.error("[worker] fatal", error);
+  // Expected failures (bad arguments, an owner already set) get a one-line message.
+  const expected =
+    error instanceof UsageError || (error instanceof Error && error.name === "ServiceError");
+  if (expected) console.error(`[worker] ${error.message}`);
+  else console.error("[worker] fatal", error);
   process.exit(1);
 });

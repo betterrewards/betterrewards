@@ -11,8 +11,9 @@ Each story names the test that covers it. Paths are relative to the repository r
 
 ### Setup
 
-- **O1.** As the owner, I sign in with the email in `OWNER_EMAIL` and get full access; anyone
-  else who signs up is a partner account, never an admin. *(auth hooks in `apps/app/src/server/auth/auth.ts`)*
+- **O1.** As the owner, I run `create-owner <email>` once after deploying, then sign in with
+  that email and get full access; anyone else who signs up is a partner account, never an admin.
+  *(`apps/app/test/db/owner.test.ts`)*
 - **O2.** As the owner, I connect my own Stripe account with a restricted key and a webhook
   endpoint, and see which permissions are granted. *(Admin → Stripe; [stripe-setup](../guides/stripe-setup.md))*
 - **O3.** As the owner, I import my Stripe products so a program can pay only on some of them.

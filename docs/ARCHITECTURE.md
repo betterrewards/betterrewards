@@ -25,6 +25,7 @@ One Docker image, three commands:
 | Command | Role |
 |---|---|
 | `node worker/index.mjs migrate` | applies SQL migrations, exits (compose runs it first) |
+| `node worker/index.mjs create-owner <email> [--replace]` | sets the instance owner, exits |
 | `node app/server/index.mjs` | TanStack Start app (Nitro node server): UI, API, Stripe webhook, tracking, short links |
 | `node worker/index.mjs` | pg-boss worker: Stripe event processing, approvals, payout batches, webhook delivery, maintenance |
 

@@ -1,4 +1,4 @@
-// Demo data for local development: `DATABASE_URL=... OWNER_EMAIL=you@example.com pnpm seed`.
+// Demo data for local development: `DATABASE_URL=... SEED_OWNER_EMAIL=you@example.com pnpm seed`.
 // Everything here is fictional (example.com addresses, made-up Stripe ids). Run it on an empty,
 // migrated database; it refuses to run when partners already exist.
 import { createClickId, createEarning, createId } from "@better-rewards/core";
@@ -11,9 +11,9 @@ import {
   payouts,
   referralCodes,
   referrals,
-  users,
 } from "../src/server/db/schema/index";
 import { approveDueEntries } from "../src/server/services/ledger";
+import { createOwner } from "../src/server/services/owner";
 import { createPartner, setPartnerStatus } from "../src/server/services/partners";
 import { createPayoutBatch, markPayoutPaid } from "../src/server/services/payouts";
 import { createProgram } from "../src/server/services/programs";
@@ -22,7 +22,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 async function main() {
   const url = process.env.DATABASE_URL;
-  const ownerEmail = (process.env.OWNER_EMAIL ?? "owner@example.com").toLowerCase();
+  const ownerEmail = process.env.SEED_OWNER_EMAIL ?? "owner@example.com";
   if (!url) throw new Error("DATABASE_URL is required");
   const db = createDatabase(url, { max: 2 });
   try {
@@ -31,12 +31,7 @@ async function main() {
       return;
     }
     const now = new Date();
-    const [owner] = await db
-      .insert(users)
-      .values({ id: createId("usr"), email: ownerEmail, name: "Owner", role: "owner" })
-      .onConflictDoUpdate({ target: users.email, set: { role: "owner" } })
-      .returning();
-    const ownerId = owner?.id ?? "";
+    const { userId: ownerId } = await createOwner(db, ownerEmail, { replace: true });
 
     const programId = await createProgram(
       db,

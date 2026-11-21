@@ -32,8 +32,8 @@ const ID_PREFIX: Record<string, string> = {
 
 /**
  * Sign-in: email magic link (always, delivered over SMTP) and Google (when configured).
- * There are no passwords. OWNER_EMAIL becomes the owner on first sign-in; everyone else starts
- * as a partner account and only gets admin rights from the owner.
+ * There are no passwords. Every new account is a partner account: the owner is set from the shell
+ * (`create-owner`, which pre-creates the account) and admins are added by the owner.
  */
 export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
   const { db, env, mailer } = input;
@@ -73,7 +73,7 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
             data: {
               ...user,
               email: user.email.toLowerCase(),
-              role: user.email.toLowerCase() === env.OWNER_EMAIL ? "owner" : "partner",
+              role: "partner",
             },
           }),
           // A partner the owner added by email gets linked to the account on first sign-in.

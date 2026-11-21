@@ -26,12 +26,14 @@ better-rewards is self-hosted. You operate the instance, its database and its se
 ### Money
 
 The instance never holds, moves or has credentials to move money. It computes what you owe and
-either exports a CSV or sends a signed `payout.confirmed` webhook to a system you control.
+exports a CSV; you pay and mark payouts paid, which sends a signed `payout.confirmed` notification
+to systems you control.
 
 ### Authentication and authorization
 
 - Sign-in is by email magic link (single use, 10 minutes) or Google. There are no passwords.
-- Roles: `owner` (the account matching `OWNER_EMAIL`), `admin` (added by the owner), `partner`.
+- Roles: `owner` (set from the server shell with `create-owner`), `admin` (added by the owner),
+  `partner` (everyone else who signs in). Nobody can make themselves owner through the web.
   Every admin server function checks the session role. Partners only see their own data.
 - Sessions are httpOnly cookies managed by better-auth. State-changing requests must be
   same-origin (CSRF middleware); only the Stripe webhook and the public tracking endpoints are

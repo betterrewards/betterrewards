@@ -5,7 +5,6 @@ const base = {
   APP_URL: "http://localhost:3000",
   DATABASE_URL: "postgres://postgres:postgres@localhost:5432/better_rewards",
   AUTH_SECRET: "x".repeat(32),
-  OWNER_EMAIL: "Owner@Example.com",
   SMTP_HOST: "smtp.example.com",
   EMAIL_FROM: "Rewards <rewards@example.com>",
 };
@@ -17,7 +16,6 @@ describe("parseEnv", () => {
     expect(env.TRACKING_DOMAIN).toBeUndefined();
     expect(env.NETWORK_URL).toBeUndefined();
     expect(env.TRUST_PROXY).toBe(false);
-    expect(env.OWNER_EMAIL).toBe("owner@example.com");
   });
 
   it("treats empty optional values as unset", () => {

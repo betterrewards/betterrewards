@@ -50,6 +50,7 @@ export const en = {
     send: "Email me a link",
     sent: "Check your inbox. The link works once and expires in 10 minutes.",
     google: "Continue with Google",
+    ownerMissing: "This instance has no owner yet. On the server, run:",
   },
   nav: {
     overview: "Overview",
@@ -289,6 +290,7 @@ export const zh: DeepStrings<Messages> = {
     send: "发送登录链接",
     sent: "请查收邮件。链接只能使用一次，10 分钟内有效。",
     google: "使用 Google 登录",
+    ownerMissing: "这个实例还没有所有者。请在服务器上执行：",
   },
   nav: {
     overview: "概览",

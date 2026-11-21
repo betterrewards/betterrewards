@@ -29,6 +29,12 @@ function LoginPage() {
       <div className="w-full max-w-sm rounded-xl border bg-card p-6">
         <h1 className="text-2xl">{t("title")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
+        {options.ownerMissing ? (
+          <p className="mt-4 rounded-md border border-sun/40 bg-secondary p-3 text-xs">
+            {t("ownerMissing")}{" "}
+            <code className="font-mono">node worker/index.mjs create-owner you@example.com</code>
+          </p>
+        ) : null}
         {state === "sent" ? (
           <p className="mt-6 rounded-md border bg-muted p-3 text-sm">{t("sent")}</p>
         ) : (

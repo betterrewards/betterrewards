@@ -2,8 +2,8 @@
 
 The terms used in the code, the UI and the docs.
 
-**Owner**: the person who runs the instance for their SaaS business. Signs in with
-`OWNER_EMAIL`. Can do everything, including team, settings and webhook endpoints.
+**Owner**: the person who runs the instance for their SaaS business, set from the server with
+`create-owner <email>`. Can do everything, including team, settings and webhook endpoints.
 
 **Admin**: a team member the owner adds. Manages partners, programs, commissions and payouts.
 
