@@ -10,6 +10,8 @@ export const QUEUES = {
   payoutBatch: "payout-batch",
   /** Deliver due outbound webhooks. Scheduled, and enqueued after new deliveries. */
   webhookDelivery: "webhook-delivery",
+  /** Housekeeping: re-enqueue stalled Stripe events, prune rate-limit counters. Scheduled. */
+  maintenance: "maintenance",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];

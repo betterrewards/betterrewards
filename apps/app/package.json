@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./db": "./src/server/db/index.ts"
+    "./db": "./src/server/db/index.ts",
+    "./jobs": "./src/server/jobs/index.ts",
+    "./queue": "./src/server/queue.ts",
+    "./stripe": "./src/server/stripe/gateway.ts"
   },
   "scripts": {
     "dev": "node scripts/copy-snippet.mjs && vite dev",
