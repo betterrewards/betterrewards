@@ -9,6 +9,12 @@ const optionalString = z
   .transform((value) => (value === "" ? undefined : value))
   .optional();
 
+/** "true" | "false"; empty (as docker compose passes unset values) counts as unset. */
+const booleanString = z
+  .enum(["true", "false", ""])
+  .optional()
+  .transform((value) => (value === "" || value === undefined ? undefined : value === "true"));
+
 const hostname = z
   .string()
   .trim()
@@ -37,7 +43,7 @@ export const envSchema = z
     SMTP_HOST: z.string().trim().min(1),
     SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
     /** Implicit TLS (usually port 465). Defaults to true only for port 465; 587 uses STARTTLS. */
-    SMTP_SECURE: z.enum(["true", "false"]).optional(),
+    SMTP_SECURE: booleanString,
     SMTP_USER: optionalString,
     SMTP_PASSWORD: optionalString,
     /** Sender, e.g. "Rewards <rewards@example.com>". */
@@ -45,10 +51,7 @@ export const envSchema = z
     /** Optional network integration. Empty = off (default). */
     NETWORK_URL: optionalString,
     /** Trust X-Forwarded-For for client IPs (only behind your own reverse proxy). */
-    TRUST_PROXY: z
-      .enum(["true", "false"])
-      .default("false")
-      .transform((value) => value === "true"),
+    TRUST_PROXY: booleanString.transform((value) => value ?? false),
   })
   .refine((env) => (env.SMTP_USER === undefined) === (env.SMTP_PASSWORD === undefined), {
     message: "set both SMTP_USER and SMTP_PASSWORD, or neither",
@@ -56,7 +59,7 @@ export const envSchema = z
   })
   .transform(({ SMTP_SECURE, ...env }) => ({
     ...env,
-    SMTP_SECURE: SMTP_SECURE === undefined ? env.SMTP_PORT === 465 : SMTP_SECURE === "true",
+    SMTP_SECURE: SMTP_SECURE ?? env.SMTP_PORT === 465,
   }));
 
 export type Env = z.infer<typeof envSchema>;

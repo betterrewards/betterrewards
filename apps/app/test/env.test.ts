@@ -27,6 +27,19 @@ describe("parseEnv", () => {
     expect(env.TRACKING_DOMAIN).toBeUndefined();
   });
 
+  it("treats empty strings from docker compose as unset", () => {
+    const env = parseEnv({
+      ...base,
+      SMTP_SECURE: "",
+      TRUST_PROXY: "",
+      SMTP_USER: "",
+      SMTP_PASSWORD: "",
+    });
+    expect(env.SMTP_SECURE).toBe(false);
+    expect(env.TRUST_PROXY).toBe(false);
+    expect(env.SMTP_USER).toBeUndefined();
+  });
+
   it("rejects a tracking domain with a scheme", () => {
     expect(() => parseEnv({ ...base, TRACKING_DOMAIN: "https://go.example.com" })).toThrow(
       /TRACKING_DOMAIN/,
