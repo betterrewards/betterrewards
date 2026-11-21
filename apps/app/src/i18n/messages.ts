@@ -229,7 +229,8 @@ export const en = {
     rotate: "Rotate key",
     rotated: "Key rotated. You can remove NETWORK_PREVIOUS_PRIVATE_KEY.",
     levels: { new: "New", rising: "Rising", established: "Established", trusted: "Trusted" },
-    reputationStats: "referred customers at {companies} companies: {referrals} ({active} active)",
+    reputationStats: "{referrals} referred customers at {companies} companies ({active} active)",
+    noReferralsYet: "no referrals reported yet",
     disconnect: "Disconnect",
     disconnectConfirm:
       "Disconnect? Your listings leave the directory; partners you already have stay.",
@@ -532,6 +533,7 @@ export const zh: DeepStrings<Messages> = {
     rotated: "密钥已轮换。可以移除 NETWORK_PREVIOUS_PRIVATE_KEY。",
     levels: { new: "新人", rising: "成长中", established: "稳定", trusted: "可信" },
     reputationStats: "在 {companies} 家公司推荐客户 {referrals} 位（{active} 位活跃）",
+    noReferralsYet: "尚无上报的推荐",
     disconnect: "断开连接",
     disconnectConfirm: "确定断开？你的推广计划会从目录中移除，已有的推广者不受影响。",
     listings: "公开的推广计划",

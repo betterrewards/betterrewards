@@ -52,7 +52,7 @@ function NetworkPage() {
           ) : connected && status.connection ? (
             <div className="grid gap-2 text-sm">
               <p>
-                <StatusBadge state="approved" />{" "}
+                <StatusBadge state="active" />{" "}
                 {t("connectedTo", { url: status.connection.networkUrl })}
               </p>
               <p className="text-muted-foreground">
@@ -180,12 +180,14 @@ function NetworkPage() {
                     </div>
                     {application.reputation ? (
                       <div className="text-xs">
-                        {t(`levels.${application.reputation.level}`)} ·{" "}
-                        {t("reputationStats", {
-                          companies: application.reputation.companies,
-                          referrals: application.reputation.referrals,
-                          active: application.reputation.activeCustomers,
-                        })}
+                        {t(`levels.${application.reputation.level}`)}
+                        {application.reputation.referrals > 0
+                          ? ` · ${t("reputationStats", {
+                              companies: application.reputation.companies,
+                              referrals: application.reputation.referrals,
+                              active: application.reputation.activeCustomers,
+                            })}`
+                          : ` · ${t("noReferralsYet")}`}
                       </div>
                     ) : null}
                     {application.note ? (

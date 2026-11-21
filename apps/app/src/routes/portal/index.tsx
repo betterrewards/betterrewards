@@ -223,7 +223,7 @@ function PortalPage() {
           ) : null}
         </Card>
       </div>
-      <Card title={tc("amount")} className="mt-4">
+      <Card title={t("clicks")} className="mt-4">
         <ClicksChart data={overview.daily} />
       </Card>
       <Card title={tn("commissions")} className="mt-4">
