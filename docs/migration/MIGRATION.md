@@ -271,3 +271,46 @@ enough.
 | 5 | worker: approve-after-hold, payout batches (CSV + webhook adapter), webhook delivery retries | several |
 | 6 | README, ARCHITECTURE, SECURITY, CONTRIBUTING, guides | `docs: …` |
 | 7 | brand grep gate, secret scan, fixture review, acceptance E2E green → **CHECKPOINT 3** | `chore: scrub and verify` |
+
+## 7. Verification report (Phase 7, CHECKPOINT 3)
+
+Source `modern` @ `16debc4`. Target history: fresh, 18 local commits, nothing pushed.
+
+### Acceptance criteria
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| `docker compose up` works with Postgres + Stripe keys only | **Met, with SMTP** (decision Q19: sign-in is by magic link). No Cloudflare, Neon, Tinybird or Svix. | Full stack run: `migrate` exits 0, app healthy, worker running; a click, a signed `checkout.session.completed` (200) and a forged one (400) went through; the worker attributed the customer and cleared the payload. |
+| E2E with signed Stripe test-mode fixtures: click → signup attribution → invoice.paid → pending → approved after hold → refund reversal → CSV payout → mark paid | **Met** | `apps/app/test/e2e/acceptance.test.ts`. Per Q4 the reversal is exercised on a pending renewal; a refund after approval is shown to change nothing. Also covers redelivery, a bad signature, and out-of-order refunds. |
+| Typecheck, lint, tests pass in CI | **Met locally**; CI not run (no remote) | `pnpm typecheck`, `pnpm lint` (oxlint type-aware, oxfmt, brand check), `pnpm test` = 111 tests with Postgres, `pnpm build`, `docker build`. |
+| No "LYM"/"lym.sh" outside docs/migration | **Met** | `scripts/check-brand.mjs` (in `pnpm lint` and CI); also no other source names, personal emails, Cloudflare/Wise ids. |
+| Secret scan clean | **Met** | gitleaks v8.28.0: history (all commits) and working tree, no leaks. In CI as its own job. |
+| No customer data in fixtures | **Met** | Only `example.com` addresses and made-up Stripe ids; seed data is fictional. |
+| No LICENSE file; README TODO | **Met** | README "TODO (license)". SECURITY.md also has a TODO for the security contact. |
+
+### Bugs found by verification
+
+- Empty boolean env values from compose made the app return 500 (fixed, tested).
+- Refunds arriving before their payment were dropped (fixed: retried for referred customers, tested).
+- The brand check silently passed on macOS (`\b` unsupported by `git grep -E`; fixed, verified with a planted match).
+
+### Open questions for CHECKPOINT 3
+
+1. **`OWNER_EMAIL` is required.** It decides who becomes owner instead of "first sign-up wins". OK?
+2. **Webhook payout adapter semantics:** `payout.confirmed` is sent when the batch is created; a
+   2xx from your endpoint marks the payout paid, and exhausting retries fails it. Alternative:
+   emit it after a manual "mark paid" as a notification only. Which do you want?
+3. **UI port depth:** the shadcn primitives, status tones and table patterns were ported. The
+   pages were rewritten for the single-business model, because the predecessor's pages were tied
+   to organizations, products, settlements and Wise. The theme is now neutral. Do you want more of
+   the predecessor's dashboard design (sidebar, charts with recharts, detail sheets) ported?
+4. **Security contact** for SECURITY.md (and the license, already a TODO).
+5. **Not ported, as decided:** Wise payouts (Q13), the better-auth plugin (Q9), the marketing site
+   and marketplace (Q10). Abandoned checkouts and FX were dropped (Q11).
+
+### Notes
+
+- Local Docker on this machine prompts the macOS keychain when pulling images; the verification
+  used an anonymous Docker config. Your own `docker compose up` is unaffected.
+- `pnpm-workspace.yaml` excludes `oxlint-tsgolint@7.0.2008` from pnpm's minimum release age (it
+  was published days ago) and denies esbuild's install script (prebuilt binaries are used).
