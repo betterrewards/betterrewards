@@ -20,7 +20,7 @@ const report = {
 
 describe("aggregate report schema", () => {
   it("accepts aggregates", () => {
-    expect(aggregateReportSchema.parse(report)).toEqual(report);
+    expect(aggregateReportSchema.parse(report)).toEqual({ ...report, partners: [] });
   });
 
   it("rejects any extra field, so PII cannot be smuggled in", () => {
