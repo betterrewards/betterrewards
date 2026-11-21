@@ -28,7 +28,6 @@ export const Route = createFileRoute("/admin/network")({
 
 function NetworkPage() {
   const t = useTranslations("network");
-  const ts = useTranslations("states");
   const locale = useLocale();
   const { status, applications, programs, viewerRole } = Route.useLoaderData();
   const { run, pending } = useAction();
@@ -194,7 +193,7 @@ function NetworkPage() {
                     </ul>
                   </TableCell>
                   <TableCell>
-                    <StatusBadge state={application.status} /> {ts(application.status)}
+                    <StatusBadge state={application.status} />
                     {application.status === "approved" && !application.partnerId ? (
                       <div className="text-xs text-muted-foreground">{t("awaitingConsent")}</div>
                     ) : null}
