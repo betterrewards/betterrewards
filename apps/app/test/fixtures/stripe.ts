@@ -88,6 +88,7 @@ export function chargeRefunded(input: {
   paymentIntent: string;
   amount: number;
   refunded: number;
+  customer?: string;
 }) {
   return {
     id: input.id,
@@ -96,6 +97,7 @@ export function chargeRefunded(input: {
     amount_refunded: input.refunded,
     currency: "usd",
     payment_intent: input.paymentIntent,
+    customer: input.customer ?? null,
     refunded: input.refunded >= input.amount,
   };
 }
@@ -107,7 +109,12 @@ export class FakeStripeGateway implements StripeGateway {
   checkoutLineItems = new Map<string, RevenueLineItem[]>();
   charges = new Map<
     string,
-    { amount: number; amountRefunded: number; paymentIntentId: string | null }
+    {
+      amount: number;
+      amountRefunded: number;
+      paymentIntentId: string | null;
+      customerId: string | null;
+    }
   >();
 
   async listCheckoutLineItems(sessionId: string) {

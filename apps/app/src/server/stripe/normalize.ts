@@ -91,6 +91,7 @@ export type ChargePayload = {
   amount: number;
   amount_refunded: number;
   payment_intent: IdOrObject;
+  customer: IdOrObject;
 };
 
 export type DisputePayload = {

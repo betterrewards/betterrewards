@@ -17,9 +17,12 @@ export interface StripeGateway {
   findCheckoutSessionForSubscription(subscriptionId: string): Promise<CheckoutSignals | null>;
   /** metadata.br_click_id set on the customer by the SDK at signup. */
   getCustomerMetadata(customerId: string): Promise<Record<string, string>>;
-  getCharge(
-    chargeId: string,
-  ): Promise<{ amount: number; amountRefunded: number; paymentIntentId: string | null }>;
+  getCharge(chargeId: string): Promise<{
+    amount: number;
+    amountRefunded: number;
+    paymentIntentId: string | null;
+    customerId: string | null;
+  }>;
 }
 
 export type CheckoutSignals = {
@@ -121,6 +124,7 @@ export function createStripeGateway(stripe: Stripe): StripeGateway {
         amount: charge.amount,
         amountRefunded: charge.amount_refunded,
         paymentIntentId: idOf(charge.payment_intent),
+        customerId: idOf(charge.customer),
       };
     },
   };

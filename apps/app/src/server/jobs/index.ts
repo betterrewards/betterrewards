@@ -1,4 +1,4 @@
-import { and, inArray, lt } from "drizzle-orm";
+import { and, eq, lt } from "drizzle-orm";
 import type { Database } from "../db/index";
 import { stripeEvents } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
@@ -74,14 +74,17 @@ export async function runWebhookDeliveryJob(deps: JobDeps) {
   });
 }
 
-/** Re-enqueues Stripe events that were recorded but not processed (e.g. enqueue failed). */
+/**
+ * Re-enqueues Stripe events that were recorded but never picked up (e.g. the enqueue failed).
+ * Failed events are retried by pg-boss and then left for a manual retry from the admin UI.
+ */
 export async function runMaintenanceJob(deps: JobDeps) {
   const stale = await deps.db
     .select({ id: stripeEvents.id })
     .from(stripeEvents)
     .where(
       and(
-        inArray(stripeEvents.status, ["received", "failed"]),
+        eq(stripeEvents.status, "received"),
         lt(stripeEvents.receivedAt, new Date(deps.now().getTime() - 5 * 60 * 1000)),
       ),
     )

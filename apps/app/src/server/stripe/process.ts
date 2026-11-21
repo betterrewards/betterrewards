@@ -43,6 +43,9 @@ type Outcome = Record<string, unknown> & { result: string };
 
 class NotConfiguredError extends Error {}
 
+/** How long a refund/dispute for a referred customer waits for its payment to be recorded. */
+const RETRY_UNMATCHED_MS = 24 * 60 * 60 * 1000;
+
 function requireGateway(deps: ProcessDeps): StripeGateway {
   if (!deps.gateway) throw new NotConfiguredError("STRIPE_API_KEY is not configured");
   return deps.gateway;
@@ -94,6 +97,8 @@ async function dispatch(deps: ProcessDeps, event: Stripe.Event): Promise<Outcome
       const charge = object as ChargePayload;
       return applyReversal(deps, {
         eventId: event.id,
+        occurredAt,
+        customerId: stripeIdOf(charge.customer),
         paymentIntentId: stripeIdOf(charge.payment_intent),
         chargeAmount: charge.amount,
         reversedAmount: charge.amount_refunded,
@@ -107,6 +112,8 @@ async function dispatch(deps: ProcessDeps, event: Stripe.Event): Promise<Outcome
       const charge = await requireGateway(deps).getCharge(chargeId);
       return applyReversal(deps, {
         eventId: event.id,
+        occurredAt,
+        customerId: charge.customerId,
         paymentIntentId: stripeIdOf(dispute.payment_intent) ?? charge.paymentIntentId,
         chargeAmount: charge.amount,
         reversedAmount: Math.min(charge.amount, charge.amountRefunded + dispute.amount),
@@ -368,6 +375,8 @@ async function applyReversal(
   deps: ProcessDeps,
   input: {
     eventId: string;
+    occurredAt: Date;
+    customerId: string | null;
     paymentIntentId: string | null;
     chargeAmount: number;
     reversedAmount: number;
@@ -389,7 +398,21 @@ async function applyReversal(
         ),
       )
       .for("update");
-    if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
+    if (!earning) {
+      // Stripe does not guarantee order: a refund can arrive before the payment's event has
+      // been processed. For a referred customer, fail so the job is retried (for a day);
+      // for anyone else there is nothing to reverse.
+      const [referral] = input.customerId
+        ? await tx
+            .select({ id: referrals.id })
+            .from(referrals)
+            .where(eq(referrals.stripeCustomerId, input.customerId))
+        : [];
+      if (referral && deps.now().getTime() - input.occurredAt.getTime() < RETRY_UNMATCHED_MS) {
+        throw new Error("No commission recorded for this payment yet; retrying");
+      }
+      return { result: "skipped", reason: "no_earning_for_payment" };
+    }
 
     const reversals = await tx
       .select()

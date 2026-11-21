@@ -276,6 +276,38 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
     expect(await approveDueEntries(db, rows[1]!.availableAt)).toBe(2);
   });
 
+  it("retries a refund that arrives before its payment, and skips refunds of unreferred customers", async () => {
+    const early = stripeEvent(
+      "charge.refunded",
+      chargeRefunded({
+        id: "ch_early",
+        paymentIntent: "pi_not_yet_recorded",
+        amount: 5_000,
+        refunded: 5_000,
+        customer: "cus_ada_1",
+      }),
+      clock,
+    );
+    await expect(deliver(early)).rejects.toThrow(/retrying/);
+    const [failed] = await db.select().from(stripeEvents).where(eq(stripeEvents.id, early.id));
+    expect(failed?.status).toBe("failed");
+
+    const stranger = await deliver(
+      stripeEvent(
+        "charge.refunded",
+        chargeRefunded({
+          id: "ch_stranger",
+          paymentIntent: "pi_stranger",
+          amount: 5_000,
+          refunded: 5_000,
+          customer: "cus_not_referred",
+        }),
+        clock,
+      ),
+    );
+    expect(stranger).toMatchObject({ result: "skipped", reason: "no_earning_for_payment" });
+  });
+
   it("6. builds a payout batch and exports it as CSV", async () => {
     const batchId = await createPayoutBatch(db, {
       adapter: "manual",
