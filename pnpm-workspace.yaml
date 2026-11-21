@@ -9,3 +9,6 @@ minimumReleaseAgeExclude:
   - "@oxlint-tsgolint/win32-arm64@7.0.2008"
   - "@oxlint-tsgolint/win32-x64@7.0.2008"
   - oxlint-tsgolint@7.0.2008
+allowBuilds:
+  # esbuild (via drizzle-kit) ships prebuilt binaries as optional deps; its install script is not needed.
+  esbuild: false

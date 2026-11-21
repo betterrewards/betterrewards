@@ -1,0 +1,38 @@
+import { index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import { users } from "./auth";
+import { createdAt, timestamptz } from "./columns";
+
+/** Who did what: owner/admin actions and notable system decisions. */
+export const auditEvents = pgTable(
+  "audit_events",
+  {
+    id: text("id").primaryKey(),
+    type: text("type").notNull(),
+    actorUserId: text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+    subjectType: text("subject_type"),
+    subjectId: text("subject_id"),
+    data: jsonb("data"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("audit_events_created_idx").on(table.createdAt),
+    index("audit_events_subject_idx").on(table.subjectType, table.subjectId),
+  ],
+);
+
+/**
+ * Fixed-window counters for public endpoints (click, redirect, webhook). Created UNLOGGED in
+ * the migration: losing counters on a crash is acceptable, the write cost is not.
+ */
+export const requestRateLimits = pgTable(
+  "request_rate_limits",
+  {
+    key: text("key").notNull(),
+    windowStart: timestamptz("window_start").notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.key, table.windowStart] }),
+    index("request_rate_limits_window_idx").on(table.windowStart),
+  ],
+);

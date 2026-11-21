@@ -1,0 +1,131 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { users } from "./auth";
+import { createdAt, timestamptz, updatedAt } from "./columns";
+import { durationKind, programs, rateType } from "./programs";
+
+export const partnerStatus = pgEnum("partner_status", [
+  "pending",
+  "approved",
+  "rejected",
+  "suspended",
+]);
+
+export const partners = pgTable(
+  "partners",
+  {
+    id: text("id").primaryKey(),
+    /** Portal login. Null for partners the owner created without an account yet. */
+    userId: text("user_id")
+      .unique()
+      .references(() => users.id, { onDelete: "set null" }),
+    programId: text("program_id")
+      .notNull()
+      .references(() => programs.id),
+    status: partnerStatus("status").notNull().default("pending"),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    /** The owner's own id for this partner; keys the `payout.confirmed` webhook. */
+    externalId: text("external_id").unique(),
+    /** Optional note from the partner's application (e.g. where they promote). */
+    applicationNote: text("application_note"),
+    statusChangedAt: timestamptz("status_changed_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex("partners_email_lower_unique").on(sql`lower(${table.email})`),
+    index("partners_program_status_idx").on(table.programId, table.status),
+  ],
+);
+
+/** Per-partner commission override. A null column inherits the program's value. */
+export const partnerOverrides = pgTable(
+  "partner_overrides",
+  {
+    partnerId: text("partner_id")
+      .primaryKey()
+      .references(() => partners.id, { onDelete: "cascade" }),
+    rateType: rateType("rate_type"),
+    rateBps: integer("rate_bps"),
+    rateAmount: integer("rate_amount"),
+    rateCurrency: text("rate_currency"),
+    durationKind: durationKind("duration_kind"),
+    durationMonths: integer("duration_months"),
+    holdDays: integer("hold_days"),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    check(
+      "partner_overrides_rate_shape",
+      sql`(${table.rateType} is null and ${table.rateBps} is null and ${table.rateAmount} is null and ${table.rateCurrency} is null)
+       or (${table.rateType} = 'percent' and ${table.rateBps} between 0 and 10000 and ${table.rateAmount} is null and ${table.rateCurrency} is null)
+       or (${table.rateType} = 'flat' and ${table.rateBps} is null and ${table.rateAmount} > 0 and ${table.rateCurrency} ~ '^[a-z]{3}$')`,
+    ),
+    check(
+      "partner_overrides_duration_shape",
+      sql`(${table.durationKind} is not distinct from 'fixed_months') = (${table.durationMonths} is not null)
+       and (${table.durationMonths} is null or ${table.durationMonths} between 1 and 120)`,
+    ),
+    check(
+      "partner_overrides_hold_days",
+      sql`${table.holdDays} is null or ${table.holdDays} between 0 and 365`,
+    ),
+  ],
+);
+
+/**
+ * Referral codes: `https://<saas>/?via=<code>` and, with TRACKING_DOMAIN set,
+ * `https://<tracking-domain>/<code>`. Codes are stored lowercase.
+ */
+export const referralCodes = pgTable(
+  "referral_codes",
+  {
+    id: text("id").primaryKey(),
+    partnerId: text("partner_id")
+      .notNull()
+      .references(() => partners.id, { onDelete: "cascade" }),
+    code: text("code").notNull().unique(),
+    disabledAt: timestamptz("disabled_at"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("referral_codes_partner_id_idx").on(table.partnerId),
+    check("referral_codes_format", sql`${table.code} ~ '^[a-z0-9][a-z0-9_-]{1,62}$'`),
+  ],
+);
+
+/** Stripe Promotion Codes that attribute a checkout to a partner (code beats click). */
+export const promotionCodes = pgTable(
+  "promotion_codes",
+  {
+    id: text("id").primaryKey(),
+    partnerId: text("partner_id")
+      .notNull()
+      .references(() => partners.id, { onDelete: "cascade" }),
+    programId: text("program_id")
+      .notNull()
+      .references(() => programs.id),
+    code: text("code").notNull(),
+    stripePromotionCodeId: text("stripe_promotion_code_id").notNull().unique(),
+    stripeCouponId: text("stripe_coupon_id").notNull(),
+    /** Created by the instance (Coupons/Promotion codes: write) or mapped from an existing code. */
+    origin: text("origin", { enum: ["created", "mapped"] }).notNull(),
+    active: boolean("active").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("promotion_codes_partner_id_idx").on(table.partnerId),
+    uniqueIndex("promotion_codes_code_lower_unique").on(sql`lower(${table.code})`),
+  ],
+);

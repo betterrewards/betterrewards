@@ -45,16 +45,28 @@ services:
       timeout: 3s
       retries: 20
 
-  app:
+  # Applies database migrations once, then exits. app and worker wait for it.
+  migrate:
     build: .
     image: better-rewards:local
+    command: ["node", "worker/index.mjs", "migrate"]
+    environment: *app-env
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    image: better-rewards:local
+    pull_policy: never
     restart: unless-stopped
     environment: *app-env
     ports:
       - "${APP_PORT:-3000}:3000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   worker:
     image: better-rewards:local
@@ -65,10 +77,8 @@ services:
     healthcheck:
       disable: true
     depends_on:
-      postgres:
-        condition: service_healthy
-      app:
-        condition: service_started
+      migrate:
+        condition: service_completed_successfully
 
   mailpit:
     profiles: ["dev-mail"]

@@ -5,11 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite build --watch & node --watch dist/index.mjs",
-    "build": "vite build",
+    "build": "vite build && rm -rf dist/migrations && cp -R ../app/src/server/db/migrations dist/migrations",
     "start": "node dist/index.mjs",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "migrate": "node dist/index.mjs migrate"
   },
   "dependencies": {
+    "@better-rewards/app": "workspace:*",
     "@better-rewards/core": "workspace:*",
     "pg": "8.23.1",
     "pg-boss": "12.38.2",
