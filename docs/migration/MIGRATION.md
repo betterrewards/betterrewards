@@ -197,7 +197,35 @@ checkpoint. Default: subpath export, no new package.
 | `.env.example`, `apps/web/.env.example` | `.env.example` | rewrite | L | — |
 | `pnpm-lock.yaml` | fresh lockfile | drop | L | — |
 
-## 5. Open questions (answer at CHECKPOINT 1)
+## 5a. Decisions taken at CHECKPOINT 1 (owner, 2026-11-22)
+
+These override the recommendations in §5 and, where noted, the original brief.
+
+| # | Decision | Effect on this plan |
+|---|---|---|
+| Q1 | **Single business per instance.** | As recommended: no organizations/products tenancy. |
+| Q3 | **The restricted key may have broader permissions** (self-hosted, so the owner trusts their own instance). | *Overrides brief principle 3 ("read-only key").* Keep the source's coupon-first attribution: on partner approval the instance creates the Program Coupon and a per-partner Promotion Code in the owner's Stripe account (Coupons + Promotion codes: **Write**). Everything else stays Read. Programs keep discount terms (discount %, coupon duration). The browser SDK keeps `getPromotionCode()`. The setup page probes permissions and degrades to link-only attribution if Write is missing. |
+| Q4 | **No refund handling once a commission is approved.** | *Overrides brief principle 6 for post-approval refunds.* Keeps source ADR 0005: refunds and chargebacks affect only **pending** earnings, through a reversing entry. After approval they are recorded in the audit log only. |
+| Q5 | **Forward-only state.** | As recommended. |
+| Q6 | Program model as recommended, **plus importing Stripe Products/Prices**. | Add a `stripe_products` / `stripe_prices` catalog imported from the owner's account (Products + Prices: Read). Programs select eligible Stripe products from it (the source's Product Offering idea, kept). |
+| Q8 | **Sign-in: email and Google only** (better-auth inside better-rewards). | Google optional via env. The email method is still open (Q19). |
+| Q9 | **No better-auth plugin in this migration** (later phase). | `packages/sdk` = browser snippet + server-side Stripe helpers only. |
+| Q10 | **Marketing site and all platform/marketplace parts go to betterrewards.network** (commercial). | `apps/home` and everything marked move-to-platform are not ported here. |
+| Q12 | **Write user stories from the tests.** | `docs/product/user-stories.md` is derived from the source test suite. |
+| others | Q2, Q7, Q11, Q13–Q18 accepted as recommended. | Q17 follows Q4: disputes reverse pending earnings only. |
+
+Additional implementation decision: **node-postgres (`pg`) instead of `postgres.js`.** pg-boss
+requires `pg`, so using it for Drizzle too keeps a single Postgres driver.
+
+## 5b. Open questions for CHECKPOINT 2
+
+| # | Question | Recommendation |
+|---|---|---|
+| Q19 | **Which "email" sign-in?** Magic link (the source's method) needs an outgoing mail server, but `docker compose up` must work with Postgres + Stripe keys only. Email + password works without mail. | Email + password as the default (better-auth built-in). If `SMTP_URL` is set, also enable magic links and password reset. Google when its keys are set. The first account created on an empty instance becomes the owner. |
+| Q20 | **Nitro is still a release candidate** (`nitro@3.0.261103-rc`). TanStack's hosting docs use it for Node/Docker. | Keep it, pinned exactly. The alternative is a hand-written `srvx` server around Start's fetch handler, and that is worth doing only if Nitro causes trouble. |
+| Q21 | **TypeScript 7 (native) is `latest` on npm.** | Stay on TypeScript 5.9.3 for now (tooling compatibility). Revisit after the migration. |
+
+## 5. Open questions (answered at CHECKPOINT 1, kept for the record)
 
 Each has a recommendation. If you agree with all of them, "go with the recommendations" is
 enough.
