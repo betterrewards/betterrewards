@@ -13,31 +13,22 @@ Every Stripe object it creates is named `br-e2e-<run>` and removed or deactivate
 (invoices, charges and refunds cannot be deleted in Stripe and stay in test data). The Stripe
 account's other webhook endpoints also receive the run's events.
 
-## Setup
-
-1. A test key (`rk_test_…` with the permissions in `docs/guides/stripe-setup.md`, or
-   `sk_test_…`) in `STRIPE_API_KEY`.
-2. The webhook secret from the Stripe CLI (Docker image, no login needed):
-
-   ```sh
-   docker run --rm -e STRIPE_API_KEY stripe/stripe-cli listen --print-secret
-   ```
-
-3. Start the stack with `STRIPE_API_KEY`, that `STRIPE_WEBHOOK_SECRET`, `APPROVE_CRON=* * * * *`,
-   `APP_URL=http://localhost:3200`, `APP_PORT=3200`, `MAILPIT_UI_PORT=8225`, `SMTP_HOST=mailpit`,
-   `SMTP_PORT=1025` (`docker compose -p br-e2e --profile dev-mail up -d`), then
-   `docker compose -p br-e2e exec app node worker/index.mjs create-owner owner@acme.example.com`.
-4. Forward webhooks to the app:
-
-   ```sh
-   docker run -d --name br-e2e-stripe-listen -e STRIPE_API_KEY stripe/stripe-cli listen \
-     --forward-to http://host.docker.internal:3200/api/stripe/webhook \
-     --events checkout.session.completed,checkout.session.async_payment_succeeded,invoice.paid,charge.refunded,charge.dispute.created,customer.subscription.updated,customer.subscription.deleted
-   ```
-
 ## Run
 
+`scripts/e2e-stripe/ci.sh` does everything: builds the image, gets a webhook secret from the
+Stripe CLI (Docker image, no login), starts the compose stack (`br-e2e`) and the webhook
+forwarder, creates the owner, runs `run.mjs`, prints logs on failure and removes it all.
+
 ```sh
-STRIPE_API_KEY=… PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> CHROMIUM=<chromium binary> \
-  node scripts/e2e-stripe/run.mjs
+STRIPE_API_KEY=rk_test_… PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> \
+  CHROMIUM=<chrome binary> scripts/e2e-stripe/ci.sh
+# SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running.
 ```
+
+The key needs the permissions in `docs/guides/stripe-setup.md` (an `sk_test_…` key also works).
+
+## CI
+
+`.github/workflows/e2e-stripe.yml` runs it on demand (Actions → Stripe end-to-end → Run
+workflow) and on pushes to `main` that touch the money path. It reads the key from the
+`STRIPE_TEST_API_KEY` secret and is skipped with a notice when the secret is missing.
