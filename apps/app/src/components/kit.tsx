@@ -53,7 +53,6 @@ export function Stat(props: { label: string; value: ReactNode; hint?: ReactNode 
 
 const STATE_TONES: Record<string, Tone> = {
   pending: "pending",
-  submitted: "pending",
   received: "pending",
   open: "pending",
   approved: "info",

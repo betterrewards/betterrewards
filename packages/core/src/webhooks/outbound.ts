@@ -22,6 +22,10 @@ export type PayoutConfirmedEvent = {
     partner_external_id: string | null;
     currency: string;
     amount: number;
+    /** Payment reference entered when the payout was marked paid. */
+    reference: string | null;
+    /** Unix seconds. */
+    paid_at: number;
   };
 };
 

@@ -309,11 +309,7 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
   });
 
   it("6. builds a payout batch and exports it as CSV", async () => {
-    const batchId = await createPayoutBatch(db, {
-      adapter: "manual",
-      actorUserId: "usr_owner",
-      now: clock,
-    });
+    const batchId = await createPayoutBatch(db, { actorUserId: "usr_owner", now: clock });
     expect(batchId).not.toBeNull();
     const [payout] = await db.select().from(payouts);
     expect(payout).toMatchObject({ partnerId, currency: "usd", amount: 1_500, status: "pending" });
@@ -324,9 +320,7 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
     );
 
     // Entries already in a batch are not paid twice.
-    expect(
-      await createPayoutBatch(db, { adapter: "manual", actorUserId: null, now: clock }),
-    ).toBeNull();
+    expect(await createPayoutBatch(db, { actorUserId: null, now: clock })).toBeNull();
   });
 
   it("7. marking the payout paid settles every entry in it", async () => {

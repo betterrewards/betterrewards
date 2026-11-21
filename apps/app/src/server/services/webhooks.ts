@@ -58,13 +58,6 @@ export async function enqueueWebhookEvent(
 
 export type DeliveryResult = { delivered: number; retried: number; failed: number };
 
-export type DeliveryHooks = {
-  /** Called once a delivery succeeds (e.g. the webhook payout adapter marks the payout paid). */
-  onDelivered?: (delivery: typeof webhookDeliveries.$inferSelect) => Promise<void>;
-  /** Called when a delivery gives up after the last attempt. */
-  onFailed?: (delivery: typeof webhookDeliveries.$inferSelect) => Promise<void>;
-};
-
 /** How long a claimed delivery is hidden from other workers while it is being sent. */
 const CLAIM_LEASE_MS = 2 * 60 * 1000;
 
@@ -82,7 +75,6 @@ export async function deliverDueWebhooks(
     fetch: typeof fetch;
     limit?: number;
     timeoutMs?: number;
-    hooks?: DeliveryHooks;
   },
 ): Promise<DeliveryResult> {
   const result: DeliveryResult = { delivered: 0, retried: 0, failed: 0 };
@@ -113,7 +105,7 @@ export async function deliverDueWebhooks(
     const outcome = await attempt(claimed.endpoint, claimed.delivery, input);
     const attempts = claimed.delivery.attempts + 1;
     if (outcome.ok) {
-      const [updated] = await db
+      await db
         .update(webhookDeliveries)
         .set({
           status: "succeeded",
@@ -122,14 +114,12 @@ export async function deliverDueWebhooks(
           lastError: null,
           deliveredAt: input.now(),
         })
-        .where(eq(webhookDeliveries.id, claimed.delivery.id))
-        .returning();
+        .where(eq(webhookDeliveries.id, claimed.delivery.id));
       result.delivered++;
-      if (updated) await input.hooks?.onDelivered?.(updated);
       continue;
     }
     const delay = nextDeliveryDelaySeconds(attempts);
-    const [updated] = await db
+    await db
       .update(webhookDeliveries)
       .set({
         status: delay === null ? "failed" : "pending",
@@ -139,14 +129,9 @@ export async function deliverDueWebhooks(
         nextAttemptAt:
           delay === null ? input.now() : new Date(input.now().getTime() + delay * 1000),
       })
-      .where(eq(webhookDeliveries.id, claimed.delivery.id))
-      .returning();
-    if (delay === null) {
-      result.failed++;
-      if (updated) await input.hooks?.onFailed?.(updated);
-    } else {
-      result.retried++;
-    }
+      .where(eq(webhookDeliveries.id, claimed.delivery.id));
+    if (delay === null) result.failed++;
+    else result.retried++;
   }
   return result;
 }

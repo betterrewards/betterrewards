@@ -27,7 +27,6 @@ x-app-env: &app-env
   NETWORK_URL: ${NETWORK_URL:-}
   TRUST_PROXY: ${TRUST_PROXY:-false}
   PAYOUT_BATCH_CRON: ${PAYOUT_BATCH_CRON:-}
-  PAYOUT_ADAPTER: ${PAYOUT_ADAPTER:-manual}
 
 services:
   postgres:

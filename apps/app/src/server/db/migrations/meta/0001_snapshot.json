@@ -1,6 +1,6 @@
 {
-  "id": "5bc9a82b-8f55-4f60-b661-b05f8bd91059",
-  "prevId": "93bf384c-80bb-411d-9c46-8ea0d370613f",
+  "id": "0b42e7a2-538b-4ea9-a9ad-a4115be032da",
+  "prevId": "74ef1bed-5d1c-416a-99a1-0890510bdc28",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1302,12 +1302,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'open'"
-        },
-        "adapter": {
-          "name": "adapter",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -2846,7 +2840,6 @@
       "schema": "public",
       "values": [
         "pending",
-        "submitted",
         "paid",
         "failed"
       ]

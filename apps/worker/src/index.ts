@@ -58,7 +58,7 @@ async function work(env: WorkerEnv): Promise<void> {
     job ? runStripeEventJob(deps, job.data.eventId) : null,
   );
   await boss.work(QUEUES.approveDue, async () => runApproveDueJob(deps));
-  await boss.work(QUEUES.payoutBatch, async () => runPayoutBatchJob(deps, env.PAYOUT_ADAPTER));
+  await boss.work(QUEUES.payoutBatch, async () => runPayoutBatchJob(deps));
   await boss.work(QUEUES.webhookDelivery, async () => runWebhookDeliveryJob(deps));
   await boss.work(QUEUES.maintenance, async () => runMaintenanceJob(deps));
 

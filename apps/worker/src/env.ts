@@ -28,7 +28,6 @@ export const workerEnvSchema = z.object({
   MAINTENANCE_CRON: cron("*/10 * * * *"),
   /** Create a payout batch automatically, e.g. "0 9 1 * *". Empty = only from the admin UI. */
   PAYOUT_BATCH_CRON: cron(""),
-  PAYOUT_ADAPTER: z.enum(["manual", "webhook"]).default("manual"),
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;

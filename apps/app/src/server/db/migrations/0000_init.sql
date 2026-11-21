@@ -3,7 +3,7 @@ CREATE TYPE "public"."entry_kind" AS ENUM('earning', 'reversal');--> statement-b
 CREATE TYPE "public"."entry_state" AS ENUM('pending', 'approved', 'paid', 'void');--> statement-breakpoint
 CREATE TYPE "public"."partner_status" AS ENUM('pending', 'approved', 'rejected', 'suspended');--> statement-breakpoint
 CREATE TYPE "public"."payout_batch_status" AS ENUM('open', 'completed');--> statement-breakpoint
-CREATE TYPE "public"."payout_status" AS ENUM('pending', 'submitted', 'paid', 'failed');--> statement-breakpoint
+CREATE TYPE "public"."payout_status" AS ENUM('pending', 'paid', 'failed');--> statement-breakpoint
 CREATE TYPE "public"."webhook_delivery_status" AS ENUM('pending', 'succeeded', 'failed');--> statement-breakpoint
 CREATE TYPE "public"."coupon_duration" AS ENUM('once', 'forever', 'repeating');--> statement-breakpoint
 CREATE TYPE "public"."commission_duration_kind" AS ENUM('first_payment', 'fixed_months', 'lifetime');--> statement-breakpoint
@@ -163,7 +163,6 @@ CREATE TABLE "referral_codes" (
 CREATE TABLE "payout_batches" (
 	"id" text PRIMARY KEY NOT NULL,
 	"status" "payout_batch_status" DEFAULT 'open' NOT NULL,
-	"adapter" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"completed_at" timestamp with time zone
 );

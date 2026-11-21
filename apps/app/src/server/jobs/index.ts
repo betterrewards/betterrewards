@@ -4,12 +4,7 @@ import { stripeEvents } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
 import { pruneRateLimits } from "../rate-limit";
 import { approveDueEntries } from "../services/ledger";
-import {
-  createPayoutBatch,
-  markPayoutFailed,
-  markPayoutPaid,
-  type PayoutAdapterChoice,
-} from "../services/payouts";
+import { createPayoutBatch } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
 import type { StripeGateway } from "../stripe/gateway";
 import { processStripeEvent } from "../stripe/process";
@@ -33,44 +28,17 @@ export async function runApproveDueJob(deps: JobDeps) {
   return { approved: await approveDueEntries(deps.db, deps.now()) };
 }
 
-export async function runPayoutBatchJob(deps: JobDeps, adapter: PayoutAdapterChoice) {
-  const batchId = await createPayoutBatch(deps.db, { adapter, actorUserId: null, now: deps.now() });
-  if (batchId && adapter === "webhook") await deps.jobs.send(QUEUES.webhookDelivery, {});
-  return { batchId };
+/** Scheduled batch creation (PAYOUT_BATCH_CRON). Paying and marking paid stay manual. */
+export async function runPayoutBatchJob(deps: JobDeps) {
+  return { batchId: await createPayoutBatch(deps.db, { actorUserId: null, now: deps.now() }) };
 }
 
-/**
- * Delivers due outbound webhooks. For the webhook payout adapter, a successful
- * `payout.confirmed` delivery marks the payout paid; giving up marks it failed (its entries
- * return to the payable pool).
- */
+/** Delivers due outbound webhooks (e.g. `payout.confirmed` after a payout is marked paid). */
 export async function runWebhookDeliveryJob(deps: JobDeps) {
   return deliverDueWebhooks(deps.db, {
     authSecret: deps.authSecret,
     now: deps.now,
     fetch: deps.fetch,
-    hooks: {
-      onDelivered: async (delivery) => {
-        const payoutId = payoutIdOf(delivery.eventType, delivery.payload);
-        if (payoutId) {
-          await markPayoutPaid(deps.db, payoutId, {
-            reference: `webhook:${delivery.eventId}`,
-            actorUserId: null,
-            now: deps.now(),
-          });
-        }
-      },
-      onFailed: async (delivery) => {
-        const payoutId = payoutIdOf(delivery.eventType, delivery.payload);
-        if (payoutId) {
-          await markPayoutFailed(deps.db, payoutId, {
-            error: `Webhook delivery failed: ${delivery.lastError ?? "unknown error"}`,
-            actorUserId: null,
-            now: deps.now(),
-          }).catch(() => undefined);
-        }
-      },
-    },
   });
 }
 
@@ -94,16 +62,4 @@ export async function runMaintenanceJob(deps: JobDeps) {
   }
   await pruneRateLimits(deps.db, deps.now());
   return { requeued: stale.length };
-}
-
-function payoutIdOf(eventType: string, payload: unknown): string | null {
-  if (eventType !== "payout.confirmed" || typeof payload !== "object" || payload === null)
-    return null;
-  const data = "data" in payload ? payload.data : null;
-  return typeof data === "object" &&
-    data !== null &&
-    "payout_id" in data &&
-    typeof data.payout_id === "string"
-    ? data.payout_id
-    : null;
 }

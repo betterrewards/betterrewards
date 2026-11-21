@@ -13,21 +13,17 @@ import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { enqueueWebhookEvent } from "./webhooks";
 
-export type PayoutAdapterChoice = "manual" | "webhook";
-
 /**
  * Builds a payout batch from approved entries not already in a live payout (core
  * buildPayoutBatch: per partner and currency, reversals netted, minimums applied).
- *
- * - manual: the owner downloads the CSV, pays outside better-rewards, then marks payouts paid.
- * - webhook: each payout is sent as a signed `payout.confirmed` event (keyed by the partner's
- *   external id) to the owner's endpoint; a 2xx response marks it paid.
+ * Payouts are manual: the owner downloads the CSV, pays outside better-rewards, then marks each
+ * payout paid. Marking paid sends a signed `payout.confirmed` notification to webhook endpoints.
  *
  * Returns null when nothing is payable.
  */
 export async function createPayoutBatch(
   db: Database,
-  input: { adapter: PayoutAdapterChoice; actorUserId: string | null; now: Date },
+  input: { actorUserId: string | null; now: Date },
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
     // Serialize batch creation so two runs cannot claim the same entries.
@@ -53,13 +49,7 @@ export async function createPayoutBatch(
     if (plan.payouts.length === 0) return null;
 
     const batchId = createId("pob");
-    await tx.insert(payoutBatches).values({ id: batchId, adapter: input.adapter });
-    const partnerRows = await tx
-      .select({ id: partners.id, externalId: partners.externalId })
-      .from(partners)
-      .where(inArray(partners.id, [...new Set(plan.payouts.map((p) => p.partnerId))]));
-    const externalIds = new Map(partnerRows.map((row) => [row.id, row.externalId]));
-
+    await tx.insert(payoutBatches).values({ id: batchId });
     for (const planned of plan.payouts) {
       const payoutId = createId("pay");
       await tx.insert(payouts).values({
@@ -68,32 +58,17 @@ export async function createPayoutBatch(
         partnerId: planned.partnerId,
         currency: planned.currency,
         amount: planned.amount,
-        status: input.adapter === "webhook" ? "submitted" : "pending",
       });
       await tx
         .insert(payoutItems)
         .values(planned.entryIds.map((entryId) => ({ payoutId, entryId })));
-      if (input.adapter === "webhook") {
-        await enqueueWebhookEvent(tx, {
-          type: "payout.confirmed",
-          now: input.now,
-          data: {
-            payout_id: payoutId,
-            batch_id: batchId,
-            partner_id: planned.partnerId,
-            partner_external_id: externalIds.get(planned.partnerId) ?? null,
-            currency: planned.currency,
-            amount: planned.amount,
-          },
-        });
-      }
     }
     await recordAudit(tx, {
       type: "payout_batch.created",
       actorUserId: input.actorUserId,
       subjectType: "payout_batch",
       subjectId: batchId,
-      data: { adapter: input.adapter, payouts: plan.payouts.length, carriedOver: plan.carriedOver },
+      data: { payouts: plan.payouts.length, carriedOver: plan.carriedOver },
     });
     return batchId;
   });
@@ -118,16 +93,20 @@ export async function payoutBatchCsv(db: Database, batchId: string): Promise<str
   return payoutsToCsv(rows);
 }
 
-/** Marks a payout paid: the payout and all its ledger entries move to `paid`. */
+/**
+ * Marks a payout paid: the payout and all its ledger entries move to `paid`, and a signed
+ * `payout.confirmed` event is queued for webhook endpoints (keyed by the partner's external id).
+ * Returns true when it was newly marked paid (the caller then kicks webhook delivery).
+ */
 export async function markPayoutPaid(
   db: Database,
   payoutId: string,
   input: { reference: string | null; actorUserId: string | null; now: Date },
-): Promise<void> {
-  await db.transaction(async (tx) => {
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
     const [payout] = await tx.select().from(payouts).where(eq(payouts.id, payoutId)).for("update");
     if (!payout) throw notFound("Payout");
-    if (payout.status === "paid") return;
+    if (payout.status === "paid") return false;
     if (payout.status === "failed") throw new ServiceError("invalid_state", "Payout has failed");
 
     const items = await tx
@@ -156,6 +135,25 @@ export async function markPayoutPaid(
       })
       .where(eq(payouts.id, payoutId));
     await completeBatchIfDone(tx, payout.batchId, input.now);
+    const [partner] = await tx
+      .select({ externalId: partners.externalId })
+      .from(partners)
+      .where(eq(partners.id, payout.partnerId));
+    const reference = input.reference ?? payout.reference;
+    await enqueueWebhookEvent(tx, {
+      type: "payout.confirmed",
+      now: input.now,
+      data: {
+        payout_id: payout.id,
+        batch_id: payout.batchId,
+        partner_id: payout.partnerId,
+        partner_external_id: partner?.externalId ?? null,
+        currency: payout.currency,
+        amount: payout.amount,
+        reference,
+        paid_at: Math.floor(input.now.getTime() / 1000),
+      },
+    });
     await recordAudit(tx, {
       type: "payout.paid",
       actorUserId: input.actorUserId,
@@ -163,6 +161,7 @@ export async function markPayoutPaid(
       subjectId: payoutId,
       data: { reference: input.reference },
     });
+    return true;
   });
 }
 
@@ -200,7 +199,7 @@ async function completeBatchIfDone(
   const [open] = await tx
     .select({ id: payouts.id })
     .from(payouts)
-    .where(and(eq(payouts.batchId, batchId), inArray(payouts.status, ["pending", "submitted"])))
+    .where(and(eq(payouts.batchId, batchId), eq(payouts.status, "pending")))
     .limit(1);
   if (!open) {
     await tx

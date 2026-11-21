@@ -1,13 +1,13 @@
 # Payouts and outbound webhooks
 
-better-rewards never holds or sends money. It tells you whom to pay, and you (or your own
-system) pay.
+better-rewards never holds or sends money. It tells you whom to pay, you pay, and you mark
+the payout paid.
 
 ## Lifecycle of a commission
 
 ```
-payment ─▶ pending ──(hold period ends)──▶ approved ──(payout confirmed)──▶ paid
-              │ refund / chargeback            │ manual void (owner)
+payment ─▶ pending ──(hold period ends)──▶ approved ──(payout marked paid)──▶ paid
+              │ refund / chargeback            │ manual void (admin)
               ▼                                ▼
        reversal entry or void                void
 ```
@@ -15,35 +15,33 @@ payment ─▶ pending ──(hold period ends)──▶ approved ──(payout 
 - **Pending**: within the program's hold period (default 30 days). Refunds and chargebacks
   append a reversal entry, or void the commission when fully refunded.
 - **Approved**: the hold period has passed. Later refunds do not change it.
-- **Paid**: included in a payout that was confirmed.
+- **Paid**: included in a payout you marked paid.
 
 ## Payout batches
 
 Admin → Payouts → **Create payout batch** (or set `PAYOUT_BATCH_CRON`, for example
-`0 9 1 * *` for 09:00 UTC on the 1st). A batch has one payout per partner and currency:
+`0 9 1 * *` for 09:00 UTC on the 1st, to create batches automatically). A batch has one payout
+per partner and currency:
 
 - includes every approved commission not already in a payout, with reversals netted;
 - skips balances below the currency's minimum (Settings, for example `usd=5000`); they carry over;
 - never converts currencies.
 
-Then choose how payouts are confirmed.
-
-### Manual (default)
+Paying is always manual:
 
 1. **Download CSV**: `payout_id, partner_id, partner_external_id, partner_name, partner_email,
    currency, amount, amount_minor`. Cells that a spreadsheet would run as formulas are prefixed
    with `'`.
 2. Pay each partner in your bank, PayPal, Wise or anything else.
-3. **Mark paid** with your transfer reference. The payout's commissions become paid.
-   **Mark failed** releases them for the next batch.
+3. **Mark paid** with your transfer reference. The payout's commissions become paid, and a
+   `payout.confirmed` notification is sent to your webhook endpoints (below).
+   **Mark failed** releases the commissions for the next batch.
 
-### Webhook (`payout.confirmed`)
+## `payout.confirmed` webhook
 
-For an automated flow, such as crediting the partner's account in your SaaS or calling your
-payment provider. Add an endpoint under Admin → Webhooks (owner only), then create batches with
-the **Webhook** method (or `PAYOUT_ADAPTER=webhook`).
-
-Each payout is sent as:
+Optional. Use it to update your own system when you have paid a partner, for example to show
+"paid" in your SaaS or to keep your books in sync. Add an endpoint under Admin → Webhooks
+(owner only). Each payout marked paid is sent once:
 
 ```http
 POST https://your-system.example.com/hooks/rewards
@@ -61,7 +59,9 @@ Idempotency-Key: evt_…
     "partner_id": "ptr_…",
     "partner_external_id": "acct-42",
     "currency": "usd",
-    "amount": 1500
+    "amount": 1500,
+    "reference": "bank-transfer-0001",
+    "paid_at": 1795270000
   }
 }
 ```
@@ -69,10 +69,10 @@ Idempotency-Key: evt_…
 `amount` is in minor units (1500 = 15.00 USD). `partner_external_id` is the id you set on the
 partner, so you can match them in your own system.
 
-- Respond **2xx** once you have taken responsibility for paying. The payout is then marked paid.
+- Respond **2xx** to acknowledge. The notification does not change the payout: it is already
+  paid when the event is sent.
 - Any other response or a timeout (10 s) is retried with backoff: 30 s, doubling, up to 6 h
-  between attempts, 24 attempts (about 3.5 days). After that the payout is marked failed and its
-  commissions return to the payable pool.
+  between attempts, 24 attempts (about 3.5 days). Admin → Webhooks shows each delivery.
 - Deliveries can repeat. Deduplicate on `Idempotency-Key` (or `payout_id`).
 
 ### Verifying the signature
@@ -96,5 +96,5 @@ constant time. Reject timestamps more than 5 minutes from now.
 
 ## Adding a payout provider
 
-`PayoutAdapter` in `packages/core` is the extension point for Stripe Connect, PayPal or Wise.
-None is built in, so funds never pass through better-rewards.
+`PayoutAdapter` in `packages/core` is the extension point for paying through Stripe Connect,
+PayPal or Wise. None is built in; paying is manual, so funds never pass through better-rewards.

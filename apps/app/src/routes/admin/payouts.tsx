@@ -1,15 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
-import {
-  Card,
-  Empty,
-  Money,
-  nativeSelectClass,
-  PageHeader,
-  StatusBadge,
-  useAction,
-} from "~/components/kit";
+import { Card, Empty, Money, PageHeader, StatusBadge, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import {
   Table,
@@ -38,7 +29,6 @@ function PayoutsPage() {
   const locale = useLocale();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
-  const [adapter, setAdapter] = useState<"manual" | "webhook">("manual");
 
   return (
     <>
@@ -63,33 +53,16 @@ function PayoutsPage() {
               ))}
             </ul>
             <div className="flex items-end gap-2">
-              <label className="grid gap-1 text-sm">
-                {t("adapter")}
-                <select
-                  className={nativeSelectClass}
-                  value={adapter}
-                  onChange={(e) => setAdapter(e.target.value === "webhook" ? "webhook" : "manual")}
-                >
-                  <option value="manual">{t("manual")}</option>
-                  <option value="webhook" disabled={data.webhookEndpoints === 0}>
-                    {t("webhook")}
-                  </option>
-                </select>
-              </label>
               <Button
                 disabled={pending}
-                onClick={() =>
-                  void run(() => createPayoutBatchFn({ data: { adapter } }), t("createBatch"))
-                }
+                onClick={() => void run(() => createPayoutBatchFn(), t("createBatch"))}
               >
                 {t("createBatch")}
               </Button>
             </div>
           </div>
         )}
-        {data.webhookEndpoints === 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">{t("noWebhook")}</p>
-        ) : null}
+        <p className="mt-3 text-xs text-muted-foreground">{t("confirmHint")}</p>
       </Card>
 
       <h2 className="mb-2 text-sm font-medium">{t("batches")}</h2>
@@ -102,7 +75,7 @@ function PayoutsPage() {
           {data.batches.map((batch) => (
             <Card
               key={batch.id}
-              title={`${formatDateTime(batch.createdAt, locale)} · ${batch.adapter === "webhook" ? t("webhook") : t("manual")}`}
+              title={formatDateTime(batch.createdAt, locale)}
               actions={
                 <div className="flex items-center gap-2">
                   <StatusBadge state={batch.status} />
@@ -143,7 +116,7 @@ function PayoutsPage() {
                         ) : null}
                       </TableCell>
                       <TableCell className="text-right">
-                        {payout.status === "pending" || payout.status === "submitted" ? (
+                        {payout.status === "pending" ? (
                           <div className="flex justify-end gap-1">
                             <Button
                               size="sm"

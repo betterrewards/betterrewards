@@ -17,14 +17,12 @@ import { commissionEntries } from "./ledger";
 import { partners } from "./partners";
 
 export const payoutBatchStatus = pgEnum("payout_batch_status", ["open", "completed"]);
-export const payoutStatus = pgEnum("payout_status", ["pending", "submitted", "paid", "failed"]);
+export const payoutStatus = pgEnum("payout_status", ["pending", "paid", "failed"]);
 
 /** One run of the payout job (or a manual "create batch"). */
 export const payoutBatches = pgTable("payout_batches", {
   id: text("id").primaryKey(),
   status: payoutBatchStatus("status").notNull().default("open"),
-  /** Payout adapter that executes the batch: "manual" (CSV) or "webhook". */
-  adapter: text("adapter").notNull(),
   createdAt: createdAt(),
   completedAt: timestamptz("completed_at"),
 });
@@ -42,7 +40,7 @@ export const payouts = pgTable(
     currency: text("currency").notNull(),
     amount: integer("amount").notNull(),
     status: payoutStatus("status").notNull().default("pending"),
-    /** Bank/transfer reference entered when marking paid, or the adapter's reference. */
+    /** Bank/transfer reference entered when marking the payout paid. */
     reference: text("reference"),
     error: text("error"),
     paidAt: timestamptz("paid_at"),

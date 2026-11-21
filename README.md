@@ -5,7 +5,8 @@ Self-hosted referral tracking and partner commissions for your SaaS.
 better-rewards runs next to your product. It tracks referral clicks, reads payments from
 **your own Stripe account**, computes partner commissions in an append-only ledger, and tells
 you whom to pay and how much. Money never flows through better-rewards or any third party: you
-pay partners yourself (CSV export) or let your own system do it (signed webhook).
+pay partners yourself from a CSV export and mark them paid; your own systems can follow along
+through a signed `payout.confirmed` webhook.
 
 > **TODO (license):** No license has been chosen yet. Until a `LICENSE` file is added, all
 > rights are reserved. Do not publish this repository before the license decision is made.
@@ -19,8 +20,8 @@ pay partners yourself (CSV export) or let your own system do it (signed webhook)
 - **Commissions:** percent or flat; first payment, N months or lifetime; per-partner
   overrides; a hold period during which refunds and chargebacks reverse the commission.
 - **Ledger:** append-only entries (pending → approved → paid | void), enforced by the database.
-- **Payouts:** batches per partner and currency, CSV export and "mark paid", or a signed
-  `payout.confirmed` webhook to your own system.
+- **Payouts:** batches per partner and currency, CSV export and "mark paid", with a signed
+  `payout.confirmed` notification to your own system.
 - **Partner portal:** links, discount code, clicks, earnings, payouts. English and Chinese.
 
 ## Quickstart
@@ -47,7 +48,7 @@ Next steps:
 1. [Stripe setup](docs/guides/stripe-setup.md): restricted key permissions and webhook events.
 2. [Tracking and domains](docs/guides/tracking-and-domains.md): the snippet, short links and
    passing the click id to Stripe. Includes the Safari cookie caveat.
-3. [Payouts and webhooks](docs/guides/payouts-and-webhooks.md): CSV payouts or `payout.confirmed`.
+3. [Payouts and webhooks](docs/guides/payouts-and-webhooks.md): CSV payouts and `payout.confirmed`.
 
 ### HTTPS on your own domains
 

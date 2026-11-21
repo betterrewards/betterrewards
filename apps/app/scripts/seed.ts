@@ -147,7 +147,7 @@ async function main() {
 
     await approveDueEntries(db, now);
     // Pay out what was approved, then let newer earnings stay pending.
-    const batchId = await createPayoutBatch(db, { adapter: "manual", actorUserId: ownerId, now });
+    const batchId = await createPayoutBatch(db, { actorUserId: ownerId, now });
     if (batchId) {
       const [first] = await db.select().from(payouts).where(eq(payouts.batchId, batchId));
       if (first) {

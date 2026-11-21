@@ -4,7 +4,7 @@ import { getContext } from "~/server/context";
 import { errorResponse } from "~/server/http";
 import { payoutBatchCsv } from "~/server/services/payouts";
 
-// CSV export for the manual payout adapter (owner and admins only).
+// CSV export of a payout batch, to pay partners outside better-rewards (owner and admins only).
 export const Route = createFileRoute("/api/admin/payout-batches/$batchId/csv")({
   server: {
     handlers: {

@@ -33,7 +33,7 @@ function cell(value: string): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
-/** RFC 4180 CSV (CRLF line endings, trailing newline) for the manual payout adapter. */
+/** RFC 4180 CSV (CRLF line endings, trailing newline) of a payout batch. */
 export function payoutsToCsv(rows: readonly PayoutCsvRow[]): string {
   const lines = [HEADER.join(",")];
   for (const row of rows) {

@@ -9,7 +9,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
   commissionEntries,
-  payoutItems,
   payouts,
   referrals,
   stripeEvents,
@@ -25,6 +24,7 @@ import {
   runWebhookDeliveryJob,
 } from "~/server/jobs/index";
 import { createPartner } from "~/server/services/partners";
+import { markPayoutPaid } from "~/server/services/payouts";
 import { createProgram } from "~/server/services/programs";
 import { endpointSecret } from "~/server/services/webhooks";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
@@ -127,12 +127,23 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
     expect(await runApproveDueJob(deps())).toEqual({ approved: 0 });
   });
 
-  it("the webhook payout adapter sends a signed payout.confirmed and retries on errors", async () => {
-    const { batchId } = await runPayoutBatchJob(deps(), "webhook");
+  it("marking a payout paid sends a signed payout.confirmed notification, with retries", async () => {
+    const { batchId } = await runPayoutBatchJob(deps());
     expect(batchId).not.toBeNull();
-    expect(sent.at(-1)?.name).toBe("webhook-delivery");
     const [payout] = await db.select().from(payouts);
-    expect(payout).toMatchObject({ status: "submitted", amount: 2_500, currency: "eur" });
+    expect(payout).toMatchObject({ status: "pending", amount: 2_500, currency: "eur" });
+    // Nothing is sent before the owner confirms the payment.
+    expect(await runWebhookDeliveryJob(deps())).toEqual({ delivered: 0, retried: 0, failed: 0 });
+
+    expect(
+      await markPayoutPaid(db, payout?.id ?? "", {
+        reference: "sepa-2026-05-001",
+        actorUserId: "usr_owner",
+        now: clock,
+      }),
+    ).toBe(true);
+    const [entry] = await db.select().from(commissionEntries);
+    expect(entry?.state).toBe("paid");
 
     responseStatus = 500;
     expect(await runWebhookDeliveryJob(deps())).toEqual({ delivered: 0, retried: 1, failed: 0 });
@@ -153,6 +164,7 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
         partner_external_id: "acct-77",
         currency: "eur",
         amount: 2_500,
+        reference: "sepa-2026-05-001",
       },
     });
     expect(request?.headers.get("idempotency-key")).toBe(body.id);
@@ -168,41 +180,28 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
     clock = new Date(clock.getTime() + 60 * 1000);
     responseStatus = 204;
     expect(await runWebhookDeliveryJob(deps())).toEqual({ delivered: 1, retried: 0, failed: 0 });
-    const [paid] = await db.select().from(payouts);
-    expect(paid).toMatchObject({ status: "paid", reference: `webhook:${body.id}` });
-    const [entry] = await db.select().from(commissionEntries);
-    expect(entry?.state).toBe("paid");
+
+    // Marking paid again is a no-op and sends nothing new.
+    expect(
+      await markPayoutPaid(db, payout?.id ?? "", {
+        reference: null,
+        actorUserId: null,
+        now: clock,
+      }),
+    ).toBe(false);
+    expect(await db.select().from(webhookDeliveries)).toHaveLength(1);
   });
 
-  it("gives up after the last attempt, fails the payout and releases its entries", async () => {
-    await addApprovedEarning("pi_w2", 2_500);
-    await runApproveDueJob(deps());
-    await runPayoutBatchJob(deps(), "webhook");
-    const [delivery] = await db
-      .select()
-      .from(webhookDeliveries)
-      .where(eq(webhookDeliveries.status, "pending"));
+  it("a delivery that keeps failing is given up without touching the payout", async () => {
+    const [delivery] = await db.select().from(webhookDeliveries);
     await db
       .update(webhookDeliveries)
-      .set({ attempts: WEBHOOK_MAX_ATTEMPTS - 1 })
+      .set({ status: "pending", attempts: WEBHOOK_MAX_ATTEMPTS - 1, nextAttemptAt: clock })
       .where(eq(webhookDeliveries.id, delivery?.id ?? ""));
-
     responseStatus = 410;
     expect(await runWebhookDeliveryJob(deps())).toEqual({ delivered: 0, retried: 0, failed: 1 });
-    const failed = await db.select().from(payouts).where(eq(payouts.status, "failed"));
-    expect(failed).toHaveLength(1);
-    expect(
-      await db
-        .select()
-        .from(payoutItems)
-        .where(eq(payoutItems.payoutId, failed[0]?.id ?? "")),
-    ).toEqual([]);
-    // The entry is approved again and payable in the next batch.
-    const approved = await db
-      .select()
-      .from(commissionEntries)
-      .where(eq(commissionEntries.state, "approved"));
-    expect(approved.map((e) => e.paymentKey)).toEqual(["pi_w2"]);
+    const [payout] = await db.select().from(payouts);
+    expect(payout?.status).toBe("paid");
   });
 
   it("maintenance re-enqueues Stripe events that were never processed", async () => {

@@ -57,7 +57,7 @@ pending, or voided by an admin).
 **Payout batch**: a run that groups approved entries into one *payout* per partner and currency,
 netting reversals and applying per-currency minimums.
 
-**Payout adapter**: how a batch is confirmed: *manual* (CSV, then mark paid) or *webhook*
-(signed `payout.confirmed`; a 2xx response marks the payout paid).
+**Mark paid**: the owner or an admin confirms a payout was paid outside better-rewards. Its
+entries become paid and a signed `payout.confirmed` notification is sent.
 
 **Outbound webhook**: a signed HTTP POST from the instance to an endpoint the owner configures.

@@ -67,8 +67,8 @@ Each story names the test that covers it. Paths are relative to the repository r
   netted, small balances carried over. *(`packages/core/test/payouts.test.ts`, `acceptance.test.ts` step 6)*
 - **O23.** As an admin, I export the batch as CSV, pay partners myself, and mark payouts paid.
   *(`acceptance.test.ts` steps 6 and 7)*
-- **O24.** As the owner, my own system receives a signed `payout.confirmed` per payout and the
-  payout is marked paid when it answers 2xx; failures are retried and eventually released.
+- **O24.** As the owner, my own system receives a signed `payout.confirmed` when a payout is
+  marked paid, keyed by the partner's external id, retried until it answers 2xx.
   *(`apps/app/test/e2e/worker-jobs.test.ts`)*
 
 ### Insight

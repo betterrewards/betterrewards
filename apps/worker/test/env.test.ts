@@ -9,7 +9,6 @@ describe("parseWorkerEnv", () => {
     expect(env.WORKER_CONCURRENCY).toBe(4);
     expect(env.APPROVE_CRON).toBe("*/15 * * * *");
     expect(env.PAYOUT_BATCH_CRON).toBe("");
-    expect(env.PAYOUT_ADAPTER).toBe("manual");
     expect(env.STRIPE_API_KEY).toBeUndefined();
   });
 

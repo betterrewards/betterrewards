@@ -205,37 +205,27 @@ export const voidEntryFn = createServerFn({ method: "POST" })
 export const getPayouts = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
   const db = getContext().db;
-  const [batches, payable, endpoints] = await Promise.all([
-    listPayoutBatches(db),
-    payableSummary(db),
-    db.$count(webhookEndpoints, eq(webhookEndpoints.enabled, true)),
-  ]);
-  return { batches, payable, webhookEndpoints: endpoints };
+  const [batches, payable] = await Promise.all([listPayoutBatches(db), payableSummary(db)]);
+  return { batches, payable };
 });
 
-export const createPayoutBatchFn = createServerFn({ method: "POST" })
-  .validator(z.object({ adapter: z.enum(["manual", "webhook"]) }))
-  .handler(async ({ data }) => {
-    const user = await requireStaff();
-    const ctx = getContext();
-    const batchId = await createPayoutBatch(ctx.db, {
-      adapter: data.adapter,
-      actorUserId: user.id,
-      now: new Date(),
-    });
-    if (data.adapter === "webhook" && batchId) await ctx.jobs.send(QUEUES.webhookDelivery, {});
-    return batchId;
-  });
+export const createPayoutBatchFn = createServerFn({ method: "POST" }).handler(async () => {
+  const user = await requireStaff();
+  return createPayoutBatch(getContext().db, { actorUserId: user.id, now: new Date() });
+});
 
 export const markPayoutPaidFn = createServerFn({ method: "POST" })
   .validator(id.extend({ reference: z.string().trim().max(200).nullable() }))
   .handler(async ({ data }) => {
     const user = await requireStaff();
-    await markPayoutPaid(getContext().db, data.id, {
+    const ctx = getContext();
+    const newlyPaid = await markPayoutPaid(ctx.db, data.id, {
       reference: data.reference || null,
       actorUserId: user.id,
       now: new Date(),
     });
+    // Deliver the payout.confirmed notification now rather than at the next scheduled run.
+    if (newlyPaid) await ctx.jobs.send(QUEUES.webhookDelivery, {});
   });
 
 export const markPayoutFailedFn = createServerFn({ method: "POST" })

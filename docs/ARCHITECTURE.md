@@ -14,7 +14,7 @@ customers, the commission ledger and payouts. It never holds or moves money.
                                          record event ─▶ Postgres ◀─ apps/worker   │
                                                           (pg-boss)   jobs         │
  owner ── admin UI ─▶ apps/app ◀── partner portal ── partners                     │
- apps/worker ── signed payout.confirmed ──▶ your payout system (optional)          │
+ apps/worker ── signed payout.confirmed (after "mark paid") ──▶ your system (optional) │
                  └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -99,13 +99,11 @@ trigger enforces this, refuses deletes and truncation, and logs every transition
 ## Payouts
 
 `createPayoutBatch` groups approved entries that are not already in a live payout, per partner
-and currency, nets reversals, and applies per-currency minimums (no FX). Adapters:
-
-- **manual:** download the CSV (formula-injection safe), pay outside better-rewards, then mark
-  each payout paid (its entries become paid).
-- **webhook:** each payout is delivered as a signed `payout.confirmed` event keyed by the
-  partner's external id. A 2xx response marks it paid; after the last retry it fails and its
-  entries return to the payable pool.
+and currency, nets reversals, and applies per-currency minimums (no FX). Paying is manual:
+download the CSV (formula-injection safe), pay outside better-rewards, then mark each payout
+paid (its entries become paid) or failed (its entries return to the payable pool). Marking paid
+queues a signed `payout.confirmed` notification, keyed by the partner's external id, for the
+owner's webhook endpoints.
 
 `PayoutAdapter` in core is the extension point for Stripe Connect, PayPal or Wise.
 
@@ -128,8 +126,8 @@ Analytics never feed attribution. Raw IPs are not stored, only a keyed hash.
 |---|---|---|
 | `stripe-event` | on demand | process one recorded Stripe event |
 | `approve-due` | `APPROVE_CRON` (`*/15 * * * *`) | approve commissions after their hold period |
-| `payout-batch` | `PAYOUT_BATCH_CRON` (off) | create a payout batch with `PAYOUT_ADAPTER` |
-| `webhook-delivery` | `WEBHOOK_DELIVERY_CRON` (every minute) | send due outbound webhooks |
+| `payout-batch` | `PAYOUT_BATCH_CRON` (off) | create a payout batch (paying stays manual) |
+| `webhook-delivery` | `WEBHOOK_DELIVERY_CRON` (every minute, and right after "mark paid") | send due outbound webhooks |
 | `maintenance` | `MAINTENANCE_CRON` (`*/10 * * * *`) | re-enqueue stalled Stripe events, prune rate-limit counters |
 
 ## Data model (main tables)
