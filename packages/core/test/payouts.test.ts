@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { buildPayoutBatch, formatMinorUnits, payoutsToCsv } from "../src/index";
+
+describe("buildPayoutBatch", () => {
+  const entries = [
+    { id: "e1", partnerId: "ptr_a", currency: "usd", amount: 6_000 },
+    { id: "e2", partnerId: "ptr_a", currency: "usd", amount: 5_000 },
+    { id: "e3", partnerId: "ptr_a", currency: "usd", amount: -1_000 },
+    { id: "e4", partnerId: "ptr_a", currency: "eur", amount: 3_000 },
+    { id: "e5", partnerId: "ptr_b", currency: "usd", amount: 2_000 },
+  ];
+
+  it("groups approved entries per partner and currency and nets reversals", () => {
+    const batch = buildPayoutBatch({ entries, minimumByCurrency: {} });
+    expect(batch.payouts).toEqual([
+      { partnerId: "ptr_a", currency: "eur", amount: 3_000, entryIds: ["e4"] },
+      { partnerId: "ptr_a", currency: "usd", amount: 10_000, entryIds: ["e1", "e2", "e3"] },
+      { partnerId: "ptr_b", currency: "usd", amount: 2_000, entryIds: ["e5"] },
+    ]);
+    expect(batch.carriedOver).toEqual([]);
+  });
+
+  it("carries balances below the per-currency minimum over to the next batch", () => {
+    const batch = buildPayoutBatch({ entries, minimumByCurrency: { usd: 5_000 } });
+    expect(batch.payouts.map((p) => `${p.partnerId}:${p.currency}`)).toEqual([
+      "ptr_a:eur",
+      "ptr_a:usd",
+    ]);
+    expect(batch.carriedOver).toEqual([
+      { partnerId: "ptr_b", currency: "usd", amount: 2_000, reason: "below_minimum" },
+    ]);
+  });
+
+  it("never pays a non-positive net balance", () => {
+    const batch = buildPayoutBatch({
+      entries: [
+        { id: "x1", partnerId: "ptr_c", currency: "usd", amount: 1_000 },
+        { id: "x2", partnerId: "ptr_c", currency: "usd", amount: -1_000 },
+      ],
+      minimumByCurrency: {},
+    });
+    expect(batch.payouts).toEqual([]);
+    expect(batch.carriedOver).toEqual([
+      { partnerId: "ptr_c", currency: "usd", amount: 0, reason: "non_positive" },
+    ]);
+  });
+});
+
+describe("formatMinorUnits", () => {
+  it("formats two-decimal and zero-decimal currencies", () => {
+    expect(formatMinorUnits(123_456, "usd")).toBe("1234.56");
+    expect(formatMinorUnits(5, "EUR")).toBe("0.05");
+    expect(formatMinorUnits(1_500, "jpy")).toBe("1500");
+    expect(formatMinorUnits(-250, "usd")).toBe("-2.50");
+  });
+});
+
+describe("payoutsToCsv", () => {
+  it("writes a header and one row per payout with decimal amounts", () => {
+    const csv = payoutsToCsv([
+      {
+        payoutId: "pay_1",
+        partnerId: "ptr_a",
+        partnerExternalId: "ext-42",
+        partnerName: "Ada, Inc.",
+        partnerEmail: "ada@example.com",
+        currency: "usd",
+        amount: 10_000,
+      },
+    ]);
+    expect(csv).toBe(
+      [
+        "payout_id,partner_id,partner_external_id,partner_name,partner_email,currency,amount,amount_minor",
+        'pay_1,ptr_a,ext-42,"Ada, Inc.",ada@example.com,USD,100.00,10000',
+        "",
+      ].join("\r\n"),
+    );
+  });
+
+  it("neutralizes spreadsheet formulas and escapes quotes", () => {
+    const csv = payoutsToCsv([
+      {
+        payoutId: "pay_2",
+        partnerId: "ptr_b",
+        partnerExternalId: null,
+        partnerName: '=HYPERLINK("http://evil")',
+        partnerEmail: "+cmd@example.com",
+        currency: "eur",
+        amount: 1,
+      },
+    ]);
+    const row = csv.split("\r\n")[1];
+    expect(row).toBe(`pay_2,ptr_b,,"'=HYPERLINK(""http://evil"")",'+cmd@example.com,EUR,0.01,1`);
+  });
+});
