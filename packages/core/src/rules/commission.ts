@@ -1,0 +1,98 @@
+import { isCurrencyCode, normalizeCurrency } from "../shared/currency";
+import type {
+  CommissionRate,
+  CommissionRule,
+  PartnerOverride,
+  ProgramTerms,
+  RevenueLineItem,
+  ValidationIssue,
+} from "./types";
+
+export const MAX_BPS = 10_000;
+export const MAX_HOLD_DAYS = 365;
+export const MAX_DURATION_MONTHS = 120;
+
+export type CommissionSkipReason = "no_commissionable_revenue" | "currency_mismatch";
+
+export type CommissionAmount = { amount: number; skipReason?: CommissionSkipReason };
+
+/**
+ * Revenue a commission is computed from: eligible line items, net of tax, never negative.
+ * Lines without a Stripe Product id (e.g. a Checkout fallback total) are always eligible.
+ */
+export function calculateCommissionableRevenue(
+  lineItems: readonly RevenueLineItem[],
+  eligibleStripeProductIds: readonly string[],
+): number {
+  const filter = eligibleStripeProductIds.length > 0 ? new Set(eligibleStripeProductIds) : null;
+  let total = 0;
+  for (const line of lineItems) {
+    if (filter && line.stripeProductId != null && !filter.has(line.stripeProductId)) continue;
+    total += Math.max(0, line.amount - line.taxAmount);
+  }
+  return total;
+}
+
+/** Percent rates are floored to whole minor units. Flat rates never convert currencies. */
+export function calculateCommission(
+  rate: CommissionRate,
+  commissionableRevenue: number,
+  paymentCurrency: string,
+): CommissionAmount {
+  if (commissionableRevenue <= 0) return { amount: 0, skipReason: "no_commissionable_revenue" };
+  if (rate.type === "percent") {
+    return { amount: Math.floor((commissionableRevenue * rate.bps) / MAX_BPS) };
+  }
+  if (normalizeCurrency(rate.currency) !== normalizeCurrency(paymentCurrency)) {
+    return { amount: 0, skipReason: "currency_mismatch" };
+  }
+  return { amount: rate.amount };
+}
+
+export function resolveCommissionRule(
+  program: ProgramTerms,
+  override?: PartnerOverride | null,
+): CommissionRule {
+  return {
+    rate: override?.rate ?? program.rate,
+    duration: override?.duration ?? program.duration,
+    holdDays: override?.holdDays ?? program.holdDays,
+  };
+}
+
+const isNonNegativeInt = (value: number) => Number.isInteger(value) && value >= 0;
+
+export function validateCommissionRate(rate: CommissionRate): ValidationIssue[] {
+  if (rate.type === "percent") {
+    return isNonNegativeInt(rate.bps) && rate.bps <= MAX_BPS
+      ? []
+      : [{ path: "rate.bps", message: `must be an integer between 0 and ${MAX_BPS}` }];
+  }
+  const issues: ValidationIssue[] = [];
+  if (!Number.isInteger(rate.amount) || rate.amount <= 0) {
+    issues.push({ path: "rate.amount", message: "must be a positive integer in minor units" });
+  }
+  if (!isCurrencyCode(normalizeCurrency(rate.currency))) {
+    issues.push({ path: "rate.currency", message: "must be a three-letter ISO currency code" });
+  }
+  return issues;
+}
+
+export function validateCommissionRule(rule: CommissionRule): ValidationIssue[] {
+  const issues = validateCommissionRate(rule.rate);
+  if (
+    rule.duration.kind === "fixed_months" &&
+    (!Number.isInteger(rule.duration.months) ||
+      rule.duration.months < 1 ||
+      rule.duration.months > MAX_DURATION_MONTHS)
+  ) {
+    issues.push({
+      path: "duration.months",
+      message: `must be an integer between 1 and ${MAX_DURATION_MONTHS}`,
+    });
+  }
+  if (!isNonNegativeInt(rule.holdDays) || rule.holdDays > MAX_HOLD_DAYS) {
+    issues.push({ path: "holdDays", message: `must be an integer between 0 and ${MAX_HOLD_DAYS}` });
+  }
+  return issues;
+}

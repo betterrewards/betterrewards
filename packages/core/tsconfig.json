@@ -1,4 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No Node typings: core must stay runnable anywhere (WebCrypto, TextEncoder come from lib).
+    "lib": ["ES2023", "DOM"],
+    "types": []
+  },
   "include": ["src", "test"]
 }

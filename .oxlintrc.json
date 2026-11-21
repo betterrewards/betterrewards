@@ -11,7 +11,12 @@
   },
   "ignorePatterns": ["**/routeTree.gen.ts", "**/.output/**", "**/dist/**", "**/migrations/**"],
   "rules": {
-    "no-console": ["error", { "allow": ["error", "warn", "info"] }],
+    "no-console": [
+      "error",
+      {
+        "allow": ["error", "warn", "info"]
+      }
+    ],
     "no-unused-vars": "error",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
@@ -23,5 +28,36 @@
     "typescript/no-misused-promises": "error",
     "typescript/await-thenable": "error",
     "import/no-cycle": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["packages/core/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "node:*",
+                  "pg",
+                  "pg-boss",
+                  "drizzle-orm",
+                  "drizzle-orm/*",
+                  "stripe",
+                  "react",
+                  "react-dom",
+                  "@tanstack/*",
+                  "better-auth",
+                  "better-auth/*",
+                  "nodemailer"
+                ],
+                "message": "packages/core is pure logic: no framework, database, network or Node imports."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

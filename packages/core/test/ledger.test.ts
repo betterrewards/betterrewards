@@ -60,7 +60,7 @@ describe("state machine", () => {
 
   it("throws on an illegal transition", () => {
     expect(() => assertTransition("paid", "pending")).toThrow(/paid -> pending/);
-    expect(() => assertTransition("void", "approved")).toThrow();
+    expect(() => assertTransition("void", "approved")).toThrow(/void -> approved/);
   });
 });
 
