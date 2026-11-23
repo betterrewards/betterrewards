@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 import { useLocale, useTranslations } from "use-intl";
@@ -46,7 +47,7 @@ function PartnersPage() {
   const ts = useTranslations("states");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
-  const { partners, programs } = Route.useLoaderData();
+  const { partners, programs, networkPending } = Route.useLoaderData();
   const { run, pending } = useAction();
   const [adding, setAdding] = useState(false);
   const [inviting, setInviting] = useState(false);
@@ -86,6 +87,15 @@ function PartnersPage() {
           </>
         }
       />
+      {networkPending > 0 ? (
+        <Link
+          to="/admin/network"
+          className="mb-4 flex items-center justify-between gap-2 rounded-xl border bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
+        >
+          {t("networkWaiting", { count: networkPending })}
+          <ArrowRight className="size-4 flex-none" aria-hidden />
+        </Link>
+      ) : null}
       {inviting ? (
         <Card className="mb-4" title={t("inviteTitle")}>
           <form

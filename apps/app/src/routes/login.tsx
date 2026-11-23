@@ -11,9 +11,10 @@ import { getLoginOptions } from "~/server/fns/session";
 
 export const Route = createFileRoute("/login")({
   validateSearch: z.object({
-    next: z.string().startsWith("/").optional(),
+    // A malformed link falls back to a plain sign-in instead of an error page.
+    next: z.string().startsWith("/").optional().catch(undefined),
     /** Prefilled after a network partner shared their details (see /api/network/consent). */
-    email: z.email().optional(),
+    email: z.email().optional().catch(undefined),
     // The router decodes `linked=1` as a number. A stale value must not break the sign-in page.
     linked: z
       .union([z.literal(1), z.literal("1")])

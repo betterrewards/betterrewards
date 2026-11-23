@@ -1,4 +1,10 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+  createRootRoute,
+  ErrorComponent,
+  HeadContent,
+  Outlet,
+  Scripts,
+} from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { THEME_BOOT_SCRIPT } from "~/components/theme";
@@ -25,6 +31,8 @@ export const Route = createRootRoute({
   headers: () => ({ "cache-control": "private, no-store" }),
   shellComponent: RootDocument,
   component: RootComponent,
+  // A failed root loader has no translations yet, so the translated error page cannot render.
+  errorComponent: ErrorComponent,
 });
 
 function RootComponent() {

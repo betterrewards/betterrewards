@@ -24,10 +24,19 @@ export const en = {
     name: "Name",
     program: "Program",
     error: "Something went wrong",
+    invalidInput: "Some fields aren't valid. Check them and try again.",
     language: "Language",
     themeLight: "Light theme (click for dark)",
     themeDark: "Dark theme (click to follow the system)",
     themeSystem: "System theme (click for light)",
+  },
+  errors: {
+    notFoundTitle: "Nothing here.",
+    notFoundBody: "This page doesn't exist, or your account can't open it.",
+    errorTitle: "That didn't work.",
+    errorBody: "Something went wrong on our side. Try again in a moment.",
+    retry: "Try again",
+    home: "Back home",
   },
   states: {
     pending: "Pending",
@@ -132,6 +141,8 @@ export const en = {
     tabCommission: "Commission",
     applications: "Applications",
     waiting: "{count} waiting",
+    networkWaiting:
+      "{count, plural, one {# application} other {# applications}} from the network to review",
     noApplications: "No applications waiting.",
     approve: "Approve",
     reject: "Reject",
@@ -190,6 +201,8 @@ export const en = {
   },
   partners: {
     title: "Partners",
+    networkWaiting:
+      "{count, plural, one {# application} other {# applications}} from the network to review",
     add: "Add partner",
     payee: "Payout method",
     payeeMissing: "Not provided yet (the partner adds it in the portal).",
@@ -769,10 +782,19 @@ export const zh: DeepStrings<Messages> = {
     name: "名称",
     program: "推广计划",
     error: "出错了",
+    invalidInput: "有些内容不正确，请检查后重试。",
     language: "语言",
     themeLight: "亮色主题（点击切换为暗色）",
     themeDark: "暗色主题（点击改为跟随系统）",
     themeSystem: "跟随系统（点击切换为亮色）",
+  },
+  errors: {
+    notFoundTitle: "这里什么都没有。",
+    notFoundBody: "这个页面不存在，或者你的账号无权打开。",
+    errorTitle: "操作没有成功。",
+    errorBody: "我们这边出了点问题，请稍后再试。",
+    retry: "重试",
+    home: "返回首页",
   },
   states: {
     pending: "待确认",
@@ -875,6 +897,7 @@ export const zh: DeepStrings<Messages> = {
     tabCommission: "佣金",
     applications: "申请",
     waiting: "{count} 待处理",
+    networkWaiting: "{count} 个来自网络的申请待审核",
     noApplications: "没有待处理的申请。",
     approve: "批准",
     reject: "拒绝",
@@ -933,6 +956,7 @@ export const zh: DeepStrings<Messages> = {
   },
   partners: {
     title: "推广者",
+    networkWaiting: "{count} 个来自网络的申请待审核",
     add: "添加推广者",
     payee: "收款方式",
     payeeMissing: "尚未填写（推广者在门户中填写）。",

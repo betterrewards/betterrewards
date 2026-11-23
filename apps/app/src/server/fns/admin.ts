@@ -49,6 +49,7 @@ import {
 } from "../services/programs";
 import {
   adminOverview,
+  countPendingNetworkApplications,
   getSettings,
   listCatalog,
   listEntries,
@@ -141,13 +142,15 @@ export const getPartners = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     await requireStaff();
     const db = getContext().db;
-    const [partners, programs] = await Promise.all([
+    const [partners, programs, networkPending] = await Promise.all([
       listPartners(db, data.status),
       listPrograms(db),
+      countPendingNetworkApplications(db),
     ]);
     return {
       partners,
       programs: programs.map((p) => ({ id: p.id, name: p.name, status: p.status })),
+      networkPending,
     };
   });
 

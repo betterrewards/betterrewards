@@ -5,6 +5,7 @@ import type { Database } from "../db/index";
 import {
   commissionEntries,
   commissionEntryItems,
+  networkApplications,
   partnerOverrides,
   partners,
   payeeDetails,
@@ -74,6 +75,11 @@ async function dailyReferrals(db: Database, from: Date, partnerId?: string) {
 const sumOf = <T>(rows: T[], pick: (row: T) => number) =>
   rows.reduce((total, row) => total + pick(row), 0);
 
+/** Applications from the network, decided under Admin → Network. They have no partner row yet. */
+export function countPendingNetworkApplications(db: Database) {
+  return db.$count(networkApplications, eq(networkApplications.status, "pending"));
+}
+
 export async function adminOverview(db: Database, now: Date) {
   const since = new Date(now.getTime() - 29 * DAY);
   const previousSince = new Date(now.getTime() - 59 * DAY);
@@ -96,6 +102,7 @@ export async function adminOverview(db: Database, now: Date) {
     previousLedger,
     activePartners,
     salesCount,
+    pendingNetworkApplications,
   ] = await Promise.all([
     analytics.dailyClicks({ from: since, to: now }),
     analytics.dailyClicks({ from: previousSince, to: previousTo }),
@@ -162,6 +169,7 @@ export async function adminOverview(db: Database, now: Date) {
         sql`${commissionEntries.state} <> 'void'`,
       ),
     ),
+    countPendingNetworkApplications(db),
   ]);
   const days = daily.map((row) => row.day);
   const payoutDay = settingsRows[0]?.payoutDay ?? null;
@@ -192,6 +200,7 @@ export async function adminOverview(db: Database, now: Date) {
     newReferrals,
     joinedPartners,
     pendingPartners,
+    pendingNetworkApplications,
     recentEvents,
     applications,
     activePrograms,

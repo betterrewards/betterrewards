@@ -47,6 +47,7 @@ function Overview() {
   const commissionShare =
     data.revenue30 > 0 ? `${((data.commission30 / data.revenue30) * 100).toFixed(1)}%` : "0%";
   const [program, ...otherPrograms] = data.activePrograms;
+  const waitingApplications = data.pendingPartners + data.pendingNetworkApplications;
 
   return (
     <>
@@ -136,18 +137,27 @@ function Overview() {
         </Card>
         <Card
           title={t("applications")}
-          className={data.pendingPartners > 0 ? "border-foreground" : undefined}
+          className={waitingApplications > 0 ? "border-foreground" : undefined}
           actions={
-            data.pendingPartners > 0 ? (
+            waitingApplications > 0 ? (
               <span className="rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#17183b] uppercase">
-                {t("waiting", { count: data.pendingPartners })}
+                {t("waiting", { count: waitingApplications })}
               </span>
             ) : null
           }
         >
-          {data.applications.length === 0 ? (
+          {data.pendingNetworkApplications > 0 ? (
+            <Link
+              to="/admin/network"
+              className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-secondary px-3 py-2.5 text-sm font-medium hover:opacity-85"
+            >
+              {t("networkWaiting", { count: data.pendingNetworkApplications })}
+              <ArrowRight className="size-4 flex-none" aria-hidden />
+            </Link>
+          ) : null}
+          {waitingApplications === 0 ? (
             <Empty>{t("noApplications")}</Empty>
-          ) : (
+          ) : data.applications.length === 0 ? null : (
             <ul className="m-0 grid list-none gap-3 p-0">
               {data.applications.map((application, index) => (
                 <li

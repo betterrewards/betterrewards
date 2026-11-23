@@ -1,4 +1,5 @@
 import { createRouter } from "@tanstack/react-router";
+import { ErrorPage, NotFoundPage } from "./components/error-page";
 import { routeTree } from "./routeTree.gen";
 
 // Called once in the browser and once per server request, so router state is never shared.
@@ -7,6 +8,8 @@ export function getRouter() {
     routeTree,
     scrollRestoration: true,
     defaultPreload: "intent",
+    defaultErrorComponent: ErrorPage,
+    defaultNotFoundComponent: NotFoundPage,
   });
 }
 

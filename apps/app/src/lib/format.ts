@@ -69,6 +69,21 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** A rejected server validator reports its issues as JSON, which is not meant for people. */
+export function isValidationError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  try {
+    const issues: unknown = JSON.parse(error.message);
+    return (
+      Array.isArray(issues) &&
+      issues.length > 0 &&
+      issues.every((issue) => typeof issue === "object" && issue !== null && "path" in issue)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Percent change, one decimal; null when there is no previous value to compare against. */
 export function percentChange(current: number, previous: number): number | null {
   if (previous === 0) return current === 0 ? 0 : null;

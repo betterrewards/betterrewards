@@ -14,7 +14,7 @@ import {
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { Textarea } from "~/components/ui/textarea";
-import { errorMessage, formatMoney } from "~/lib/format";
+import { errorMessage, formatMoney, isValidationError } from "~/lib/format";
 import { type Tone, toneClassName } from "~/lib/tone";
 import { cn } from "~/lib/utils";
 
@@ -416,7 +416,9 @@ export function useAction() {
       await router.invalidate();
       return result;
     } catch (error) {
-      toast.error(t("error"), { description: errorMessage(error) });
+      toast.error(t("error"), {
+        description: isValidationError(error) ? t("invalidInput") : errorMessage(error),
+      });
       return undefined;
     } finally {
       setPending(false);
