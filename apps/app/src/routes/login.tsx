@@ -14,7 +14,11 @@ export const Route = createFileRoute("/login")({
     next: z.string().startsWith("/").optional(),
     /** Prefilled after a network partner shared their details (see /api/network/consent). */
     email: z.email().optional(),
-    linked: z.literal("1").optional(),
+    // The router decodes `linked=1` as a number. A stale value must not break the sign-in page.
+    linked: z
+      .union([z.literal(1), z.literal("1")])
+      .optional()
+      .catch(undefined),
   }),
   loader: () => getLoginOptions(),
   component: LoginPage,
