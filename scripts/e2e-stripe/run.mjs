@@ -107,6 +107,25 @@ try {
 
   step("owner: program with a 10% customer discount, partner added");
   await signIn(owner, "owner@acme.example.com");
+  const product = await stripe("POST", "/products", { name: `${RUN} plan` });
+  created.products.push(product.id);
+  const oneTime = await stripe("POST", "/prices", {
+    product: product.id,
+    currency: "usd",
+    unit_amount: 10_000,
+  });
+  const monthly = await stripe("POST", "/prices", {
+    product: product.id,
+    currency: "usd",
+    unit_amount: 5_000,
+    "recurring[interval]": "month",
+  });
+  await owner.goto(`${APP}/admin/stripe`);
+  await owner.click('button:has-text("Import products")');
+  await waitFor("catalog import", () =>
+    db(`select id from stripe_products where id = '${product.id}'`),
+  );
+  check(true, "Stripe product imported into the catalog");
   await owner.goto(`${APP}/admin/programs`);
   await owner.click('button:has-text("New program")');
   await field(owner, "Name").fill(`${RUN} Pro`);
@@ -116,14 +135,22 @@ try {
   await field(owner, "Hold period (days)").fill("0");
   await owner.locator('label:has-text("Customer discount") input[type="checkbox"]').check();
   await field(owner, "Discount %").fill("10");
+  await owner.locator(`label:has-text("${RUN} plan") input[type="checkbox"]`).check();
   await owner.locator('form button[type="submit"]').first().click();
-  await owner.waitForSelector(`text=${RUN} Pro`);
+  await waitFor("program saved", () =>
+    db(`select stripe_coupon_id from programs where name = '${RUN} Pro'`),
+  );
   const program = db(
     `select id || '|' || coalesce(stripe_coupon_id, '') from programs where name = '${RUN} Pro'`,
   ).split("|");
   const programId = program[0];
   check(Boolean(program[1]), "Stripe coupon created for the program discount");
   created.coupons.push(program[1]);
+  const coupon = await stripe("GET", `/coupons/${program[1]}?expand[]=applies_to`);
+  check(
+    coupon.applies_to?.products?.length === 1 && coupon.applies_to.products[0] === product.id,
+    "the coupon only applies to the program's product",
+  );
 
   await owner.goto(`${APP}/admin/partners`);
   await owner.click('button:has-text("Add partner")');
@@ -156,7 +183,7 @@ try {
 
   step("partner: payout method in the portal");
   await signIn(partner, "erin@example.com");
-  await partner.goto(`${APP}/portal`);
+  await partner.goto(`${APP}/portal/payouts`);
   await partner.selectOption('select[aria-label="Method"]', "wise");
   await partner.fill('textarea[aria-label="Details"]', "erin@wise.example.com");
   await partner.click('form button:has-text("Save")');
@@ -175,19 +202,6 @@ try {
   ).json();
   check(String(click.clickId ?? "").startsWith("clk_"), "click recorded");
 
-  const product = await stripe("POST", "/products", { name: `${RUN} product` });
-  created.products.push(product.id);
-  const oneTime = await stripe("POST", "/prices", {
-    product: product.id,
-    currency: "usd",
-    unit_amount: 10_000,
-  });
-  const monthly = await stripe("POST", "/prices", {
-    product: product.id,
-    currency: "usd",
-    unit_amount: 5_000,
-    "recurring[interval]": "month",
-  });
   const customer = await stripe("POST", "/customers", {
     name: `${RUN} click customer`,
     email: `${RUN}-click@example.com`,
@@ -222,6 +236,13 @@ try {
       `select source from referrals where partner_id = '${partnerId}' and stripe_customer_id = '${customer.id}'`,
     ) === "click",
     "referral source: click",
+  );
+
+  await owner.goto(`${APP}/admin/conversions`);
+  await owner.waitForSelector(`text=${RUN} plan`);
+  check(
+    await owner.locator("tr", { hasText: "Erin Example" }).first().isVisible(),
+    "conversions list shows the sale and what was sold",
   );
 
   step("subscription with the partner's promotion code is attributed to the code");
@@ -314,9 +335,91 @@ try {
   check(paidMail.Text.includes(`${RUN}-transfer`), "partner emailed with the reference");
 
   step("partner portal shows the payout");
-  await partner.goto(`${APP}/portal`);
+  await partner.goto(`${APP}/portal/payouts`);
   await partner.waitForSelector("text=$36.25");
-  check(true, "portal shows $36.25 paid");
+  check(true, "portal payouts page shows $36.25 paid");
+
+  step("analytics show the money");
+  await owner.goto(`${APP}/admin/analytics`);
+  await owner.waitForSelector("text=By partner");
+  check(
+    await owner.locator("tr", { hasText: "Erin Example" }).locator("text=$36.25").isVisible(),
+    "admin analytics: $36.25 commission for Erin",
+  );
+  await partner.goto(`${APP}/portal/analytics`);
+  await partner.waitForSelector("text=By program");
+  check(
+    await partner
+      .locator("tr", { hasText: `${RUN} Pro` })
+      .locator("text=$36.25")
+      .isVisible(),
+    "portal analytics: $36.25 for the program",
+  );
+
+  step("the discount applies only to the program's product");
+  const lateCustomer = await stripe("POST", "/customers", {
+    name: `${RUN} late customer`,
+    email: `${RUN}-late@example.com`,
+    payment_method: "pm_card_visa",
+    "invoice_settings[default_payment_method]": "pm_card_visa",
+  });
+  created.customers.push(lateCustomer.id);
+  const otherProduct = await stripe("POST", "/products", { name: `${RUN} other` });
+  created.products.push(otherProduct.id);
+  const otherPrice = await stripe("POST", "/prices", {
+    product: otherProduct.id,
+    currency: "usd",
+    unit_amount: 5_000,
+    "recurring[interval]": "month",
+  });
+  const previewFor = (price) =>
+    stripe("POST", "/invoices/create_preview", {
+      customer: lateCustomer.id,
+      "subscription_details[items][0][price]": price,
+      "discounts[0][promotion_code]": promoId,
+    });
+  check((await previewFor(monthly.id)).total === 4_500, "program product: 10% off");
+  const otherPreview = await previewFor(otherPrice.id).catch(() => null);
+  check(otherPreview === null || otherPreview.total === 5_000, "another product gets no discount");
+
+  step("archiving the program turns its Stripe code off");
+  const archivedAt = new Date();
+  await owner.goto(`${APP}/admin/programs`);
+  await owner
+    .locator("section", { hasText: `${RUN} Pro` })
+    .locator('button:has-text("Archive")')
+    .click();
+  await waitFor(
+    "program archived",
+    () => db(`select status from programs where id = '${programId}'`) === "archived",
+    15_000,
+  );
+  await waitFor(
+    "Stripe code off",
+    async () => (await stripe("GET", `/promotion_codes/${promoId}`)).active === false,
+    20_000,
+  );
+  check(true, "promotion code inactive in Stripe");
+  const closedClick = await fetch(`${APP}/api/track/click`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://www.saas.example.com" },
+    body: JSON.stringify({ code: referralCode }),
+  });
+  check(closedClick.status === 404, "the archived program's link records no click");
+  await mailTo("erin@example.com", archivedAt, /has ended/);
+  check(true, "the partner is emailed that the program ended");
+  const refused = await stripe("POST", "/subscriptions", {
+    customer: lateCustomer.id,
+    "items[0][price]": monthly.id,
+    "discounts[0][promotion_code]": promoId,
+  }).then(
+    (late) => {
+      created.subscriptions.push(late.id);
+      return false;
+    },
+    () => true,
+  );
+  check(refused, "Stripe refuses the code at checkout");
 
   console.info("\nALL STRIPE CHECKS PASSED");
 } catch (error) {
@@ -330,6 +433,16 @@ try {
   for (const id of created.customers) await stripe("DELETE", `/customers/${id}`).catch(() => {});
   for (const id of created.promotionCodes)
     await stripe("POST", `/promotion_codes/${id}`, { active: "false" }).catch(() => {});
+  // The app creates the coupon, so a run that fails early may not have recorded it yet.
+  try {
+    for (const id of db(
+      `select stripe_coupon_id from programs where name like '${RUN}%' and stripe_coupon_id is not null`,
+    ).split("\n")) {
+      if (id && !created.coupons.includes(id)) created.coupons.push(id);
+    }
+  } catch {
+    console.warn("could not read program coupons from the database");
+  }
   for (const id of created.coupons) await stripe("DELETE", `/coupons/${id}`).catch(() => {});
   for (const id of created.products)
     await stripe("POST", `/products/${id}`, { active: "false" }).catch(() => {});
