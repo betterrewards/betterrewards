@@ -1,3 +1,4 @@
+import { nextPayoutDate } from "@betterrewards/core";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import type { Database } from "../db/index";
@@ -92,6 +93,9 @@ export async function adminOverview(db: Database, now: Date) {
     applications,
     activePrograms,
     settingsRows,
+    previousLedger,
+    activePartners,
+    salesCount,
   ] = await Promise.all([
     analytics.dailyClicks({ from: since, to: now }),
     analytics.dailyClicks({ from: previousSince, to: previousTo }),
@@ -119,6 +123,7 @@ export async function adminOverview(db: Database, now: Date) {
       .select({
         id: partners.id,
         name: partners.name,
+        note: partners.applicationNote,
         email: partners.email,
         programName: programs.name,
         createdAt: partners.createdAt,
@@ -139,15 +144,36 @@ export async function adminOverview(db: Database, now: Date) {
         durationKind: programs.durationKind,
         durationMonths: programs.durationMonths,
         holdDays: programs.holdDays,
+        attributionWindowDays: programs.attributionWindowDays,
+        discountBps: programs.discountBps,
         networkListed: programs.networkListed,
       })
       .from(programs)
       .where(eq(programs.status, "active"))
       .orderBy(asc(programs.createdAt)),
     db.select().from(settings).limit(1),
+    dailyLedger(db, { from: previousSince, to: previousTo }),
+    db.$count(partners, eq(partners.status, "approved")),
+    db.$count(
+      commissionEntries,
+      and(
+        eq(commissionEntries.kind, "earning"),
+        gte(commissionEntries.createdAt, since),
+        sql`${commissionEntries.state} <> 'void'`,
+      ),
+    ),
   ]);
   const days = daily.map((row) => row.day);
+  const payoutDay = settingsRows[0]?.payoutDay ?? null;
   return {
+    revenue30: sumOf(ledger, (row) => row.revenue),
+    revenuePrevious: sumOf(previousLedger, (row) => row.revenue),
+    commission30: sumOf(ledger, (row) => row.earnings),
+    sales30: salesCount,
+    activePartners,
+    autoApprove: settingsRows[0]?.autoApprovePartners ?? false,
+    payoutDay,
+    nextPayoutOn: payoutDay ? nextPayoutDate(payoutDay, now) : null,
     daily,
     revenue: fillDays(
       days,
@@ -244,31 +270,6 @@ export async function partnerDetail(db: Database, partnerId: string) {
  * The partner's referred customers, newest first, with what each earned so far (earnings minus
  * reversals; void entries excluded, matching the balances query). One row per currency.
  */
-export async function recentReferrals(db: Database, partnerId: string, limit = 10) {
-  return db
-    .select({
-      id: referrals.id,
-      stripeCustomerId: referrals.stripeCustomerId,
-      source: referrals.source,
-      createdAt: referrals.createdAt,
-      currency: commissionEntries.currency,
-      earned: sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} in ('pending', 'approved', 'paid')), 0)::int`,
-      // The least settled entry decides: money still pending shows as pending.
-      state: sql<string | null>`case
-        when count(*) filter (where ${commissionEntries.state} = 'pending') > 0 then 'pending'
-        when count(*) filter (where ${commissionEntries.state} = 'approved') > 0 then 'approved'
-        when count(*) filter (where ${commissionEntries.state} = 'paid') > 0 then 'paid'
-        else null
-      end`,
-    })
-    .from(referrals)
-    .leftJoin(commissionEntries, eq(commissionEntries.referralId, referrals.id))
-    .where(eq(referrals.partnerId, partnerId))
-    .groupBy(referrals.id, commissionEntries.currency)
-    .orderBy(desc(referrals.createdAt))
-    .limit(limit);
-}
-
 export async function listEntries(
   db: Database,
   input: {
@@ -291,6 +292,7 @@ export async function listEntries(
       partnerName: partners.name,
       revenue: commissionEntries.commissionableRevenue,
       customerId: referrals.stripeCustomerId,
+      source: referrals.source,
     })
     .from(commissionEntries)
     .innerJoin(partners, eq(partners.id, commissionEntries.partnerId))

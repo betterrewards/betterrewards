@@ -1,18 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { ArrowRight, BadgeCheck, Plus, TrendingUp, Users, Wallet } from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
-import {
-  Card,
-  ChartTabs,
-  ClicksChart,
-  DailyBars,
-  Empty,
-  Money,
-  Stat,
-  StatusBadge,
-  useAction,
-} from "~/components/kit";
 import { SetupChecklist } from "~/components/checklist";
+import { BarsWithLine, Card, Empty, Money, PromptButton, Stat, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import {
   Table,
@@ -22,21 +12,13 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import {
-  formatDate,
-  formatDateTime,
-  formatMoney,
-  percentChange,
-  useDisplayTimeZone,
-} from "~/lib/format";
+import { formatDate, formatMoney, percentChange, useDisplayTimeZone } from "~/lib/format";
 import { getOverview, setPartnerStatusFn } from "~/server/fns/admin";
 
 export const Route = createFileRoute("/admin/")({
   loader: () => getOverview(),
   component: Overview,
 });
-
-type Metric = "clicks" | "revenue" | "commission";
 
 function initials(name: string): string {
   return name
@@ -46,93 +28,118 @@ function initials(name: string): string {
     .join("");
 }
 
+const AVATAR_TONES = ["bg-primary", "bg-[#6a2e7e]", "bg-[#3f8f3a]", "bg-chart-2", "bg-[#d9573a]"];
+
 function Overview() {
   const t = useTranslations("overview");
   const tp = useTranslations("programs");
-  const ts = useTranslations("states");
-  const tc = useTranslations("common");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
-  const [metric, setMetric] = useState<Metric>("clicks");
 
   const primaryCurrency = data.balances[0]?.currency ?? "usd";
-  const accrued = (data.balances[0]?.pending ?? 0) + (data.balances[0]?.approved ?? 0);
+  const inHold = data.balances[0]?.pending ?? 0;
+  const payable = data.balances[0]?.approved ?? 0;
   const paid = data.balances[0]?.paid ?? 0;
-  const conversion =
-    data.visits > 0 ? ((data.newReferrals / data.visits) * 100).toFixed(2) : "0.00";
+  const money = (amount: number) => formatMoney(amount, primaryCurrency, locale);
+  const averageSale = data.sales30 > 0 ? Math.round(data.revenue30 / data.sales30) : 0;
+  const commissionShare =
+    data.revenue30 > 0 ? `${((data.commission30 / data.revenue30) * 100).toFixed(1)}%` : "0%";
+  const [program, ...otherPrograms] = data.activePrograms;
 
   return (
     <>
-      <div className="mb-6">
-        <h1 className="text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.01em] text-primary">
-          {data.businessName ? t("title", { name: data.businessName }) : t("titleNoName")}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t("period", {
-            from: formatDate(data.periodFrom, locale, timeZone),
-            to: formatDate(data.periodTo, locale, timeZone),
-          })}
-        </p>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.01em] text-primary">
+            {data.businessName ? t("title", { name: data.businessName }) : t("titleNoName")}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t("period", {
+              from: formatDate(data.periodFrom, locale, timeZone),
+              to: formatDate(data.periodTo, locale, timeZone),
+            })}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground">
+            <span
+              className={`size-1.5 rounded-full ${data.stripeConnected ? "bg-chart-3" : "bg-chart-2"}`}
+              aria-hidden
+            />
+            {data.stripeConnected ? t("stripeConnected") : t("stripeMissing")}
+          </span>
+          <Button asChild>
+            <Link to="/admin/programs">
+              <Plus />
+              {t("newProgram")}
+            </Link>
+          </Button>
+        </div>
       </div>
       <SetupChecklist steps={data.checklist} scope="admin" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
-          label={t("clicks")}
-          value={data.clicks}
+          highlight
+          label={t("revenueDriven")}
+          icon={TrendingUp}
+          value={<Money amount={data.revenue30} currency={primaryCurrency} />}
           trend={{
-            change: percentChange(data.clicks, data.previousClicks),
+            change: percentChange(data.revenue30, data.revenuePrevious),
             label: t("vsPrevious"),
           }}
-          hint={t("visits", { count: data.visits })}
         />
         <Stat
-          label={t("newReferrals")}
-          value={data.newReferrals}
-          hint={t("conversion", { rate: `${conversion}%` })}
+          label={t("verifiedSales")}
+          icon={BadgeCheck}
+          value={data.sales30}
+          hint={t("averageSale", { amount: money(averageSale) })}
         />
         <Stat
-          label={t("pendingPartners")}
-          value={data.pendingPartners}
+          label={t("activePartners")}
+          icon={Users}
+          value={data.activePartners}
           hint={t("joinedThisMonth", { count: data.joinedPartners })}
         />
         <Stat
-          highlight
-          label={t("balances")}
-          value={<Money amount={accrued} currency={primaryCurrency} />}
-          hint={`${ts("paid")} ${formatMoney(paid, primaryCurrency, locale)}`}
+          label={t("commissionAccrued")}
+          icon={Wallet}
+          value={<Money amount={data.commission30} currency={primaryCurrency} />}
+          hint={t("ofRevenue", { rate: commissionShare })}
         />
       </div>
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card
-          title={t("performance")}
-          className="lg:col-span-2"
-          actions={
-            <ChartTabs
-              value={metric}
-              onChange={setMetric}
-              options={[
-                { key: "clicks", label: t("tabClicks") },
-                { key: "revenue", label: t("tabRevenue") },
-                { key: "commission", label: t("tabCommission") },
-              ]}
-            />
-          }
-        >
-          {metric === "clicks" ? (
-            <ClicksChart data={data.daily} />
-          ) : metric === "revenue" ? (
-            <DailyBars data={data.revenue} />
-          ) : (
-            <DailyBars data={data.commission} />
-          )}
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+        <Card>
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-[22px] leading-tight">{t("revenueVsCommission")}</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t("dailyFromStripe")}</p>
+            </div>
+            <span className="flex items-center gap-4 text-xs">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="size-2.5 rounded-sm bg-primary" aria-hidden />
+                {t("revenueLegend")}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-3 bg-chart-2" aria-hidden />
+                {t("commissionLegend")}
+              </span>
+            </span>
+          </div>
+          <BarsWithLine
+            bars={data.revenue}
+            line={data.commission}
+            label={t("revenueVsCommission")}
+          />
         </Card>
         <Card
           title={t("applications")}
+          className={data.pendingPartners > 0 ? "border-foreground" : undefined}
           actions={
             data.pendingPartners > 0 ? (
-              <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold tracking-wider text-primary-foreground uppercase">
+              <span className="rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#17183b] uppercase">
                 {t("waiting", { count: data.pendingPartners })}
               </span>
             ) : null
@@ -141,28 +148,37 @@ function Overview() {
           {data.applications.length === 0 ? (
             <Empty>{t("noApplications")}</Empty>
           ) : (
-            <ul className="grid gap-3">
-              {data.applications.map((application) => (
+            <ul className="m-0 grid list-none gap-3 p-0">
+              {data.applications.map((application, index) => (
                 <li
                   key={application.id}
-                  className="grid gap-2 border-b border-border pb-3 last:border-0 last:pb-0"
+                  className="grid gap-2.5 border-b pb-3 last:border-0 last:pb-0"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="flex size-8 flex-none items-center justify-center rounded-full bg-primary/10 text-xs font-semibold">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={`flex size-9 flex-none items-center justify-center rounded-full font-display text-sm text-[#fcebd2] ${
+                          AVATAR_TONES[index % AVATAR_TONES.length]
+                        }`}
+                      >
                         {initials(application.name)}
                       </span>
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-medium">{application.name}</div>
+                        <div className="truncate text-sm font-semibold">{application.name}</div>
                         <div className="truncate text-xs text-muted-foreground">
                           {application.programName} · {application.email}
                         </div>
                       </div>
                     </div>
-                    <span className="flex-none text-xs text-muted-foreground">
+                    <span className="flex-none font-mono text-[11px] text-muted-foreground">
                       {formatDate(application.createdAt, locale, timeZone)}
                     </span>
                   </div>
+                  {application.note ? (
+                    <p className="m-0 line-clamp-2 text-[13px] leading-snug">
+                      “{application.note}”
+                    </p>
+                  ) : null}
                   <div className="flex gap-2">
                     <Button
                       size="sm"
@@ -177,20 +193,25 @@ function Overview() {
                     >
                       {t("approve")}
                     </Button>
-                    <Button
-                      size="sm"
+                    <PromptButton
+                      label={t("decline")}
+                      title={t("declineTitle", { name: application.name })}
+                      description={t("declineHint")}
+                      fieldLabel={t("declineReason")}
                       variant="outline"
                       disabled={pending}
-                      onClick={() =>
+                      onConfirm={(reason) =>
                         void run(() =>
                           setPartnerStatusFn({
-                            data: { id: application.id, status: "rejected" },
+                            data: {
+                              id: application.id,
+                              status: "rejected",
+                              reason: reason || null,
+                            },
                           }),
                         )
                       }
-                    >
-                      {t("reject")}
-                    </Button>
+                    />
                   </div>
                 </li>
               ))}
@@ -198,97 +219,177 @@ function Overview() {
           )}
         </Card>
       </div>
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Card
-          title={t("ongoingPrograms")}
-          className="lg:col-span-2"
-          actions={
-            <Link to="/admin/programs" className="text-xs underline underline-offset-4">
-              {t("manage")}
-            </Link>
-          }
-        >
-          {data.activePrograms.length === 0 ? (
-            <Empty>{t("noPrograms")}</Empty>
-          ) : (
-            <ul className="grid gap-2 text-sm">
-              {data.activePrograms.map((program) => (
-                <li
-                  key={program.id}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 last:border-0 last:pb-0"
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+        <Card>
+          {program ? (
+            <>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="flex min-w-0 items-center gap-2.5 font-display text-[22px] leading-tight">
+                  <span className="truncate">{program.name}</span>
+                  <span className="font-sans text-[10px] font-bold tracking-wider text-chart-3 uppercase">
+                    ● {t("live")}
+                  </span>
+                </h2>
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/admin/programs">{t("editTerms")}</Link>
+                </Button>
+              </div>
+              <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-4 border-t-[1.5px] border-foreground pt-4 md:grid-cols-4">
+                {(
+                  [
+                    [
+                      t("programCommission"),
+                      program.rateType === "percent"
+                        ? `${(program.rateBps ?? 0) / 100}%`
+                        : formatMoney(
+                            program.rateAmount ?? 0,
+                            program.rateCurrency ?? "usd",
+                            locale,
+                          ),
+                    ],
+                    [
+                      t("programDiscount"),
+                      program.discountBps ? `${program.discountBps / 100}%` : t("noDiscount"),
+                    ],
+                    [t("programWindow"), t("days", { days: program.attributionWindowDays })],
+                    [t("programHold"), t("days", { days: program.holdDays })],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="font-mono text-[10px] tracking-[0.1em] text-muted-foreground uppercase">
+                      {label}
+                    </dt>
+                    <dd className="m-0 mt-1 font-display text-[26px] leading-none">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-4 mb-0 text-[13px] text-muted-foreground">
+                {t("programApproval")}:{" "}
+                <span className="font-semibold text-foreground">
+                  {data.autoApprove ? t("approvalAuto") : t("approvalManual")}
+                </span>
+                {" · "}
+                {program.durationKind === "first_payment"
+                  ? tp("firstPayment")
+                  : program.durationKind === "lifetime"
+                    ? tp("lifetime")
+                    : `${program.durationMonths} ${tp("months")}`}
+                {program.networkListed ? ` · ${t("listed")}` : ""}
+              </p>
+              {otherPrograms.length > 0 ? (
+                <Link
+                  to="/admin/programs"
+                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold underline underline-offset-4"
                 >
-                  <span className="flex items-center gap-2">
-                    <span className="font-medium">{program.name}</span>
-                    {program.networkListed ? (
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
-                        {t("listed")}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {program.rateType === "percent"
-                      ? `${(program.rateBps ?? 0) / 100}%`
-                      : formatMoney(
-                          program.rateAmount ?? 0,
-                          program.rateCurrency ?? "usd",
-                          locale,
-                        )}{" "}
-                    ·{" "}
-                    {program.durationKind === "first_payment"
-                      ? tp("firstPayment")
-                      : program.durationKind === "lifetime"
-                        ? tp("lifetime")
-                        : `${program.durationMonths} ${tp("months")}`}{" "}
-                    · {t("hold", { days: program.holdDays })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <Card title={t("topReferrers")}>
-          {data.referrers.length === 0 ? (
-            <Empty>{t("noData")}</Empty>
+                  {t("morePrograms", { count: otherPrograms.length })}
+                  <ArrowRight className="size-3" aria-hidden />
+                </Link>
+              ) : null}
+            </>
           ) : (
-            <ul className="grid gap-2 text-sm">
-              {data.referrers.map((row) => (
-                <li key={row.referrerHost ?? "direct"} className="flex justify-between gap-2">
-                  <span className="truncate">{row.referrerHost ?? t("direct")}</span>
-                  <span className="tabular-nums text-muted-foreground">{row.visits}</span>
-                </li>
-              ))}
-            </ul>
+            <Empty>{t("noPrograms")}</Empty>
           )}
         </Card>
+        <section className="flex min-w-0 flex-col gap-3.5 rounded-[20px] bg-secondary p-5 text-secondary-foreground">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-[22px] leading-tight">{t("nextPayout")}</h2>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {data.nextPayoutOn
+                ? t("payoutOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
+                : t("payoutManual")}
+            </span>
+          </div>
+          <div className="font-display text-[38px] leading-none tabular-nums">
+            <Money amount={payable} currency={primaryCurrency} />
+          </div>
+          <p className="m-0 text-[13px] text-muted-foreground">{t("readyToPay")}</p>
+          <ul className="m-0 grid list-none gap-2 rounded-2xl bg-card p-3.5 text-sm text-card-foreground">
+            <li className="flex justify-between gap-2">
+              {t("stillInHold")}
+              <Money amount={inHold} currency={primaryCurrency} className="font-semibold" />
+            </li>
+            <li className="flex justify-between gap-2">
+              {t("paidToDate")}
+              <Money amount={paid} currency={primaryCurrency} className="font-semibold" />
+            </li>
+          </ul>
+          <Link
+            to="/admin/payouts"
+            className="inline-flex w-fit items-center gap-1.5 border-b border-foreground pb-0.5 text-xs font-semibold"
+          >
+            {t("openPayouts")}
+            <ArrowRight className="size-3" aria-hidden />
+          </Link>
+        </section>
       </div>
-      <Card title={t("recentEvents")} className="mt-4">
-        {data.recentEvents.length === 0 ? (
-          <Empty>{t("noData")}</Empty>
+
+      <Card className="mt-4">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-[22px] leading-tight">{t("topPartners")}</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">{t("topPartnersHint")}</p>
+          </div>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/admin/analytics">{t("allAnalytics")}</Link>
+          </Button>
+        </div>
+        {data.topPartners.length === 0 ? (
+          <Empty>{t("noPartnersYet")}</Empty>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>{t("event")}</TableHead>
-                <TableHead>{t("result")}</TableHead>
-                <TableHead>{tc("status")}</TableHead>
-                <TableHead className="text-right">{t("received")}</TableHead>
+                <TableHead>{t("partner")}</TableHead>
+                <TableHead>{t("program")}</TableHead>
+                <TableHead className="text-right">{t("tableClicks")}</TableHead>
+                <TableHead className="text-right">{t("tableCustomers")}</TableHead>
+                <TableHead className="text-right">{t("tableConversion")}</TableHead>
+                <TableHead className="text-right">{t("tableRevenue")}</TableHead>
+                <TableHead className="text-right">{t("tableCommission")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.recentEvents.map((event) => (
-                <TableRow key={event.id}>
-                  <TableCell className="font-mono text-xs">{event.type}</TableCell>
-                  <TableCell className="text-muted-foreground">
-                    {event.result ?? ""} {event.reason ? `(${event.reason})` : ""}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge state={event.status} />
-                  </TableCell>
-                  <TableCell className="text-right text-xs text-muted-foreground">
-                    {formatDateTime(event.receivedAt, locale, timeZone)}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {data.topPartners.map((partner, index) => {
+                const row = partner.money[0];
+                return (
+                  <TableRow key={partner.id}>
+                    <TableCell>
+                      <Link
+                        to="/admin/partners/$id"
+                        params={{ id: partner.id }}
+                        className="flex items-center gap-2.5 font-medium hover:underline"
+                      >
+                        <span className="w-5 font-mono text-[11px] text-muted-foreground">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <span
+                          className={`flex size-7 flex-none items-center justify-center rounded-full font-display text-xs text-[#fcebd2] ${
+                            AVATAR_TONES[index % AVATAR_TONES.length]
+                          }`}
+                        >
+                          {initials(partner.name)}
+                        </span>
+                        {partner.name}
+                      </Link>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">{partner.programName}</TableCell>
+                    <TableCell className="text-right tabular-nums">{partner.clicks}</TableCell>
+                    <TableCell className="text-right tabular-nums">{partner.customers}</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {partner.visits > 0
+                        ? `${((partner.customers / partner.visits) * 100).toFixed(2)}%`
+                        : "—"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {row ? <Money amount={row.revenue} currency={row.currency} /> : "—"}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold">
+                      {row ? <Money amount={row.commission} currency={row.currency} /> : "—"}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}

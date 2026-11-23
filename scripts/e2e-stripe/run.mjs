@@ -452,6 +452,26 @@ try {
     "portal analytics: $36.25 for the program",
   );
 
+  step("dashboards show the real money");
+  await partner.goto(`${APP}/portal`);
+  const recent = partner.locator("section", {
+    has: partner.locator('h2:has-text("Recent commissions")'),
+  });
+  await recent.locator("text=$25.00").first().waitFor();
+  check(
+    await recent.locator("text=$11.25").first().isVisible(),
+    "partner overview lists both commissions",
+  );
+  await owner.goto(`${APP}/admin`);
+  const topPartners = owner.locator("section", {
+    has: owner.locator('h2:has-text("Top partners")'),
+  });
+  await topPartners.locator("tr", { hasText: "Erin Example" }).waitFor();
+  check(
+    await topPartners.locator("tr", { hasText: "Erin Example" }).locator("text=$36.25").isVisible(),
+    "owner overview ranks the partner with the real commission",
+  );
+
   step("the discount applies only to the program's product");
   const lateCustomer = await stripe("POST", "/customers", {
     name: `${RUN} late customer`,

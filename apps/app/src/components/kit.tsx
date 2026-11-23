@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "use-intl";
@@ -66,6 +66,7 @@ export function Card(props: {
 
 export function Stat(props: {
   label: string;
+  icon?: LucideIcon;
   value: ReactNode;
   hint?: ReactNode;
   trend?: { change: number | null; label: string };
@@ -81,11 +82,12 @@ export function Stat(props: {
     >
       <div
         className={cn(
-          "text-xs font-medium",
+          "flex items-center justify-between gap-2 text-xs font-medium",
           props.highlight ? "text-primary-foreground/75" : "text-muted-foreground",
         )}
       >
         {props.label}
+        {props.icon ? <props.icon className="size-4 flex-none" aria-hidden /> : null}
       </div>
       <div className="mt-2 font-display text-[32px] leading-[1.1] tabular-nums">{props.value}</div>
       {props.trend ? (
@@ -144,6 +146,131 @@ export function DailyBars(props: { data: { day: string; value: number }[] }) {
           />
         </div>
       ))}
+    </div>
+  );
+}
+
+type Point = { day: string; value: number };
+
+const axisDate = (day: string | undefined) => (day ? day.slice(5).replace("-", "/") : "");
+
+function ChartAxis({ data }: { data: Point[] }) {
+  return (
+    <div className="mt-2 flex justify-between font-mono text-[10px] text-muted-foreground">
+      <span>{axisDate(data[0]?.day)}</span>
+      <span>{axisDate(data[Math.floor(data.length / 2)]?.day)}</span>
+      <span>{axisDate(data.at(-1)?.day)}</span>
+    </div>
+  );
+}
+
+const gridLines = [25, 50, 75];
+
+/** A line over a shaded area, with the peak marked. */
+export function AreaTrend({ data }: { data: Point[] }) {
+  const t = useTranslations("common");
+  if (data.every((point) => point.value <= 0)) return <Empty>{t("noActivity")}</Empty>;
+  const max = Math.max(1, ...data.map((point) => point.value));
+  const step = 100 / Math.max(1, data.length - 1);
+  const x = (index: number) => index * step;
+  const y = (value: number) => 96 - (Math.max(0, value) / max) * 88;
+  const line = data.map((point, index) => `${x(index)},${y(point.value)}`).join(" ");
+  const peakIndex = data.findIndex((point) => point.value === max);
+  return (
+    <div>
+      <div className="relative h-52">
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={t("trendChart")}
+          className="absolute inset-0 size-full overflow-visible"
+        >
+          {gridLines.map((value) => (
+            <line
+              key={value}
+              x1="0"
+              x2="100"
+              y1={value}
+              y2={value}
+              className="stroke-border"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          <polygon points={`0,100 ${line} 100,100`} className="fill-primary/12" />
+          <polyline
+            points={line}
+            fill="none"
+            className="stroke-primary"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        {peakIndex >= 0 ? (
+          <span
+            aria-hidden="true"
+            className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-chart-2 ring-2 ring-card"
+            style={{ left: `${x(peakIndex)}%`, top: `${y(max)}%` }}
+          />
+        ) : null}
+      </div>
+      <ChartAxis data={data} />
+    </div>
+  );
+}
+
+/** Daily bars with a second series drawn as a line on the same scale. */
+export function BarsWithLine(props: { bars: Point[]; line: Point[]; label: string }) {
+  const t = useTranslations("common");
+  const lineByDay = new Map(props.line.map((point) => [point.day, point.value]));
+  const lineValues = props.bars.map((point) => lineByDay.get(point.day) ?? 0);
+  if (props.bars.every((point) => point.value <= 0) && lineValues.every((value) => value <= 0)) {
+    return <Empty>{t("noActivity")}</Empty>;
+  }
+  const max = Math.max(1, ...props.bars.map((point) => point.value), ...lineValues);
+  const count = Math.max(1, props.bars.length);
+  const points = lineValues
+    .map(
+      (value, index) =>
+        `${((index + 0.5) / count) * 100},${100 - (Math.max(0, value) / max) * 100}`,
+    )
+    .join(" ");
+  return (
+    <div>
+      <div className="relative h-56" role="img" aria-label={props.label}>
+        <div className="absolute inset-0 flex items-end gap-1">
+          {props.bars.map((point) => (
+            <div
+              key={point.day}
+              className="flex h-full flex-1 flex-col justify-end"
+              title={`${point.day}: ${point.value}`}
+            >
+              <div
+                className="w-full rounded-t-sm bg-primary"
+                style={{ height: `${(Math.max(0, point.value) / max) * 100}%` }}
+              />
+            </div>
+          ))}
+        </div>
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 size-full overflow-visible"
+        >
+          <polyline
+            points={points}
+            fill="none"
+            className="stroke-chart-2"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      </div>
+      <ChartAxis data={props.bars} />
     </div>
   );
 }

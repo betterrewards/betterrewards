@@ -18,7 +18,6 @@ import {
   partnerForUserInProgram,
   partnersForUser,
   portalOverview,
-  recentReferrals,
 } from "../services/queries";
 import { QUEUES } from "../queue";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
@@ -63,14 +62,12 @@ export const getPortal = createServerFn({ method: "GET" })
         overview: null,
         entries: [],
         links: null,
-        recentReferrals: [],
       };
     }
     const [config] = await ctx.db.select({ payoutDay: settings.payoutDay }).from(settings);
-    const [overview, entries, referralRows] = await Promise.all([
+    const [overview, entries] = await Promise.all([
       portalOverview(ctx.db, partner.id, new Date()),
       listEntries(ctx.db, { partnerId: partner.id, limit: 100 }),
-      recentReferrals(ctx.db, partner.id, 10),
     ]);
     const code = overview.codes[0] ?? null;
     const destination = new URL(program.destinationUrl);
@@ -100,7 +97,6 @@ export const getPortal = createServerFn({ method: "GET" })
       trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
       overview,
       entries,
-      recentReferrals: referralRows,
       // A closed program's links no longer work, so they are not offered.
       links:
         code && programOpen
