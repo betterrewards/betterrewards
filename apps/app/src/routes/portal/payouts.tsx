@@ -96,7 +96,7 @@ function PortalPayouts() {
           )}
           <p data-testid="next-payout" className="mt-4 text-sm">
             {data.nextPayoutOn
-              ? t("nextPayoutOn", { date: new Date(data.nextPayoutOn).toISOString().slice(0, 10) })
+              ? t("nextPayoutOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
               : t("nextPayoutManual")}
           </p>
           {!data.payee ? (
