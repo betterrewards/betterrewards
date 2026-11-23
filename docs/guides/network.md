@@ -39,7 +39,8 @@ it with you.
 
 The worker syncs every two minutes (`NETWORK_SYNC_CRON`): it publishes changed listings,
 pulls new applications and sends your decisions. A daily report goes out after midnight UTC
-(`NETWORK_REPORT_CRON`).
+(`NETWORK_REPORT_CRON`). A program that is archived or past its end date leaves the directory
+at the next sync.
 
 ## Partners from the network
 

@@ -33,7 +33,12 @@ Stripe Dashboard → Developers → API keys → **Create restricted key**. Set 
 
 Coupons and Promotion codes need **Write** only if your programs offer a customer discount.
 The instance then creates one Stripe coupon per program and one promotion code per approved
-partner (for example `ADAEXAMPLE`), and deactivates the code when a partner is suspended.
+partner (for example `ADAEXAMPLE`), and deactivates the code when a partner is suspended or the
+program ends. If a program is limited to some products, its coupon applies only to those
+products. Stripe coupons are immutable, so a program's products are locked once it has a coupon.
+If the key cannot turn a code off or back on, **Programs** shows a warning and the worker keeps
+retrying. You can also change the code by hand in Stripe, and the warning clears at the next
+sweep.
 Without Write, attribution uses links, and you can still map promotion codes you created
 yourself (Read is enough for that).
 

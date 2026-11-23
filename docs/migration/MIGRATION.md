@@ -322,3 +322,21 @@ Source `modern` @ `16debc4`. Target history: fresh, 18 local commits, nothing pu
   used an anonymous Docker config. Your own `docker compose up` is unaffected.
 - `pnpm-workspace.yaml` excludes `oxlint-tsgolint@7.0.2008` from pnpm's minimum release age (it
   was published days ago) and denies esbuild's install script (prebuilt binaries are used).
+
+## 8. Feature gap closure (2026-11-23)
+
+A comparison with the predecessor found gaps; all were closed in this repository and in
+betterrewards.network.
+
+- **Closed programs:** archiving or an end date stops new attribution, links, codes and members.
+  A sweep (`PROGRAM_SWEEP_CRON`) closes ended programs and keeps Stripe codes in step. Partners
+  are emailed. Restoring reopens the program and its codes.
+- **Stripe:** a program's coupon applies only to its products.
+- **Partners:** browse and join other open programs, choose a code with a live availability
+  check, analytics by range, program and source, a get-started checklist.
+- **Owners:** analytics with breakdowns, conversions with sold items, audit log, checklist,
+  rejection email, the applicant's requested code during review.
+
+Unchanged by decision: attribution stays per customer; per-product rates, draft and scheduled
+program states and abandoned checkouts are not ported. Every approved partner can see all open
+programs in the portal (owner's decision, 2026-11-23).

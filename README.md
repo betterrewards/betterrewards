@@ -19,7 +19,12 @@ through a signed `payout.confirmed` webhook.
 - **Ledger:** append-only entries (pending → approved → paid | void), enforced by the database.
 - **Payouts:** batches per partner and currency, CSV export and "mark paid", with a signed
   `payout.confirmed` notification to your own system.
-- **Partner portal:** links, discount code, clicks, earnings, payouts. English and Chinese.
+- **Programs:** end dates and archiving stop new attribution, links and codes; customers already
+  referred keep earning. A program's Stripe coupon applies only to its products.
+- **Insight:** analytics by time range, program, partner and traffic source; conversions with
+  what was sold; an audit log; a get-started checklist.
+- **Partner portal:** links, discount code, analytics, earnings, payouts, other open programs
+  and a self-chosen code. English and Chinese.
 
 ## Quickstart
 

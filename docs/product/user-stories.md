@@ -26,15 +26,24 @@ Each story names the test that covers it. Paths are relative to the repository r
   (first payment, N months, lifetime), a hold period and an attribution window.
   *(`packages/core/test/rules.test.ts`, `duration.test.ts`)*
 - **O6.** As an admin, I offer the audience a discount; the instance creates the Stripe coupon,
-  and the discount terms cannot change afterwards (Stripe coupons are immutable).
+  limited to the program's products, and the discount terms and products cannot change
+  afterwards (Stripe coupons are immutable). *(`scripts/e2e-stripe`)*
 - **O7.** As an admin, I change commission terms later; they apply to later payments and never
   rewrite existing commissions. *(ledger immutability, `apps/app/test/db/schema.test.ts`)*
+- **O7a.** As an admin, I archive a program or give it an end date. It then takes no new
+  attribution, clicks or applications, its short links show an ended page, its Stripe codes are
+  turned off, its approved partners are emailed and it leaves the directory; customers already
+  referred keep earning. It takes no new members until it is restored, and restoring turns its
+  codes back on, including codes mapped from Stripe.
+  *(`apps/app/test/e2e/program-rules.test.ts`, `scripts/e2e-stripe`)*
 
 ### Partners
 
 - **O8.** As an admin, I approve, reject or suspend partner applications. Suspending stops new
   attribution and deactivates the partner's promotion code; customers they already referred
   keep earning. *(`packages/core/test/attribution.test.ts`)*
+- **O8a.** A direct applicant I reject gets an email. *(`program-rules.test.ts`)*
+- **O8b.** Before approving, I see the code the applicant asked for.
 - **O9.** As an admin, I add a partner by email with an external id; they can sign in later with
   that email.
 - **O10.** As an admin, I give one partner different terms (override). *(`resolveCommissionRule`)*
@@ -76,6 +85,12 @@ Each story names the test that covers it. Paths are relative to the repository r
 
 - **O25.** As an admin, I see clicks, visits, top referrers, new customers, balances and the
   Stripe event log, with what processing decided for each event.
+- **O26.** As an admin, I filter analytics by time range and program, and compare partners and
+  traffic sources. *(`program-rules.test.ts`)*
+- **O27.** As an admin, I list conversions with the products sold and the commission on each.
+  *(`scripts/e2e-stripe`)*
+- **O28.** As an admin, I read and filter the audit log.
+- **O29.** As a new owner, I follow a get-started checklist built from the real state.
 
 ## Partners
 
@@ -90,3 +105,11 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **P6.** If I am suspended, I keep earning on customers I already referred.
   *(`canEarnFromExistingReferral`)*
 - **P7.** I use the portal in English or Chinese.
+- **P8.** As an approved partner, I find this company's other open programs in the portal and
+  apply. Each application is reviewed unless the program approves automatically.
+- **P9.** When I apply, I can pick my own code and see at once whether it is free.
+  *(`program-rules.test.ts`)*
+- **P10.** I see my analytics by time range, program and traffic source.
+- **P11.** A get-started checklist shows what to do next.
+- **P12.** When a program ends, I get an email, the portal tells me and hides its links, and I
+  keep earning on customers I already referred.

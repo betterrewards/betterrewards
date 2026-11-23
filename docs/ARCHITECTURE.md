@@ -130,6 +130,7 @@ Analytics never feed attribution. Raw IPs are not stored, only a keyed hash.
 | `payout-batch` | `PAYOUT_BATCH_CRON` (off) | create a payout batch (paying stays manual) |
 | `webhook-delivery` | `WEBHOOK_DELIVERY_CRON` (every minute, and right after "mark paid") | send due outbound webhooks |
 | `maintenance` | `MAINTENANCE_CRON` (`*/10 * * * *`) | re-enqueue stalled Stripe events, prune rate-limit counters |
+| `program-sweep` | `PROGRAM_SWEEP_CRON` (`*/5 * * * *`) | archive programs past their end date, turn their Stripe promotion codes off, retry failed deactivations |
 
 ## Data model (main tables)
 
