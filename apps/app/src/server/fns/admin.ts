@@ -21,6 +21,8 @@ import {
 import { recordAudit } from "../services/audit";
 import { getPayeeDetails } from "../services/payees";
 import { checkStripe, importCatalog } from "../services/catalog";
+import { installCheckCode } from "../services/install";
+import { invitePartners } from "../services/invites";
 import { ServiceError } from "../services/errors";
 import { voidEntry } from "../services/ledger";
 import {
@@ -31,7 +33,14 @@ import {
   setPartnerOverride,
   setPartnerStatus,
 } from "../services/partners";
-import { createPayoutBatch, markPayoutFailed, markPayoutPaid } from "../services/payouts";
+import {
+  createPayoutBatch,
+  markBatchPaid,
+  markPayoutFailed,
+  markPayoutPaid,
+  payoutPreview,
+  queueMissingMethodEmails,
+} from "../services/payouts";
 import {
   createProgram,
   listPrograms,
@@ -175,12 +184,28 @@ export const createPartnerFn = createServerFn({ method: "POST" })
     return partnerId;
   });
 
-export const setPartnerStatusFn = createServerFn({ method: "POST" })
-  .validator(id.extend({ status: z.enum(["approved", "rejected", "suspended"]) }))
+/** Emails people the join link of a program. One person per line. */
+export const invitePartnersFn = createServerFn({ method: "POST" })
+  .validator(z.object({ programId: z.string().min(1), text: z.string().min(1).max(20_000) }))
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
-    await setPartnerStatus(ctx.db, ctx.account, data.id, data.status, user.id);
+    return invitePartners(ctx.db, ctx.jobs, { ...data, actorUserId: user.id });
+  });
+
+export const setPartnerStatusFn = createServerFn({ method: "POST" })
+  .validator(
+    id.extend({
+      status: z.enum(["approved", "rejected", "suspended"]),
+      reason: z.string().trim().max(500).nullable().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    const ctx = getContext();
+    await setPartnerStatus(ctx.db, ctx.account, data.id, data.status, user.id, {
+      reason: data.reason ?? null,
+    });
     if (data.status === "approved") {
       await ctx.jobs.send(
         QUEUES.notification,
@@ -251,6 +276,7 @@ export const getPrograms = createServerFn({ method: "GET" }).handler(async () =>
     programCodeIssues(ctx.db, new Date()),
   ]);
   return {
+    appUrl: ctx.env.APP_URL,
     programs: programs.map((program) => ({
       ...program,
       codesStuckOn: codeIssues.get(program.id)?.stuckOn ?? 0,
@@ -311,14 +337,44 @@ export const voidEntryFn = createServerFn({ method: "POST" })
 export const getPayouts = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
   const db = getContext().db;
-  const [batches, payable] = await Promise.all([listPayoutBatches(db), payableSummary(db)]);
-  return { batches, payable };
+  const [batches, payable, preview] = await Promise.all([
+    listPayoutBatches(db),
+    payableSummary(db),
+    payoutPreview(db),
+  ]);
+  return { batches, payable, preview };
 });
 
 export const createPayoutBatchFn = createServerFn({ method: "POST" }).handler(async () => {
   const user = await requireStaff();
-  return createPayoutBatch(getContext().db, { actorUserId: user.id, now: new Date() });
+  const ctx = getContext();
+  const now = new Date();
+  const batchId = await createPayoutBatch(ctx.db, { actorUserId: user.id, now });
+  await queueMissingMethodEmails(ctx.db, ctx.jobs, now);
+  return batchId;
 });
+
+/** One transfer reference for every pending payout of a batch. */
+export const markBatchPaidFn = createServerFn({ method: "POST" })
+  .validator(id.extend({ reference: z.string().trim().max(200).nullable() }))
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    const ctx = getContext();
+    const paid = await markBatchPaid(ctx.db, data.id, {
+      reference: data.reference || null,
+      actorUserId: user.id,
+      now: new Date(),
+    });
+    if (paid.length > 0) await ctx.jobs.send(QUEUES.webhookDelivery, {});
+    for (const payoutId of paid) {
+      await ctx.jobs.send(
+        QUEUES.notification,
+        { type: "payout_paid", payoutId },
+        { singletonKey: `paid:${payoutId}` },
+      );
+    }
+    return { paid: paid.length };
+  });
 
 export const markPayoutPaidFn = createServerFn({ method: "POST" })
   .validator(id.extend({ reference: z.string().trim().max(200).nullable() }))
@@ -346,11 +402,17 @@ export const markPayoutFailedFn = createServerFn({ method: "POST" })
   .validator(id.extend({ error: z.string().trim().min(1).max(1000) }))
   .handler(async ({ data }) => {
     const user = await requireStaff();
-    await markPayoutFailed(getContext().db, data.id, {
+    const ctx = getContext();
+    await markPayoutFailed(ctx.db, data.id, {
       error: data.error,
       actorUserId: user.id,
       now: new Date(),
     });
+    await ctx.jobs.send(
+      QUEUES.notification,
+      { type: "payout_failed", payoutId: data.id },
+      { singletonKey: `payout-failed:${data.id}` },
+    );
   });
 
 // --- Stripe -------------------------------------------------------------------------------------
@@ -358,6 +420,17 @@ export const markPayoutFailedFn = createServerFn({ method: "POST" })
 export const getStripeSetup = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
   const ctx = getContext();
+  // The first visit runs the read-only check, so the page never asks for what it can find out.
+  if (ctx.account) {
+    const [before] = await ctx.db
+      .select({ checkedAt: settings.stripePermissionsCheckedAt })
+      .from(settings);
+    if (!before?.checkedAt) {
+      await checkStripe(ctx.db, ctx.account).catch((error: unknown) => {
+        console.warn("[stripe] first permission check failed", error);
+      });
+    }
+  }
   const [config] = await ctx.db.select().from(settings);
   const [events, catalog] = await Promise.all([listStripeEvents(ctx.db, 50), listCatalog(ctx.db)]);
   return {
@@ -369,6 +442,24 @@ export const getStripeSetup = createServerFn({ method: "GET" }).handler(async ()
     checkedAt: config?.stripePermissionsCheckedAt ?? null,
     events,
     catalog,
+  };
+});
+
+/** What the install page needs: the snippet's origin, a test code and the last check. */
+export const getInstallFn = createServerFn({ method: "GET" }).handler(async () => {
+  await requireStaff();
+  const ctx = getContext();
+  const [[config], programRows] = await Promise.all([
+    ctx.db.select().from(settings),
+    listPrograms(ctx.db),
+  ]);
+  return {
+    appUrl: ctx.env.APP_URL,
+    trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
+    checkCode: installCheckCode(ctx.env.AUTH_SECRET),
+    verifiedAt: config?.installVerifiedAt ?? null,
+    verifiedOrigin: config?.installVerifiedOrigin ?? null,
+    landingUrl: programRows.find((program) => program.status === "active")?.destinationUrl ?? null,
   };
 });
 
@@ -454,12 +545,22 @@ export const getSettingsFn = createServerFn({ method: "GET" }).handler(async () 
   return { ...(await getSettings(getContext().db)), viewerRole: viewer.role };
 });
 
+const httpsUrl = z
+  .url()
+  .refine((value) => value.startsWith("https://"), "must be https")
+  .nullable();
+
 export const updateSettingsFn = createServerFn({ method: "POST" })
   .validator(
     z.object({
       businessName: z.string().trim().max(120),
+      websiteUrl: httpsUrl,
+      logoUrl: httpsUrl,
+      about: z.string().trim().max(1000).nullable(),
+      partnerTerms: z.string().trim().max(20_000).nullable(),
       autoApprovePartners: z.boolean(),
       payoutMinimums: z.record(z.string().regex(/^[a-z]{3}$/), z.number().int().min(0)),
+      payoutDay: z.number().int().min(1).max(28).nullable(),
     }),
   )
   .handler(async ({ data }) => {

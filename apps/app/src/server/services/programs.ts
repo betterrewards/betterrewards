@@ -42,6 +42,8 @@ export const programInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
   /** Shown on the join page and in the network directory. */
   description: z.string().trim().max(2000).nullable().optional(),
+  /** Links and copy partners can use when promoting. */
+  promoNotes: z.string().trim().max(4000).nullable().optional(),
   slug: z
     .string()
     .trim()
@@ -71,6 +73,19 @@ export function slugify(value: string): string {
       .replace(/^-+|-+$/g, "")
       .slice(0, 48) || "program"
   );
+}
+
+/** The join-link slug: the owner's choice if free, otherwise readable with a short suffix. */
+async function resolveSlug(db: Database, wanted: string | undefined, name: string, id: string) {
+  const taken = async (slug: string) => (await db.$count(programs, eq(programs.slug, slug))) > 0;
+  if (wanted) {
+    if (await taken(wanted)) {
+      throw new ServiceError("slug_taken", "Another program already uses this join link");
+    }
+    return wanted;
+  }
+  const base = slugify(name);
+  return (await taken(base)) ? `${base}-${id.slice(-6)}` : base;
 }
 
 function assertValidRule(rate: CommissionRate, duration: CommissionDuration, holdDays: number) {
@@ -111,6 +126,9 @@ export async function createProgram(
 ) {
   assertValidRule(input.rate, input.duration, input.holdDays);
   assertFutureEnd(input.endsAt, null);
+  const id = createId("prg");
+  // Checked first: a Stripe coupon cannot be taken back if the insert then fails.
+  const slug = await resolveSlug(db, input.slug, input.name, id);
   if (input.discount && !account) {
     throw new ServiceError(
       "stripe_not_configured",
@@ -128,7 +146,6 @@ export async function createProgram(
         })
       : null;
 
-  const id = createId("prg");
   await db.transaction(async (tx) => {
     const makeDefault = input.isDefault ?? (await tx.$count(programs)) === 0;
     if (makeDefault)
@@ -136,10 +153,11 @@ export async function createProgram(
     await tx.insert(programs).values({
       id,
       name: input.name,
-      slug: input.slug ?? `${slugify(input.name)}-${id.slice(-6)}`,
+      slug,
       isDefault: makeDefault,
       destinationUrl: input.destinationUrl,
       description: input.description ?? null,
+      promoNotes: input.promoNotes ?? null,
       ...rateColumns(input.rate),
       ...durationColumns(input.duration),
       holdDays: input.holdDays,
@@ -215,6 +233,7 @@ export async function updateProgram(
         name: input.name,
         destinationUrl: input.destinationUrl,
         description: input.description ?? null,
+        promoNotes: input.promoNotes ?? null,
         ...rateColumns(input.rate),
         ...durationColumns(input.duration),
         holdDays: input.holdDays,

@@ -9,13 +9,14 @@ import {
   Money,
   nativeSelectClass,
   PageHeader,
+  PromptButton,
   StatusBadge,
   useAction,
 } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { EntriesTable } from "~/components/entries-table";
-import { formatDate } from "~/lib/format";
+import { formatDate, useDisplayTimeZone } from "~/lib/format";
 import {
   addReferralCodeFn,
   createPromotionCodeFn,
@@ -34,6 +35,7 @@ function PartnerPage() {
   const t = useTranslations("partners");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { partner, program } = data;
   const { run, pending } = useAction();
@@ -59,18 +61,39 @@ function PartnerPage() {
         actions={
           <>
             <StatusBadge state={partner.status} />
-            {partner.status !== "approved" ? (
-              <Button
-                size="sm"
-                disabled={pending}
-                onClick={() =>
-                  void run(() =>
-                    setPartnerStatusFn({ data: { id: partner.id, status: "approved" } }),
-                  )
-                }
-              >
-                {t("approve")}
-              </Button>
+            {partner.leftAt ? (
+              <span className="text-xs text-muted-foreground">{t("leftProgram")}</span>
+            ) : partner.status !== "approved" ? (
+              <>
+                <Button
+                  size="sm"
+                  disabled={pending}
+                  onClick={() =>
+                    void run(() =>
+                      setPartnerStatusFn({ data: { id: partner.id, status: "approved" } }),
+                    )
+                  }
+                >
+                  {partner.status === "suspended" ? t("reinstate") : t("approve")}
+                </Button>
+                {partner.status === "pending" ? (
+                  <PromptButton
+                    label={t("reject")}
+                    title={t("rejectTitle", { name: partner.name })}
+                    description={t("rejectHint")}
+                    fieldLabel={t("rejectReason")}
+                    variant="ghost"
+                    disabled={pending}
+                    onConfirm={(reason) =>
+                      void run(() =>
+                        setPartnerStatusFn({
+                          data: { id: partner.id, status: "rejected", reason: reason || null },
+                        }),
+                      )
+                    }
+                  />
+                ) : null}
+              </>
             ) : (
               <Button
                 size="sm"
@@ -105,12 +128,25 @@ function PartnerPage() {
               {t("applicationNote")}: {partner.applicationNote}
             </p>
           ) : null}
+          {partner.statusReason ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              {t("rejectReason")}: {partner.statusReason}
+            </p>
+          ) : null}
+          <p className="mt-2 text-sm text-muted-foreground">
+            {t("termsAccepted")}:{" "}
+            {partner.termsAcceptedAt
+              ? formatDate(partner.termsAcceptedAt, locale, timeZone)
+              : tc("none")}
+          </p>
           <div className="mt-4 grid gap-1 text-sm">
             <span className="font-medium">{t("payee")}</span>
             {data.payee ? (
               <span className="whitespace-pre-wrap text-muted-foreground">
                 {t(`payeeMethods.${data.payee.method}`)}:{" "}
                 {data.payee.details ?? t("payeeUnreadable")}
+                {data.payee.legalName ? `\n${t("legalName")}: ${data.payee.legalName}` : ""}
+                {data.payee.taxId ? `\n${t("taxId")}: ${data.payee.taxId}` : ""}
               </span>
             ) : (
               <span className="text-muted-foreground">{t("payeeMissing")}</span>
@@ -254,7 +290,9 @@ function PartnerPage() {
       <Card title={t("ledger")} className="mt-4">
         <EntriesTable entries={data.entries} showPartner={false} />
       </Card>
-      <p className="mt-2 text-xs text-muted-foreground">{formatDate(partner.createdAt, locale)}</p>
+      <p className="mt-2 text-xs text-muted-foreground">
+        {formatDate(partner.createdAt, locale, timeZone)}
+      </p>
     </>
   );
 }

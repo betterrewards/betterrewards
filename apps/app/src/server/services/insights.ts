@@ -111,7 +111,12 @@ export type ChecklistStep = { key: string; done: boolean; href: string };
 
 /** The owner's path to a first commission. Disappears from the overview once complete. */
 export async function adminChecklist(db: Database): Promise<ChecklistStep[]> {
-  const [settingsRow] = await db.select({ permissions: settings.stripePermissions }).from(settings);
+  const [settingsRow] = await db
+    .select({
+      permissions: settings.stripePermissions,
+      installVerifiedAt: settings.installVerifiedAt,
+    })
+    .from(settings);
   const [events, catalog, activePrograms, approved, clickCount, earnings] = await Promise.all([
     db.$count(stripeEvents),
     db.$count(stripeProducts),
@@ -121,12 +126,21 @@ export async function adminChecklist(db: Database): Promise<ChecklistStep[]> {
     db.$count(commissionEntries, eq(commissionEntries.kind, "earning")),
   ]);
   return [
-    { key: "stripeKey", done: settingsRow?.permissions?.keyValid === true, href: "/admin/stripe" },
+    {
+      key: "stripeKey",
+      // Stripe evidently works once events or products have come through.
+      done: settingsRow?.permissions?.keyValid === true || events > 0 || catalog > 0,
+      href: "/admin/stripe",
+    },
     { key: "webhook", done: events > 0, href: "/admin/stripe" },
     { key: "catalog", done: catalog > 0, href: "/admin/stripe" },
     { key: "program", done: activePrograms > 0, href: "/admin/programs" },
     { key: "partner", done: approved > 0, href: "/admin/partners" },
-    { key: "click", done: clickCount > 0, href: "/admin/partners" },
+    {
+      key: "click",
+      done: clickCount > 0 || Boolean(settingsRow?.installVerifiedAt),
+      href: "/admin/install",
+    },
     { key: "commission", done: earnings > 0, href: "/admin/commissions" },
   ];
 }

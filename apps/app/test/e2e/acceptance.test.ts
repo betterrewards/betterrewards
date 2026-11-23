@@ -317,7 +317,7 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
     const csv = await payoutBatchCsv(db, batchId!, "x".repeat(32));
     expect(csv.split("\r\n")[1]).toMatch(
       new RegExp(
-        `^${payout!.id},${partnerId},ext-ada,Ada Example,ada@example.com,USD,15.00,1500,[^,]+,,$`,
+        `^${payout!.id},${partnerId},ext-ada,Ada Example,ada@example.com,USD,15.00,1500,[^,]+,,,,$`,
       ),
     );
 

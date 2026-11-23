@@ -14,6 +14,8 @@ export type PayoutCsvRow = {
   /** How the partner asked to be paid, as entered in the portal. */
   payoutMethod?: string | null;
   payoutDetails?: string | null;
+  legalName?: string | null;
+  taxId?: string | null;
 };
 
 const HEADER = [
@@ -28,6 +30,8 @@ const HEADER = [
   "program",
   "payout_method",
   "payout_details",
+  "legal_name",
+  "tax_id",
 ];
 
 /**
@@ -58,6 +62,8 @@ export function payoutsToCsv(rows: readonly PayoutCsvRow[]): string {
         cell(row.programName ?? ""),
         cell(row.payoutMethod ?? ""),
         cell(row.payoutDetails ?? ""),
+        cell(row.legalName ?? ""),
+        cell(row.taxId ?? ""),
       ].join(","),
     );
   }

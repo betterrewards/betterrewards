@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { Card } from "~/components/kit";
+import { DOCS } from "~/lib/docs";
 import { cn } from "~/lib/utils";
 
 type Step = { key: string; done: boolean; href: string };
@@ -17,7 +18,15 @@ export function SetupChecklist({ steps, scope }: { steps: Step[]; scope: "admin"
       title={t("title")}
       className="mb-4"
       actions={
-        <span className="text-xs text-muted-foreground">
+        <span className="flex items-center gap-3 text-xs text-muted-foreground">
+          <a
+            href={scope === "admin" ? DOCS.productGuide : DOCS.partnerGuide}
+            target="_blank"
+            rel="noreferrer"
+            className="underline underline-offset-4"
+          >
+            {tc("guide")}
+          </a>
           {tc("progress", { done, total: steps.length })}
         </span>
       }

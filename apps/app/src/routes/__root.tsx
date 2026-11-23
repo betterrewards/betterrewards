@@ -5,16 +5,20 @@ import { THEME_BOOT_SCRIPT } from "~/components/theme";
 import { Toaster } from "~/components/ui/sonner";
 import { getLocale } from "~/i18n/locale";
 import { MESSAGES } from "~/i18n/messages";
+import { getBrand } from "~/server/fns/session";
 import appCss from "~/styles/app.css?url";
 
 export const Route = createRootRoute({
-  loader: async () => ({ locale: await getLocale() }),
-  head: () => ({
+  loader: async () => {
+    const [locale, brand] = await Promise.all([getLocale(), getBrand()]);
+    return { locale, brand };
+  },
+  head: ({ loaderData }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "robots", content: "noindex" },
-      { title: "betterrewards" },
+      { title: loaderData?.brand.name || "betterrewards" },
     ],
     links: [{ rel: "stylesheet", href: appCss }],
   }),

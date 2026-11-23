@@ -18,6 +18,7 @@ import { Route as AdminAnalyticsRouteImport } from './routes/admin/analytics'
 import { Route as AdminAuditRouteImport } from './routes/admin/audit'
 import { Route as AdminCommissionsRouteImport } from './routes/admin/commissions'
 import { Route as AdminConversionsRouteImport } from './routes/admin/conversions'
+import { Route as AdminInstallRouteImport } from './routes/admin/install'
 import { Route as AdminNetworkRouteImport } from './routes/admin/network'
 import { Route as AdminPayoutsRouteImport } from './routes/admin/payouts'
 import { Route as AdminProgramsRouteImport } from './routes/admin/programs'
@@ -27,6 +28,7 @@ import { Route as AdminWebhooksRouteImport } from './routes/admin/webhooks'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as JoinSlugRouteImport } from './routes/join/$slug'
 import { Route as PortalIndexRouteImport } from './routes/portal/index'
+import { Route as PortalAccountRouteImport } from './routes/portal/account'
 import { Route as PortalAnalyticsRouteImport } from './routes/portal/analytics'
 import { Route as PortalCommissionsRouteImport } from './routes/portal/commissions'
 import { Route as PortalLinksRouteImport } from './routes/portal/links'
@@ -37,9 +39,11 @@ import { Route as AdminPartnersIdRouteImport } from './routes/admin/partners/$id
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiNetworkConsentRouteImport } from './routes/api/network/consent'
 import { Route as ApiNetworkLinkRouteImport } from './routes/api/network/link'
+import { Route as ApiPortalExportRouteImport } from './routes/api/portal/export'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackPromotionCodeRouteImport } from './routes/api/track/promotion-code'
+import { Route as ApiPayoutsPayoutIdStatementRouteImport } from './routes/api/payouts/$payoutId/statement'
 import { Route as ApiAdminPayoutBatchesBatchIdCsvRouteImport } from './routes/api/admin/payout-batches/$batchId/csv'
 
 const IndexRoute = IndexRouteImport.update({
@@ -87,6 +91,11 @@ const AdminConversionsRoute = AdminConversionsRouteImport.update({
   path: '/conversions',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminInstallRoute = AdminInstallRouteImport.update({
+  id: '/install',
+  path: '/install',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminNetworkRoute = AdminNetworkRouteImport.update({
   id: '/network',
   path: '/network',
@@ -130,6 +139,11 @@ const JoinSlugRoute = JoinSlugRouteImport.update({
 const PortalIndexRoute = PortalIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => PortalRouteRoute,
+} as any)
+const PortalAccountRoute = PortalAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
   getParentRoute: () => PortalRouteRoute,
 } as any)
 const PortalAnalyticsRoute = PortalAnalyticsRouteImport.update({
@@ -182,6 +196,11 @@ const ApiNetworkLinkRoute = ApiNetworkLinkRouteImport.update({
   path: '/api/network/link',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPortalExportRoute = ApiPortalExportRouteImport.update({
+  id: '/api/portal/export',
+  path: '/api/portal/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   id: '/api/stripe/webhook',
   path: '/api/stripe/webhook',
@@ -197,6 +216,12 @@ const ApiTrackPromotionCodeRoute = ApiTrackPromotionCodeRouteImport.update({
   path: '/api/track/promotion-code',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPayoutsPayoutIdStatementRoute =
+  ApiPayoutsPayoutIdStatementRouteImport.update({
+    id: '/api/payouts/$payoutId/statement',
+    path: '/api/payouts/$payoutId/statement',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiAdminPayoutBatchesBatchIdCsvRoute =
   ApiAdminPayoutBatchesBatchIdCsvRouteImport.update({
     id: '/api/admin/payout-batches/$batchId/csv',
@@ -213,6 +238,7 @@ export interface FileRoutesByFullPath {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
+  '/admin/install': typeof AdminInstallRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
@@ -221,6 +247,7 @@ export interface FileRoutesByFullPath {
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/api/health': typeof ApiHealthRoute
   '/join/$slug': typeof JoinSlugRoute
+  '/portal/account': typeof PortalAccountRoute
   '/portal/analytics': typeof PortalAnalyticsRoute
   '/portal/commissions': typeof PortalCommissionsRoute
   '/portal/links': typeof PortalLinksRoute
@@ -232,10 +259,12 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/network/consent': typeof ApiNetworkConsentRoute
   '/api/network/link': typeof ApiNetworkLinkRoute
+  '/api/portal/export': typeof ApiPortalExportRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
+  '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
 }
 export interface FileRoutesByTo {
@@ -245,6 +274,7 @@ export interface FileRoutesByTo {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
+  '/admin/install': typeof AdminInstallRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
@@ -253,6 +283,7 @@ export interface FileRoutesByTo {
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/api/health': typeof ApiHealthRoute
   '/join/$slug': typeof JoinSlugRoute
+  '/portal/account': typeof PortalAccountRoute
   '/portal/analytics': typeof PortalAnalyticsRoute
   '/portal/commissions': typeof PortalCommissionsRoute
   '/portal/links': typeof PortalLinksRoute
@@ -264,10 +295,12 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/network/consent': typeof ApiNetworkConsentRoute
   '/api/network/link': typeof ApiNetworkLinkRoute
+  '/api/portal/export': typeof ApiPortalExportRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/admin/partners': typeof AdminPartnersIndexRoute
+  '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
 }
 export interface FileRoutesById {
@@ -280,6 +313,7 @@ export interface FileRoutesById {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
+  '/admin/install': typeof AdminInstallRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
@@ -288,6 +322,7 @@ export interface FileRoutesById {
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/api/health': typeof ApiHealthRoute
   '/join/$slug': typeof JoinSlugRoute
+  '/portal/account': typeof PortalAccountRoute
   '/portal/analytics': typeof PortalAnalyticsRoute
   '/portal/commissions': typeof PortalCommissionsRoute
   '/portal/links': typeof PortalLinksRoute
@@ -299,10 +334,12 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/network/consent': typeof ApiNetworkConsentRoute
   '/api/network/link': typeof ApiNetworkLinkRoute
+  '/api/portal/export': typeof ApiPortalExportRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
+  '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
 }
 export interface FileRouteTypes {
@@ -316,6 +353,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
+    | '/admin/install'
     | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
@@ -324,6 +362,7 @@ export interface FileRouteTypes {
     | '/admin/webhooks'
     | '/api/health'
     | '/join/$slug'
+    | '/portal/account'
     | '/portal/analytics'
     | '/portal/commissions'
     | '/portal/links'
@@ -335,10 +374,12 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/network/consent'
     | '/api/network/link'
+    | '/api/portal/export'
     | '/api/stripe/webhook'
     | '/api/track/click'
     | '/api/track/promotion-code'
     | '/admin/partners/'
+    | '/api/payouts/$payoutId/statement'
     | '/api/admin/payout-batches/$batchId/csv'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -348,6 +389,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
+    | '/admin/install'
     | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
@@ -356,6 +398,7 @@ export interface FileRouteTypes {
     | '/admin/webhooks'
     | '/api/health'
     | '/join/$slug'
+    | '/portal/account'
     | '/portal/analytics'
     | '/portal/commissions'
     | '/portal/links'
@@ -367,10 +410,12 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/network/consent'
     | '/api/network/link'
+    | '/api/portal/export'
     | '/api/stripe/webhook'
     | '/api/track/click'
     | '/api/track/promotion-code'
     | '/admin/partners'
+    | '/api/payouts/$payoutId/statement'
     | '/api/admin/payout-batches/$batchId/csv'
   id:
     | '__root__'
@@ -382,6 +427,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
+    | '/admin/install'
     | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
@@ -390,6 +436,7 @@ export interface FileRouteTypes {
     | '/admin/webhooks'
     | '/api/health'
     | '/join/$slug'
+    | '/portal/account'
     | '/portal/analytics'
     | '/portal/commissions'
     | '/portal/links'
@@ -401,10 +448,12 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/network/consent'
     | '/api/network/link'
+    | '/api/portal/export'
     | '/api/stripe/webhook'
     | '/api/track/click'
     | '/api/track/promotion-code'
     | '/admin/partners/'
+    | '/api/payouts/$payoutId/statement'
     | '/api/admin/payout-batches/$batchId/csv'
   fileRoutesById: FileRoutesById
 }
@@ -418,9 +467,11 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiNetworkConsentRoute: typeof ApiNetworkConsentRoute
   ApiNetworkLinkRoute: typeof ApiNetworkLinkRoute
+  ApiPortalExportRoute: typeof ApiPortalExportRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackPromotionCodeRoute: typeof ApiTrackPromotionCodeRoute
+  ApiPayoutsPayoutIdStatementRoute: typeof ApiPayoutsPayoutIdStatementRoute
   ApiAdminPayoutBatchesBatchIdCsvRoute: typeof ApiAdminPayoutBatchesBatchIdCsvRoute
 }
 
@@ -489,6 +540,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminConversionsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/install': {
+      id: '/admin/install'
+      path: '/install'
+      fullPath: '/admin/install'
+      preLoaderRoute: typeof AdminInstallRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/network': {
       id: '/admin/network'
       path: '/network'
@@ -550,6 +608,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/portal/'
       preLoaderRoute: typeof PortalIndexRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/account': {
+      id: '/portal/account'
+      path: '/account'
+      fullPath: '/portal/account'
+      preLoaderRoute: typeof PortalAccountRouteImport
       parentRoute: typeof PortalRouteRoute
     }
     '/portal/analytics': {
@@ -622,6 +687,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiNetworkLinkRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/portal/export': {
+      id: '/api/portal/export'
+      path: '/api/portal/export'
+      fullPath: '/api/portal/export'
+      preLoaderRoute: typeof ApiPortalExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/stripe/webhook': {
       id: '/api/stripe/webhook'
       path: '/api/stripe/webhook'
@@ -643,6 +715,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackPromotionCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/payouts/$payoutId/statement': {
+      id: '/api/payouts/$payoutId/statement'
+      path: '/api/payouts/$payoutId/statement'
+      fullPath: '/api/payouts/$payoutId/statement'
+      preLoaderRoute: typeof ApiPayoutsPayoutIdStatementRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin/payout-batches/$batchId/csv': {
       id: '/api/admin/payout-batches/$batchId/csv'
       path: '/api/admin/payout-batches/$batchId/csv'
@@ -658,6 +737,7 @@ interface AdminRouteRouteChildren {
   AdminAuditRoute: typeof AdminAuditRoute
   AdminCommissionsRoute: typeof AdminCommissionsRoute
   AdminConversionsRoute: typeof AdminConversionsRoute
+  AdminInstallRoute: typeof AdminInstallRoute
   AdminNetworkRoute: typeof AdminNetworkRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
   AdminProgramsRoute: typeof AdminProgramsRoute
@@ -674,6 +754,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminAuditRoute: AdminAuditRoute,
   AdminCommissionsRoute: AdminCommissionsRoute,
   AdminConversionsRoute: AdminConversionsRoute,
+  AdminInstallRoute: AdminInstallRoute,
   AdminNetworkRoute: AdminNetworkRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,
   AdminProgramsRoute: AdminProgramsRoute,
@@ -690,6 +771,7 @@ const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
 )
 
 interface PortalRouteRouteChildren {
+  PortalAccountRoute: typeof PortalAccountRoute
   PortalAnalyticsRoute: typeof PortalAnalyticsRoute
   PortalCommissionsRoute: typeof PortalCommissionsRoute
   PortalLinksRoute: typeof PortalLinksRoute
@@ -699,6 +781,7 @@ interface PortalRouteRouteChildren {
 }
 
 const PortalRouteRouteChildren: PortalRouteRouteChildren = {
+  PortalAccountRoute: PortalAccountRoute,
   PortalAnalyticsRoute: PortalAnalyticsRoute,
   PortalCommissionsRoute: PortalCommissionsRoute,
   PortalLinksRoute: PortalLinksRoute,
@@ -721,9 +804,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiNetworkConsentRoute: ApiNetworkConsentRoute,
   ApiNetworkLinkRoute: ApiNetworkLinkRoute,
+  ApiPortalExportRoute: ApiPortalExportRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackPromotionCodeRoute: ApiTrackPromotionCodeRoute,
+  ApiPayoutsPayoutIdStatementRoute: ApiPayoutsPayoutIdStatementRoute,
   ApiAdminPayoutBatchesBatchIdCsvRoute: ApiAdminPayoutBatchesBatchIdCsvRoute,
 }
 export const routeTree = rootRouteImport

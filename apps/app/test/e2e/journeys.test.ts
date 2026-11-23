@@ -1,0 +1,444 @@
+import { createClickId } from "@betterrewards/core";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Database } from "~/server/db/index";
+import {
+  auditEvents,
+  clicks,
+  commissionEntries,
+  partners,
+  payoutBatches,
+  payouts,
+  programs,
+  referralCodes,
+  referrals,
+  settings,
+  stripeEvents,
+  users,
+} from "~/server/db/schema/index";
+import type { EmailMessage } from "~/server/email/mailer";
+import { runPayoutScheduleJob, type JobDeps } from "~/server/jobs/index";
+import { QUEUES } from "~/server/queue";
+import { deleteAccount, exportAccountData, leaveProgram } from "~/server/services/account";
+import { analyticsReport } from "~/server/services/analytics";
+import { adminChecklist } from "~/server/services/insights";
+import { installCheckCode, recordInstallCheck } from "~/server/services/install";
+import { invitePartners, parseInviteLines } from "~/server/services/invites";
+import { approveDue } from "~/server/services/ledger";
+import { sendNotification } from "~/server/services/notifications";
+import { applyToProgram, createPartner, setPartnerStatus } from "~/server/services/partners";
+import { getPayeeDetails, savePayeeDetails } from "~/server/services/payees";
+import {
+  markBatchPaid,
+  markPayoutFailed,
+  payoutBatchCsv,
+  payoutPreview,
+} from "~/server/services/payouts";
+import { createProgram } from "~/server/services/programs";
+import { payoutStatement, statementHtml } from "~/server/services/statement";
+import { processStripeEvent } from "~/server/stripe/process";
+import { channelFromUrl, recordClick } from "~/server/tracking/clicks";
+import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+
+const SECRET = "x".repeat(32);
+
+describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
+  let db: Database;
+  let drop: () => Promise<void>;
+  const now = new Date();
+  const sent: EmailMessage[] = [];
+  const mail = () => ({
+    db,
+    mailer: { send: async (message: EmailMessage) => void sent.push(message) },
+    appUrl: "https://rewards.example.com",
+  });
+  const queued: { queue: string; data: Record<string, unknown> }[] = [];
+  const jobs = {
+    send: async (queue: string, data: object) =>
+      void queued.push({ queue, data: data as Record<string, unknown> }),
+  };
+  const baseProgram = {
+    destinationUrl: "https://www.saas.example.com/",
+    rate: { type: "percent" as const, bps: 2000 },
+    duration: { kind: "lifetime" as const },
+    holdDays: 0,
+    attributionWindowDays: 30,
+    discount: null,
+    eligibleStripeProductIds: [] as string[],
+  };
+  let programId = "";
+
+  async function user(id: string, email: string) {
+    await db.insert(users).values({ id, email, role: "partner", name: id });
+  }
+  async function partnerFor(
+    email: string,
+    userId: string | null,
+    externalId: string | null = null,
+  ) {
+    const id = await createPartner(
+      db,
+      null,
+      { name: email.split("@")[0] ?? email, email, programId, externalId, approve: true },
+      "usr_owner",
+    );
+    if (userId) await db.update(partners).set({ userId }).where(eq(partners.id, id));
+    return id;
+  }
+  /** A checkout paid through the partner's click. */
+  async function checkout(partnerId: string, key: string, customerEmail: string) {
+    const [code] = await db
+      .select()
+      .from(referralCodes)
+      .where(eq(referralCodes.partnerId, partnerId));
+    const clickId = createClickId();
+    await db.insert(clicks).values({
+      id: clickId,
+      partnerId,
+      code: code?.code ?? "",
+      source: "snippet",
+      isBot: false,
+      createdAt: new Date(now.getTime() - 1000),
+    });
+    const eventId = `evt_${key}`;
+    await db.insert(stripeEvents).values({
+      id: eventId,
+      type: "checkout.session.completed",
+      livemode: false,
+      stripeCreatedAt: now,
+      status: "received",
+      payload: {
+        id: eventId,
+        type: "checkout.session.completed",
+        created: Math.floor(now.getTime() / 1000),
+        data: {
+          object: {
+            id: `cs_${key}`,
+            mode: "payment",
+            payment_status: "paid",
+            payment_intent: `pi_${key}`,
+            currency: "usd",
+            customer: `cus_${key}`,
+            client_reference_id: clickId,
+            customer_details: { email: customerEmail },
+            discounts: [],
+            metadata: {},
+          },
+        },
+      },
+    });
+    return processStripeEvent(
+      {
+        db,
+        now: () => now,
+        gateway: {
+          listCheckoutLineItems: async () => [
+            { amount: 10_000, taxAmount: 0, stripeProductId: null },
+          ],
+        } as never,
+      },
+      eventId,
+    );
+  }
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDatabase());
+    await db.insert(users).values({ id: "usr_owner", email: "owner@example.com", role: "owner" });
+    await db
+      .insert(settings)
+      .values({ id: 1, businessName: "Acme" })
+      .onConflictDoUpdate({ target: settings.id, set: { businessName: "Acme" } });
+    programId = await createProgram(db, null, { ...baseProgram, name: "Acme Pro" }, "usr_owner");
+  });
+  afterAll(async () => {
+    await drop?.();
+  });
+
+  it("gives programs readable join links and refuses a taken one", async () => {
+    const [program] = await db.select().from(programs).where(eq(programs.id, programId));
+    expect(program?.slug).toBe("acme-pro");
+    const second = await createProgram(db, null, { ...baseProgram, name: "Acme Pro" }, "usr_owner");
+    const [row] = await db.select().from(programs).where(eq(programs.id, second));
+    expect(row?.slug).toMatch(/^acme-pro-[0-9a-f]{6}$/);
+    await expect(
+      createProgram(db, null, { ...baseProgram, name: "Other", slug: "acme-pro" }, "usr_owner"),
+    ).rejects.toMatchObject({ code: "slug_taken" });
+  });
+
+  it("does not pay a partner for buying through their own link", async () => {
+    await user("usr_self", "self.buyer@example.com");
+    const partnerId = await partnerFor("self.buyer@example.com", "usr_self");
+    expect(await checkout(partnerId, "self", "Self.Buyer+shop@example.com")).toMatchObject({
+      result: "unattributed",
+      reason: "self_referral",
+    });
+    expect(await db.$count(commissionEntries, eq(commissionEntries.partnerId, partnerId))).toBe(0);
+    expect(await db.$count(referrals, eq(referrals.partnerId, partnerId))).toBe(0);
+    expect(await db.$count(auditEvents, eq(auditEvents.type, "referral.self_blocked"))).toBe(1);
+    expect(await checkout(partnerId, "real", "customer@example.org")).toMatchObject({
+      result: "earned",
+    });
+  });
+
+  it("requires the partner agreement and records which version was accepted", async () => {
+    await user("usr_terms", "terms@example.com");
+    await db.update(settings).set({ partnerTerms: "No spam." });
+    const [program] = await db.select().from(programs).where(eq(programs.id, programId));
+    const input = {
+      userId: "usr_terms",
+      email: "terms@example.com",
+      programSlug: program?.slug ?? "",
+      name: "Terms",
+      note: null,
+    };
+    await expect(applyToProgram(db, null, input)).rejects.toMatchObject({
+      code: "terms_required",
+    });
+    const partner = await applyToProgram(db, null, { ...input, acceptedTerms: true });
+    expect(partner.termsAcceptedAt).not.toBeNull();
+    expect(partner.termsVersion).toMatch(/^[0-9a-f]{12}$/);
+
+    await setPartnerStatus(db, null, partner.id, "rejected", "usr_owner", {
+      reason: "Not a fit yet",
+    });
+    expect(
+      await sendNotification(mail(), { type: "partner_rejected", partnerId: partner.id }),
+    ).toBe(1);
+    expect(sent.at(-1)?.text).toContain("Not a fit yet");
+    await db.update(settings).set({ partnerTerms: null });
+  });
+
+  it("holds partners with no payout method out of the batch, and tells them", async () => {
+    await user("usr_paid", "paid@example.com");
+    await user("usr_nomethod", "nomethod@example.com");
+    const paid = await partnerFor("paid@example.com", "usr_paid");
+    const noMethod = await partnerFor("nomethod@example.com", "usr_nomethod");
+    const external = await partnerFor("external@example.com", null, "ext-1");
+    await savePayeeDetails(db, SECRET, "usr_paid", {
+      method: "paypal",
+      details: "paid@paypal.example.com",
+      legalName: "Paid Person Ltd",
+      taxId: "DE123",
+    });
+    for (const [partner, key] of [
+      [paid, "a"],
+      [noMethod, "b"],
+      [external, "c"],
+    ] as const) {
+      await checkout(partner, `pay_${key}`, `buyer-${key}@example.org`);
+    }
+    const approved = await approveDue(db, new Date(now.getTime() + 1000));
+    expect(approved.map((row) => row.partnerId)).toEqual(expect.arrayContaining([paid, noMethod]));
+
+    const preview = await payoutPreview(db);
+    expect(preview.missingMethod.map((row) => row.partnerId)).toContain(noMethod);
+    expect(preview.ready.map((row) => row.partnerId)).toEqual(
+      expect.arrayContaining([paid, external]),
+    );
+
+    // The owner's payout day prepares the batch and emails those who are held back.
+    await db.update(settings).set({ payoutDay: now.getUTCDate() > 28 ? 28 : now.getUTCDate() });
+    queued.length = 0;
+    const clock = new Date(now);
+    if (now.getUTCDate() > 28) clock.setUTCDate(28);
+    const { batchId } = await runPayoutScheduleJob({
+      db,
+      jobs,
+      now: () => clock,
+    } as unknown as JobDeps);
+    expect(batchId).not.toBeNull();
+    expect(queued.map((job) => job.data.type)).toEqual(
+      expect.arrayContaining(["payout_batch_ready", "payout_method_needed"]),
+    );
+    expect(queued.every((job) => job.queue === QUEUES.notification)).toBe(true);
+    const inBatch = await db
+      .select()
+      .from(payouts)
+      .where(eq(payouts.batchId, batchId ?? ""));
+    expect(inBatch.map((row) => row.partnerId)).not.toContain(noMethod);
+
+    const csv = await payoutBatchCsv(db, batchId ?? "", SECRET);
+    expect(csv).toContain("Paid Person Ltd,DE123");
+
+    // A failed payout returns to the balance and the partner hears why.
+    const failing = inBatch.find((row) => row.partnerId === external);
+    await markPayoutFailed(db, failing?.id ?? "", {
+      error: "Account closed",
+      actorUserId: "usr_owner",
+      now,
+    });
+    expect(
+      await sendNotification(mail(), { type: "payout_failed", payoutId: failing?.id ?? "" }),
+    ).toBe(1);
+    expect(sent.at(-1)?.text).toContain("Account closed");
+    expect((await payoutPreview(db)).ready.map((row) => row.partnerId)).toContain(external);
+
+    // One reference for the rest of the batch.
+    const paidIds = await markBatchPaid(db, batchId ?? "", {
+      reference: "WIRE-1",
+      actorUserId: "usr_owner",
+      now,
+    });
+    expect(paidIds).toHaveLength(inBatch.length - 1);
+    const [batch] = await db
+      .select()
+      .from(payoutBatches)
+      .where(eq(payoutBatches.id, batchId ?? ""));
+    expect(batch?.status).toBe("completed");
+
+    const paidPayout = inBatch.find((row) => row.partnerId === paid);
+    const statement = await payoutStatement(db, SECRET, paidPayout?.id ?? "");
+    expect(statement).toMatchObject({ partnerName: "Paid Person Ltd", taxId: "DE123" });
+    expect(statementHtml(statement!)).toContain("WIRE-1");
+    await db.update(settings).set({ payoutDay: null });
+  });
+
+  it("tells partners about their first sale, not every renewal", async () => {
+    await user("usr_earn", "earn@example.com");
+    const partnerId = await partnerFor("earn@example.com", "usr_earn");
+    const first = await checkout(partnerId, "earn1", "new-customer@example.org");
+    const before = sent.length;
+    expect(
+      await sendNotification(mail(), {
+        type: "commission_earned",
+        entryId: String(first.entryId),
+      }),
+    ).toBe(1);
+    expect(sent.at(-1)?.subject).toContain("You earned");
+    expect(sent).toHaveLength(before + 1);
+    const [referral] = await db.select().from(referrals).where(eq(referrals.partnerId, partnerId));
+    const [entry] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.id, String(first.entryId)));
+    const renewalId = "ent_renewal";
+    await db.insert(commissionEntries).values({
+      ...entry!,
+      id: renewalId,
+      paymentKey: "pi_renewal",
+      referralId: referral?.id ?? "",
+      createdAt: new Date(now.getTime() + 60_000),
+    } as typeof commissionEntries.$inferInsert);
+    expect(await sendNotification(mail(), { type: "commission_earned", entryId: renewalId })).toBe(
+      0,
+    );
+  });
+
+  it("puts the link and code in the welcome email", async () => {
+    await user("usr_welcome", "welcome@example.com");
+    const partnerId = await partnerFor("welcome@example.com", "usr_welcome");
+    await sendNotification(mail(), { type: "partner_approved", partnerId });
+    expect(sent.at(-1)?.text).toContain("https://www.saas.example.com/?via=welcome");
+  });
+
+  it("lets a partner leave and come back, but not be reinstated by the owner", async () => {
+    await user("usr_leaver", "leaver@example.com");
+    const partnerId = await partnerFor("leaver@example.com", "usr_leaver");
+    await leaveProgram(db, null, "usr_leaver", programId, now);
+    const [left] = await db.select().from(partners).where(eq(partners.id, partnerId));
+    expect(left).toMatchObject({ status: "suspended" });
+    expect(left?.leftAt).not.toBeNull();
+    await expect(
+      setPartnerStatus(db, null, partnerId, "approved", "usr_owner"),
+    ).rejects.toMatchObject({ code: "partner_left" });
+
+    const [program] = await db.select().from(programs).where(eq(programs.id, programId));
+    const back = await applyToProgram(db, null, {
+      userId: "usr_leaver",
+      email: "leaver@example.com",
+      programSlug: program?.slug ?? "",
+      name: "Leaver",
+      note: null,
+    });
+    expect(back).toMatchObject({ id: partnerId, status: "pending", leftAt: null });
+  });
+
+  it("exports the account, and deletes it only once nothing is owed", async () => {
+    await user("usr_gone", "gone@example.com");
+    const partnerId = await partnerFor("gone@example.com", "usr_gone");
+    await savePayeeDetails(db, SECRET, "usr_gone", { method: "wise", details: "gone@wise.test" });
+    const earned = await checkout(partnerId, "gone", "gone-customer@example.org");
+    const data = await exportAccountData(db, SECRET, "usr_gone");
+    expect(data.account.email).toBe("gone@example.com");
+    expect(data.commissions).toHaveLength(1);
+    expect(data.payoutMethod?.details).toBe("gone@wise.test");
+
+    await expect(deleteAccount(db, null, "usr_gone", now)).rejects.toMatchObject({
+      code: "balance_remaining",
+    });
+    await db
+      .update(commissionEntries)
+      .set({ state: "void", voidReason: "test" })
+      .where(eq(commissionEntries.id, String(earned.entryId)));
+    await deleteAccount(db, null, "usr_gone", now);
+    expect(await db.$count(users, eq(users.id, "usr_gone"))).toBe(0);
+    expect(await getPayeeDetails(db, SECRET, "usr_gone")).toBeNull();
+    const [row] = await db.select().from(partners).where(eq(partners.id, partnerId));
+    expect(row).toMatchObject({ userId: null, name: "Deleted partner", status: "rejected" });
+    expect(row?.email).not.toContain("gone@example.com");
+    await expect(deleteAccount(db, null, "usr_owner", now)).rejects.toMatchObject({
+      code: "staff_account",
+    });
+  });
+
+  it("invites people by email and skips current members", async () => {
+    expect(
+      parseInviteLines(
+        "Ada Example, ada@example.com\ngrace@example.com\nnot an email\nGrace <grace@example.com>",
+      ),
+    ).toEqual({
+      valid: [
+        { name: "Ada Example", email: "ada@example.com" },
+        { name: null, email: "grace@example.com" },
+      ],
+      invalid: ["not an email"],
+    });
+    queued.length = 0;
+    const result = await invitePartners(db, jobs, {
+      programId,
+      text: "new@example.com\nwelcome@example.com\nbad",
+      actorUserId: "usr_owner",
+    });
+    expect(result).toMatchObject({ invited: 1, alreadyMembers: 1, invalid: ["bad"] });
+    const job = queued[0]?.data;
+    expect(job).toMatchObject({ type: "partner_invited", email: "new@example.com" });
+    expect(await sendNotification(mail(), job)).toBe(1);
+    expect(sent.at(-1)).toMatchObject({ subject: "Acme invited you to its partner program" });
+    expect(sent.at(-1)?.text).toContain("/join/acme-pro");
+  });
+
+  it("tracks channels and proves the install without recording a click", async () => {
+    expect(channelFromUrl("https://x.example.com/?via=a&br_ch=YouTube")).toBe("youtube");
+    expect(channelFromUrl("https://x.example.com/?br_ch=no%20spaces")).toBeNull();
+    const partnerId = await partnerFor("channel@example.com", null);
+    const [code] = await db
+      .select()
+      .from(referralCodes)
+      .where(eq(referralCodes.partnerId, partnerId));
+    await recordClick(db, {
+      code: { code: code?.code ?? "", partnerId, destinationUrl: baseProgram.destinationUrl },
+      source: "snippet",
+      landingUrl: "https://www.saas.example.com/pricing?via=x&br_ch=newsletter",
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+      ip: "203.0.113.1",
+      authSecret: SECRET,
+    });
+    const report = await analyticsReport(db, {
+      days: 7,
+      now: new Date(Date.now() + 1000),
+      partnerIds: [partnerId],
+    });
+    expect(report.channels).toEqual([{ channel: "newsletter", clicks: 1, visits: 1 }]);
+
+    expect(installCheckCode(SECRET)).toMatch(/^brcheck[0-9a-f]{24}$/);
+    await db.update(settings).set({ installVerifiedAt: null });
+    const clicksBefore = await db.$count(clicks);
+    await recordInstallCheck(db, "https://www.saas.example.com", now);
+    const [config] = await db.select().from(settings);
+    expect(config?.installVerifiedOrigin).toBe("https://www.saas.example.com");
+    expect(await db.$count(clicks)).toBe(clicksBefore);
+    const steps = await adminChecklist(db);
+    expect(steps.find((step) => step.key === "click")?.href).toBe("/admin/install");
+  });
+});

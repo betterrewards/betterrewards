@@ -1,7 +1,13 @@
 import { clientIp, requestHost, tooManyRequests } from "../http";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 import type { AppContext } from "../context";
-import { closedProgramForCode, findActiveCode, recordClick, redirectTarget } from "./clicks";
+import {
+  closedProgramForCode,
+  findActiveCode,
+  normalizeChannel,
+  recordClick,
+  redirectTarget,
+} from "./clicks";
 
 function notFoundPage(): Response {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Link not found</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#f4f4f5;color:#18181b"><div style="max-width:420px;padding:24px"><h1 style="font-size:20px;margin:0 0 8px">Link not found</h1><p style="margin:0;color:#52525b">This referral link does not exist or is no longer active.</p></div></body></html>`;
@@ -66,6 +72,7 @@ export async function handleTrackingHost(
     code,
     source: "short_link",
     landingUrl: code.destinationUrl,
+    channel: normalizeChannel(url.searchParams.get("br_ch")),
     referrer: request.headers.get("referer"),
     userAgent: request.headers.get("user-agent"),
     ip,

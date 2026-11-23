@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import {
@@ -15,6 +15,7 @@ import {
   StatusBadge,
 } from "~/components/kit";
 import { SetupChecklist } from "~/components/checklist";
+import { NoMembership } from "~/components/no-membership";
 import { PayeeCard, ProgramSwitcher } from "~/components/portal";
 import {
   Table,
@@ -24,7 +25,13 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney, maskCustomerId, percentChange } from "~/lib/format";
+import {
+  formatDate,
+  formatMoney,
+  maskCustomerId,
+  percentChange,
+  useDisplayTimeZone,
+} from "~/lib/format";
 import { getPortal } from "~/server/fns/portal";
 
 export const Route = createFileRoute("/portal/")({
@@ -36,20 +43,21 @@ export const Route = createFileRoute("/portal/")({
 
 type Metric = "clicks" | "earnings" | "sales";
 
+const noSubscription = () => () => {};
+const browserHour = () => new Date().getHours();
+const greetingFor = (hour: number) => (hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening");
+
 function PortalOverview() {
   const t = useTranslations("portal");
   const tp = useTranslations("programs");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const [metric, setMetric] = useState<Metric>("clicks");
+  const hour = useSyncExternalStore(noSubscription, browserHour, () => null);
 
-  if (!data)
-    return (
-      <Card>
-        <Empty>{t("noProfile")}</Empty>
-      </Card>
-    );
+  if (!data) return <NoMembership />;
   if (!data.overview) {
     return (
       <>
@@ -61,6 +69,11 @@ function PortalOverview() {
         <SetupChecklist steps={data.checklist} scope="portal" />
         <Card>
           <Empty>{data.partner.status === "rejected" ? t("rejected") : t("pendingReview")}</Empty>
+          {data.partner.status === "rejected" && data.partner.statusReason ? (
+            <p className="text-center text-sm text-muted-foreground">
+              {t("rejectionNote", { reason: data.partner.statusReason })}
+            </p>
+          ) : null}
         </Card>
         <PayeeCard data={data} />
       </>
@@ -88,12 +101,14 @@ function PortalOverview() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl tracking-tight">
-            {t(`greeting.${overview.greeting}`, { name: firstName })}
+            {t(`greeting.${hour === null ? overview.greeting : greetingFor(hour)}`, {
+              name: firstName,
+            })}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("period", {
-              from: formatDate(overview.periodFrom, locale),
-              to: formatDate(overview.periodTo, locale),
+              from: formatDate(overview.periodFrom, locale, timeZone),
+              to: formatDate(overview.periodTo, locale, timeZone),
             })}
           </p>
         </div>
@@ -198,7 +213,9 @@ function PortalOverview() {
           <ul className="mt-4 grid gap-2 text-sm">
             <li className="flex justify-between gap-2">
               <span className="text-primary-foreground/70">
-                {t("pendingHold", { days: program.holdDays })}
+                {program.holdDays > 0
+                  ? t("pendingHold", { days: program.holdDays })
+                  : t("pendingNoHold")}
               </span>
               <Money amount={pending} currency={primaryCurrency} />
             </li>
@@ -254,7 +271,11 @@ function PortalOverview() {
                     ? tp("lifetime")
                     : `${program.durationMonths} ${tp("months")}`}
               </li>
-              <li className="text-muted-foreground">{t("holdNote", { days: program.holdDays })}</li>
+              <li className="text-muted-foreground">
+                {program.holdDays > 0
+                  ? t("holdNote", { days: program.holdDays })
+                  : t("holdNoteNone")}
+              </li>
             </ul>
           ) : null}
         </Card>
@@ -278,7 +299,7 @@ function PortalOverview() {
                   <TableCell className="font-mono text-xs">
                     {maskCustomerId(row.stripeCustomerId)}
                   </TableCell>
-                  <TableCell>{formatDate(row.createdAt, locale)}</TableCell>
+                  <TableCell>{formatDate(row.createdAt, locale, timeZone)}</TableCell>
                   <TableCell>
                     {row.state ? <StatusBadge state={row.state} /> : tc("none")}
                   </TableCell>

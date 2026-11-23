@@ -8,7 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney } from "~/lib/format";
+import { formatDate, formatMoney, useDisplayTimeZone } from "~/lib/format";
 
 type Money = { currency: string; revenue: number; commission: number };
 type Counters = {
@@ -26,6 +26,7 @@ type Report = {
   byProgram: (Counters & { id: string; name: string })[];
   byPartner: (Counters & { id: string; name: string; programName: string })[];
   referrers: { referrerHost: string | null; visits: number }[];
+  channels: { channel: string; clicks: number; visits: number }[];
 };
 
 const RANGES = [7, 30, 90] as const;
@@ -149,11 +150,15 @@ export function AnalyticsReport({
 }) {
   const t = useTranslations("analytics");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const { totals } = report;
   return (
     <>
       <p className="mb-4 text-sm text-muted-foreground">
-        {t("period", { from: formatDate(report.from, locale), to: formatDate(report.to, locale) })}
+        {t("period", {
+          from: formatDate(report.from, locale, timeZone),
+          to: formatDate(report.to, locale, timeZone),
+        })}
       </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
@@ -193,6 +198,18 @@ export function AnalyticsReport({
           )}
         </Card>
       </div>
+      {report.channels.length > 0 ? (
+        <Card title={t("channels")} className="mt-4">
+          <ul className="grid gap-2 text-sm">
+            {report.channels.map((row) => (
+              <li key={row.channel} className="flex justify-between gap-3">
+                <span className="truncate font-mono text-xs">{row.channel}</span>
+                <span className="tabular-nums text-muted-foreground">{row.clicks}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
       <Breakdown title={t("byProgram")} rows={report.byProgram} />
       {showPartners ? <Breakdown title={t("byPartner")} rows={report.byPartner} /> : null}
     </>

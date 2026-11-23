@@ -3,6 +3,7 @@ import {
   Banknote,
   BarChart3,
   CreditCard,
+  Code2,
   LayoutDashboard,
   ListChecks,
   ReceiptText,
@@ -58,6 +59,7 @@ function AdminLayout() {
         {
           label: t("groups.connections"),
           items: [
+            { to: "/admin/install", label: t("install"), icon: Code2 },
             { to: "/admin/stripe", label: t("stripe"), icon: CreditCard },
             { to: "/admin/webhooks", label: t("webhooks"), icon: Webhook },
             { to: "/admin/network", label: t("network"), icon: Globe },

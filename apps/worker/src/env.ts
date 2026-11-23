@@ -30,6 +30,8 @@ export const workerEnvSchema = z.object({
   PROGRAM_SWEEP_CRON: cron("*/5 * * * *"),
   /** Create a payout batch automatically, e.g. "0 9 1 * *". Empty = only from the admin UI. */
   PAYOUT_BATCH_CRON: cron(""),
+  /** Checks daily whether today is the payout day chosen in Settings. */
+  PAYOUT_SCHEDULE_CRON: cron("0 6 * * *"),
   /** Optional network connection (same values as the app). Both empty = off. */
   APP_URL: optional,
   NETWORK_URL: optional,

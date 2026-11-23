@@ -21,6 +21,7 @@ import {
 import type { StripeAccount } from "../stripe/account";
 import { normalizeCode } from "../tracking/clicks";
 import { recordAudit } from "./audit";
+import { partnerAgreement } from "./branding";
 import { isCodeAvailable } from "./codes";
 import { notFound, ServiceError } from "./errors";
 import { slugify } from "./programs";
@@ -183,6 +184,8 @@ export async function applyToProgram(
     note: string | null;
     /** The code the partner would like; checked for availability. */
     customCode?: string | null;
+    /** Required when the owner has a partner agreement. */
+    acceptedTerms?: boolean;
   },
   now = new Date(),
 ): Promise<PartnerRow> {
@@ -201,13 +204,18 @@ export async function applyToProgram(
         sql`(${partners.userId} = ${input.userId} or lower(${partners.email}) = ${input.email.toLowerCase()})`,
       ),
     );
-  if (existing) {
+  if (existing && !existing.leftAt) {
     if (!existing.userId) {
       await db.update(partners).set({ userId: input.userId }).where(eq(partners.id, existing.id));
     }
     return existing;
   }
 
+  const agreement = await partnerAgreement(db);
+  if (agreement && !input.acceptedTerms) {
+    throw new ServiceError("terms_required", "Please accept the partner agreement");
+  }
+  const terms = agreement ? { termsAcceptedAt: now, termsVersion: agreement.version } : {};
   const customCode = input.customCode?.trim() || null;
   if (customCode && !(await isCodeAvailable(db, account, customCode))) {
     throw new ServiceError("code_taken", "That code is already taken");
@@ -215,6 +223,36 @@ export async function applyToProgram(
 
   const [config] = await db.select().from(settings);
   const status: PartnerStatus = config?.autoApprovePartners ? "approved" : "pending";
+  // Someone who left applies again on the same membership, keeping their history.
+  if (existing) {
+    const [rejoined] = await db
+      .update(partners)
+      .set({
+        status,
+        leftAt: null,
+        statusReason: null,
+        name: input.name,
+        applicationNote: input.note,
+        requestedCode: customCode,
+        statusChangedAt: now,
+        ...terms,
+      })
+      .where(eq(partners.id, existing.id))
+      .returning();
+    if (!rejoined) throw new Error("Partner update returned nothing");
+    await recordAudit(db, {
+      type: "partner.rejoined",
+      actorUserId: input.userId,
+      subjectType: "partner",
+      subjectId: rejoined.id,
+    });
+    if (status === "approved") {
+      await ensureReferralCode(db, rejoined);
+      await reopenPartnerCodes(db, account, rejoined.id, now);
+      await ensurePromotionCode(db, account, rejoined.id, now);
+    }
+    return rejoined;
+  }
   let partner: PartnerRow;
   try {
     partner = await db.transaction(async (tx) => {
@@ -230,6 +268,7 @@ export async function applyToProgram(
           applicationNote: input.note,
           requestedCode: customCode,
           statusChangedAt: new Date(),
+          ...terms,
         })
         .returning();
       if (!created) throw new Error("Partner insert returned nothing");
@@ -327,8 +366,9 @@ export async function setPartnerStatus(
   partnerId: string,
   status: Exclude<PartnerStatus, "pending">,
   actorUserId: string,
-  now = new Date(),
+  options: { now?: Date; reason?: string | null } = {},
 ): Promise<void> {
+  const now = options.now ?? new Date();
   const [row] = await db
     .select({ partner: partners, program: programs })
     .from(partners)
@@ -336,6 +376,9 @@ export async function setPartnerStatus(
     .where(eq(partners.id, partnerId));
   if (!row) throw notFound("Partner");
   const { partner, program } = row;
+  if (status === "approved" && partner.leftAt) {
+    throw new ServiceError("partner_left", "This partner left the program; they can apply again");
+  }
   // A closed program takes no new members; a suspended partner can still be reinstated.
   if (
     status === "approved" &&
@@ -351,6 +394,7 @@ export async function setPartnerStatus(
       .set({
         status,
         statusChangedAt: new Date(),
+        statusReason: status === "rejected" ? options.reason?.trim() || null : null,
         ...(status === "rejected" ? { requestedCode: null } : {}),
       })
       .where(eq(partners.id, partnerId));

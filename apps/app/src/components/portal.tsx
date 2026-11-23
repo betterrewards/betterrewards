@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { Card, Field, nativeSelectClass, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import type { getPortal } from "~/server/fns/portal";
 import { savePayeeFn } from "~/server/fns/portal";
@@ -52,6 +53,8 @@ export function PayeeCard({ data }: { data: PortalData }) {
   const { run, pending } = useAction();
   const [method, setMethod] = useState<(typeof METHODS)[number]>(data.payee?.method ?? "paypal");
   const [details, setDetails] = useState(data.payee?.details ?? "");
+  const [legalName, setLegalName] = useState(data.payee?.legalName ?? "");
+  const [taxId, setTaxId] = useState(data.payee?.taxId ?? "");
   return (
     <Card title={t("payee")} className="mt-4">
       {!data.payee ? <p className="mb-3 text-sm text-destructive">{t("payeeMissing")}</p> : null}
@@ -59,7 +62,18 @@ export function PayeeCard({ data }: { data: PortalData }) {
         className="grid gap-3"
         onSubmit={(event) => {
           event.preventDefault();
-          void run(() => savePayeeFn({ data: { method, details } }), tc("save"));
+          void run(
+            () =>
+              savePayeeFn({
+                data: {
+                  method,
+                  details,
+                  legalName: legalName.trim() || null,
+                  taxId: taxId.trim() || null,
+                },
+              }),
+            tc("save"),
+          );
         }}
       >
         <Field label={t("payeeMethod")}>
@@ -90,6 +104,24 @@ export function PayeeCard({ data }: { data: PortalData }) {
             onChange={(event) => setDetails(event.target.value)}
           />
         </Field>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label={t("legalName")} hint={t("legalNameHint")} htmlFor="payee-legal">
+            <Input
+              id="payee-legal"
+              maxLength={200}
+              value={legalName}
+              onChange={(event) => setLegalName(event.target.value)}
+            />
+          </Field>
+          <Field label={t("taxId")} hint={t("taxIdHint")} htmlFor="payee-tax">
+            <Input
+              id="payee-tax"
+              maxLength={64}
+              value={taxId}
+              onChange={(event) => setTaxId(event.target.value)}
+            />
+          </Field>
+        </div>
         <div className="flex justify-end">
           <Button type="submit" disabled={pending}>
             {tc("save")}

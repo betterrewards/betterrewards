@@ -1,4 +1,4 @@
-import { createFileRoute, useHydrated } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
@@ -13,7 +13,14 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
-import { endOfLocalDay, formatDate, formatMoney, toLocalDateInput } from "~/lib/format";
+import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
+import {
+  endOfLocalDay,
+  formatDate,
+  formatMoney,
+  toLocalDateInput,
+  useDisplayTimeZone,
+} from "~/lib/format";
 import {
   archiveProgramFn,
   createProgramFn,
@@ -29,16 +36,11 @@ export const Route = createFileRoute("/admin/programs")({
 type Data = Awaited<ReturnType<typeof getPrograms>>;
 type Program = Data["programs"][number];
 
-/** The server has no idea of the viewer's time zone: UTC first, their own once hydrated. */
-function EndDate({ value, locale }: { value: Date | string; locale: string }) {
-  const hydrated = useHydrated();
-  return <>{formatDate(value, locale, hydrated ? undefined : "UTC")}</>;
-}
-
 function ProgramsPage() {
   const t = useTranslations("programs");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
   const [editing, setEditing] = useState<Program | "new" | null>(
@@ -66,9 +68,6 @@ function ProgramsPage() {
             title={program.name}
             actions={
               <div className="flex items-center gap-2">
-                {program.isDefault ? (
-                  <span className="rounded-full border px-2 py-0.5 text-xs">{t("default")}</span>
-                ) : null}
                 <StatusBadge state={program.status} />
                 <Button size="sm" variant="outline" onClick={() => setEditing(program)}>
                   {t("edit")}
@@ -116,7 +115,7 @@ function ProgramsPage() {
               <div>
                 <dt className="text-muted-foreground">{t("endsOn")}</dt>
                 <dd>
-                  {program.endsAt ? <EndDate value={program.endsAt} locale={locale} /> : tc("none")}
+                  {program.endsAt ? formatDate(program.endsAt, locale, timeZone) : tc("none")}
                 </dd>
               </div>
               <div>
@@ -140,9 +139,7 @@ function ProgramsPage() {
             ) : null}
             <div className="mt-4">
               <div className="mb-1 text-xs text-muted-foreground">{t("joinLink")}</div>
-              <CopyField
-                value={`${typeof window === "undefined" ? "" : window.location.origin}/join/${program.slug}`}
-              />
+              <CopyField value={`${data.appUrl}/join/${program.slug}`} />
             </div>
           </Card>
         ))}
@@ -150,6 +147,13 @@ function ProgramsPage() {
     </>
   );
 }
+
+const slugPreview = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48) || "my-program";
 
 function ProgramForm(props: { program: Program | null; data: Data; onDone: () => void }) {
   const t = useTranslations("programs");
@@ -161,9 +165,12 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     name: p?.name ?? "",
     destinationUrl: p?.destinationUrl ?? "https://",
     description: p?.description ?? "",
+    promoNotes: p?.promoNotes ?? "",
+    slug: "",
     rateType: p?.rateType ?? "percent",
     percent: p?.rateBps != null ? String(p.rateBps / 100) : "30",
-    flatAmount: p?.rateAmount != null ? String(p.rateAmount) : "",
+    flatAmount:
+      p?.rateAmount != null ? formatMinorUnits(p.rateAmount, p.rateCurrency ?? "usd") : "",
     flatCurrency: p?.rateCurrency ?? "usd",
     durationKind: p?.durationKind ?? "first_payment",
     months: p?.durationMonths != null ? String(p.durationMonths) : "12",
@@ -174,7 +181,6 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     discountDuration: "once" as "once" | "forever" | "repeating",
     discountMonths: "3",
     eligible: p?.eligibleStripeProductIds ?? [],
-    isDefault: p?.isDefault ?? false,
     endsOn: initialEndsOn,
   });
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
@@ -184,10 +190,15 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
       name: form.name,
       destinationUrl: form.destinationUrl,
       description: form.description.trim() || null,
+      promoNotes: form.promoNotes.trim() || null,
       rate:
         form.rateType === "percent"
           ? { type: "percent" as const, bps: Math.round(Number(form.percent) * 100) }
-          : { type: "flat" as const, amount: Number(form.flatAmount), currency: form.flatCurrency },
+          : {
+              type: "flat" as const,
+              amount: parseMajorUnits(form.flatAmount, form.flatCurrency) ?? 0,
+              currency: form.flatCurrency,
+            },
       duration:
         form.durationKind === "fixed_months"
           ? { kind: "fixed_months" as const, months: Number(form.months) }
@@ -195,7 +206,6 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
       holdDays: Number(form.holdDays),
       attributionWindowDays: Number(form.windowDays),
       eligibleStripeProductIds: form.eligible,
-      isDefault: form.isDefault,
       // The program runs through the chosen day in the admin's time zone. An untouched date
       // keeps its exact moment.
       endsAt:
@@ -221,6 +231,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
                 createProgramFn({
                   data: {
                     ...payload(),
+                    ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
                     discount: form.discount
                       ? {
                           bps: Math.round(Number(form.discountPercent) * 100),
@@ -259,6 +270,27 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
             />
           </Field>
         </div>
+        {p ? null : (
+          <Field label={t("slug")} hint={t("slugHint")}>
+            <Input
+              maxLength={63}
+              pattern="[a-zA-Z0-9][a-zA-Z0-9-]*"
+              placeholder={slugPreview(form.name)}
+              value={form.slug}
+              onChange={(e) => set({ slug: e.target.value })}
+            />
+          </Field>
+        )}
+        <div className="md:col-span-2">
+          <Field label={t("promoNotes")} hint={t("promoNotesHint")}>
+            <Textarea
+              rows={3}
+              maxLength={4000}
+              value={form.promoNotes}
+              onChange={(e) => set({ promoNotes: e.target.value })}
+            />
+          </Field>
+        </div>
         <Field label={t("rate")}>
           <select
             className={nativeSelectClass}
@@ -285,8 +317,9 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           <div className="grid grid-cols-2 gap-2">
             <Field label={t("flatAmount")}>
               <Input
-                type="number"
-                min={1}
+                inputMode="decimal"
+                pattern="[0-9]+(\.[0-9]+)?"
+                placeholder="10.00"
                 required
                 value={form.flatAmount}
                 onChange={(e) => set({ flatAmount: e.target.value })}
@@ -440,36 +473,30 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
               ) : form.discount ? (
                 <p className="text-xs text-muted-foreground">{t("productsLockHint")}</p>
               ) : null}
-              {props.data.catalog.map((product) => (
-                <label key={product.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    disabled={Boolean(p?.stripeCouponId)}
-                    checked={form.eligible.includes(product.id)}
-                    onChange={(e) =>
-                      set({
-                        eligible: e.target.checked
-                          ? [...form.eligible, product.id]
-                          : form.eligible.filter((id) => id !== product.id),
-                      })
-                    }
-                  />
-                  {product.name}{" "}
-                  <span className="font-mono text-xs text-muted-foreground">{product.id}</span>
-                </label>
-              ))}
+              {props.data.catalog
+                .filter((product) => product.active || form.eligible.includes(product.id))
+                .map((product) => (
+                  <label key={product.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      disabled={Boolean(p?.stripeCouponId)}
+                      checked={form.eligible.includes(product.id)}
+                      onChange={(e) =>
+                        set({
+                          eligible: e.target.checked
+                            ? [...form.eligible, product.id]
+                            : form.eligible.filter((id) => id !== product.id),
+                        })
+                      }
+                    />
+                    {product.name}{" "}
+                    <span className="font-mono text-xs text-muted-foreground">{product.id}</span>
+                  </label>
+                ))}
             </>
           )}
         </fieldset>
 
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={form.isDefault}
-            onChange={(e) => set({ isDefault: e.target.checked })}
-          />
-          {t("makeDefault")}
-        </label>
         <div className="flex justify-end gap-2 md:col-span-2">
           <Button type="button" variant="outline" onClick={props.onDone}>
             {tc("cancel")}

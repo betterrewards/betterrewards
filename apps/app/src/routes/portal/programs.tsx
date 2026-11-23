@@ -2,9 +2,10 @@ import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { ApplyForm } from "~/components/apply-form";
+import { NoMembership } from "~/components/no-membership";
 import { Card, Empty, PageHeader, StatusBadge } from "~/components/kit";
 import { Button } from "~/components/ui/button";
-import { formatDate, formatMoney } from "~/lib/format";
+import { formatDate, formatMoney, useDisplayTimeZone } from "~/lib/format";
 import { getPortalPrograms } from "~/server/fns/portal";
 
 export const Route = createFileRoute("/portal/programs")({
@@ -15,18 +16,12 @@ export const Route = createFileRoute("/portal/programs")({
 function PortalPrograms() {
   const t = useTranslations("portalPrograms");
   const tp = useTranslations("programs");
-  const tportal = useTranslations("portal");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const router = useRouter();
   const data = Route.useLoaderData();
   const [joining, setJoining] = useState<string | null>(null);
-  if (!data) {
-    return (
-      <Card>
-        <Empty>{tportal("noProfile")}</Empty>
-      </Card>
-    );
-  }
+  if (!data) return <NoMembership />;
   const joined = data.programs.filter((program) => program.status !== null);
   const available = data.programs.filter((program) => program.status === null);
   const terms = (program: (typeof data.programs)[number]) => {
@@ -89,7 +84,7 @@ function PortalPrograms() {
                     ) : null}
                     {program.endsAt ? (
                       <p className="mt-1 text-xs text-muted-foreground">
-                        {t("endsOn", { date: formatDate(program.endsAt, locale) })}
+                        {t("endsOn", { date: formatDate(program.endsAt, locale, timeZone) })}
                       </p>
                     ) : null}
                   </div>
@@ -105,6 +100,7 @@ function PortalPrograms() {
                       programSlug={program.slug}
                       defaultName={data.defaultName}
                       submitLabel={t("send")}
+                      terms={data.terms}
                       onApplied={() => {
                         setJoining(null);
                         void router.invalidate();

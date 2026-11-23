@@ -3,8 +3,10 @@ import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import type { Database } from "../db/index";
 import {
   commissionEntries,
+  commissionEntryItems,
   partnerOverrides,
   partners,
+  payeeDetails,
   payoutBatches,
   payouts,
   programs,
@@ -186,6 +188,7 @@ export async function listPartners(
       status: partners.status,
       externalId: partners.externalId,
       requestedCode: partners.requestedCode,
+      leftAt: partners.leftAt,
       programName: programs.name,
       createdAt: partners.createdAt,
       referrals: sql<number>`(select count(*)::int from ${referrals} r where r.partner_id = ${partners.id})`,
@@ -274,7 +277,7 @@ export async function listEntries(
     limit?: number;
   },
 ) {
-  return db
+  const rows = await db
     .select({
       id: commissionEntries.id,
       kind: commissionEntries.kind,
@@ -286,9 +289,12 @@ export async function listEntries(
       voidReason: commissionEntries.voidReason,
       partnerId: commissionEntries.partnerId,
       partnerName: partners.name,
+      revenue: commissionEntries.commissionableRevenue,
+      customerId: referrals.stripeCustomerId,
     })
     .from(commissionEntries)
     .innerJoin(partners, eq(partners.id, commissionEntries.partnerId))
+    .leftJoin(referrals, eq(referrals.id, commissionEntries.referralId))
     .where(
       and(
         input.partnerId ? eq(commissionEntries.partnerId, input.partnerId) : undefined,
@@ -297,6 +303,30 @@ export async function listEntries(
     )
     .orderBy(desc(commissionEntries.createdAt))
     .limit(input.limit ?? 200);
+  const items = rows.length
+    ? await db
+        .select({
+          entryId: commissionEntryItems.entryId,
+          name: stripeProducts.name,
+          productId: commissionEntryItems.stripeProductId,
+        })
+        .from(commissionEntryItems)
+        .leftJoin(stripeProducts, eq(stripeProducts.id, commissionEntryItems.stripeProductId))
+        .where(
+          inArray(
+            commissionEntryItems.entryId,
+            rows.map((row) => row.id),
+          ),
+        )
+        .orderBy(asc(commissionEntryItems.position))
+    : [];
+  return rows.map((row) => ({
+    ...row,
+    products: items
+      .filter((item) => item.entryId === row.id)
+      .map((item) => item.name ?? item.productId)
+      .filter((name): name is string => Boolean(name)),
+  }));
 }
 
 export async function listPayoutBatches(db: Database) {
@@ -315,9 +345,11 @@ export async function listPayoutBatches(db: Database) {
           partnerName: partners.name,
           partnerEmail: partners.email,
           partnerExternalId: partners.externalId,
+          payoutMethod: payeeDetails.method,
         })
         .from(payouts)
         .innerJoin(partners, eq(partners.id, payouts.partnerId))
+        .leftJoin(payeeDetails, eq(payeeDetails.userId, partners.userId))
         .where(
           inArray(
             payouts.batchId,
@@ -463,6 +495,8 @@ export async function portalOverview(db: Database, partnerId: string, now: Date)
         currency: payouts.currency,
         amount: payouts.amount,
         status: payouts.status,
+        reference: payouts.reference,
+        error: payouts.error,
         paidAt: payouts.paidAt,
         createdAt: payouts.createdAt,
       })

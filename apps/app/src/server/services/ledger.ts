@@ -10,12 +10,16 @@ import { notFound, ServiceError } from "./errors";
  * together. The database trigger stamps approved_at and logs each transition.
  */
 export async function approveDueEntries(db: Database, now: Date): Promise<number> {
-  const approved = await db
+  return (await approveDue(db, now)).length;
+}
+
+/** Approves what is due and says which partner each approved entry belongs to. */
+export async function approveDue(db: Database, now: Date) {
+  return db
     .update(commissionEntries)
     .set({ state: "approved" })
     .where(and(eq(commissionEntries.state, "pending"), lte(commissionEntries.availableAt, now)))
-    .returning({ id: commissionEntries.id });
-  return approved.length;
+    .returning({ id: commissionEntries.id, partnerId: commissionEntries.partnerId });
 }
 
 /**

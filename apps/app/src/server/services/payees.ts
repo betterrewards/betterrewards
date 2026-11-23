@@ -16,6 +16,9 @@ export type PayeeMethod = (typeof PAYEE_METHODS)[number];
 export const payeeInputSchema = z.object({
   method: z.enum(PAYEE_METHODS),
   details: z.string().trim().min(3).max(1000),
+  /** For the owner's records and payout statements. */
+  legalName: z.string().trim().max(200).nullable().optional(),
+  taxId: z.string().trim().max(64).nullable().optional(),
 });
 
 function key(authSecret: string): Buffer {
@@ -56,7 +59,31 @@ export function decryptPayeeDetails(authSecret: string, value: string): string |
   }
 }
 
-export type PayeeDetails = { method: PayeeMethod; details: string | null; updatedAt: Date };
+export type PayeeDetails = {
+  method: PayeeMethod;
+  details: string | null;
+  legalName: string | null;
+  taxId: string | null;
+  updatedAt: Date;
+};
+
+function readRow(authSecret: string, row: typeof payeeDetails.$inferSelect): PayeeDetails {
+  let tax: { legalName?: unknown; taxId?: unknown } = {};
+  if (row.taxEncrypted) {
+    try {
+      tax = JSON.parse(decryptPayeeDetails(authSecret, row.taxEncrypted) ?? "{}");
+    } catch {
+      tax = {};
+    }
+  }
+  return {
+    method: row.method,
+    details: decryptPayeeDetails(authSecret, row.detailsEncrypted),
+    legalName: typeof tax.legalName === "string" ? tax.legalName : null,
+    taxId: typeof tax.taxId === "string" ? tax.taxId : null,
+    updatedAt: row.updatedAt,
+  };
+}
 
 export async function getPayeeDetails(
   db: Database,
@@ -64,12 +91,7 @@ export async function getPayeeDetails(
   userId: string,
 ): Promise<PayeeDetails | null> {
   const [row] = await db.select().from(payeeDetails).where(eq(payeeDetails.userId, userId));
-  if (!row) return null;
-  return {
-    method: row.method,
-    details: decryptPayeeDetails(authSecret, row.detailsEncrypted),
-    updatedAt: row.updatedAt,
-  };
+  return row ? readRow(authSecret, row) : null;
 }
 
 /** Details for several accounts at once (payout CSV, partner pages). */
@@ -81,16 +103,7 @@ export async function payeeDetailsByUser(
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return new Map();
   const rows = await db.select().from(payeeDetails).where(inArray(payeeDetails.userId, ids));
-  return new Map(
-    rows.map((row) => [
-      row.userId,
-      {
-        method: row.method,
-        details: decryptPayeeDetails(authSecret, row.detailsEncrypted),
-        updatedAt: row.updatedAt,
-      },
-    ]),
-  );
+  return new Map(rows.map((row) => [row.userId, readRow(authSecret, row)]));
 }
 
 export async function savePayeeDetails(
@@ -102,6 +115,13 @@ export async function savePayeeDetails(
   const values = {
     method: input.method,
     detailsEncrypted: encryptPayeeDetails(authSecret, input.details),
+    taxEncrypted:
+      input.legalName || input.taxId
+        ? encryptPayeeDetails(
+            authSecret,
+            JSON.stringify({ legalName: input.legalName || null, taxId: input.taxId || null }),
+          )
+        : null,
   };
   await db
     .insert(payeeDetails)

@@ -12,6 +12,7 @@ import {
   tooManyRequests,
 } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
+import { installCheckCode, recordInstallCheck } from "~/server/services/install";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
 
 const bodySchema = z.object({
@@ -38,6 +39,11 @@ export const Route = createFileRoute("/api/track/click")({
           return errorResponse(400, "invalid_request", "Expected { code, url?, referrer? }", {
             headers: cors,
           });
+        }
+        // The owner's install check: proves the snippet runs, records no click.
+        if (parsed.data.code.toLowerCase() === installCheckCode(ctx.env.AUTH_SECRET)) {
+          await recordInstallCheck(ctx.db, request.headers.get("origin"), new Date());
+          return json({ installCheck: true }, { headers: cors });
         }
         const code = await findActiveCode(ctx.db, parsed.data.code);
         if (!code) return errorResponse(404, "unknown_code", "Unknown code", { headers: cors });

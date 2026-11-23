@@ -10,7 +10,8 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDateTime } from "~/lib/format";
+import { DOCS } from "~/lib/docs";
+import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import {
   checkStripeFn,
   getStripeSetup,
@@ -27,12 +28,23 @@ function StripePage() {
   const t = useTranslations("stripe");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
 
   return (
     <>
-      <PageHeader title={t("title")} description={t("guide")} />
+      <PageHeader
+        title={t("title")}
+        description={t("guide")}
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <a href={DOCS.productGuide} target="_blank" rel="noreferrer">
+              {t("guideLink")}
+            </a>
+          </Button>
+        }
+      />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={t("keys")}>
           <ul className="grid gap-2 text-sm">
@@ -81,7 +93,7 @@ function StripePage() {
             <Empty>{tc("none")}</Empty>
           )}
           <p className="mt-3 text-xs text-muted-foreground">
-            {t("checkedAt")}: {formatDateTime(data.checkedAt, locale)}
+            {t("checkedAt")}: {formatDateTime(data.checkedAt, locale, timeZone)}
           </p>
         </Card>
 
@@ -131,7 +143,7 @@ function StripePage() {
               {data.events.map((event) => (
                 <TableRow key={event.id}>
                   <TableCell className="text-xs">
-                    {formatDateTime(event.receivedAt, locale)}
+                    {formatDateTime(event.receivedAt, locale, timeZone)}
                   </TableCell>
                   <TableCell className="font-mono text-xs">
                     {event.type}

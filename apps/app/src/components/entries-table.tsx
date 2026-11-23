@@ -8,7 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate } from "~/lib/format";
+import { formatDate, maskCustomerId, useDisplayTimeZone } from "~/lib/format";
 import type { ReactNode } from "react";
 
 export type EntryRow = {
@@ -21,6 +21,9 @@ export type EntryRow = {
   createdAt: Date;
   voidReason: string | null;
   partnerName: string;
+  revenue?: number | null;
+  customerId?: string | null;
+  products?: string[];
 };
 
 /** Ledger entries; shared by the admin commissions page, partner detail and the portal. */
@@ -32,6 +35,7 @@ export function EntriesTable(props: {
   const t = useTranslations("commissions");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   if (props.entries.length === 0) return <Empty>{t("empty")}</Empty>;
   return (
     <Table>
@@ -40,6 +44,7 @@ export function EntriesTable(props: {
           <TableHead>{tc("created")}</TableHead>
           {props.showPartner ? <TableHead>{tc("partner")}</TableHead> : null}
           <TableHead>{t("kind")}</TableHead>
+          <TableHead>{t("sale")}</TableHead>
           <TableHead className="text-right">{tc("amount")}</TableHead>
           <TableHead>{tc("status")}</TableHead>
           <TableHead>{t("availableAt")}</TableHead>
@@ -49,9 +54,21 @@ export function EntriesTable(props: {
       <TableBody>
         {props.entries.map((entry) => (
           <TableRow key={entry.id}>
-            <TableCell>{formatDate(entry.createdAt, locale)}</TableCell>
+            <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
             {props.showPartner ? <TableCell>{entry.partnerName}</TableCell> : null}
             <TableCell>{entry.kind === "earning" ? t("earning") : t("reversal")}</TableCell>
+            <TableCell>
+              <div>{entry.products?.join(", ") || "—"}</div>
+              <div className="text-xs text-muted-foreground">
+                {entry.customerId ? maskCustomerId(entry.customerId) : ""}
+                {entry.revenue != null && entry.kind === "earning" ? (
+                  <>
+                    {entry.customerId ? " · " : ""}
+                    {t("onRevenue")} <Money amount={entry.revenue} currency={entry.currency} />
+                  </>
+                ) : null}
+              </div>
+            </TableCell>
             <TableCell className="text-right">
               <Money amount={entry.amount} currency={entry.currency} />
             </TableCell>
@@ -62,7 +79,7 @@ export function EntriesTable(props: {
               ) : null}
             </TableCell>
             <TableCell>
-              {entry.state === "pending" ? formatDate(entry.availableAt, locale) : "—"}
+              {entry.state === "pending" ? formatDate(entry.availableAt, locale, timeZone) : "—"}
             </TableCell>
             {props.actions ? (
               <TableCell className="text-right">{props.actions(entry)}</TableCell>

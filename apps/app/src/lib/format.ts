@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { currencyExponent } from "@betterrewards/core";
 
 export function formatMoney(amount: number, currency: string, locale: string): string {
@@ -10,10 +11,21 @@ export function formatMoney(amount: number, currency: string, locale: string): s
   }).format(amount / 10 ** exponent);
 }
 
+const noSubscription = () => () => {};
+const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/**
+ * The viewer's time zone. The server cannot know it, so a component renders in UTC until it has
+ * hydrated and then switches, which keeps server and client markup identical.
+ */
+export function useDisplayTimeZone(): string {
+  return useSyncExternalStore(noSubscription, browserTimeZone, () => "UTC");
+}
+
 export function formatDate(
   value: Date | string | null | undefined,
   locale: string,
-  timeZone?: string,
+  timeZone = "UTC",
 ): string {
   if (!value) return "—";
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone }).format(new Date(value));
@@ -32,11 +44,17 @@ export function endOfLocalDay(day: string): Date {
   return new Date(`${day}T23:59:59.999`);
 }
 
-export function formatDateTime(value: Date | string | null | undefined, locale: string): string {
+export function formatDateTime(
+  value: Date | string | null | undefined,
+  locale: string,
+  timeZone = "UTC",
+): string {
   if (!value) return "—";
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(
-    new Date(value),
-  );
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  }).format(new Date(value));
 }
 
 /**

@@ -3,6 +3,7 @@ import { useTranslations } from "use-intl";
 import { z } from "zod";
 import { EntriesTable } from "~/components/entries-table";
 import { Card, Empty, PageHeader } from "~/components/kit";
+import { NoMembership } from "~/components/no-membership";
 import { ProgramSwitcher } from "~/components/portal";
 import { getPortal } from "~/server/fns/portal";
 
@@ -19,12 +20,7 @@ function PortalCommissions() {
   const tn = useTranslations("nav");
   const data = Route.useLoaderData();
 
-  if (!data)
-    return (
-      <Card>
-        <Empty>{t("noProfile")}</Empty>
-      </Card>
-    );
+  if (!data) return <NoMembership />;
   return (
     <>
       <PageHeader

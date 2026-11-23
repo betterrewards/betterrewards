@@ -1,0 +1,101 @@
+import qrcode from "qrcode-generator";
+import { useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
+import { Card, CopyField, Field } from "~/components/kit";
+import { Input } from "~/components/ui/input";
+
+/** Builds a link to any page of the product, optionally tagged with the partner's channel. */
+export function buildPartnerLink(
+  base: string,
+  page: string,
+  channel: string,
+): { url: string } | { error: "page" | "channel" } {
+  const baseUrl = new URL(base);
+  let target: URL;
+  try {
+    target = new URL(page.trim() || baseUrl.pathname + baseUrl.search, baseUrl);
+  } catch {
+    return { error: "page" };
+  }
+  if (target.origin !== baseUrl.origin) return { error: "page" };
+  target.searchParams.set("via", baseUrl.searchParams.get("via") ?? "");
+  const tag = channel.trim().toLowerCase();
+  if (tag) {
+    if (!/^[a-z0-9_-]{1,40}$/.test(tag)) return { error: "channel" };
+    target.searchParams.set("br_ch", tag);
+  }
+  return { url: target.toString() };
+}
+
+function QrCode({ value, label }: { value: string; label: string }) {
+  const { path, size } = useMemo(() => {
+    const qr = qrcode(0, "M");
+    qr.addData(value);
+    qr.make();
+    const count = qr.getModuleCount();
+    let d = "";
+    for (let row = 0; row < count; row++) {
+      for (let col = 0; col < count; col++) {
+        if (qr.isDark(row, col)) d += `M${col + 2} ${row + 2}h1v1h-1z`;
+      }
+    }
+    return { path: d, size: count + 4 };
+  }, [value]);
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      data-testid="link-qr"
+      viewBox={`0 0 ${size} ${size}`}
+      className="size-40 rounded-md bg-white"
+    >
+      <path d={path} fill="#111" />
+    </svg>
+  );
+}
+
+export function LinkBuilder({ baseLink }: { baseLink: string }) {
+  const t = useTranslations("links");
+  const [page, setPage] = useState("");
+  const [channel, setChannel] = useState("");
+  const result = buildPartnerLink(baseLink, page, channel);
+  return (
+    <Card title={t("builder")} className="mt-4">
+      <p className="mb-4 text-sm text-muted-foreground">{t("builderHint")}</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field label={t("page")} hint={t("pageHint")} htmlFor="link-page">
+          <Input
+            id="link-page"
+            placeholder="/pricing"
+            value={page}
+            onChange={(event) => setPage(event.target.value)}
+          />
+        </Field>
+        <Field label={t("channel")} hint={t("channelHint")} htmlFor="link-channel">
+          <Input
+            id="link-channel"
+            placeholder="youtube"
+            maxLength={40}
+            value={channel}
+            onChange={(event) => setChannel(event.target.value)}
+          />
+        </Field>
+      </div>
+      {"url" in result ? (
+        <div className="mt-4 flex flex-wrap items-start gap-4">
+          <div className="min-w-0 flex-1 basis-64">
+            <div className="mb-1 text-xs text-muted-foreground">{t("yourLink")}</div>
+            <div data-testid="built-link">
+              <CopyField value={result.url} />
+            </div>
+          </div>
+          <QrCode value={result.url} label={t("qr")} />
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-destructive">
+          {result.error === "page" ? t("pageError") : t("channelError")}
+        </p>
+      )}
+    </Card>
+  );
+}

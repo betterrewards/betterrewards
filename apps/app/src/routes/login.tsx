@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import { useTranslations } from "use-intl";
+import { BrandMark, useBrand } from "~/components/brand";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -23,6 +24,7 @@ export const Route = createFileRoute("/login")({
 function LoginPage() {
   const t = useTranslations("login");
   const options = Route.useLoaderData();
+  const brand = useBrand();
   const { next, email: suggestedEmail, linked } = Route.useSearch();
   const [email, setEmail] = useState(suggestedEmail ?? "");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
@@ -32,8 +34,15 @@ function LoginPage() {
   return (
     <main className="force-light flex min-h-screen items-center justify-center p-6">
       <div className="w-full max-w-sm rounded-xl border bg-card p-6">
+        {brand.name ? (
+          <div className="mb-4 font-display text-lg">
+            <BrandMark />
+          </div>
+        ) : null}
         <h1 className="text-2xl">{t("title")}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t("subtitle")}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {brand.name ? t("subtitleBrand", { name: brand.name }) : t("subtitle")}
+        </p>
         {options.ownerMissing ? (
           <p className="mt-4 rounded-md border border-sun/40 bg-secondary p-3 text-xs">
             {t("ownerMissing")}{" "}

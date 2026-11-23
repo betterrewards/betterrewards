@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDateTime, formatMoney, maskCustomerId } from "~/lib/format";
+import { formatDateTime, formatMoney, maskCustomerId, useDisplayTimeZone } from "~/lib/format";
 import { getConversionsFn } from "~/server/fns/admin";
 
 const STATES = ["pending", "approved", "paid", "void"] as const;
@@ -30,6 +30,7 @@ function ConversionsPage() {
   const ts = useTranslations("states");
   const ta = useTranslations("analytics");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const { conversions, programs } = Route.useLoaderData();
   const { program, state } = Route.useLoaderDeps();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -94,7 +95,7 @@ function ConversionsPage() {
               {conversions.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell className="whitespace-nowrap">
-                    {formatDateTime(row.createdAt, locale)}
+                    {formatDateTime(row.createdAt, locale, timeZone)}
                   </TableCell>
                   <TableCell>
                     <Link

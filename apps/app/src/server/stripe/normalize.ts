@@ -64,6 +64,8 @@ export type CheckoutSessionPayload = {
   customer: IdOrObject;
   client_reference_id: string | null;
   metadata: Record<string, string> | null;
+  customer_email?: string | null;
+  customer_details?: { email?: string | null } | null;
   currency: string | null;
   payment_intent: IdOrObject;
   subscription: IdOrObject;
@@ -74,6 +76,7 @@ export type CheckoutSessionPayload = {
 export type InvoicePayload = {
   id: string;
   customer: IdOrObject;
+  customer_email?: string | null;
   currency: string;
   amount_paid: number;
   billing_reason: string | null;

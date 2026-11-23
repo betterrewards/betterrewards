@@ -1,5 +1,13 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { Banknote, BarChart3, Compass, LayoutDashboard, Link2, ListChecks } from "lucide-react";
+import {
+  Banknote,
+  BarChart3,
+  Compass,
+  LayoutDashboard,
+  Link2,
+  ListChecks,
+  UserRound,
+} from "lucide-react";
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
 import { getViewer } from "~/server/fns/session";
@@ -36,6 +44,7 @@ function PortalLayout() {
             { to: "/portal/payouts", label: t("payouts"), icon: Banknote },
           ],
         },
+        { items: [{ to: "/portal/account", label: t("account"), icon: UserRound }] },
       ]}
     >
       <Outlet />

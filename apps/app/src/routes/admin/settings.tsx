@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
 import { useTranslations } from "use-intl";
-import { Card, Field, PageHeader, useAction } from "~/components/kit";
+import { Card, Field, nativeSelectClass, PageHeader, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { Textarea } from "~/components/ui/textarea";
 import { addAdminFn, getSettingsFn, removeAdminFn, updateSettingsFn } from "~/server/fns/admin";
 
 export const Route = createFileRoute("/admin/settings")({
@@ -15,9 +17,9 @@ function parseMinimums(value: string): Record<string, number> {
   const result: Record<string, number> = {};
   for (const pair of value.split(/[\s,]+/).filter(Boolean)) {
     const [currency, amount] = pair.split("=");
-    if (currency && amount && /^[a-z]{3}$/i.test(currency) && /^\d+$/.test(amount)) {
-      result[currency.toLowerCase()] = Number(amount);
-    }
+    if (!currency || !amount || !/^[a-z]{3}$/i.test(currency)) continue;
+    const minor = parseMajorUnits(amount, currency);
+    if (minor !== null) result[currency.toLowerCase()] = minor;
   }
   return result;
 }
@@ -32,10 +34,15 @@ function SettingsPage() {
   const [autoApprove, setAutoApprove] = useState(data.settings?.autoApprovePartners ?? false);
   const [minimums, setMinimums] = useState(
     Object.entries(data.settings?.payoutMinimums ?? {})
-      .map(([currency, amount]) => `${currency}=${amount}`)
+      .map(([currency, amount]) => `${currency}=${formatMinorUnits(amount, currency)}`)
       .join(", "),
   );
   const [adminEmail, setAdminEmail] = useState("");
+  const [websiteUrl, setWebsiteUrl] = useState(data.settings?.websiteUrl ?? "");
+  const [logoUrl, setLogoUrl] = useState(data.settings?.logoUrl ?? "");
+  const [about, setAbout] = useState(data.settings?.about ?? "");
+  const [partnerTerms, setPartnerTerms] = useState(data.settings?.partnerTerms ?? "");
+  const [payoutDay, setPayoutDay] = useState(String(data.settings?.payoutDay ?? ""));
 
   return (
     <>
@@ -51,8 +58,13 @@ function SettingsPage() {
                   updateSettingsFn({
                     data: {
                       businessName,
+                      websiteUrl: websiteUrl.trim() || null,
+                      logoUrl: logoUrl.trim() || null,
+                      about: about.trim() || null,
+                      partnerTerms: partnerTerms.trim() || null,
                       autoApprovePartners: autoApprove,
                       payoutMinimums: parseMinimums(minimums),
+                      payoutDay: payoutDay ? Number(payoutDay) : null,
                     },
                   }),
                 tc("save"),
@@ -64,6 +76,46 @@ function SettingsPage() {
                 disabled={!isOwner}
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
+              />
+            </Field>
+            <Field label={t("websiteUrl")} htmlFor="settings-website">
+              <Input
+                id="settings-website"
+                type="url"
+                disabled={!isOwner}
+                placeholder="https://www.example.com"
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+              />
+            </Field>
+            <Field label={t("logoUrl")} hint={t("logoHint")} htmlFor="settings-logo">
+              <Input
+                id="settings-logo"
+                type="url"
+                disabled={!isOwner}
+                placeholder="https://www.example.com/logo.png"
+                value={logoUrl}
+                onChange={(e) => setLogoUrl(e.target.value)}
+              />
+            </Field>
+            <Field label={t("about")} hint={t("aboutHint")} htmlFor="settings-about">
+              <Textarea
+                id="settings-about"
+                rows={3}
+                maxLength={1000}
+                disabled={!isOwner}
+                value={about}
+                onChange={(e) => setAbout(e.target.value)}
+              />
+            </Field>
+            <Field label={t("partnerTerms")} hint={t("partnerTermsHint")} htmlFor="settings-terms">
+              <Textarea
+                id="settings-terms"
+                rows={5}
+                maxLength={20000}
+                disabled={!isOwner}
+                value={partnerTerms}
+                onChange={(e) => setPartnerTerms(e.target.value)}
               />
             </Field>
             <label className="flex items-center gap-2 text-sm">
@@ -78,10 +130,26 @@ function SettingsPage() {
             <Field label={t("payoutMinimums")}>
               <Input
                 disabled={!isOwner}
-                placeholder="usd=5000, eur=5000"
+                placeholder="usd=50, eur=50"
                 value={minimums}
                 onChange={(e) => setMinimums(e.target.value)}
               />
+            </Field>
+            <Field label={t("payoutDay")} hint={t("payoutDayHint")} htmlFor="settings-payout-day">
+              <select
+                id="settings-payout-day"
+                className={nativeSelectClass}
+                disabled={!isOwner}
+                value={payoutDay}
+                onChange={(e) => setPayoutDay(e.target.value)}
+              >
+                <option value="">{t("payoutDayManual")}</option>
+                {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
+                  <option key={day} value={day}>
+                    {t("payoutDayOption", { day })}
+                  </option>
+                ))}
+              </select>
             </Field>
             <div className="flex justify-end">
               <Button type="submit" disabled={!isOwner || pending}>

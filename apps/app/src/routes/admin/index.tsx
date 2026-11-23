@@ -22,7 +22,13 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatDateTime, formatMoney, percentChange } from "~/lib/format";
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  percentChange,
+  useDisplayTimeZone,
+} from "~/lib/format";
 import { getOverview, setPartnerStatusFn } from "~/server/fns/admin";
 
 export const Route = createFileRoute("/admin/")({
@@ -46,6 +52,7 @@ function Overview() {
   const ts = useTranslations("states");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
   const [metric, setMetric] = useState<Metric>("clicks");
@@ -64,8 +71,8 @@ function Overview() {
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {t("period", {
-            from: formatDate(data.periodFrom, locale),
-            to: formatDate(data.periodTo, locale),
+            from: formatDate(data.periodFrom, locale, timeZone),
+            to: formatDate(data.periodTo, locale, timeZone),
           })}
         </p>
       </div>
@@ -153,7 +160,7 @@ function Overview() {
                       </div>
                     </div>
                     <span className="flex-none text-xs text-muted-foreground">
-                      {formatDate(application.createdAt, locale)}
+                      {formatDate(application.createdAt, locale, timeZone)}
                     </span>
                   </div>
                   <div className="flex gap-2">
@@ -278,7 +285,7 @@ function Overview() {
                     <StatusBadge state={event.status} />
                   </TableCell>
                   <TableCell className="text-right text-xs text-muted-foreground">
-                    {formatDateTime(event.receivedAt, locale)}
+                    {formatDateTime(event.receivedAt, locale, timeZone)}
                   </TableCell>
                 </TableRow>
               ))}

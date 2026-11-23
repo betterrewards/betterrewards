@@ -24,6 +24,7 @@ export function createPostgresAnalyticsStore(db: Database): AnalyticsStore {
         landingUrl: event.landingUrl,
         referrer: event.referrer,
         referrerHost: event.referrer ? safeHost(event.referrer) : null,
+        channel: event.channel ?? null,
         country: event.country,
         isBot: event.isBot,
         ipHash: event.ipHash,

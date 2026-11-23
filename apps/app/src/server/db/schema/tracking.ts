@@ -21,6 +21,8 @@ export const clicks = pgTable(
     landingUrl: text("landing_url"),
     referrer: text("referrer"),
     referrerHost: text("referrer_host"),
+    /** The partner's own tag from the link (`br_ch`), such as `youtube`. */
+    channel: text("channel"),
     country: text("country"),
     isBot: boolean("is_bot").notNull().default(false),
     /** HMAC of the client IP with a key derived from AUTH_SECRET; for de-duplication only. */

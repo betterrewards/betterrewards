@@ -1,10 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
-import { isProgramOpen } from "@betterrewards/core";
+import { isProgramOpen, nextPayoutDate } from "@betterrewards/core";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
 import { getContext } from "../context";
-import { programs } from "../db/schema/index";
+import { programs, settings } from "../db/schema/index";
+import { deleteAccount, leaveProgram, renamePartner } from "../services/account";
+import { partnerAgreement } from "../services/branding";
 import { ANALYTICS_RANGES, type AnalyticsDays, analyticsReport } from "../services/analytics";
 import { customCodeSchema, isCodeAvailable } from "../services/codes";
 import { ServiceError } from "../services/errors";
@@ -56,12 +58,15 @@ export const getPortal = createServerFn({ method: "GET" })
         checklist,
         programOpen,
         program: { id: program.id, name: program.name },
+        nextPayoutOn: null,
+        trackingDomain: null,
         overview: null,
         entries: [],
         links: null,
         recentReferrals: [],
       };
     }
+    const [config] = await ctx.db.select({ payoutDay: settings.payoutDay }).from(settings);
     const [overview, entries, referralRows] = await Promise.all([
       portalOverview(ctx.db, partner.id, new Date()),
       listEntries(ctx.db, { partnerId: partner.id, limit: 100 }),
@@ -86,8 +91,13 @@ export const getPortal = createServerFn({ method: "GET" })
         durationKind: program.durationKind,
         durationMonths: program.durationMonths,
         holdDays: program.holdDays,
+        attributionWindowDays: program.attributionWindowDays,
         discountBps: program.discountBps,
+        destinationUrl: program.destinationUrl,
+        promoNotes: program.promoNotes,
       },
+      nextPayoutOn: config?.payoutDay ? nextPayoutDate(config.payoutDay, now) : null,
+      trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
       overview,
       entries,
       recentReferrals: referralRows,
@@ -147,7 +157,9 @@ export const getPortalPrograms = createServerFn({ method: "GET" }).handler(async
     ? await ctx.db.select().from(programs).orderBy(asc(programs.createdAt))
     : memberships.map((row) => row.program);
   const statusByProgram = new Map(memberships.map((row) => [row.program.id, row.partner.status]));
+  const agreement = await partnerAgreement(ctx.db);
   return {
+    terms: agreement?.text ?? null,
     defaultName: memberships[0]?.partner.name ?? user.name,
     programs: rows
       .filter(
@@ -217,6 +229,9 @@ export const getJoinPage = createServerFn({ method: "GET" })
         rateCurrency: programs.rateCurrency,
         durationKind: programs.durationKind,
         durationMonths: programs.durationMonths,
+        holdDays: programs.holdDays,
+        attributionWindowDays: programs.attributionWindowDays,
+        destinationUrl: programs.destinationUrl,
         discountBps: programs.discountBps,
         description: programs.description,
         status: programs.status,
@@ -232,10 +247,25 @@ export const getJoinPage = createServerFn({ method: "GET" })
     }
     const user = await currentUser();
     const existing = user ? await partnerForUserInProgram(ctx.db, user.id, program.id) : null;
+    const [[config], agreement] = await Promise.all([
+      ctx.db.select().from(settings),
+      partnerAgreement(ctx.db),
+    ]);
     return {
       program,
       viewer: user ? { email: user.email, name: user.name } : null,
-      partnerStatus: existing?.partner.status ?? null,
+      // Someone who left can apply again.
+      partnerStatus: existing && !existing.partner.leftAt ? existing.partner.status : null,
+      rejectionReason: existing?.partner.statusReason ?? null,
+      company: {
+        name: config?.businessName ?? "",
+        about: config?.about ?? null,
+        websiteUrl: config?.websiteUrl ?? null,
+        logoUrl: config?.logoUrl ?? null,
+      },
+      payoutMinimums: config?.payoutMinimums ?? {},
+      payoutDay: config?.payoutDay ?? null,
+      terms: agreement?.text ?? null,
     };
   });
 
@@ -246,6 +276,7 @@ export const applyFn = createServerFn({ method: "POST" })
       name: z.string().trim().min(1).max(120),
       note: z.string().trim().max(1000).nullable(),
       customCode: customCodeSchema.nullable().optional(),
+      acceptedTerms: z.boolean().optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -258,6 +289,7 @@ export const applyFn = createServerFn({ method: "POST" })
       name: data.name,
       note: data.note || null,
       customCode: data.customCode ?? null,
+      acceptedTerms: data.acceptedTerms ?? false,
     });
     // Staff hear about pending applications; auto-approved partners get their welcome email.
     await ctx.jobs.send(
@@ -269,3 +301,59 @@ export const applyFn = createServerFn({ method: "POST" })
     );
     return { status: partner.status };
   });
+
+/** For an account in no program yet: what it can apply to. */
+export const getOpenProgramsFn = createServerFn({ method: "GET" }).handler(async () => {
+  await requireUser();
+  const ctx = getContext();
+  const now = new Date();
+  const rows = await ctx.db.select().from(programs).orderBy(asc(programs.createdAt));
+  return rows
+    .filter((program) => isProgramOpen({ status: program.status, endsAt: program.endsAt }, now))
+    .map((program) => ({
+      id: program.id,
+      slug: program.slug,
+      name: program.name,
+      description: program.description,
+    }));
+});
+
+// --- The partner's own account ------------------------------------------------------------------
+
+export const getAccountFn = createServerFn({ method: "GET" }).handler(async () => {
+  const user = await requireUser();
+  const ctx = getContext();
+  const memberships = await partnersForUser(ctx.db, user.id);
+  return {
+    email: user.email,
+    name: memberships[0]?.partner.name ?? user.name,
+    role: user.role,
+    memberships: memberships.map((row) => ({
+      programId: row.program.id,
+      programName: row.program.name,
+      status: row.partner.status,
+      leftAt: row.partner.leftAt,
+    })),
+  };
+});
+
+export const renameFn = createServerFn({ method: "POST" })
+  .validator(z.object({ name: z.string().trim().min(1).max(120) }))
+  .handler(async ({ data }) => {
+    const user = await requireUser();
+    await renamePartner(getContext().db, user.id, data.name);
+  });
+
+export const leaveProgramFn = createServerFn({ method: "POST" })
+  .validator(z.object({ programId: z.string().min(1).max(64) }))
+  .handler(async ({ data }) => {
+    const user = await requireUser();
+    const ctx = getContext();
+    await leaveProgram(ctx.db, ctx.account, user.id, data.programId);
+  });
+
+export const deleteAccountFn = createServerFn({ method: "POST" }).handler(async () => {
+  const user = await requireUser();
+  const ctx = getContext();
+  await deleteAccount(ctx.db, ctx.account, user.id);
+});

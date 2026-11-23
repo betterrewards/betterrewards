@@ -92,12 +92,13 @@ export async function analyticsReport(
       byProgram: [],
       byPartner: [],
       referrers: [],
+      channels: [],
     };
   }
 
   const inRange = (column: typeof clicks.createdAt | typeof referrals.createdAt) =>
     and(gte(column, from), lt(column, new Date(input.now.getTime() + 1)));
-  const [clickRows, customerRows, moneyRows, daily, referrers] = await Promise.all([
+  const [clickRows, customerRows, moneyRows, daily, referrers, channels] = await Promise.all([
     db
       .select({
         partnerId: clicks.partnerId,
@@ -132,6 +133,23 @@ export async function analyticsReport(
       .groupBy(commissionEntries.partnerId, commissionEntries.currency),
     analytics.dailyClicks(range),
     analytics.topReferrers(range, 10),
+    db
+      .select({
+        channel: sql<string>`${clicks.channel}`,
+        clicks: sql<number>`count(*)::int`,
+        visits: sql<number>`(count(*) filter (where not ${clicks.isBot}))::int`,
+      })
+      .from(clicks)
+      .where(
+        and(
+          inArray(clicks.partnerId, ids),
+          inRange(clicks.createdAt),
+          sql`${clicks.channel} is not null`,
+        ),
+      )
+      .groupBy(clicks.channel)
+      .orderBy(sql`count(*) desc`)
+      .limit(20),
   ]);
 
   const perPartner = new Map(ids.map((id) => [id, emptyCounters()]));
@@ -181,6 +199,7 @@ export async function analyticsReport(
     byProgram: byBusiness([...programsById.values()]),
     byPartner: byBusiness(byPartner).slice(0, 50),
     referrers,
+    channels,
   };
 }
 

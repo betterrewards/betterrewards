@@ -18,6 +18,8 @@ export const QUEUES = {
   networkReport: "network-report",
   /** Archive programs past their end date; retry turning off their Stripe codes. Scheduled. */
   programSweep: "program-sweep",
+  /** Daily: prepare a payout batch on the owner's payout day. */
+  payoutSchedule: "payout-schedule",
   /** Send one notification email. data: services/notifications Notification */
   notification: "notification",
 } as const;

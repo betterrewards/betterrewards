@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buildPayoutBatch, formatMinorUnits, payoutsToCsv } from "../src/index";
+import {
+  buildPayoutBatch,
+  formatMinorUnits,
+  isPayoutDay,
+  isSelfReferral,
+  nextPayoutDate,
+  parseMajorUnits,
+  payoutsToCsv,
+} from "../src/index";
 
 describe("buildPayoutBatch", () => {
   const entries = [
@@ -73,8 +81,8 @@ describe("payoutsToCsv", () => {
     ]);
     expect(csv).toBe(
       [
-        "payout_id,partner_id,partner_external_id,partner_name,partner_email,currency,amount,amount_minor,program,payout_method,payout_details",
-        'pay_1,ptr_a,ext-42,"Ada, Inc.",ada@example.com,USD,100.00,10000,Pro,paypal,ada@example.com',
+        "payout_id,partner_id,partner_external_id,partner_name,partner_email,currency,amount,amount_minor,program,payout_method,payout_details,legal_name,tax_id",
+        'pay_1,ptr_a,ext-42,"Ada, Inc.",ada@example.com,USD,100.00,10000,Pro,paypal,ada@example.com,,',
         "",
       ].join("\r\n"),
     );
@@ -93,6 +101,46 @@ describe("payoutsToCsv", () => {
       },
     ]);
     const row = csv.split("\r\n")[1];
-    expect(row).toBe(`pay_2,ptr_b,,"'=HYPERLINK(""http://evil"")",'+cmd@example.com,EUR,0.01,1,,,`);
+    expect(row).toBe(
+      `pay_2,ptr_b,,"'=HYPERLINK(""http://evil"")",'+cmd@example.com,EUR,0.01,1,,,,,`,
+    );
+  });
+});
+
+const day = (value: string) => new Date(`${value}T12:00:00Z`);
+
+describe("nextPayoutDate", () => {
+  it("uses this month until the day has passed, then the next", () => {
+    expect(nextPayoutDate(15, day("2026-11-10")).toISOString().slice(0, 10)).toBe("2026-11-15");
+    expect(nextPayoutDate(15, day("2026-11-15")).toISOString().slice(0, 10)).toBe("2026-11-15");
+    expect(nextPayoutDate(15, day("2026-11-16")).toISOString().slice(0, 10)).toBe("2026-12-15");
+    expect(nextPayoutDate(1, day("2026-12-31")).toISOString().slice(0, 10)).toBe("2027-01-01");
+  });
+  it("knows when a batch is due", () => {
+    expect(isPayoutDay(15, day("2026-11-15"))).toBe(true);
+    expect(isPayoutDay(15, day("2026-11-14"))).toBe(false);
+    expect(isPayoutDay(null, day("2026-11-15"))).toBe(false);
+  });
+});
+
+describe("parseMajorUnits", () => {
+  it("converts typed amounts by the currency's decimals", () => {
+    expect(parseMajorUnits("12.50", "usd")).toBe(1250);
+    expect(parseMajorUnits("50", "usd")).toBe(5000);
+    expect(parseMajorUnits("500", "jpy")).toBe(500);
+    expect(parseMajorUnits("1.5", "jpy")).toBeNull();
+    expect(parseMajorUnits("1.234", "usd")).toBeNull();
+    expect(parseMajorUnits("-1", "usd")).toBeNull();
+    expect(parseMajorUnits("abc", "usd")).toBeNull();
+  });
+});
+
+describe("isSelfReferral", () => {
+  it("matches the partner's address despite case, tags and Gmail dots", () => {
+    expect(isSelfReferral("Pat+shop@Example.net", ["pat@example.net"])).toBe(true);
+    expect(isSelfReferral("p.a.t@gmail.com", ["pat@googlemail.com"])).toBe(true);
+    expect(isSelfReferral("p.a.t@example.net", ["pat@example.net"])).toBe(false);
+    expect(isSelfReferral("someone@example.net", ["pat@example.net"])).toBe(false);
+    expect(isSelfReferral(null, ["pat@example.net"])).toBe(false);
   });
 });

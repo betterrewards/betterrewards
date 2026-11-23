@@ -19,6 +19,17 @@ export const settings = pgTable(
   {
     id: integer("id").primaryKey().default(1),
     businessName: text("business_name").notNull().default(""),
+    /** Shown to partners on the join page and in the portal. */
+    websiteUrl: text("website_url"),
+    logoUrl: text("logo_url"),
+    about: text("about"),
+    /** Partner agreement. When set, applicants must accept it. */
+    partnerTerms: text("partner_terms"),
+    /** Day of the month (1 to 28) a payout batch is prepared; null = whenever the owner runs one. */
+    payoutDay: integer("payout_day"),
+    /** The tracking snippet last reported from this origin during the install check. */
+    installVerifiedAt: timestamptz("install_verified_at"),
+    installVerifiedOrigin: text("install_verified_origin"),
     /** New partner sign-ups are approved without owner review. */
     autoApprovePartners: boolean("auto_approve_partners").notNull().default(false),
     /** Minimum payout per lowercase currency, minor units: { "usd": 5000 }. */
@@ -32,7 +43,13 @@ export const settings = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [check("settings_singleton", sql`${table.id} = 1`)],
+  (table) => [
+    check("settings_singleton", sql`${table.id} = 1`),
+    check(
+      "settings_payout_day",
+      sql`${table.payoutDay} is null or ${table.payoutDay} between 1 and 28`,
+    ),
+  ],
 );
 
 export const programStatus = pgEnum("program_status", ["active", "archived"]);
@@ -74,6 +91,8 @@ export const programs = pgTable(
     description: text("description"),
     /** Published to the connected network's directory (only while the instance is connected). */
     networkListed: boolean("network_listed").notNull().default(false),
+    /** Links and copy partners can use when promoting; shown on their links page. */
+    promoNotes: text("promo_notes"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

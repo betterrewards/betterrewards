@@ -20,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDateTime } from "~/lib/format";
+import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import {
   createWebhookEndpointFn,
   getWebhooks,
@@ -37,6 +37,7 @@ function WebhooksPage() {
   const t = useTranslations("webhooks");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
   const [url, setUrl] = useState("");
@@ -156,7 +157,7 @@ function WebhooksPage() {
               {data.deliveries.map((delivery) => (
                 <TableRow key={delivery.id}>
                   <TableCell className="text-xs">
-                    {formatDateTime(delivery.createdAt, locale)}
+                    {formatDateTime(delivery.createdAt, locale, timeZone)}
                   </TableCell>
                   <TableCell className="font-mono text-xs">{delivery.eventType}</TableCell>
                   <TableCell>

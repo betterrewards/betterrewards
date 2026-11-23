@@ -1,14 +1,30 @@
 import { formatMinorUnits, isProgramOpen } from "@betterrewards/core";
-import { eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index";
-import { partners, payouts, programs, users } from "../db/schema/index";
+import {
+  commissionEntries,
+  partners,
+  payoutItems,
+  payouts,
+  programs,
+  promotionCodes,
+  referralCodes,
+  settings,
+  users,
+} from "../db/schema/index";
 import type { Mailer } from "../email/mailer";
 import {
+  commissionEarnedEmail,
+  commissionsApprovedEmail,
   networkApplicationsEmail,
   partnerAppliedEmail,
   partnerApprovedEmail,
+  partnerInvitedEmail,
   partnerRejectedEmail,
+  payoutBatchReadyEmail,
+  payoutFailedEmail,
+  payoutMethodNeededEmail,
   payoutPaidEmail,
   programEndedEmail,
 } from "../email/templates";
@@ -21,6 +37,26 @@ export const notificationSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("partner_approved"), partnerId: z.string() }),
   z.object({ type: z.literal("partner_rejected"), partnerId: z.string() }),
   z.object({ type: z.literal("program_ended"), partnerId: z.string() }),
+  z.object({
+    type: z.literal("partner_invited"),
+    programId: z.string(),
+    email: z.email(),
+    name: z.string().nullable(),
+  }),
+  z.object({ type: z.literal("commission_earned"), entryId: z.string() }),
+  z.object({
+    type: z.literal("commissions_approved"),
+    partnerId: z.string(),
+    count: z.number().int().positive(),
+  }),
+  z.object({ type: z.literal("payout_failed"), payoutId: z.string() }),
+  z.object({
+    type: z.literal("payout_method_needed"),
+    partnerId: z.string(),
+    currency: z.string(),
+    amount: z.number().int().positive(),
+  }),
+  z.object({ type: z.literal("payout_batch_ready"), batchId: z.string() }),
   z.object({ type: z.literal("network_applications"), count: z.number().int().positive() }),
   z.object({ type: z.literal("payout_paid"), payoutId: z.string() }),
 ]);
@@ -42,12 +78,42 @@ async function membership(db: Database, partnerId: string) {
     .select({
       partner: partners,
       programName: programs.name,
-      program: { status: programs.status, endsAt: programs.endsAt },
+      program: {
+        status: programs.status,
+        endsAt: programs.endsAt,
+        destinationUrl: programs.destinationUrl,
+      },
     })
     .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
     .where(eq(partners.id, partnerId));
   return row ?? null;
+}
+
+const money = (amount: number, currency: string) =>
+  `${formatMinorUnits(amount, currency)} ${currency.toUpperCase()}`;
+
+/** The partner's link and discount code, so the welcome email is enough to start. */
+async function startingKit(db: Database, partnerId: string, destinationUrl: string) {
+  const [[code], [promo]] = await Promise.all([
+    db
+      .select({ code: referralCodes.code })
+      .from(referralCodes)
+      .where(and(eq(referralCodes.partnerId, partnerId), sql`${referralCodes.disabledAt} is null`))
+      .limit(1),
+    db
+      .select({ code: promotionCodes.code })
+      .from(promotionCodes)
+      .where(and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.active, true)))
+      .limit(1),
+  ]);
+  let referralLink: string | null = null;
+  if (code) {
+    const link = new URL(destinationUrl);
+    link.searchParams.set("via", code.code);
+    referralLink = link.toString();
+  }
+  return { referralLink, promotionCode: promo?.code ?? null };
 }
 
 /** Returns how many emails were sent. */
@@ -92,6 +158,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           name: row.partner.name,
           programName: row.programName,
           url: url(`/portal?program=${row.partner.programId}`),
+          ...(await startingKit(deps.db, row.partner.id, row.program.destinationUrl)),
         }),
       );
       return 1;
@@ -104,9 +171,138 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           to: row.partner.email,
           name: row.partner.name,
           programName: row.programName,
+          reason: row.partner.statusReason,
         }),
       );
       return 1;
+    }
+    case "partner_invited": {
+      const [program] = await deps.db
+        .select()
+        .from(programs)
+        .where(eq(programs.id, notification.programId));
+      if (!program || !isProgramOpen(program, new Date())) return 0;
+      const [config] = await deps.db.select().from(settings);
+      await deps.mailer.send(
+        partnerInvitedEmail({
+          to: notification.email,
+          name: notification.name,
+          businessName: config?.businessName ?? "",
+          programName: program.name,
+          url: url(`/join/${program.slug}`),
+        }),
+      );
+      return 1;
+    }
+    case "commission_earned": {
+      const [entry] = await deps.db
+        .select()
+        .from(commissionEntries)
+        .where(eq(commissionEntries.id, notification.entryId));
+      if (!entry || entry.kind !== "earning" || !entry.referralId) return 0;
+      // Only the first payment of a customer: renewals would flood the inbox.
+      const [first] = await deps.db
+        .select({ id: commissionEntries.id })
+        .from(commissionEntries)
+        .where(
+          and(
+            eq(commissionEntries.referralId, entry.referralId),
+            eq(commissionEntries.kind, "earning"),
+          ),
+        )
+        .orderBy(asc(commissionEntries.createdAt), asc(commissionEntries.id))
+        .limit(1);
+      if (first?.id !== entry.id) return 0;
+      const row = await membership(deps.db, entry.partnerId);
+      if (!row) return 0;
+      await deps.mailer.send(
+        commissionEarnedEmail({
+          to: row.partner.email,
+          name: row.partner.name,
+          programName: row.programName,
+          amount: money(entry.amount, entry.currency),
+          availableOn:
+            entry.state === "pending" ? entry.availableAt.toISOString().slice(0, 10) : null,
+          url: url(`/portal/commissions?program=${row.partner.programId}`),
+        }),
+      );
+      return 1;
+    }
+    case "commissions_approved": {
+      const row = await membership(deps.db, notification.partnerId);
+      if (!row) return 0;
+      const balances = await deps.db
+        .select({
+          currency: commissionEntries.currency,
+          amount: sql<number>`sum(${commissionEntries.amount})::int`,
+        })
+        .from(commissionEntries)
+        .leftJoin(payoutItems, eq(payoutItems.entryId, commissionEntries.id))
+        .where(
+          and(
+            eq(commissionEntries.partnerId, notification.partnerId),
+            eq(commissionEntries.state, "approved"),
+            sql`${payoutItems.entryId} is null`,
+          ),
+        )
+        .groupBy(commissionEntries.currency);
+      if (balances.length === 0) return 0;
+      await deps.mailer.send(
+        commissionsApprovedEmail({
+          to: row.partner.email,
+          name: row.partner.name,
+          programName: row.programName,
+          count: notification.count,
+          balance: balances.map((b) => money(b.amount, b.currency)).join(" + "),
+          url: url(`/portal/payouts?program=${row.partner.programId}`),
+        }),
+      );
+      return 1;
+    }
+    case "payout_failed": {
+      const [row] = await deps.db
+        .select({ payout: payouts, partner: partners, programName: programs.name })
+        .from(payouts)
+        .innerJoin(partners, eq(partners.id, payouts.partnerId))
+        .innerJoin(programs, eq(programs.id, partners.programId))
+        .where(eq(payouts.id, notification.payoutId));
+      if (!row || row.payout.status !== "failed") return 0;
+      await deps.mailer.send(
+        payoutFailedEmail({
+          to: row.partner.email,
+          name: row.partner.name,
+          amount: money(row.payout.amount, row.payout.currency),
+          programName: row.programName,
+          error: row.payout.error,
+          url: url(`/portal/payouts?program=${row.partner.programId}`),
+        }),
+      );
+      return 1;
+    }
+    case "payout_method_needed": {
+      const row = await membership(deps.db, notification.partnerId);
+      if (!row) return 0;
+      await deps.mailer.send(
+        payoutMethodNeededEmail({
+          to: row.partner.email,
+          name: row.partner.name,
+          programName: row.programName,
+          amount: money(notification.amount, notification.currency),
+          url: url(`/portal/payouts?program=${row.partner.programId}`),
+        }),
+      );
+      return 1;
+    }
+    case "payout_batch_ready": {
+      const count = await deps.db.$count(payouts, eq(payouts.batchId, notification.batchId));
+      if (count === 0) return 0;
+      const recipients = await staffEmails(deps.db);
+      for (const to of recipients) {
+        await deps.mailer.send(
+          payoutBatchReadyEmail({ to, payouts: count, url: url("/admin/payouts") }),
+        );
+      }
+      return recipients.length;
     }
     case "program_ended": {
       const row = await membership(deps.db, notification.partnerId);
@@ -135,7 +331,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         payoutPaidEmail({
           to: row.partner.email,
           name: row.partner.name,
-          amount: `${formatMinorUnits(row.payout.amount, row.payout.currency)} ${row.payout.currency.toUpperCase()}`,
+          amount: money(row.payout.amount, row.payout.currency),
           programName: row.programName,
           reference: row.payout.reference,
           url: url(`/portal?program=${row.partner.programId}`),

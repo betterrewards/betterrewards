@@ -1,6 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useLocale, useTranslations } from "use-intl";
-import { Card, Empty, Money, PageHeader, StatusBadge, useAction } from "~/components/kit";
+import {
+  Card,
+  Empty,
+  Money,
+  PageHeader,
+  PromptButton,
+  StatusBadge,
+  useAction,
+} from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import {
   Table,
@@ -10,11 +18,12 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDateTime } from "~/lib/format";
+import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import {
   createPayoutBatchFn,
   getPayouts,
   markPayoutFailedFn,
+  markBatchPaidFn,
   markPayoutPaidFn,
 } from "~/server/fns/admin";
 
@@ -26,9 +35,12 @@ export const Route = createFileRoute("/admin/payouts")({
 function PayoutsPage() {
   const t = useTranslations("payouts");
   const tc = useTranslations("common");
+  const tp = useTranslations("portal");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
+  const { preview } = data;
 
   return (
     <>
@@ -54,14 +66,58 @@ function PayoutsPage() {
             </ul>
             <div className="flex items-end gap-2">
               <Button
-                disabled={pending}
+                disabled={pending || preview.ready.length === 0}
                 onClick={() => void run(() => createPayoutBatchFn(), t("createBatch"))}
               >
-                {t("createBatch")}
+                {t("createBatch", { count: preview.ready.length })}
               </Button>
             </div>
           </div>
         )}
+        {preview.ready.length + preview.missingMethod.length + preview.belowMinimum.length > 0 ? (
+          <div className="mt-4">
+            <div className="mb-1 text-xs font-medium">{t("previewTitle")}</div>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{tc("partner")}</TableHead>
+                  <TableHead>{tc("program")}</TableHead>
+                  <TableHead className="text-right">{tc("amount")}</TableHead>
+                  <TableHead>{t("payoutState")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {[
+                  ...preview.ready.map((row) => ({ ...row, key: "ready" as const })),
+                  ...preview.missingMethod.map((row) => ({ ...row, key: "missing" as const })),
+                  ...preview.belowMinimum.map((row) => ({ ...row, key: "below" as const })),
+                ].map((row) => (
+                  <TableRow key={`${row.partnerId}:${row.currency}`}>
+                    <TableCell>
+                      {row.name}
+                      <div className="text-xs text-muted-foreground">{row.email}</div>
+                    </TableCell>
+                    <TableCell>{row.programName}</TableCell>
+                    <TableCell className="text-right">
+                      <Money amount={row.amount} currency={row.currency} />
+                    </TableCell>
+                    <TableCell
+                      className={row.key === "ready" ? "text-sm" : "text-sm text-destructive"}
+                    >
+                      {row.key === "ready"
+                        ? row.method
+                          ? tp(`methods.${row.method}`)
+                          : t("paidByYourSystem")
+                        : row.key === "missing"
+                          ? t("noMethod")
+                          : t("belowMinimum")}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        ) : null}
         <p className="mt-3 text-xs text-muted-foreground">{t("confirmHint")}</p>
       </Card>
 
@@ -75,13 +131,27 @@ function PayoutsPage() {
           {data.batches.map((batch) => (
             <Card
               key={batch.id}
-              title={formatDateTime(batch.createdAt, locale)}
+              title={formatDateTime(batch.createdAt, locale, timeZone)}
               actions={
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge state={batch.status} />
                   <Button size="sm" variant="outline" asChild>
                     <a href={`/api/admin/payout-batches/${batch.id}/csv`}>{t("downloadCsv")}</a>
                   </Button>
+                  {batch.payouts.filter((payout) => payout.status === "pending").length > 1 ? (
+                    <PromptButton
+                      label={t("markAllPaid")}
+                      title={t("markAllPaid")}
+                      description={t("markAllHint")}
+                      fieldLabel={t("reference")}
+                      disabled={pending}
+                      onConfirm={(reference) =>
+                        void run(() =>
+                          markBatchPaidFn({ data: { id: batch.id, reference: reference || null } }),
+                        )
+                      }
+                    />
+                  ) : null}
                 </div>
               }
             >
@@ -100,6 +170,11 @@ function PayoutsPage() {
                       <TableCell>
                         {payout.partnerName}
                         <div className="text-xs text-muted-foreground">{payout.partnerEmail}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {payout.payoutMethod
+                            ? tp(`methods.${payout.payoutMethod}`)
+                            : t("paidByYourSystem")}
+                        </div>
                       </TableCell>
                       <TableCell className="text-right">
                         <Money amount={payout.amount} currency={payout.currency} />
@@ -118,36 +193,45 @@ function PayoutsPage() {
                       <TableCell className="text-right">
                         {payout.status === "pending" ? (
                           <div className="flex justify-end gap-1">
-                            <Button
-                              size="sm"
+                            <PromptButton
+                              label={t("markPaid")}
+                              title={t("markPaidTitle", { name: payout.partnerName })}
+                              description={t("markPaidHint")}
+                              fieldLabel={t("reference")}
                               disabled={pending}
-                              onClick={() => {
-                                const reference = window.prompt(t("reference")) ?? "";
+                              onConfirm={(reference) =>
                                 void run(() =>
                                   markPayoutPaidFn({
                                     data: { id: payout.id, reference: reference || null },
                                   }),
-                                );
-                              }}
-                            >
-                              {t("markPaid")}
-                            </Button>
-                            <Button
-                              size="sm"
+                                )
+                              }
+                            />
+                            <PromptButton
+                              label={t("markFailed")}
+                              title={t("markFailedTitle", { name: payout.partnerName })}
+                              description={t("markFailedHint")}
+                              fieldLabel={t("failureReason")}
+                              required
                               variant="ghost"
                               disabled={pending}
-                              onClick={() => {
-                                const error = window.prompt(t("failureReason"));
-                                if (error)
-                                  void run(() =>
-                                    markPayoutFailedFn({ data: { id: payout.id, error } }),
-                                  );
-                              }}
-                            >
-                              {t("markFailed")}
-                            </Button>
+                              onConfirm={(error) =>
+                                void run(() =>
+                                  markPayoutFailedFn({ data: { id: payout.id, error } }),
+                                )
+                              }
+                            />
                           </div>
-                        ) : null}
+                        ) : (
+                          <a
+                            href={`/api/payouts/${payout.id}/statement`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs underline underline-offset-4"
+                          >
+                            {t("statement")}
+                          </a>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

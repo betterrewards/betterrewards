@@ -8,6 +8,7 @@ import {
   runNetworkSyncJob,
   runNotificationJob,
   runPayoutBatchJob,
+  runPayoutScheduleJob,
   runProgramSweepJob,
   runStripeEventJob,
   runWebhookDeliveryJob,
@@ -117,6 +118,7 @@ async function work(env: WorkerEnv): Promise<void> {
   );
   await boss.work(QUEUES.approveDue, async () => runApproveDueJob(deps));
   await boss.work(QUEUES.payoutBatch, async () => runPayoutBatchJob(deps));
+  await boss.work(QUEUES.payoutSchedule, async () => runPayoutScheduleJob(deps));
   await boss.work(QUEUES.webhookDelivery, async () => runWebhookDeliveryJob(deps));
   await boss.work(QUEUES.maintenance, async () => runMaintenanceJob(deps));
   await boss.work(QUEUES.programSweep, async () => runProgramSweepJob(deps));
@@ -131,6 +133,7 @@ async function work(env: WorkerEnv): Promise<void> {
   await setSchedule(boss, QUEUES.maintenance, env.MAINTENANCE_CRON);
   await setSchedule(boss, QUEUES.programSweep, env.PROGRAM_SWEEP_CRON);
   await setSchedule(boss, QUEUES.payoutBatch, env.PAYOUT_BATCH_CRON);
+  await setSchedule(boss, QUEUES.payoutSchedule, env.PAYOUT_SCHEDULE_CRON);
   // Network jobs only run while the connection is configured.
   await setSchedule(boss, QUEUES.networkSync, deps.network ? env.NETWORK_SYNC_CRON : "");
   await setSchedule(boss, QUEUES.networkReport, deps.network ? env.NETWORK_REPORT_CRON : "");

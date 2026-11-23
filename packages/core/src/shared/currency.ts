@@ -37,6 +37,18 @@ export function currencyExponent(currency: string): number {
 }
 
 /** 123456 usd -> "1234.56"; 1500 jpy -> "1500". Plain decimal, no grouping or symbol. */
+/** Parses an amount typed in major units ("12.50") into minor units; null if it is not one. */
+export function parseMajorUnits(value: string, currency: string): number | null {
+  const exponent = currencyExponent(currency);
+  const match = value.trim().match(/^(\d+)(?:\.(\d+))?$/);
+  if (!match) return null;
+  const whole = match[1] ?? "0";
+  const fraction = match[2] ?? "";
+  if (fraction.length > exponent) return null;
+  const minor = Number(`${whole}${fraction.padEnd(exponent, "0")}`);
+  return Number.isSafeInteger(minor) ? minor : null;
+}
+
 export function formatMinorUnits(amount: number, currency: string): string {
   const exponent = currencyExponent(currency);
   const sign = amount < 0 ? "-" : "";

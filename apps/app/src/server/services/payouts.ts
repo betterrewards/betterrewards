@@ -1,19 +1,121 @@
 import { buildPayoutBatch, createId, payoutsToCsv } from "@betterrewards/core";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { Database } from "../db/index";
+import type { Database, Executor } from "../db/index";
 import {
   commissionEntries,
   partners,
+  payeeDetails,
   payoutBatches,
   payoutItems,
   payouts,
   programs,
   settings,
 } from "../db/schema/index";
+import { type JobSender, QUEUES } from "../queue";
 import { payeeDetailsByUser } from "./payees";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { enqueueWebhookEvent } from "./webhooks";
+
+/** Approved entries not already in a live payout. */
+function payableEntries(db: Executor) {
+  return db
+    .select({
+      id: commissionEntries.id,
+      partnerId: commissionEntries.partnerId,
+      currency: commissionEntries.currency,
+      amount: commissionEntries.amount,
+    })
+    .from(commissionEntries)
+    .leftJoin(payoutItems, eq(payoutItems.entryId, commissionEntries.id))
+    .where(and(eq(commissionEntries.state, "approved"), isNull(payoutItems.entryId)))
+    .orderBy(asc(commissionEntries.createdAt));
+}
+
+/**
+ * Partners the owner has a way to pay: they gave a payout method, or the owner's own system
+ * identifies them (external id) and handles the payment.
+ */
+async function payableMembers(db: Executor, partnerIds: string[]) {
+  if (partnerIds.length === 0) return new Map<string, string | null>();
+  const rows = await db
+    .select({
+      id: partners.id,
+      externalId: partners.externalId,
+      method: payeeDetails.method,
+    })
+    .from(partners)
+    .leftJoin(payeeDetails, eq(payeeDetails.userId, partners.userId))
+    .where(inArray(partners.id, partnerIds));
+  return new Map(
+    rows
+      .filter((row) => row.method !== null || row.externalId !== null)
+      .map((row) => [row.id, row.method]),
+  );
+}
+
+/** What the next batch would contain, and who is held back and why. */
+export async function payoutPreview(db: Database) {
+  const [config] = await db.select().from(settings);
+  const entries = await payableEntries(db);
+  const plan = buildPayoutBatch({
+    entries,
+    minimumByCurrency: config?.payoutMinimums ?? {},
+  });
+  const partnerIds = [...new Set(entries.map((entry) => entry.partnerId))];
+  const payable = await payableMembers(db, partnerIds);
+  const people = partnerIds.length
+    ? await db
+        .select({
+          id: partners.id,
+          name: partners.name,
+          email: partners.email,
+          programName: programs.name,
+        })
+        .from(partners)
+        .innerJoin(programs, eq(programs.id, partners.programId))
+        .where(inArray(partners.id, partnerIds))
+    : [];
+  const person = new Map(people.map((row) => [row.id, row]));
+  const describe = (row: { partnerId: string; currency: string; amount: number }) => ({
+    partnerId: row.partnerId,
+    name: person.get(row.partnerId)?.name ?? "",
+    email: person.get(row.partnerId)?.email ?? "",
+    programName: person.get(row.partnerId)?.programName ?? "",
+    currency: row.currency,
+    amount: row.amount,
+    method: payable.get(row.partnerId) ?? null,
+  });
+  return {
+    ready: plan.payouts.filter((row) => payable.has(row.partnerId)).map(describe),
+    missingMethod: plan.payouts.filter((row) => !payable.has(row.partnerId)).map(describe),
+    belowMinimum: plan.carriedOver.filter((row) => row.reason === "below_minimum").map(describe),
+    payoutDay: config?.payoutDay ?? null,
+  };
+}
+
+/** Tells partners held out of a batch that a payout method is all they need. */
+export async function queueMissingMethodEmails(
+  db: Database,
+  jobs: JobSender,
+  now: Date,
+): Promise<number> {
+  const { missingMethod } = await payoutPreview(db);
+  const month = now.toISOString().slice(0, 7);
+  for (const row of missingMethod) {
+    await jobs.send(
+      QUEUES.notification,
+      {
+        type: "payout_method_needed",
+        partnerId: row.partnerId,
+        currency: row.currency,
+        amount: row.amount,
+      },
+      { singletonKey: `payout-method:${row.partnerId}:${row.currency}:${month}` },
+    );
+  }
+  return missingMethod.length;
+}
 
 /**
  * Builds a payout batch from approved entries not already in a live payout (core
@@ -21,6 +123,7 @@ import { enqueueWebhookEvent } from "./webhooks";
  * Payouts are manual: the owner downloads the CSV, pays outside betterrewards, then marks each
  * payout paid. Marking paid sends a signed `payout.confirmed` notification to webhook endpoints.
  *
+ * Partners with no way to be paid stay out of the batch; their balance waits for them.
  * Returns null when nothing is payable.
  */
 export async function createPayoutBatch(
@@ -32,20 +135,12 @@ export async function createPayoutBatch(
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('betterrewards:payout-batch'))`);
 
     const [config] = await tx.select().from(settings);
-    const payable = await tx
-      .select({
-        id: commissionEntries.id,
-        partnerId: commissionEntries.partnerId,
-        currency: commissionEntries.currency,
-        amount: commissionEntries.amount,
-      })
-      .from(commissionEntries)
-      .leftJoin(payoutItems, eq(payoutItems.entryId, commissionEntries.id))
-      .where(and(eq(commissionEntries.state, "approved"), isNull(payoutItems.entryId)))
-      .orderBy(asc(commissionEntries.createdAt));
-
+    const entries = await payableEntries(tx);
+    const canBePaid = await payableMembers(tx, [
+      ...new Set(entries.map((entry) => entry.partnerId)),
+    ]);
     const plan = buildPayoutBatch({
-      entries: payable,
+      entries: entries.filter((entry) => canBePaid.has(entry.partnerId)),
       minimumByCurrency: config?.payoutMinimums ?? {},
     });
     if (plan.payouts.length === 0) return null;
@@ -108,7 +203,13 @@ export async function payoutBatchCsv(
   return payoutsToCsv(
     rows.map(({ userId, ...row }) => {
       const payee = userId ? details.get(userId) : undefined;
-      return { ...row, payoutMethod: payee?.method ?? null, payoutDetails: payee?.details ?? null };
+      return {
+        ...row,
+        payoutMethod: payee?.method ?? null,
+        payoutDetails: payee?.details ?? null,
+        legalName: payee?.legalName ?? null,
+        taxId: payee?.taxId ?? null,
+      };
     }),
   );
 }
@@ -209,6 +310,23 @@ export async function markPayoutFailed(
       data: { error: input.error },
     });
   });
+}
+
+/** Marks every pending payout of a batch paid, with one reference. Returns the ids paid. */
+export async function markBatchPaid(
+  db: Database,
+  batchId: string,
+  input: { reference: string | null; actorUserId: string | null; now: Date },
+): Promise<string[]> {
+  const pending = await db
+    .select({ id: payouts.id })
+    .from(payouts)
+    .where(and(eq(payouts.batchId, batchId), eq(payouts.status, "pending")));
+  const paid: string[] = [];
+  for (const payout of pending) {
+    if (await markPayoutPaid(db, payout.id, input)) paid.push(payout.id);
+  }
+  return paid;
 }
 
 async function completeBatchIfDone(

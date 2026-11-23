@@ -1,10 +1,11 @@
+import { isPayoutDay } from "@betterrewards/core";
 import { and, eq, lt } from "drizzle-orm";
 import type { Database } from "../db/index";
-import { stripeEvents } from "../db/schema/index";
+import { settings, stripeEvents } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
 import { pruneRateLimits } from "../rate-limit";
-import { approveDueEntries } from "../services/ledger";
-import { createPayoutBatch } from "../services/payouts";
+import { approveDue } from "../services/ledger";
+import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
 import type { StripeGateway } from "../stripe/gateway";
 import { processStripeEvent } from "../stripe/process";
@@ -33,16 +34,52 @@ export type JobDeps = {
 };
 
 export async function runStripeEventJob(deps: JobDeps, eventId: string) {
-  return processStripeEvent({ db: deps.db, gateway: deps.gateway, now: deps.now }, eventId);
+  const outcome = await processStripeEvent(
+    { db: deps.db, gateway: deps.gateway, now: deps.now },
+    eventId,
+  );
+  if (outcome.result === "earned" && typeof outcome.entryId === "string") {
+    await deps.jobs.send(
+      QUEUES.notification,
+      { type: "commission_earned", entryId: outcome.entryId },
+      { singletonKey: `earned:${outcome.entryId}` },
+    );
+  }
+  return outcome;
 }
 
 export async function runApproveDueJob(deps: JobDeps) {
-  return { approved: await approveDueEntries(deps.db, deps.now()) };
+  const approved = await approveDue(deps.db, deps.now());
+  const perPartner = new Map<string, number>();
+  for (const entry of approved) {
+    perPartner.set(entry.partnerId, (perPartner.get(entry.partnerId) ?? 0) + 1);
+  }
+  for (const [partnerId, count] of perPartner) {
+    await deps.jobs.send(QUEUES.notification, { type: "commissions_approved", partnerId, count });
+  }
+  return { approved: approved.length };
 }
 
 /** Scheduled batch creation (PAYOUT_BATCH_CRON). Paying and marking paid stay manual. */
 export async function runPayoutBatchJob(deps: JobDeps) {
   return { batchId: await createPayoutBatch(deps.db, { actorUserId: null, now: deps.now() }) };
+}
+
+/** Daily: on the owner's payout day, prepares the batch and tells them. Paying stays manual. */
+export async function runPayoutScheduleJob(deps: JobDeps) {
+  const now = deps.now();
+  const [config] = await deps.db.select({ payoutDay: settings.payoutDay }).from(settings);
+  if (!isPayoutDay(config?.payoutDay ?? null, now)) return { batchId: null };
+  const batchId = await createPayoutBatch(deps.db, { actorUserId: null, now });
+  if (batchId) {
+    await deps.jobs.send(
+      QUEUES.notification,
+      { type: "payout_batch_ready", batchId },
+      { singletonKey: `batch-ready:${batchId}` },
+    );
+  }
+  await queueMissingMethodEmails(deps.db, deps.jobs, now);
+  return { batchId };
 }
 
 /** Delivers due outbound webhooks (e.g. `payout.confirmed` after a payout is marked paid). */

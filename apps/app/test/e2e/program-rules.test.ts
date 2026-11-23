@@ -569,7 +569,8 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
 
     const steps = await adminChecklist(db);
     expect(Object.fromEntries(steps.map((step) => [step.key, step.done]))).toMatchObject({
-      stripeKey: false,
+      // Products came through Stripe, so the key evidently works.
+      stripeKey: true,
       catalog: true,
       program: true,
       partner: true,

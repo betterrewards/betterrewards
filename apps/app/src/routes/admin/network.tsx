@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate } from "~/lib/format";
+import { formatDate, useDisplayTimeZone } from "~/lib/format";
 import {
   connectNetworkFn,
   decideNetworkApplicationFn,
@@ -30,6 +30,7 @@ export const Route = createFileRoute("/admin/network")({
 function NetworkPage() {
   const t = useTranslations("network");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const { status, applications, programs, viewerRole } = Route.useLoaderData();
   const { run, pending } = useAction();
   const [code, setCode] = useState("");
@@ -60,7 +61,9 @@ function NetworkPage() {
               </p>
               {status.connection.lastSyncAt ? (
                 <p className="text-muted-foreground">
-                  {t("lastSync", { date: formatDate(status.connection.lastSyncAt, locale) })}
+                  {t("lastSync", {
+                    date: formatDate(status.connection.lastSyncAt, locale, timeZone),
+                  })}
                 </p>
               ) : null}
               {status.connection.canRotate && isOwner ? (
@@ -196,7 +199,7 @@ function NetworkPage() {
                       </div>
                     ) : null}
                     <div className="text-xs text-muted-foreground">
-                      {formatDate(application.appliedAt, locale)}
+                      {formatDate(application.appliedAt, locale, timeZone)}
                     </div>
                   </TableCell>
                   <TableCell>{programName}</TableCell>

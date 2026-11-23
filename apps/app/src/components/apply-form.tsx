@@ -14,6 +14,8 @@ export function ApplyForm(props: {
   programSlug: string;
   defaultName: string;
   submitLabel: string;
+  /** The partner agreement; when set, it must be accepted. */
+  terms?: string | null;
   onApplied?: (status: string) => void;
 }) {
   const t = useTranslations("join");
@@ -21,6 +23,7 @@ export function ApplyForm(props: {
   const [name, setName] = useState(props.defaultName);
   const [note, setNote] = useState("");
   const [code, setCode] = useState("");
+  const [accepted, setAccepted] = useState(false);
   const [checked, setChecked] = useState<{ code: string; state: CodeState } | null>(null);
   const value = code.trim();
   const codeState: CodeState = !value
@@ -65,6 +68,7 @@ export function ApplyForm(props: {
               name,
               note: note || null,
               customCode: value || null,
+              acceptedTerms: accepted,
             },
           }),
         ).then((result) => {
@@ -97,6 +101,27 @@ export function ApplyForm(props: {
       </p>
       <Label htmlFor="note">{t("noteLabel")}</Label>
       <Textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} />
+      {props.terms ? (
+        <div className="grid gap-2 rounded-md border p-3 text-sm">
+          <details>
+            <summary className="cursor-pointer font-medium">{t("termsTitle")}</summary>
+            <p className="mt-2 max-h-56 overflow-y-auto text-xs whitespace-pre-wrap text-muted-foreground">
+              {props.terms}
+            </p>
+          </details>
+          <label className="flex items-start gap-2">
+            <input
+              id="accept-terms"
+              type="checkbox"
+              required
+              className="mt-0.5"
+              checked={accepted}
+              onChange={(event) => setAccepted(event.target.checked)}
+            />
+            {t("termsAccept")}
+          </label>
+        </div>
+      ) : null}
       <Button type="submit" disabled={pending || blocked}>
         {props.submitLabel}
       </Button>

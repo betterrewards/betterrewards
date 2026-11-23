@@ -12,6 +12,23 @@ export function normalizeCode(code: string): string | null {
   return /^[a-z0-9][a-z0-9_-]{1,62}$/.test(value) ? value : null;
 }
 
+const CHANNEL_PARAM = "br_ch";
+
+/** The partner's own tag from a link (`br_ch`): lowercase letters, digits, `-` and `_`. */
+export function normalizeChannel(value: string | null | undefined): string | null {
+  const channel = value?.trim().toLowerCase();
+  return channel && /^[a-z0-9_-]{1,40}$/.test(channel) ? channel : null;
+}
+
+export function channelFromUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    return normalizeChannel(new URL(value).searchParams.get(CHANNEL_PARAM));
+  } catch {
+    return null;
+  }
+}
+
 /** A real browser always sends a User-Agent; none at all is treated as a bot. */
 export function isLikelyBot(userAgent: string | null): boolean {
   return !userAgent || isbot(userAgent);
@@ -101,6 +118,7 @@ export async function recordClick(
     source: "snippet" | "short_link";
     landingUrl?: string | null;
     referrer?: string | null;
+    channel?: string | null;
     userAgent: string | null;
     ip: string;
     country?: string | null;
@@ -115,6 +133,7 @@ export async function recordClick(
     source: input.source,
     landingUrl: safeUrl(input.landingUrl),
     referrer: safeUrl(input.referrer),
+    channel: input.channel ?? channelFromUrl(input.landingUrl),
     country: input.country && /^[A-Z]{2}$/.test(input.country) ? input.country : null,
     isBot: isLikelyBot(input.userAgent),
     ipHash: input.ip === "unknown" ? null : hashIp(input.ip, input.authSecret),

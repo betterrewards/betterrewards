@@ -4,6 +4,16 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "use-intl";
 import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "~/components/ui/dialog";
+import { Textarea } from "~/components/ui/textarea";
 import { errorMessage, formatMoney } from "~/lib/format";
 import { type Tone, toneClassName } from "~/lib/tone";
 import { cn } from "~/lib/utils";
@@ -29,11 +39,15 @@ export function Card(props: {
   actions?: ReactNode;
 }) {
   return (
-    <section className={cn("rounded-xl border bg-card p-5 text-card-foreground", props.className)}>
+    <section
+      className={cn("min-w-0 rounded-xl border bg-card p-5 text-card-foreground", props.className)}
+    >
       {props.title || props.actions ? (
-        <div className="mb-4 flex items-center justify-between gap-2">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           {props.title ? (
-            <h2 className="font-display text-xl leading-tight">{props.title}</h2>
+            <h2 className="min-w-0 font-display text-xl leading-tight break-words">
+              {props.title}
+            </h2>
           ) : (
             <span />
           )}
@@ -108,7 +122,9 @@ export function Stat(props: {
 
 /** A single-series bar chart (earnings, revenue, sales); negative days render flat. */
 export function DailyBars(props: { data: { day: string; value: number }[] }) {
+  const t = useTranslations("common");
   const max = Math.max(1, ...props.data.map((point) => point.value));
+  if (props.data.every((point) => point.value <= 0)) return <Empty>{t("noActivity")}</Empty>;
   return (
     <div className="flex h-32 items-end gap-1" role="img">
       {props.data.map((point) => (
@@ -201,8 +217,8 @@ export function CopyField(props: { value: string; label?: string }) {
   const t = useTranslations("common");
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex items-center gap-2">
-      <code className="flex-1 truncate rounded-md border bg-muted px-3 py-2 font-mono text-xs">
+    <div className="flex min-w-0 items-center gap-2">
+      <code className="min-w-0 flex-1 truncate rounded-md border bg-muted px-3 py-2 font-mono text-xs">
         {props.value}
       </code>
       <Button
@@ -273,6 +289,70 @@ export function useAction() {
     }
   }
   return { run, pending };
+}
+
+/** A button that asks for one piece of text (a reason, a reference) in a dialog. */
+export function PromptButton(props: {
+  label: string;
+  title: string;
+  description?: string;
+  fieldLabel: string;
+  confirmLabel?: string;
+  required?: boolean;
+  size?: "sm" | "default";
+  variant?: "default" | "outline" | "ghost";
+  disabled?: boolean;
+  onConfirm: (value: string) => void;
+}) {
+  const t = useTranslations("common");
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState("");
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setValue("");
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button size={props.size ?? "sm"} variant={props.variant} disabled={props.disabled}>
+          {props.label}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{props.title}</DialogTitle>
+          {props.description ? <DialogDescription>{props.description}</DialogDescription> : null}
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            props.onConfirm(value.trim());
+            setOpen(false);
+            setValue("");
+          }}
+        >
+          <Textarea
+            aria-label={props.fieldLabel}
+            placeholder={props.fieldLabel}
+            required={props.required}
+            rows={3}
+            maxLength={1000}
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              {t("cancel")}
+            </Button>
+            <Button type="submit">{props.confirmLabel ?? props.label}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 export function Field(props: {

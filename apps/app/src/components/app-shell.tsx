@@ -2,6 +2,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { BrandMark } from "~/components/brand";
 import { ThemeToggle } from "~/components/theme";
 import { Button } from "~/components/ui/button";
 import { setLocale } from "~/i18n/locale";
@@ -16,11 +17,11 @@ export function AppShell(props: { nav: NavGroup[]; email: string; children: Reac
   const router = useRouter();
   const locale = useLocale();
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[220px_1fr]">
+    <div className="min-h-screen md:grid md:grid-cols-[220px_minmax(0,1fr)]">
       <aside className="halftone bg-sidebar text-sidebar-foreground md:min-h-screen">
         <div className="flex items-center justify-between px-4 py-5 md:block">
           <Link to="/" className="font-display text-lg tracking-tight">
-            {t("appName")}
+            <BrandMark />
           </Link>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-2 pb-3 md:flex-col md:pb-0">
@@ -50,7 +51,7 @@ export function AppShell(props: { nav: NavGroup[]; email: string; children: Reac
         </nav>
       </aside>
       <div className="min-w-0">
-        <header className="flex items-center justify-end gap-3 border-b px-6 py-3 text-sm">
+        <header className="flex flex-wrap items-center justify-end gap-3 border-b px-4 py-3 text-sm sm:px-6">
           <select
             aria-label={t("language")}
             className="rounded-md border bg-transparent px-2 py-1 text-xs"
@@ -78,7 +79,7 @@ export function AppShell(props: { nav: NavGroup[]; email: string; children: Reac
             {t("signOut")}
           </Button>
         </header>
-        <main className="mx-auto max-w-6xl px-6 py-8">{props.children}</main>
+        <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{props.children}</main>
       </div>
     </div>
   );

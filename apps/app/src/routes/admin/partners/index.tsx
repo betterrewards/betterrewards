@@ -8,11 +8,13 @@ import {
   Field,
   nativeSelectClass,
   PageHeader,
+  PromptButton,
   StatusBadge,
   useAction,
 } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { Textarea } from "~/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -21,8 +23,13 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate } from "~/lib/format";
-import { createPartnerFn, getPartners, setPartnerStatusFn } from "~/server/fns/admin";
+import { formatDate, useDisplayTimeZone } from "~/lib/format";
+import {
+  createPartnerFn,
+  getPartners,
+  invitePartnersFn,
+  setPartnerStatusFn,
+} from "~/server/fns/admin";
 
 const STATUSES = ["pending", "approved", "suspended", "rejected"] as const;
 
@@ -38,9 +45,13 @@ function PartnersPage() {
   const tc = useTranslations("common");
   const ts = useTranslations("states");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const { partners, programs } = Route.useLoaderData();
   const { run, pending } = useAction();
   const [adding, setAdding] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [invite, setInvite] = useState({ programId: "", text: "" });
+  const [inviteResult, setInviteResult] = useState<string | null>(null);
   const activePrograms = programs.filter((program) => program.status === "active");
   const [form, setForm] = useState({
     name: "",
@@ -55,14 +66,88 @@ function PartnersPage() {
       <PageHeader
         title={t("title")}
         actions={
-          <Button
-            onClick={() => setAdding((value) => !value)}
-            disabled={activePrograms.length === 0}
-          >
-            {t("add")}
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setInviting((value) => !value);
+                setInviteResult(null);
+              }}
+              disabled={activePrograms.length === 0}
+            >
+              {t("invite")}
+            </Button>
+            <Button
+              onClick={() => setAdding((value) => !value)}
+              disabled={activePrograms.length === 0}
+            >
+              {t("add")}
+            </Button>
+          </>
         }
       />
+      {inviting ? (
+        <Card className="mb-4" title={t("inviteTitle")}>
+          <form
+            className="grid gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const programId = invite.programId || activePrograms[0]?.id || "";
+              void run(() => invitePartnersFn({ data: { programId, text: invite.text } })).then(
+                (result) => {
+                  if (!result) return;
+                  setInviteResult(
+                    t("inviteResult", {
+                      invited: result.invited,
+                      members: result.alreadyMembers,
+                      invalid: result.invalid.length,
+                    }),
+                  );
+                  setInvite({ ...invite, text: result.invalid.join("\n") });
+                },
+              );
+            }}
+          >
+            <Field label={tc("program")} htmlFor="invite-program">
+              <select
+                id="invite-program"
+                className={nativeSelectClass}
+                value={invite.programId || activePrograms[0]?.id || ""}
+                onChange={(e) => setInvite({ ...invite, programId: e.target.value })}
+              >
+                {activePrograms.map((program) => (
+                  <option key={program.id} value={program.id}>
+                    {program.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t("inviteLines")} hint={t("inviteHint")} htmlFor="invite-lines">
+              <Textarea
+                id="invite-lines"
+                required
+                rows={5}
+                placeholder={"Ada Lovelace, ada@example.com\ngrace@example.com"}
+                value={invite.text}
+                onChange={(e) => setInvite({ ...invite, text: e.target.value })}
+              />
+            </Field>
+            {inviteResult ? (
+              <p role="status" className="text-sm">
+                {inviteResult}
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setInviting(false)}>
+                {tc("cancel")}
+              </Button>
+              <Button type="submit" disabled={pending}>
+                {t("sendInvites")}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
       {adding ? (
         <Card className="mb-4">
           <form
@@ -199,11 +284,14 @@ function PartnersPage() {
                   <TableCell className="text-right tabular-nums">{partner.referrals}</TableCell>
                   <TableCell>
                     <StatusBadge state={partner.status} />
+                    {partner.leftAt ? (
+                      <div className="mt-1 text-xs text-muted-foreground">{t("leftProgram")}</div>
+                    ) : null}
                   </TableCell>
-                  <TableCell>{formatDate(partner.createdAt, locale)}</TableCell>
+                  <TableCell>{formatDate(partner.createdAt, locale, timeZone)}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
-                      {partner.status !== "approved" ? (
+                      {partner.leftAt ? null : partner.status !== "approved" ? (
                         <Button
                           size="sm"
                           variant="outline"
@@ -231,18 +319,25 @@ function PartnersPage() {
                         </Button>
                       )}
                       {partner.status === "pending" ? (
-                        <Button
-                          size="sm"
+                        <PromptButton
+                          label={t("reject")}
+                          title={t("rejectTitle", { name: partner.name })}
+                          description={t("rejectHint")}
+                          fieldLabel={t("rejectReason")}
                           variant="ghost"
                           disabled={pending}
-                          onClick={() =>
+                          onConfirm={(reason) =>
                             void run(() =>
-                              setPartnerStatusFn({ data: { id: partner.id, status: "rejected" } }),
+                              setPartnerStatusFn({
+                                data: {
+                                  id: partner.id,
+                                  status: "rejected",
+                                  reason: reason || null,
+                                },
+                              }),
                             )
                           }
-                        >
-                          {t("reject")}
-                        </Button>
+                        />
                       ) : null}
                     </div>
                   </TableCell>

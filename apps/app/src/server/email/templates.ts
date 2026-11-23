@@ -92,13 +92,17 @@ export function partnerApprovedEmail(input: {
   name: string;
   programName: string;
   url: string;
+  referralLink?: string | null;
+  promotionCode?: string | null;
 }): EmailMessage {
   return simpleEmail({
     to: input.to,
     subject: `Welcome to ${input.programName}`,
     lines: [
       `Hi ${input.name}, you're in: ${input.programName} approved your partner account.`,
-      "Sign in with this email to get your referral link and see your commissions.",
+      ...(input.referralLink ? [`Your referral link: ${input.referralLink}`] : []),
+      ...(input.promotionCode ? [`Discount code for your audience: ${input.promotionCode}`] : []),
+      "Sign in with this email to see your clicks, commissions and payouts.",
     ],
     link: { label: "Open your partner portal", url: input.url },
   });
@@ -109,11 +113,128 @@ export function partnerRejectedEmail(input: {
   to: string;
   name: string;
   programName: string;
+  reason?: string | null;
 }): EmailMessage {
   return simpleEmail({
     to: input.to,
     subject: `Your application to ${input.programName}`,
-    lines: [`Hi ${input.name}, ${input.programName} decided not to add you as a partner for now.`],
+    lines: [
+      `Hi ${input.name}, ${input.programName} decided not to add you as a partner for now.`,
+      ...(input.reason ? [`Their note: ${input.reason}`] : []),
+    ],
+  });
+}
+
+/** An invitation from the owner to apply. */
+export function partnerInvitedEmail(input: {
+  to: string;
+  name: string | null;
+  businessName: string;
+  programName: string;
+  url: string;
+}): EmailMessage {
+  const from = input.businessName || input.programName;
+  return simpleEmail({
+    to: input.to,
+    subject: `${from} invited you to its partner program`,
+    lines: [
+      `Hi${input.name ? ` ${input.name}` : ""}, ${from} would like you to join the ${input.programName} partner program and earn commission on the customers you refer.`,
+      "See the terms and apply here. You got this email because they added your address.",
+    ],
+    link: { label: "See the program", url: input.url },
+  });
+}
+
+/** A new customer paid through the partner. */
+export function commissionEarnedEmail(input: {
+  to: string;
+  name: string;
+  programName: string;
+  amount: string;
+  availableOn: string | null;
+  url: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `You earned ${input.amount} from ${input.programName}`,
+    lines: [
+      `Hi ${input.name}, a new customer you referred to ${input.programName} just paid. You earned ${input.amount}.`,
+      input.availableOn
+        ? `It becomes payable on ${input.availableOn}, after the program's hold period.`
+        : "It is already payable.",
+    ],
+    link: { label: "See your commissions", url: input.url },
+  });
+}
+
+export function commissionsApprovedEmail(input: {
+  to: string;
+  name: string;
+  programName: string;
+  count: number;
+  balance: string;
+  url: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `Commissions approved: ${input.balance} payable`,
+    lines: [
+      `Hi ${input.name}, ${input.count === 1 ? "a commission" : `${input.count} commissions`} from ${input.programName} passed the hold period. Your payable balance is now ${input.balance}.`,
+    ],
+    link: { label: "See when you get paid", url: input.url },
+  });
+}
+
+export function payoutFailedEmail(input: {
+  to: string;
+  name: string;
+  amount: string;
+  programName: string;
+  error: string | null;
+  url: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `Your payout of ${input.amount} did not go through`,
+    lines: [
+      `Hi ${input.name}, ${input.programName} could not complete your payout of ${input.amount}. The money stays in your balance.`,
+      ...(input.error ? [`Reason: ${input.error}`] : []),
+      "Please check your payout method.",
+    ],
+    link: { label: "Check your payout method", url: input.url },
+  });
+}
+
+export function payoutMethodNeededEmail(input: {
+  to: string;
+  name: string;
+  programName: string;
+  amount: string;
+  url: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `Add a payout method to receive ${input.amount}`,
+    lines: [
+      `Hi ${input.name}, ${input.programName} is ready to pay you ${input.amount}, but has no payout method for you yet. Add one and you are included in the next payout.`,
+    ],
+    link: { label: "Add a payout method", url: input.url },
+  });
+}
+
+/** To the owner and admins when the scheduled batch is ready. */
+export function payoutBatchReadyEmail(input: {
+  to: string;
+  payouts: number;
+  url: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `Payout batch ready: ${input.payouts} ${input.payouts === 1 ? "partner" : "partners"}`,
+    lines: [
+      "Your scheduled payout batch is ready. Download the CSV, pay each partner, then mark them paid.",
+    ],
+    link: { label: "Open payouts", url: input.url },
   });
 }
 

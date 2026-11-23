@@ -10,6 +10,8 @@ export type ClickEvent = {
   source: "snippet" | "short_link";
   landingUrl: string | null;
   referrer: string | null;
+  /** The partner's own tag from the link. */
+  channel?: string | null;
   /** ISO 3166-1 alpha-2, when known from a trusted proxy header. */
   country: string | null;
   isBot: boolean;

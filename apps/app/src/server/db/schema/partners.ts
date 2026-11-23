@@ -44,6 +44,13 @@ export const partners = pgTable(
     applicationNote: text("application_note"),
     /** The code the partner asked for when applying; reserved until they are rejected. */
     requestedCode: text("requested_code"),
+    /** Why the application was rejected; shown to the partner. */
+    statusReason: text("status_reason"),
+    termsAcceptedAt: timestamptz("terms_accepted_at"),
+    /** Hash of the partner agreement they accepted. */
+    termsVersion: text("terms_version"),
+    /** Set when the partner left the program themselves; the owner cannot reinstate them. */
+    leftAt: timestamptz("left_at"),
     statusChangedAt: timestamptz("status_changed_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -74,6 +81,8 @@ export const payeeDetails = pgTable("payee_details", {
   method: text("method", { enum: ["paypal", "wise", "bank_transfer", "other"] }).notNull(),
   /** AES-256-GCM: base64url(iv).base64url(ciphertext+tag). */
   detailsEncrypted: text("details_encrypted").notNull(),
+  /** Encrypted JSON: { legalName, taxId }, for the owner's records and payout statements. */
+  taxEncrypted: text("tax_encrypted"),
   updatedAt: updatedAt(),
 });
 

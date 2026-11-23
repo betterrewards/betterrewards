@@ -2,6 +2,7 @@ import {
   classifyStripeEventType,
   createId,
   decideAttribution,
+  isSelfReferral,
   type LedgerEntry,
   type NormalizedPayment,
   planEarning,
@@ -15,10 +16,13 @@ import {
   clicks,
   commissionEntries,
   commissionEntryItems,
+  partners as partnerTable,
   promotionCodes,
   referrals,
   stripeEvents,
+  users,
 } from "../db/schema/index";
+import { recordAudit } from "../services/audit";
 import { loadAttributionPartners, loadPartnerTerms } from "../services/terms";
 import type { StripeGateway } from "./gateway";
 import { promotionCodeIdsFromDiscounts } from "./gateway";
@@ -132,7 +136,12 @@ async function dispatch(deps: ProcessDeps, event: Stripe.Event): Promise<Outcome
 // ---------------------------------------------------------------------------------------------
 // Attribution
 
-type Signals = { clickId: string | null; promotionCodeIds: string[] };
+type Signals = {
+  clickId: string | null;
+  promotionCodeIds: string[];
+  /** Compared with the partner's email; never stored. */
+  customerEmail?: string | null;
+};
 
 async function resolveReferral(
   tx: Tx,
@@ -176,6 +185,28 @@ async function resolveReferral(
   });
   if (decision.kind !== "new") {
     return { referral: null, decision: decision.kind === "none" ? decision.reason : decision.kind };
+  }
+
+  // A partner buying through their own link or code earns nothing on it.
+  const [person] = await tx
+    .select({ email: partnerTable.email, accountEmail: users.email })
+    .from(partnerTable)
+    .leftJoin(users, eq(users.id, partnerTable.userId))
+    .where(eq(partnerTable.id, decision.partnerId));
+  if (
+    person &&
+    isSelfReferral(signals.customerEmail, [
+      person.email,
+      ...(person.accountEmail ? [person.accountEmail] : []),
+    ])
+  ) {
+    await recordAudit(tx, {
+      type: "referral.self_blocked",
+      subjectType: "partner",
+      subjectId: decision.partnerId,
+      data: { source: decision.source },
+    });
+    return { referral: null, decision: "self_referral" };
   }
 
   await tx
@@ -294,6 +325,7 @@ async function handleCheckout(
       metadata: session.metadata,
     }),
     promotionCodeIds: promotionCodeIdsFromDiscounts(session.discounts),
+    customerEmail: session.customer_details?.email ?? session.customer_email ?? null,
   };
 
   // One-time payments are commissioned from the session. Subscription payments are
@@ -360,6 +392,7 @@ async function handleInvoicePaid(
     return {
       clickId: (session ? clickIdFromSignals(session) : null) ?? clickIdFromSignals({ metadata }),
       promotionCodeIds: [...(session?.promotionCodeIds ?? []), ...invoiceCodes],
+      customerEmail: invoice.customer_email ?? null,
     };
   };
 

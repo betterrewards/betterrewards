@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDateTime } from "~/lib/format";
+import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import { getAuditLogFn } from "~/server/fns/admin";
 
 export const Route = createFileRoute("/admin/audit")({
@@ -23,6 +23,7 @@ export const Route = createFileRoute("/admin/audit")({
 function AuditPage() {
   const t = useTranslations("audit");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const { events, types } = Route.useLoaderData();
   const { type } = Route.useLoaderDeps();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -65,7 +66,7 @@ function AuditPage() {
               {events.map((event) => (
                 <TableRow key={event.id}>
                   <TableCell className="whitespace-nowrap">
-                    {formatDateTime(event.createdAt, locale)}
+                    {formatDateTime(event.createdAt, locale, timeZone)}
                   </TableCell>
                   <TableCell className="font-mono text-xs">{event.type}</TableCell>
                   <TableCell className="text-xs">{event.actorEmail ?? t("system")}</TableCell>
