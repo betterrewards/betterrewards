@@ -19,27 +19,33 @@ payment ─▶ pending ──(hold period ends)──▶ approved ──(payout 
 
 ## Payout batches
 
-Admin → Payouts → **Create payout batch** (or set `PAYOUT_BATCH_CRON`, for example
-`0 9 1 * *` for 09:00 UTC on the 1st, to create batches automatically). A batch has one payout
-per partner membership (a person in several programs gets one per program) and currency:
+Admin → Payouts previews the next batch: who is ready, how they want to be paid, and who is held
+back. **Create payout batch** builds it. To do this on a schedule, pick a **Payout day** in
+Settings: partners see the next date, and that day the worker prepares the batch and emails you
+(`PAYOUT_SCHEDULE_CRON` controls when it checks). `PAYOUT_BATCH_CRON` remains for a custom cron.
+A batch has one payout per partner membership (a person in several programs gets one per program)
+and currency:
 
 - includes every approved commission not already in a payout, with reversals netted;
-- skips balances below the currency's minimum (Settings, for example `usd=5000`); they carry over;
+- skips balances below the currency's minimum (Settings, for example `usd=50`); they carry over;
+- skips partners with no way to be paid (no payout method and no external id). Their balance waits,
+  and they are emailed to add a method;
 - never converts currencies.
 
 Paying is always manual:
 
 1. **Download CSV**: `payout_id, partner_id, partner_external_id, partner_name, partner_email,
-   currency, amount, amount_minor, program, payout_method, payout_details`. Partners enter
+   currency, amount, amount_minor, program, payout_method, payout_details, legal_name, tax_id`.
+   Partners enter
    their payout method (PayPal, Wise, bank transfer or other) once in the portal; it is stored
    encrypted with a key derived from `AUTH_SECRET` (changing the secret means partners enter it
    again) and shown on the partner page. Cells that a spreadsheet would run as formulas are
    prefixed with `'`.
 2. Pay each partner in your bank, PayPal, Wise or anything else.
-3. **Mark paid** with your transfer reference. The payout's commissions become paid, and a
-   `payout.confirmed` notification is sent to your webhook endpoints (below).
-   **Mark failed** releases the commissions for the next batch. The partner gets a
-   "payout sent" email.
+3. **Mark paid** with your transfer reference, per payout or **Mark all paid** for the batch. The
+   payout's commissions become paid, a `payout.confirmed` notification is sent to your webhook
+   endpoints (below), and the partner gets an email and a printable statement.
+   **Mark failed** with a reason releases the commissions for the next batch and tells the partner.
 
 ## `payout.confirmed` webhook
 

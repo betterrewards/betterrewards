@@ -17,14 +17,18 @@ through a signed `payout.confirmed` webhook.
 - **Commissions:** percent or flat; first payment, N months or lifetime; per-partner
   overrides; a hold period during which refunds and chargebacks reverse the commission.
 - **Ledger:** append-only entries (pending → approved → paid | void), enforced by the database.
-- **Payouts:** batches per partner and currency, CSV export and "mark paid", with a signed
-  `payout.confirmed` notification to your own system.
+- **Payouts:** a preview of who is ready, batches per partner and currency on a payout day you
+  choose, CSV export, "mark all paid", statements, and a signed `payout.confirmed` notification.
 - **Programs:** end dates and archiving stop new attribution, links and codes; customers already
   referred keep earning. A program's Stripe coupon applies only to its products.
-- **Insight:** analytics by time range, program, partner and traffic source; conversions with
-  what was sold; an audit log; a get-started checklist.
-- **Partner portal:** links, discount code, analytics, earnings, payouts, other open programs
-  and a self-chosen code. English and Chinese.
+- **Setup:** a guided tracking install with a live check, and a get-started checklist.
+- **Recruiting:** a branded join page with full terms, an optional partner agreement, email
+  invitations, and self-referral blocking.
+- **Insight:** analytics by time range, program, partner, traffic source and channel; conversions
+  with what was sold; an audit log.
+- **Partner portal:** a link builder with QR codes, discount code, analytics, earnings, balance and
+  next payout date, statements, other open programs, a self-chosen code, and account controls
+  (export, leave, delete). English and Chinese.
 
 ## Quickstart
 
@@ -41,7 +45,8 @@ docker compose up -d
 docker compose exec worker node worker/index.mjs create-owner you@example.com
 ```
 
-Open http://localhost:3000, sign in with that email, and follow the Stripe page in the admin UI.
+Open http://localhost:3000, sign in with that email, and follow the checklist on the Overview
+page. The full walkthrough is in the [product owner guide](https://betterrewards.network/docs/getting-started-product).
 Only PostgreSQL (bundled), your Stripe keys and SMTP are required.
 
 Everyone else who signs in gets a partner account. To hand ownership to someone else later, run

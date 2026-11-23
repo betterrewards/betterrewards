@@ -340,3 +340,18 @@ betterrewards.network.
 Unchanged by decision: attribution stays per customer; per-product rates, draft and scheduled
 program states and abandoned checkouts are not ported. Every approved partner can see all open
 programs in the portal (owner's decision, 2026-11-23).
+
+## 9. Journey review fixes (2026-11-23)
+
+A walkthrough as a partner and as a product owner, on a fresh instance, led to these changes.
+
+- **Owner:** tracking install with a live check, company branding, partner agreement, readable
+  join links, invitations, rejection reasons, amounts in normal units, payout preview and day,
+  mark all paid, statements with legal name and tax ID.
+- **Partner:** full terms on the join page, a way forward for accounts with no program, link
+  builder with channels and QR codes, emails for sales and approvals, balance and next payout
+  date, failed-payout notices, account export, leaving a program, account deletion.
+- **Money:** self-referrals earn nothing; partners without a payout method stay out of batches.
+- **Decision:** partners do not request withdrawals. The owner pays in batches and the portal
+  says when (owner, 2026-11-23).
+

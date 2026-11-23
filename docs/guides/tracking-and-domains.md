@@ -29,6 +29,9 @@ Partners see both links in their portal.
 
 ## Add the snippet
 
+**Admin → Install** shows this code with your address filled in, and a test that proves the
+snippet runs on your site without recording a click.
+
 On every page of your marketing site and app where visitors can land:
 
 ```html
@@ -83,6 +86,11 @@ await stripe.checkout.sessions.create({ ..., discounts: promo ? [{ promotion_cod
 
 A promotion code always identifies its partner, even when the customer types it without a
 click. It beats a click from another partner.
+
+## Channel tags
+
+Partners can add `br_ch=<tag>` to a link (the link builder in the portal does it), for example
+`?via=ada&br_ch=youtube`. Tags are lowercase letters, digits, `-` and `_`, and appear in analytics.
 
 ## Safari and cookie lifetimes
 

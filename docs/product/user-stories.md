@@ -91,6 +91,15 @@ Each story names the test that covers it. Paths are relative to the repository r
   *(`scripts/e2e-stripe`)*
 - **O28.** As an admin, I read and filter the audit log.
 - **O29.** As a new owner, I follow a get-started checklist built from the real state.
+- **O30.** As an owner, I install the snippet from the admin and prove it runs on my site.
+  *(`network` role E2E, with a real page)*
+- **O31.** As an owner, I set my company's name, logo, about text, partner agreement, minimum and
+  payout day; partners see them. *(`journeys.test.ts`)*
+- **O32.** A partner buying through their own link or code earns nothing. *(`journeys.test.ts`,
+  `scripts/e2e-stripe`)*
+- **O33.** I invite people by email, and reject applicants with a reason. *(`journeys.test.ts`)*
+- **O34.** Before paying, I see who is ready and who is held back; partners with no payout method
+  stay out and are told. I mark a whole batch paid. *(`journeys.test.ts`, `scripts/e2e-stripe`)*
 
 ## Partners
 
@@ -113,3 +122,8 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **P11.** A get-started checklist shows what to do next.
 - **P12.** When a program ends, I get an email, the portal tells me and hides its links, and I
   keep earning on customers I already referred.
+- **P13.** I build links to any page, tag them by channel, and get a QR code.
+- **P14.** I get an email for a first sale and when commissions become payable.
+- **P15.** I see my balance, the minimum and the next payout date, and a statement for each payout.
+- **P16.** I can rename myself, download my data, leave a program and delete my account.
+  *(`journeys.test.ts`)*
