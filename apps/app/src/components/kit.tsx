@@ -22,7 +22,9 @@ export function PageHeader(props: { title: string; actions?: ReactNode; descript
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-3xl tracking-tight">{props.title}</h1>
+        <h1 className="text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.01em] text-primary">
+          {props.title}
+        </h1>
         {props.description ? (
           <p className="mt-1 text-sm text-muted-foreground">{props.description}</p>
         ) : null}
@@ -40,7 +42,10 @@ export function Card(props: {
 }) {
   return (
     <section
-      className={cn("min-w-0 rounded-xl border bg-card p-5 text-card-foreground", props.className)}
+      className={cn(
+        "min-w-0 rounded-[20px] border bg-card p-5 text-card-foreground",
+        props.className,
+      )}
     >
       {props.title || props.actions ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -70,7 +75,7 @@ export function Stat(props: {
   return (
     <div
       className={cn(
-        "rounded-xl border p-5",
+        "min-w-0 rounded-[20px] border p-5",
         props.highlight ? "border-transparent bg-primary text-primary-foreground" : "bg-card",
       )}
     >
@@ -242,7 +247,9 @@ export function CopyField(props: { value: string; label?: string }) {
 
 /** Daily clicks as bars (visits darker), no chart library. */
 export function ClicksChart(props: { data: { day: string; clicks: number; visits: number }[] }) {
+  const t = useTranslations("common");
   const max = Math.max(1, ...props.data.map((d) => d.clicks));
+  if (props.data.every((day) => day.clicks === 0)) return <Empty>{t("noActivity")}</Empty>;
   return (
     <div className="flex h-32 items-end gap-1" role="img" aria-label="Daily clicks">
       {props.data.map((day) => {

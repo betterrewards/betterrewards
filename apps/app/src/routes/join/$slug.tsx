@@ -4,6 +4,7 @@ import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { ApplyForm } from "~/components/apply-form";
+import { BrandLogo } from "~/components/brand";
 import { Button } from "~/components/ui/button";
 import { formatMoney } from "~/lib/format";
 import { getJoinPage } from "~/server/fns/portal";
@@ -83,12 +84,7 @@ function JoinPage() {
         {company.name || company.logoUrl ? (
           <div className="mb-4 flex items-center gap-2">
             {company.logoUrl ? (
-              <img
-                src={company.logoUrl}
-                alt=""
-                referrerPolicy="no-referrer"
-                className="size-9 rounded object-contain"
-              />
+              <BrandLogo src={company.logoUrl} className="size-9 rounded object-contain" />
             ) : null}
             {company.name ? <span className="font-display text-lg">{company.name}</span> : null}
           </div>

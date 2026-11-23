@@ -100,7 +100,7 @@ function PortalOverview() {
     <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl tracking-tight">
+          <h1 className="text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.01em] text-primary">
             {t(`greeting.${hour === null ? overview.greeting : greetingFor(hour)}`, {
               name: firstName,
             })}

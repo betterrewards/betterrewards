@@ -27,6 +27,15 @@ function PortalLayout() {
   return (
     <AppShell
       email={viewer.email}
+      name={viewer.name}
+      role={t("roles.partner")}
+      account={{ label: t("roles.partnerAccount"), to: "/portal/account" }}
+      promo={{
+        eyebrow: t("promoPortal.eyebrow"),
+        title: t("promoPortal.title"),
+        cta: t("promoPortal.cta"),
+        to: "/portal/programs",
+      }}
       nav={[
         {
           label: t("groups.earning"),

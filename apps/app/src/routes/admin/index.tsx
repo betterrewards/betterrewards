@@ -66,7 +66,7 @@ function Overview() {
   return (
     <>
       <div className="mb-6">
-        <h1 className="text-3xl tracking-tight">
+        <h1 className="text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.01em] text-primary">
           {data.businessName ? t("title", { name: data.businessName }) : t("titleNoName")}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">

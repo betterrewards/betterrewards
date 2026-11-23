@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { z } from "zod";
+import { ArrowRight, ChevronLeft, Link2 } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
+import { z } from "zod";
 import { BrandMark, useBrand } from "~/components/brand";
-import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
+import { LetterArt } from "~/components/login-art";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
 import { getLoginOptions } from "~/server/fns/session";
@@ -21,83 +20,213 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
+const LAST_METHOD_KEY = "br-last-sign-in";
+const noSubscription = () => () => {};
+
+/** A per-browser convenience: which way this person signed in last. */
+function readLastMethod(): string | null {
+  try {
+    return window.localStorage.getItem(LAST_METHOD_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function rememberMethod(method: "google" | "email") {
+  try {
+    window.localStorage.setItem(LAST_METHOD_KEY, method);
+  } catch {
+    // Private windows may refuse storage; the badge is only a convenience.
+  }
+}
+
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 48 48" className="size-5 flex-none" aria-hidden="true">
+      <path
+        fill="#FFC107"
+        d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z"
+      />
+      <path
+        fill="#FF3D00"
+        d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"
+      />
+    </svg>
+  );
+}
+
 function LoginPage() {
   const t = useTranslations("login");
   const options = Route.useLoaderData();
-  const brand = useBrand();
   const { next, email: suggestedEmail, linked } = Route.useSearch();
+  const brand = useBrand();
+  const lastMethod = useSyncExternalStore(noSubscription, readLastMethod, () => null);
   const [email, setEmail] = useState(suggestedEmail ?? "");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
-  const callbackURL = next ?? "/";
+  // Only same-app paths; "//host" would leave the app.
+  const callbackURL = next && !next.startsWith("//") ? next : "/";
 
   return (
-    <main className="force-light flex min-h-screen items-center justify-center p-6">
-      <div className="w-full max-w-sm rounded-xl border bg-card p-6">
-        {brand.name ? (
-          <div className="mb-4 font-display text-lg">
-            <BrandMark />
+    <div className="force-light flex min-h-screen flex-col bg-background lg:flex-row">
+      <aside className="relative flex flex-none flex-col overflow-hidden bg-primary text-[#fcebd2] lg:min-h-screen lg:w-[52.3%]">
+        <LetterArt className="pointer-events-none absolute inset-0 hidden size-full lg:block" />
+        <div className="relative flex flex-1 flex-col gap-10 p-6 sm:p-8 lg:p-12">
+          <div className="flex items-center justify-between gap-6">
+            <span className="min-w-0 font-display text-[26px] leading-none tracking-[-0.01em] lg:text-[42px]">
+              <BrandMark />
+            </span>
+            {brand.websiteUrl ? (
+              <a
+                href={brand.websiteUrl}
+                className="inline-flex flex-none items-center gap-1.5 text-xs font-medium tracking-[0.08em] whitespace-nowrap uppercase lg:gap-2 lg:text-[13px]"
+              >
+                <ChevronLeft className="size-3.5" aria-hidden />
+                {t("back")}
+              </a>
+            ) : null}
           </div>
-        ) : null}
-        <h1 className="text-2xl">{t("title")}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {brand.name ? t("subtitleBrand", { name: brand.name }) : t("subtitle")}
-        </p>
-        {options.ownerMissing ? (
-          <p className="mt-4 rounded-md border border-sun/40 bg-secondary p-3 text-xs">
-            {t("ownerMissing")}{" "}
-            <code className="font-mono">node worker/index.mjs create-owner you@example.com</code>
-          </p>
-        ) : null}
-        {linked ? (
-          <p className="mt-4 rounded-md border bg-muted p-3 text-sm">{t("linked")}</p>
-        ) : null}
-        {state === "sent" ? (
-          <p className="mt-6 rounded-md border bg-muted p-3 text-sm">{t("sent")}</p>
-        ) : (
-          <form
-            className="mt-6 grid gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setState("sending");
-              setError(null);
-              void authClient.signIn
-                .magicLink({ email, callbackURL })
-                .then((result) => {
-                  if (result.error) throw new Error(result.error.message);
-                  setState("sent");
-                })
-                .catch((cause: unknown) => {
-                  setError(errorMessage(cause));
-                  setState("idle");
-                });
-            }}
-          >
-            <Label htmlFor="email">{t("emailLabel")}</Label>
-            <Input
-              id="email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-            <Button type="submit" disabled={state === "sending"}>
-              {t("send")}
-            </Button>
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          </form>
-        )}
-        {options.google ? (
-          <Button
-            variant="outline"
-            className="mt-3 w-full"
-            onClick={() => void authClient.signIn.social({ provider: "google", callbackURL })}
-          >
-            {t("google")}
-          </Button>
-        ) : null}
-      </div>
-    </main>
+          <div className="hidden max-w-[520px] flex-col gap-5 lg:flex">
+            <span className="text-xs font-medium tracking-[0.3em] uppercase">
+              {brand.name ? t("heroEyebrowBrand", { name: brand.name }) : t("heroEyebrow")}
+            </span>
+            <p className="m-0 font-display text-[clamp(56px,5.6vw,80px)] leading-[0.9] tracking-[-0.015em]">
+              {t("heroTitle1")}
+              <br />
+              {t("heroTitle2")}
+            </p>
+            <p className="m-0 max-w-[420px] text-base leading-relaxed">
+              {options.google ? t("heroLead") : t("heroLeadEmail")}
+            </p>
+          </div>
+          <div className="mt-auto hidden items-center justify-between gap-6 rounded-full bg-[#16321c]/80 py-3 pr-6 pl-5 text-[11px] font-medium tracking-[0.16em] uppercase lg:flex">
+            <span className="inline-flex items-center gap-3 font-mono tracking-normal normal-case">
+              <Link2 className="size-[18px]" aria-hidden />
+              {options.appHost}
+            </span>
+            <span>{t("heroFoot")}</span>
+          </div>
+        </div>
+      </aside>
+
+      <main className="flex flex-1 flex-col">
+        <div className="flex flex-1 items-center justify-center px-6 py-10 sm:px-8 lg:px-12 lg:py-16">
+          <div className="flex w-full max-w-[440px] flex-col gap-7">
+            <div className="flex flex-col gap-3">
+              <h1 className="m-0 font-display text-[clamp(44px,5vw,60px)] leading-[0.95] tracking-[-0.015em] text-primary">
+                {t("title")}
+              </h1>
+              <p className="m-0 text-base leading-relaxed text-muted-foreground">{t("subtitle")}</p>
+            </div>
+            {options.ownerMissing ? (
+              <p className="m-0 rounded-2xl border border-sun/40 bg-secondary p-3 text-xs">
+                {t("ownerMissing")}{" "}
+                <code className="font-mono">
+                  node worker/index.mjs create-owner you@example.com
+                </code>
+              </p>
+            ) : null}
+            {linked ? (
+              <p className="m-0 rounded-2xl border bg-card p-4 text-sm">{t("linked")}</p>
+            ) : null}
+            {state === "sent" ? (
+              <div className="flex flex-col gap-3 rounded-[20px] border bg-card p-5">
+                <p role="status" className="m-0 text-base">
+                  {t("sent")}
+                </p>
+                <button
+                  type="button"
+                  className="self-start text-sm font-semibold underline underline-offset-2"
+                  onClick={() => setState("idle")}
+                >
+                  {t("differentEmail")}
+                </button>
+              </div>
+            ) : (
+              <>
+                {options.google ? (
+                  <>
+                    <button
+                      type="button"
+                      className="relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground bg-card text-base font-semibold transition-colors hover:bg-secondary"
+                      onClick={() => {
+                        rememberMethod("google");
+                        void authClient.signIn.social({ provider: "google", callbackURL });
+                      }}
+                    >
+                      <GoogleMark />
+                      {t("google")}
+                      {lastMethod === "google" ? (
+                        <span className="absolute -top-2.5 right-5 rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-foreground uppercase">
+                          {t("lastUsed")}
+                        </span>
+                      ) : null}
+                    </button>
+                    <div className="flex items-center gap-4 text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                      <span className="h-px flex-1 bg-border" />
+                      {t("orEmail")}
+                      <span className="h-px flex-1 bg-border" />
+                    </div>
+                  </>
+                ) : null}
+                <form
+                  className="flex flex-col gap-3.5"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    setState("sending");
+                    setError(null);
+                    rememberMethod("email");
+                    void authClient.signIn
+                      .magicLink({ email, callbackURL })
+                      .then((result) => {
+                        if (result.error) throw new Error(result.error.message);
+                        setState("sent");
+                      })
+                      .catch((cause: unknown) => {
+                        setError(errorMessage(cause));
+                        setState("idle");
+                      });
+                  }}
+                >
+                  <label htmlFor="email" className="text-sm font-semibold">
+                    {t("emailLabel")}
+                  </label>
+                  <input
+                    id="email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    className="h-[58px] w-full rounded-full border bg-card px-5 text-base outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
+                  />
+                  <button
+                    type="submit"
+                    disabled={state === "sending"}
+                    className="flex h-14 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-primary text-[15px] font-bold tracking-[0.06em] text-primary-foreground uppercase transition-opacity hover:opacity-90 disabled:opacity-60"
+                  >
+                    {t("send")}
+                    <ArrowRight className="size-4" aria-hidden />
+                  </button>
+                  {error ? <p className="m-0 text-sm text-destructive">{error}</p> : null}
+                  <p className="m-0 text-[13px] leading-relaxed text-muted-foreground">
+                    {t("linkNote")}
+                  </p>
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }

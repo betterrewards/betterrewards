@@ -19,5 +19,6 @@ export const getLoginOptions = createServerFn({ method: "GET" }).handler(async (
     google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     // Before create-owner has run, nobody can reach the admin UI; the page says how to fix it.
     ownerMissing: !(await hasOwner(db)),
+    appHost: new URL(env.APP_URL).host,
   };
 });

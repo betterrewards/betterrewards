@@ -34,6 +34,18 @@ function AdminLayout() {
   return (
     <AppShell
       email={viewer.email}
+      name={viewer.name}
+      role={viewer.role === "owner" ? t("roles.owner") : t("roles.admin")}
+      account={{
+        label: viewer.role === "owner" ? t("roles.ownerAccount") : t("roles.adminAccount"),
+        to: "/admin/settings",
+      }}
+      promo={{
+        eyebrow: t("promoAdmin.eyebrow"),
+        title: t("promoAdmin.title"),
+        cta: t("promoAdmin.cta"),
+        to: "/admin/partners",
+      }}
       nav={[
         {
           items: [
