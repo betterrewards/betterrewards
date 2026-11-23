@@ -277,15 +277,93 @@ try {
     "referral source: promotion code",
   );
 
+  await mailTo("erin@example.com", started, /You earned 25\.00 USD/);
+  check(true, "partner emailed about the first sale");
+
+  step("a partner buying through their own link earns nothing");
+  const ownClick = await (
+    await fetch(`${APP}/api/track/click`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://www.saas.example.com" },
+      body: JSON.stringify({
+        code: referralCode,
+        url: `https://www.saas.example.com/?via=${referralCode}`,
+      }),
+    })
+  ).json();
+  const selfCustomer = await stripe("POST", "/customers", {
+    name: `${RUN} self purchase`,
+    email: "erin+own-store@example.com",
+    "metadata[br_click_id]": ownClick.clickId,
+    payment_method: "pm_card_visa",
+    "invoice_settings[default_payment_method]": "pm_card_visa",
+  });
+  created.customers.push(selfCustomer.id);
+  const selfSubscription = await stripe("POST", "/subscriptions", {
+    customer: selfCustomer.id,
+    "items[0][price]": monthly.id,
+  });
+  created.subscriptions.push(selfSubscription.id);
+  await waitFor(
+    "self-referral blocked",
+    () => db("select count(*) from audit_events where type = 'referral.self_blocked'") !== "0",
+  );
+  check(
+    db(`select count(*) from referrals where stripe_customer_id = '${selfCustomer.id}'`) === "0",
+    "no referral and no commission for a self-purchase",
+  );
+
+  step("a partner with no payout method is held out of the batch and told");
+  await owner.goto(`${APP}/admin/partners`);
+  await owner.click('button:has-text("Add partner")');
+  await owner.fill("#p-name", "Nia NoMethod");
+  await owner.fill("#p-email", "nia@example.com");
+  await owner.selectOption("#p-program", programId);
+  await owner.locator('form button[type="submit"]').first().click();
+  const niaId = await waitFor("second partner", () =>
+    db("select id from partners where email = 'nia@example.com' and status = 'approved'"),
+  );
+  const niaCode = db(`select code from referral_codes where partner_id = '${niaId}' limit 1`);
+  const niaClick = await (
+    await fetch(`${APP}/api/track/click`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://www.saas.example.com" },
+      body: JSON.stringify({ code: niaCode, url: `https://www.saas.example.com/?via=${niaCode}` }),
+    })
+  ).json();
+  const niaCustomer = await stripe("POST", "/customers", {
+    name: `${RUN} nia customer`,
+    email: `${RUN}-nia@example.com`,
+    "metadata[br_click_id]": niaClick.clickId,
+    payment_method: "pm_card_visa",
+    "invoice_settings[default_payment_method]": "pm_card_visa",
+  });
+  created.customers.push(niaCustomer.id);
+  const niaSubscription = await stripe("POST", "/subscriptions", {
+    customer: niaCustomer.id,
+    "items[0][price]": monthly.id,
+  });
+  created.subscriptions.push(niaSubscription.id);
+  await waitFor("Nia's commission", () =>
+    db(`select count(*) from commission_entries where partner_id = '${niaId}'`) !== "0"
+      ? "yes"
+      : "",
+  );
+
   step("hold period elapses; commissions are approved");
   await waitFor(
     "both commissions approved",
     () =>
       db(
         `select count(*) from commission_entries where partner_id = '${partnerId}' and state = 'approved'`,
-      ) === "2",
+      ) === "2" &&
+      db(
+        `select count(*) from commission_entries where partner_id = '${niaId}' and state = 'approved'`,
+      ) === "1",
   );
   check(true, "approved by the scheduled job");
+  await mailTo("erin@example.com", started, /Commissions approved/);
+  check(true, "partner emailed that commissions are payable");
 
   step("refund after approval does not change the commission (decision Q4)");
   const charges = await stripe("GET", `/charges?customer=${customer.id}`);
@@ -303,6 +381,8 @@ try {
 
   step("payout batch, CSV with the payout method, marked paid, partner emailed");
   await owner.goto(`${APP}/admin/payouts`);
+  await owner.waitForSelector("tr:has-text('Nia NoMethod') >> text=No payout method");
+  check(true, "the batch preview flags the partner with no payout method");
   await owner.click('button:has-text("Create payout batch")');
   const batchId = await waitFor("payout batch", () =>
     db("select id from payout_batches order by created_at desc limit 1"),
@@ -318,8 +398,9 @@ try {
       row.includes("erin@wise.example.com"),
     "CSV row: $36.25 to Erin via Wise",
   );
-  owner.once("dialog", (dialog) => void dialog.accept(`${RUN}-transfer`));
   await owner.click('button:has-text("Mark paid")');
+  await owner.fill('[role="dialog"] textarea', `${RUN}-transfer`);
+  await owner.click('[role="dialog"] button[type="submit"]');
   await waitFor(
     "payout paid",
     () => db(`select status from payouts where batch_id = '${batchId}'`) === "paid",
@@ -331,6 +412,12 @@ try {
     ) === "2",
     "both commissions paid",
   );
+  check(
+    db(`select count(*) from payouts where partner_id = '${niaId}'`) === "0",
+    "the partner with no payout method is not in the batch",
+  );
+  await mailTo("nia@example.com", started, /Add a payout method/);
+  check(true, "and is asked to add one");
   const paidMail = await mailTo("erin@example.com", started, /Payout sent: 36\.25 USD/);
   check(paidMail.Text.includes(`${RUN}-transfer`), "partner emailed with the reference");
 
@@ -338,6 +425,15 @@ try {
   await partner.goto(`${APP}/portal/payouts`);
   await partner.waitForSelector("text=$36.25");
   check(true, "portal payouts page shows $36.25 paid");
+  await partner.waitForSelector(`td:has-text("${RUN}-transfer")`);
+  check(true, "portal shows the payment reference");
+  const payoutId = db(`select id from payouts where batch_id = '${batchId}' limit 1`);
+  const statement = await partner.request.get(`${APP}/api/payouts/${payoutId}/statement`);
+  const statementText = await statement.text();
+  check(
+    statement.ok() && statementText.includes("Payout statement") && statementText.includes("36.25"),
+    "partner can open a payout statement",
+  );
 
   step("analytics show the money");
   await owner.goto(`${APP}/admin/analytics`);
