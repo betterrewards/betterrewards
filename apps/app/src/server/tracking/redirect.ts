@@ -1,12 +1,29 @@
 import { clientIp, requestHost, tooManyRequests } from "../http";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 import type { AppContext } from "../context";
-import { findActiveCode, recordClick, redirectTarget } from "./clicks";
+import { closedProgramForCode, findActiveCode, recordClick, redirectTarget } from "./clicks";
 
 function notFoundPage(): Response {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Link not found</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#f4f4f5;color:#18181b"><div style="max-width:420px;padding:24px"><h1 style="font-size:20px;margin:0 0 8px">Link not found</h1><p style="margin:0;color:#52525b">This referral link does not exist or is no longer active.</p></div></body></html>`;
   return new Response(html, {
     status: 404,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+const escapeHtml = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+/** A neutral page for a link whose program has ended; no click is recorded. */
+export function programEndedPage(programName: string): Response {
+  const name = escapeHtml(programName);
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Program ended</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fcebd2;color:#17183b;font-family:system-ui,sans-serif;padding:24px"><main style="max-width:420px;text-align:center"><h1 style="font-size:24px;margin:0 0 8px">This program has ended</h1><p style="margin:0;color:#4a4b6a;line-height:1.5">The ${name} partner program is no longer running, so this link does not lead anywhere.</p></main></body></html>`;
+  return new Response(html, {
+    status: 410,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
 }
@@ -38,8 +55,12 @@ export async function handleTrackingHost(
   const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.redirect, ip);
   if (!limit.allowed) return tooManyRequests(limit);
 
-  const code = await findActiveCode(ctx.db, decodeURIComponent(segments[0]));
-  if (!code) return notFoundPage();
+  const rawCode = decodeURIComponent(segments[0]);
+  const code = await findActiveCode(ctx.db, rawCode);
+  if (!code) {
+    const ended = await closedProgramForCode(ctx.db, rawCode);
+    return ended ? programEndedPage(ended) : notFoundPage();
+  }
 
   const clickId = await recordClick(ctx.db, {
     code,

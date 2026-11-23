@@ -1,0 +1,101 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { useTranslations } from "use-intl";
+import { Card, Field, nativeSelectClass, useAction } from "~/components/kit";
+import { Button } from "~/components/ui/button";
+import { Textarea } from "~/components/ui/textarea";
+import type { getPortal } from "~/server/fns/portal";
+import { savePayeeFn } from "~/server/fns/portal";
+
+/** The portal pages; the program switcher keeps the page you are on. */
+export const PORTAL_ROUTES = [
+  "/portal",
+  "/portal/links",
+  "/portal/analytics",
+  "/portal/commissions",
+  "/portal/payouts",
+] as const;
+export type PortalRoute = (typeof PORTAL_ROUTES)[number];
+
+type PortalData = Awaited<ReturnType<typeof getPortal>>;
+
+/** Switches between the account's programs, staying on the current portal page. */
+export function ProgramSwitcher({ data, to }: { data: PortalData; to: PortalRoute }) {
+  const t = useTranslations("portal");
+  const ts = useTranslations("states");
+  const navigate = useNavigate();
+  if (data.memberships.length < 2) return null;
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      {t("program")}
+      <select
+        className={nativeSelectClass}
+        value={data.program.id}
+        onChange={(event) => void navigate({ to, search: { program: event.target.value } })}
+      >
+        {data.memberships.map((row) => (
+          <option key={row.programId} value={row.programId}>
+            {row.name} ({ts(row.status)})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const METHODS = ["paypal", "wise", "bank_transfer", "other"] as const;
+
+/** Payout method, shared by all the account's programs on this instance. */
+export function PayeeCard({ data }: { data: PortalData }) {
+  const t = useTranslations("portal");
+  const tc = useTranslations("common");
+  const { run, pending } = useAction();
+  const [method, setMethod] = useState<(typeof METHODS)[number]>(data.payee?.method ?? "paypal");
+  const [details, setDetails] = useState(data.payee?.details ?? "");
+  return (
+    <Card title={t("payee")} className="mt-4">
+      {!data.payee ? <p className="mb-3 text-sm text-destructive">{t("payeeMissing")}</p> : null}
+      <form
+        className="grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run(() => savePayeeFn({ data: { method, details } }), tc("save"));
+        }}
+      >
+        <Field label={t("payeeMethod")}>
+          <select
+            aria-label={t("payeeMethod")}
+            className={nativeSelectClass}
+            value={method}
+            onChange={(event) =>
+              setMethod(METHODS.find((value) => value === event.target.value) ?? "other")
+            }
+          >
+            {METHODS.map((value) => (
+              <option key={value} value={value}>
+                {t(`methods.${value}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("payeeDetails")} hint={t("payeeHint")}>
+          <Textarea
+            aria-label={t("payeeDetails")}
+            required
+            minLength={3}
+            maxLength={1000}
+            rows={3}
+            placeholder={t("payeeDetailsPlaceholder")}
+            value={details}
+            onChange={(event) => setDetails(event.target.value)}
+          />
+        </Field>
+        <div className="flex justify-end">
+          <Button type="submit" disabled={pending}>
+            {tc("save")}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}

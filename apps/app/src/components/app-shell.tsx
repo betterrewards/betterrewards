@@ -8,8 +8,10 @@ import { setLocale } from "~/i18n/locale";
 import { authClient } from "~/lib/auth-client";
 
 export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean };
+/** A run of items with an optional section label; unlabeled groups render without a heading. */
+export type NavGroup = { label?: string; items: NavItem[] };
 
-export function AppShell(props: { nav: NavItem[]; email: string; children: ReactNode }) {
+export function AppShell(props: { nav: NavGroup[]; email: string; children: ReactNode }) {
   const t = useTranslations("common");
   const router = useRouter();
   const locale = useLocale();
@@ -22,16 +24,28 @@ export function AppShell(props: { nav: NavItem[]; email: string; children: React
           </Link>
         </div>
         <nav className="flex gap-1 overflow-x-auto px-2 pb-3 md:flex-col md:pb-0">
-          {props.nav.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              activeOptions={{ exact: item.exact ?? false }}
-              className="flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[status=active]:bg-sidebar-primary data-[status=active]:font-medium data-[status=active]:text-sidebar-primary-foreground"
-            >
-              <item.icon className="size-4" aria-hidden />
-              {item.label}
-            </Link>
+          {props.nav.map((group, index) => (
+            <div key={group.label ?? index} className="flex gap-1 md:contents">
+              {group.label ? (
+                <span
+                  aria-hidden="true"
+                  className="px-3 pt-5 pb-1 text-[11px] font-semibold tracking-wider text-sidebar-foreground/50 uppercase max-md:hidden"
+                >
+                  {group.label}
+                </span>
+              ) : null}
+              {group.items.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  activeOptions={{ exact: item.exact ?? false }}
+                  className="flex items-center gap-2 rounded-md px-3 py-2 text-sm whitespace-nowrap text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[status=active]:bg-sidebar-primary data-[status=active]:font-medium data-[status=active]:text-sidebar-primary-foreground"
+                >
+                  <item.icon className="size-4" aria-hidden />
+                  {item.label}
+                </Link>
+              ))}
+            </div>
           ))}
         </nav>
       </aside>

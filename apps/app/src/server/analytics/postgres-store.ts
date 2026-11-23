@@ -5,7 +5,7 @@ import type {
   DailyClicks,
   ReferrerCount,
 } from "@betterrewards/core";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import type { Database } from "../db/index";
 import { clicks } from "../db/schema/index";
 
@@ -43,7 +43,7 @@ export function createPostgresAnalyticsStore(db: Database): AnalyticsStore {
         left join ${clicks} c
           on (c.created_at at time zone 'UTC') >= d.day
          and (c.created_at at time zone 'UTC') < d.day + interval '1 day'
-         ${range.partnerId ? sql`and c.partner_id = ${range.partnerId}` : sql``}
+         ${partnerFilter(range, sql`c.partner_id`)}
         group by d.day
         order by d.day`);
       return result.rows;
@@ -54,13 +54,22 @@ export function createPostgresAnalyticsStore(db: Database): AnalyticsStore {
         select referrer_host as "referrerHost", count(*)::int as visits
         from ${clicks}
         where created_at >= ${range.from} and created_at <= ${range.to} and not is_bot
-          ${range.partnerId ? sql`and partner_id = ${range.partnerId}` : sql``}
+          ${partnerFilter(range, sql`partner_id`)}
         group by referrer_host
         order by visits desc
         limit ${limit}`);
       return result.rows;
     },
   };
+}
+
+function partnerFilter(range: AnalyticsRange, column: SQL): SQL {
+  if (range.partnerIds) {
+    return range.partnerIds.length > 0
+      ? sql`and ${column} in ${[...range.partnerIds]}`
+      : sql`and false`;
+  }
+  return range.partnerId ? sql`and ${column} = ${range.partnerId}` : sql``;
 }
 
 function safeHost(url: string): string | null {

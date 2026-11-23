@@ -190,7 +190,12 @@ function PartnersPage() {
                     <div className="text-xs text-muted-foreground">{partner.email}</div>
                   </TableCell>
                   <TableCell>{partner.programName}</TableCell>
-                  <TableCell className="font-mono text-xs">{partner.code ?? "—"}</TableCell>
+                  <TableCell className="font-mono text-xs">
+                    {partner.code ?? partner.requestedCode ?? "—"}
+                    {!partner.code && partner.requestedCode ? (
+                      <div className="font-sans text-muted-foreground">{t("requestedCode")}</div>
+                    ) : null}
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">{partner.referrals}</TableCell>
                   <TableCell>
                     <StatusBadge state={partner.status} />

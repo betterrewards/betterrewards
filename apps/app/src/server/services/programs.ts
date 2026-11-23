@@ -110,6 +110,7 @@ export async function createProgram(
   actorUserId: string | null,
 ) {
   assertValidRule(input.rate, input.duration, input.holdDays);
+  assertFutureEnd(input.endsAt, null);
   if (input.discount && !account) {
     throw new ServiceError(
       "stripe_not_configured",
@@ -123,6 +124,7 @@ export async function createProgram(
           percentOff: input.discount.bps / 100,
           duration: input.discount.duration,
           durationInMonths: input.discount.months,
+          appliesToProducts: input.eligibleStripeProductIds,
         })
       : null;
 
@@ -166,7 +168,19 @@ export async function createProgram(
   return id;
 }
 
-/** Commission terms stay editable (they apply to later payments); discount terms do not. */
+/** A new or changed end date must be in the future; an unchanged past one may stay. */
+function assertFutureEnd(endsAt: Date | null | undefined, previous: Date | null) {
+  if (!endsAt || endsAt.getTime() === previous?.getTime()) return;
+  if (endsAt.getTime() <= Date.now()) {
+    throw new ServiceError("invalid_end_date", "The end date must be in the future");
+  }
+}
+
+/**
+ * Commission terms stay editable (they apply to later payments); discount terms do not. A
+ * program with a coupon also keeps its product selection, because the Stripe coupon is limited
+ * to those products and cannot be changed.
+ */
 export async function updateProgram(
   db: Database,
   programId: string,
@@ -177,6 +191,21 @@ export async function updateProgram(
   await db.transaction(async (tx) => {
     const [existing] = await tx.select().from(programs).where(eq(programs.id, programId));
     if (!existing) throw notFound("Program");
+    assertFutureEnd(input.endsAt, existing.endsAt);
+    if (existing.stripeCouponId) {
+      const current = await tx
+        .select({ id: programEligibleProducts.stripeProductId })
+        .from(programEligibleProducts)
+        .where(eq(programEligibleProducts.programId, programId));
+      const before = new Set(current.map((row) => row.id));
+      const after = new Set(input.eligibleStripeProductIds);
+      if (before.size !== after.size || [...after].some((id) => !before.has(id))) {
+        throw new ServiceError(
+          "products_locked",
+          "This program has a discount, so its products cannot change (Stripe coupons are immutable)",
+        );
+      }
+    }
     if (input.isDefault) {
       await tx.update(programs).set({ isDefault: false }).where(eq(programs.isDefault, true));
     }
@@ -210,28 +239,5 @@ export async function updateProgram(
       subjectType: "program",
       subjectId: programId,
     });
-  });
-}
-
-export async function setProgramArchived(
-  db: Database,
-  programId: string,
-  archived: boolean,
-  actorUserId: string | null,
-) {
-  const [program] = await db.select().from(programs).where(eq(programs.id, programId));
-  if (!program) throw notFound("Program");
-  if (archived && program.isDefault) {
-    throw new ServiceError("default_program", "Choose another default program before archiving");
-  }
-  await db
-    .update(programs)
-    .set({ status: archived ? "archived" : "active" })
-    .where(eq(programs.id, programId));
-  await recordAudit(db, {
-    type: archived ? "program.archived" : "program.restored",
-    actorUserId,
-    subjectType: "program",
-    subjectId: programId,
   });
 }

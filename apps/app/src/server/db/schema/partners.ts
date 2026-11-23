@@ -42,6 +42,8 @@ export const partners = pgTable(
     networkProfileId: text("network_profile_id"),
     /** Optional note from the partner's application (e.g. where they promote). */
     applicationNote: text("application_note"),
+    /** The code the partner asked for when applying; reserved until they are rejected. */
+    requestedCode: text("requested_code"),
     statusChangedAt: timestamptz("status_changed_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -56,6 +58,7 @@ export const partners = pgTable(
     ),
     index("partners_program_status_idx").on(table.programId, table.status),
     index("partners_email_idx").on(sql`lower(${table.email})`),
+    uniqueIndex("partners_requested_code_unique").on(sql`lower(${table.requestedCode})`),
   ],
 );
 

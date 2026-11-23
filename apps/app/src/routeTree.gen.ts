@@ -14,7 +14,10 @@ import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PortalRouteRouteImport } from './routes/portal/route'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminAnalyticsRouteImport } from './routes/admin/analytics'
+import { Route as AdminAuditRouteImport } from './routes/admin/audit'
 import { Route as AdminCommissionsRouteImport } from './routes/admin/commissions'
+import { Route as AdminConversionsRouteImport } from './routes/admin/conversions'
 import { Route as AdminNetworkRouteImport } from './routes/admin/network'
 import { Route as AdminPayoutsRouteImport } from './routes/admin/payouts'
 import { Route as AdminProgramsRouteImport } from './routes/admin/programs'
@@ -24,6 +27,11 @@ import { Route as AdminWebhooksRouteImport } from './routes/admin/webhooks'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as JoinSlugRouteImport } from './routes/join/$slug'
 import { Route as PortalIndexRouteImport } from './routes/portal/index'
+import { Route as PortalAnalyticsRouteImport } from './routes/portal/analytics'
+import { Route as PortalCommissionsRouteImport } from './routes/portal/commissions'
+import { Route as PortalLinksRouteImport } from './routes/portal/links'
+import { Route as PortalPayoutsRouteImport } from './routes/portal/payouts'
+import { Route as PortalProgramsRouteImport } from './routes/portal/programs'
 import { Route as AdminPartnersIndexRouteImport } from './routes/admin/partners/index'
 import { Route as AdminPartnersIdRouteImport } from './routes/admin/partners/$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -59,9 +67,24 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAuditRoute = AdminAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminCommissionsRoute = AdminCommissionsRouteImport.update({
   id: '/commissions',
   path: '/commissions',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminConversionsRoute = AdminConversionsRouteImport.update({
+  id: '/conversions',
+  path: '/conversions',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminNetworkRoute = AdminNetworkRouteImport.update({
@@ -107,6 +130,31 @@ const JoinSlugRoute = JoinSlugRouteImport.update({
 const PortalIndexRoute = PortalIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => PortalRouteRoute,
+} as any)
+const PortalAnalyticsRoute = PortalAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => PortalRouteRoute,
+} as any)
+const PortalCommissionsRoute = PortalCommissionsRouteImport.update({
+  id: '/commissions',
+  path: '/commissions',
+  getParentRoute: () => PortalRouteRoute,
+} as any)
+const PortalLinksRoute = PortalLinksRouteImport.update({
+  id: '/links',
+  path: '/links',
+  getParentRoute: () => PortalRouteRoute,
+} as any)
+const PortalPayoutsRoute = PortalPayoutsRouteImport.update({
+  id: '/payouts',
+  path: '/payouts',
+  getParentRoute: () => PortalRouteRoute,
+} as any)
+const PortalProgramsRoute = PortalProgramsRouteImport.update({
+  id: '/programs',
+  path: '/programs',
   getParentRoute: () => PortalRouteRoute,
 } as any)
 const AdminPartnersIndexRoute = AdminPartnersIndexRouteImport.update({
@@ -161,7 +209,10 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteRouteWithChildren
   '/portal': typeof PortalRouteRouteWithChildren
   '/login': typeof LoginRoute
+  '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
+  '/admin/conversions': typeof AdminConversionsRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
@@ -170,6 +221,11 @@ export interface FileRoutesByFullPath {
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/api/health': typeof ApiHealthRoute
   '/join/$slug': typeof JoinSlugRoute
+  '/portal/analytics': typeof PortalAnalyticsRoute
+  '/portal/commissions': typeof PortalCommissionsRoute
+  '/portal/links': typeof PortalLinksRoute
+  '/portal/payouts': typeof PortalPayoutsRoute
+  '/portal/programs': typeof PortalProgramsRoute
   '/admin/': typeof AdminIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
@@ -185,7 +241,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
+  '/admin/conversions': typeof AdminConversionsRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
@@ -194,6 +253,11 @@ export interface FileRoutesByTo {
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/api/health': typeof ApiHealthRoute
   '/join/$slug': typeof JoinSlugRoute
+  '/portal/analytics': typeof PortalAnalyticsRoute
+  '/portal/commissions': typeof PortalCommissionsRoute
+  '/portal/links': typeof PortalLinksRoute
+  '/portal/payouts': typeof PortalPayoutsRoute
+  '/portal/programs': typeof PortalProgramsRoute
   '/admin': typeof AdminIndexRoute
   '/portal': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
@@ -212,7 +276,10 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteRouteWithChildren
   '/portal': typeof PortalRouteRouteWithChildren
   '/login': typeof LoginRoute
+  '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
+  '/admin/conversions': typeof AdminConversionsRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
@@ -221,6 +288,11 @@ export interface FileRoutesById {
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/api/health': typeof ApiHealthRoute
   '/join/$slug': typeof JoinSlugRoute
+  '/portal/analytics': typeof PortalAnalyticsRoute
+  '/portal/commissions': typeof PortalCommissionsRoute
+  '/portal/links': typeof PortalLinksRoute
+  '/portal/payouts': typeof PortalPayoutsRoute
+  '/portal/programs': typeof PortalProgramsRoute
   '/admin/': typeof AdminIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
@@ -240,7 +312,10 @@ export interface FileRouteTypes {
     | '/admin'
     | '/portal'
     | '/login'
+    | '/admin/analytics'
+    | '/admin/audit'
     | '/admin/commissions'
+    | '/admin/conversions'
     | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
@@ -249,6 +324,11 @@ export interface FileRouteTypes {
     | '/admin/webhooks'
     | '/api/health'
     | '/join/$slug'
+    | '/portal/analytics'
+    | '/portal/commissions'
+    | '/portal/links'
+    | '/portal/payouts'
+    | '/portal/programs'
     | '/admin/'
     | '/portal/'
     | '/admin/partners/$id'
@@ -264,7 +344,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/admin/analytics'
+    | '/admin/audit'
     | '/admin/commissions'
+    | '/admin/conversions'
     | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
@@ -273,6 +356,11 @@ export interface FileRouteTypes {
     | '/admin/webhooks'
     | '/api/health'
     | '/join/$slug'
+    | '/portal/analytics'
+    | '/portal/commissions'
+    | '/portal/links'
+    | '/portal/payouts'
+    | '/portal/programs'
     | '/admin'
     | '/portal'
     | '/admin/partners/$id'
@@ -290,7 +378,10 @@ export interface FileRouteTypes {
     | '/admin'
     | '/portal'
     | '/login'
+    | '/admin/analytics'
+    | '/admin/audit'
     | '/admin/commissions'
+    | '/admin/conversions'
     | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
@@ -299,6 +390,11 @@ export interface FileRouteTypes {
     | '/admin/webhooks'
     | '/api/health'
     | '/join/$slug'
+    | '/portal/analytics'
+    | '/portal/commissions'
+    | '/portal/links'
+    | '/portal/payouts'
+    | '/portal/programs'
     | '/admin/'
     | '/portal/'
     | '/admin/partners/$id'
@@ -365,11 +461,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/analytics': {
+      id: '/admin/analytics'
+      path: '/analytics'
+      fullPath: '/admin/analytics'
+      preLoaderRoute: typeof AdminAnalyticsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/audit': {
+      id: '/admin/audit'
+      path: '/audit'
+      fullPath: '/admin/audit'
+      preLoaderRoute: typeof AdminAuditRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/commissions': {
       id: '/admin/commissions'
       path: '/commissions'
       fullPath: '/admin/commissions'
       preLoaderRoute: typeof AdminCommissionsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/conversions': {
+      id: '/admin/conversions'
+      path: '/conversions'
+      fullPath: '/admin/conversions'
+      preLoaderRoute: typeof AdminConversionsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/network': {
@@ -433,6 +550,41 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/portal/'
       preLoaderRoute: typeof PortalIndexRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/analytics': {
+      id: '/portal/analytics'
+      path: '/analytics'
+      fullPath: '/portal/analytics'
+      preLoaderRoute: typeof PortalAnalyticsRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/commissions': {
+      id: '/portal/commissions'
+      path: '/commissions'
+      fullPath: '/portal/commissions'
+      preLoaderRoute: typeof PortalCommissionsRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/links': {
+      id: '/portal/links'
+      path: '/links'
+      fullPath: '/portal/links'
+      preLoaderRoute: typeof PortalLinksRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/payouts': {
+      id: '/portal/payouts'
+      path: '/payouts'
+      fullPath: '/portal/payouts'
+      preLoaderRoute: typeof PortalPayoutsRouteImport
+      parentRoute: typeof PortalRouteRoute
+    }
+    '/portal/programs': {
+      id: '/portal/programs'
+      path: '/programs'
+      fullPath: '/portal/programs'
+      preLoaderRoute: typeof PortalProgramsRouteImport
       parentRoute: typeof PortalRouteRoute
     }
     '/admin/partners/': {
@@ -502,7 +654,10 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteRouteChildren {
+  AdminAnalyticsRoute: typeof AdminAnalyticsRoute
+  AdminAuditRoute: typeof AdminAuditRoute
   AdminCommissionsRoute: typeof AdminCommissionsRoute
+  AdminConversionsRoute: typeof AdminConversionsRoute
   AdminNetworkRoute: typeof AdminNetworkRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
   AdminProgramsRoute: typeof AdminProgramsRoute
@@ -515,7 +670,10 @@ interface AdminRouteRouteChildren {
 }
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
+  AdminAnalyticsRoute: AdminAnalyticsRoute,
+  AdminAuditRoute: AdminAuditRoute,
   AdminCommissionsRoute: AdminCommissionsRoute,
+  AdminConversionsRoute: AdminConversionsRoute,
   AdminNetworkRoute: AdminNetworkRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,
   AdminProgramsRoute: AdminProgramsRoute,
@@ -532,10 +690,20 @@ const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
 )
 
 interface PortalRouteRouteChildren {
+  PortalAnalyticsRoute: typeof PortalAnalyticsRoute
+  PortalCommissionsRoute: typeof PortalCommissionsRoute
+  PortalLinksRoute: typeof PortalLinksRoute
+  PortalPayoutsRoute: typeof PortalPayoutsRoute
+  PortalProgramsRoute: typeof PortalProgramsRoute
   PortalIndexRoute: typeof PortalIndexRoute
 }
 
 const PortalRouteRouteChildren: PortalRouteRouteChildren = {
+  PortalAnalyticsRoute: PortalAnalyticsRoute,
+  PortalCommissionsRoute: PortalCommissionsRoute,
+  PortalLinksRoute: PortalLinksRoute,
+  PortalPayoutsRoute: PortalPayoutsRoute,
+  PortalProgramsRoute: PortalProgramsRoute,
   PortalIndexRoute: PortalIndexRoute,
 }
 

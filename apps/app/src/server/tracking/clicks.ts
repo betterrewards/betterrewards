@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
-import { createClickId } from "@betterrewards/core";
-import { and, eq, isNull } from "drizzle-orm";
+import { createClickId, isProgramOpen } from "@betterrewards/core";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { isbot } from "isbot";
 import type { Database } from "../db/index";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
@@ -40,8 +40,15 @@ export type ActiveCode = {
   destinationUrl: string;
 };
 
-/** A referral code that may produce clicks: code enabled and partner approved. */
-export async function findActiveCode(db: Database, rawCode: string): Promise<ActiveCode | null> {
+const programOpenAt = (now: Date) =>
+  and(eq(programs.status, "active"), or(isNull(programs.endsAt), gt(programs.endsAt, now)));
+
+/** A referral code that may produce clicks: code enabled, partner approved, program open. */
+export async function findActiveCode(
+  db: Database,
+  rawCode: string,
+  now = new Date(),
+): Promise<ActiveCode | null> {
   const code = normalizeCode(rawCode);
   if (!code) return null;
   const [row] = await db
@@ -58,9 +65,32 @@ export async function findActiveCode(db: Database, rawCode: string): Promise<Act
         eq(referralCodes.code, code),
         isNull(referralCodes.disabledAt),
         eq(partners.status, "approved"),
+        programOpenAt(now),
       ),
     );
   return row ?? null;
+}
+
+/** The program name when a code is valid but its program has ended (for the ended page). */
+export async function closedProgramForCode(
+  db: Database,
+  rawCode: string,
+  now = new Date(),
+): Promise<string | null> {
+  const code = normalizeCode(rawCode);
+  if (!code) return null;
+  const [row] = await db
+    .select({
+      name: programs.name,
+      status: programs.status,
+      endsAt: programs.endsAt,
+    })
+    .from(referralCodes)
+    .innerJoin(partners, eq(partners.id, referralCodes.partnerId))
+    .innerJoin(programs, eq(programs.id, partners.programId))
+    .where(and(eq(referralCodes.code, code), isNull(referralCodes.disabledAt)));
+  if (!row || isProgramOpen({ status: row.status, endsAt: row.endsAt }, now)) return null;
+  return row.name;
 }
 
 /** Records a click through the AnalyticsStore and returns its id (the attribution reference). */
@@ -97,6 +127,7 @@ export async function recordClick(
 export async function promotionCodeForClick(
   db: Database,
   clickId: string,
+  now = new Date(),
 ): Promise<{ code: string; id: string } | null> {
   const [row] = await db
     .select({ code: promotionCodes.code, id: promotionCodes.stripePromotionCodeId })
@@ -110,7 +141,8 @@ export async function promotionCodeForClick(
         eq(promotionCodes.active, true),
       ),
     )
-    .where(and(eq(clicks.id, clickId), eq(partners.status, "approved")))
+    .innerJoin(programs, eq(programs.id, partners.programId))
+    .where(and(eq(clicks.id, clickId), eq(partners.status, "approved"), programOpenAt(now)))
     .limit(1);
   return row ?? null;
 }

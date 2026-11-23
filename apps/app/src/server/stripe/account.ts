@@ -14,6 +14,8 @@ export interface StripeAccount {
     percentOff: number;
     duration: "once" | "forever" | "repeating";
     durationInMonths: number | null;
+    /** Limits the discount to these Stripe products. Empty = every product. */
+    appliesToProducts: readonly string[];
   }): Promise<string>;
   createPromotionCode(input: {
     couponId: string;
@@ -21,7 +23,11 @@ export interface StripeAccount {
     metadata: Record<string, string>;
   }): Promise<{ id: string; code: string }>;
   setPromotionCodeActive(id: string, active: boolean): Promise<void>;
+  /** Whether an active promotion code with this text exists in the account (case-insensitive). */
+  isPromotionCodeTaken(code: string): Promise<boolean>;
   retrievePromotionCode(id: string): Promise<{ id: string; code: string; couponId: string } | null>;
+  /** Whether the code is on in Stripe; null if it no longer exists. Needs read access only. */
+  promotionCodeActive(id: string): Promise<boolean | null>;
 }
 
 export type CatalogProduct = {
@@ -150,9 +156,17 @@ export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeA
         ...(input.duration === "repeating" && input.durationInMonths
           ? { duration_in_months: input.durationInMonths }
           : {}),
+        ...(input.appliesToProducts.length > 0
+          ? { applies_to: { products: [...input.appliesToProducts] } }
+          : {}),
         metadata: { source: "betterrewards" },
       });
       return coupon.id;
+    },
+
+    async isPromotionCodeTaken(code) {
+      const found = await stripe.promotionCodes.list({ code, active: true, limit: 1 });
+      return found.data.length > 0;
     },
 
     async createPromotionCode(input) {
@@ -166,6 +180,20 @@ export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeA
 
     async setPromotionCodeActive(id, active) {
       await stripe.promotionCodes.update(id, { active });
+    },
+
+    async promotionCodeActive(id) {
+      try {
+        return (await stripe.promotionCodes.retrieve(id)).active;
+      } catch (error) {
+        if (
+          error instanceof Stripe.errors.StripeInvalidRequestError &&
+          error.code === "resource_missing"
+        ) {
+          return null;
+        }
+        throw error;
+      }
     },
 
     async retrievePromotionCode(id) {

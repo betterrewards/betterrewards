@@ -2,10 +2,22 @@ import { createId } from "@betterrewards/core";
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import {
+  ANALYTICS_RANGES,
+  type AnalyticsDays,
+  analyticsPrograms,
+  analyticsReport,
+} from "../services/analytics";
+import { adminChecklist, listAuditEvents, listConversions } from "../services/insights";
 import { requireOwner, requireStaff } from "../auth/session.server";
 import { getContext, stripeWebhookUrl } from "../context";
 import { settings, users, webhookEndpoints } from "../db/schema/index";
 import { QUEUES } from "../queue";
+import {
+  programCodeIssues,
+  queueProgramEndedEmails,
+  setProgramArchived,
+} from "../services/program-lifecycle";
 import { recordAudit } from "../services/audit";
 import { getPayeeDetails } from "../services/payees";
 import { checkStripe, importCatalog } from "../services/catalog";
@@ -24,7 +36,6 @@ import {
   createProgram,
   listPrograms,
   programInputSchema,
-  setProgramArchived,
   updateProgram,
 } from "../services/programs";
 import {
@@ -42,6 +53,50 @@ import {
 import { endpointSecret, OUTBOUND_EVENT_TYPES } from "../services/webhooks";
 import { HANDLED_STRIPE_EVENTS } from "@betterrewards/core";
 
+const analyticsQuerySchema = z.object({
+  days: z.coerce
+    .number()
+    .refine((value): value is AnalyticsDays => ANALYTICS_RANGES.some((days) => days === value))
+    .default(30),
+  program: z.string().max(64).optional(),
+});
+
+export const getAnalyticsFn = createServerFn({ method: "GET" })
+  .validator(analyticsQuerySchema)
+  .handler(async ({ data }) => {
+    await requireStaff();
+    const { db } = getContext();
+    const [report, programOptions] = await Promise.all([
+      analyticsReport(db, { days: data.days, now: new Date(), programId: data.program }),
+      analyticsPrograms(db),
+    ]);
+    return { report, programs: programOptions };
+  });
+
+export const getConversionsFn = createServerFn({ method: "GET" })
+  .validator(
+    z.object({
+      program: z.string().max(64).optional(),
+      state: z.enum(["pending", "approved", "paid", "void"]).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireStaff();
+    const { db } = getContext();
+    const [conversions, programOptions] = await Promise.all([
+      listConversions(db, { programId: data.program, state: data.state }),
+      analyticsPrograms(db),
+    ]);
+    return { conversions, programs: programOptions };
+  });
+
+export const getAuditLogFn = createServerFn({ method: "GET" })
+  .validator(z.object({ type: z.string().max(64).optional() }))
+  .handler(async ({ data }) => {
+    await requireStaff();
+    return listAuditEvents(getContext().db, { type: data.type });
+  });
+
 // Server functions behind the admin UI (owner and admins). Each one checks the session.
 
 const id = z.object({ id: z.string().min(1).max(64) });
@@ -51,7 +106,12 @@ const durationSchema = programInputSchema.shape.duration;
 
 export const getOverview = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
-  return adminOverview(getContext().db, new Date());
+  const { db } = getContext();
+  const [overview, checklist] = await Promise.all([
+    adminOverview(db, new Date()),
+    adminChecklist(db),
+  ]);
+  return { ...overview, checklist };
 });
 
 // --- Partners ----------------------------------------------------------------------------------
@@ -128,6 +188,13 @@ export const setPartnerStatusFn = createServerFn({ method: "POST" })
         { singletonKey: `approved:${data.id}` },
       );
     }
+    if (data.status === "rejected") {
+      await ctx.jobs.send(
+        QUEUES.notification,
+        { type: "partner_rejected", partnerId: data.id },
+        { singletonKey: `rejected:${data.id}` },
+      );
+    }
   });
 
 export const setPartnerOverrideFn = createServerFn({ method: "POST" })
@@ -178,8 +245,20 @@ export const createPromotionCodeFn = createServerFn({ method: "POST" })
 export const getPrograms = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
   const ctx = getContext();
-  const [programs, catalog] = await Promise.all([listPrograms(ctx.db), listCatalog(ctx.db)]);
-  return { programs, catalog, stripeConfigured: ctx.account !== null };
+  const [programs, catalog, codeIssues] = await Promise.all([
+    listPrograms(ctx.db),
+    listCatalog(ctx.db),
+    programCodeIssues(ctx.db, new Date()),
+  ]);
+  return {
+    programs: programs.map((program) => ({
+      ...program,
+      codesStuckOn: codeIssues.get(program.id)?.stuckOn ?? 0,
+      codesStuckOff: codeIssues.get(program.id)?.stuckOff ?? 0,
+    })),
+    catalog,
+    stripeConfigured: ctx.account !== null,
+  };
 });
 
 export const createProgramFn = createServerFn({ method: "POST" })
@@ -202,7 +281,15 @@ export const archiveProgramFn = createServerFn({ method: "POST" })
   .validator(id.extend({ archived: z.boolean() }))
   .handler(async ({ data }) => {
     const user = await requireStaff();
-    await setProgramArchived(getContext().db, data.id, data.archived, user.id);
+    const ctx = getContext();
+    const { changed } = await setProgramArchived(
+      ctx.db,
+      ctx.account,
+      data.id,
+      data.archived,
+      user.id,
+    );
+    if (changed && data.archived) await queueProgramEndedEmails(ctx.db, ctx.jobs, data.id);
   });
 
 // --- Ledger and payouts -------------------------------------------------------------------------

@@ -11,6 +11,7 @@ import {
   payouts,
   referralCodes,
   referrals,
+  settings,
 } from "../src/server/db/schema/index";
 import { approveDueEntries } from "../src/server/services/ledger";
 import { createOwner } from "../src/server/services/owner";
@@ -32,6 +33,10 @@ async function main() {
     }
     const now = new Date();
     const { userId: ownerId } = await createOwner(db, ownerEmail, { replace: true });
+    await db
+      .insert(settings)
+      .values({ id: 1, businessName: "Acme SaaS" })
+      .onConflictDoUpdate({ target: settings.id, set: { businessName: "Acme SaaS" } });
 
     const programId = await createProgram(
       db,
@@ -93,21 +98,49 @@ async function main() {
         .select()
         .from(referralCodes)
         .where(eq(referralCodes.partnerId, partnerId));
-      const rows = Array.from({ length: 60 + index * 40 }, (_, i) => ({
-        id: createClickId(),
-        partnerId,
-        code: code?.code ?? "demo",
-        source: i % 4 === 0 ? ("short_link" as const) : ("snippet" as const),
-        landingUrl: "https://saas.example.com/",
-        referrer: referrers[i % 3] ?? null,
-        referrerHost: referrers[i % 3] ? new URL(referrers[i % 3] ?? "").hostname : null,
-        isBot: i % 9 === 0,
-        createdAt: new Date(now.getTime() - ((i * 7) % 30) * DAY - i * 60_000),
-      }));
+      // A varied daily pattern, so the clicks chart reads as a chart instead of a wall of
+      // equally tall bars.
+      const dailyPattern = [
+        1, 4, 2, 7, 3, 0, 5, 2, 8, 1, 3, 6, 1, 4, 7, 2, 5, 0, 3, 8, 1, 6, 2, 4, 7, 1, 5, 3, 2, 6,
+      ];
+      const rows: (typeof clicks.$inferInsert)[] = [];
+      // 60 days: the recent 30 drive the chart, the older 30 give the dashboard a real delta.
+      for (let day = 0; day < 60; day += 1) {
+        const recent = day < 30;
+        const base = dailyPattern[day % 30] ?? 0;
+        const count = Math.round(base * (recent ? 1 : 0.7)) + (recent ? index * 2 : index);
+        for (let k = 0; k < count; k += 1) {
+          const i = rows.length;
+          rows.push({
+            id: createClickId(),
+            partnerId,
+            code: code?.code ?? "demo",
+            source: i % 4 === 0 ? ("short_link" as const) : ("snippet" as const),
+            landingUrl: "https://saas.example.com/",
+            referrer: referrers[i % 3] ?? null,
+            referrerHost: referrers[i % 3] ? new URL(referrers[i % 3] ?? "").hostname : null,
+            isBot: i % 9 === 0,
+            createdAt: new Date(now.getTime() - day * DAY - k * 43 * 60_000),
+          });
+        }
+      }
       await db.insert(clicks).values(rows);
     }
 
     // Referred customers with earnings at different ages: some past the hold period.
+    // Realistic-looking Stripe ids — the portal only ever shows them masked.
+    const demoCustomerIds = [
+      "cus_QZ8xK2mN9vBq",
+      "cus_T4rWpL7yHd3e",
+      "cus_M9cBnJ5aFg2X",
+      "cus_Kw6eVtR3zP8s",
+      "cus_Hy2nDqL8mCv5",
+      "cus_Rt5uGx7wNb1z",
+      "cus_Fp3kJq9sEa6d",
+      "cus_Vn8mZc4tYu2o",
+      "cus_Ed7wSb1xKr9g",
+      "cus_Lq4vN6hTj3pm",
+    ];
     let customer = 0;
     for (const partnerId of partnerIds.slice(0, 2)) {
       for (const ageDays of [75, 50, 35, 10, 3]) {
@@ -118,7 +151,8 @@ async function main() {
           .values({
             id: createId("ref"),
             partnerId,
-            stripeCustomerId: `cus_demo${String(customer).padStart(4, "0")}`,
+            stripeCustomerId:
+              demoCustomerIds.at((customer - 1) % demoCustomerIds.length) ?? `cus_${customer}`,
             source: "click",
             createdAt,
           })

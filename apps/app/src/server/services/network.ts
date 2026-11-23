@@ -1,3 +1,4 @@
+import { isProgramOpen } from "@betterrewards/core";
 import {
   type AggregateReport,
   consentAssertionSchema,
@@ -11,7 +12,21 @@ import {
   publicKeyFromPrivateKey,
   verifyToken,
 } from "@betterrewards/protocol";
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, sql, sum } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+  sum,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "../db/index";
 import {
@@ -219,11 +234,17 @@ export async function disconnectNetwork(
 }
 
 /** Programs the owner chose to list, in the protocol's shape. */
-export async function listingsToPublish(db: Database): Promise<Listing[]> {
+export async function listingsToPublish(db: Database, at = new Date()): Promise<Listing[]> {
   const rows = await db
     .select()
     .from(programs)
-    .where(and(eq(programs.status, "active"), eq(programs.networkListed, true)))
+    .where(
+      and(
+        eq(programs.status, "active"),
+        eq(programs.networkListed, true),
+        or(isNull(programs.endsAt), gt(programs.endsAt, at)),
+      ),
+    )
     .orderBy(asc(programs.createdAt))
     .limit(100);
   return rows.map((program) => ({
@@ -272,7 +293,7 @@ export async function syncNetwork(
       connection.instanceId,
       await signingKey(config, connection.publicKey),
     );
-    const listings = await listingsToPublish(db);
+    const listings = await listingsToPublish(db, now());
     const hash = await sha256(JSON.stringify(listings));
     let published = false;
     if (hash !== connection.listingsHash) {
@@ -371,6 +392,16 @@ export async function decideNetworkApplication(
   now = new Date(),
   account: StripeAccount | null = null,
 ): Promise<{ created: string[] }> {
+  if (input.decision === "approved") {
+    const [target] = await db
+      .select({ status: programs.status, endsAt: programs.endsAt })
+      .from(networkApplications)
+      .innerJoin(programs, eq(programs.id, networkApplications.programId))
+      .where(eq(networkApplications.id, input.id));
+    if (target && !isProgramOpen(target, now)) {
+      throw new ServiceError("program_closed", "This program has ended. Restore it first.");
+    }
+  }
   const updated = await db
     .update(networkApplications)
     .set({ status: input.decision, decidedAt: now, decidedByUserId: input.actorUserId })
@@ -396,6 +427,7 @@ export async function decideNetworkApplication(
       profileId: application.profileId,
       email: known.email,
       name: known.name,
+      now,
     }),
   };
 }
@@ -408,7 +440,7 @@ export async function decideNetworkApplication(
 async function linkApprovedApplications(
   db: Database,
   account: StripeAccount | null,
-  input: { profileId: string; email: string; name: string },
+  input: { profileId: string; email: string; name: string; now: Date },
 ): Promise<string[]> {
   const approved = await db
     .select()
@@ -439,6 +471,12 @@ async function linkApprovedApplications(
         .set({ networkProfileId: input.profileId })
         .where(and(eq(partners.id, partnerId), isNull(partners.networkProfileId)));
     } else {
+      // Left unlinked if the program closed after approval; sharing again after a restore links it.
+      const [program] = await db
+        .select({ status: programs.status, endsAt: programs.endsAt })
+        .from(programs)
+        .where(eq(programs.id, application.programId));
+      if (!program || !isProgramOpen(program, input.now)) continue;
       partnerId = await createPartner(
         db,
         account,
@@ -450,6 +488,7 @@ async function linkApprovedApplications(
           approve: true,
         },
         application.decidedByUserId,
+        input.now,
       );
       await db
         .update(partners)
@@ -720,6 +759,7 @@ export async function completeConsent(
     profileId: assertion.profileId,
     email,
     name: assertion.displayName,
+    now,
   });
   const memberships = await db
     .select({ id: partners.id, programId: partners.programId })

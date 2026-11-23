@@ -1,0 +1,122 @@
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
+import { ApplyForm } from "~/components/apply-form";
+import { Card, Empty, PageHeader, StatusBadge } from "~/components/kit";
+import { Button } from "~/components/ui/button";
+import { formatDate, formatMoney } from "~/lib/format";
+import { getPortalPrograms } from "~/server/fns/portal";
+
+export const Route = createFileRoute("/portal/programs")({
+  loader: () => getPortalPrograms().catch(() => null),
+  component: PortalPrograms,
+});
+
+function PortalPrograms() {
+  const t = useTranslations("portalPrograms");
+  const tp = useTranslations("programs");
+  const tportal = useTranslations("portal");
+  const locale = useLocale();
+  const router = useRouter();
+  const data = Route.useLoaderData();
+  const [joining, setJoining] = useState<string | null>(null);
+  if (!data) {
+    return (
+      <Card>
+        <Empty>{tportal("noProfile")}</Empty>
+      </Card>
+    );
+  }
+  const joined = data.programs.filter((program) => program.status !== null);
+  const available = data.programs.filter((program) => program.status === null);
+  const terms = (program: (typeof data.programs)[number]) => {
+    const rate =
+      program.rateType === "percent"
+        ? `${(program.rateBps ?? 0) / 100}%`
+        : formatMoney(program.rateAmount ?? 0, program.rateCurrency ?? "usd", locale);
+    const duration =
+      program.durationKind === "first_payment"
+        ? tp("firstPayment")
+        : program.durationKind === "lifetime"
+          ? tp("lifetime")
+          : `${program.durationMonths} ${tp("months")}`;
+    return `${rate} · ${duration}`;
+  };
+  return (
+    <>
+      <PageHeader title={t("title")} description={t("description")} />
+      <Card title={t("yours")}>
+        <ul className="grid gap-2">
+          {joined.map((program) => (
+            <li
+              key={program.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+            >
+              <span>
+                <span className="block font-medium">{program.name}</span>
+                <span className="block text-xs text-muted-foreground">{terms(program)}</span>
+                {!program.open ? (
+                  <span className="block text-xs text-destructive">{t("ended")}</span>
+                ) : null}
+              </span>
+              <span className="flex items-center gap-2">
+                <StatusBadge state={program.status ?? "pending"} />
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/portal" search={{ program: program.id }}>
+                    {t("open")}
+                  </Link>
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <Card title={t("more")} className="mt-4">
+        {available.length === 0 ? (
+          <Empty>{t("none")}</Empty>
+        ) : (
+          <ul className="grid gap-3">
+            {available.map((program) => (
+              <li key={program.id} className="rounded-lg border p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="font-medium">{program.name}</div>
+                    <div className="text-xs text-muted-foreground">{terms(program)}</div>
+                    {program.description ? (
+                      <p className="mt-2 max-w-xl text-sm text-muted-foreground">
+                        {program.description}
+                      </p>
+                    ) : null}
+                    {program.endsAt ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {t("endsOn", { date: formatDate(program.endsAt, locale) })}
+                      </p>
+                    ) : null}
+                  </div>
+                  {joining !== program.id ? (
+                    <Button size="sm" onClick={() => setJoining(program.id)}>
+                      {t("join")}
+                    </Button>
+                  ) : null}
+                </div>
+                {joining === program.id ? (
+                  <div className="mt-4 max-w-md">
+                    <ApplyForm
+                      programSlug={program.slug}
+                      defaultName={data.defaultName}
+                      submitLabel={t("send")}
+                      onApplied={() => {
+                        setJoining(null);
+                        void router.invalidate();
+                      }}
+                    />
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </>
+  );
+}

@@ -1,0 +1,200 @@
+import { useLocale, useTranslations } from "use-intl";
+import { Card, ClicksChart, Empty, nativeSelectClass, Stat } from "~/components/kit";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "~/components/ui/table";
+import { formatDate, formatMoney } from "~/lib/format";
+
+type Money = { currency: string; revenue: number; commission: number };
+type Counters = {
+  clicks: number;
+  visits: number;
+  customers: number;
+  conversions: number;
+  money: Money[];
+};
+type Report = {
+  from: Date | string;
+  to: Date | string;
+  totals: Counters;
+  daily: { day: string; clicks: number; visits: number }[];
+  byProgram: (Counters & { id: string; name: string })[];
+  byPartner: (Counters & { id: string; name: string; programName: string })[];
+  referrers: { referrerHost: string | null; visits: number }[];
+};
+
+const RANGES = [7, 30, 90] as const;
+
+/** Time range and program filters. */
+export function AnalyticsFilters(props: {
+  days: number;
+  program: string | undefined;
+  programs: { id: string; name: string }[];
+  onChange: (next: { days: 7 | 30 | 90; program: string | undefined }) => void;
+}) {
+  const t = useTranslations("analytics");
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div
+        role="group"
+        aria-label={t("range")}
+        className="inline-flex gap-1 rounded-full bg-muted p-1"
+      >
+        {RANGES.map((days) => (
+          <button
+            key={days}
+            type="button"
+            aria-pressed={props.days === days}
+            onClick={() => props.onChange({ days, program: props.program })}
+            className="cursor-pointer rounded-full px-3 py-1 text-xs font-medium aria-pressed:bg-card aria-pressed:shadow-sm"
+          >
+            {t("days", { days })}
+          </button>
+        ))}
+      </div>
+      {props.programs.length > 1 ? (
+        <select
+          aria-label={t("program")}
+          className={nativeSelectClass}
+          value={props.program ?? ""}
+          onChange={(event) => {
+            const days = RANGES.find((value) => value === props.days) ?? 30;
+            props.onChange({ days, program: event.target.value || undefined });
+          }}
+        >
+          <option value="">{t("allPrograms")}</option>
+          {props.programs.map((program) => (
+            <option key={program.id} value={program.id}>
+              {program.name}
+            </option>
+          ))}
+        </select>
+      ) : null}
+    </div>
+  );
+}
+
+function moneyText(rows: Money[], field: "revenue" | "commission", locale: string) {
+  if (rows.length === 0) return "—";
+  return rows.map((row) => formatMoney(row[field], row.currency, locale)).join(" · ");
+}
+
+function rate(part: number, whole: number) {
+  return whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : "—";
+}
+
+function Breakdown(props: {
+  title: string;
+  rows: (Counters & { id: string; name: string; programName?: string })[];
+}) {
+  const t = useTranslations("analytics");
+  const locale = useLocale();
+  return (
+    <Card title={props.title} className="mt-4">
+      {props.rows.length === 0 ? (
+        <Empty>{t("noData")}</Empty>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("name")}</TableHead>
+              <TableHead className="text-right">{t("clicks")}</TableHead>
+              <TableHead className="text-right">{t("customers")}</TableHead>
+              <TableHead className="text-right">{t("conversionRate")}</TableHead>
+              <TableHead className="text-right">{t("revenue")}</TableHead>
+              <TableHead className="text-right">{t("commission")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {props.rows.map((row) => (
+              <TableRow key={row.id}>
+                <TableCell>
+                  <div className="font-medium">{row.name}</div>
+                  {row.programName ? (
+                    <div className="text-xs text-muted-foreground">{row.programName}</div>
+                  ) : null}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{row.clicks}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.customers}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {rate(row.customers, row.visits)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {moneyText(row.money, "revenue", locale)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {moneyText(row.money, "commission", locale)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Card>
+  );
+}
+
+/** The report body shared by the admin and portal analytics pages. */
+export function AnalyticsReport({
+  report,
+  showPartners,
+}: {
+  report: Report;
+  showPartners: boolean;
+}) {
+  const t = useTranslations("analytics");
+  const locale = useLocale();
+  const { totals } = report;
+  return (
+    <>
+      <p className="mb-4 text-sm text-muted-foreground">
+        {t("period", { from: formatDate(report.from, locale), to: formatDate(report.to, locale) })}
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat
+          label={t("clicks")}
+          value={totals.clicks}
+          hint={t("visits", { count: totals.visits })}
+        />
+        <Stat
+          label={t("customers")}
+          value={totals.customers}
+          hint={t("conversionHint", { rate: rate(totals.customers, totals.visits) })}
+        />
+        <Stat label={t("revenue")} value={moneyText(totals.money, "revenue", locale)} />
+        <Stat
+          highlight
+          label={t("commission")}
+          value={moneyText(totals.money, "commission", locale)}
+          hint={t("conversions", { count: totals.conversions })}
+        />
+      </div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-[2fr_1fr]">
+        <Card title={t("dailyClicks")}>
+          <ClicksChart data={report.daily} />
+        </Card>
+        <Card title={t("referrers")}>
+          {report.referrers.length === 0 ? (
+            <Empty>{t("noData")}</Empty>
+          ) : (
+            <ul className="grid gap-2 text-sm">
+              {report.referrers.map((row) => (
+                <li key={row.referrerHost ?? "direct"} className="flex justify-between gap-3">
+                  <span className="truncate">{row.referrerHost ?? t("direct")}</span>
+                  <span className="tabular-nums text-muted-foreground">{row.visits}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+      <Breakdown title={t("byProgram")} rows={report.byProgram} />
+      {showPartners ? <Breakdown title={t("byPartner")} rows={report.byPartner} /> : null}
+    </>
+  );
+}

@@ -1,0 +1,61 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useTranslations } from "use-intl";
+import { z } from "zod";
+import { Card, CopyField, Empty, PageHeader } from "~/components/kit";
+import { ProgramSwitcher } from "~/components/portal";
+import { getPortal } from "~/server/fns/portal";
+
+export const Route = createFileRoute("/portal/links")({
+  validateSearch: z.object({ program: z.string().max(64).optional() }),
+  loaderDeps: ({ search }) => ({ program: search.program }),
+  loader: ({ deps }) => getPortal({ data: deps }).catch(() => null),
+  component: PortalLinks,
+});
+
+/** The referral link, short link and discount code, ready to copy. */
+function PortalLinks() {
+  const t = useTranslations("portal");
+  const tc = useTranslations("common");
+  const data = Route.useLoaderData();
+
+  if (!data)
+    return (
+      <Card>
+        <Empty>{t("noProfile")}</Empty>
+      </Card>
+    );
+  return (
+    <>
+      <PageHeader
+        title={t("linksTitle")}
+        description={data.program.name}
+        actions={<ProgramSwitcher data={data} to="/portal/links" />}
+      />
+      {!data.overview ? (
+        <Card>
+          <Empty>{data.partner.status === "rejected" ? t("rejected") : t("pendingReview")}</Empty>
+        </Card>
+      ) : (
+        <Card title={t("yourLink")}>
+          <div className="grid gap-2">
+            {data.links ? <CopyField value={data.links.via} /> : <Empty>{tc("none")}</Empty>}
+            {data.links?.short ? (
+              <>
+                <div className="text-xs text-muted-foreground">{t("shortLink")}</div>
+                <CopyField value={data.links.short} />
+              </>
+            ) : null}
+            {data.overview.promotionCodes
+              .filter((promo) => promo.active)
+              .map((promo) => (
+                <div key={promo.code}>
+                  <div className="text-xs text-muted-foreground">{t("promotionCode")}</div>
+                  <CopyField value={promo.code} />
+                </div>
+              ))}
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}

@@ -1,8 +1,7 @@
-import { and, asc, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import type { Database } from "../db/index";
 import {
-  clicks,
   commissionEntries,
   partnerOverrides,
   partners,
@@ -26,40 +25,152 @@ const DAY = 24 * 60 * 60 * 1000;
 
 // Read models for the admin UI and partner portal. Pure queries; no writes.
 
+/** Sparse per-day rows aligned onto the chart's day skeleton. */
+function fillDays(days: string[], points: { day: string; value: number }[]) {
+  const byDay = new Map(points.map((point) => [point.day, point.value]));
+  return days.map((day) => ({ day, value: byDay.get(day) ?? 0 }));
+}
+
+/** Per-day commission totals; void entries excluded (same rules as balances). */
+async function dailyLedger(db: Database, range: { from: Date; to?: Date }, partnerId?: string) {
+  return db
+    .select({
+      day: sql<string>`to_char(date_trunc('day', ${commissionEntries.createdAt} at time zone 'UTC'), 'YYYY-MM-DD')`,
+      earnings: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::int`,
+      revenue: sql<number>`coalesce(sum(${commissionEntries.commissionableRevenue}) filter (where ${commissionEntries.kind} = 'earning'), 0)::int`,
+    })
+    .from(commissionEntries)
+    .where(
+      and(
+        gte(commissionEntries.createdAt, range.from),
+        range.to ? sql`${commissionEntries.createdAt} < ${range.to}` : undefined,
+        sql`${commissionEntries.state} <> 'void'`,
+        partnerId ? eq(commissionEntries.partnerId, partnerId) : undefined,
+      ),
+    )
+    .groupBy(sql`1`);
+}
+
+/** Per-day attributed customers. */
+async function dailyReferrals(db: Database, from: Date, partnerId?: string) {
+  return db
+    .select({
+      day: sql<string>`to_char(date_trunc('day', ${referrals.createdAt} at time zone 'UTC'), 'YYYY-MM-DD')`,
+      value: sql<number>`count(*)::int`,
+    })
+    .from(referrals)
+    .where(
+      and(
+        gte(referrals.createdAt, from),
+        partnerId ? eq(referrals.partnerId, partnerId) : undefined,
+      ),
+    )
+    .groupBy(sql`1`);
+}
+
+const sumOf = <T>(rows: T[], pick: (row: T) => number) =>
+  rows.reduce((total, row) => total + pick(row), 0);
+
 export async function adminOverview(db: Database, now: Date) {
   const since = new Date(now.getTime() - 29 * DAY);
+  const previousSince = new Date(now.getTime() - 59 * DAY);
+  const previousTo = new Date(now.getTime() - 30 * DAY);
   const analytics = createPostgresAnalyticsStore(db);
-  const [daily, referrers, totals, newReferrals, pendingPartners, recentEvents] = await Promise.all(
-    [
-      analytics.dailyClicks({ from: since, to: now }),
-      analytics.topReferrers({ from: since, to: now }, 5),
-      balances(db),
-      db.$count(referrals, gte(referrals.createdAt, since)),
-      db.$count(partners, eq(partners.status, "pending")),
-      db
-        .select({
-          id: stripeEvents.id,
-          type: stripeEvents.type,
-          status: stripeEvents.status,
-          result: sql<string | null>`${stripeEvents.outcome}->>'result'`,
-          reason: sql<string | null>`${stripeEvents.outcome}->>'reason'`,
-          error: stripeEvents.error,
-          receivedAt: stripeEvents.receivedAt,
-        })
-        .from(stripeEvents)
-        .orderBy(desc(stripeEvents.receivedAt))
-        .limit(8),
-    ],
-  );
-  return {
+  const [
     daily,
+    previousDaily,
     referrers,
-    balances: totals,
-    clicks: daily.reduce((sum, day) => sum + day.clicks, 0),
-    visits: daily.reduce((sum, day) => sum + day.visits, 0),
+    totals,
     newReferrals,
+    joinedPartners,
     pendingPartners,
     recentEvents,
+    ledger,
+    referralSeries,
+    applications,
+    activePrograms,
+    settingsRows,
+  ] = await Promise.all([
+    analytics.dailyClicks({ from: since, to: now }),
+    analytics.dailyClicks({ from: previousSince, to: previousTo }),
+    analytics.topReferrers({ from: since, to: now }, 5),
+    balances(db),
+    db.$count(referrals, gte(referrals.createdAt, since)),
+    db.$count(partners, gte(partners.createdAt, since)),
+    db.$count(partners, eq(partners.status, "pending")),
+    db
+      .select({
+        id: stripeEvents.id,
+        type: stripeEvents.type,
+        status: stripeEvents.status,
+        result: sql<string | null>`${stripeEvents.outcome}->>'result'`,
+        reason: sql<string | null>`${stripeEvents.outcome}->>'reason'`,
+        error: stripeEvents.error,
+        receivedAt: stripeEvents.receivedAt,
+      })
+      .from(stripeEvents)
+      .orderBy(desc(stripeEvents.receivedAt))
+      .limit(8),
+    dailyLedger(db, { from: since }),
+    dailyReferrals(db, since),
+    db
+      .select({
+        id: partners.id,
+        name: partners.name,
+        email: partners.email,
+        programName: programs.name,
+        createdAt: partners.createdAt,
+      })
+      .from(partners)
+      .innerJoin(programs, eq(programs.id, partners.programId))
+      .where(eq(partners.status, "pending"))
+      .orderBy(desc(partners.createdAt))
+      .limit(5),
+    db
+      .select({
+        id: programs.id,
+        name: programs.name,
+        rateType: programs.rateType,
+        rateBps: programs.rateBps,
+        rateAmount: programs.rateAmount,
+        rateCurrency: programs.rateCurrency,
+        durationKind: programs.durationKind,
+        durationMonths: programs.durationMonths,
+        holdDays: programs.holdDays,
+        networkListed: programs.networkListed,
+      })
+      .from(programs)
+      .where(eq(programs.status, "active"))
+      .orderBy(asc(programs.createdAt)),
+    db.select().from(settings).limit(1),
+  ]);
+  const days = daily.map((row) => row.day);
+  return {
+    daily,
+    revenue: fillDays(
+      days,
+      ledger.map((row) => ({ day: row.day, value: row.revenue })),
+    ),
+    commission: fillDays(
+      days,
+      ledger.map((row) => ({ day: row.day, value: row.earnings })),
+    ),
+    sales: fillDays(days, referralSeries),
+    referrers,
+    balances: totals,
+    clicks: sumOf(daily, (row) => row.clicks),
+    visits: sumOf(daily, (row) => row.visits),
+    previousClicks: sumOf(previousDaily, (row) => row.clicks),
+    newReferrals,
+    joinedPartners,
+    pendingPartners,
+    recentEvents,
+    applications,
+    activePrograms,
+    businessName: settingsRows[0]?.businessName ?? "",
+    payoutMinimums: settingsRows[0]?.payoutMinimums ?? {},
+    periodFrom: since,
+    periodTo: now,
   };
 }
 
@@ -74,6 +185,7 @@ export async function listPartners(
       email: partners.email,
       status: partners.status,
       externalId: partners.externalId,
+      requestedCode: partners.requestedCode,
       programName: programs.name,
       createdAt: partners.createdAt,
       referrals: sql<number>`(select count(*)::int from ${referrals} r where r.partner_id = ${partners.id})`,
@@ -123,6 +235,35 @@ export async function partnerDetail(db: Database, partnerId: string) {
     balances: totals,
     entries,
   };
+}
+
+/**
+ * The partner's referred customers, newest first, with what each earned so far (earnings minus
+ * reversals; void entries excluded, matching the balances query). One row per currency.
+ */
+export async function recentReferrals(db: Database, partnerId: string, limit = 10) {
+  return db
+    .select({
+      id: referrals.id,
+      stripeCustomerId: referrals.stripeCustomerId,
+      source: referrals.source,
+      createdAt: referrals.createdAt,
+      currency: commissionEntries.currency,
+      earned: sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} in ('pending', 'approved', 'paid')), 0)::int`,
+      // The least settled entry decides: money still pending shows as pending.
+      state: sql<string | null>`case
+        when count(*) filter (where ${commissionEntries.state} = 'pending') > 0 then 'pending'
+        when count(*) filter (where ${commissionEntries.state} = 'approved') > 0 then 'approved'
+        when count(*) filter (where ${commissionEntries.state} = 'paid') > 0 then 'paid'
+        else null
+      end`,
+    })
+    .from(referrals)
+    .leftJoin(commissionEntries, eq(commissionEntries.referralId, referrals.id))
+    .where(eq(referrals.partnerId, partnerId))
+    .groupBy(referrals.id, commissionEntries.currency)
+    .orderBy(desc(referrals.createdAt))
+    .limit(limit);
 }
 
 export async function listEntries(
@@ -277,11 +418,37 @@ export async function partnerForUserInProgram(db: Database, userId: string, prog
 
 export async function portalOverview(db: Database, partnerId: string, now: Date) {
   const since = new Date(now.getTime() - 29 * DAY);
+  const previousSince = new Date(now.getTime() - 59 * DAY);
+  const previousTo = new Date(now.getTime() - 30 * DAY);
   const analytics = createPostgresAnalyticsStore(db);
-  const [daily, totals, referralCount, codes, promos, payoutRows] = await Promise.all([
+  const [
+    daily,
+    previousDaily,
+    totals,
+    referralCount,
+    periodReferrals,
+    previousReferrals,
+    codes,
+    promos,
+    payoutRows,
+    ledger,
+    previousLedger,
+    referralSeries,
+    settingsRows,
+  ] = await Promise.all([
     analytics.dailyClicks({ from: since, to: now, partnerId }),
+    analytics.dailyClicks({ from: previousSince, to: previousTo, partnerId }),
     balances(db, partnerId),
     db.$count(referrals, eq(referrals.partnerId, partnerId)),
+    db.$count(referrals, and(eq(referrals.partnerId, partnerId), gte(referrals.createdAt, since))),
+    db.$count(
+      referrals,
+      and(
+        eq(referrals.partnerId, partnerId),
+        gte(referrals.createdAt, previousSince),
+        sql`${referrals.createdAt} < ${previousTo}`,
+      ),
+    ),
     db
       .select({ code: referralCodes.code })
       .from(referralCodes)
@@ -303,18 +470,34 @@ export async function portalOverview(db: Database, partnerId: string, now: Date)
       .where(eq(payouts.partnerId, partnerId))
       .orderBy(desc(payouts.createdAt))
       .limit(50),
+    dailyLedger(db, { from: since }, partnerId),
+    dailyLedger(db, { from: previousSince, to: previousTo }, partnerId),
+    dailyReferrals(db, since, partnerId),
+    db.select().from(settings).limit(1),
   ]);
-  const [clickTotal] = await db
-    .select({ value: count() })
-    .from(clicks)
-    .where(and(eq(clicks.partnerId, partnerId), gte(clicks.createdAt, since)));
+  const days = daily.map((row) => row.day);
+  const earned = sumOf(ledger, (row) => row.earnings);
   return {
     daily,
+    earnings: fillDays(
+      days,
+      ledger.map((row) => ({ day: row.day, value: row.earnings })),
+    ),
+    sales: fillDays(days, referralSeries),
     balances: totals,
     referrals: referralCount,
-    clicks: clickTotal?.value ?? 0,
+    referrals30: periodReferrals,
+    referralsPrevious: previousReferrals,
+    clicks: sumOf(daily, (row) => row.clicks),
+    previousClicks: sumOf(previousDaily, (row) => row.clicks),
+    earned30: earned,
+    earnedPrevious: sumOf(previousLedger, (row) => row.earnings),
     codes: codes.map((row) => row.code),
     promotionCodes: promos,
     payouts: payoutRows,
+    payoutMinimums: settingsRows[0]?.payoutMinimums ?? {},
+    periodFrom: since,
+    periodTo: now,
+    greeting: now.getHours() < 12 ? "morning" : now.getHours() < 18 ? "afternoon" : "evening",
   };
 }

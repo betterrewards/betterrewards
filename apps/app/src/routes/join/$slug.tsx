@@ -1,13 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
-import { useAction } from "~/components/kit";
+import { ApplyForm } from "~/components/apply-form";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { Label } from "~/components/ui/label";
-import { Textarea } from "~/components/ui/textarea";
 import { formatMoney } from "~/lib/format";
-import { applyFn, getJoinPage } from "~/server/fns/portal";
+import { getJoinPage } from "~/server/fns/portal";
 
 // Public program page: terms summary and the partner application (after signing in).
 export const Route = createFileRoute("/join/$slug")({
@@ -20,9 +16,6 @@ function JoinPage() {
   const locale = useLocale();
   const { program, viewer, partnerStatus } = Route.useLoaderData();
   const { slug } = Route.useParams();
-  const { run, pending } = useAction();
-  const [name, setName] = useState(viewer?.name ?? "");
-  const [note, setNote] = useState("");
 
   const rate =
     program.rateType === "percent"
@@ -75,21 +68,7 @@ function JoinPage() {
               </Button>
             </div>
           ) : (
-            <form
-              className="grid gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(() => applyFn({ data: { programSlug: slug, name, note: note || null } }));
-              }}
-            >
-              <Label htmlFor="name">{t("nameLabel")}</Label>
-              <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
-              <Label htmlFor="note">{t("noteLabel")}</Label>
-              <Textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} />
-              <Button type="submit" disabled={pending}>
-                {t("apply")}
-              </Button>
-            </form>
+            <ApplyForm programSlug={slug} defaultName={viewer.name} submitLabel={t("apply")} />
           )}
         </div>
       </div>

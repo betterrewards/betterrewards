@@ -4,6 +4,7 @@ import {
   canEarnFromExistingReferral,
   createClickId,
   decideAttribution,
+  isProgramOpen,
   parseClickId,
 } from "../src/index";
 
@@ -146,5 +147,75 @@ describe("click ids", () => {
     ]) {
       expect(parseClickId(value)).toBeNull();
     }
+  });
+});
+
+describe("closed programs", () => {
+  const closedAt = new Date(occurredAt.getTime() - DAY);
+  const withPrograms = new Map<string, AttributionPartner>([
+    [
+      "ptr_ended",
+      {
+        status: "approved",
+        attributionWindowDays: 30,
+        program: { status: "active", endsAt: closedAt },
+      },
+    ],
+    [
+      "ptr_archived",
+      {
+        status: "approved",
+        attributionWindowDays: 30,
+        program: { status: "archived", endsAt: null },
+      },
+    ],
+    [
+      "ptr_open",
+      {
+        status: "approved",
+        attributionWindowDays: 30,
+        program: { status: "active", endsAt: new Date(occurredAt.getTime() + DAY) },
+      },
+    ],
+  ]);
+  const decide = (input: { code?: string; click?: string }) =>
+    decideAttribution({
+      existingReferral: null,
+      promotionCodePartnerId: input.code ?? null,
+      click: input.click ? click(input.click, 2) : null,
+      partners: withPrograms,
+      occurredAt,
+    });
+
+  it("isProgramOpen covers status and end date", () => {
+    expect(isProgramOpen({ status: "active", endsAt: null }, occurredAt)).toBe(true);
+    expect(isProgramOpen({ status: "archived", endsAt: null }, occurredAt)).toBe(false);
+    expect(isProgramOpen({ status: "active", endsAt: occurredAt }, occurredAt)).toBe(false);
+    expect(isProgramOpen({ status: "active", endsAt: closedAt }, occurredAt)).toBe(false);
+  });
+
+  it("takes no new customers through a closed program's code or link", () => {
+    expect(decide({ code: "ptr_ended" })).toEqual({ kind: "none", reason: "program_closed" });
+    expect(decide({ click: "ptr_archived" })).toEqual({ kind: "none", reason: "program_closed" });
+  });
+
+  it("lets a valid link win when the code's program is closed", () => {
+    expect(decide({ code: "ptr_archived", click: "ptr_open" })).toMatchObject({
+      kind: "new",
+      partnerId: "ptr_open",
+      source: "click",
+    });
+  });
+
+  it("keeps existing referrals earning after the program closes", () => {
+    expect(
+      decideAttribution({
+        existingReferral: { referralId: "ref_1", partnerId: "ptr_ended" },
+        promotionCodePartnerId: null,
+        click: null,
+        partners: withPrograms,
+        occurredAt,
+      }),
+    ).toMatchObject({ kind: "existing", partnerId: "ptr_ended" });
   });
 });

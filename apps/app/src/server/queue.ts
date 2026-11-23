@@ -16,6 +16,8 @@ export const QUEUES = {
   networkSync: "network-sync",
   /** Network: daily aggregate report. Scheduled; no-op when off. */
   networkReport: "network-report",
+  /** Archive programs past their end date; retry turning off their Stripe codes. Scheduled. */
+  programSweep: "program-sweep",
   /** Send one notification email. data: services/notifications Notification */
   notification: "notification",
 } as const;

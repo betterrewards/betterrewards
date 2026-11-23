@@ -159,6 +159,11 @@ function PartnerPage() {
         </Card>
 
         <Card title={t("codes")}>
+          {data.codes.length === 0 && partner.requestedCode ? (
+            <p className="mb-3 text-sm">
+              {t("requestedCode")}: <code className="font-mono">{partner.requestedCode}</code>
+            </p>
+          ) : null}
           <ul className="mb-3 grid gap-1 font-mono text-sm">
             {data.codes.map((code) => (
               <li

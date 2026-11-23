@@ -104,6 +104,37 @@ export function partnerApprovedEmail(input: {
   });
 }
 
+/** To someone whose application to a program was not approved. */
+export function partnerRejectedEmail(input: {
+  to: string;
+  name: string;
+  programName: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `Your application to ${input.programName}`,
+    lines: [`Hi ${input.name}, ${input.programName} decided not to add you as a partner for now.`],
+  });
+}
+
+/** To an approved partner when their program is archived or reaches its end date. */
+export function programEndedEmail(input: {
+  to: string;
+  name: string;
+  programName: string;
+  url: string;
+}): EmailMessage {
+  return simpleEmail({
+    to: input.to,
+    subject: `${input.programName} has ended`,
+    lines: [
+      `Hi ${input.name}, the ${input.programName} partner program has ended, so your links and discount codes no longer work. Please stop sharing them.`,
+      "Customers you already referred keep earning you commission under the program's terms, and what you have earned is still paid.",
+    ],
+    link: { label: "Open your partner portal", url: input.url },
+  });
+}
+
 /** To a partner whose payout was marked paid. */
 export function payoutPaidEmail(input: {
   to: string;

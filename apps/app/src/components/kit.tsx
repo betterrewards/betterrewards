@@ -32,7 +32,11 @@ export function Card(props: {
     <section className={cn("rounded-xl border bg-card p-5 text-card-foreground", props.className)}>
       {props.title || props.actions ? (
         <div className="mb-4 flex items-center justify-between gap-2">
-          {props.title ? <h2 className="text-sm font-medium">{props.title}</h2> : <span />}
+          {props.title ? (
+            <h2 className="font-display text-xl leading-tight">{props.title}</h2>
+          ) : (
+            <span />
+          )}
           {props.actions}
         </div>
       ) : null}
@@ -41,12 +45,111 @@ export function Card(props: {
   );
 }
 
-export function Stat(props: { label: string; value: ReactNode; hint?: ReactNode }) {
+export function Stat(props: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  trend?: { change: number | null; label: string };
+  highlight?: boolean;
+}) {
+  const up = (props.trend?.change ?? 0) >= 0;
   return (
-    <div className="rounded-xl border bg-card p-5">
-      <div className="text-xs font-medium text-muted-foreground">{props.label}</div>
-      <div className="mt-2 text-2xl font-semibold tabular-nums">{props.value}</div>
-      {props.hint ? <div className="mt-1 text-xs text-muted-foreground">{props.hint}</div> : null}
+    <div
+      className={cn(
+        "rounded-xl border p-5",
+        props.highlight ? "border-transparent bg-primary text-primary-foreground" : "bg-card",
+      )}
+    >
+      <div
+        className={cn(
+          "text-xs font-medium",
+          props.highlight ? "text-primary-foreground/75" : "text-muted-foreground",
+        )}
+      >
+        {props.label}
+      </div>
+      <div className="mt-2 font-display text-[32px] leading-[1.1] tabular-nums">{props.value}</div>
+      {props.trend ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 font-semibold tabular-nums",
+              props.highlight
+                ? "bg-primary-foreground/15 text-primary-foreground"
+                : up
+                  ? "bg-chart-3/15 text-chart-3"
+                  : "bg-muted text-muted-foreground",
+            )}
+          >
+            {props.trend.change === null
+              ? "—"
+              : `${up ? "+" : ""}${props.trend.change.toFixed(1).replace(/\.0$/, "")}%`}
+          </span>
+          <span
+            className={props.highlight ? "text-primary-foreground/70" : "text-muted-foreground"}
+          >
+            {props.trend.label}
+          </span>
+        </div>
+      ) : null}
+      {props.hint ? (
+        <div
+          className={cn(
+            "mt-1 text-xs",
+            props.highlight ? "text-primary-foreground/70" : "text-muted-foreground",
+          )}
+        >
+          {props.hint}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** A single-series bar chart (earnings, revenue, sales); negative days render flat. */
+export function DailyBars(props: { data: { day: string; value: number }[] }) {
+  const max = Math.max(1, ...props.data.map((point) => point.value));
+  return (
+    <div className="flex h-32 items-end gap-1" role="img">
+      {props.data.map((point) => (
+        <div
+          key={point.day}
+          className="flex h-full flex-1 flex-col justify-end"
+          title={`${point.day}: ${point.value}`}
+        >
+          <div
+            className="w-full rounded-t-sm bg-chart-1"
+            style={{ height: `${(Math.max(0, point.value) / max) * 100}%` }}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Segmented control used to switch a chart's metric. */
+export function ChartTabs<T extends string>(props: {
+  value: T;
+  options: { key: T; label: string }[];
+  onChange: (key: T) => void;
+}) {
+  return (
+    <div className="inline-flex gap-1 rounded-full bg-muted p-1 text-xs">
+      {props.options.map((option) => (
+        <button
+          key={option.key}
+          type="button"
+          onClick={() => props.onChange(option.key)}
+          className={cn(
+            "cursor-pointer rounded-full px-3 py-1 font-medium",
+            props.value === option.key
+              ? "bg-card text-foreground shadow-sm"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {option.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -126,19 +229,26 @@ export function ClicksChart(props: { data: { day: string; clicks: number; visits
   const max = Math.max(1, ...props.data.map((d) => d.clicks));
   return (
     <div className="flex h-32 items-end gap-1" role="img" aria-label="Daily clicks">
-      {props.data.map((day) => (
-        <div
-          key={day.day}
-          className="group relative flex h-full flex-1 flex-col justify-end"
-          title={`${day.day}: ${day.clicks} / ${day.visits}`}
-        >
+      {props.data.map((day) => {
+        const above = day.clicks - day.visits;
+        return (
           <div
-            className="w-full rounded-t-sm bg-chart-5/60"
-            style={{ height: `${((day.clicks - day.visits) / max) * 100}%` }}
-          />
-          <div className="w-full bg-chart-1" style={{ height: `${(day.visits / max) * 100}%` }} />
-        </div>
-      ))}
+            key={day.day}
+            className="group relative flex h-full flex-1 flex-col justify-end"
+            title={`${day.day}: ${day.clicks} / ${day.visits}`}
+          >
+            {/* Rounded on whichever segment ends up on top, so every bar has the same cap. */}
+            <div
+              className={`w-full bg-chart-5/60 ${above > 0 ? "rounded-t-sm" : ""}`}
+              style={{ height: `${(above / max) * 100}%` }}
+            />
+            <div
+              className={`w-full bg-chart-1 ${above > 0 ? "" : "rounded-t-sm"}`}
+              style={{ height: `${(day.visits / max) * 100}%` }}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { formatMinorUnits } from "@betterrewards/core";
+import { formatMinorUnits, isProgramOpen } from "@betterrewards/core";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index";
@@ -8,7 +8,9 @@ import {
   networkApplicationsEmail,
   partnerAppliedEmail,
   partnerApprovedEmail,
+  partnerRejectedEmail,
   payoutPaidEmail,
+  programEndedEmail,
 } from "../email/templates";
 
 // Notification emails, queued by request handlers and sent by the worker (QUEUES.notification),
@@ -17,6 +19,8 @@ import {
 export const notificationSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("partner_applied"), partnerId: z.string() }),
   z.object({ type: z.literal("partner_approved"), partnerId: z.string() }),
+  z.object({ type: z.literal("partner_rejected"), partnerId: z.string() }),
+  z.object({ type: z.literal("program_ended"), partnerId: z.string() }),
   z.object({ type: z.literal("network_applications"), count: z.number().int().positive() }),
   z.object({ type: z.literal("payout_paid"), payoutId: z.string() }),
 ]);
@@ -35,7 +39,11 @@ async function staffEmails(db: Database): Promise<string[]> {
 
 async function membership(db: Database, partnerId: string) {
   const [row] = await db
-    .select({ partner: partners, programName: programs.name })
+    .select({
+      partner: partners,
+      programName: programs.name,
+      program: { status: programs.status, endsAt: programs.endsAt },
+    })
     .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
     .where(eq(partners.id, partnerId));
@@ -74,9 +82,39 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
     }
     case "partner_approved": {
       const row = await membership(deps.db, notification.partnerId);
-      if (!row || row.partner.status !== "approved") return 0;
+      // A reinstated partner of a closed program gets no welcome to a program that ended.
+      if (!row || row.partner.status !== "approved" || !isProgramOpen(row.program, new Date())) {
+        return 0;
+      }
       await deps.mailer.send(
         partnerApprovedEmail({
+          to: row.partner.email,
+          name: row.partner.name,
+          programName: row.programName,
+          url: url(`/portal?program=${row.partner.programId}`),
+        }),
+      );
+      return 1;
+    }
+    case "partner_rejected": {
+      const row = await membership(deps.db, notification.partnerId);
+      if (!row || row.partner.status !== "rejected") return 0;
+      await deps.mailer.send(
+        partnerRejectedEmail({
+          to: row.partner.email,
+          name: row.partner.name,
+          programName: row.programName,
+        }),
+      );
+      return 1;
+    }
+    case "program_ended": {
+      const row = await membership(deps.db, notification.partnerId);
+      if (!row || row.partner.status !== "approved" || isProgramOpen(row.program, new Date())) {
+        return 0;
+      }
+      await deps.mailer.send(
+        programEndedEmail({
           to: row.partner.email,
           name: row.partner.name,
           programName: row.programName,

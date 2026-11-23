@@ -2,6 +2,7 @@ import {
   type CommissionDuration,
   type CommissionRate,
   createId,
+  isProgramOpen,
   type PartnerStatus,
   validateCommissionRule,
 } from "@betterrewards/core";
@@ -20,6 +21,7 @@ import {
 import type { StripeAccount } from "../stripe/account";
 import { normalizeCode } from "../tracking/clicks";
 import { recordAudit } from "./audit";
+import { isCodeAvailable } from "./codes";
 import { notFound, ServiceError } from "./errors";
 import { slugify } from "./programs";
 import { durationColumns, rateColumns } from "./terms";
@@ -51,9 +53,72 @@ async function ensureReferralCode(db: Executor, partner: PartnerRow): Promise<st
     .where(eq(referralCodes.partnerId, partner.id))
     .limit(1);
   if (existing) return existing.code;
-  const code = await generateReferralCode(db, partner.name);
+  // The code the partner asked for, unless something took it since they applied.
+  const requested = partner.requestedCode?.toLowerCase();
+  const [requestedTaken] = requested
+    ? await db
+        .select({ id: referralCodes.id })
+        .from(referralCodes)
+        .where(eq(referralCodes.code, requested))
+    : [];
+  const code =
+    requested && !requestedTaken ? requested : await generateReferralCode(db, partner.name);
   await db.insert(referralCodes).values({ id: createId("rfc"), partnerId: partner.id, code });
   return code;
+}
+
+const programClosed = () =>
+  new ServiceError("program_closed", "This program has ended. Restore it first.");
+
+/**
+ * Sets a promotion code on or off in Stripe, then records it. A key without write access can
+ * still read the code, so a change the owner made by hand in Stripe is picked up. Returns false
+ * while Stripe and the requested state disagree; the program sweep tries again.
+ */
+export async function syncPromotionCode(
+  db: Database,
+  account: StripeAccount,
+  code: { id: string; stripePromotionCodeId: string },
+  active: boolean,
+): Promise<boolean> {
+  try {
+    await account.setPromotionCodeActive(code.stripePromotionCodeId, active);
+  } catch (error) {
+    const inStripe = await account
+      .promotionCodeActive(code.stripePromotionCodeId)
+      .catch(() => undefined);
+    // A code deleted in Stripe counts as off.
+    if (inStripe === undefined || (inStripe ?? false) !== active) {
+      console.error(
+        `[codes] could not turn promotion code ${code.id} ${active ? "on" : "off"}`,
+        error,
+      );
+      return false;
+    }
+  }
+  await db.update(promotionCodes).set({ active }).where(eq(promotionCodes.id, code.id));
+  return true;
+}
+
+/** Turns all of an approved partner's codes back on, including ones mapped from Stripe. */
+export async function reopenPartnerCodes(
+  db: Database,
+  account: StripeAccount | null,
+  partnerId: string,
+  now = new Date(),
+): Promise<void> {
+  if (!account) return;
+  const [row] = await db
+    .select({ partner: partners, program: programs })
+    .from(partners)
+    .innerJoin(programs, eq(programs.id, partners.programId))
+    .where(eq(partners.id, partnerId));
+  if (row?.partner.status !== "approved" || !isProgramOpen(row.program, now)) return;
+  const closed = await db
+    .select()
+    .from(promotionCodes)
+    .where(and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.active, false)));
+  for (const code of closed) await syncPromotionCode(db, account, code, true);
 }
 
 /**
@@ -65,6 +130,7 @@ export async function ensurePromotionCode(
   db: Database,
   account: StripeAccount | null,
   partnerId: string,
+  now = new Date(),
 ): Promise<{ code: string } | null> {
   const [row] = await db
     .select({ partner: partners, program: programs })
@@ -72,6 +138,8 @@ export async function ensurePromotionCode(
     .innerJoin(programs, eq(programs.id, partners.programId))
     .where(eq(partners.id, partnerId));
   if (!row || row.partner.status !== "approved" || !row.program.stripeCouponId) return null;
+  // A closed program's codes stay off; restoring the program turns them back on.
+  if (!isProgramOpen({ status: row.program.status, endsAt: row.program.endsAt }, now)) return null;
 
   const [existing] = await db
     .select()
@@ -80,13 +148,7 @@ export async function ensurePromotionCode(
       and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.programId, row.program.id)),
     );
   if (existing) {
-    if (!existing.active && account) {
-      await account.setPromotionCodeActive(existing.stripePromotionCodeId, true);
-      await db
-        .update(promotionCodes)
-        .set({ active: true })
-        .where(eq(promotionCodes.id, existing.id));
-    }
+    if (!existing.active && account) await syncPromotionCode(db, account, existing, true);
     return { code: existing.code };
   }
   if (!account) return null;
@@ -113,13 +175,21 @@ export async function ensurePromotionCode(
 export async function applyToProgram(
   db: Database,
   account: StripeAccount | null,
-  input: { userId: string; email: string; programSlug: string; name: string; note: string | null },
+  input: {
+    userId: string;
+    email: string;
+    programSlug: string;
+    name: string;
+    note: string | null;
+    /** The code the partner would like; checked for availability. */
+    customCode?: string | null;
+  },
+  now = new Date(),
 ): Promise<PartnerRow> {
-  const [program] = await db
-    .select()
-    .from(programs)
-    .where(and(eq(programs.slug, input.programSlug), eq(programs.status, "active")));
-  if (!program) throw notFound("Program");
+  const [program] = await db.select().from(programs).where(eq(programs.slug, input.programSlug));
+  if (!program || !isProgramOpen({ status: program.status, endsAt: program.endsAt }, now)) {
+    throw notFound("Program");
+  }
 
   // One membership per program; the same account may join several programs.
   const [existing] = await db
@@ -138,33 +208,47 @@ export async function applyToProgram(
     return existing;
   }
 
+  const customCode = input.customCode?.trim() || null;
+  if (customCode && !(await isCodeAvailable(db, account, customCode))) {
+    throw new ServiceError("code_taken", "That code is already taken");
+  }
+
   const [config] = await db.select().from(settings);
   const status: PartnerStatus = config?.autoApprovePartners ? "approved" : "pending";
-  const partner = await db.transaction(async (tx) => {
-    const [created] = await tx
-      .insert(partners)
-      .values({
-        id: createId("ptr"),
-        userId: input.userId,
-        programId: program.id,
-        status,
-        name: input.name,
-        email: input.email.toLowerCase(),
-        applicationNote: input.note,
-        statusChangedAt: new Date(),
-      })
-      .returning();
-    if (!created) throw new Error("Partner insert returned nothing");
-    if (status === "approved") await ensureReferralCode(tx, created);
-    await recordAudit(tx, {
-      type: "partner.applied",
-      actorUserId: input.userId,
-      subjectType: "partner",
-      subjectId: created.id,
-      data: { status },
+  let partner: PartnerRow;
+  try {
+    partner = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(partners)
+        .values({
+          id: createId("ptr"),
+          userId: input.userId,
+          programId: program.id,
+          status,
+          name: input.name,
+          email: input.email.toLowerCase(),
+          applicationNote: input.note,
+          requestedCode: customCode,
+          statusChangedAt: new Date(),
+        })
+        .returning();
+      if (!created) throw new Error("Partner insert returned nothing");
+      if (status === "approved") await ensureReferralCode(tx, created);
+      await recordAudit(tx, {
+        type: "partner.applied",
+        actorUserId: input.userId,
+        subjectType: "partner",
+        subjectId: created.id,
+        data: { status },
+      });
+      return created;
     });
-    return created;
-  });
+  } catch (error) {
+    if (customCode && pgErrorCode(error) === UNIQUE_VIOLATION) {
+      throw new ServiceError("code_taken", "That code is already taken");
+    }
+    throw error;
+  }
   if (status === "approved") await ensurePromotionCode(db, account, partner.id);
   return partner;
 }
@@ -181,7 +265,14 @@ export async function createPartner(
     approve: boolean;
   },
   actorUserId: string | null,
+  now = new Date(),
 ): Promise<string> {
+  const [program] = await db
+    .select({ status: programs.status, endsAt: programs.endsAt })
+    .from(programs)
+    .where(eq(programs.id, input.programId));
+  if (!program) throw notFound("Program");
+  if (!isProgramOpen(program, now)) throw programClosed();
   const id = createId("ptr");
   const status: PartnerStatus = input.approve ? "approved" : "pending";
   // Link to an existing account with this email (a partner joining another program).
@@ -221,7 +312,7 @@ export async function createPartner(
     }
     throw error;
   }
-  if (input.approve) await ensurePromotionCode(db, account, id);
+  if (input.approve) await ensurePromotionCode(db, account, id, now);
   return id;
 }
 
@@ -236,13 +327,32 @@ export async function setPartnerStatus(
   partnerId: string,
   status: Exclude<PartnerStatus, "pending">,
   actorUserId: string,
+  now = new Date(),
 ): Promise<void> {
-  const [partner] = await db.select().from(partners).where(eq(partners.id, partnerId));
-  if (!partner) throw notFound("Partner");
+  const [row] = await db
+    .select({ partner: partners, program: programs })
+    .from(partners)
+    .innerJoin(programs, eq(programs.id, partners.programId))
+    .where(eq(partners.id, partnerId));
+  if (!row) throw notFound("Partner");
+  const { partner, program } = row;
+  // A closed program takes no new members; a suspended partner can still be reinstated.
+  if (
+    status === "approved" &&
+    (partner.status === "pending" || partner.status === "rejected") &&
+    !isProgramOpen(program, now)
+  ) {
+    throw programClosed();
+  }
   await db.transaction(async (tx) => {
     await tx
       .update(partners)
-      .set({ status, statusChangedAt: new Date() })
+      // A rejected applicant gives their reserved code back.
+      .set({
+        status,
+        statusChangedAt: new Date(),
+        ...(status === "rejected" ? { requestedCode: null } : {}),
+      })
       .where(eq(partners.id, partnerId));
     if (status === "approved") await ensureReferralCode(tx, { ...partner, status });
     await recordAudit(tx, {
@@ -255,7 +365,8 @@ export async function setPartnerStatus(
   });
 
   if (status === "approved") {
-    await ensurePromotionCode(db, account, partnerId);
+    await reopenPartnerCodes(db, account, partnerId, now);
+    await ensurePromotionCode(db, account, partnerId, now);
     return;
   }
   const codes = await db
@@ -263,8 +374,9 @@ export async function setPartnerStatus(
     .from(promotionCodes)
     .where(and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.active, true)));
   for (const code of codes) {
-    if (account) await account.setPromotionCodeActive(code.stripePromotionCodeId, false);
-    await db.update(promotionCodes).set({ active: false }).where(eq(promotionCodes.id, code.id));
+    if (account) await syncPromotionCode(db, account, code, false);
+    else
+      await db.update(promotionCodes).set({ active: false }).where(eq(promotionCodes.id, code.id));
   }
 }
 

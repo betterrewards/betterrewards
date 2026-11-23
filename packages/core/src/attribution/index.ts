@@ -1,4 +1,5 @@
 import { createId, isId } from "../shared/ids";
+import { isProgramOpen, type ProgramAvailability } from "../rules/program";
 import { DAY_MS } from "../shared/time";
 
 export type PartnerStatus = "pending" | "approved" | "rejected" | "suspended";
@@ -7,6 +8,8 @@ export type AttributionPartner = {
   status: PartnerStatus;
   /** The partner's program attribution window. */
   attributionWindowDays: number;
+  /** The partner's program; a closed program takes no new customers. Omitted = open. */
+  program?: ProgramAvailability;
 };
 
 export type ClickReference = { clickId: string; partnerId: string; createdAt: Date };
@@ -19,7 +22,10 @@ export type AttributionDecision =
       source: "promotion_code" | "click";
       clickId: string | null;
     }
-  | { kind: "none"; reason: "no_signal" | "partner_not_active" | "click_outside_window" };
+  | {
+      kind: "none";
+      reason: "no_signal" | "partner_not_active" | "program_closed" | "click_outside_window";
+    };
 
 export const CLICK_ID_PREFIX = "clk";
 
@@ -66,7 +72,13 @@ export function decideAttribution(input: {
   const codePartner = input.promotionCodePartnerId
     ? input.partners.get(input.promotionCodePartnerId)
     : undefined;
-  if (input.promotionCodePartnerId && canTakeNewReferrals(codePartner?.status)) {
+  const programOpen = (partner: AttributionPartner | undefined) =>
+    !partner?.program || isProgramOpen(partner.program, input.occurredAt);
+  if (
+    input.promotionCodePartnerId &&
+    canTakeNewReferrals(codePartner?.status) &&
+    programOpen(codePartner)
+  ) {
     return {
       kind: "new",
       partnerId: input.promotionCodePartnerId,
@@ -80,6 +92,7 @@ export function decideAttribution(input: {
     if (!partner || !canTakeNewReferrals(partner.status)) {
       return { kind: "none", reason: "partner_not_active" };
     }
+    if (!programOpen(partner)) return { kind: "none", reason: "program_closed" };
     const age = input.occurredAt.getTime() - input.click.createdAt.getTime();
     if (age > partner.attributionWindowDays * DAY_MS) {
       return { kind: "none", reason: "click_outside_window" };
@@ -92,6 +105,9 @@ export function decideAttribution(input: {
     };
   }
 
+  if (input.promotionCodePartnerId && canTakeNewReferrals(codePartner?.status)) {
+    return { kind: "none", reason: "program_closed" };
+  }
   return input.promotionCodePartnerId
     ? { kind: "none", reason: "partner_not_active" }
     : { kind: "none", reason: "no_signal" };

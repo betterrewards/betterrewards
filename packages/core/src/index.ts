@@ -13,6 +13,7 @@ export * from "./payouts/batch";
 export * from "./payouts/csv";
 export * from "./rules/commission";
 export * from "./rules/duration";
+export * from "./rules/program";
 export * from "./rules/types";
 export * from "./shared/currency";
 export * from "./shared/ids";

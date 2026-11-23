@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
@@ -13,7 +13,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
-import { formatMoney } from "~/lib/format";
+import { endOfLocalDay, formatDate, formatMoney, toLocalDateInput } from "~/lib/format";
 import {
   archiveProgramFn,
   createProgramFn,
@@ -28,6 +28,12 @@ export const Route = createFileRoute("/admin/programs")({
 
 type Data = Awaited<ReturnType<typeof getPrograms>>;
 type Program = Data["programs"][number];
+
+/** The server has no idea of the viewer's time zone: UTC first, their own once hydrated. */
+function EndDate({ value, locale }: { value: Date | string; locale: string }) {
+  const hydrated = useHydrated();
+  return <>{formatDate(value, locale, hydrated ? undefined : "UTC")}</>;
+}
 
 function ProgramsPage() {
   const t = useTranslations("programs");
@@ -108,6 +114,12 @@ function ProgramsPage() {
                 <dd>{program.holdDays}</dd>
               </div>
               <div>
+                <dt className="text-muted-foreground">{t("endsOn")}</dt>
+                <dd>
+                  {program.endsAt ? <EndDate value={program.endsAt} locale={locale} /> : tc("none")}
+                </dd>
+              </div>
+              <div>
                 <dt className="text-muted-foreground">{t("discount")}</dt>
                 <dd>
                   {program.discountBps
@@ -116,6 +128,16 @@ function ProgramsPage() {
                 </dd>
               </div>
             </dl>
+            {program.codesStuckOn > 0 ? (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                {t("codesStuckOn", { count: program.codesStuckOn })}
+              </p>
+            ) : null}
+            {program.codesStuckOff > 0 ? (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                {t("codesStuckOff", { count: program.codesStuckOff })}
+              </p>
+            ) : null}
             <div className="mt-4">
               <div className="mb-1 text-xs text-muted-foreground">{t("joinLink")}</div>
               <CopyField
@@ -134,6 +156,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
   const tc = useTranslations("common");
   const { run, pending } = useAction();
   const p = props.program;
+  const initialEndsOn = p?.endsAt ? toLocalDateInput(p.endsAt) : "";
   const [form, setForm] = useState({
     name: p?.name ?? "",
     destinationUrl: p?.destinationUrl ?? "https://",
@@ -152,6 +175,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     discountMonths: "3",
     eligible: p?.eligibleStripeProductIds ?? [],
     isDefault: p?.isDefault ?? false,
+    endsOn: initialEndsOn,
   });
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
 
@@ -172,6 +196,16 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
       attributionWindowDays: Number(form.windowDays),
       eligibleStripeProductIds: form.eligible,
       isDefault: form.isDefault,
+      // The program runs through the chosen day in the admin's time zone. An untouched date
+      // keeps its exact moment.
+      endsAt:
+        form.endsOn === initialEndsOn
+          ? p?.endsAt
+            ? new Date(p.endsAt)
+            : null
+          : form.endsOn
+            ? endOfLocalDay(form.endsOn)
+            : null,
     };
   }
 
@@ -323,6 +357,14 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           />
         </Field>
 
+        <Field label={t("endsOn")} hint={t("endsOnHint")}>
+          <Input
+            type="date"
+            value={form.endsOn}
+            onChange={(e) => set({ endsOn: e.target.value })}
+          />
+        </Field>
+
         <fieldset className="grid gap-2 md:col-span-2">
           <legend className="mb-1 text-sm font-medium">{t("discount")}</legend>
           {p ? (
@@ -392,23 +434,31 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           {props.data.catalog.length === 0 ? (
             <p className="text-xs text-muted-foreground">{t("allProducts")}</p>
           ) : (
-            props.data.catalog.map((product) => (
-              <label key={product.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={form.eligible.includes(product.id)}
-                  onChange={(e) =>
-                    set({
-                      eligible: e.target.checked
-                        ? [...form.eligible, product.id]
-                        : form.eligible.filter((id) => id !== product.id),
-                    })
-                  }
-                />
-                {product.name}{" "}
-                <span className="font-mono text-xs text-muted-foreground">{product.id}</span>
-              </label>
-            ))
+            <>
+              {p?.stripeCouponId ? (
+                <p className="text-xs text-muted-foreground">{t("productsLocked")}</p>
+              ) : form.discount ? (
+                <p className="text-xs text-muted-foreground">{t("productsLockHint")}</p>
+              ) : null}
+              {props.data.catalog.map((product) => (
+                <label key={product.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    disabled={Boolean(p?.stripeCouponId)}
+                    checked={form.eligible.includes(product.id)}
+                    onChange={(e) =>
+                      set({
+                        eligible: e.target.checked
+                          ? [...form.eligible, product.id]
+                          : form.eligible.filter((id) => id !== product.id),
+                      })
+                    }
+                  />
+                  {product.name}{" "}
+                  <span className="font-mono text-xs text-muted-foreground">{product.id}</span>
+                </label>
+              ))}
+            </>
           )}
         </fieldset>
 

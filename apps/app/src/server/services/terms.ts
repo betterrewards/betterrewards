@@ -131,11 +131,20 @@ export async function loadAttributionPartners(
       id: partners.id,
       status: partners.status,
       windowDays: programs.attributionWindowDays,
+      programStatus: programs.status,
+      programEndsAt: programs.endsAt,
     })
     .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
     .where(inArray(partners.id, ids));
   return new Map(
-    rows.map((row) => [row.id, { status: row.status, attributionWindowDays: row.windowDays }]),
+    rows.map((row) => [
+      row.id,
+      {
+        status: row.status,
+        attributionWindowDays: row.windowDays,
+        program: { status: row.programStatus, endsAt: row.programEndsAt },
+      },
+    ]),
   );
 }

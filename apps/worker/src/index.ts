@@ -8,6 +8,7 @@ import {
   runNetworkSyncJob,
   runNotificationJob,
   runPayoutBatchJob,
+  runProgramSweepJob,
   runStripeEventJob,
   runWebhookDeliveryJob,
 } from "@betterrewards/app/jobs";
@@ -17,6 +18,7 @@ import { createOwner } from "@betterrewards/app/owner";
 import { generateKeyPairStrings } from "@betterrewards/protocol";
 import { createBoss, ensureQueues, QUEUES, type QueueName } from "@betterrewards/app/queue";
 import { createStripeClient, createStripeGateway } from "@betterrewards/app/stripe";
+import { createStripeAccount } from "@betterrewards/app/stripe-account";
 import type { PgBoss } from "pg-boss";
 import { parseWorkerEnv, type WorkerEnv } from "./env";
 
@@ -78,6 +80,10 @@ async function work(env: WorkerEnv): Promise<void> {
     gateway: env.STRIPE_API_KEY
       ? createStripeGateway(createStripeClient(env.STRIPE_API_KEY))
       : null,
+    account: env.STRIPE_API_KEY
+      ? // The webhook URL is only used by the setup page's check, which the worker never runs.
+        createStripeAccount(createStripeClient(env.STRIPE_API_KEY), "")
+      : null,
     jobs: { send: (name, data, options) => boss.send(name, data, options ?? {}) },
     authSecret: env.AUTH_SECRET,
     fetch: globalThis.fetch,
@@ -113,6 +119,7 @@ async function work(env: WorkerEnv): Promise<void> {
   await boss.work(QUEUES.payoutBatch, async () => runPayoutBatchJob(deps));
   await boss.work(QUEUES.webhookDelivery, async () => runWebhookDeliveryJob(deps));
   await boss.work(QUEUES.maintenance, async () => runMaintenanceJob(deps));
+  await boss.work(QUEUES.programSweep, async () => runProgramSweepJob(deps));
   await boss.work(QUEUES.networkSync, async () => runNetworkSyncJob(deps));
   await boss.work(QUEUES.networkReport, async () => runNetworkReportJob(deps));
   await boss.work(QUEUES.notification, options, async ([job]) =>
@@ -122,6 +129,7 @@ async function work(env: WorkerEnv): Promise<void> {
   await setSchedule(boss, QUEUES.approveDue, env.APPROVE_CRON);
   await setSchedule(boss, QUEUES.webhookDelivery, env.WEBHOOK_DELIVERY_CRON);
   await setSchedule(boss, QUEUES.maintenance, env.MAINTENANCE_CRON);
+  await setSchedule(boss, QUEUES.programSweep, env.PROGRAM_SWEEP_CRON);
   await setSchedule(boss, QUEUES.payoutBatch, env.PAYOUT_BATCH_CRON);
   // Network jobs only run while the connection is configured.
   await setSchedule(boss, QUEUES.networkSync, deps.network ? env.NETWORK_SYNC_CRON : "");

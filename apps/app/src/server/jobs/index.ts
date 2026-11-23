@@ -11,12 +11,16 @@ import { processStripeEvent } from "../stripe/process";
 import type { Mailer } from "../email/mailer";
 import { type NetworkConfig, reportToNetwork, syncNetwork } from "../services/network";
 import { sendNotification } from "../services/notifications";
+import { queueProgramEndedEmails, sweepPrograms } from "../services/program-lifecycle";
+import type { StripeAccount } from "../stripe/account";
 
 // Job handlers run by apps/worker. Kept here so they share the app's services and schema.
 
 export type JobDeps = {
   db: Database;
   gateway: StripeGateway | null;
+  /** Coupon and promotion code writes. Null without STRIPE_API_KEY. */
+  account: StripeAccount | null;
   jobs: JobSender;
   authSecret: string;
   fetch: typeof fetch;
@@ -80,6 +84,15 @@ export async function runNetworkSyncJob(deps: JobDeps) {
       type: "network_applications",
       count: result.received,
     });
+  }
+  return result;
+}
+
+/** Closes programs past their end date. */
+export async function runProgramSweepJob(deps: JobDeps) {
+  const result = await sweepPrograms(deps.db, deps.account, deps.now());
+  for (const programId of result.endedProgramIds) {
+    await queueProgramEndedEmails(deps.db, deps.jobs, programId);
   }
   return result;
 }

@@ -14,6 +14,7 @@ import type { Database, Transaction as Tx } from "../db/index";
 import {
   clicks,
   commissionEntries,
+  commissionEntryItems,
   promotionCodes,
   referrals,
   stripeEvents,
@@ -244,9 +245,21 @@ async function recordEarning(
     })
     .onConflictDoNothing()
     .returning({ id: commissionEntries.id });
-  return inserted.length > 0
-    ? { result: "earned", entryId: plan.entry.id, amount: plan.entry.amount }
-    : { result: "skipped", reason: "already_earned" };
+  if (inserted.length === 0) return { result: "skipped", reason: "already_earned" };
+  const eligible = new Set(terms.program.eligibleStripeProductIds);
+  if (input.payment.lineItems.length > 0) {
+    await tx.insert(commissionEntryItems).values(
+      input.payment.lineItems.map((line, position) => ({
+        entryId: plan.entry.id,
+        position,
+        stripeProductId: line.stripeProductId ?? null,
+        amount: Math.max(0, line.amount - line.taxAmount),
+        eligible:
+          eligible.size === 0 || line.stripeProductId == null || eligible.has(line.stripeProductId),
+      })),
+    );
+  }
+  return { result: "earned", entryId: plan.entry.id, amount: plan.entry.amount };
 }
 
 function entryColumns(entry: LedgerEntry) {

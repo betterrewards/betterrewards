@@ -10,9 +10,26 @@ export function formatMoney(amount: number, currency: string, locale: string): s
   }).format(amount / 10 ** exponent);
 }
 
-export function formatDate(value: Date | string | null | undefined, locale: string): string {
+export function formatDate(
+  value: Date | string | null | undefined,
+  locale: string,
+  timeZone?: string,
+): string {
   if (!value) return "—";
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(value));
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone }).format(new Date(value));
+}
+
+const twoDigits = (value: number) => String(value).padStart(2, "0");
+
+/** The day an instant falls on in the viewer's time zone, as yyyy-mm-dd for a date input. */
+export function toLocalDateInput(value: Date | string): string {
+  const date = new Date(value);
+  return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
+}
+
+/** The last moment of a yyyy-mm-dd day in the viewer's time zone. */
+export function endOfLocalDay(day: string): Date {
+  return new Date(`${day}T23:59:59.999`);
 }
 
 export function formatDateTime(value: Date | string | null | undefined, locale: string): string {
@@ -22,6 +39,20 @@ export function formatDateTime(value: Date | string | null | undefined, locale: 
   );
 }
 
+/**
+ * Stripe customer ids are opaque and not the partner's business; the portal only ever shows a
+ * masked form, like `cus_…9vBq` (the previous product did the same and hid ids entirely).
+ */
+export function maskCustomerId(id: string): string {
+  return id.length <= 8 ? id : `${id.slice(0, 4)}…${id.slice(-4)}`;
+}
+
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Percent change, one decimal; null when there is no previous value to compare against. */
+export function percentChange(current: number, previous: number): number | null {
+  if (previous === 0) return current === 0 ? 0 : null;
+  return Math.round(((current - previous) / previous) * 1000) / 10;
 }

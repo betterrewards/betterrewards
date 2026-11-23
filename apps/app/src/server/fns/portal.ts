@@ -1,10 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
-import { and, eq } from "drizzle-orm";
+import { isProgramOpen } from "@betterrewards/core";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
 import { getContext } from "../context";
 import { programs } from "../db/schema/index";
+import { ANALYTICS_RANGES, type AnalyticsDays, analyticsReport } from "../services/analytics";
+import { customCodeSchema, isCodeAvailable } from "../services/codes";
 import { ServiceError } from "../services/errors";
+import { portalChecklist } from "../services/insights";
 import { applyToProgram } from "../services/partners";
 import { getPayeeDetails, payeeInputSchema, savePayeeDetails } from "../services/payees";
 import {
@@ -12,8 +16,10 @@ import {
   partnerForUserInProgram,
   partnersForUser,
   portalOverview,
+  recentReferrals,
 } from "../services/queries";
 import { QUEUES } from "../queue";
+import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 
 // Partner portal and the public join page.
 
@@ -34,20 +40,32 @@ export const getPortal = createServerFn({ method: "GET" })
       status: row.partner.status,
     }));
     const payee = await getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, user.id);
+    const now = new Date();
+    const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
+    const checklist = await portalChecklist(ctx.db, {
+      partnerIds: memberships.map((row) => row.partner.id),
+      approved: memberships.some((row) => row.partner.status === "approved"),
+      hasPayee: payee !== null,
+      programId: program.id,
+    });
     if (partner.status !== "approved" && partner.status !== "suspended") {
       return {
         partner,
         memberships: switcher,
         payee,
+        checklist,
+        programOpen,
         program: { id: program.id, name: program.name },
         overview: null,
         entries: [],
         links: null,
+        recentReferrals: [],
       };
     }
-    const [overview, entries] = await Promise.all([
+    const [overview, entries, referralRows] = await Promise.all([
       portalOverview(ctx.db, partner.id, new Date()),
       listEntries(ctx.db, { partnerId: partner.id, limit: 100 }),
+      recentReferrals(ctx.db, partner.id, 10),
     ]);
     const code = overview.codes[0] ?? null;
     const destination = new URL(program.destinationUrl);
@@ -56,6 +74,8 @@ export const getPortal = createServerFn({ method: "GET" })
       partner,
       memberships: switcher,
       payee,
+      checklist,
+      programOpen,
       program: {
         id: program.id,
         name: program.name,
@@ -70,13 +90,103 @@ export const getPortal = createServerFn({ method: "GET" })
       },
       overview,
       entries,
-      links: code
-        ? {
-            via: destination.toString(),
-            short: ctx.env.TRACKING_DOMAIN ? `https://${ctx.env.TRACKING_DOMAIN}/${code}` : null,
-          }
-        : null,
+      recentReferrals: referralRows,
+      // A closed program's links no longer work, so they are not offered.
+      links:
+        code && programOpen
+          ? {
+              via: destination.toString(),
+              short: ctx.env.TRACKING_DOMAIN ? `https://${ctx.env.TRACKING_DOMAIN}/${code}` : null,
+            }
+          : null,
     };
+  });
+
+/** The account's numbers for a time range, across its programs or for one of them. */
+export const getPortalAnalytics = createServerFn({ method: "GET" })
+  .validator(
+    z.object({
+      days: z.coerce
+        .number()
+        .refine((value): value is AnalyticsDays => ANALYTICS_RANGES.some((days) => days === value))
+        .default(30),
+      program: z.string().max(64).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireUser();
+    const ctx = getContext();
+    const memberships = await partnersForUser(ctx.db, user.id);
+    if (memberships.length === 0) throw new HttpError(404, "No partner profile for this account");
+    const scoped = data.program
+      ? memberships.filter((row) => row.program.id === data.program)
+      : memberships;
+    const report = await analyticsReport(ctx.db, {
+      days: data.days,
+      now: new Date(),
+      partnerIds: scoped.map((row) => row.partner.id),
+    });
+    return {
+      report,
+      programs: memberships.map((row) => ({ id: row.program.id, name: row.program.name })),
+    };
+  });
+
+/**
+ * Programs an approved partner can also join, with their status in each. Someone without an
+ * approved membership only sees their own: programs are found through a join link until then.
+ */
+export const getPortalPrograms = createServerFn({ method: "GET" }).handler(async () => {
+  const user = await requireUser();
+  const ctx = getContext();
+  const memberships = await partnersForUser(ctx.db, user.id);
+  if (memberships.length === 0) throw new HttpError(404, "No partner profile for this account");
+  const canBrowse = memberships.some((row) => row.partner.status === "approved");
+  const now = new Date();
+  const rows = canBrowse
+    ? await ctx.db.select().from(programs).orderBy(asc(programs.createdAt))
+    : memberships.map((row) => row.program);
+  const statusByProgram = new Map(memberships.map((row) => [row.program.id, row.partner.status]));
+  return {
+    defaultName: memberships[0]?.partner.name ?? user.name,
+    programs: rows
+      .filter(
+        (program) =>
+          statusByProgram.has(program.id) ||
+          isProgramOpen({ status: program.status, endsAt: program.endsAt }, now),
+      )
+      .map((program) => ({
+        id: program.id,
+        slug: program.slug,
+        name: program.name,
+        description: program.description,
+        rateType: program.rateType,
+        rateBps: program.rateBps,
+        rateAmount: program.rateAmount,
+        rateCurrency: program.rateCurrency,
+        durationKind: program.durationKind,
+        durationMonths: program.durationMonths,
+        holdDays: program.holdDays,
+        discountBps: program.discountBps,
+        endsAt: program.endsAt,
+        open: isProgramOpen({ status: program.status, endsAt: program.endsAt }, now),
+        status: statusByProgram.get(program.id) ?? null,
+      })),
+  };
+});
+
+/** Live availability for the code field on the apply forms. */
+export const checkCodeFn = createServerFn({ method: "GET" })
+  .validator(z.object({ code: z.string().max(64) }))
+  .handler(async ({ data }) => {
+    const user = await requireUser();
+    const ctx = getContext();
+    const parsed = customCodeSchema.safeParse(data.code);
+    if (!parsed.success) return { valid: false, available: false };
+    const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.codeCheck, user.id);
+    if (!limit.allowed)
+      throw new ServiceError("rate_limited", "Too many checks; try again soon", 429);
+    return { valid: true, available: await isCodeAvailable(ctx.db, ctx.account, parsed.data) };
   });
 
 /** How the partner wants to be paid (one setting for all their programs). */
@@ -109,17 +219,19 @@ export const getJoinPage = createServerFn({ method: "GET" })
         durationMonths: programs.durationMonths,
         discountBps: programs.discountBps,
         description: programs.description,
+        status: programs.status,
+        endsAt: programs.endsAt,
       })
       .from(programs)
-      .where(and(eq(programs.slug, data.slug), eq(programs.status, "active")));
-    if (!program) throw new ServiceError("not_found", "Program not found", 404);
-    const user = await currentUser();
-    const [programRow] = await ctx.db
-      .select({ id: programs.id })
-      .from(programs)
       .where(eq(programs.slug, data.slug));
-    const existing =
-      user && programRow ? await partnerForUserInProgram(ctx.db, user.id, programRow.id) : null;
+    if (
+      !program ||
+      !isProgramOpen({ status: program.status, endsAt: program.endsAt }, new Date())
+    ) {
+      throw new ServiceError("not_found", "Program not found", 404);
+    }
+    const user = await currentUser();
+    const existing = user ? await partnerForUserInProgram(ctx.db, user.id, program.id) : null;
     return {
       program,
       viewer: user ? { email: user.email, name: user.name } : null,
@@ -133,6 +245,7 @@ export const applyFn = createServerFn({ method: "POST" })
       programSlug: z.string().min(1).max(64),
       name: z.string().trim().min(1).max(120),
       note: z.string().trim().max(1000).nullable(),
+      customCode: customCodeSchema.nullable().optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -144,6 +257,7 @@ export const applyFn = createServerFn({ method: "POST" })
       programSlug: data.programSlug,
       name: data.name,
       note: data.note || null,
+      customCode: data.customCode ?? null,
     });
     // Staff hear about pending applications; auto-approved partners get their welcome email.
     await ctx.jobs.send(

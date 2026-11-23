@@ -1,11 +1,13 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
@@ -72,6 +74,26 @@ export const commissionEntries = pgTable(
     ),
     check("commission_entries_currency", sql`${table.currency} ~ '^[a-z]{3}$'`),
   ],
+);
+
+/**
+ * What a commission's payment contained, so the owner can see what was sold. Only Stripe product
+ * ids and amounts: no customer data. Written once, next to the earning.
+ */
+export const commissionEntryItems = pgTable(
+  "commission_entry_items",
+  {
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => commissionEntries.id),
+    position: integer("position").notNull(),
+    stripeProductId: text("stripe_product_id"),
+    /** Line total net of tax, minor units. */
+    amount: integer("amount").notNull(),
+    /** Whether this line counted toward the commission. */
+    eligible: boolean("eligible").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.entryId, table.position] })],
 );
 
 /** Every state transition of a ledger entry, written by the database trigger. */

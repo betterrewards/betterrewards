@@ -18,7 +18,13 @@ export type ClickEvent = {
   occurredAt: Date;
 };
 
-export type AnalyticsRange = { from: Date; to: Date; partnerId?: string };
+export type AnalyticsRange = {
+  from: Date;
+  to: Date;
+  partnerId?: string;
+  /** Limits to these partners; an empty list matches nothing. */
+  partnerIds?: readonly string[];
+};
 
 export type DailyClicks = { day: string; clicks: number; visits: number };
 

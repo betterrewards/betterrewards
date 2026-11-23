@@ -26,6 +26,8 @@ export const workerEnvSchema = z.object({
   /** Send due outbound webhooks (retries included). */
   WEBHOOK_DELIVERY_CRON: cron("* * * * *"),
   MAINTENANCE_CRON: cron("*/10 * * * *"),
+  /** Archive programs past their end date. */
+  PROGRAM_SWEEP_CRON: cron("*/5 * * * *"),
   /** Create a payout batch automatically, e.g. "0 9 1 * *". Empty = only from the admin UI. */
   PAYOUT_BATCH_CRON: cron(""),
   /** Optional network connection (same values as the app). Both empty = off. */

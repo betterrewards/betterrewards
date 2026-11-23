@@ -1,0 +1,590 @@
+import { createClickId } from "@betterrewards/core";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Database } from "~/server/db/index";
+import {
+  auditEvents,
+  clicks,
+  commissionEntries,
+  commissionEntryItems,
+  networkApplications,
+  partners,
+  programEligibleProducts,
+  programs,
+  promotionCodes,
+  referralCodes,
+  referrals,
+  settings,
+  stripeEvents,
+  stripeProducts,
+  users,
+} from "~/server/db/schema/index";
+import type { EmailMessage } from "~/server/email/mailer";
+import { analyticsReport } from "~/server/services/analytics";
+import { isCodeAvailable } from "~/server/services/codes";
+import {
+  adminChecklist,
+  listAuditEvents,
+  listConversions,
+  portalChecklist,
+} from "~/server/services/insights";
+import { decideNetworkApplication, listingsToPublish } from "~/server/services/network";
+import { sendNotification } from "~/server/services/notifications";
+import { applyToProgram, createPartner, setPartnerStatus } from "~/server/services/partners";
+import {
+  programCodeIssues,
+  queueProgramEndedEmails,
+  setProgramArchived,
+  sweepPrograms,
+} from "~/server/services/program-lifecycle";
+import { createProgram, updateProgram } from "~/server/services/programs";
+import type { StripeAccount } from "~/server/stripe/account";
+import { processStripeEvent } from "~/server/stripe/process";
+import {
+  closedProgramForCode,
+  findActiveCode,
+  promotionCodeForClick,
+} from "~/server/tracking/clicks";
+import { programEndedPage } from "~/server/tracking/redirect";
+import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** A Stripe account that remembers coupons and which promotion codes are on. */
+function fakeAccount() {
+  const coupons: { appliesToProducts: readonly string[] }[] = [];
+  const active = new Map<string, boolean>();
+  const takenInStripe = new Set<string>();
+  /** A key without Promotion codes access: writes fail, and optionally reads too. */
+  const access = { noWrite: false, noRead: false };
+  let counter = 0;
+  const account: StripeAccount = {
+    checkPermissions: async () => {
+      throw new Error("not used");
+    },
+    listCatalog: async () => [],
+    createCoupon: async (input) => {
+      coupons.push({ appliesToProducts: input.appliesToProducts });
+      return `coupon_${coupons.length}`;
+    },
+    createPromotionCode: async (input) => {
+      const id = `promo_${++counter}`;
+      active.set(id, true);
+      return { id, code: input.code };
+    },
+    setPromotionCodeActive: async (id, value) => {
+      if (access.noWrite) throw new Error("permission denied");
+      active.set(id, value);
+    },
+    isPromotionCodeTaken: async (code) => {
+      if (access.noRead) throw new Error("permission denied");
+      return takenInStripe.has(code.toUpperCase());
+    },
+    retrievePromotionCode: async () => null,
+    promotionCodeActive: async (id) => {
+      if (access.noRead) throw new Error("permission denied");
+      return active.get(id) ?? null;
+    },
+  };
+  return { account, coupons, active, takenInStripe, access };
+}
+
+describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () => {
+  let db: Database;
+  let drop: () => Promise<void>;
+  const stripe = fakeAccount();
+  const now = new Date();
+  const input = {
+    destinationUrl: "https://www.saas.example.com/",
+    rate: { type: "percent" as const, bps: 2000 },
+    duration: { kind: "lifetime" as const },
+    holdDays: 30,
+    attributionWindowDays: 30,
+    discount: null,
+    eligibleStripeProductIds: [] as string[],
+  };
+
+  async function approvedPartner(programId: string, email: string) {
+    const id = await createPartner(
+      db,
+      stripe.account,
+      { name: email.split("@")[0] ?? email, email, programId, externalId: null, approve: true },
+      "usr_owner",
+    );
+    const [code] = await db.select().from(referralCodes).where(eq(referralCodes.partnerId, id));
+    return { id, code: code?.code ?? "" };
+  }
+
+  /** A checkout from a click, processed the way the worker does it. */
+  async function payThroughClick(partnerId: string, code: string, key: string) {
+    const clickId = createClickId();
+    await db.insert(clicks).values({
+      id: clickId,
+      partnerId,
+      code,
+      source: "snippet",
+      isBot: false,
+      createdAt: new Date(now.getTime() - 1000),
+    });
+    const eventId = `evt_${key}`;
+    await db.insert(stripeEvents).values({
+      id: eventId,
+      type: "checkout.session.completed",
+      livemode: false,
+      stripeCreatedAt: now,
+      status: "received",
+      payload: {
+        id: eventId,
+        type: "checkout.session.completed",
+        created: Math.floor(now.getTime() / 1000),
+        data: {
+          object: {
+            id: `cs_${key}`,
+            mode: "payment",
+            payment_status: "paid",
+            payment_intent: `pi_${key}`,
+            currency: "usd",
+            customer: `cus_${key}`,
+            client_reference_id: clickId,
+            discounts: [],
+            metadata: {},
+          },
+        },
+      },
+    });
+    return processStripeEvent(
+      {
+        db,
+        now: () => now,
+        gateway: {
+          listCheckoutLineItems: async () => [
+            { amount: 8000, taxAmount: 0, stripeProductId: "prod_pro" },
+            { amount: 2000, taxAmount: 0, stripeProductId: "prod_other" },
+          ],
+        } as never,
+      },
+      eventId,
+    );
+  }
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDatabase());
+    await db.insert(users).values([
+      { id: "usr_owner", email: "owner@example.com", role: "owner" },
+      { id: "usr_kim", email: "kim@example.com", role: "partner" },
+    ]);
+    await db.insert(stripeProducts).values([{ id: "prod_pro", name: "Pro plan", active: true }]);
+  });
+  afterAll(async () => {
+    await drop?.();
+  });
+
+  it("scopes the coupon to the program's products and locks them afterwards", async () => {
+    const id = await createProgram(
+      db,
+      stripe.account,
+      {
+        ...input,
+        name: "Scoped",
+        discount: { bps: 1000, duration: "once", months: null },
+        eligibleStripeProductIds: ["prod_pro"],
+      },
+      "usr_owner",
+    );
+    expect(stripe.coupons.at(-1)?.appliesToProducts).toEqual(["prod_pro"]);
+    const update = { ...input, name: "Scoped", eligibleStripeProductIds: ["prod_other"] };
+    await expect(updateProgram(db, id, update, "usr_owner")).rejects.toMatchObject({
+      code: "products_locked",
+    });
+    await updateProgram(
+      db,
+      id,
+      { ...update, name: "Scoped 2", eligibleStripeProductIds: ["prod_pro"] },
+      "usr_owner",
+    );
+  });
+
+  it("archiving stops links, codes and new customers; existing customers keep earning", async () => {
+    const programId = await createProgram(
+      db,
+      stripe.account,
+      { ...input, name: "Closing", discount: { bps: 1000, duration: "once", months: null } },
+      "usr_owner",
+    );
+    const partner = await approvedPartner(programId, "closing@example.com");
+    const [promo] = await db
+      .select()
+      .from(promotionCodes)
+      .where(eq(promotionCodes.partnerId, partner.id));
+    expect(await payThroughClick(partner.id, partner.code, "before")).toMatchObject({
+      result: "earned",
+    });
+
+    await setProgramArchived(db, stripe.account, programId, true, "usr_owner", now);
+    expect(await findActiveCode(db, partner.code, now)).toBeNull();
+    expect(await closedProgramForCode(db, partner.code, now)).toBe("Closing");
+    expect(stripe.active.get(promo?.stripePromotionCodeId ?? "")).toBe(false);
+    const [click] = await db.select().from(clicks).where(eq(clicks.partnerId, partner.id));
+    expect(await promotionCodeForClick(db, click?.id ?? "", now)).toBeNull();
+    expect(await payThroughClick(partner.id, partner.code, "after")).toMatchObject({
+      result: "unattributed",
+      reason: "program_closed",
+    });
+    await expect(
+      applyToProgram(
+        db,
+        stripe.account,
+        {
+          userId: "usr_kim",
+          email: "kim@example.com",
+          programSlug:
+            (await db.select().from(programs).where(eq(programs.id, programId)))[0]?.slug ?? "",
+          name: "Kim",
+          note: null,
+        },
+        now,
+      ),
+    ).rejects.toMatchObject({ code: "not_found" });
+
+    await setProgramArchived(db, stripe.account, programId, false, "usr_owner", now);
+    expect(await findActiveCode(db, partner.code, now)).not.toBeNull();
+    expect(stripe.active.get(promo?.stripePromotionCodeId ?? "")).toBe(true);
+  });
+
+  it("the sweep closes programs past their end date", async () => {
+    const programId = await createProgram(
+      db,
+      stripe.account,
+      {
+        ...input,
+        name: "Timed",
+        discount: { bps: 1000, duration: "once", months: null },
+        endsAt: new Date(now.getTime() + DAY),
+      },
+      "usr_owner",
+    );
+    await db.update(programs).set({ networkListed: true }).where(eq(programs.id, programId));
+    const partner = await approvedPartner(programId, "timed@example.com");
+    const after = new Date(now.getTime() + 2 * DAY);
+    expect((await listingsToPublish(db, now)).map((row) => row.programId)).toContain(programId);
+    expect((await listingsToPublish(db, after)).map((row) => row.programId)).not.toContain(
+      programId,
+    );
+    // The end date applies at once, before the sweep has run.
+    expect(await findActiveCode(db, partner.code, after)).toBeNull();
+
+    const result = await sweepPrograms(db, stripe.account, after);
+    expect(result.ended).toBeGreaterThanOrEqual(1);
+    const [row] = await db.select().from(programs).where(eq(programs.id, programId));
+    expect(row?.status).toBe("archived");
+    const [promo] = await db
+      .select()
+      .from(promotionCodes)
+      .where(eq(promotionCodes.partnerId, partner.id));
+    expect(promo?.active).toBe(false);
+    await expect(
+      setProgramArchived(db, stripe.account, programId, false, "usr_owner", after),
+    ).rejects.toMatchObject({ code: "program_ended" });
+    await expect(
+      updateProgram(
+        db,
+        programId,
+        { ...input, name: "Timed", endsAt: new Date(now.getTime() - DAY) },
+        "usr_owner",
+      ),
+    ).rejects.toMatchObject({ code: "invalid_end_date" });
+  });
+
+  it("the ended page escapes the program name and is a 410", async () => {
+    const response = programEndedPage('<script>"x"</script>');
+    expect(response.status).toBe(410);
+    const html = await response.text();
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("reserves a chosen code and uses it for the link and the promotion code", async () => {
+    await db.insert(settings).values({ id: 1 }).onConflictDoNothing();
+    const programId = await createProgram(
+      db,
+      stripe.account,
+      { ...input, name: "Codes", discount: { bps: 1000, duration: "once", months: null } },
+      "usr_owner",
+    );
+    const [program] = await db.select().from(programs).where(eq(programs.id, programId));
+    const slug = program?.slug ?? "";
+    expect(await isCodeAvailable(db, stripe.account, "KimReviews")).toBe(true);
+    stripe.takenInStripe.add("STRIPETAKEN");
+    expect(await isCodeAvailable(db, stripe.account, "stripetaken")).toBe(false);
+
+    const kim = await applyToProgram(db, stripe.account, {
+      userId: "usr_kim",
+      email: "kim@example.com",
+      programSlug: slug,
+      name: "Kim",
+      note: null,
+      customCode: "KimReviews",
+    });
+    expect(kim.status).toBe("pending");
+    expect(await isCodeAvailable(db, stripe.account, "kimreviews")).toBe(false);
+
+    await setPartnerStatus(db, stripe.account, kim.id, "approved", "usr_owner");
+    const [referral] = await db
+      .select()
+      .from(referralCodes)
+      .where(eq(referralCodes.partnerId, kim.id));
+    const [promo] = await db
+      .select()
+      .from(promotionCodes)
+      .where(eq(promotionCodes.partnerId, kim.id));
+    expect(referral?.code).toBe("kimreviews");
+    expect(promo?.code).toBe("KIMREVIEWS");
+
+    await db.insert(users).values({ id: "usr_lee", email: "lee@example.com", role: "partner" });
+    await expect(
+      applyToProgram(db, stripe.account, {
+        userId: "usr_lee",
+        email: "lee@example.com",
+        programSlug: slug,
+        name: "Lee",
+        note: null,
+        customCode: "KIMREVIEWS",
+      }),
+    ).rejects.toMatchObject({ code: "code_taken" });
+
+    const lee = await applyToProgram(db, stripe.account, {
+      userId: "usr_lee",
+      email: "lee@example.com",
+      programSlug: slug,
+      name: "Lee",
+      note: null,
+      customCode: "LeeCode",
+    });
+    await setPartnerStatus(db, stripe.account, lee.id, "rejected", "usr_owner");
+    expect(await isCodeAvailable(db, stripe.account, "LeeCode")).toBe(true);
+
+    const sent: EmailMessage[] = [];
+    const count = await sendNotification(
+      { db, mailer: { send: async (m) => void sent.push(m) }, appUrl: "https://r.example.com" },
+      { type: "partner_rejected", partnerId: lee.id },
+    );
+    expect(count).toBe(1);
+    expect(sent[0]).toMatchObject({ to: "lee@example.com", subject: "Your application to Codes" });
+  });
+
+  it("the default program can be archived, and takes the role back when restored", async () => {
+    const [current] = await db.select().from(programs).where(eq(programs.isDefault, true));
+    expect(current).toBeDefined();
+    const id = current?.id ?? "";
+    expect(await setProgramArchived(db, stripe.account, id, true, "usr_owner", now)).toEqual({
+      changed: true,
+    });
+    expect(await db.$count(programs, eq(programs.isDefault, true))).toBe(0);
+    expect(await setProgramArchived(db, stripe.account, id, true, "usr_owner", now)).toEqual({
+      changed: false,
+    });
+    await setProgramArchived(db, stripe.account, id, false, "usr_owner", now);
+    const [restored] = await db.select().from(programs).where(eq(programs.id, id));
+    expect(restored).toMatchObject({ status: "active", isDefault: true });
+  });
+
+  it("a closed program takes no new members and tells its partners", async () => {
+    const programId = await createProgram(
+      db,
+      stripe.account,
+      { ...input, name: "No newcomers" },
+      "usr_owner",
+    );
+    const member = await approvedPartner(programId, "member@example.com");
+    const away = await approvedPartner(programId, "away@example.com");
+    await setPartnerStatus(db, stripe.account, away.id, "suspended", "usr_owner");
+    const waiting = await createPartner(
+      db,
+      stripe.account,
+      {
+        name: "Waiting",
+        email: "waiting@example.com",
+        programId,
+        externalId: null,
+        approve: false,
+      },
+      "usr_owner",
+    );
+    await db.insert(networkApplications).values({
+      id: "apl_closed",
+      programId,
+      profileId: "pro_closed",
+      displayName: "From the network",
+      verified: false,
+      channels: [],
+      appliedAt: now,
+    });
+    await setProgramArchived(db, stripe.account, programId, true, "usr_owner", now);
+
+    await expect(
+      createPartner(
+        db,
+        stripe.account,
+        { name: "Late", email: "late@example.com", programId, externalId: null, approve: true },
+        "usr_owner",
+      ),
+    ).rejects.toMatchObject({ code: "program_closed" });
+    await expect(
+      setPartnerStatus(db, stripe.account, waiting, "approved", "usr_owner"),
+    ).rejects.toMatchObject({ code: "program_closed" });
+    await expect(
+      decideNetworkApplication(db, {
+        id: "apl_closed",
+        decision: "approved",
+        actorUserId: "usr_owner",
+      }),
+    ).rejects.toMatchObject({ code: "program_closed" });
+
+    const sent: EmailMessage[] = [];
+    const deps = {
+      db,
+      mailer: { send: async (m: EmailMessage) => void sent.push(m) },
+      appUrl: "https://r.example.com",
+    };
+    // Reinstating is allowed, but a closed program sends no welcome.
+    await setPartnerStatus(db, stripe.account, away.id, "approved", "usr_owner");
+    expect(await sendNotification(deps, { type: "partner_approved", partnerId: away.id })).toBe(0);
+    await setPartnerStatus(db, stripe.account, away.id, "suspended", "usr_owner");
+
+    const queued: { type: string; partnerId: string }[] = [];
+    const jobs = {
+      send: async (_name: string, data: object) =>
+        void queued.push(data as { type: string; partnerId: string }),
+    };
+    expect(await queueProgramEndedEmails(db, jobs, programId)).toBe(1);
+    expect(queued).toEqual([{ type: "program_ended", partnerId: member.id }]);
+    expect(await sendNotification(deps, queued[0])).toBe(1);
+    expect(sent[0]).toMatchObject({
+      to: "member@example.com",
+      subject: "No newcomers has ended",
+    });
+    // A job that runs after the program was restored sends nothing.
+    await setProgramArchived(db, stripe.account, programId, false, "usr_owner", now);
+    expect(await sendNotification(deps, queued[0])).toBe(0);
+  });
+
+  it("keeps Stripe codes honest with a key that cannot write them", async () => {
+    const programId = await createProgram(
+      db,
+      stripe.account,
+      { ...input, name: "Mapped codes" },
+      "usr_owner",
+    );
+    const partner = await approvedPartner(programId, "mapped@example.com");
+    for (const suffix of ["a", "b"]) {
+      stripe.active.set(`promo_mapped_${suffix}`, true);
+      await db.insert(promotionCodes).values({
+        id: `prc_mapped_${suffix}`,
+        partnerId: partner.id,
+        programId,
+        code: `MAPPED${suffix.toUpperCase()}`,
+        stripePromotionCodeId: `promo_mapped_${suffix}`,
+        stripeCouponId: "coupon_owner",
+        origin: "mapped",
+      });
+    }
+    const issues = async () => (await programCodeIssues(db, now)).get(programId);
+    const dbActive = async () =>
+      (await db.select().from(promotionCodes).where(eq(promotionCodes.programId, programId))).map(
+        (row) => row.active,
+      );
+
+    stripe.access.noWrite = true;
+    await setProgramArchived(db, stripe.account, programId, true, "usr_owner", now);
+    expect(await dbActive()).toEqual([true, true]);
+    expect(await issues()).toMatchObject({ stuckOn: 2, stuckOff: 0 });
+
+    // The owner turns one off by hand in Stripe; the sweep notices.
+    stripe.active.set("promo_mapped_a", false);
+    await sweepPrograms(db, stripe.account, now);
+    expect(await issues()).toMatchObject({ stuckOn: 1 });
+
+    stripe.access.noWrite = false;
+    await sweepPrograms(db, stripe.account, now);
+    expect(await issues()).toMatchObject({ stuckOn: 0 });
+    expect(stripe.active.get("promo_mapped_b")).toBe(false);
+
+    // Restoring turns every code back on, also on a program without its own coupon.
+    await setProgramArchived(db, stripe.account, programId, false, "usr_owner", now);
+    expect(stripe.active.get("promo_mapped_a")).toBe(true);
+    expect(stripe.active.get("promo_mapped_b")).toBe(true);
+    expect(await dbActive()).toEqual([true, true]);
+    expect(await issues()).toMatchObject({ stuckOn: 0, stuckOff: 0 });
+  });
+
+  it("a key without promotion code access does not block a chosen code", async () => {
+    stripe.access.noRead = true;
+    try {
+      expect(await isCodeAvailable(db, stripe.account, "NoAccessCode")).toBe(true);
+    } finally {
+      stripe.access.noRead = false;
+    }
+  });
+
+  it("reports analytics, conversions with sold items, audit and checklists", async () => {
+    const programId = await createProgram(
+      db,
+      stripe.account,
+      { ...input, name: "Stats" },
+      "usr_owner",
+    );
+    const a = await approvedPartner(programId, "stats-a@example.com");
+    const b = await approvedPartner(programId, "stats-b@example.com");
+    await db.insert(programEligibleProducts).values({ programId, stripeProductId: "prod_pro" });
+    expect(await payThroughClick(a.id, a.code, "stats")).toMatchObject({ result: "earned" });
+
+    // Rows get the database's clock, which is ahead of this test's fixed `now`.
+    const later = new Date(Date.now() + 1000);
+    const report = await analyticsReport(db, { days: 7, now: later, programId });
+    expect(report.totals).toMatchObject({ clicks: 1, visits: 1, customers: 1, conversions: 1 });
+    expect(report.totals.money).toEqual([{ currency: "usd", revenue: 8000, commission: 1600 }]);
+    expect(report.byPartner[0]).toMatchObject({ id: a.id, conversions: 1 });
+    expect(report.byPartner.map((row) => row.id)).toContain(b.id);
+    expect(report.byProgram).toHaveLength(1);
+
+    const scoped = await analyticsReport(db, { days: 30, now: later, partnerIds: [b.id] });
+    expect(scoped.totals).toMatchObject({ clicks: 0, customers: 0, conversions: 0 });
+    const none = await analyticsReport(db, { days: 7, now: later, partnerIds: [] });
+    expect(none.totals.clicks).toBe(0);
+
+    const conversions = await listConversions(db, { programId });
+    expect(conversions).toHaveLength(1);
+    expect(conversions[0]).toMatchObject({ partnerId: a.id, commission: 1600, source: "click" });
+    expect(conversions[0]?.items).toEqual([
+      { name: "Pro plan", amount: 8000, eligible: true },
+      { name: "prod_other", amount: 2000, eligible: false },
+    ]);
+    expect(await db.select().from(commissionEntryItems)).not.toHaveLength(0);
+
+    const audit = await listAuditEvents(db, { type: "program.created" });
+    expect(audit.types).toContain("partner.created");
+    expect(audit.events.every((event) => event.type === "program.created")).toBe(true);
+    expect(audit.events[0]?.actorEmail).toBe("owner@example.com");
+    expect(await db.$count(auditEvents)).toBeGreaterThan(0);
+
+    const steps = await adminChecklist(db);
+    expect(Object.fromEntries(steps.map((step) => [step.key, step.done]))).toMatchObject({
+      stripeKey: false,
+      catalog: true,
+      program: true,
+      partner: true,
+      click: true,
+      commission: true,
+    });
+    const portal = await portalChecklist(db, {
+      partnerIds: [b.id],
+      approved: true,
+      hasPayee: false,
+      programId,
+    });
+    expect(portal.map((step) => step.done)).toEqual([true, false, false, false, false]);
+    expect(await db.$count(commissionEntries)).toBeGreaterThan(0);
+    expect(await db.$count(referrals)).toBeGreaterThan(0);
+    expect(await db.$count(partners)).toBeGreaterThan(0);
+  });
+});

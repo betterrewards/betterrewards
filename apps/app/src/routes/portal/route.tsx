@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { Gift } from "lucide-react";
+import { Banknote, BarChart3, Compass, LayoutDashboard, Link2, ListChecks } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
 import { getViewer } from "~/server/fns/session";
@@ -19,7 +19,24 @@ function PortalLayout() {
   return (
     <AppShell
       email={viewer.email}
-      nav={[{ to: "/portal", label: t("portal"), icon: Gift, exact: true }]}
+      nav={[
+        {
+          label: t("groups.earning"),
+          items: [
+            { to: "/portal", label: t("overview"), icon: LayoutDashboard, exact: true },
+            { to: "/portal/analytics", label: t("analytics"), icon: BarChart3 },
+            { to: "/portal/links", label: t("links"), icon: Link2 },
+            { to: "/portal/programs", label: t("programs"), icon: Compass },
+          ],
+        },
+        {
+          label: t("groups.money"),
+          items: [
+            { to: "/portal/commissions", label: t("commissions"), icon: ListChecks },
+            { to: "/portal/payouts", label: t("payouts"), icon: Banknote },
+          ],
+        },
+      ]}
     >
       <Outlet />
     </AppShell>

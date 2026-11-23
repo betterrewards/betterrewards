@@ -1,9 +1,12 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import {
   Banknote,
+  BarChart3,
   CreditCard,
   LayoutDashboard,
   ListChecks,
+  ReceiptText,
+  ScrollText,
   Settings,
   Users,
   Webhook,
@@ -31,15 +34,41 @@ function AdminLayout() {
     <AppShell
       email={viewer.email}
       nav={[
-        { to: "/admin", label: t("overview"), icon: LayoutDashboard, exact: true },
-        { to: "/admin/partners", label: t("partners"), icon: Users },
-        { to: "/admin/programs", label: t("programs"), icon: Workflow },
-        { to: "/admin/commissions", label: t("commissions"), icon: ListChecks },
-        { to: "/admin/payouts", label: t("payouts"), icon: Banknote },
-        { to: "/admin/stripe", label: t("stripe"), icon: CreditCard },
-        { to: "/admin/webhooks", label: t("webhooks"), icon: Webhook },
-        { to: "/admin/network", label: t("network"), icon: Globe },
-        { to: "/admin/settings", label: t("settings"), icon: Settings },
+        {
+          items: [
+            { to: "/admin", label: t("overview"), icon: LayoutDashboard, exact: true },
+            { to: "/admin/analytics", label: t("analytics"), icon: BarChart3 },
+          ],
+        },
+        {
+          label: t("groups.partnersPrograms"),
+          items: [
+            { to: "/admin/partners", label: t("partners"), icon: Users },
+            { to: "/admin/programs", label: t("programs"), icon: Workflow },
+          ],
+        },
+        {
+          label: t("groups.money"),
+          items: [
+            { to: "/admin/conversions", label: t("conversions"), icon: ReceiptText },
+            { to: "/admin/commissions", label: t("commissions"), icon: ListChecks },
+            { to: "/admin/payouts", label: t("payouts"), icon: Banknote },
+          ],
+        },
+        {
+          label: t("groups.connections"),
+          items: [
+            { to: "/admin/stripe", label: t("stripe"), icon: CreditCard },
+            { to: "/admin/webhooks", label: t("webhooks"), icon: Webhook },
+            { to: "/admin/network", label: t("network"), icon: Globe },
+          ],
+        },
+        {
+          items: [
+            { to: "/admin/audit", label: t("audit"), icon: ScrollText },
+            { to: "/admin/settings", label: t("settings"), icon: Settings },
+          ],
+        },
       ]}
     >
       <Outlet />
