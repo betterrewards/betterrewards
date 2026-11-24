@@ -52,6 +52,25 @@ export const settings = pgTable(
     /** The endpoint betterrewards created in Stripe, reused when the key is saved again. */
     stripeWebhookEndpointId: text("stripe_webhook_endpoint_id"),
     stripeCredentialsUpdatedAt: timestamptz("stripe_credentials_updated_at"),
+    /**
+     * Query parameters accepted besides `via`, for links shared before betterrewards.
+     * Append-only: removing one would break links already out there.
+     */
+    legacyReferralParams: text("legacy_referral_params")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** Custom short link served by a redirect on the owner's site, e.g. https://acme.com/r/{code}. */
+    shortLinkTemplate: text("short_link_template"),
+    shortLinkVerifiedAt: timestamptz("short_link_verified_at"),
+    /**
+     * Other domains of the owner (e.g. the app on another domain). The snippet adds the click
+     * id to links to them, so attribution survives the switch.
+     */
+    outboundDomains: text("outbound_domains")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     onboardingCompletedAt: timestamptz("onboarding_completed_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -74,6 +93,8 @@ export const durationKind = pgEnum("commission_duration_kind", [
 ]);
 /** Mirrors Stripe Coupon `duration`; "repeating" requires coupon_duration_months. */
 export const couponDuration = pgEnum("coupon_duration", ["once", "forever", "repeating"]);
+/** Which click the browser keeps when a visitor clicks several partner links. */
+export const attributionModel = pgEnum("attribution_model", ["last_click", "first_click"]);
 
 export const programs = pgTable(
   "programs",
@@ -93,6 +114,7 @@ export const programs = pgTable(
     durationMonths: integer("duration_months"),
     holdDays: integer("hold_days").notNull(),
     attributionWindowDays: integer("attribution_window_days").notNull(),
+    attributionModel: attributionModel("attribution_model").notNull().default("last_click"),
     /** Customer discount through partner promotion codes (basis points). Null = no discount. */
     discountBps: integer("discount_bps"),
     couponDuration: couponDuration("coupon_duration"),

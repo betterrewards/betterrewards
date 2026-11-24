@@ -416,7 +416,13 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
     await recordClick(db, {
-      code: { code: code?.code ?? "", partnerId, destinationUrl: baseProgram.destinationUrl },
+      code: {
+        code: code?.code ?? "",
+        partnerId,
+        destinationUrl: baseProgram.destinationUrl,
+        attributionWindowDays: 90,
+        attributionModel: "last_click",
+      },
       source: "snippet",
       landingUrl: "https://www.saas.example.com/pricing?via=x&br_ch=newsletter",
       userAgent:

@@ -81,7 +81,7 @@ export async function handleTrackingHost(
   return new Response(null, {
     status: 302,
     headers: {
-      location: redirectTarget(code.destinationUrl, code.code, clickId),
+      location: redirectTarget(code, clickId),
       "cache-control": "no-store",
       "referrer-policy": "no-referrer-when-downgrade",
     },

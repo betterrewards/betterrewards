@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { InstallGuide } from "~/components/install-guide";
-import { PageHeader } from "~/components/kit";
+import { Card, PageHeader } from "~/components/kit";
+import { LinkSettings } from "~/components/link-settings";
 import { getInstallFn } from "~/server/fns/admin";
 
 export const Route = createFileRoute("/admin/install")({
@@ -12,11 +13,15 @@ export const Route = createFileRoute("/admin/install")({
 /** Puts the tracking snippet on the owner's site and proves it works end to end. */
 function InstallPage() {
   const t = useTranslations("install");
+  const tl = useTranslations("linkSettings");
   const data = Route.useLoaderData();
   return (
     <>
       <PageHeader title={t("title")} description={t("subtitle")} />
       <InstallGuide data={data} framed />
+      <Card title={tl("title")} className="mt-4">
+        <LinkSettings data={data.links} />
+      </Card>
     </>
   );
 }

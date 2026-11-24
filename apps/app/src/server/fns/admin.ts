@@ -18,6 +18,13 @@ import {
   saveStripeWebhookSecret,
   stripeConnectionView,
 } from "../services/stripe-setup";
+import {
+  addLegacyParams,
+  checkShortLink,
+  getLinkSettings,
+  saveOutboundDomains,
+  saveShortLinkTemplate,
+} from "../services/link-settings";
 import { settings, users, webhookEndpoints } from "../db/schema/index";
 import { QUEUES } from "../queue";
 import {
@@ -197,7 +204,14 @@ export const getPartner = createServerFn({ method: "GET" })
           getPartnerProfile(ctx.db, detail.partner.userId),
         ])
       : [null, null];
-    return { ...detail, payee, profile, trackingDomain: ctx.env.TRACKING_DOMAIN ?? null };
+    const { shortLinkTemplate } = await getLinkSettings(ctx.db);
+    return {
+      ...detail,
+      payee,
+      profile,
+      trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
+      shortLinkTemplate,
+    };
   });
 
 export const createPartnerFn = createServerFn({ method: "POST" })
@@ -515,7 +529,7 @@ export const getStripeSetup = createServerFn({ method: "GET" }).handler(async ()
 
 /** What the install page needs: the snippet's origin, a test code and the last check. */
 export const getInstallFn = createServerFn({ method: "GET" }).handler(async () => {
-  await requireStaff();
+  const viewer = await requireStaff();
   const ctx = getContext();
   const [[config], programRows] = await Promise.all([
     ctx.db.select().from(settings),
@@ -529,7 +543,49 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
     verifiedOrigin: config?.installVerifiedOrigin ?? null,
     attributionVerifiedAt: config?.attributionVerifiedAt ?? null,
     landingUrl: programRows.find((program) => program.status === "active")?.destinationUrl ?? null,
+    legacyParams: config?.legacyReferralParams ?? [],
+    outboundDomains: config?.outboundDomains ?? [],
+    links: {
+      legacyParams: config?.legacyReferralParams ?? [],
+      outboundDomains: config?.outboundDomains ?? [],
+      shortLinkTemplate: config?.shortLinkTemplate ?? null,
+      shortLinkVerifiedAt: config?.shortLinkVerifiedAt ?? null,
+      websiteUrl: config?.websiteUrl ?? null,
+      canEdit: viewer.role === "owner",
+    },
   };
+});
+
+// --- Referral links: legacy parameters and the custom short link ----------------------------
+
+export const addLegacyParamsFn = createServerFn({ method: "POST" })
+  .validator(z.object({ params: z.array(z.string().trim().max(32)).min(1).max(5) }))
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    return addLegacyParams(getContext().db, { params: data.params, actorUserId: owner.id });
+  });
+
+export const saveOutboundDomainsFn = createServerFn({ method: "POST" })
+  .validator(z.object({ domains: z.array(z.string().trim().max(253)).max(20) }))
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    return saveOutboundDomains(getContext().db, { domains: data.domains, actorUserId: owner.id });
+  });
+
+export const saveShortLinkTemplateFn = createServerFn({ method: "POST" })
+  .validator(z.object({ template: z.string().trim().max(300).nullable() }))
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    await saveShortLinkTemplate(getContext().db, {
+      template: data.template,
+      actorUserId: owner.id,
+    });
+    return { ok: true } as const;
+  });
+
+export const checkShortLinkFn = createServerFn({ method: "POST" }).handler(async () => {
+  await requireOwner();
+  return checkShortLink(getContext().db, { fetch: globalThis.fetch, now: new Date() });
 });
 
 export const checkStripeFn = createServerFn({ method: "POST" }).handler(async () => {

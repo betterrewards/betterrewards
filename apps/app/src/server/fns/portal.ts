@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { isProgramOpen, nextPayoutDate } from "@betterrewards/core";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { partnerShortLink } from "../../lib/links";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
 import { getContext, getStripe } from "../context";
 import { programs, settings } from "../db/schema/index";
@@ -66,7 +67,9 @@ export const getPortal = createServerFn({ method: "GET" })
         links: null,
       };
     }
-    const [config] = await ctx.db.select({ payoutDay: settings.payoutDay }).from(settings);
+    const [config] = await ctx.db
+      .select({ payoutDay: settings.payoutDay, shortLinkTemplate: settings.shortLinkTemplate })
+      .from(settings);
     const [overview, entries] = await Promise.all([
       portalOverview(ctx.db, partner.id, new Date()),
       listEntries(ctx.db, { partnerId: partner.id, limit: 100 }),
@@ -104,7 +107,13 @@ export const getPortal = createServerFn({ method: "GET" })
         code && programOpen
           ? {
               via: destination.toString(),
-              short: ctx.env.TRACKING_DOMAIN ? `https://${ctx.env.TRACKING_DOMAIN}/${code}` : null,
+              short: partnerShortLink(
+                {
+                  template: config?.shortLinkTemplate ?? null,
+                  trackingDomain: ctx.env.TRACKING_DOMAIN,
+                },
+                code,
+              ),
             }
           : null,
     };
@@ -241,6 +250,7 @@ export const getJoinPage = createServerFn({ method: "GET" })
         durationMonths: programs.durationMonths,
         holdDays: programs.holdDays,
         attributionWindowDays: programs.attributionWindowDays,
+        attributionModel: programs.attributionModel,
         destinationUrl: programs.destinationUrl,
         discountBps: programs.discountBps,
         description: programs.description,

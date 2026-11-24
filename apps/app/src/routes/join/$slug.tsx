@@ -202,7 +202,9 @@ function JoinPage() {
               : t("termHoldNone")}
           </Term>
           <Term label={t("termWindow")}>
-            {t("termWindowValue", { days: program.attributionWindowDays })}
+            {program.attributionModel === "first_click"
+              ? t("termWindowFirstValue", { days: program.attributionWindowDays })
+              : t("termWindowValue", { days: program.attributionWindowDays })}
           </Term>
           <Term label={t("termMinimum")}>
             {minimums.length > 0

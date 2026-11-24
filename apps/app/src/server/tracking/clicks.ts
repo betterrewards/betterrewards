@@ -1,3 +1,4 @@
+import { CLICK_DAYS_PARAM, CLICK_PARAM, FIRST_CLICK_PARAM, VIA_PARAM } from "@betterrewards/sdk";
 import { createHmac } from "node:crypto";
 import { createClickId, isProgramOpen } from "@betterrewards/core";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
@@ -55,6 +56,9 @@ export type ActiveCode = {
   code: string;
   partnerId: string;
   destinationUrl: string;
+  /** The cookie lasts this long, matching the program's attribution window. */
+  attributionWindowDays: number;
+  attributionModel: "last_click" | "first_click";
 };
 
 const programOpenAt = (now: Date) =>
@@ -73,6 +77,8 @@ export async function findActiveCode(
       code: referralCodes.code,
       partnerId: referralCodes.partnerId,
       destinationUrl: programs.destinationUrl,
+      attributionWindowDays: programs.attributionWindowDays,
+      attributionModel: programs.attributionModel,
     })
     .from(referralCodes)
     .innerJoin(partners, eq(partners.id, referralCodes.partnerId))
@@ -166,10 +172,62 @@ export async function promotionCodeForClick(
   return row ?? null;
 }
 
-/** Appends ?via=<code>&br_click=<id> to the program's destination for a short-link redirect. */
-export function redirectTarget(destinationUrl: string, code: string, clickId: string): string {
-  const url = new URL(destinationUrl);
-  url.searchParams.set("via", code);
-  url.searchParams.set("br_click", clickId);
+export type ClickReferral = {
+  partner: { name: string };
+  discount: {
+    percentOff: number;
+    duration: "once" | "forever" | "repeating";
+    months: number | null;
+  } | null;
+  promotionCode: { code: string; id: string } | null;
+};
+
+/**
+ * Public facts about a click's referral, for "Alice gave you 20% off" banners: the partner's
+ * display name and the program's customer discount. Nothing private (no email or payout data);
+ * only while the partner is approved and the program open.
+ */
+export async function referralForClick(
+  db: Database,
+  clickId: string,
+  now = new Date(),
+): Promise<ClickReferral | null> {
+  const [row] = await db
+    .select({
+      name: partners.name,
+      discountBps: programs.discountBps,
+      couponDuration: programs.couponDuration,
+      couponDurationMonths: programs.couponDurationMonths,
+    })
+    .from(clicks)
+    .innerJoin(partners, eq(partners.id, clicks.partnerId))
+    .innerJoin(programs, eq(programs.id, partners.programId))
+    .where(and(eq(clicks.id, clickId), eq(partners.status, "approved"), programOpenAt(now)))
+    .limit(1);
+  if (!row) return null;
+  return {
+    partner: { name: row.name },
+    discount:
+      row.discountBps && row.couponDuration
+        ? {
+            percentOff: row.discountBps / 100,
+            duration: row.couponDuration,
+            months: row.couponDurationMonths,
+          }
+        : null,
+    promotionCode: await promotionCodeForClick(db, clickId, now),
+  };
+}
+
+/**
+ * The program's destination for a short-link redirect: ?via=<code>&br_click=<id>, plus how long
+ * the snippet keeps the cookie and whether an earlier click wins.
+ */
+export function redirectTarget(code: ActiveCode, clickId: string): string {
+  const url = new URL(code.destinationUrl);
+  url.searchParams.set(VIA_PARAM, code.code);
+  url.searchParams.set(CLICK_PARAM, clickId);
+  url.searchParams.set(CLICK_DAYS_PARAM, String(code.attributionWindowDays));
+  if (code.attributionModel === "first_click") url.searchParams.set(FIRST_CLICK_PARAM, "1");
   return url.toString();
 }

@@ -1,4 +1,3 @@
-import { DEFAULT_CLICK_COOKIE_DAYS } from "@betterrewards/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
@@ -69,7 +68,16 @@ export const Route = createFileRoute("/api/track/click")({
           ip,
           authSecret: ctx.env.AUTH_SECRET,
         });
-        return json({ clickId, cookieDays: DEFAULT_CLICK_COOKIE_DAYS }, { headers: cors });
+        // The cookie lasts the program's attribution window; the server enforces it again when
+        // the payment arrives, so a longer-lived cookie never credits a stale click.
+        return json(
+          {
+            clickId,
+            cookieDays: code.attributionWindowDays,
+            attribution: code.attributionModel,
+          },
+          { headers: cors },
+        );
       },
     },
   },

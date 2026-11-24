@@ -22,6 +22,7 @@ import {
   useAction,
 } from "~/components/kit";
 import { InstallGuide } from "~/components/install-guide";
+import { LinkSettings } from "~/components/link-settings";
 import { StripeConnect } from "~/components/stripe-connect";
 import { OnboardingFrame, type OnboardingStepItem } from "~/components/onboarding-frame";
 import { PayoutMinimumsField } from "~/components/payout-minimums-field";
@@ -100,6 +101,7 @@ type ProgramForm = {
   months: string;
   holdDays: string;
   windowDays: string;
+  attributionModel: "last_click" | "first_click";
   discount: boolean;
   discountPercent: string;
   discountDuration: "once" | "forever" | "repeating";
@@ -194,6 +196,7 @@ function AdminOnboardingPage() {
           months: String(primaryProgram.durationMonths ?? 12),
           holdDays: String(primaryProgram.holdDays),
           windowDays: String(primaryProgram.attributionWindowDays),
+          attributionModel: primaryProgram.attributionModel,
           discount: false,
           discountPercent: "10",
           discountDuration: "once",
@@ -207,6 +210,7 @@ function AdminOnboardingPage() {
           promoNotes: "",
           slug: "",
           ...templateFields(firstTemplate),
+          attributionModel: "last_click",
           discount: false,
           discountPercent: "10",
           discountDuration: "once",
@@ -352,6 +356,7 @@ function AdminOnboardingPage() {
         : { kind: programForm.durationKind },
     holdDays: Number(programForm.holdDays),
     attributionWindowDays: Number(programForm.windowDays),
+    attributionModel: programForm.attributionModel,
   });
 
   const readiness = [
@@ -847,7 +852,7 @@ function AdminOnboardingPage() {
                   onChange={(event) => setField("holdDays", event.target.value)}
                 />
               </Field>
-              <Field label={tp("windowDays")}>
+              <Field label={tp("windowDays")} hint={tp("windowDaysHint")}>
                 <Input
                   type="number"
                   min={1}
@@ -856,6 +861,21 @@ function AdminOnboardingPage() {
                   value={programForm.windowDays}
                   onChange={(event) => setField("windowDays", event.target.value)}
                 />
+              </Field>
+              <Field label={tp("attributionModel")} hint={tp("attributionModelHint")}>
+                <select
+                  className={nativeSelectClass}
+                  value={programForm.attributionModel}
+                  onChange={(event) =>
+                    setField(
+                      "attributionModel",
+                      event.target.value === "first_click" ? "first_click" : "last_click",
+                    )
+                  }
+                >
+                  <option value="last_click">{tp("lastClick")}</option>
+                  <option value="first_click">{tp("firstClick")}</option>
+                </select>
               </Field>
               {primaryProgram ? null : (
                 <Field label={tp("slug")} hint={tp("slugHint")}>
@@ -956,6 +976,12 @@ function AdminOnboardingPage() {
         >
           <p className="mb-4 text-sm text-muted-foreground">{t("install.description")}</p>
           <InstallGuide data={data.install} framed={false} />
+          <details className="mt-3 rounded-lg border p-3 text-sm">
+            <summary className="cursor-pointer font-medium">{t("install.advancedLinks")}</summary>
+            <div className="mt-3">
+              <LinkSettings data={data.links} />
+            </div>
+          </details>
           <div className="mt-4 flex items-center justify-between gap-2 border-t pt-4">
             <Button type="button" variant="outline" onClick={() => goTo("program")}>
               {t("back")}

@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { createId, isProgramOpen, nextPayoutDate } from "@betterrewards/core";
+import { partnerShortLink } from "../../lib/links";
 import {
   type AggregateReport,
   consentAssertionSchema,
@@ -1305,10 +1306,14 @@ export async function getPartnerSummaryForNetwork(
           .where(inArray(payeeDetails.userId, userIds))
           .limit(1)
       : Promise.resolve([]),
-    db.select({ payoutDay: settings.payoutDay }).from(settings).limit(1),
+    db
+      .select({ payoutDay: settings.payoutDay, shortLinkTemplate: settings.shortLinkTemplate })
+      .from(settings)
+      .limit(1),
   ]);
 
   const payoutDay = configRows[0]?.payoutDay ?? null;
+  const shortLinkTemplate = configRows[0]?.shortLinkTemplate ?? null;
   const nextPayoutOn = payoutDay ? nextPayoutDate(payoutDay, now).toISOString().slice(0, 10) : null;
   const memberships: PartnerSummaryResponse["memberships"] = [];
   for (const { partner, program } of rows) {
@@ -1321,7 +1326,10 @@ export async function getPartnerSummaryForNetwork(
       const dest = new URL(program.destinationUrl);
       dest.searchParams.set("via", activeCode);
       referralUrl = dest.toString();
-      if (env.TRACKING_DOMAIN) shortUrl = `https://${env.TRACKING_DOMAIN}/${activeCode}`;
+      shortUrl = partnerShortLink(
+        { template: shortLinkTemplate, trackingDomain: env.TRACKING_DOMAIN },
+        activeCode,
+      );
     }
     const partnerBalances = await balances(db, partner.id);
     memberships.push({

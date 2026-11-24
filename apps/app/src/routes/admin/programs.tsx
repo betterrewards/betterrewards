@@ -175,7 +175,8 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     durationKind: p?.durationKind ?? "first_payment",
     months: p?.durationMonths != null ? String(p.durationMonths) : "12",
     holdDays: String(p?.holdDays ?? 30),
-    windowDays: String(p?.attributionWindowDays ?? 30),
+    windowDays: String(p?.attributionWindowDays ?? 90),
+    attributionModel: p?.attributionModel ?? "last_click",
     discount: false,
     discountPercent: "10",
     discountDuration: "once" as "once" | "forever" | "repeating",
@@ -205,6 +206,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           : { kind: form.durationKind },
       holdDays: Number(form.holdDays),
       attributionWindowDays: Number(form.windowDays),
+      attributionModel: form.attributionModel,
       eligibleStripeProductIds: form.eligible,
       // The program runs through the chosen day in the admin's time zone. An untouched date
       // keeps its exact moment.
@@ -379,7 +381,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
             onChange={(e) => set({ holdDays: e.target.value })}
           />
         </Field>
-        <Field label={t("windowDays")}>
+        <Field label={t("windowDays")} hint={t("windowDaysHint")}>
           <Input
             type="number"
             min={1}
@@ -388,6 +390,20 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
             value={form.windowDays}
             onChange={(e) => set({ windowDays: e.target.value })}
           />
+        </Field>
+        <Field label={t("attributionModel")} hint={t("attributionModelHint")}>
+          <select
+            className={nativeSelectClass}
+            value={form.attributionModel}
+            onChange={(e) =>
+              set({
+                attributionModel: e.target.value === "first_click" ? "first_click" : "last_click",
+              })
+            }
+          >
+            <option value="last_click">{t("lastClick")}</option>
+            <option value="first_click">{t("firstClick")}</option>
+          </select>
         </Field>
 
         <Field label={t("endsOn")} hint={t("endsOnHint")}>

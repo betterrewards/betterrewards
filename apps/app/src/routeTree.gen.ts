@@ -49,6 +49,7 @@ import { Route as ApiPortalProofsRouteImport } from './routes/api/portal/proofs'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackPromotionCodeRouteImport } from './routes/api/track/promotion-code'
+import { Route as ApiTrackReferralRouteImport } from './routes/api/track/referral'
 import { Route as ApiAdminCommissionsCsvRouteImport } from './routes/api/admin/commissions/csv'
 import { Route as ApiAdminConversionsCsvRouteImport } from './routes/api/admin/conversions/csv'
 import { Route as ApiNetworkOauthCallbackRouteImport } from './routes/api/network/oauth/callback'
@@ -257,6 +258,11 @@ const ApiTrackPromotionCodeRoute = ApiTrackPromotionCodeRouteImport.update({
   path: '/api/track/promotion-code',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTrackReferralRoute = ApiTrackReferralRouteImport.update({
+  id: '/api/track/referral',
+  path: '/api/track/referral',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAdminCommissionsCsvRoute = ApiAdminCommissionsCsvRouteImport.update({
   id: '/api/admin/commissions/csv',
   path: '/api/admin/commissions/csv',
@@ -336,6 +342,7 @@ export interface FileRoutesByFullPath {
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
+  '/api/track/referral': typeof ApiTrackReferralRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
@@ -383,6 +390,7 @@ export interface FileRoutesByTo {
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
+  '/api/track/referral': typeof ApiTrackReferralRoute
   '/admin/partners': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
@@ -433,6 +441,7 @@ export interface FileRoutesById {
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
+  '/api/track/referral': typeof ApiTrackReferralRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
@@ -484,6 +493,7 @@ export interface FileRouteTypes {
     | '/api/stripe/webhook'
     | '/api/track/click'
     | '/api/track/promotion-code'
+    | '/api/track/referral'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
@@ -531,6 +541,7 @@ export interface FileRouteTypes {
     | '/api/stripe/webhook'
     | '/api/track/click'
     | '/api/track/promotion-code'
+    | '/api/track/referral'
     | '/admin/partners'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
@@ -580,6 +591,7 @@ export interface FileRouteTypes {
     | '/api/stripe/webhook'
     | '/api/track/click'
     | '/api/track/promotion-code'
+    | '/api/track/referral'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
@@ -610,6 +622,7 @@ export interface RootRouteChildren {
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackPromotionCodeRoute: typeof ApiTrackPromotionCodeRoute
+  ApiTrackReferralRoute: typeof ApiTrackReferralRoute
   ApiAdminCommissionsCsvRoute: typeof ApiAdminCommissionsCsvRoute
   ApiAdminConversionsCsvRoute: typeof ApiAdminConversionsCsvRoute
   ApiNetworkOauthCallbackRoute: typeof ApiNetworkOauthCallbackRoute
@@ -901,6 +914,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackPromotionCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/track/referral': {
+      id: '/api/track/referral'
+      path: '/api/track/referral'
+      fullPath: '/api/track/referral'
+      preLoaderRoute: typeof ApiTrackReferralRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin/commissions/csv': {
       id: '/api/admin/commissions/csv'
       path: '/api/admin/commissions/csv'
@@ -1035,6 +1055,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackPromotionCodeRoute: ApiTrackPromotionCodeRoute,
+  ApiTrackReferralRoute: ApiTrackReferralRoute,
   ApiAdminCommissionsCsvRoute: ApiAdminCommissionsCsvRoute,
   ApiAdminConversionsCsvRoute: ApiAdminConversionsCsvRoute,
   ApiNetworkOauthCallbackRoute: ApiNetworkOauthCallbackRoute,

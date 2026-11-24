@@ -1,6 +1,7 @@
 import { HANDLED_STRIPE_EVENTS, isProgramOpen } from "@betterrewards/core";
 import { createServerFn } from "@tanstack/react-start";
 import { asc, desc, eq } from "drizzle-orm";
+import { partnerShortLink } from "../../lib/links";
 import { requireOwner, requireStaff, requireUser } from "../auth/session.server";
 import { getContext, getStripe, stripeWebhookUrl } from "../context";
 import { clicks, programs, settings } from "../db/schema/index";
@@ -92,6 +93,7 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       durationMonths: program.durationMonths,
       holdDays: program.holdDays,
       attributionWindowDays: program.attributionWindowDays,
+      attributionModel: program.attributionModel,
       discountBps: program.discountBps,
       description: program.description,
       promoNotes: program.promoNotes,
@@ -104,7 +106,17 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       verifiedAt: config?.installVerifiedAt ?? null,
       verifiedOrigin: config?.installVerifiedOrigin ?? null,
       attributionVerifiedAt: config?.attributionVerifiedAt ?? null,
+      legacyParams: config?.legacyReferralParams ?? [],
+      outboundDomains: config?.outboundDomains ?? [],
       landingUrl: activePrograms[0]?.destinationUrl ?? config?.websiteUrl ?? null,
+    },
+    links: {
+      legacyParams: config?.legacyReferralParams ?? [],
+      outboundDomains: config?.outboundDomains ?? [],
+      shortLinkTemplate: config?.shortLinkTemplate ?? null,
+      shortLinkVerifiedAt: config?.shortLinkVerifiedAt ?? null,
+      websiteUrl: config?.websiteUrl ?? null,
+      canEdit: true,
     },
     // The network is opt-in: the wizard only mentions it when the operator configured it.
     network:
@@ -207,7 +219,15 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
       programId: primary.program.id,
       programName: primary.program.name,
       via: code ? destination.toString() : null,
-      short: code && ctx.env.TRACKING_DOMAIN ? `https://${ctx.env.TRACKING_DOMAIN}/${code}` : null,
+      short: code
+        ? partnerShortLink(
+            {
+              template: config?.shortLinkTemplate ?? null,
+              trackingDomain: ctx.env.TRACKING_DOMAIN,
+            },
+            code,
+          )
+        : null,
       promoCode: activePromo,
       promoNotes: primary.program.promoNotes,
       holdDays: primary.program.holdDays,

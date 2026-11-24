@@ -55,6 +55,7 @@ export const programInputSchema = z.object({
   duration: durationSchema,
   holdDays: z.number().int().min(0).max(365),
   attributionWindowDays: z.number().int().min(1).max(365),
+  attributionModel: z.enum(["last_click", "first_click"]).optional(),
   discount: discountSchema.nullable(),
   eligibleStripeProductIds: z.array(z.string().regex(/^prod_[A-Za-z0-9]+$/)).max(200),
   endsAt: z.coerce.date().nullable().optional(),
@@ -162,6 +163,7 @@ export async function createProgram(
       ...durationColumns(input.duration),
       holdDays: input.holdDays,
       attributionWindowDays: input.attributionWindowDays,
+      attributionModel: input.attributionModel ?? "last_click",
       discountBps: input.discount?.bps ?? null,
       couponDuration: input.discount?.duration ?? null,
       couponDurationMonths: input.discount?.months ?? null,
@@ -238,6 +240,7 @@ export async function updateProgram(
         ...durationColumns(input.duration),
         holdDays: input.holdDays,
         attributionWindowDays: input.attributionWindowDays,
+        ...(input.attributionModel ? { attributionModel: input.attributionModel } : {}),
         endsAt: input.endsAt ?? null,
         ...(input.isDefault ? { isDefault: true } : {}),
       })

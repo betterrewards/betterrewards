@@ -66,7 +66,7 @@ export const PROGRAM_TEMPLATES = [
     durationKind: "fixed_months" as const,
     months: "12",
     holdDays: "30",
-    windowDays: "30",
+    windowDays: "90",
   },
   {
     key: "highFirst",
@@ -77,7 +77,7 @@ export const PROGRAM_TEMPLATES = [
     durationKind: "first_payment" as const,
     months: "12",
     holdDays: "30",
-    windowDays: "30",
+    windowDays: "90",
   },
   {
     key: "flatBounty",
@@ -88,6 +88,6 @@ export const PROGRAM_TEMPLATES = [
     durationKind: "first_payment" as const,
     months: "12",
     holdDays: "30",
-    windowDays: "30",
+    windowDays: "90",
   },
 ] as const;

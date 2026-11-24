@@ -6,6 +6,7 @@ import { Card, CopyField, Field, StatusBadge } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
+import { snippetTag } from "~/lib/links";
 
 export type InstallGuideData = {
   appUrl: string;
@@ -14,6 +15,10 @@ export type InstallGuideData = {
   verifiedOrigin: string | null;
   attributionVerifiedAt: Date | string | null;
   landingUrl: string | null;
+  /** Legacy referral parameters; the snippet tag lists them in data-params. */
+  legacyParams: string[];
+  /** The owner's other domains; the snippet tag lists them in data-outbound. */
+  outboundDomains: string[];
 };
 
 const SNIPPET_WATCH_MS = 2 * 60_000;
@@ -80,7 +85,7 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
   const paymentWaiting =
     paymentSince !== null && !reportedSince(data.attributionVerifiedAt, paymentSince);
   const link = testLink(page, data.checkCode);
-  const snippet = `<script async src="${data.appUrl}/v1/br.js"></script>`;
+  const snippet = snippetTag(data.appUrl, data);
 
   // While a check is pending, reload the status until it reports or the watch times out.
   useEffect(() => {

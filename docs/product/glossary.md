@@ -37,7 +37,10 @@ recorded by the instance. A *visit* is a click not flagged as a bot. Clicks are 
 the click id carried into Stripe attributes revenue.
 
 **Attribution window**: how long after a click a checkout can still be attributed to it
-(per program, default 30 days).
+(per program, default 90 days). The referral cookie is set to last this long too.
+
+**Attribution model**: per program, which click counts when a visitor clicks links from several
+partners: the latest (default) or the first.
 
 **Referral**: an attributed Stripe customer, linked to one partner. Created on the customer's
 first attributed checkout or payment; every later payment of the customer resolves through it.

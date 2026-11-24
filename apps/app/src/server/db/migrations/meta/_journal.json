@@ -71,6 +71,13 @@
       "when": 1795739322061,
       "tag": "0009_stripe_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795825722061,
+      "tag": "0010_links_and_attribution",
+      "breakpoints": true
     }
   ]
 }

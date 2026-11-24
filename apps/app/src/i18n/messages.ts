@@ -310,6 +310,13 @@ export const en = {
     months: "Months",
     holdDays: "Hold period (days)",
     windowDays: "Attribution window (days)",
+    windowDaysHint:
+      "The referral cookie lasts this long, and later payments are credited within it.",
+    attributionModel: "Several partner links clicked",
+    lastClick: "Credit the latest click",
+    firstClick: "Credit the first click",
+    attributionModelHint:
+      "Which partner gets the customer when a visitor clicks links from more than one.",
     discount: "Customer discount",
     discountPercent: "Discount %",
     discountDuration: "Discount applies",
@@ -755,12 +762,59 @@ export const en = {
       "Cloudflare: Worker → Settings → Variables and Secrets (or wrangler secret put), then deploy.",
     envDocker: "Docker Compose: add them to .env, then run docker compose up -d.",
   },
+  linkSettings: {
+    title: "Referral links",
+    paramsTitle: "Parameters for old links",
+    paramsHint:
+      "New links always use ?via=. If partners already shared links with another parameter (for example ?ref=alice from your previous system), add it here so those links keep working.",
+    paramsLocked: "Added parameters cannot be removed, so links already shared keep working.",
+    paramNew: "new links",
+    paramLabel: "Parameter name",
+    addParam: "Add permanently",
+    paramsUpdateSnippet:
+      "Update the snippet on your site: it now lists the extra parameters in data-params.",
+    paramsFull: "Up to 5 extra parameters.",
+    shortTitle: "Custom short link",
+    shortHint:
+      "Give partners a link on your own site, such as {example}. You add one redirect rule on your site that sends that path to ?via=CODE; this instance does not serve it, so it costs nothing here.",
+    outboundTitle: "Your other domains",
+    outboundHint:
+      "If visitors move from this site to another domain of yours (for example the app at app.example.io), list it here. Links to it get the click id (?br_click=) so the referral is not lost. Put the snippet on that domain too, or read br_click on your server there.",
+    outboundLabel: "Domains, separated by commas",
+    outboundSaved:
+      "Saved. Update the snippet on your site: it now lists these domains in data-outbound.",
+    templateLabel: "Short link format",
+    templateHint: "https, a fixed path, and '{code}' at the end.",
+    save: "Save",
+    remove: "Remove",
+    preview: "A partner's link: {link}",
+    rulesTitle: "Add the redirect on your site",
+    rulesHint: "Use a temporary redirect (302). Pick your hosting:",
+    cloudflareSteps:
+      "Rules → Redirect Rules → Create rule → Wildcard pattern. Request URL: {request}. Target URL: {target}. Status code: 302. Preserve query string: off. {host} must be proxied (orange cloud).",
+    vercelSteps: "Add to vercel.json and redeploy:",
+    netlifySteps: "Add this line to the _redirects file and redeploy:",
+    nginxSteps: "Add to the server block for your site and reload nginx:",
+    check: "Check the redirect",
+    checking: "Checking…",
+    verified: "Working: checked on {date}.",
+    notVerified: "Not checked yet.",
+    checkOk: "Working: the link redirects to {location}.",
+    checkUnreachable: "Could not reach the link. Is the site online and the rule deployed?",
+    checkNoRedirect:
+      "The link answered with status {status} instead of a redirect. Add the rule above.",
+    checkWrongTarget:
+      "The link redirects to {location}, which has no ?via=CODE. Fix the target URL.",
+    checkNotConfigured: "Save a short link format first.",
+    channelNote:
+      "Channel tags (?br_ch=) are not carried through these links; partners who want them use the ?via= link.",
+  },
   install: {
     title: "Install tracking",
     subtitle: "Four steps so that clicks and payments reach the right partner.",
     step1: "1. Add the snippet to your site",
     step1Hint:
-      "On every page visitors can land on. It is 2.4 KB and does nothing without a partner link.",
+      "On every page visitors can land on. It is 3 KB and does nothing without a partner link.",
     step2: "2. Pass the click to Stripe",
     step2Hint:
       "This is what credits a sale to a partner, including renewals. Partners' discount codes work even without it.",
@@ -844,6 +898,8 @@ export const en = {
     termHoldNone: "None",
     termWindow: "Attribution window",
     termWindowValue: "{days} days after a click",
+    termWindowFirstValue:
+      "{days} days after the first click; later partner links do not replace it",
     termMinimum: "Minimum payout",
     termMinimumNone: "None",
     termPayout: "Payouts",
@@ -1000,6 +1056,7 @@ export const en = {
       },
       install: {
         title: "Install & verify tracking",
+        advancedLinks: "Optional: parameters for old links and custom short links",
         description:
           "Two parts: the snippet records the click on your site, and your checkout passes it to Stripe. Without both, sales aren't credited to partners.",
       },
@@ -1389,6 +1446,11 @@ export const zh: DeepStrings<Messages> = {
     months: "月数",
     holdDays: "冻结期（天）",
     windowDays: "归因窗口（天）",
+    windowDaysHint: "推荐 cookie 保留这么久，在此期间产生的付款都会归给推广者。",
+    attributionModel: "点过多个推广者的链接时",
+    lastClick: "算给最后一次点击",
+    firstClick: "算给第一次点击",
+    attributionModelHint: "访客先后点了不同推广者的链接时，客户算给谁。",
     discount: "客户折扣",
     discountPercent: "折扣 %",
     discountDuration: "折扣生效",
@@ -1810,11 +1872,54 @@ export const zh: DeepStrings<Messages> = {
       "Cloudflare：Worker → Settings → Variables and Secrets（或 wrangler secret put），然后部署。",
     envDocker: "Docker Compose：写进 .env，然后运行 docker compose up -d。",
   },
+  linkSettings: {
+    title: "推广链接",
+    paramsTitle: "兼容旧链接的参数",
+    paramsHint:
+      "新生成的链接一律用 ?via=。如果推广者已经用别的参数分享过链接（比如原系统的 ?ref=alice），把参数名加在这里，旧链接就能继续追踪。",
+    paramsLocked: "已添加的参数不能删除，保证已经发出去的链接一直有效。",
+    paramNew: "新链接",
+    paramLabel: "参数名",
+    addParam: "永久添加",
+    paramsUpdateSnippet: "请更新你网站上的安装代码：新代码里的 data-params 已经包含追加的参数。",
+    paramsFull: "最多追加 5 个参数。",
+    shortTitle: "自定义短链",
+    shortHint:
+      "给推广者一个你自己网站上的链接，比如 {example}。你在网站上加一条跳转规则，把这个路径跳到 ?via=推广码；跳转不经过本实例，不占用这里的资源。",
+    outboundTitle: "你的其他域名",
+    outboundHint:
+      "如果访客会从这个网站跳到你的另一个域名（比如 app.example.io 上的应用），把它填在这里。指向它的链接会自动带上点击 ID（?br_click=），推荐关系不会丢。那个域名上也要安装追踪代码，或者在服务端读取 br_click。",
+    outboundLabel: "域名，用逗号分隔",
+    outboundSaved: "已保存。请更新你网站上的安装代码：新代码的 data-outbound 里已包含这些域名。",
+    templateLabel: "短链格式",
+    templateHint: "必须是 https、固定路径，并以 '{code}' 结尾。",
+    save: "保存",
+    remove: "移除",
+    preview: "推广者的链接示例：{link}",
+    rulesTitle: "在你的网站上添加跳转规则",
+    rulesHint: "使用临时跳转（302），按你的托管平台选择：",
+    cloudflareSteps:
+      "Rules → Redirect Rules → Create rule → Wildcard pattern。Request URL：{request}。Target URL：{target}。Status code：302。Preserve query string：关闭。{host} 必须开启 Cloudflare 代理（橙色云朵）。",
+    vercelSteps: "加到 vercel.json 并重新部署：",
+    netlifySteps: "在 _redirects 文件里加这一行并重新部署：",
+    nginxSteps: "加到网站的 server 配置里，然后重载 nginx：",
+    check: "检查跳转",
+    checking: "检查中…",
+    verified: "已生效：{date} 检查通过。",
+    notVerified: "尚未检查。",
+    checkOk: "已生效：链接跳转到 {location}。",
+    checkUnreachable: "访问不到这个链接。网站是否在线、规则是否已经部署？",
+    checkNoRedirect: "链接返回了 {status}，而不是跳转。请先添加上面的跳转规则。",
+    checkWrongTarget: "链接跳转到了 {location}，但里面没有 ?via=推广码。请修正目标地址。",
+    checkNotConfigured: "请先保存短链格式。",
+    channelNote:
+      "渠道标签（?br_ch=）不会经过这种短链带过去；需要渠道标签的推广者可以用 ?via= 链接。",
+  },
   install: {
     title: "安装追踪",
     subtitle: "四步，让点击和付款准确归到对应的推广者。",
     step1: "1. 把代码片段加到你的网站",
-    step1Hint: "放在访客可能落地的每个页面。只有 2.4 KB，没有推广链接时不做任何事。",
+    step1Hint: "放在访客可能落地的每个页面。只有 3 KB，没有推广链接时不做任何事。",
     step2: "2. 把点击信息传给 Stripe",
     step2Hint: "这一步决定成交（包括续费）归给哪位推广者。即使不做，推广者的折扣码也能归因。",
     step3: "3. 验证是否生效",
@@ -1895,6 +2000,7 @@ export const zh: DeepStrings<Messages> = {
     termHoldNone: "无",
     termWindow: "归因窗口",
     termWindowValue: "点击后 {days} 天内",
+    termWindowFirstValue: "首次点击后 {days} 天内；之后点了其他推广者的链接也不会被替换",
     termMinimum: "最低打款额",
     termMinimumNone: "无",
     termPayout: "打款",
@@ -2044,6 +2150,7 @@ export const zh: DeepStrings<Messages> = {
       },
       install: {
         title: "安装并验证追踪代码",
+        advancedLinks: "可选：兼容旧链接的参数、自定义短链",
         description:
           "分两部分：追踪脚本在你的网站上记录点击，你的结账流程把点击传给 Stripe。缺一个，成交都不会算给推广者。",
       },

@@ -19,6 +19,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { EntriesTable } from "~/components/entries-table";
 import { formatDate, useDisplayTimeZone } from "~/lib/format";
+import { partnerShortLink } from "~/lib/links";
 import {
   addReferralCodeFn,
   createPromotionCodeFn,
@@ -52,7 +53,12 @@ function PartnerPage() {
       via.searchParams.set("via", code.code);
       return [
         via.toString(),
-        ...(data.trackingDomain ? [`https://${data.trackingDomain}/${code.code}`] : []),
+        ...[
+          partnerShortLink(
+            { template: data.shortLinkTemplate, trackingDomain: data.trackingDomain },
+            code.code,
+          ),
+        ].filter((link): link is string => link !== null),
       ];
     });
 

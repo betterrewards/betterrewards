@@ -25,7 +25,44 @@ Every approved partner gets a referral code, for example `adaexample`. Codes are
    and redirects to the program's landing page with `?via=adaexample&br_click=clk_…`. The snippet
    only stores the id.
 
-Partners see both links in their portal.
+3. **Custom short link on your own site** (optional): `https://your-saas.com/r/adaexample`. You
+   add one redirect rule on your site that sends `/r/<code>` to `/?via=<code>`; the instance does
+   not serve it. See [Custom short links](#custom-short-links).
+
+Partners see the `?via=` link and, when configured, the short link in their portal. A custom
+short link takes the place of the `TRACKING_DOMAIN` one.
+
+## Custom short links
+
+**Install → Referral links** (also in the setup wizard's tracking step) takes a format such as
+`https://your-saas.com/r/{code}`: https, a fixed path, and `{code}` at the end. The page then
+shows the rule for your host, and **Check the redirect** requests a test code without following
+the redirect to confirm it lands on `?via=<code>`.
+
+| Host | Rule |
+|---|---|
+| Cloudflare | Rules → Redirect Rules → Wildcard pattern. Request URL `https://your-saas.com/r/*`, target URL `https://your-saas.com/?via=${1}`, status 302, Preserve query string off. The hostname must be proxied. |
+| Vercel | `vercel.json`: `{ "redirects": [{ "source": "/r/:code", "destination": "/?via=:code", "permanent": false }] }` |
+| Netlify | `_redirects`: `/r/:code  /?via=:code  302` |
+| nginx | `location ~ ^\/r\/([A-Za-z0-9_-]+)$ { return 302 /?via=$1; }` |
+
+The click is recorded by the snippet on the page the redirect lands on, exactly as for a
+`?via=` link, so that page needs the snippet. If a rule passes extra text along with the code
+(Cloudflare's wildcard also captures a query string), the snippet keeps only the code. Channel
+tags (`?br_ch=`) are not carried through these links.
+
+## Parameters for old links
+
+New links always use `?via=`. If partners shared links with another parameter before you
+moved to betterrewards (for example `?ref=alice`), add it under **Install → Referral links**.
+The install snippet then carries it, and you update the snippet on your site once:
+
+```html
+<script async src="https://rewards.example.com/v1/br.js" data-params="ref"></script>
+```
+
+The snippet reads `via` first, then the listed parameters. Parameters can only be added, never
+removed, so links already shared keep working; up to five.
 
 ## Add the snippet
 
@@ -48,6 +85,7 @@ The snippet exposes:
 ```js
 await window.BetterRewards.ready;              // click id or null, after the landing request
 window.BetterRewards.getClickId();             // "clk_…" or null
+await window.BetterRewards.getReferral();      // { partner: { name }, discount, promotionCode } or null
 await window.BetterRewards.getPromotionCode(); // { code, id } of the partner's discount, or null
 ```
 
@@ -103,6 +141,36 @@ await stripe.checkout.sessions.create({ ..., discounts: promo ? [{ promotion_cod
 A promotion code always identifies its partner, even when the customer types it without a
 click. It beats a click from another partner.
 
+### Showing who referred the visitor (optional)
+
+`getReferral()` returns public facts for a banner such as "Alice gave you 20% off": the
+partner's display name, the program's customer discount (`percentOff`, `duration`, `months`)
+and the partner's promotion code. It returns null when the partner is no longer approved or the
+program has ended. Nothing private (email, payout details) is exposed.
+
+```ts
+const referral = await window.BetterRewards.getReferral();
+if (referral?.discount) {
+  banner.textContent = `${referral.partner.name} gave you ${referral.discount.percentOff}% off`;
+}
+```
+
+## Several domains
+
+If visitors move from your marketing site to an app on another domain (for example
+`example.com` to `app.example.io`), the cookie does not travel with them. List the other
+domains under **Install → Referral links → Your other domains**; the snippet then carries
+`data-outbound`:
+
+```html
+<script async src="https://rewards.example.com/v1/br.js" data-outbound="app.example.io"></script>
+```
+
+When a visitor clicks a link to one of those domains (or a subdomain of it), the snippet adds
+`?br_click=<id>` to it just before the browser follows it. On the other domain, either install
+the snippet too (it stores the id in that domain's cookie) or read `br_click` on your server
+there and keep it until signup.
+
 ## Channel tags
 
 Partners can add `br_ch=<tag>` to a link (the link builder in the portal does it), for example
@@ -115,11 +183,24 @@ by JavaScript at 7 days, and shorter in some cases. Other browsers increasingly 
 betterrewards is designed around this:
 
 - The cookie only has to survive from the landing page to **signup or checkout**, which usually
-  happens in the same visit or within days. It defaults to 7 days.
+  happens in the same visit or within days.
+- The cookie is set to last the program's **attribution window** (default 90 days, chosen when
+  the program is created). Browsers that cap it (Safari: 7 days) keep it shorter.
 - At signup or checkout your backend writes the click id into Stripe (above). From then on the
   customer is attributed in the database and every renewal is attributed without a cookie.
-- The attribution window (per program, default 30 days) is checked on the server against the
-  click time recorded by the instance, not against the cookie's age.
+- The attribution window is checked again on the server against the click time recorded by the
+  instance, not against the cookie's age, so a cookie never credits a click older than the
+  window.
+
+### First click or last click
+
+Each program chooses what happens when a visitor clicks links from several partners:
+
+- **Credit the latest click** (default): every new partner link replaces the stored click.
+- **Credit the first click**: the stored click is kept until it expires; later partner links are
+  still counted as clicks for those partners, but do not take the referral.
+
+Short links pass the choice along (`br_days`, `br_first`) so the snippet applies it there too.
 
 If customers often buy weeks after their first visit, tag the Stripe customer at **signup**
 (the cookie is fresh then), not only at checkout.

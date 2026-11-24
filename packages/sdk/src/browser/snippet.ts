@@ -1,25 +1,56 @@
-import { CLICK_COOKIE, CLICK_PARAM, isClickId, VIA_PARAM } from "../shared";
+import {
+  CLICK_COOKIE,
+  CLICK_DAYS_PARAM,
+  CLICK_PARAM,
+  cookieDays,
+  FIRST_CLICK_PARAM,
+  isClickId,
+  matchesDomain,
+  parseDomainList,
+  readReferralCode,
+  referralParams,
+} from "../shared";
 
 /**
  * Browser snippet, served by the instance at /v1/br.js:
  *
  *   <script async src="https://rewards.example.com/v1/br.js"></script>
  *   <script async src="https://rewards.example.com/v1/br.js" data-domain="example.com"></script>
+ *   <script async src="https://rewards.example.com/v1/br.js" data-params="ref"></script>
+ *   <script async src="https://rewards.example.com/v1/br.js" data-outbound="app.example.io"></script>
  *
- * On a page opened with ?via=<code> it reports the click to the instance and stores the
- * returned click id in a first-party cookie on the registrable domain, so the signup or
- * checkout page (another subdomain is fine) can read it. Short links arrive with
+ * On a page opened with ?via=<code> (or a legacy parameter listed in data-params) it reports
+ * the click to the instance and stores the returned click id in a first-party cookie on the
+ * registrable domain, so the signup or checkout page (another subdomain is fine) can read it.
+ * The cookie lasts the program's attribution window; with a first-click program an existing
+ * click is kept. Short links and links from the owner's other domains arrive with
  * ?br_click=<id> and only need the cookie. Safari limits script-set cookies to 7 days, which is
  * why the click id is written into Stripe at signup/checkout rather than relying on the cookie.
  *
- * Exposes window.BetterRewards = { ready, getClickId(), getPromotionCode() }. Never throws.
+ * With data-outbound, links to those domains get ?br_click=<id> when clicked, so attribution
+ * survives a move from the marketing site to an app on another domain.
+ *
+ * Exposes window.BetterRewards = { ready, getClickId(), getReferral(), getPromotionCode() }.
+ * Never throws.
  */
 
 type PromotionCode = { code: string; id: string };
 
+type Referral = {
+  partner: { name: string };
+  discount: {
+    percentOff: number;
+    duration: "once" | "forever" | "repeating";
+    months: number | null;
+  } | null;
+  promotionCode: PromotionCode | null;
+};
+
 type BetterRewardsApi = {
   ready: Promise<string | null>;
   getClickId(): string | null;
+  /** The referring partner's display name and the program's customer discount, if any. */
+  getReferral(): Promise<Referral | null>;
   getPromotionCode(): Promise<PromotionCode | null>;
 };
 
@@ -29,16 +60,21 @@ declare global {
   }
 }
 
-const DEFAULT_COOKIE_DAYS = 7;
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 const REQUEST_TIMEOUT_MS = 2000;
+/** The instance's own /api/track/referral response; only its shape is checked. */
+const isReferral = (data: unknown): data is Referral =>
+  isRecord(data) && isRecord(data.partner) && typeof data.partner.name === "string";
 
 (() => {
   if (window.BetterRewards && typeof window.BetterRewards.getClickId === "function") return;
   const current = document.currentScript;
   const script = current instanceof HTMLScriptElement ? current : null;
+
+  // `via`, plus any legacy parameters the instance accepts for old links (data-params="ref").
+  const acceptedParams = referralParams(script?.dataset.params);
+  const outbound = parseDomainList(script?.dataset.outbound);
 
   let instanceOrigin: string | null = null;
   try {
@@ -73,7 +109,7 @@ const REQUEST_TIMEOUT_MS = 2000;
   /** Widest domain the browser accepts (the registrable domain), unless data-domain is set. */
   function writeCookie(value: string, days: number): void {
     try {
-      const maxAge = Math.round(Math.min(Math.max(days, 1), 30) * 86_400);
+      const maxAge = cookieDays(days) * 86_400;
       const configured = script?.dataset.domain?.replace(/^\./, "") ?? null;
       if (configured) {
         document.cookie = cookieString(value, maxAge, configured);
@@ -95,6 +131,14 @@ const REQUEST_TIMEOUT_MS = 2000;
     }
   }
 
+  /** Stores a click, unless the program keeps the first click and one is already stored. */
+  function store(clickId: string, days: number, firstClick: boolean): string {
+    const existing = readCookie();
+    if (firstClick && existing) return existing;
+    writeCookie(clickId, days);
+    return clickId;
+  }
+
   async function request(path: string, init?: RequestInit): Promise<unknown> {
     if (!instanceOrigin || typeof fetch !== "function") return null;
     const controller = typeof AbortController === "function" ? new AbortController() : null;
@@ -113,16 +157,24 @@ const REQUEST_TIMEOUT_MS = 2000;
     }
   }
 
+  // A single-page app may rewrite the URL without changing it: report each link only once.
+  let capturedSearch: string | null = null;
+
   async function capture(): Promise<string | null> {
     try {
+      if (location.search === capturedSearch) return readCookie();
+      capturedSearch = location.search;
       const params = new URLSearchParams(location.search);
-      const fromRedirect = params.get(CLICK_PARAM);
-      if (isClickId(fromRedirect)) {
-        writeCookie(fromRedirect, DEFAULT_COOKIE_DAYS);
-        return fromRedirect;
+      const fromLink = params.get(CLICK_PARAM);
+      if (isClickId(fromLink)) {
+        return store(
+          fromLink,
+          cookieDays(params.get(CLICK_DAYS_PARAM)),
+          params.get(FIRST_CLICK_PARAM) === "1",
+        );
       }
-      const code = params.get(VIA_PARAM);
-      if (!code || code.length > 64) return readCookie();
+      const code = readReferralCode(location.search, acceptedParams);
+      if (!code) return readCookie();
       const result = await request("/api/track/click", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -134,10 +186,11 @@ const REQUEST_TIMEOUT_MS = 2000;
         }),
       });
       if (isRecord(result) && isClickId(result.clickId)) {
-        const days =
-          typeof result.cookieDays === "number" ? result.cookieDays : DEFAULT_COOKIE_DAYS;
-        writeCookie(result.clickId, days);
-        return result.clickId;
+        return store(
+          result.clickId,
+          cookieDays(result.cookieDays),
+          result.attribution === "first_click",
+        );
       }
       return readCookie();
     } catch {
@@ -161,11 +214,47 @@ const REQUEST_TIMEOUT_MS = 2000;
     ready = capture();
   });
 
+  // Links to the owner's other domains carry the click id, set just before the browser
+  // follows them (left, middle or right click, keyboard, touch).
+  function decorate(event: Event): void {
+    try {
+      const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      const url = new URL(anchor.href, location.href);
+      if (url.protocol !== "https:" && url.protocol !== "http:") return;
+      if (url.hostname === location.hostname || !matchesDomain(url.hostname, outbound)) return;
+      const clickId = readCookie();
+      if (!clickId || url.searchParams.get(CLICK_PARAM) === clickId) return;
+      url.searchParams.set(CLICK_PARAM, clickId);
+      anchor.href = url.toString();
+    } catch {
+      // Never get in the way of a navigation.
+    }
+  }
+  if (outbound.length > 0) {
+    for (const type of ["mousedown", "touchstart", "keydown", "click", "auxclick", "contextmenu"]) {
+      document.addEventListener(type, decorate, { capture: true, passive: true });
+    }
+  }
+
+  let referral: { clickId: string; value: Promise<Referral | null> } | null = null;
+
+  async function fetchReferral(clickId: string): Promise<Referral | null> {
+    const data = await request(`/api/track/referral?click=${encodeURIComponent(clickId)}`);
+    return isReferral(data) ? data : null;
+  }
+
   window.BetterRewards = {
     get ready() {
       return ready;
     },
     getClickId: readCookie,
+    async getReferral() {
+      const clickId = (await ready) ?? readCookie();
+      if (!clickId) return null;
+      if (referral?.clickId !== clickId) referral = { clickId, value: fetchReferral(clickId) };
+      return referral.value;
+    },
     async getPromotionCode() {
       const clickId = (await ready) ?? readCookie();
       if (!clickId) return null;
