@@ -8,6 +8,11 @@ import {
 } from "./rules/commission";
 import { evaluateCommissionDuration } from "./rules/duration";
 import type { PartnerOverride, ProgramTerms, RevenueLineItem } from "./rules/types";
+import {
+  convertToSettlementCurrency,
+  normalizeCurrency,
+  type PaymentSettlement,
+} from "./shared/currency";
 
 /** A successful payment, normalized from a Stripe invoice or Checkout Session. */
 export type NormalizedPayment = {
@@ -17,6 +22,28 @@ export type NormalizedPayment = {
   occurredAt: Date;
   lineItems: readonly RevenueLineItem[];
 };
+
+/**
+ * Re-expresses a payment and its line items in Stripe's settlement currency so multi-currency
+ * checkouts (JPY, EUR, GBP, etc.) settle cleanly into the merchant's home currency.
+ */
+export function settlePayment(
+  payment: NormalizedPayment,
+  settlement: PaymentSettlement | null,
+): NormalizedPayment {
+  if (!settlement) return payment;
+  const targetCurrency = normalizeCurrency(settlement.settledCurrency);
+  if (normalizeCurrency(payment.currency) === targetCurrency) return payment;
+  return {
+    ...payment,
+    currency: targetCurrency,
+    lineItems: payment.lineItems.map((line) => ({
+      ...line,
+      amount: convertToSettlementCurrency(line.amount, settlement),
+      taxAmount: convertToSettlementCurrency(line.taxAmount, settlement),
+    })),
+  };
+}
 
 export type EarningSkipReason =
   | "partner_cannot_earn"

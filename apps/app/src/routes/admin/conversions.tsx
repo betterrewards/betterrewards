@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Download } from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { Card, Empty, Money, nativeSelectClass, PageHeader, StatusBadge } from "~/components/kit";
+import { Button } from "~/components/ui/button";
 import {
   Table,
   TableBody,
@@ -14,26 +16,40 @@ import { formatDateTime, formatMoney, maskCustomerId, useDisplayTimeZone } from 
 import { getConversionsFn } from "~/server/fns/admin";
 
 const STATES = ["pending", "approved", "paid", "void"] as const;
+const DEFAULT_LIMIT = 200;
 
 export const Route = createFileRoute("/admin/conversions")({
   validateSearch: z.object({
     program: z.string().max(64).optional(),
     state: z.enum(STATES).optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
   }),
-  loaderDeps: ({ search }) => ({ program: search.program, state: search.state }),
+  loaderDeps: ({ search }) => ({
+    program: search.program,
+    state: search.state,
+    limit: search.limit ?? DEFAULT_LIMIT,
+  }),
   loader: ({ deps }) => getConversionsFn({ data: deps }),
   component: ConversionsPage,
 });
 
 function ConversionsPage() {
   const t = useTranslations("conversions");
+  const tc = useTranslations("common");
   const ts = useTranslations("states");
   const ta = useTranslations("analytics");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
-  const { conversions, programs } = Route.useLoaderData();
-  const { program, state } = Route.useLoaderDeps();
+  const { conversions, hasMore, programs } = Route.useLoaderData();
+  const { program, state, limit } = Route.useLoaderDeps();
   const navigate = useNavigate({ from: Route.fullPath });
+  const csvParams = new URLSearchParams();
+  if (program) csvParams.set("program", program);
+  if (state) csvParams.set("state", state);
+  const csvHref = csvParams.size
+    ? `/api/admin/conversions/csv?${csvParams.toString()}`
+    : "/api/admin/conversions/csv";
+
   return (
     <>
       <PageHeader
@@ -72,6 +88,12 @@ function ConversionsPage() {
                 </option>
               ))}
             </select>
+            <Button asChild variant="outline" size="sm">
+              <a href={csvHref}>
+                <Download className="size-3.5" aria-hidden />
+                {tc("exportCsv")}
+              </a>
+            </Button>
           </>
         }
       />
@@ -143,6 +165,21 @@ function ConversionsPage() {
             </TableBody>
           </Table>
         )}
+        {hasMore && limit < 1000 ? (
+          <div className="mt-4 flex justify-center">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void navigate({
+                  search: { program, state, limit: Math.min(1000, limit + DEFAULT_LIMIT) },
+                })
+              }
+            >
+              {tc("loadMore")}
+            </Button>
+          </div>
+        ) : null}
       </Card>
     </>
   );

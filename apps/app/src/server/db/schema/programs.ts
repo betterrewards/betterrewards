@@ -30,6 +30,8 @@ export const settings = pgTable(
     /** The tracking snippet last reported from this origin during the install check. */
     installVerifiedAt: timestamptz("install_verified_at"),
     installVerifiedOrigin: text("install_verified_origin"),
+    /** A Stripe payment arrived carrying the install-check click id: the click reaches Stripe. */
+    attributionVerifiedAt: timestamptz("attribution_verified_at"),
     /** New partner sign-ups are approved without owner review. */
     autoApprovePartners: boolean("auto_approve_partners").notNull().default(false),
     /** Minimum payout per lowercase currency, minor units: { "usd": 5000 }. */
@@ -40,6 +42,17 @@ export const settings = pgTable(
     /** Result of the last Stripe permission probe, shown on the setup page. */
     stripePermissions: jsonb("stripe_permissions").$type<Record<string, boolean>>(),
     stripePermissionsCheckedAt: timestamptz("stripe_permissions_checked_at"),
+    /**
+     * Stripe credentials entered on the setup page (AES-256-GCM, key derived from AUTH_SECRET).
+     * STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET in the environment take precedence.
+     */
+    stripeApiKeyEncrypted: text("stripe_api_key_encrypted"),
+    stripeApiKeyLast4: text("stripe_api_key_last4"),
+    stripeWebhookSecretEncrypted: text("stripe_webhook_secret_encrypted"),
+    /** The endpoint betterrewards created in Stripe, reused when the key is saved again. */
+    stripeWebhookEndpointId: text("stripe_webhook_endpoint_id"),
+    stripeCredentialsUpdatedAt: timestamptz("stripe_credentials_updated_at"),
+    onboardingCompletedAt: timestamptz("onboarding_completed_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

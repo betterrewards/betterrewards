@@ -15,30 +15,44 @@ export const HEADERS = {
 
 export const PATHS = {
   register: "/v1/instances/register",
+  oauthExchange: "/v1/oauth/exchange",
   rotateKey: "/v1/instances/keys",
   self: "/v1/instances/self",
+  company: "/v1/company",
   listings: "/v1/listings",
+  partnersIndex: "/v1/partners/index",
   applications: "/v1/applications",
+  claims: "/v1/claims",
   decision: (applicationId: string) =>
     `/v1/applications/${encodeURIComponent(applicationId)}/decision`,
   reports: "/v1/reports",
-  /** Network's public key for verifying consent assertions (GET, unsigned). */
+  /** Network's public key for verifying assertions and real-time queries (GET, unsigned). */
   wellKnown: "/.well-known/betterrewards-network.json",
+  /** Browser OAuth2 authorization page on the network for one-click instance connection. */
+  oauthAuthorize: "/oauth/authorize",
+  /** Browser page on the network where an existing instance partner links their account. */
+  partnerLink: "/link/partner",
   /**
    * Browser page on the network where a partner agrees to share their email and name with an
    * instance. Query: `instance`, `state` (16-128 base64url chars), `returnUrl` (on the
    * instance's APP_URL origin). The network redirects to `returnUrl` with `assertion`.
    */
   consent: "/consent",
+  /** RESTful real-time query endpoint on the instance (GET, signed by the network). */
+  instancePartnerSummary: (profileId: string) =>
+    `/api/network/v1/partners/${encodeURIComponent(profileId)}/summary`,
+  /** Browser form POST endpoint on the instance for one-click partner SSO from the network. */
+  instanceSso: "/api/network/sso",
 } as const;
 
 const id = z.string().min(1).max(128);
 const currency = z.string().regex(/^[a-z]{3}$/);
 const count = z.number().int().nonnegative();
 const publicKey = z.string().regex(/^[A-Za-z0-9_-]{43}$/, "raw Ed25519 key, base64url");
+const emailHash = z.string().regex(/^[0-9a-f]{64}$/, "HMAC-SHA256 hex digest");
 const httpUrl = z.url().refine((url) => /^https?:\/\//.test(url), "must be http(s)");
 
-// --- Registration ---------------------------------------------------------------------------
+// --- Registration & OAuth2 ------------------------------------------------------------------
 
 /** Signed with the new key itself (proof of possession); there is no instance id yet. */
 export const registerInstanceSchema = z
@@ -51,8 +65,47 @@ export const registerInstanceSchema = z
   .strict();
 export type RegisterInstance = z.infer<typeof registerInstanceSchema>;
 
-export const registerInstanceResponseSchema = z.object({ instanceId: id }).strict();
+export const registerInstanceResponseSchema = z
+  .object({
+    instanceId: id,
+    /** Optional HMAC key for matching existing partners by email hash. */
+    matchKey: z.string().min(32).max(128).optional(),
+  })
+  .strict();
 export type RegisterInstanceResponse = z.infer<typeof registerInstanceResponseSchema>;
+
+/** OAuth2 + PKCE exchange: signed with the instance's freshly generated key (proof of possession). */
+export const oauthExchangeSchema = z
+  .object({
+    code: z.string().min(16).max(128),
+    codeVerifier: z.string().min(32).max(128),
+    publicKey,
+    appUrl: httpUrl,
+    name: z.string().min(1).max(120),
+  })
+  .strict();
+export type OAuthExchange = z.infer<typeof oauthExchangeSchema>;
+
+export const oauthExchangeResponseSchema = z
+  .object({
+    instanceId: id,
+    companyId: id,
+    companySlug: z.string().min(1).max(80),
+    matchKey: z.string().min(32).max(128),
+  })
+  .strict();
+export type OAuthExchangeResponse = z.infer<typeof oauthExchangeResponseSchema>;
+
+/** Company profile snapshot pushed from the instance's settings. */
+export const upsertCompanySchema = z
+  .object({
+    name: z.string().min(1).max(120),
+    websiteUrl: httpUrl.nullable(),
+    logoUrl: httpUrl.nullable(),
+    about: z.string().max(1000).nullable(),
+  })
+  .strict();
+export type UpsertCompany = z.infer<typeof upsertCompanySchema>;
 
 /** Signed with the current key; the new key replaces it. */
 export const rotateKeySchema = z.object({ publicKey }).strict();
@@ -164,6 +217,109 @@ export type ConsentAssertion = z.infer<typeof consentAssertionSchema>;
 
 export const wellKnownSchema = z.object({ publicKey, protocol: z.literal("v1") }).strict();
 export type WellKnown = z.infer<typeof wellKnownSchema>;
+
+// --- Partner index, claims, link tickets & SSO ----------------------------------------------
+
+/** Desensitized partner index entry (no plaintext email). */
+export const partnerIndexEntrySchema = z
+  .object({
+    partnerId: id,
+    programId: id,
+    emailHash,
+    status: z.enum(["approved", "suspended"]),
+    linkedProfileId: id.nullable(),
+  })
+  .strict();
+export type PartnerIndexEntry = z.infer<typeof partnerIndexEntrySchema>;
+
+/** Full replace of this instance's partner matching index. */
+export const upsertPartnersIndexSchema = z
+  .object({ partners: z.array(partnerIndexEntrySchema).max(10_000) })
+  .strict();
+export type UpsertPartnersIndex = z.infer<typeof upsertPartnersIndexSchema>;
+
+/** A verified partner on the network claimed their existing membership(s) on this instance. */
+export const partnerClaimSchema = z
+  .object({
+    claimId: id,
+    profileId: id,
+    emailHash,
+    createdAt: z.iso.datetime(),
+  })
+  .strict();
+export type PartnerClaim = z.infer<typeof partnerClaimSchema>;
+
+export const partnerClaimsPageSchema = z
+  .object({ claims: z.array(partnerClaimSchema).max(100), cursor: z.string().max(64) })
+  .strict();
+export type PartnerClaimsPage = z.infer<typeof partnerClaimsPageSchema>;
+
+/** Signed by an instance when an existing partner clicks "Connect to betterrewards.network". */
+export const partnerLinkTicketSchema = z
+  .object({
+    v: z.literal(1),
+    instanceId: id,
+    emailHash,
+    displayName: z.string().min(1).max(120),
+    /** Unix seconds; short-lived (e.g. 120s). */
+    exp: z.number().int(),
+  })
+  .strict();
+export type PartnerLinkTicket = z.infer<typeof partnerLinkTicketSchema>;
+
+/** Signed by the network for one-click SSO into a linked instance's partner portal. */
+export const partnerSsoAssertionSchema = z
+  .object({
+    v: z.literal(1),
+    instanceId: id,
+    profileId: id,
+    email: z.email(),
+    /** Single-use nonce (replay protection). */
+    jti: z.string().min(16).max(128),
+    /** Optional program id to open directly. */
+    programId: id.optional(),
+    /** Unix seconds; short-lived (60s). */
+    exp: z.number().int(),
+  })
+  .strict();
+export type PartnerSsoAssertion = z.infer<typeof partnerSsoAssertionSchema>;
+
+// --- Real-time instance query (Network -> Instance RESTful GET) -----------------------------
+
+export const partnerBalanceSchema = z
+  .object({
+    currency,
+    pending: z.number().int(),
+    approved: z.number().int(),
+    paid: z.number().int(),
+  })
+  .strict();
+export type PartnerBalance = z.infer<typeof partnerBalanceSchema>;
+
+export const partnerMembershipSummarySchema = z
+  .object({
+    partnerId: id,
+    programId: id,
+    programName: z.string().min(1).max(120),
+    status: z.enum(["pending", "approved", "suspended", "rejected"]),
+    programOpen: z.boolean(),
+    referralUrl: httpUrl.nullable(),
+    shortUrl: httpUrl.nullable(),
+    promotionCode: z.string().max(64).nullable(),
+    balances: z.array(partnerBalanceSchema).max(20),
+  })
+  .strict();
+export type PartnerMembershipSummary = z.infer<typeof partnerMembershipSummarySchema>;
+
+export const partnerSummaryResponseSchema = z
+  .object({
+    profileId: id,
+    hasPayee: z.boolean(),
+    nextPayoutOn: z.string().max(32).nullable(),
+    memberships: z.array(partnerMembershipSummarySchema).max(100),
+  })
+  .strict();
+export type PartnerSummaryResponse = z.infer<typeof partnerSummaryResponseSchema>;
 
 // --- Reports --------------------------------------------------------------------------------
 

@@ -1,7 +1,7 @@
 import { notInArray, sql } from "drizzle-orm";
 import type { Database } from "../db/index";
 import { settings, stripePrices, stripeProducts } from "../db/schema/index";
-import type { StripeAccount } from "../stripe/account";
+import type { PermissionReport, StripeAccount } from "../stripe/account";
 import { recordAudit } from "./audit";
 
 /** Imports Stripe Products and Prices (read) so programs can select eligible products. */
@@ -60,9 +60,24 @@ export async function importCatalog(
 
 export async function checkStripe(db: Database, account: StripeAccount) {
   const report = await account.checkPermissions();
+  await savePermissionReport(db, report);
+  return report;
+}
+
+/** Stores a permission probe. `webhookVerified` overrides the probe (an endpoint just made). */
+export async function savePermissionReport(
+  db: Database,
+  report: PermissionReport,
+  overrides: { webhookVerified?: boolean } = {},
+) {
   await db.update(settings).set({
-    stripePermissions: { ...report.permissions, keyValid: report.keyValid },
+    stripePermissions: {
+      ...report.permissions,
+      keyValid: report.keyValid,
+      webhookVerified:
+        overrides.webhookVerified ??
+        (report.webhook?.found === true && report.webhook.missingEvents.length === 0),
+    },
     stripePermissionsCheckedAt: new Date(),
   });
-  return report;
 }

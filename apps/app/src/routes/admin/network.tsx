@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { z } from "zod";
 import { Card, Empty, Field, PageHeader, StatusBadge, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -20,9 +21,17 @@ import {
   getNetworkFn,
   rotateNetworkKeyFn,
   setProgramListedFn,
+  setSyncPartnerIndexFn,
 } from "~/server/fns/network";
 
 export const Route = createFileRoute("/admin/network")({
+  validateSearch: z.object({
+    connected: z
+      .union([z.literal(1), z.literal("1")])
+      .optional()
+      .catch(undefined),
+    oauth_error: z.string().max(200).optional().catch(undefined),
+  }),
   loader: () => getNetworkFn(),
   component: NetworkPage,
 });
@@ -32,6 +41,7 @@ function NetworkPage() {
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const { status, applications, programs, viewerRole } = Route.useLoaderData();
+  const search = Route.useSearch();
   const { run, pending } = useAction();
   const [code, setCode] = useState("");
   const isOwner = viewerRole === "owner";
@@ -40,17 +50,17 @@ function NetworkPage() {
   return (
     <>
       <PageHeader title={t("title")} description={t("description")} />
+      {search.oauth_error ? (
+        <p
+          role="alert"
+          className="mb-4 rounded-xl border border-destructive/40 bg-card p-3 text-sm text-destructive"
+        >
+          {search.oauth_error}
+        </p>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={t("connection")}>
-          {!status.enabled ? (
-            <div className="grid gap-2 text-sm">
-              <p>{t("off")}</p>
-              <p className="text-muted-foreground">{t("offHint")}</p>
-              <code className="rounded bg-muted p-2 font-mono text-xs">
-                node worker/index.mjs create-network-key
-              </code>
-            </div>
-          ) : connected && status.connection ? (
+          {connected && status.connection ? (
             <div className="grid gap-2 text-sm">
               <p>
                 <StatusBadge state="active" />{" "}
@@ -66,6 +76,23 @@ function NetworkPage() {
                   })}
                 </p>
               ) : null}
+              <label className="mt-1 flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  disabled={!isOwner || pending}
+                  checked={status.syncPartnerIndex}
+                  onChange={(e) =>
+                    void run(() => setSyncPartnerIndexFn({ data: { enabled: e.target.checked } }))
+                  }
+                />
+                <span>
+                  <span className="block font-medium">{t("syncPartnerIndex")}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {t("syncPartnerIndexHint")}
+                  </span>
+                </span>
+              </label>
               {status.connection.canRotate && isOwner ? (
                 <div className="grid gap-2 rounded-md border p-3">
                   <p>{t("rotateHint")}</p>
@@ -84,7 +111,7 @@ function NetworkPage() {
                 <p className="text-destructive">{status.connection.lastError}</p>
               ) : null}
               {isOwner ? (
-                <div>
+                <div className="mt-2">
                   <Button
                     variant="outline"
                     disabled={pending}
@@ -99,32 +126,54 @@ function NetworkPage() {
               ) : null}
             </div>
           ) : (
-            <form
-              className="grid gap-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(() => connectNetworkFn({ data: { code } }), t("connected")).then(() =>
-                  setCode(""),
-                );
-              }}
-            >
-              <p className="text-sm text-muted-foreground">
-                {t("connectHint", { url: status.networkUrl ?? "" })}
-              </p>
-              <Field label={t("code")}>
-                <Input
-                  disabled={!isOwner}
-                  placeholder="BRN-XXXX-XXXX-XXXX"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                />
-              </Field>
-              <div className="flex justify-end">
-                <Button type="submit" disabled={!isOwner || pending || code.trim().length < 8}>
-                  {t("connect")}
-                </Button>
+            <div className="grid gap-4 text-sm">
+              <p className="text-muted-foreground">{t("oauthHint", { url: status.networkUrl })}</p>
+              <div>
+                {isOwner ? (
+                  <Button asChild>
+                    <a href="/api/network/oauth/start">{t("connectOAuth")}</a>
+                  </Button>
+                ) : (
+                  <Button disabled>{t("connectOAuth")}</Button>
+                )}
               </div>
-            </form>
+              {status.enabled ? (
+                <details className="rounded-lg border p-3">
+                  <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+                    {t("manualConnect")}
+                  </summary>
+                  <form
+                    className="mt-3 grid gap-3"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void run(() => connectNetworkFn({ data: { code } }), t("connected")).then(
+                        () => setCode(""),
+                      );
+                    }}
+                  >
+                    <p className="text-xs text-muted-foreground">
+                      {t("connectHint", { url: status.networkUrl })}
+                    </p>
+                    <Field label={t("code")}>
+                      <Input
+                        disabled={!isOwner}
+                        placeholder="BRN-XXXX-XXXX-XXXX"
+                        value={code}
+                        onChange={(e) => setCode(e.target.value)}
+                      />
+                    </Field>
+                    <div className="flex justify-end">
+                      <Button
+                        type="submit"
+                        disabled={!isOwner || pending || code.trim().length < 8}
+                      >
+                        {t("connect")}
+                      </Button>
+                    </div>
+                  </form>
+                </details>
+              ) : null}
+            </div>
           )}
         </Card>
         <Card title={t("listings")}>

@@ -3,7 +3,7 @@ import { isProgramOpen, nextPayoutDate } from "@betterrewards/core";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
-import { getContext } from "../context";
+import { getContext, getStripe } from "../context";
 import { programs, settings } from "../db/schema/index";
 import { deleteAccount, leaveProgram, renamePartner } from "../services/account";
 import { partnerAgreement } from "../services/branding";
@@ -11,6 +11,8 @@ import { ANALYTICS_RANGES, type AnalyticsDays, analyticsReport } from "../servic
 import { customCodeSchema, isCodeAvailable } from "../services/codes";
 import { ServiceError } from "../services/errors";
 import { portalChecklist } from "../services/insights";
+import { enqueueNetworkSync, resolveNetworkConfig } from "../services/network";
+import { getPartnerProfile, isPartnerReviewRequired } from "../services/onboarding";
 import { applyToProgram } from "../services/partners";
 import { getPayeeDetails, payeeInputSchema, savePayeeDetails } from "../services/payees";
 import {
@@ -56,7 +58,7 @@ export const getPortal = createServerFn({ method: "GET" })
         payee,
         checklist,
         programOpen,
-        program: { id: program.id, name: program.name },
+        program: { id: program.id, slug: program.slug, name: program.name },
         nextPayoutOn: null,
         trackingDomain: null,
         overview: null,
@@ -147,16 +149,24 @@ export const getPortalPrograms = createServerFn({ method: "GET" }).handler(async
   const ctx = getContext();
   const memberships = await partnersForUser(ctx.db, user.id);
   if (memberships.length === 0) throw new HttpError(404, "No partner profile for this account");
-  const canBrowse = memberships.some((row) => row.partner.status === "approved");
+  const canBrowse = memberships.some(
+    (row) => row.partner.status === "approved" || row.partner.status === "rejected",
+  );
   const now = new Date();
   const rows = canBrowse
     ? await ctx.db.select().from(programs).orderBy(asc(programs.createdAt))
     : memberships.map((row) => row.program);
   const statusByProgram = new Map(memberships.map((row) => [row.program.id, row.partner.status]));
   const agreement = await partnerAgreement(ctx.db);
+  const net = await resolveNetworkConfig(ctx.db, ctx.env);
+  const isLinked = memberships.some((row) => row.partner.networkProfileId);
   return {
     terms: agreement?.text ?? null,
     defaultName: memberships[0]?.partner.name ?? user.name,
+    // Partners who came from the network can get back to its full directory.
+    networkProgramsUrl: net && isLinked ? new URL("/programs", net.networkUrl).toString() : null,
+    // Existing direct partners can link their membership to betterrewards.network.
+    canLinkNetwork: Boolean(net?.matchKey && !isLinked),
     programs: rows
       .filter(
         (program) =>
@@ -194,7 +204,10 @@ export const checkCodeFn = createServerFn({ method: "GET" })
     const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.codeCheck, user.id);
     if (!limit.allowed)
       throw new ServiceError("rate_limited", "Too many checks; try again soon", 429);
-    return { valid: true, available: await isCodeAvailable(ctx.db, ctx.account, parsed.data) };
+    return {
+      valid: true,
+      available: await isCodeAvailable(ctx.db, (await getStripe()).account, parsed.data),
+    };
   });
 
 /** How the partner wants to be paid (one setting for all their programs). */
@@ -203,10 +216,11 @@ export const savePayeeFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireUser();
     const ctx = getContext();
-    if ((await partnersForUser(ctx.db, user.id)).length === 0) {
+    if (user.role !== "partner" && (await partnersForUser(ctx.db, user.id)).length === 0) {
       throw new HttpError(403, "Partners only");
     }
     await savePayeeDetails(ctx.db, ctx.env.AUTH_SECRET, user.id, data);
+    return { ok: true } as const;
   });
 
 /** Public program info for the join page; no partner or revenue data. */
@@ -278,7 +292,7 @@ export const applyFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireUser();
     const ctx = getContext();
-    const partner = await applyToProgram(ctx.db, ctx.account, {
+    const partner = await applyToProgram(ctx.db, (await getStripe()).account, {
       userId: user.id,
       email: user.email,
       programSlug: data.programSlug,
@@ -293,10 +307,50 @@ export const applyFn = createServerFn({ method: "POST" })
       partner.status === "approved"
         ? { type: "partner_approved", partnerId: partner.id }
         : { type: "partner_applied", partnerId: partner.id },
-      { singletonKey: `applied:${partner.id}` },
+      { singletonKey: `applied:${partner.id}:${partner.statusChangedAt?.getTime() ?? Date.now()}` },
     );
+    if (partner.status === "approved") await enqueueNetworkSync(ctx.db, ctx.jobs);
     return { status: partner.status };
   });
+
+/** Public branded affiliate directory for the root `/` landing page (no auth required). */
+export const getPublicDirectoryFn = createServerFn({ method: "GET" }).handler(async () => {
+  const ctx = getContext();
+  const now = new Date();
+  const [[config], rows] = await Promise.all([
+    ctx.db.select().from(settings),
+    ctx.db.select().from(programs).orderBy(asc(programs.createdAt)),
+  ]);
+  const openPrograms = rows
+    .filter((program) => isProgramOpen({ status: program.status, endsAt: program.endsAt }, now))
+    .map((program) => ({
+      id: program.id,
+      slug: program.slug,
+      name: program.name,
+      description: program.description,
+      rateType: program.rateType,
+      rateBps: program.rateBps,
+      rateAmount: program.rateAmount,
+      rateCurrency: program.rateCurrency,
+      durationKind: program.durationKind,
+      durationMonths: program.durationMonths,
+      holdDays: program.holdDays,
+      attributionWindowDays: program.attributionWindowDays,
+      discountBps: program.discountBps,
+      endsAt: program.endsAt,
+    }));
+  return {
+    company: {
+      name: config?.businessName ?? "",
+      about: config?.about ?? null,
+      websiteUrl: config?.websiteUrl ?? null,
+      logoUrl: config?.logoUrl ?? null,
+    },
+    payoutDay: config?.payoutDay ?? null,
+    payoutMinimums: config?.payoutMinimums ?? {},
+    programs: openPrograms,
+  };
+});
 
 /** For an account in no program yet: what it can apply to. */
 export const getOpenProgramsFn = createServerFn({ method: "GET" }).handler(async () => {
@@ -319,11 +373,17 @@ export const getOpenProgramsFn = createServerFn({ method: "GET" }).handler(async
 export const getAccountFn = createServerFn({ method: "GET" }).handler(async () => {
   const user = await requireUser();
   const ctx = getContext();
-  const memberships = await partnersForUser(ctx.db, user.id);
+  const [memberships, profile, reviewRequired] = await Promise.all([
+    partnersForUser(ctx.db, user.id),
+    getPartnerProfile(ctx.db, user.id),
+    isPartnerReviewRequired(ctx.db),
+  ]);
   return {
     email: user.email,
     name: memberships[0]?.partner.name ?? user.name,
     role: user.role,
+    profile,
+    reviewRequired,
     memberships: memberships.map((row) => ({
       programId: row.program.id,
       programName: row.program.name,
@@ -345,11 +405,12 @@ export const leaveProgramFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireUser();
     const ctx = getContext();
-    await leaveProgram(ctx.db, ctx.account, user.id, data.programId);
+    await leaveProgram(ctx.db, (await getStripe()).account, user.id, data.programId);
   });
 
 export const deleteAccountFn = createServerFn({ method: "POST" }).handler(async () => {
   const user = await requireUser();
   const ctx = getContext();
-  await deleteAccount(ctx.db, ctx.account, user.id);
+  await deleteAccount(ctx.db, (await getStripe()).account, user.id);
+  return { ok: true } as const;
 });

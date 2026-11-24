@@ -9,6 +9,7 @@ import {
 import { and, asc, eq, lte } from "drizzle-orm";
 import type { Database, Executor } from "../db/index";
 import { webhookDeliveries, webhookEndpoints } from "../db/schema/index";
+import { notFound } from "./errors";
 
 export const OUTBOUND_EVENT_TYPES: readonly OutboundEventType[] = ["payout.confirmed"];
 
@@ -134,6 +135,84 @@ export async function deliverDueWebhooks(
     else result.retried++;
   }
   return result;
+}
+
+export type TestWebhookResult = {
+  deliveryId: string;
+  ok: boolean;
+  status: number | null;
+  error: string | null;
+};
+
+/**
+ * Sends a single signed `payout.confirmed` test payload immediately to one endpoint and records
+ * the delivery attempt without scheduling background retries.
+ */
+export async function sendTestWebhook(
+  db: Database,
+  input: {
+    endpointId: string;
+    authSecret: string;
+    fetch: typeof fetch;
+    now: Date;
+    timeoutMs?: number;
+  },
+): Promise<TestWebhookResult> {
+  const [endpoint] = await db
+    .select()
+    .from(webhookEndpoints)
+    .where(eq(webhookEndpoints.id, input.endpointId));
+  if (!endpoint) throw notFound("Webhook endpoint");
+
+  const eventId = createId("evt");
+  const unixNow = Math.floor(input.now.getTime() / 1000);
+  const payload = {
+    id: eventId,
+    type: "payout.confirmed",
+    created: unixNow,
+    test: true,
+    data: {
+      payout_id: "pay_test_000000000000",
+      batch_id: "pbt_test_000000000000",
+      partner_id: "ptr_test_000000000000",
+      partner_external_id: null,
+      currency: "usd",
+      amount: 5000,
+      reference: "TEST-WEBHOOK",
+      paid_at: unixNow,
+    },
+  };
+  const [delivery] = await db
+    .insert(webhookDeliveries)
+    .values({
+      id: createId("whd"),
+      endpointId: endpoint.id,
+      eventId,
+      eventType: "payout.confirmed",
+      payload,
+      nextAttemptAt: input.now,
+    })
+    .returning();
+  if (!delivery) throw new Error("Webhook delivery insert returned nothing");
+
+  const outcome = await attempt(endpoint, delivery, {
+    authSecret: input.authSecret,
+    now: () => input.now,
+    fetch: input.fetch,
+    timeoutMs: input.timeoutMs ?? 8_000,
+  });
+  await db
+    .update(webhookDeliveries)
+    .set({
+      status: outcome.ok ? "succeeded" : "failed",
+      attempts: 1,
+      lastStatusCode: outcome.status,
+      lastError: outcome.error,
+      deliveredAt: outcome.ok ? input.now : null,
+    })
+    .where(eq(webhookDeliveries.id, delivery.id));
+
+  return { deliveryId: delivery.id, ...outcome };
 }
 
 async function attempt(

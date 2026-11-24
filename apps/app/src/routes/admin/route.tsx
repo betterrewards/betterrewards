@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
+import { getAdminOnboardingStatusFn } from "~/server/fns/onboarding";
 import { getViewer } from "~/server/fns/session";
 
 export const Route = createFileRoute("/admin")({
@@ -23,6 +24,10 @@ export const Route = createFileRoute("/admin")({
     const viewer = await getViewer();
     if (!viewer) throw redirect({ to: "/login", search: { next: location.href } });
     if (viewer.role === "partner") throw redirect({ to: "/portal" });
+    if (viewer.role === "owner") {
+      const onboarding = await getAdminOnboardingStatusFn();
+      if (onboarding.needsOnboarding) throw redirect({ to: "/admin/onboarding" });
+    }
     return { viewer };
   },
   component: AdminLayout,
@@ -45,6 +50,7 @@ function AdminLayout() {
         title: t("promoAdmin.title"),
         cta: t("promoAdmin.cta"),
         to: "/admin/partners",
+        search: { invite: true },
       }}
       nav={[
         {

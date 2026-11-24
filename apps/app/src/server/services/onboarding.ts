@@ -1,0 +1,475 @@
+import { createId, isProgramOpen } from "@betterrewards/core";
+import { and, asc, desc, eq } from "drizzle-orm";
+import { z } from "zod";
+import {
+  AUDIENCE_SIZES,
+  CHANNEL_KINDS,
+  PROOF_ALLOWED_MIMES,
+  PROOF_MAX_BYTES,
+  PROOF_MAX_FILES,
+  type AudienceSize,
+  type PartnerChannel,
+  type PartnerProofFileMeta,
+  type PartnerProofLink,
+  type ProofAllowedMime,
+} from "../../lib/onboarding";
+import type { Database } from "../db/index";
+import {
+  partnerProfiles,
+  partnerProofFiles,
+  partners,
+  programs,
+  referrals,
+  settings,
+  stripeEvents,
+  users,
+} from "../db/schema/index";
+import { recordAudit } from "./audit";
+import { notFound, ServiceError } from "./errors";
+import { getPayeeDetails } from "./payees";
+import { partnersForUser } from "./queries";
+
+const httpUrl = z
+  .url()
+  .refine((value) => value.startsWith("https://") || value.startsWith("http://"), "http(s) only");
+
+export const partnerProfileInputSchema = z.object({
+  displayName: z.string().trim().min(1).max(120),
+  /** Bio and channels are required only while the owner reviews applications by hand. */
+  bio: z.string().trim().max(1500),
+  websiteUrl: httpUrl.nullable().optional(),
+  audienceSize: z.enum(AUDIENCE_SIZES).nullable().optional(),
+  channels: z
+    .array(
+      z.object({
+        kind: z.enum(CHANNEL_KINDS),
+        url: httpUrl,
+        followers: z.string().trim().max(60).nullable().optional(),
+      }),
+    )
+    .max(10),
+  proofLinks: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(80),
+        url: httpUrl,
+      }),
+    )
+    .max(10)
+    .default([]),
+});
+
+export type PartnerProfileInput = z.infer<typeof partnerProfileInputSchema>;
+
+export type PartnerProfileView = {
+  bio: string;
+  websiteUrl: string | null;
+  audienceSize: AudienceSize | null;
+  channels: PartnerChannel[];
+  proofLinks: PartnerProofLink[];
+  proofFiles: PartnerProofFileMeta[];
+};
+
+/** Sniffs magic bytes so spoofed Content-Type headers cannot smuggle HTML/scripts as proofs. */
+export function detectAllowedProofMime(bytes: Uint8Array): ProofAllowedMime | null {
+  if (bytes.byteLength < 12) return null;
+  // PDF: %PDF-
+  if (
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x2d
+  ) {
+    return "application/pdf";
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  // WebP: RIFF....WEBP
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
+
+function sanitizeFileName(raw: string): string {
+  const base = raw.split(/[\\/]/).pop() ?? "proof";
+  const withoutControls = Array.from(base)
+    .map((char) => {
+      const code = char.charCodeAt(0);
+      return code < 32 || code === 127 ? "_" : char;
+    })
+    .join("");
+  const cleaned = withoutControls.replace(/["<>|:*?]+/g, "_").trim();
+  return (cleaned || "proof").slice(0, 120);
+}
+
+export async function getPartnerProfile(
+  db: Database,
+  userId: string,
+): Promise<PartnerProfileView | null> {
+  const [[profile], files] = await Promise.all([
+    db.select().from(partnerProfiles).where(eq(partnerProfiles.userId, userId)),
+    db
+      .select({
+        id: partnerProofFiles.id,
+        fileName: partnerProofFiles.fileName,
+        mimeType: partnerProofFiles.mimeType,
+        sizeBytes: partnerProofFiles.sizeBytes,
+        createdAt: partnerProofFiles.createdAt,
+      })
+      .from(partnerProofFiles)
+      .where(eq(partnerProofFiles.userId, userId))
+      .orderBy(desc(partnerProofFiles.createdAt)),
+  ]);
+  if (!profile && files.length === 0) return null;
+  return {
+    bio: profile?.bio ?? "",
+    websiteUrl: profile?.websiteUrl ?? null,
+    audienceSize: profile?.audienceSize ?? null,
+    channels: profile?.channels ?? [],
+    proofLinks: profile?.proofLinks ?? [],
+    proofFiles: files,
+  };
+}
+
+export async function savePartnerProfile(
+  db: Database,
+  userId: string,
+  input: PartnerProfileInput,
+): Promise<void> {
+  const parsed = partnerProfileInputSchema.parse(input);
+  if (await isPartnerReviewRequired(db)) {
+    if (parsed.bio.length < MIN_BIO_LENGTH) {
+      throw new ServiceError(
+        "bio_required",
+        `Tell the company about yourself in at least ${MIN_BIO_LENGTH} characters`,
+        400,
+      );
+    }
+    if (parsed.channels.length < 1) {
+      throw new ServiceError("channel_required", "Add at least one channel you promote on", 400);
+    }
+  }
+  const channels: PartnerChannel[] = parsed.channels.map((channel) => ({
+    kind: channel.kind,
+    url: channel.url,
+    followers: channel.followers || null,
+  }));
+  const proofLinks: PartnerProofLink[] = parsed.proofLinks.map((link) => ({
+    label: link.label,
+    url: link.url,
+  }));
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ name: parsed.displayName }).where(eq(users.id, userId));
+    await tx.update(partners).set({ name: parsed.displayName }).where(eq(partners.userId, userId));
+    await tx
+      .insert(partnerProfiles)
+      .values({
+        userId,
+        bio: parsed.bio,
+        websiteUrl: parsed.websiteUrl ?? null,
+        audienceSize: parsed.audienceSize ?? null,
+        channels,
+        proofLinks,
+      })
+      .onConflictDoUpdate({
+        target: partnerProfiles.userId,
+        set: {
+          bio: parsed.bio,
+          websiteUrl: parsed.websiteUrl ?? null,
+          audienceSize: parsed.audienceSize ?? null,
+          channels,
+          proofLinks,
+          updatedAt: new Date(),
+        },
+      });
+    await recordAudit(tx, {
+      type: "partner.profile_updated",
+      actorUserId: userId,
+      subjectType: "user",
+      subjectId: userId,
+      data: { channels: channels.length, proofLinks: proofLinks.length },
+    });
+  });
+}
+
+export async function uploadPartnerProofFile(
+  db: Database,
+  userId: string,
+  input: { fileName: string; mimeType: string; bytes: Uint8Array },
+): Promise<PartnerProofFileMeta> {
+  if (input.bytes.byteLength === 0) {
+    throw new ServiceError("invalid_file", "File is empty", 400);
+  }
+  if (input.bytes.byteLength > PROOF_MAX_BYTES) {
+    throw new ServiceError("file_too_large", "File must be 2 MB or smaller", 413);
+  }
+  const detectedMime = detectAllowedProofMime(input.bytes);
+  if (
+    !detectedMime ||
+    !PROOF_ALLOWED_MIMES.some((allowed) => allowed === detectedMime) ||
+    (input.mimeType && input.mimeType !== detectedMime)
+  ) {
+    throw new ServiceError(
+      "unsupported_file_type",
+      "Only PDF, PNG, JPEG, and WebP files are supported",
+      400,
+    );
+  }
+  const existingCount = await db.$count(partnerProofFiles, eq(partnerProofFiles.userId, userId));
+  if (existingCount >= PROOF_MAX_FILES) {
+    throw new ServiceError(
+      "too_many_files",
+      `You can upload up to ${PROOF_MAX_FILES} proof files`,
+      400,
+    );
+  }
+  const id = createId("prf");
+  const fileName = sanitizeFileName(input.fileName);
+  const [inserted] = await db
+    .insert(partnerProofFiles)
+    .values({
+      id,
+      userId,
+      fileName,
+      mimeType: detectedMime,
+      sizeBytes: input.bytes.byteLength,
+      dataBase64: Buffer.from(input.bytes).toString("base64"),
+    })
+    .returning({
+      id: partnerProofFiles.id,
+      fileName: partnerProofFiles.fileName,
+      mimeType: partnerProofFiles.mimeType,
+      sizeBytes: partnerProofFiles.sizeBytes,
+      createdAt: partnerProofFiles.createdAt,
+    });
+  if (!inserted) throw new Error("Proof file insert returned nothing");
+  await recordAudit(db, {
+    type: "partner.proof_uploaded",
+    actorUserId: userId,
+    subjectType: "partner_proof_file",
+    subjectId: inserted.id,
+    data: { fileName, mimeType: detectedMime, sizeBytes: input.bytes.byteLength },
+  });
+  return inserted;
+}
+
+export async function deletePartnerProofFile(
+  db: Database,
+  userId: string,
+  fileId: string,
+): Promise<boolean> {
+  const deleted = await db
+    .delete(partnerProofFiles)
+    .where(and(eq(partnerProofFiles.id, fileId), eq(partnerProofFiles.userId, userId)))
+    .returning({ id: partnerProofFiles.id });
+  return deleted.length > 0;
+}
+
+export async function getPartnerProofFile(db: Database, fileId: string) {
+  const [file] = await db.select().from(partnerProofFiles).where(eq(partnerProofFiles.id, fileId));
+  return file ?? null;
+}
+
+const MIN_BIO_LENGTH = 10;
+
+/** Applications wait for the owner (no auto-approve): only then do profile and proof matter. */
+export async function isPartnerReviewRequired(db: Database): Promise<boolean> {
+  const [config] = await db.select({ autoApprove: settings.autoApprovePartners }).from(settings);
+  return !(config?.autoApprove ?? false);
+}
+
+/**
+ * With manual review the owner needs a bio, a channel and proof to decide. With auto-approve
+ * nobody reads them, so a display name is enough and the partner gets their link sooner.
+ */
+export function isPartnerProfileComplete(input: {
+  name: string;
+  profile: PartnerProfileView | null;
+  reviewRequired: boolean;
+}): boolean {
+  const { name, profile } = input;
+  if (!name.trim()) return false;
+  if (!input.reviewRequired) return true;
+  if (!profile) return false;
+  if (profile.bio.trim().length < MIN_BIO_LENGTH) return false;
+  if (profile.channels.length < 1) return false;
+  if (profile.proofLinks.length < 1 && profile.proofFiles.length < 1) return false;
+  return true;
+}
+
+export type AdminOnboardingStatus = {
+  needsOnboarding: boolean;
+  brandDone: boolean;
+  stripeDone: boolean;
+  programDone: boolean;
+  installDone: boolean;
+  /** A payment reached Stripe carrying a click id (the install check's, or a real one). */
+  attributionDone: boolean;
+  /** Brand and program: the minimum to leave the wizard. */
+  requiredComplete: boolean;
+  /** Everything a partner needs to actually earn from a link. */
+  launchReady: boolean;
+  completedAt: Date | null;
+};
+
+export async function getAdminOnboardingStatus(db: Database): Promise<AdminOnboardingStatus> {
+  const [[config], activeProgramCount, eventCount, clickReferralCount] = await Promise.all([
+    db.select().from(settings),
+    db.$count(programs, eq(programs.status, "active")),
+    db.$count(stripeEvents),
+    db.$count(referrals, eq(referrals.source, "click")),
+  ]);
+  const brandDone = Boolean(config?.businessName.trim() && config.websiteUrl?.trim());
+  // A received event proves the webhook as well as the endpoint probe does (and works with
+  // `stripe listen` locally, where no endpoint exists to probe).
+  const stripeDone =
+    config?.stripePermissions?.keyValid === true &&
+    (config.stripePermissions.webhookVerified === true || eventCount > 0);
+  const programDone = activeProgramCount > 0;
+  const installDone = Boolean(config?.installVerifiedAt) || clickReferralCount > 0;
+  const attributionDone = Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0;
+  const requiredComplete = brandDone && programDone;
+  const launchReady = requiredComplete && stripeDone && installDone && attributionDone;
+  const completedAt = config?.onboardingCompletedAt ?? null;
+  const needsOnboarding = completedAt === null && !requiredComplete;
+  return {
+    needsOnboarding,
+    brandDone,
+    stripeDone,
+    programDone,
+    installDone,
+    attributionDone,
+    requiredComplete,
+    launchReady,
+    completedAt,
+  };
+}
+
+export async function completeAdminOnboarding(
+  db: Database,
+  userId: string,
+  now = new Date(),
+): Promise<void> {
+  const status = await getAdminOnboardingStatus(db);
+  if (!status.requiredComplete) {
+    throw new ServiceError(
+      "onboarding_incomplete",
+      "Complete your brand profile and create at least one program before finishing setup",
+      400,
+    );
+  }
+  await db.update(settings).set({ onboardingCompletedAt: now });
+  await recordAudit(db, {
+    type: "onboarding.admin_completed",
+    actorUserId: userId,
+    subjectType: "settings",
+    subjectId: "1",
+  });
+}
+
+export type PartnerOnboardingStatus = {
+  needsOnboarding: boolean;
+  /** Manual review: the profile needs a bio, a channel and proof. */
+  reviewRequired: boolean;
+  profileDone: boolean;
+  programDone: boolean;
+  /** Optional during onboarding: only needed before the first payout. */
+  payoutDone: boolean;
+  requiredComplete: boolean;
+  hasApprovedProgram: boolean;
+  hasOpenPrograms: boolean;
+  completedAt: Date | null;
+};
+
+export async function getPartnerOnboardingStatus(
+  db: Database,
+  authSecret: string,
+  userId: string,
+  now = new Date(),
+): Promise<PartnerOnboardingStatus> {
+  const [[user], profile, memberships, payee, allPrograms, reviewRequired] = await Promise.all([
+    db.select().from(users).where(eq(users.id, userId)),
+    getPartnerProfile(db, userId),
+    partnersForUser(db, userId),
+    getPayeeDetails(db, authSecret, userId),
+    db.select().from(programs).orderBy(asc(programs.createdAt)),
+    isPartnerReviewRequired(db),
+  ]);
+  if (!user) throw notFound("Account");
+  const openPrograms = allPrograms.filter((program) =>
+    isProgramOpen({ status: program.status, endsAt: program.endsAt }, now),
+  );
+  // The join page's application form already asks for a name: count it.
+  const name =
+    user.name.trim() || (memberships.find((row) => row.partner.name.trim())?.partner.name ?? "");
+  const profileDone = isPartnerProfileComplete({ name, profile, reviewRequired });
+  const activeMemberships = memberships.filter(
+    (row) => !row.partner.leftAt && row.partner.status !== "rejected",
+  );
+  const programDone = activeMemberships.length > 0 || openPrograms.length === 0;
+  const payoutDone = payee !== null;
+  const requiredComplete = profileDone && programDone;
+  const completedAt = user.onboardingCompletedAt ?? null;
+  const hasApprovedProgram = activeMemberships.some((row) => row.partner.status === "approved");
+  const needsOnboarding = completedAt === null && !requiredComplete;
+  return {
+    needsOnboarding,
+    reviewRequired,
+    profileDone,
+    programDone,
+    payoutDone,
+    requiredComplete,
+    hasApprovedProgram,
+    hasOpenPrograms: openPrograms.length > 0,
+    completedAt,
+  };
+}
+
+export async function completePartnerOnboarding(
+  db: Database,
+  authSecret: string,
+  userId: string,
+  now = new Date(),
+): Promise<void> {
+  const status = await getPartnerOnboardingStatus(db, authSecret, userId, now);
+  if (!status.requiredComplete) {
+    throw new ServiceError(
+      "onboarding_incomplete",
+      "Complete your profile and apply to a program first",
+      400,
+    );
+  }
+  await db.update(users).set({ onboardingCompletedAt: now }).where(eq(users.id, userId));
+  await recordAudit(db, {
+    type: "onboarding.partner_completed",
+    actorUserId: userId,
+    subjectType: "user",
+    subjectId: userId,
+  });
+}

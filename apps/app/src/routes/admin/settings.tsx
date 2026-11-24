@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
 import { useTranslations } from "use-intl";
 import { Card, Field, nativeSelectClass, PageHeader, useAction } from "~/components/kit";
+import { PayoutMinimumsField } from "~/components/payout-minimums-field";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -13,17 +13,6 @@ export const Route = createFileRoute("/admin/settings")({
   component: SettingsPage,
 });
 
-function parseMinimums(value: string): Record<string, number> {
-  const result: Record<string, number> = {};
-  for (const pair of value.split(/[\s,]+/).filter(Boolean)) {
-    const [currency, amount] = pair.split("=");
-    if (!currency || !amount || !/^[a-z]{3}$/i.test(currency)) continue;
-    const minor = parseMajorUnits(amount, currency);
-    if (minor !== null) result[currency.toLowerCase()] = minor;
-  }
-  return result;
-}
-
 function SettingsPage() {
   const t = useTranslations("settings");
   const tc = useTranslations("common");
@@ -32,10 +21,8 @@ function SettingsPage() {
   const isOwner = data.viewerRole === "owner";
   const [businessName, setBusinessName] = useState(data.settings?.businessName ?? "");
   const [autoApprove, setAutoApprove] = useState(data.settings?.autoApprovePartners ?? false);
-  const [minimums, setMinimums] = useState(
-    Object.entries(data.settings?.payoutMinimums ?? {})
-      .map(([currency, amount]) => `${currency}=${formatMinorUnits(amount, currency)}`)
-      .join(", "),
+  const [minimums, setMinimums] = useState<Record<string, number>>(
+    data.settings?.payoutMinimums ?? {},
   );
   const [adminEmail, setAdminEmail] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState(data.settings?.websiteUrl ?? "");
@@ -63,7 +50,7 @@ function SettingsPage() {
                       about: about.trim() || null,
                       partnerTerms: partnerTerms.trim() || null,
                       autoApprovePartners: autoApprove,
-                      payoutMinimums: parseMinimums(minimums),
+                      payoutMinimums: minimums,
                       payoutDay: payoutDay ? Number(payoutDay) : null,
                     },
                   }),
@@ -127,13 +114,8 @@ function SettingsPage() {
               />
               {t("autoApprove")}
             </label>
-            <Field label={t("payoutMinimums")}>
-              <Input
-                disabled={!isOwner}
-                placeholder="usd=50, eur=50"
-                value={minimums}
-                onChange={(e) => setMinimums(e.target.value)}
-              />
+            <Field label={t("payoutMinimums")} hint={t("payoutMinimumsHint")}>
+              <PayoutMinimumsField value={minimums} onChange={setMinimums} disabled={!isOwner} />
             </Field>
             <Field label={t("payoutDay")} hint={t("payoutDayHint")} htmlFor="settings-payout-day">
               <select

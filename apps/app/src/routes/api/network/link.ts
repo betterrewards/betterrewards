@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getContext } from "~/server/context";
-import { CONSENT_STATE_COOKIE, consentRedirect } from "~/server/services/network";
+import {
+  CONSENT_STATE_COOKIE,
+  consentRedirect,
+  resolveNetworkConfig,
+} from "~/server/services/network";
 
 // Step 1 of linking a network partner: the network's partner page links here. We set a state
 // cookie and send the browser to the network, where the partner agrees to share their details.
@@ -10,7 +14,8 @@ export const Route = createFileRoute("/api/network/link")({
       GET: async () => {
         const ctx = getContext();
         try {
-          const { url, state } = await consentRedirect(ctx.db, ctx.network);
+          const config = await resolveNetworkConfig(ctx.db, ctx.env);
+          const { url, state } = await consentRedirect(ctx.db, config);
           const secure = new URL(ctx.env.APP_URL).protocol === "https:" ? "; Secure" : "";
           return new Response(null, {
             status: 302,

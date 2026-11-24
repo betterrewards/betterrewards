@@ -1,5 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { ArrowRight, Search } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
 import { useLocale, useTranslations } from "use-intl";
@@ -35,24 +35,38 @@ import {
 const STATUSES = ["pending", "approved", "suspended", "rejected"] as const;
 
 export const Route = createFileRoute("/admin/partners/")({
-  validateSearch: z.object({ status: z.enum(STATUSES).optional() }),
-  loaderDeps: ({ search }) => ({ status: search.status }),
-  loader: ({ deps }) => getPartners({ data: { status: deps.status } }),
+  validateSearch: z.object({
+    status: z.enum(STATUSES).optional(),
+    program: z.string().max(64).optional(),
+    q: z.string().max(120).optional(),
+    invite: z.coerce.boolean().optional(),
+  }),
+  loaderDeps: ({ search }) => ({
+    status: search.status,
+    program: search.program,
+    q: search.q,
+  }),
+  loader: ({ deps }) => getPartners({ data: deps }),
   component: PartnersPage,
 });
 
 function PartnersPage() {
   const t = useTranslations("partners");
+  const ta = useTranslations("analytics");
   const tc = useTranslations("common");
   const ts = useTranslations("states");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const { partners, programs, networkPending } = Route.useLoaderData();
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   const { run, pending } = useAction();
   const [adding, setAdding] = useState(false);
-  const [inviting, setInviting] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState<boolean | null>(null);
+  const inviting = inviteOpen ?? Boolean(search.invite);
   const [invite, setInvite] = useState({ programId: "", text: "" });
   const [inviteResult, setInviteResult] = useState<string | null>(null);
+  const [queryInput, setQueryInput] = useState(search.q ?? "");
   const activePrograms = programs.filter((program) => program.status === "active");
   const [form, setForm] = useState({
     name: "",
@@ -61,6 +75,13 @@ function PartnersPage() {
     programId: activePrograms[0]?.id ?? "",
     approve: true,
   });
+
+  function closeInvite() {
+    setInviteOpen(false);
+    if (search.invite) {
+      void navigate({ search: (prev) => ({ ...prev, invite: undefined }), replace: true });
+    }
+  }
 
   return (
     <>
@@ -71,7 +92,8 @@ function PartnersPage() {
             <Button
               variant="outline"
               onClick={() => {
-                setInviting((value) => !value);
+                if (inviting) closeInvite();
+                else setInviteOpen(true);
                 setInviteResult(null);
               }}
               disabled={activePrograms.length === 0}
@@ -148,7 +170,7 @@ function PartnersPage() {
               </p>
             ) : null}
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setInviting(false)}>
+              <Button type="button" variant="outline" onClick={closeInvite}>
                 {tc("cancel")}
               </Button>
               <Button type="submit" disabled={pending}>
@@ -233,31 +255,89 @@ function PartnersPage() {
         </Card>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap gap-2 text-sm">
-        <Link
-          to="/admin/partners"
-          search={{}}
-          className="rounded-md border px-3 py-1 data-[status=active]:bg-accent"
-          activeOptions={{ includeSearch: true }}
-        >
-          {t("all")}
-        </Link>
-        {STATUSES.map((value) => (
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2 text-sm">
           <Link
-            key={value}
             to="/admin/partners"
-            search={{ status: value }}
+            search={{ program: search.program, q: search.q }}
             className="rounded-md border px-3 py-1 data-[status=active]:bg-accent"
             activeOptions={{ includeSearch: true }}
           >
-            {ts(value)}
+            {t("all")}
           </Link>
-        ))}
+          {STATUSES.map((value) => (
+            <Link
+              key={value}
+              to="/admin/partners"
+              search={{ status: value, program: search.program, q: search.q }}
+              className="rounded-md border px-3 py-1 data-[status=active]:bg-accent"
+              activeOptions={{ includeSearch: true }}
+            >
+              {ts(value)}
+            </Link>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {programs.length > 1 ? (
+            <select
+              aria-label={ta("program")}
+              className={`${nativeSelectClass} w-auto min-w-40`}
+              value={search.program ?? ""}
+              onChange={(event) =>
+                void navigate({
+                  search: {
+                    status: search.status,
+                    program: event.target.value || undefined,
+                    q: search.q,
+                  },
+                })
+              }
+            >
+              <option value="">{ta("allPrograms")}</option>
+              {programs.map((program) => (
+                <option key={program.id} value={program.id}>
+                  {program.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <form
+            className="flex items-center gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void navigate({
+                search: {
+                  status: search.status,
+                  program: search.program,
+                  q: queryInput.trim() || undefined,
+                },
+              });
+            }}
+          >
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                type="search"
+                aria-label={t("searchPlaceholder")}
+                placeholder={t("searchPlaceholder")}
+                className="w-56 pl-8"
+                value={queryInput}
+                onChange={(event) => setQueryInput(event.target.value)}
+              />
+            </div>
+            <Button type="submit" size="sm" variant="outline">
+              {tc("search")}
+            </Button>
+          </form>
+        </div>
       </div>
 
       <Card>
         {partners.length === 0 ? (
-          <Empty>{t("empty")}</Empty>
+          <Empty>{search.q || search.program || search.status ? t("noMatches") : t("empty")}</Empty>
         ) : (
           <Table>
             <TableHeader>

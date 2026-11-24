@@ -2,15 +2,23 @@ import {
   type AggregateReport,
   type Application,
   generateKeyPairStrings,
+  hashEmailForMatch,
   HEADERS,
   importPrivateKey,
   importPublicKey,
   type Key,
+  oauthExchangeSchema,
+  partnerLinkTicketSchema,
   PATHS,
+  pkceChallenge,
   registerInstanceSchema,
+  signRequest,
   signToken,
+  upsertCompanySchema,
   upsertListingsSchema,
+  upsertPartnersIndexSchema,
   verifyRequest,
+  verifyToken,
 } from "@betterrewards/protocol";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -18,15 +26,24 @@ import type { Database } from "~/server/db/index";
 import { networkApplications, partners, programs, users } from "~/server/db/schema/index";
 import {
   completeConsent,
+  completeOAuthConnect,
+  completePartnerSso,
   connectNetwork,
+  createPartnerLinkRedirect,
   decideNetworkApplication,
+  DEFAULT_NETWORK_URL,
   disconnectNetwork,
+  getPartnerSummaryForNetwork,
   type NetworkConfig,
   networkConfig,
   reportToNetwork,
+  resolveNetworkConfig,
   rotateNetworkKey,
+  startOAuthConnect,
   syncNetwork,
+  verifyNetworkQueryRequest,
 } from "~/server/services/network";
+import { createPartner } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
 
@@ -120,10 +137,12 @@ function fakeNetwork(signingKey: Key, publicKeyString: string) {
 }
 
 describe("network config", () => {
-  it("is off unless both NETWORK_URL and NETWORK_PRIVATE_KEY are set", () => {
+  it("is off unless NETWORK_PRIVATE_KEY is set and defaults to betterrewards.network", () => {
     expect(networkConfig({ APP_URL })).toBeNull();
     expect(networkConfig({ APP_URL, NETWORK_URL: NETWORK })).toBeNull();
-    expect(networkConfig({ APP_URL, NETWORK_PRIVATE_KEY: "k".repeat(48) })).toBeNull();
+    expect(networkConfig({ APP_URL, NETWORK_PRIVATE_KEY: "k".repeat(48) })).toMatchObject({
+      networkUrl: DEFAULT_NETWORK_URL,
+    });
     expect(
       networkConfig({
         APP_URL,
@@ -389,3 +408,298 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
     expect(await syncNetwork(db, config, deps())).toEqual({ skipped: true });
   });
 });
+
+describe.skipIf(!hasTestDatabase)(
+  "OAuth2 connect, emailHash claim, REST summary and partner SSO",
+  () => {
+    let db: Database;
+    let drop: () => Promise<void>;
+    let programId = "";
+    let directPartnerId = "";
+    let networkSigningKey: Key;
+    let networkPublicKeyStr = "";
+    let registeredInstancePubKey: Key | null = null;
+    const matchKey = "m".repeat(48);
+    const authSecret = "s".repeat(32);
+    const now = new Date("2026-07-01T10:00:00.000Z");
+
+    const state = {
+      company: null as unknown,
+      listings: [] as unknown[],
+      partnerIndex: [] as unknown[],
+      claims: [] as { claimId: string; profileId: string; emailHash: string; createdAt: string }[],
+      expectedChallenge: "",
+    };
+
+    const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const method = init?.method ?? "GET";
+      const body = typeof init?.body === "string" ? init.body : "";
+      const path = `${url.pathname}${url.search}`;
+      if (path === PATHS.wellKnown) {
+        return Response.json({ publicKey: networkPublicKeyStr, protocol: "v1" });
+      }
+      if (method === "POST" && path === PATHS.oauthExchange) {
+        const parsed = oauthExchangeSchema.parse(JSON.parse(body));
+        if ((await pkceChallenge(parsed.codeVerifier)) !== state.expectedChallenge) {
+          return Response.json(
+            { error: { code: "bad_pkce", message: "PKCE mismatch" } },
+            { status: 400 },
+          );
+        }
+        registeredInstancePubKey = await importPublicKey(parsed.publicKey);
+        return Response.json({
+          instanceId: "ins_oauth",
+          companyId: "cmp_oauth",
+          companySlug: "acme",
+          matchKey,
+        });
+      }
+      if (method === "PUT" && path === PATHS.company) {
+        state.company = upsertCompanySchema.parse(JSON.parse(body));
+        return Response.json({ ok: true });
+      }
+      if (method === "PUT" && path === PATHS.listings) {
+        state.listings = upsertListingsSchema.parse(JSON.parse(body)).listings;
+        return Response.json({ listed: state.listings.length });
+      }
+      if (method === "PUT" && path === PATHS.partnersIndex) {
+        state.partnerIndex = upsertPartnersIndexSchema.parse(JSON.parse(body)).partners;
+        return Response.json({ indexed: state.partnerIndex.length });
+      }
+      if (method === "GET" && url.pathname === PATHS.applications) {
+        return Response.json({ applications: [], cursor: "0" });
+      }
+      if (method === "GET" && url.pathname === PATHS.claims) {
+        const after = Number(url.searchParams.get("cursor") ?? "0");
+        const page = state.claims.slice(after);
+        return Response.json({ claims: page, cursor: String(after + page.length) });
+      }
+      return Response.json({ error: { code: "not_found", message: path } }, { status: 404 });
+    }) as typeof globalThis.fetch;
+
+    beforeAll(async () => {
+      ({ db, drop } = await createTestDatabase());
+      await db.insert(users).values({
+        id: "usr_owner",
+        email: "owner@acme.example.com",
+        name: "Owner",
+        emailVerified: true,
+        role: "owner",
+      });
+      await db.insert(users).values({
+        id: "usr_alice",
+        email: "alice@creator.example.com",
+        name: "Alice",
+        emailVerified: true,
+        role: "partner",
+      });
+      programId = await createProgram(
+        db,
+        null,
+        {
+          name: "Acme Pro",
+          destinationUrl: "https://acme.example.com",
+          rate: { type: "percent", bps: 3000 },
+          duration: { kind: "lifetime" },
+          holdDays: 30,
+          attributionWindowDays: 30,
+          discount: null,
+          eligibleStripeProductIds: [],
+        },
+        "usr_owner",
+      );
+      directPartnerId = await createPartner(
+        db,
+        null,
+        {
+          name: "Alice",
+          email: "alice@creator.example.com",
+          programId,
+          externalId: null,
+          approve: true,
+        },
+        "usr_owner",
+      );
+      await db
+        .update(partners)
+        .set({ userId: "usr_alice" })
+        .where(eq(partners.id, directPartnerId));
+      const keys = await generateKeyPairStrings();
+      networkSigningKey = await importPrivateKey(keys.privateKey);
+      networkPublicKeyStr = keys.publicKey;
+    });
+
+    afterAll(async () => {
+      await drop();
+    });
+
+    it("connects via OAuth2 + PKCE without env key, lists active programs and syncs emailHash index", async () => {
+      const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
+      const started = await startOAuthConnect(db, env);
+      const authUrl = new URL(started.url);
+      state.expectedChallenge = authUrl.searchParams.get("code_challenge") ?? "";
+      const stateParam = authUrl.searchParams.get("state") ?? "";
+
+      const connected = await completeOAuthConnect(
+        db,
+        env,
+        {
+          code: "oauth_code_1234567890",
+          state: stateParam,
+          cookie: started.cookieValue,
+          actorUserId: "usr_owner",
+        },
+        { fetch: mockFetch, now: () => now },
+      );
+      expect(connected).toEqual({
+        instanceId: "ins_oauth",
+        companyId: "cmp_oauth",
+        companySlug: "acme",
+      });
+      expect(state.listings).toHaveLength(1);
+      expect(state.partnerIndex).toHaveLength(1);
+      expect(JSON.stringify(state.partnerIndex)).not.toContain("alice@creator.example.com");
+
+      const resolved = await resolveNetworkConfig(db, env);
+      expect(resolved).toMatchObject({ networkUrl: NETWORK, matchKey });
+    });
+
+    it("links an existing direct partner when claimed by emailHash on Network", async () => {
+      const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
+      const resolved = await resolveNetworkConfig(db, env);
+      const emailHash = await hashEmailForMatch(matchKey, "alice@creator.example.com");
+      state.claims.push({
+        claimId: "clm_1",
+        profileId: "pro_alice",
+        emailHash,
+        createdAt: now.toISOString(),
+      });
+      const result = await syncNetwork(db, resolved, { fetch: mockFetch, now: () => now });
+      expect(result).toMatchObject({ skipped: false, claimed: 1 });
+      const [row] = await db
+        .select({ networkProfileId: partners.networkProfileId })
+        .from(partners)
+        .where(eq(partners.id, directPartnerId));
+      expect(row?.networkProfileId).toBe("pro_alice");
+    });
+
+    it("serves RESTful GET partner summary to signed network requests and rejects replays", async () => {
+      const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
+      const resolved = await resolveNetworkConfig(db, env);
+      const path = PATHS.instancePartnerSummary("pro_alice");
+      const timestamp = Math.floor(now.getTime() / 1000);
+      const idempotencyKey = "query_nonce_0001";
+      const signature = await signRequest(networkSigningKey, {
+        method: "GET",
+        path,
+        timestamp,
+        idempotencyKey,
+        body: "",
+      });
+      const req = new Request(`${APP_URL}${path}`, {
+        method: "GET",
+        headers: {
+          [HEADERS.instanceId]: "ins_oauth",
+          [HEADERS.timestamp]: String(timestamp),
+          [HEADERS.idempotencyKey]: idempotencyKey,
+          [HEADERS.signature]: signature,
+        },
+      });
+      await expect(
+        verifyNetworkQueryRequest(db, resolved, req, { fetch: mockFetch, now: () => now }),
+      ).resolves.toEqual({ instanceId: "ins_oauth" });
+      await expect(
+        verifyNetworkQueryRequest(db, resolved, req, { fetch: mockFetch, now: () => now }),
+      ).rejects.toMatchObject({ code: "replayed", status: 401 });
+
+      const summary = await getPartnerSummaryForNetwork(db, {}, "pro_alice", now);
+      expect(summary).toMatchObject({
+        profileId: "pro_alice",
+        hasPayee: false,
+        memberships: [{ partnerId: directPartnerId, programId, status: "approved" }],
+      });
+      expect(await getPartnerSummaryForNetwork(db, {}, "pro_unknown", now)).toBeNull();
+    });
+
+    it("signs partner link tickets and enforces partner-only single-use SSO", async () => {
+      const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
+      const resolved = await resolveNetworkConfig(db, env);
+      const linkUrl = await createPartnerLinkRedirect(
+        db,
+        resolved,
+        { id: "usr_alice", email: "alice@creator.example.com", name: "Alice" },
+        now,
+      );
+      const parsedUrl = new URL(linkUrl);
+      const ticket = parsedUrl.searchParams.get("ticket") ?? "";
+      if (!registeredInstancePubKey) throw new Error("missing key");
+      const ticketPayload = partnerLinkTicketSchema.parse(
+        await verifyToken(registeredInstancePubKey, ticket),
+      );
+      expect(ticketPayload.instanceId).toBe("ins_oauth");
+      expect(ticketPayload.emailHash).toBe(
+        await hashEmailForMatch(matchKey, "alice@creator.example.com"),
+      );
+
+      // Valid partner SSO succeeds once and rejects replay
+      const ssoToken = await signToken(networkSigningKey, {
+        v: 1,
+        instanceId: "ins_oauth",
+        profileId: "pro_alice",
+        email: "alice@creator.example.com",
+        jti: "sso_jti_unique_0001",
+        exp: Math.floor(now.getTime() / 1000) + 60,
+      });
+      const sso = await completePartnerSso(
+        db,
+        resolved,
+        { assertion: ssoToken },
+        { fetch: mockFetch, now: () => now },
+      );
+      expect(sso).toEqual({ userId: "usr_alice", programId });
+      await expect(
+        completePartnerSso(
+          db,
+          resolved,
+          { assertion: ssoToken },
+          { fetch: mockFetch, now: () => now },
+        ),
+      ).rejects.toMatchObject({ code: "replayed", status: 409 });
+
+      // Hard rule: owner/admin email is NEVER allowed to SSO
+      const ownerPartnerId = await createPartner(
+        db,
+        null,
+        {
+          name: "Owner",
+          email: "owner@acme.example.com",
+          programId,
+          externalId: null,
+          approve: true,
+        },
+        "usr_owner",
+      );
+      await db
+        .update(partners)
+        .set({ networkProfileId: "pro_owner" })
+        .where(eq(partners.id, ownerPartnerId));
+      const ownerSsoToken = await signToken(networkSigningKey, {
+        v: 1,
+        instanceId: "ins_oauth",
+        profileId: "pro_owner",
+        email: "owner@acme.example.com",
+        jti: "sso_jti_owner_0002",
+        exp: Math.floor(now.getTime() / 1000) + 60,
+      });
+      await expect(
+        completePartnerSso(
+          db,
+          resolved,
+          { assertion: ownerSsoToken },
+          { fetch: mockFetch, now: () => now },
+        ),
+      ).rejects.toMatchObject({ code: "staff_sso_forbidden", status: 403 });
+    });
+  },
+);

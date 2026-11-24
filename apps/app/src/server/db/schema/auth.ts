@@ -13,6 +13,7 @@ export const users = pgTable("users", {
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
   role: userRole("role").notNull().default("partner"),
+  onboardingCompletedAt: timestamptz("onboarding_completed_at"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

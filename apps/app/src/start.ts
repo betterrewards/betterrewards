@@ -10,9 +10,9 @@ const trackingHost = createMiddleware().server(async ({ request, next }) => {
   return response ?? next();
 });
 
-// Public cross-origin endpoints (Stripe, the tracking snippet) authenticate by signature or
-// are anonymous by design; everything else that changes state must be same-origin.
-const PUBLIC_PREFIXES = ["/api/stripe/", "/api/track/"];
+// Public cross-origin endpoints (Stripe, the tracking snippet, network SSO form POST)
+// authenticate by signature or are anonymous by design; everything else must be same-origin.
+const PUBLIC_PREFIXES = ["/api/stripe/", "/api/track/", "/api/network/sso"];
 
 export const startInstance = createStart(() => ({
   requestMiddleware: [

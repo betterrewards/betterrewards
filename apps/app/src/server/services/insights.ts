@@ -115,30 +115,43 @@ export async function adminChecklist(db: Database): Promise<ChecklistStep[]> {
     .select({
       permissions: settings.stripePermissions,
       installVerifiedAt: settings.installVerifiedAt,
+      attributionVerifiedAt: settings.attributionVerifiedAt,
     })
     .from(settings);
-  const [events, catalog, activePrograms, approved, clickCount, earnings] = await Promise.all([
-    db.$count(stripeEvents),
-    db.$count(stripeProducts),
-    db.$count(programs, eq(programs.status, "active")),
-    db.$count(partners, eq(partners.status, "approved")),
-    db.$count(clicks),
-    db.$count(commissionEntries, eq(commissionEntries.kind, "earning")),
-  ]);
+  const [events, catalog, activePrograms, approved, clickCount, earnings, clickReferrals] =
+    await Promise.all([
+      db.$count(stripeEvents),
+      db.$count(stripeProducts),
+      db.$count(programs, eq(programs.status, "active")),
+      db.$count(partners, eq(partners.status, "approved")),
+      db.$count(clicks),
+      db.$count(commissionEntries, eq(commissionEntries.kind, "earning")),
+      db.$count(referrals, eq(referrals.source, "click")),
+    ]);
   return [
     {
       key: "stripeKey",
-      // Stripe evidently works once events or products have come through.
-      done: settingsRow?.permissions?.keyValid === true || events > 0 || catalog > 0,
+      // A working key is proven by the permission probe or an imported catalog. A webhook
+      // event only proves the webhook secret, which can be set without any API key.
+      done: settingsRow?.permissions?.keyValid === true || catalog > 0,
       href: "/admin/stripe",
     },
-    { key: "webhook", done: events > 0, href: "/admin/stripe" },
+    {
+      key: "webhook",
+      done: events > 0 || settingsRow?.permissions?.webhookVerified === true,
+      href: "/admin/stripe",
+    },
     { key: "catalog", done: catalog > 0, href: "/admin/stripe" },
     { key: "program", done: activePrograms > 0, href: "/admin/programs" },
     { key: "partner", done: approved > 0, href: "/admin/partners" },
     {
       key: "click",
       done: clickCount > 0 || Boolean(settingsRow?.installVerifiedAt),
+      href: "/admin/install",
+    },
+    {
+      key: "attribution",
+      done: Boolean(settingsRow?.attributionVerifiedAt) || clickReferrals > 0,
       href: "/admin/install",
     },
     { key: "commission", done: earnings > 0, href: "/admin/commissions" },

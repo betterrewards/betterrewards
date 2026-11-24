@@ -221,8 +221,12 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           name: row.partner.name,
           programName: row.programName,
           amount: money(entry.amount, entry.currency),
-          availableOn:
-            entry.state === "pending" ? entry.availableAt.toISOString().slice(0, 10) : null,
+          payable:
+            entry.state !== "pending"
+              ? "now"
+              : entry.availableAt > new Date()
+                ? { on: entry.availableAt }
+                : "soon",
           url: url(`/portal/commissions?program=${row.partner.programId}`),
         }),
       );
@@ -334,7 +338,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           amount: money(row.payout.amount, row.payout.currency),
           programName: row.programName,
           reference: row.payout.reference,
-          url: url(`/portal?program=${row.partner.programId}`),
+          url: url(`/portal/payouts?program=${row.partner.programId}`),
         }),
       );
       return 1;

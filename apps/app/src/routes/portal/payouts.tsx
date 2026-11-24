@@ -40,6 +40,7 @@ function PortalPayouts() {
         description={data.program.name}
         actions={<ProgramSwitcher data={data} to="/portal/payouts" />}
       />
+      {!data.payee ? <PayeeCard data={data} className="mb-4" /> : null}
       {data.overview ? (
         <Card title={t("nextPayoutTitle")} className="mb-4">
           {balances.length === 0 ? (
@@ -99,9 +100,6 @@ function PortalPayouts() {
               ? t("nextPayoutOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
               : t("nextPayoutManual")}
           </p>
-          {!data.payee ? (
-            <p className="mt-1 text-sm text-destructive">{t("payeeNeededForPayout")}</p>
-          ) : null}
         </Card>
       ) : null}
       {data.overview ? (
@@ -156,7 +154,7 @@ function PortalPayouts() {
           <Empty>{data.partner.status === "rejected" ? t("rejected") : t("pendingReview")}</Empty>
         </Card>
       )}
-      <PayeeCard data={data} />
+      {data.payee ? <PayeeCard data={data} /> : null}
     </>
   );
 }

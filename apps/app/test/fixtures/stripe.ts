@@ -1,4 +1,4 @@
-import type { RevenueLineItem } from "@betterrewards/core";
+import type { PaymentSettlement, RevenueLineItem } from "@betterrewards/core";
 import type { StripeGateway } from "~/server/stripe/gateway";
 import { createStripeClient } from "~/server/stripe/gateway";
 
@@ -46,12 +46,14 @@ export function invoicePaid(input: {
   product: string;
   paidAt: Date;
   billingReason: "subscription_create" | "subscription_cycle";
+  currency?: string;
 }) {
+  const currency = input.currency ?? "usd";
   return {
     id: input.id,
     object: "invoice",
     customer: input.customer,
-    currency: "usd",
+    currency,
     amount_paid: input.amount,
     billing_reason: input.billingReason,
     created: Math.floor(input.paidAt.getTime() / 1000),
@@ -70,7 +72,7 @@ export function invoicePaid(input: {
           id: `il_${input.id}`,
           object: "line_item",
           amount: input.amount,
-          currency: "usd",
+          currency,
           discount_amounts: [],
           taxes: [],
           pricing: {
@@ -89,13 +91,14 @@ export function chargeRefunded(input: {
   amount: number;
   refunded: number;
   customer?: string;
+  currency?: string;
 }) {
   return {
     id: input.id,
     object: "charge",
     amount: input.amount,
     amount_refunded: input.refunded,
-    currency: "usd",
+    currency: input.currency ?? "usd",
     payment_intent: input.paymentIntent,
     customer: input.customer ?? null,
     refunded: input.refunded >= input.amount,
@@ -107,6 +110,7 @@ export class FakeStripeGateway implements StripeGateway {
   customerMetadata = new Map<string, Record<string, string>>();
   invoicePaymentIntents = new Map<string, string>();
   checkoutLineItems = new Map<string, RevenueLineItem[]>();
+  paymentSettlements = new Map<string, PaymentSettlement>();
   charges = new Map<
     string,
     {
@@ -139,5 +143,8 @@ export class FakeStripeGateway implements StripeGateway {
     const charge = this.charges.get(chargeId);
     if (!charge) throw new Error(`unknown charge ${chargeId}`);
     return charge;
+  }
+  async getPaymentSettlement(paymentIntentId: string) {
+    return this.paymentSettlements.get(paymentIntentId) ?? null;
   }
 }

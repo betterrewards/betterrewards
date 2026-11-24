@@ -151,17 +151,25 @@ export function commissionEarnedEmail(input: {
   name: string;
   programName: string;
   amount: string;
-  availableOn: string | null;
+  /** "now", "soon" (no hold, approved at the next sweep), or the day the hold ends. */
+  payable: "now" | "soon" | { on: Date };
   url: string;
 }): EmailMessage {
+  const payable =
+    input.payable === "now"
+      ? "It is already payable."
+      : input.payable === "soon"
+        ? "It becomes payable shortly."
+        : `It becomes payable on ${new Intl.DateTimeFormat("en-US", {
+            dateStyle: "long",
+            timeZone: "UTC",
+          }).format(input.payable.on)}, after the program's hold period.`;
   return simpleEmail({
     to: input.to,
     subject: `You earned ${input.amount} from ${input.programName}`,
     lines: [
       `Hi ${input.name}, a new customer you referred to ${input.programName} just paid. You earned ${input.amount}.`,
-      input.availableOn
-        ? `It becomes payable on ${input.availableOn}, after the program's hold period.`
-        : "It is already payable.",
+      payable,
     ],
     link: { label: "See your commissions", url: input.url },
   });

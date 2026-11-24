@@ -1,0 +1,1126 @@
+import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
+import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  Circle,
+  ExternalLink,
+  Globe,
+  Sparkles,
+} from "lucide-react";
+import { useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
+import { z } from "zod";
+import { BrandLogo } from "~/components/brand";
+import {
+  Card,
+  CopyField,
+  Field,
+  nativeSelectClass,
+  StatusBadge,
+  useAction,
+} from "~/components/kit";
+import { InstallGuide } from "~/components/install-guide";
+import { StripeConnect } from "~/components/stripe-connect";
+import { OnboardingFrame, type OnboardingStepItem } from "~/components/onboarding-frame";
+import { PayoutMinimumsField } from "~/components/payout-minimums-field";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Textarea } from "~/components/ui/textarea";
+import { DOCS } from "~/lib/docs";
+import { formatDateTime, formatMoney, useDisplayTimeZone } from "~/lib/format";
+import {
+  ADMIN_ONBOARDING_STEPS,
+  PROGRAM_TEMPLATES,
+  type AdminOnboardingStep,
+} from "~/lib/onboarding";
+import {
+  checkStripeFn,
+  createProgramFn,
+  importCatalogFn,
+  invitePartnersFn,
+  updateProgramFn,
+  updateSettingsFn,
+} from "~/server/fns/admin";
+import { completeAdminOnboardingFn, getAdminOnboardingFn } from "~/server/fns/onboarding";
+import { getViewer } from "~/server/fns/session";
+
+export const Route = createFileRoute("/admin_/onboarding")({
+  validateSearch: z.object({
+    step: z.enum(ADMIN_ONBOARDING_STEPS).optional(),
+  }),
+  beforeLoad: async ({ location }) => {
+    const viewer = await getViewer();
+    if (!viewer) throw redirect({ to: "/login", search: { next: location.href } });
+    if (viewer.role === "partner") throw redirect({ to: "/portal" });
+    if (viewer.role !== "owner") throw redirect({ to: "/admin" });
+    return { viewer };
+  },
+  loader: () => getAdminOnboardingFn(),
+  component: AdminOnboardingPage,
+});
+
+type StepStatus = {
+  brandDone: boolean;
+  stripeDone: boolean;
+  programDone: boolean;
+  installDone: boolean;
+  attributionDone: boolean;
+};
+
+/** Resumes at the first unfinished step, in the order the stepper shows. */
+function defaultStep(status: StepStatus): AdminOnboardingStep {
+  if (!status.brandDone) return "brand";
+  if (!status.stripeDone && !status.programDone) return "stripe";
+  if (!status.programDone) return "program";
+  if (!status.installDone || !status.attributionDone) return "install";
+  return "launch";
+}
+
+function clampStep(requested: AdminOnboardingStep | undefined, status: StepStatus) {
+  const step = requested ?? defaultStep(status);
+  // Key steps (brand & program) cannot be bypassed.
+  if (!status.brandDone && step !== "brand") return "brand";
+  if (!status.programDone && (step === "install" || step === "launch")) return "program";
+  return step;
+}
+
+type ProgramForm = {
+  name: string;
+  destinationUrl: string;
+  description: string;
+  promoNotes: string;
+  slug: string;
+  rateType: "percent" | "flat";
+  percent: string;
+  flatAmount: string;
+  flatCurrency: string;
+  durationKind: "first_payment" | "fixed_months" | "lifetime";
+  months: string;
+  holdDays: string;
+  windowDays: string;
+  discount: boolean;
+  discountPercent: string;
+  discountDuration: "once" | "forever" | "repeating";
+  discountMonths: string;
+};
+
+type TemplateFields = Pick<
+  ProgramForm,
+  | "rateType"
+  | "percent"
+  | "flatAmount"
+  | "flatCurrency"
+  | "durationKind"
+  | "months"
+  | "holdDays"
+  | "windowDays"
+>;
+
+function templateFields(tpl: (typeof PROGRAM_TEMPLATES)[number]): TemplateFields {
+  return {
+    rateType: tpl.rateType,
+    percent: tpl.percent,
+    flatAmount: tpl.flatAmount,
+    flatCurrency: tpl.flatCurrency,
+    durationKind: tpl.durationKind,
+    months: tpl.months,
+    holdDays: tpl.holdDays,
+    windowDays: tpl.windowDays,
+  };
+}
+
+function matchesTemplate(form: ProgramForm, tpl: (typeof PROGRAM_TEMPLATES)[number]): boolean {
+  const fields = templateFields(tpl);
+  if (form.rateType !== fields.rateType || form.durationKind !== fields.durationKind) return false;
+  if (form.holdDays !== fields.holdDays || form.windowDays !== fields.windowDays) return false;
+  if (fields.durationKind === "fixed_months" && form.months !== fields.months) return false;
+  return fields.rateType === "percent"
+    ? form.percent === fields.percent
+    : form.flatAmount === fields.flatAmount && form.flatCurrency === fields.flatCurrency;
+}
+
+function AdminOnboardingPage() {
+  const t = useTranslations("onboarding.admin");
+  const ts = useTranslations("settings");
+  const tp = useTranslations("programs");
+  const tst = useTranslations("stripe");
+  const tsc = useTranslations("stripeConnect");
+  const tpt = useTranslations("partners");
+  const tc = useTranslations("common");
+  const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
+  const router = useRouter();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const data = Route.useLoaderData();
+  const search = Route.useSearch();
+  const { run, pending } = useAction();
+
+  const currentStep = clampStep(search.step, data.status);
+  const primaryProgram = data.activePrograms[0] ?? null;
+
+  // Step 1: Brand. Payout rules start from defaults and sit behind "advanced".
+  const [businessName, setBusinessName] = useState(data.settings?.businessName ?? "");
+  const [websiteUrl, setWebsiteUrl] = useState(data.settings?.websiteUrl ?? "");
+  const [logoUrl, setLogoUrl] = useState(data.settings?.logoUrl ?? "");
+  const [about, setAbout] = useState(data.settings?.about ?? "");
+  const [partnerTerms, setPartnerTerms] = useState(data.settings?.partnerTerms ?? "");
+  const [autoApprove, setAutoApprove] = useState(data.settings?.autoApprovePartners ?? false);
+  const [payoutDay, setPayoutDay] = useState(String(data.settings?.payoutDay ?? "1"));
+  const savedMinimums = data.settings?.payoutMinimums ?? {};
+  const [minimums, setMinimums] = useState<Record<string, number>>(
+    Object.keys(savedMinimums).length > 0 ? savedMinimums : { usd: 10000 },
+  );
+
+  // Step 3: First program, prefilled from the existing one so its terms stay editable.
+  const firstTemplate = PROGRAM_TEMPLATES[0];
+  const [programForm, setProgramForm] = useState<ProgramForm>(() =>
+    primaryProgram
+      ? {
+          name: primaryProgram.name,
+          destinationUrl: primaryProgram.destinationUrl,
+          description: primaryProgram.description ?? "",
+          promoNotes: primaryProgram.promoNotes ?? "",
+          slug: primaryProgram.slug,
+          rateType: primaryProgram.rateType,
+          percent: String((primaryProgram.rateBps ?? 0) / 100),
+          flatAmount: formatMinorUnits(
+            primaryProgram.rateAmount ?? 0,
+            primaryProgram.rateCurrency ?? "usd",
+          ),
+          flatCurrency: primaryProgram.rateCurrency ?? "usd",
+          durationKind: primaryProgram.durationKind,
+          months: String(primaryProgram.durationMonths ?? 12),
+          holdDays: String(primaryProgram.holdDays),
+          windowDays: String(primaryProgram.attributionWindowDays),
+          discount: false,
+          discountPercent: "10",
+          discountDuration: "once",
+          discountMonths: "3",
+        }
+      : {
+          // The join page reads "Join the {name} partner program": the business name fits.
+          name: data.settings?.businessName.trim() || "Partner Program",
+          destinationUrl: data.settings?.websiteUrl ?? "https://",
+          description: "",
+          promoNotes: "",
+          slug: "",
+          ...templateFields(firstTemplate),
+          discount: false,
+          discountPercent: "10",
+          discountDuration: "once",
+          discountMonths: "3",
+        },
+  );
+  const setField = <K extends keyof ProgramForm>(key: K, value: ProgramForm[K]) =>
+    setProgramForm((prev) => ({ ...prev, [key]: value }));
+
+  // Step 5: Invite state
+  const [inviteText, setInviteText] = useState("");
+  const [inviteResult, setInviteResult] = useState<string | null>(null);
+
+  const goTo = (step: AdminOnboardingStep) => void navigate({ search: { step } });
+  const keyName = businessName.trim() ? `betterrewards (${businessName.trim()})` : "betterrewards";
+
+  const steps: OnboardingStepItem[] = [
+    { key: "brand", label: t("steps.brand"), done: data.status.brandDone, required: true },
+    {
+      key: "stripe",
+      label: t("steps.stripe"),
+      done: data.status.stripeDone,
+      locked: !data.status.brandDone,
+    },
+    {
+      key: "program",
+      label: t("steps.program"),
+      done: data.status.programDone,
+      required: true,
+      locked: !data.status.brandDone,
+    },
+    {
+      key: "install",
+      label: t("steps.install"),
+      done: data.status.installDone && data.status.attributionDone,
+      locked: !data.status.brandDone || !data.status.programDone,
+    },
+    {
+      key: "launch",
+      label: t("steps.launch"),
+      done: Boolean(data.status.completedAt),
+      locked: !data.status.brandDone || !data.status.programDone,
+    },
+  ];
+
+  const joinUrl = primaryProgram ? `${data.appUrl}/join/${primaryProgram.slug}` : data.appUrl;
+
+  const brandPreview = (
+    <Card title={t("previewTitle")}>
+      <div className="rounded-xl border bg-background p-4">
+        <div className="flex items-center gap-2.5">
+          {logoUrl.startsWith("https://") ? (
+            <BrandLogo src={logoUrl} className="size-9 rounded-lg object-contain" />
+          ) : (
+            <span className="flex size-9 items-center justify-center rounded-lg bg-chart-2 font-display text-lg text-[#17183b]">
+              {(businessName.trim() || "A").charAt(0).toUpperCase()}
+            </span>
+          )}
+          <div className="min-w-0">
+            <div className="truncate font-display text-lg leading-tight">
+              {businessName.trim() || t("previewNameFallback")}
+            </div>
+            {websiteUrl ? (
+              <div className="truncate text-xs text-muted-foreground">{websiteUrl}</div>
+            ) : null}
+          </div>
+        </div>
+        <p className="mt-3 text-xs whitespace-pre-wrap text-muted-foreground">
+          {about.trim() || t("previewAboutFallback")}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-3 text-[11px] text-muted-foreground">
+          <span className="rounded-full border px-2 py-0.5">
+            {payoutDay ? ts("payoutDayOption", { day: Number(payoutDay) }) : ts("payoutDayManual")}
+          </span>
+          <span className="rounded-full border px-2 py-0.5">
+            {autoApprove ? t("previewAutoApprove") : t("previewManualApprove")}
+          </span>
+        </div>
+      </div>
+    </Card>
+  );
+
+  const programPreview = (
+    <Card title={t("previewProgramTitle")}>
+      <div className="rounded-xl border bg-background p-4">
+        <div className="font-display text-lg leading-tight">
+          {programForm.name.trim() || "Partner Program"}
+        </div>
+        <p className="mt-2 text-sm font-semibold text-primary">
+          {programForm.rateType === "percent"
+            ? `${programForm.percent || "0"}%`
+            : formatMoney(
+                parseMajorUnits(programForm.flatAmount, programForm.flatCurrency) ?? 0,
+                programForm.flatCurrency || "usd",
+                locale,
+              )}{" "}
+          ·{" "}
+          {programForm.durationKind === "first_payment"
+            ? tp("firstPayment")
+            : programForm.durationKind === "lifetime"
+              ? tp("lifetime")
+              : `${programForm.months} ${tp("months")}`}
+        </p>
+        {programForm.description.trim() ? (
+          <p className="mt-2 text-xs text-muted-foreground">{programForm.description}</p>
+        ) : null}
+        <dl className="mt-3 grid gap-1.5 border-t pt-3 text-xs">
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">{tp("holdDays")}</dt>
+            <dd className="m-0 font-medium">{programForm.holdDays}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-muted-foreground">{tp("windowDays")}</dt>
+            <dd className="m-0 font-medium">{programForm.windowDays}</dd>
+          </div>
+          {programForm.discount ? (
+            <div className="flex justify-between">
+              <dt className="text-muted-foreground">{tp("discount")}</dt>
+              <dd className="m-0 font-medium">{programForm.discountPercent}% OFF</dd>
+            </div>
+          ) : null}
+        </dl>
+      </div>
+    </Card>
+  );
+
+  const programTerms = () => ({
+    name: programForm.name,
+    destinationUrl: programForm.destinationUrl,
+    description: programForm.description.trim() || null,
+    promoNotes: programForm.promoNotes.trim() || null,
+    rate:
+      programForm.rateType === "percent"
+        ? { type: "percent" as const, bps: Math.round(Number(programForm.percent) * 100) }
+        : {
+            type: "flat" as const,
+            amount: parseMajorUnits(programForm.flatAmount, programForm.flatCurrency) ?? 0,
+            currency: programForm.flatCurrency,
+          },
+    duration:
+      programForm.durationKind === "fixed_months"
+        ? { kind: "fixed_months" as const, months: Number(programForm.months) }
+        : { kind: programForm.durationKind },
+    holdDays: Number(programForm.holdDays),
+    attributionWindowDays: Number(programForm.windowDays),
+  });
+
+  const readiness = [
+    { key: "stripe", done: data.status.stripeDone, step: "stripe" as const },
+    { key: "install", done: data.status.installDone, step: "install" as const },
+    { key: "attribution", done: data.status.attributionDone, step: "install" as const },
+  ];
+
+  return (
+    <OnboardingFrame
+      eyebrow={t("eyebrow")}
+      steps={steps}
+      currentStep={currentStep}
+      onSelectStep={(key) => {
+        const next = ADMIN_ONBOARDING_STEPS.find((item) => item === key);
+        if (next) goTo(next);
+      }}
+      aside={
+        currentStep === "brand"
+          ? brandPreview
+          : currentStep === "program"
+            ? programPreview
+            : undefined
+      }
+    >
+      {currentStep === "brand" ? (
+        <Card title={t("brand.title")}>
+          <p className="mb-4 text-sm text-muted-foreground">{t("brand.description")}</p>
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run(
+                () =>
+                  updateSettingsFn({
+                    data: {
+                      businessName: businessName.trim(),
+                      websiteUrl: websiteUrl.trim(),
+                      logoUrl: logoUrl.trim() || null,
+                      about: about.trim() || null,
+                      partnerTerms: partnerTerms.trim() || null,
+                      autoApprovePartners: autoApprove,
+                      payoutMinimums: minimums,
+                      payoutDay: payoutDay ? Number(payoutDay) : null,
+                    },
+                  }),
+                tc("save"),
+              ).then((result) => {
+                if (result?.ok) {
+                  const trimmedSite = websiteUrl.trim();
+                  if (!programForm.destinationUrl || programForm.destinationUrl === "https://") {
+                    setField("destinationUrl", trimmedSite);
+                  }
+                  if (!primaryProgram && programForm.name === "Partner Program") {
+                    setField("name", businessName.trim());
+                  }
+                  goTo("stripe");
+                }
+              });
+            }}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={ts("businessName")} htmlFor="ob-name">
+                <Input
+                  id="ob-name"
+                  required
+                  maxLength={120}
+                  placeholder="Acme Inc."
+                  value={businessName}
+                  onChange={(event) => setBusinessName(event.target.value)}
+                />
+              </Field>
+              <Field label={ts("websiteUrl")} htmlFor="ob-website">
+                <Input
+                  id="ob-website"
+                  type="url"
+                  pattern="https://.+"
+                  title={t("brand.httpsOnly")}
+                  required
+                  placeholder="https://acme.com"
+                  value={websiteUrl}
+                  onChange={(event) => setWebsiteUrl(event.target.value)}
+                />
+              </Field>
+            </div>
+            <Field label={ts("logoUrl")} hint={ts("logoHint")} htmlFor="ob-logo">
+              <Input
+                id="ob-logo"
+                type="url"
+                pattern="https://.+"
+                title={t("brand.httpsOnly")}
+                placeholder="https://acme.com/logo.png"
+                value={logoUrl}
+                onChange={(event) => setLogoUrl(event.target.value)}
+              />
+            </Field>
+            <Field label={ts("about")} hint={ts("aboutHint")} htmlFor="ob-about">
+              <Textarea
+                id="ob-about"
+                rows={3}
+                maxLength={1000}
+                value={about}
+                onChange={(event) => setAbout(event.target.value)}
+              />
+            </Field>
+            <div className="grid gap-1">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={autoApprove}
+                  onChange={(event) => setAutoApprove(event.target.checked)}
+                />
+                {ts("autoApprove")}
+              </label>
+              <p className="pl-6 text-xs text-muted-foreground">{t("brand.autoApproveHint")}</p>
+            </div>
+            <details className="rounded-lg border p-3 text-sm">
+              <summary className="cursor-pointer font-medium">
+                {t("brand.advanced")}
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  {t("brand.advancedHint")}
+                </span>
+              </summary>
+              <div className="mt-3 grid gap-4">
+                <Field label={ts("payoutDay")} hint={ts("payoutDayHint")} htmlFor="ob-payout-day">
+                  <select
+                    id="ob-payout-day"
+                    className={nativeSelectClass}
+                    value={payoutDay}
+                    onChange={(event) => setPayoutDay(event.target.value)}
+                  >
+                    <option value="">{ts("payoutDayManual")}</option>
+                    {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
+                      <option key={day} value={day}>
+                        {ts("payoutDayOption", { day })}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  label={ts("payoutMinimums")}
+                  hint={ts("payoutMinimumsHint")}
+                  htmlFor="ob-minimums"
+                >
+                  <PayoutMinimumsField id="ob-minimums" value={minimums} onChange={setMinimums} />
+                </Field>
+                <Field label={ts("partnerTerms")} hint={ts("partnerTermsHint")} htmlFor="ob-terms">
+                  <Textarea
+                    id="ob-terms"
+                    rows={4}
+                    maxLength={20000}
+                    value={partnerTerms}
+                    onChange={(event) => setPartnerTerms(event.target.value)}
+                  />
+                </Field>
+              </div>
+            </details>
+            <div className="flex items-center justify-between gap-2 pt-2">
+              <span className="text-xs text-muted-foreground">{t("requiredNotice")}</span>
+              <Button type="submit" disabled={pending}>
+                {t("saveAndContinue")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
+
+      {currentStep === "stripe" ? (
+        <Card
+          title={t("stripe.title")}
+          actions={
+            <Button asChild variant="outline" size="sm">
+              <a href={DOCS.productGuide} target="_blank" rel="noreferrer">
+                {tst("guideLink")}
+                <ExternalLink className="size-3.5" aria-hidden />
+              </a>
+            </Button>
+          }
+        >
+          <p className="mb-4 text-sm text-muted-foreground">{t("stripe.description")}</p>
+          <StripeConnect
+            data={{
+              connection: data.stripe.connection,
+              webhookUrl: data.stripe.webhookUrl,
+              appUrl: data.appUrl,
+              requiredEvents: data.stripe.requiredEvents,
+            }}
+            keyName={keyName}
+          />
+          <div className="mt-3 rounded-lg border p-3">
+            <div className="mb-1 text-sm font-medium">{t("stripe.stepCheck")}</div>
+            <p className="mb-2 text-xs text-muted-foreground">{t("stripe.stepCheckHint")}</p>
+            <ul className="m-0 mb-3 grid list-none gap-1.5 p-0 text-sm">
+              <li className="flex items-center justify-between">
+                <span className="text-xs">{tsc("statusKey")}</span>
+                <StatusBadge state={data.stripe.apiKeyConfigured ? "active" : "pending"} />
+              </li>
+              <li className="flex items-center justify-between">
+                <span className="text-xs">{tsc("statusSecret")}</span>
+                <StatusBadge state={data.stripe.webhookSecretConfigured ? "active" : "pending"} />
+              </li>
+              <li className="flex items-center justify-between">
+                <span className="text-xs">{t("stripe.statusKeyValid")}</span>
+                <StatusBadge
+                  state={data.stripe.permissions?.keyValid === true ? "active" : "pending"}
+                />
+              </li>
+              <li className="flex items-center justify-between">
+                <span className="text-xs">{t("stripe.statusWebhook")}</span>
+                <StatusBadge state={data.status.stripeDone ? "active" : "pending"} />
+              </li>
+              <li className="flex items-center justify-between">
+                <span className="text-xs">{t("stripe.catalogLoaded")}</span>
+                <span className="font-mono text-xs font-medium">{data.stripe.catalogCount}</span>
+              </li>
+            </ul>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  void run(async () => {
+                    // Keys come from the environment: a redeploy is what changes them, so
+                    // reload first and only probe Stripe once a key is there.
+                    if (data.stripe.apiKeyConfigured) await checkStripeFn();
+                  })
+                }
+              >
+                {t("stripe.recheck")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending || !data.stripe.apiKeyConfigured}
+                onClick={() => void run(() => importCatalogFn(), tst("importCatalog"))}
+              >
+                {tst("importCatalog")}
+              </Button>
+            </div>
+            {data.stripe.permissions ? (
+              <details className="mt-3 rounded-lg border bg-muted/30 p-3 text-xs">
+                <summary className="cursor-pointer text-muted-foreground">
+                  {tst("permissions")} · {formatDateTime(data.stripe.checkedAt, locale, timeZone)}
+                </summary>
+                <div className="mt-2 grid gap-1 sm:grid-cols-2">
+                  {Object.entries(data.stripe.permissions).map(([key, granted]) => (
+                    <div key={key} className="flex items-center justify-between gap-2">
+                      <code className="truncate">{key}</code>
+                      <StatusBadge state={granted ? "active" : "failed"} />
+                    </div>
+                  ))}
+                </div>
+              </details>
+            ) : null}
+          </div>
+
+          {!data.status.stripeDone ? (
+            <p className="mt-4 flex items-start gap-2 rounded-lg border border-chart-2/50 bg-chart-2/10 p-3 text-xs">
+              <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden />
+              {t("stripe.skipWarning")}
+            </p>
+          ) : null}
+
+          <div className="mt-4 flex items-center justify-between gap-2 border-t pt-4">
+            <Button type="button" variant="outline" onClick={() => goTo("brand")}>
+              {t("back")}
+            </Button>
+            <div className="flex gap-2">
+              {!data.status.stripeDone ? (
+                <Button type="button" variant="ghost" onClick={() => goTo("program")}>
+                  {t("skipForNow")}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                disabled={!data.status.stripeDone}
+                onClick={() => goTo("program")}
+              >
+                {t("continue")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </div>
+        </Card>
+      ) : null}
+
+      {currentStep === "program" ? (
+        <Card title={t("program.title")}>
+          <p className="mb-4 text-sm text-muted-foreground">{t("program.description")}</p>
+          {primaryProgram ? (
+            <div className="mb-4 rounded-xl border border-chart-3/40 bg-chart-3/10 p-4 text-sm">
+              <div className="flex items-center gap-2 font-semibold">
+                <Check className="size-4 text-chart-3" aria-hidden />
+                {t("program.alreadyCreated", { name: primaryProgram.name })}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{joinUrl}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t("program.editHint")}</p>
+            </div>
+          ) : null}
+          <form
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (primaryProgram) {
+                void run(async () => {
+                  await updateProgramFn({
+                    data: {
+                      id: primaryProgram.id,
+                      ...programTerms(),
+                      eligibleStripeProductIds: primaryProgram.eligibleStripeProductIds,
+                      endsAt: primaryProgram.endsAt,
+                    },
+                  });
+                  return true;
+                }, tc("save")).then((saved) => {
+                  if (saved) goTo("install");
+                });
+                return;
+              }
+              void run(
+                () =>
+                  createProgramFn({
+                    data: {
+                      ...programTerms(),
+                      ...(programForm.slug.trim() ? { slug: programForm.slug.trim() } : {}),
+                      eligibleStripeProductIds: [],
+                      endsAt: null,
+                      discount:
+                        programForm.discount && data.stripe.apiKeyConfigured
+                          ? {
+                              bps: Math.round(Number(programForm.discountPercent) * 100),
+                              duration: programForm.discountDuration,
+                              months:
+                                programForm.discountDuration === "repeating"
+                                  ? Number(programForm.discountMonths)
+                                  : null,
+                            }
+                          : null,
+                    },
+                  }),
+                tc("create"),
+              ).then((createdId) => {
+                if (createdId) goTo("install");
+              });
+            }}
+          >
+            <div>
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Sparkles className="size-3.5" aria-hidden />
+                {t("program.templatesTitle")}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                {PROGRAM_TEMPLATES.map((tpl) => {
+                  const selected = matchesTemplate(programForm, tpl);
+                  return (
+                    <button
+                      key={tpl.key}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        setProgramForm((prev) => ({ ...prev, ...templateFields(tpl) }))
+                      }
+                      className={`cursor-pointer rounded-xl border p-3 text-left transition-colors hover:border-primary/50 ${
+                        selected
+                          ? "border-primary bg-secondary/40"
+                          : "bg-muted/30 hover:bg-muted/60"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 text-xs font-semibold">
+                        {t(`program.templates.${tpl.key}.title`)}
+                        {selected ? (
+                          <Check
+                            className="size-3.5 text-primary"
+                            aria-label={t("program.templateSelected")}
+                          />
+                        ) : null}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        {t(`program.templates.${tpl.key}.hint`)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={tc("name")}>
+                <Input
+                  required
+                  value={programForm.name}
+                  onChange={(event) => setField("name", event.target.value)}
+                />
+              </Field>
+              <Field label={tp("destinationUrl")}>
+                <Input
+                  required
+                  type="url"
+                  value={programForm.destinationUrl}
+                  onChange={(event) => setField("destinationUrl", event.target.value)}
+                />
+              </Field>
+              <Field label={tp("rate")}>
+                <select
+                  className={nativeSelectClass}
+                  value={programForm.rateType}
+                  onChange={(event) =>
+                    setField("rateType", event.target.value === "flat" ? "flat" : "percent")
+                  }
+                >
+                  <option value="percent">{tp("percent")}</option>
+                  <option value="flat">{tp("flat")}</option>
+                </select>
+              </Field>
+              {programForm.rateType === "percent" ? (
+                <Field label={tp("percentValue")}>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.01"
+                    required
+                    value={programForm.percent}
+                    onChange={(event) => setField("percent", event.target.value)}
+                  />
+                </Field>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label={tp("flatAmount")}>
+                    <Input
+                      inputMode="decimal"
+                      pattern="[0-9]+(\.[0-9]+)?"
+                      placeholder="50.00"
+                      required
+                      value={programForm.flatAmount}
+                      onChange={(event) => setField("flatAmount", event.target.value)}
+                    />
+                  </Field>
+                  <Field label={tc("currency")}>
+                    <Input
+                      maxLength={3}
+                      required
+                      value={programForm.flatCurrency}
+                      onChange={(event) =>
+                        setField("flatCurrency", event.target.value.toLowerCase())
+                      }
+                    />
+                  </Field>
+                </div>
+              )}
+              <Field label={tp("duration")}>
+                <select
+                  className={nativeSelectClass}
+                  value={programForm.durationKind}
+                  onChange={(event) =>
+                    setField(
+                      "durationKind",
+                      event.target.value === "lifetime"
+                        ? "lifetime"
+                        : event.target.value === "fixed_months"
+                          ? "fixed_months"
+                          : "first_payment",
+                    )
+                  }
+                >
+                  <option value="first_payment">{tp("firstPayment")}</option>
+                  <option value="fixed_months">{tp("fixedMonths")}</option>
+                  <option value="lifetime">{tp("lifetime")}</option>
+                </select>
+              </Field>
+              {programForm.durationKind === "fixed_months" ? (
+                <Field label={tp("months")}>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={120}
+                    required
+                    value={programForm.months}
+                    onChange={(event) => setField("months", event.target.value)}
+                  />
+                </Field>
+              ) : (
+                <div className="hidden sm:block" aria-hidden />
+              )}
+              <Field label={tp("holdDays")}>
+                <Input
+                  type="number"
+                  min={0}
+                  max={365}
+                  required
+                  value={programForm.holdDays}
+                  onChange={(event) => setField("holdDays", event.target.value)}
+                />
+              </Field>
+              <Field label={tp("windowDays")}>
+                <Input
+                  type="number"
+                  min={1}
+                  max={365}
+                  required
+                  value={programForm.windowDays}
+                  onChange={(event) => setField("windowDays", event.target.value)}
+                />
+              </Field>
+              {primaryProgram ? null : (
+                <Field label={tp("slug")} hint={tp("slugHint")}>
+                  <Input
+                    maxLength={63}
+                    pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*"
+                    placeholder="partner-program"
+                    value={programForm.slug}
+                    onChange={(event) => setField("slug", event.target.value)}
+                  />
+                </Field>
+              )}
+            </div>
+
+            <Field label={tp("description")} hint={tp("descriptionHint")}>
+              <Textarea
+                rows={2}
+                maxLength={2000}
+                value={programForm.description}
+                onChange={(event) => setField("description", event.target.value)}
+              />
+            </Field>
+
+            {primaryProgram ? null : data.stripe.apiKeyConfigured ? (
+              <div className="grid gap-3 rounded-lg border p-3">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={programForm.discount}
+                    onChange={(event) => setField("discount", event.target.checked)}
+                  />
+                  {tp("discount")}
+                </label>
+                {programForm.discount ? (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label={tp("discountPercent")}>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={programForm.discountPercent}
+                        onChange={(event) => setField("discountPercent", event.target.value)}
+                      />
+                    </Field>
+                    <Field label={tp("discountDuration")}>
+                      <select
+                        className={nativeSelectClass}
+                        value={programForm.discountDuration}
+                        onChange={(event) =>
+                          setField(
+                            "discountDuration",
+                            event.target.value === "forever"
+                              ? "forever"
+                              : event.target.value === "repeating"
+                                ? "repeating"
+                                : "once",
+                          )
+                        }
+                      >
+                        <option value="once">{tp("once")}</option>
+                        <option value="forever">{tp("forever")}</option>
+                        <option value="repeating">{tp("repeating")}</option>
+                      </select>
+                    </Field>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                {tp("discount")}: {t("program.discountNeedsStripe")}
+              </p>
+            )}
+
+            <div className="flex items-center justify-between gap-2 border-t pt-4">
+              <Button type="button" variant="outline" onClick={() => goTo("stripe")}>
+                {t("back")}
+              </Button>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-muted-foreground">{t("requiredNotice")}</span>
+                <Button type="submit" disabled={pending}>
+                  {primaryProgram ? t("program.saveAndContinue") : t("program.createAndContinue")}
+                  <ArrowRight className="size-4" aria-hidden />
+                </Button>
+              </div>
+            </div>
+          </form>
+        </Card>
+      ) : null}
+
+      {currentStep === "install" ? (
+        <Card
+          title={t("install.title")}
+          actions={
+            <StatusBadge
+              state={data.status.installDone && data.status.attributionDone ? "active" : "pending"}
+            />
+          }
+        >
+          <p className="mb-4 text-sm text-muted-foreground">{t("install.description")}</p>
+          <InstallGuide data={data.install} framed={false} />
+          <div className="mt-4 flex items-center justify-between gap-2 border-t pt-4">
+            <Button type="button" variant="outline" onClick={() => goTo("program")}>
+              {t("back")}
+            </Button>
+            <div className="flex gap-2">
+              {!data.status.installDone || !data.status.attributionDone ? (
+                <Button type="button" variant="ghost" onClick={() => goTo("launch")}>
+                  {t("skipForNow")}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                disabled={!data.status.installDone || !data.status.attributionDone}
+                onClick={() => goTo("launch")}
+              >
+                {t("continue")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </div>
+        </Card>
+      ) : null}
+
+      {currentStep === "launch" ? (
+        <Card title={t("launch.title")}>
+          <p className="mb-4 text-sm text-muted-foreground">{t("launch.description")}</p>
+          <div className="grid gap-5">
+            <div
+              className={`rounded-xl border p-4 ${
+                data.status.launchReady
+                  ? "border-chart-3/40 bg-chart-3/10"
+                  : "border-chart-2/50 bg-chart-2/10"
+              }`}
+            >
+              <div className="mb-2 text-sm font-semibold">{t("launch.readinessTitle")}</div>
+              <ul className="m-0 grid list-none gap-1.5 p-0 text-sm">
+                {readiness.map((item) => (
+                  <li key={item.key} className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                      {item.done ? (
+                        <Check className="size-4 text-chart-3" aria-hidden />
+                      ) : (
+                        <Circle className="size-4 text-muted-foreground" aria-hidden />
+                      )}
+                      {t(`launch.readiness.${item.key}`)}
+                    </span>
+                    {!item.done ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => goTo(item.step)}
+                      >
+                        {t("launch.fix")}
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {data.status.launchReady ? t("launch.allReady") : t("launch.notReady")}
+              </p>
+            </div>
+
+            <div className="rounded-xl border bg-muted/25 p-4">
+              <div className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                {t("launch.shareHeading")}
+              </div>
+              <CopyField value={joinUrl} />
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t("launch.directoryHint", { url: data.appUrl })}
+              </p>
+            </div>
+
+            {primaryProgram ? (
+              <form
+                className="grid gap-3 rounded-xl border p-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void run(() =>
+                    invitePartnersFn({
+                      data: { programId: primaryProgram.id, text: inviteText },
+                    }),
+                  ).then((result) => {
+                    if (!result) return;
+                    setInviteResult(
+                      tpt("inviteResult", {
+                        invited: result.invited,
+                        members: result.alreadyMembers,
+                        invalid: result.invalid.length,
+                      }),
+                    );
+                    setInviteText(result.invalid.join("\n"));
+                  });
+                }}
+              >
+                <Field
+                  label={t("launch.inviteHeading")}
+                  hint={tpt("inviteHint")}
+                  htmlFor="ob-invite"
+                >
+                  <Textarea
+                    id="ob-invite"
+                    rows={3}
+                    placeholder={"Ada Lovelace, ada@example.com\ngrace@example.com"}
+                    value={inviteText}
+                    onChange={(event) => setInviteText(event.target.value)}
+                  />
+                </Field>
+                {inviteResult ? (
+                  <p role="status" className="text-xs font-medium">
+                    {inviteResult}
+                  </p>
+                ) : null}
+                <div>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="outline"
+                    disabled={pending || !inviteText.trim()}
+                  >
+                    {tpt("sendInvites")}
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+
+            {data.network ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-secondary/50 p-4">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold">
+                    <Globe className="size-4" aria-hidden />
+                    {t("launch.networkTitle")}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t("launch.networkHint", { url: data.network.networkUrl })}
+                  </p>
+                </div>
+                <Button asChild size="sm" variant="outline">
+                  <a href="/api/network/oauth/start">{t("launch.networkCta")}</a>
+                </Button>
+              </div>
+            ) : null}
+
+            <div className="flex items-center justify-between gap-2 border-t pt-4">
+              <Button type="button" variant="outline" onClick={() => goTo("install")}>
+                {t("back")}
+              </Button>
+              <Button
+                type="button"
+                variant={data.status.launchReady ? "default" : "outline"}
+                disabled={pending}
+                onClick={() =>
+                  void run(() => completeAdminOnboardingFn()).then((result) => {
+                    if (result?.ok) void router.navigate({ to: "/admin" });
+                  })
+                }
+              >
+                {data.status.launchReady ? t("launch.finish") : t("launch.finishAnyway")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </div>
+        </Card>
+      ) : null}
+    </OnboardingFrame>
+  );
+}

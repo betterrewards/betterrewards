@@ -43,6 +43,34 @@
       "when": 1795408654898,
       "tag": "0005_journey_review",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795480122061,
+      "tag": "0006_network_oauth_and_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795566522061,
+      "tag": "0007_onboarding_and_partner_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795652922061,
+      "tag": "0008_attribution_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795739322061,
+      "tag": "0009_stripe_credentials",
+      "breakpoints": true
     }
   ]
 }

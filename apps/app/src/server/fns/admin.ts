@@ -10,7 +10,14 @@ import {
 } from "../services/analytics";
 import { adminChecklist, listAuditEvents, listConversions } from "../services/insights";
 import { requireOwner, requireStaff } from "../auth/session.server";
-import { getContext, stripeWebhookUrl } from "../context";
+import { getContext, getStripe, invalidateStripe, stripeWebhookUrl } from "../context";
+import { createStripeAccount } from "../stripe/account";
+import { createStripeClient } from "../stripe/gateway";
+import {
+  saveStripeApiKey,
+  saveStripeWebhookSecret,
+  stripeConnectionView,
+} from "../services/stripe-setup";
 import { settings, users, webhookEndpoints } from "../db/schema/index";
 import { QUEUES } from "../queue";
 import {
@@ -20,9 +27,11 @@ import {
 } from "../services/program-lifecycle";
 import { recordAudit } from "../services/audit";
 import { getPayeeDetails } from "../services/payees";
+import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
 import { checkStripe, importCatalog } from "../services/catalog";
 import { installCheckCode } from "../services/install";
 import { invitePartners } from "../services/invites";
+import { enqueueNetworkSync } from "../services/network";
 import { ServiceError } from "../services/errors";
 import { voidEntry } from "../services/ledger";
 import {
@@ -60,7 +69,7 @@ import {
   partnerDetail,
   payableSummary,
 } from "../services/queries";
-import { endpointSecret, OUTBOUND_EVENT_TYPES } from "../services/webhooks";
+import { endpointSecret, OUTBOUND_EVENT_TYPES, sendTestWebhook } from "../services/webhooks";
 import { HANDLED_STRIPE_EVENTS } from "@betterrewards/core";
 
 const analyticsQuerySchema = z.object({
@@ -88,16 +97,25 @@ export const getConversionsFn = createServerFn({ method: "GET" })
     z.object({
       program: z.string().max(64).optional(),
       state: z.enum(["pending", "approved", "paid", "void"]).optional(),
+      limit: z.coerce.number().int().min(1).max(1000).default(200),
     }),
   )
   .handler(async ({ data }) => {
     await requireStaff();
     const { db } = getContext();
-    const [conversions, programOptions] = await Promise.all([
-      listConversions(db, { programId: data.program, state: data.state }),
+    const [rows, programOptions] = await Promise.all([
+      listConversions(db, {
+        programId: data.program,
+        state: data.state,
+        limit: data.limit + 1,
+      }),
       analyticsPrograms(db),
     ]);
-    return { conversions, programs: programOptions };
+    return {
+      conversions: rows.slice(0, data.limit),
+      hasMore: rows.length > data.limit,
+      programs: programOptions,
+    };
   });
 
 export const getAuditLogFn = createServerFn({ method: "GET" })
@@ -116,16 +134,24 @@ const durationSchema = programInputSchema.shape.duration;
 
 export const getOverview = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
-  const { db, account } = getContext();
+  const { db } = getContext();
+  const { account } = await getStripe();
   const now = new Date();
-  const [overview, checklist, report] = await Promise.all([
+  const [overview, checklist, report, readiness] = await Promise.all([
     adminOverview(db, now),
     adminChecklist(db),
     analyticsReport(db, { days: 30, now }),
+    getAdminOnboardingStatus(db),
   ]);
   return {
     ...overview,
     checklist,
+    readiness: {
+      stripeDone: readiness.stripeDone,
+      installDone: readiness.installDone,
+      attributionDone: readiness.attributionDone,
+      launchReady: readiness.launchReady,
+    },
     stripeConnected: account !== null,
     topPartners: report.byPartner
       .filter((partner) => partner.clicks > 0 || partner.customers > 0)
@@ -137,13 +163,17 @@ export const getOverview = createServerFn({ method: "GET" }).handler(async () =>
 
 export const getPartners = createServerFn({ method: "GET" })
   .validator(
-    z.object({ status: z.enum(["pending", "approved", "rejected", "suspended"]).optional() }),
+    z.object({
+      status: z.enum(["pending", "approved", "rejected", "suspended"]).optional(),
+      program: z.string().max(64).optional(),
+      q: z.string().max(120).optional(),
+    }),
   )
   .handler(async ({ data }) => {
     await requireStaff();
     const db = getContext().db;
     const [partners, programs, networkPending] = await Promise.all([
-      listPartners(db, data.status),
+      listPartners(db, { status: data.status, programId: data.program, query: data.q }),
       listPrograms(db),
       countPendingNetworkApplications(db),
     ]);
@@ -161,10 +191,13 @@ export const getPartner = createServerFn({ method: "GET" })
     const ctx = getContext();
     const detail = await partnerDetail(ctx.db, data.id);
     if (!detail) throw new ServiceError("not_found", "Partner not found", 404);
-    const payee = detail.partner.userId
-      ? await getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, detail.partner.userId)
-      : null;
-    return { ...detail, payee, trackingDomain: ctx.env.TRACKING_DOMAIN ?? null };
+    const [payee, profile] = detail.partner.userId
+      ? await Promise.all([
+          getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, detail.partner.userId),
+          getPartnerProfile(ctx.db, detail.partner.userId),
+        ])
+      : [null, null];
+    return { ...detail, payee, profile, trackingDomain: ctx.env.TRACKING_DOMAIN ?? null };
   });
 
 export const createPartnerFn = createServerFn({ method: "POST" })
@@ -182,7 +215,7 @@ export const createPartnerFn = createServerFn({ method: "POST" })
     const ctx = getContext();
     const partnerId = await createPartner(
       ctx.db,
-      ctx.account,
+      (await getStripe()).account,
       { ...data, externalId: data.externalId || null },
       user.id,
     );
@@ -193,6 +226,7 @@ export const createPartnerFn = createServerFn({ method: "POST" })
         { singletonKey: `approved:${partnerId}` },
       );
     }
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
     return partnerId;
   });
 
@@ -215,7 +249,7 @@ export const setPartnerStatusFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
-    await setPartnerStatus(ctx.db, ctx.account, data.id, data.status, user.id, {
+    await setPartnerStatus(ctx.db, (await getStripe()).account, data.id, data.status, user.id, {
       reason: data.reason ?? null,
     });
     if (data.status === "approved") {
@@ -232,6 +266,7 @@ export const setPartnerStatusFn = createServerFn({ method: "POST" })
         { singletonKey: `rejected:${data.id}` },
       );
     }
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
   });
 
 export const setPartnerOverrideFn = createServerFn({ method: "POST" })
@@ -259,7 +294,13 @@ export const mapPromotionCodeFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
-    await mapPromotionCode(ctx.db, ctx.account, data.id, data.stripePromotionCodeId, user.id);
+    await mapPromotionCode(
+      ctx.db,
+      (await getStripe()).account,
+      data.id,
+      data.stripePromotionCodeId,
+      user.id,
+    );
   });
 
 export const createPromotionCodeFn = createServerFn({ method: "POST" })
@@ -267,11 +308,11 @@ export const createPromotionCodeFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireStaff();
     const ctx = getContext();
-    const result = await ensurePromotionCode(ctx.db, ctx.account, data.id);
+    const result = await ensurePromotionCode(ctx.db, (await getStripe()).account, data.id);
     if (!result) {
       throw new ServiceError(
         "not_available",
-        "The partner must be approved and the program must have a discount (and STRIPE_API_KEY set)",
+        "The partner must be approved and the program must have a discount (and Stripe connected)",
       );
     }
     return result;
@@ -295,7 +336,7 @@ export const getPrograms = createServerFn({ method: "GET" }).handler(async () =>
       codesStuckOff: codeIssues.get(program.id)?.stuckOff ?? 0,
     })),
     catalog,
-    stripeConfigured: ctx.account !== null,
+    stripeConfigured: (await getStripe()).account !== null,
   };
 });
 
@@ -304,15 +345,19 @@ export const createProgramFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
-    return createProgram(ctx.db, ctx.account, data, user.id);
+    const programId = await createProgram(ctx.db, (await getStripe()).account, data, user.id);
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    return programId;
   });
 
 export const updateProgramFn = createServerFn({ method: "POST" })
   .validator(programInputSchema.omit({ discount: true, slug: true }).extend(id.shape))
   .handler(async ({ data }) => {
     const user = await requireStaff();
+    const ctx = getContext();
     const { id: programId, ...input } = data;
-    await updateProgram(getContext().db, programId, input, user.id);
+    await updateProgram(ctx.db, programId, input, user.id);
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
   });
 
 export const archiveProgramFn = createServerFn({ method: "POST" })
@@ -322,21 +367,28 @@ export const archiveProgramFn = createServerFn({ method: "POST" })
     const ctx = getContext();
     const { changed } = await setProgramArchived(
       ctx.db,
-      ctx.account,
+      (await getStripe()).account,
       data.id,
       data.archived,
       user.id,
     );
     if (changed && data.archived) await queueProgramEndedEmails(ctx.db, ctx.jobs, data.id);
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
   });
 
 // --- Ledger and payouts -------------------------------------------------------------------------
 
 export const getEntries = createServerFn({ method: "GET" })
-  .validator(z.object({ state: z.enum(["pending", "approved", "paid", "void"]).optional() }))
+  .validator(
+    z.object({
+      state: z.enum(["pending", "approved", "paid", "void"]).optional(),
+      limit: z.coerce.number().int().min(1).max(1000).default(200),
+    }),
+  )
   .handler(async ({ data }) => {
     await requireStaff();
-    return listEntries(getContext().db, { state: data.state, limit: 300 });
+    const rows = await listEntries(getContext().db, { state: data.state, limit: data.limit + 1 });
+    return { entries: rows.slice(0, data.limit), hasMore: rows.length > data.limit };
   });
 
 export const voidEntryFn = createServerFn({ method: "POST" })
@@ -430,15 +482,16 @@ export const markPayoutFailedFn = createServerFn({ method: "POST" })
 // --- Stripe -------------------------------------------------------------------------------------
 
 export const getStripeSetup = createServerFn({ method: "GET" }).handler(async () => {
-  await requireStaff();
+  const viewer = await requireStaff();
   const ctx = getContext();
+  const { account, credentials } = await getStripe(ctx);
   // The first visit runs the read-only check, so the page never asks for what it can find out.
-  if (ctx.account) {
+  if (account) {
     const [before] = await ctx.db
       .select({ checkedAt: settings.stripePermissionsCheckedAt })
       .from(settings);
     if (!before?.checkedAt) {
-      await checkStripe(ctx.db, ctx.account).catch((error: unknown) => {
+      await checkStripe(ctx.db, account).catch((error: unknown) => {
         console.warn("[stripe] first permission check failed", error);
       });
     }
@@ -446,10 +499,13 @@ export const getStripeSetup = createServerFn({ method: "GET" }).handler(async ()
   const [config] = await ctx.db.select().from(settings);
   const [events, catalog] = await Promise.all([listStripeEvents(ctx.db, 50), listCatalog(ctx.db)]);
   return {
+    connection: stripeConnectionView(ctx.env.APP_URL, credentials, viewer.role === "owner"),
+    appUrl: ctx.env.APP_URL,
+    businessName: config?.businessName ?? "",
     webhookUrl: stripeWebhookUrl(ctx.env.APP_URL),
     requiredEvents: HANDLED_STRIPE_EVENTS,
-    apiKeyConfigured: Boolean(ctx.env.STRIPE_API_KEY),
-    webhookSecretConfigured: Boolean(ctx.env.STRIPE_WEBHOOK_SECRET),
+    apiKeyConfigured: credentials.apiKey !== null,
+    webhookSecretConfigured: credentials.webhookSecret !== null,
     permissions: config?.stripePermissions ?? null,
     checkedAt: config?.stripePermissionsCheckedAt ?? null,
     events,
@@ -471,6 +527,7 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
     checkCode: installCheckCode(ctx.env.AUTH_SECRET),
     verifiedAt: config?.installVerifiedAt ?? null,
     verifiedOrigin: config?.installVerifiedOrigin ?? null,
+    attributionVerifiedAt: config?.attributionVerifiedAt ?? null,
     landingUrl: programRows.find((program) => program.status === "active")?.destinationUrl ?? null,
   };
 });
@@ -478,16 +535,56 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
 export const checkStripeFn = createServerFn({ method: "POST" }).handler(async () => {
   await requireStaff();
   const ctx = getContext();
-  if (!ctx.account) throw new ServiceError("stripe_not_configured", "STRIPE_API_KEY is not set");
-  return checkStripe(ctx.db, ctx.account);
+  const { account } = await getStripe(ctx);
+  if (!account) throw new ServiceError("stripe_not_configured", "No Stripe key is set");
+  return checkStripe(ctx.db, account);
 });
 
 export const importCatalogFn = createServerFn({ method: "POST" }).handler(async () => {
   const user = await requireStaff();
   const ctx = getContext();
-  if (!ctx.account) throw new ServiceError("stripe_not_configured", "STRIPE_API_KEY is not set");
-  return importCatalog(ctx.db, ctx.account, user.id);
+  const { account } = await getStripe(ctx);
+  if (!account) throw new ServiceError("stripe_not_configured", "No Stripe key is set");
+  return importCatalog(ctx.db, account, user.id);
 });
+
+/** Connects Stripe from the setup page: validate, store encrypted, create the webhook. */
+export const saveStripeKeyFn = createServerFn({ method: "POST" })
+  .validator(z.object({ apiKey: z.string().trim().min(1).max(300) }))
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    const webhookUrl = stripeWebhookUrl(ctx.env.APP_URL);
+    try {
+      return await saveStripeApiKey(
+        {
+          db: ctx.db,
+          env: ctx.env,
+          webhookUrl,
+          accountFor: (apiKey) => createStripeAccount(createStripeClient(apiKey), webhookUrl),
+        },
+        { apiKey: data.apiKey, actorUserId: owner.id },
+      );
+    } finally {
+      invalidateStripe();
+    }
+  });
+
+export const saveStripeWebhookSecretFn = createServerFn({ method: "POST" })
+  .validator(z.object({ secret: z.string().trim().min(1).max(300) }))
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    try {
+      await saveStripeWebhookSecret(
+        { db: ctx.db, env: ctx.env },
+        { secret: data.secret, actorUserId: owner.id },
+      );
+    } finally {
+      invalidateStripe();
+    }
+    return { ok: true } as const;
+  });
 
 export const retryStripeEventFn = createServerFn({ method: "POST" })
   .validator(id)
@@ -550,6 +647,20 @@ export const revealWebhookSecretFn = createServerFn({ method: "POST" })
     return endpointSecret(getContext().env.AUTH_SECRET, data.id);
   });
 
+/** Sends one signed test `payout.confirmed` event immediately to verify the endpoint. */
+export const sendTestWebhookFn = createServerFn({ method: "POST" })
+  .validator(id)
+  .handler(async ({ data }) => {
+    await requireOwner();
+    const ctx = getContext();
+    return sendTestWebhook(ctx.db, {
+      endpointId: data.id,
+      authSecret: ctx.env.AUTH_SECRET,
+      fetch: globalThis.fetch,
+      now: new Date(),
+    });
+  });
+
 // --- Settings and team --------------------------------------------------------------------------
 
 export const getSettingsFn = createServerFn({ method: "GET" }).handler(async () => {
@@ -577,9 +688,11 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const user = await requireOwner();
-    const db = getContext().db;
-    await db.update(settings).set(data);
-    await recordAudit(db, { type: "settings.updated", actorUserId: user.id });
+    const ctx = getContext();
+    await ctx.db.update(settings).set(data);
+    await recordAudit(ctx.db, { type: "settings.updated", actorUserId: user.id });
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    return { ok: true } as const;
   });
 
 export const addAdminFn = createServerFn({ method: "POST" })

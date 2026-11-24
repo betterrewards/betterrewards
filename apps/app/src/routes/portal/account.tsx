@@ -2,6 +2,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { Card, Field, PageHeader, PromptButton, StatusBadge, useAction } from "~/components/kit";
+import { PartnerProfileForm } from "~/components/partner-profile-form";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth-client";
@@ -56,6 +57,15 @@ function AccountPage() {
           </Button>
         </Card>
       </div>
+      <Card title={t("promotionProfile")} className="mt-4">
+        <PartnerProfileForm
+          defaultName={data.name}
+          initialProfile={data.profile}
+          submitLabel={tc("save")}
+          requireDetails={data.reviewRequired}
+          requireProof={false}
+        />
+      </Card>
       <Card title={t("programs")} className="mt-4">
         <p className="mb-4 text-sm text-muted-foreground">{t("leaveHint")}</p>
         <ul className="grid gap-2">
@@ -102,7 +112,7 @@ function AccountPage() {
           onConfirm={(value) => {
             if (value.toLowerCase() !== deleteWord.toLowerCase()) return;
             void run(() => deleteAccountFn()).then((result) => {
-              if (result === undefined) void router.invalidate();
+              if (!result?.ok) return;
               void authClient.signOut().then(() => router.navigate({ to: "/login" }));
             });
           }}

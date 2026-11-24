@@ -204,7 +204,7 @@ export async function applyToProgram(
         sql`(${partners.userId} = ${input.userId} or lower(${partners.email}) = ${input.email.toLowerCase()})`,
       ),
     );
-  if (existing && !existing.leftAt) {
+  if (existing && !existing.leftAt && existing.status !== "rejected") {
     if (!existing.userId) {
       await db.update(partners).set({ userId: input.userId }).where(eq(partners.id, existing.id));
     }
@@ -223,11 +223,12 @@ export async function applyToProgram(
 
   const [config] = await db.select().from(settings);
   const status: PartnerStatus = config?.autoApprovePartners ? "approved" : "pending";
-  // Someone who left applies again on the same membership, keeping their history.
+  // Someone who left or was previously rejected applies again on the same membership.
   if (existing) {
     const [rejoined] = await db
       .update(partners)
       .set({
+        userId: existing.userId ?? input.userId,
         status,
         leftAt: null,
         statusReason: null,
@@ -241,10 +242,11 @@ export async function applyToProgram(
       .returning();
     if (!rejoined) throw new Error("Partner update returned nothing");
     await recordAudit(db, {
-      type: "partner.rejoined",
+      type: existing.leftAt ? "partner.rejoined" : "partner.reapplied",
       actorUserId: input.userId,
       subjectType: "partner",
       subjectId: rejoined.id,
+      data: { status },
     });
     if (status === "approved") {
       await ensureReferralCode(db, rejoined);

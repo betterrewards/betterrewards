@@ -73,3 +73,22 @@ export async function verifyRequest(input: {
     message,
   );
 }
+
+/** HMAC-SHA256 hex digest of a normalized email, for zero-PII partner matching. */
+export async function hashEmailForMatch(matchKey: string, email: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(matchKey),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, encoder.encode(email.trim().toLowerCase()));
+  return toHex(sig);
+}
+
+/** PKCE S256 code challenge: base64url(sha256(codeVerifier)). */
+export async function pkceChallenge(codeVerifier: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(codeVerifier));
+  return toBase64Url(digest);
+}

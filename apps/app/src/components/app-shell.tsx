@@ -10,7 +10,13 @@ import { authClient } from "~/lib/auth-client";
 
 export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean };
 export type NavGroup = { label?: string; items: NavItem[] };
-export type ShellPromo = { eyebrow: string; title: string; cta: string; to: string };
+export type ShellPromo = {
+  eyebrow: string;
+  title: string;
+  cta: string;
+  to: string;
+  search?: Record<string, unknown>;
+};
 
 /** The item for the current page: an exact match, otherwise the longest matching prefix. */
 function activeItem(groups: NavGroup[], pathname: string): NavItem | undefined {
@@ -112,6 +118,7 @@ export function AppShell(props: {
             </span>
             <Link
               to={props.promo.to}
+              search={props.promo.search}
               className="relative inline-flex h-9 items-center gap-1.5 self-start rounded-full bg-[#1c2bb5] px-3.5 text-xs font-bold tracking-[0.06em] text-[#fcebd2] uppercase"
             >
               {props.promo.cta}

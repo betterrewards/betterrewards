@@ -32,7 +32,7 @@ export const workerEnvSchema = z.object({
   PAYOUT_BATCH_CRON: cron(""),
   /** Checks daily whether today is the payout day chosen in Settings. */
   PAYOUT_SCHEDULE_CRON: cron("0 6 * * *"),
-  /** Optional network connection (same values as the app). Both empty = off. */
+  /** Optional betterrewards.network connection (empty NETWORK_PRIVATE_KEY = off). */
   APP_URL: optional,
   NETWORK_URL: optional,
   NETWORK_PRIVATE_KEY: optional,

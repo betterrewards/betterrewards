@@ -4,11 +4,13 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { AudienceSize, PartnerChannel, PartnerProofLink } from "../../../lib/onboarding";
 import { users } from "./auth";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { durationKind, programs, rateType } from "./programs";
@@ -85,6 +87,49 @@ export const payeeDetails = pgTable("payee_details", {
   taxEncrypted: text("tax_encrypted"),
   updatedAt: updatedAt(),
 });
+
+/**
+ * Promotion profile and supporting links submitted by a partner during onboarding,
+ * shown to staff when reviewing partner applications. One row per account.
+ */
+export const partnerProfiles = pgTable("partner_profiles", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  bio: text("bio").notNull().default(""),
+  websiteUrl: text("website_url"),
+  audienceSize: text("audience_size").$type<AudienceSize>(),
+  channels: jsonb("channels")
+    .$type<PartnerChannel[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
+  proofLinks: jsonb("proof_links")
+    .$type<PartnerProofLink[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * Supporting proof files (PDF / screenshots / media kits) uploaded by partners during onboarding.
+ * Stored in Postgres so standalone deployments need no external object storage; deleted on account deletion.
+ */
+export const partnerProofFiles = pgTable(
+  "partner_proof_files",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    dataBase64: text("data_base64").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index("partner_proof_files_user_id_idx").on(table.userId)],
+);
 
 /** Per-partner commission override. A null column inherits the program's value. */
 export const partnerOverrides = pgTable(

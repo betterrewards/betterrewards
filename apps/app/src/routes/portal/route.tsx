@@ -10,12 +10,22 @@ import {
 } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
+import { getPartnerOnboardingStatusFn } from "~/server/fns/onboarding";
 import { getViewer } from "~/server/fns/session";
 
 export const Route = createFileRoute("/portal")({
   beforeLoad: async ({ location }) => {
     const viewer = await getViewer();
     if (!viewer) throw redirect({ to: "/login", search: { next: location.href } });
+    if (viewer.role === "partner") {
+      const onboarding = await getPartnerOnboardingStatusFn();
+      if (onboarding.needsOnboarding) {
+        // Keep the program the partner came from (the join page links here with ?program=).
+        const search: Record<string, unknown> = location.search;
+        const program = typeof search.program === "string" ? search.program : undefined;
+        throw redirect({ to: "/portal/onboarding", search: program ? { program } : {} });
+      }
+    }
     return { viewer };
   },
   component: PortalLayout,

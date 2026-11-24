@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { toast } from "sonner";
 import { useLocale, useTranslations } from "use-intl";
 import {
   Card,
@@ -25,6 +26,7 @@ import {
   createWebhookEndpointFn,
   getWebhooks,
   revealWebhookSecretFn,
+  sendTestWebhookFn,
   setWebhookEndpointEnabledFn,
 } from "~/server/fns/admin";
 
@@ -98,6 +100,29 @@ function WebhooksPage() {
             actions={
               <div className="flex items-center gap-2">
                 <StatusBadge state={endpoint.enabled ? "active" : "archived"} />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() =>
+                    void run(() => sendTestWebhookFn({ data: { id: endpoint.id } })).then(
+                      (result) => {
+                        if (!result) return;
+                        if (result.ok) {
+                          toast.success(
+                            t("testSucceeded", { status: String(result.status ?? 200) }),
+                          );
+                        } else {
+                          toast.error(t("testFailed"), {
+                            description: result.error ?? undefined,
+                          });
+                        }
+                      },
+                    )
+                  }
+                >
+                  {t("sendTest")}
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"

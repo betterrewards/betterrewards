@@ -28,7 +28,29 @@ export interface StripeAccount {
   retrievePromotionCode(id: string): Promise<{ id: string; code: string; couponId: string } | null>;
   /** Whether the code is on in Stripe; null if it no longer exists. Needs read access only. */
   promotionCodeActive(id: string): Promise<boolean | null>;
+  /**
+   * Makes sure Stripe sends the handled events to this instance's webhook URL, creating the
+   * endpoint when needed (Webhook Endpoints: Write). Stripe reveals a signing secret only at
+   * creation, so an endpoint is reused only when the caller still has its secret.
+   */
+  ensureWebhookEndpoint(input: {
+    existingId: string | null;
+    haveSecret: boolean;
+  }): Promise<EnsureWebhookResult>;
 }
+
+export type EnsureWebhookResult =
+  /** New endpoint: store its signing secret. */
+  | { status: "created"; id: string; secret: string }
+  /** Our endpoint is in place (events brought up to date); the stored secret stays valid. */
+  | { status: "exists"; id: string }
+  /** Someone else's endpoint already uses this URL: its secret has to be pasted by hand. */
+  | { status: "conflict" }
+  /** The key lacks Webhook Endpoints: Write. */
+  | { status: "no_permission" };
+
+/** Marks endpoints betterrewards created, so it only ever replaces its own. */
+const CREATED_BY = { created_by: "betterrewards" } as const;
 
 export type CatalogProduct = {
   id: string;
@@ -56,6 +78,7 @@ export const PERMISSIONS = [
   { key: "prices", label: "Prices", access: "read", required: true },
   { key: "coupons", label: "Coupons", access: "write", required: false },
   { key: "promotion_codes", label: "Promotion codes", access: "write", required: false },
+  { key: "balance_transactions", label: "Balance Transactions", access: "read", required: true },
   { key: "webhook_endpoints", label: "Webhook Endpoints", access: "read", required: false },
 ] as const;
 
@@ -70,6 +93,12 @@ export type PermissionReport = {
 };
 
 const isPermissionError = (error: unknown) => error instanceof Stripe.errors.StripePermissionError;
+
+const isMissing = (error: unknown) =>
+  error instanceof Stripe.errors.StripeInvalidRequestError && error.code === "resource_missing";
+
+const handledEvents = () =>
+  [...HANDLED_STRIPE_EVENTS] as Stripe.WebhookEndpointCreateParams.EnabledEvent[];
 
 export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeAccount {
   return {
@@ -87,6 +116,7 @@ export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeA
         prices: () => stripe.prices.list({ limit: 1 }),
         coupons: () => stripe.coupons.list({ limit: 1 }),
         promotion_codes: () => stripe.promotionCodes.list({ limit: 1 }),
+        balance_transactions: () => stripe.balanceTransactions.list({ limit: 1 }),
         webhook_endpoints: () => stripe.webhookEndpoints.list({ limit: 100 }),
       };
       const permissions = {} as Record<PermissionKey, boolean>;
@@ -204,6 +234,54 @@ export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeA
         return couponId ? { id: promo.id, code: promo.code, couponId } : null;
       } catch (error) {
         if (error instanceof Stripe.errors.StripeInvalidRequestError) return null;
+        throw error;
+      }
+    },
+
+    async ensureWebhookEndpoint(input) {
+      try {
+        if (input.existingId && input.haveSecret) {
+          try {
+            const endpoint = await stripe.webhookEndpoints.retrieve(input.existingId);
+            if (endpoint.url === webhookUrl) {
+              const missing = endpoint.enabled_events.includes("*")
+                ? []
+                : HANDLED_STRIPE_EVENTS.filter((type) => !endpoint.enabled_events.includes(type));
+              if (missing.length > 0 || endpoint.status === "disabled") {
+                await stripe.webhookEndpoints.update(endpoint.id, {
+                  enabled_events: handledEvents(),
+                  disabled: false,
+                });
+              }
+              return { status: "exists", id: endpoint.id };
+            }
+          } catch (error) {
+            // Deleted in the Dashboard, or a key for another account or mode: create anew.
+            if (!isMissing(error)) throw error;
+          }
+        }
+
+        const sameUrl: Stripe.WebhookEndpoint[] = [];
+        for await (const endpoint of stripe.webhookEndpoints.list({ limit: 100 })) {
+          if (endpoint.url === webhookUrl) sameUrl.push(endpoint);
+        }
+        if (sameUrl.some((endpoint) => endpoint.metadata?.created_by !== CREATED_BY.created_by)) {
+          return { status: "conflict" };
+        }
+        // Ours, but its secret is gone (for example after AUTH_SECRET changed): replace it so
+        // Stripe never delivers to an endpoint whose signatures we cannot check.
+        for (const endpoint of sameUrl) await stripe.webhookEndpoints.del(endpoint.id);
+
+        const created = await stripe.webhookEndpoints.create({
+          url: webhookUrl,
+          enabled_events: handledEvents(),
+          description: "betterrewards: payments, refunds and disputes for partner commissions",
+          metadata: { ...CREATED_BY },
+        });
+        if (!created.secret) throw new Error("Stripe returned no signing secret");
+        return { status: "created", id: created.id, secret: created.secret };
+      } catch (error) {
+        if (isPermissionError(error)) return { status: "no_permission" };
         throw error;
       }
     },

@@ -47,16 +47,17 @@ export const envSchema = z
     /** Sender, e.g. "Rewards <rewards@example.com>". */
     EMAIL_FROM: z.string().trim().min(3),
     /**
-     * Optional network integration: the network's origin, e.g. https://app.betterrewards.network.
-     * Empty = off (default). Needs NETWORK_PRIVATE_KEY too.
+     * Optional override for betterrewards.network (local dev and tests). Defaults to
+     * https://app.betterrewards.network whenever NETWORK_PRIVATE_KEY is set.
      */
     NETWORK_URL: z
       .url()
       .optional()
       .or(z.literal("").transform(() => undefined)),
     /**
-     * This instance's Ed25519 key for the network (PKCS#8, base64url). Generate with
-     * `node worker/index.mjs create-network-key`. Never stored in the database.
+     * Optional connection to betterrewards.network (empty = off, default). This instance's
+     * Ed25519 key (PKCS#8, base64url). Generate with `node worker/index.mjs create-network-key`.
+     * Never stored in the database.
      */
     NETWORK_PRIVATE_KEY: z
       .string()

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useLocale, useTranslations } from "use-intl";
-import { Card, CopyField, Empty, PageHeader, StatusBadge, useAction } from "~/components/kit";
+import { Card, Empty, PageHeader, StatusBadge, useAction } from "~/components/kit";
+import { StripeConnect } from "~/components/stripe-connect";
 import { Button } from "~/components/ui/button";
 import {
   Table,
@@ -47,24 +48,14 @@ function StripePage() {
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={t("keys")}>
-          <ul className="grid gap-2 text-sm">
-            <li className="flex justify-between">
-              <code>{t("apiKey")}</code>
-              <StatusBadge state={data.apiKeyConfigured ? "active" : "failed"} />
-            </li>
-            <li className="flex justify-between">
-              <code>{t("webhookSecret")}</code>
-              <StatusBadge state={data.webhookSecretConfigured ? "active" : "failed"} />
-            </li>
-          </ul>
-          <div className="mt-4 text-xs text-muted-foreground">{t("webhookUrl")}</div>
-          <CopyField value={data.webhookUrl} />
-          <div className="mt-4 text-xs text-muted-foreground">{t("events")}</div>
-          <ul className="mt-1 grid gap-0.5 font-mono text-xs">
-            {data.requiredEvents.map((event) => (
-              <li key={event}>{event}</li>
-            ))}
-          </ul>
+          <StripeConnect
+            data={data}
+            keyName={
+              data.businessName.trim()
+                ? `betterrewards (${data.businessName.trim()})`
+                : "betterrewards"
+            }
+          />
         </Card>
 
         <Card

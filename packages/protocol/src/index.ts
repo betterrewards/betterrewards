@@ -1,5 +1,5 @@
 // Wire format and client for the optional instance <-> network connection.
-// An instance never contacts a network unless NETWORK_URL is set.
+// An instance never contacts the network unless NETWORK_PRIVATE_KEY is set.
 //
 // Rules every message keeps:
 // - Versioned under /v1. Breaking changes get a new version.

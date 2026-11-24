@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireOwner, requireStaff } from "../auth/session.server";
-import { getContext } from "../context";
+import { getContext, getStripe } from "../context";
 import { programs } from "../db/schema/index";
 import { recordAudit } from "../services/audit";
 import { notFound } from "../services/errors";
@@ -10,9 +10,12 @@ import {
   connectNetwork,
   decideNetworkApplication,
   disconnectNetwork,
+  enqueueNetworkSync,
   listNetworkApplications,
   networkStatus,
+  resolveNetworkConfig,
   rotateNetworkKey,
+  setSyncPartnerIndex,
 } from "../services/network";
 import { QUEUES } from "../queue";
 
@@ -38,32 +41,50 @@ export const connectNetworkFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const owner = await requireOwner();
     const ctx = getContext();
-    return connectNetwork(ctx.db, ctx.network, { code: data.code, actorUserId: owner.id });
+    const result = await connectNetwork(
+      ctx.db,
+      ctx.network,
+      { code: data.code, actorUserId: owner.id },
+      { authSecret: ctx.env.AUTH_SECRET },
+    );
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    return result;
   });
 
 export const disconnectNetworkFn = createServerFn({ method: "POST" }).handler(async () => {
   const owner = await requireOwner();
   const ctx = getContext();
-  await disconnectNetwork(ctx.db, ctx.network, owner.id);
+  const config = await resolveNetworkConfig(ctx.db, ctx.env);
+  await disconnectNetwork(ctx.db, config, owner.id);
 });
 
 export const setProgramListedFn = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string().min(1).max(64), listed: z.boolean() }))
   .handler(async ({ data }) => {
     const owner = await requireOwner();
-    const { db } = getContext();
-    const updated = await db
+    const ctx = getContext();
+    const updated = await ctx.db
       .update(programs)
       .set({ networkListed: data.listed })
       .where(and(eq(programs.id, data.id), eq(programs.status, "active")))
       .returning({ id: programs.id });
     if (updated.length === 0) throw notFound("Program");
-    await recordAudit(db, {
+    await recordAudit(ctx.db, {
       type: data.listed ? "program.network_listed" : "program.network_unlisted",
       actorUserId: owner.id,
       subjectType: "program",
       subjectId: data.id,
     });
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
+  });
+
+export const setSyncPartnerIndexFn = createServerFn({ method: "POST" })
+  .validator(z.object({ enabled: z.boolean() }))
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    await setSyncPartnerIndex(ctx.db, data.enabled, owner.id);
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
   });
 
 export const decideNetworkApplicationFn = createServerFn({ method: "POST" })
@@ -77,7 +98,7 @@ export const decideNetworkApplicationFn = createServerFn({ method: "POST" })
       ctx.db,
       { id: data.id, decision: data.decision, actorUserId: user.id },
       new Date(),
-      ctx.account,
+      (await getStripe()).account,
     );
     for (const partnerId of created) {
       await ctx.jobs.send(
@@ -86,11 +107,13 @@ export const decideNetworkApplicationFn = createServerFn({ method: "POST" })
         { singletonKey: `approved:${partnerId}` },
       );
     }
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
   });
 
 /** Switches the registration to NETWORK_PRIVATE_KEY (signed with the previous key). */
 export const rotateNetworkKeyFn = createServerFn({ method: "POST" }).handler(async () => {
   const owner = await requireOwner();
   const ctx = getContext();
-  await rotateNetworkKey(ctx.db, ctx.network, owner.id);
+  const config = await resolveNetworkConfig(ctx.db, ctx.env);
+  await rotateNetworkKey(ctx.db, config, owner.id);
 });

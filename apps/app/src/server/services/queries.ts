@@ -7,6 +7,8 @@ import {
   commissionEntryItems,
   networkApplications,
   partnerOverrides,
+  partnerProfiles,
+  partnerProofFiles,
   partners,
   payeeDetails,
   payoutBatches,
@@ -134,6 +136,8 @@ export async function adminOverview(db: Database, now: Date) {
         email: partners.email,
         programName: programs.name,
         createdAt: partners.createdAt,
+        channelCount: sql<number>`coalesce((select jsonb_array_length(pp.channels) from ${partnerProfiles} pp where pp.user_id = ${partners.userId}), 0)::int`,
+        proofCount: sql<number>`(coalesce((select jsonb_array_length(pp.proof_links) from ${partnerProfiles} pp where pp.user_id = ${partners.userId}), 0) + (select count(*)::int from ${partnerProofFiles} pf where pf.user_id = ${partners.userId}))::int`,
       })
       .from(partners)
       .innerJoin(programs, eq(programs.id, partners.programId))
@@ -213,8 +217,17 @@ export async function adminOverview(db: Database, now: Date) {
 
 export async function listPartners(
   db: Database,
-  status?: (typeof partners.status.enumValues)[number],
+  filter?:
+    | (typeof partners.status.enumValues)[number]
+    | {
+        status?: (typeof partners.status.enumValues)[number];
+        programId?: string;
+        query?: string;
+      },
 ) {
+  const opts = typeof filter === "string" ? { status: filter } : (filter ?? {});
+  const q = opts.query?.trim().toLowerCase();
+  const pattern = q ? `%${q.replace(/[%_\\]/g, "\\$&")}%` : null;
   const rows = await db
     .select({
       id: partners.id,
@@ -224,6 +237,7 @@ export async function listPartners(
       externalId: partners.externalId,
       requestedCode: partners.requestedCode,
       leftAt: partners.leftAt,
+      programId: partners.programId,
       programName: programs.name,
       createdAt: partners.createdAt,
       referrals: sql<number>`(select count(*)::int from ${referrals} r where r.partner_id = ${partners.id})`,
@@ -233,7 +247,25 @@ export async function listPartners(
     })
     .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
-    .where(status ? eq(partners.status, status) : undefined)
+    .where(
+      and(
+        opts.status ? eq(partners.status, opts.status) : undefined,
+        opts.programId ? eq(partners.programId, opts.programId) : undefined,
+        pattern
+          ? sql`(
+              lower(${partners.name}) like ${pattern} escape '\\'
+              or lower(${partners.email}) like ${pattern} escape '\\'
+              or lower(coalesce(${partners.requestedCode}, '')) like ${pattern} escape '\\'
+              or lower(coalesce(${partners.externalId}, '')) like ${pattern} escape '\\'
+              or exists (
+                select 1 from ${referralCodes} rc
+                where rc.partner_id = ${partners.id}
+                  and lower(rc.code) like ${pattern} escape '\\'
+              )
+            )`
+          : undefined,
+      ),
+    )
     .orderBy(desc(partners.createdAt));
   return rows;
 }

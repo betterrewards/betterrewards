@@ -1,5 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, BadgeCheck, Plus, TrendingUp, Users, Wallet } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  BadgeCheck,
+  Check,
+  Circle,
+  Plus,
+  TrendingUp,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
 import { SetupChecklist } from "~/components/checklist";
 import { BarsWithLine, Card, Empty, Money, PromptButton, Stat, useAction } from "~/components/kit";
@@ -79,6 +89,7 @@ function Overview() {
           </Button>
         </div>
       </div>
+      {!data.readiness.launchReady ? <NotReadyAlert readiness={data.readiness} /> : null}
       <SetupChecklist steps={data.checklist} scope="admin" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
@@ -174,10 +185,28 @@ function Overview() {
                         {initials(application.name)}
                       </span>
                       <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold">{application.name}</div>
+                        <Link
+                          to="/admin/partners/$id"
+                          params={{ id: application.id }}
+                          className="block truncate text-sm font-semibold hover:underline"
+                        >
+                          {application.name}
+                        </Link>
                         <div className="truncate text-xs text-muted-foreground">
                           {application.programName} · {application.email}
                         </div>
+                        {application.channelCount > 0 || application.proofCount > 0 ? (
+                          <Link
+                            to="/admin/partners/$id"
+                            params={{ id: application.id }}
+                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                          >
+                            {t("applicationProofs", {
+                              channels: application.channelCount,
+                              proofs: application.proofCount,
+                            })}
+                          </Link>
+                        ) : null}
                       </div>
                     </div>
                     <span className="flex-none font-mono text-[11px] text-muted-foreground">
@@ -405,5 +434,54 @@ function Overview() {
         )}
       </Card>
     </>
+  );
+}
+
+/** Stays on the overview until a partner's link can actually earn. */
+function NotReadyAlert({
+  readiness,
+}: {
+  readiness: { stripeDone: boolean; installDone: boolean; attributionDone: boolean };
+}) {
+  const t = useTranslations("overview");
+  const tl = useTranslations("onboarding.admin.launch.readiness");
+  const items = [
+    { key: "stripe", done: readiness.stripeDone },
+    { key: "install", done: readiness.installDone },
+    { key: "attribution", done: readiness.attributionDone },
+  ] as const;
+  // The Stripe and Install pages carry the same steps as the wizard and are open to all staff.
+  const target = !readiness.stripeDone ? "/admin/stripe" : "/admin/install";
+  return (
+    <div
+      role="alert"
+      className="mb-4 flex flex-wrap items-start justify-between gap-4 rounded-xl border border-chart-2/50 bg-chart-2/10 p-4"
+    >
+      <div className="flex min-w-0 gap-3">
+        <AlertTriangle className="mt-0.5 size-5 flex-none" aria-hidden />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{t("notReadyTitle")}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t("notReadyHint")}</p>
+          <ul className="m-0 mt-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-xs">
+            {items.map((item) => (
+              <li key={item.key} className="flex items-center gap-1.5">
+                {item.done ? (
+                  <Check className="size-3.5 text-chart-3" aria-hidden />
+                ) : (
+                  <Circle className="size-3.5 text-muted-foreground" aria-hidden />
+                )}
+                {tl(item.key)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      <Button asChild size="sm">
+        <Link to={target}>
+          {t("notReadyCta")}
+          <ArrowRight className="size-4" aria-hidden />
+        </Link>
+      </Button>
+    </div>
   );
 }

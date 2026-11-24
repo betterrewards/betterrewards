@@ -13,6 +13,7 @@ import {
 import type { StripeAccount } from "../stripe/account";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
+import { getPartnerProfile } from "./onboarding";
 import { syncPromotionCode } from "./partners";
 import { getPayeeDetails } from "./payees";
 
@@ -98,7 +99,7 @@ export async function exportAccountData(db: Database, authSecret: string, userId
     .innerJoin(programs, eq(programs.id, partners.programId))
     .where(eq(partners.userId, userId));
   const ids = memberships.map((row) => row.id);
-  const [commissions, payoutRows, codes, clickCount, payee] = await Promise.all([
+  const [commissions, payoutRows, codes, clickCount, payee, profile] = await Promise.all([
     ids.length
       ? db
           .select({
@@ -134,10 +135,12 @@ export async function exportAccountData(db: Database, authSecret: string, userId
       : [],
     ids.length ? db.$count(clicks, inArray(clicks.partnerId, ids)) : 0,
     getPayeeDetails(db, authSecret, userId),
+    getPartnerProfile(db, userId),
   ]);
   return {
     exportedAt: new Date().toISOString(),
     account: { email: user.email, name: user.name, createdAt: user.createdAt },
+    profile,
     memberships,
     referralCodes: codes,
     clicks: clickCount,

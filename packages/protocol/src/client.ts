@@ -6,12 +6,19 @@ import {
   type ApplicationsPage,
   applicationsPageSchema,
   HEADERS,
+  type OAuthExchange,
+  type OAuthExchangeResponse,
+  oauthExchangeResponseSchema,
+  type PartnerClaimsPage,
+  partnerClaimsPageSchema,
   PATHS,
   type RegisterInstance,
   type RegisterInstanceResponse,
   registerInstanceResponseSchema,
   type RotateKey,
+  type UpsertCompany,
   type UpsertListings,
+  type UpsertPartnersIndex,
   type WellKnown,
   wellKnownSchema,
 } from "./messages";
@@ -106,17 +113,38 @@ export function createProtocolClient(options: ProtocolClientOptions) {
       return result;
     },
 
+    async exchangeOAuth(input: OAuthExchange): Promise<OAuthExchangeResponse> {
+      const result = oauthExchangeResponseSchema.parse(
+        await call("POST", PATHS.oauthExchange, input),
+      );
+      instanceId = result.instanceId;
+      return result;
+    },
+
     async rotateKey(input: RotateKey): Promise<void> {
       await call("POST", PATHS.rotateKey, input);
+    },
+
+    async upsertCompany(input: UpsertCompany): Promise<void> {
+      await call("PUT", PATHS.company, input);
     },
 
     async upsertListings(input: UpsertListings): Promise<void> {
       await call("PUT", PATHS.listings, input);
     },
 
+    async upsertPartnersIndex(input: UpsertPartnersIndex): Promise<void> {
+      await call("PUT", PATHS.partnersIndex, input);
+    },
+
     async pullApplications(cursor: string): Promise<ApplicationsPage> {
       const path = `${PATHS.applications}?cursor=${encodeURIComponent(cursor)}`;
       return applicationsPageSchema.parse(await call("GET", path));
+    },
+
+    async pullClaims(cursor: string): Promise<PartnerClaimsPage> {
+      const path = `${PATHS.claims}?cursor=${encodeURIComponent(cursor)}`;
+      return partnerClaimsPageSchema.parse(await call("GET", path));
     },
 
     async decide(applicationId: string, input: ApplicationDecision): Promise<void> {

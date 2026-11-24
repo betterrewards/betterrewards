@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { ApplyForm } from "~/components/apply-form";
@@ -56,6 +57,13 @@ function PortalPrograms() {
               </span>
               <span className="flex items-center gap-2">
                 <StatusBadge state={program.status ?? "pending"} />
+                {program.status === "rejected" && program.open ? (
+                  <Button asChild size="sm">
+                    <Link to="/join/$slug" params={{ slug: program.slug }}>
+                      {t("reapply")}
+                    </Link>
+                  </Button>
+                ) : null}
                 <Button asChild size="sm" variant="outline">
                   <Link to="/portal" search={{ program: program.id }}>
                     {t("open")}
@@ -112,6 +120,23 @@ function PortalPrograms() {
             ))}
           </ul>
         )}
+        {data.networkProgramsUrl ? (
+          <a
+            href={data.networkProgramsUrl}
+            className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
+          >
+            {t("network")}
+            <ArrowUpRight className="size-4 flex-none" aria-hidden />
+          </a>
+        ) : data.canLinkNetwork ? (
+          <a
+            href="/api/network/link-account"
+            className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
+          >
+            {t("linkNetwork")}
+            <ArrowUpRight className="size-4 flex-none" aria-hidden />
+          </a>
+        ) : null}
       </Card>
     </>
   );

@@ -47,7 +47,7 @@ export function ProgramSwitcher({ data, to }: { data: PortalData; to: PortalRout
 const METHODS = ["paypal", "wise", "bank_transfer", "other"] as const;
 
 /** Payout method, shared by all the account's programs on this instance. */
-export function PayeeCard({ data }: { data: PortalData }) {
+export function PayeeCard({ data, className }: { data: PortalData; className?: string }) {
   const t = useTranslations("portal");
   const tc = useTranslations("common");
   const { run, pending } = useAction();
@@ -56,8 +56,15 @@ export function PayeeCard({ data }: { data: PortalData }) {
   const [legalName, setLegalName] = useState(data.payee?.legalName ?? "");
   const [taxId, setTaxId] = useState(data.payee?.taxId ?? "");
   return (
-    <Card title={t("payee")} className="mt-4">
-      {!data.payee ? <p className="mb-3 text-sm text-destructive">{t("payeeMissing")}</p> : null}
+    <Card title={t("payee")} className={className ?? "mt-4"}>
+      {!data.payee ? (
+        // Urgent only once there is money to pay out; before that it is just a reminder.
+        data.overview?.balances.some((balance) => balance.pending > 0 || balance.approved > 0) ? (
+          <p className="mb-3 text-sm text-destructive">{t("payeeMissing")}</p>
+        ) : (
+          <p className="mb-3 text-sm text-muted-foreground">{t("payeeLater")}</p>
+        )
+      ) : null}
       <form
         className="grid gap-3"
         onSubmit={(event) => {

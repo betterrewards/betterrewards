@@ -13,6 +13,8 @@ export const RATE_LIMITS = {
   join: { name: "join", limit: 10, windowSeconds: 600 },
   codeCheck: { name: "code-check", limit: 60, windowSeconds: 60 },
   networkConsent: { name: "network-consent", limit: 30, windowSeconds: 600 },
+  networkSso: { name: "network-sso", limit: 30, windowSeconds: 600 },
+  networkQuery: { name: "network-query", limit: 120, windowSeconds: 60 },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitResult = { allowed: true } | { allowed: false; retryAfterSeconds: number };

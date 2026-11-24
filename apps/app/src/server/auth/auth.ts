@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { createId } from "@betterrewards/core";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -119,4 +120,27 @@ export type SessionUser = { id: string; email: string; name: string; role: Role 
 export async function findUserRole(db: Database, userId: string): Promise<Role | null> {
   const [row] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));
   return row?.role ?? null;
+}
+
+/**
+ * Issues a genuine Better-Auth signed session cookie for `userId` (used by partner SSO).
+ * Mirrors Better-Auth's `setSessionCookie` signing format so `auth.api.getSession` accepts it.
+ */
+export async function issueSessionCookie(auth: Auth, userId: string): Promise<string> {
+  const authCtx = await auth.$context;
+  const session = await authCtx.internalAdapter.createSession(userId);
+  const { name, attributes } = authCtx.authCookies.sessionToken;
+  const sig = createHmac("sha256", authCtx.secret).update(session.token).digest("base64");
+  const signed = `${encodeURIComponent(session.token)}.${encodeURIComponent(sig)}`;
+  const parts = [`${name}=${signed}`];
+  const maxAge = authCtx.sessionConfig.expiresIn;
+  if (typeof maxAge === "number") parts.push(`Max-Age=${maxAge}`);
+  parts.push(`Path=${attributes.path ?? "/"}`);
+  if (attributes.httpOnly !== false) parts.push("HttpOnly");
+  if (attributes.secure) parts.push("Secure");
+  const sameSite = attributes.sameSite ?? "lax";
+  if (typeof sameSite === "string") {
+    parts.push(`SameSite=${sameSite.charAt(0).toUpperCase()}${sameSite.slice(1)}`);
+  }
+  return parts.join("; ");
 }

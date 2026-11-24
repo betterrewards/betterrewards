@@ -1,15 +1,28 @@
-import { isProgramOpen } from "@betterrewards/core";
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { createId, isProgramOpen, nextPayoutDate } from "@betterrewards/core";
 import {
   type AggregateReport,
   consentAssertionSchema,
   createProtocolClient,
   fetchWellKnown,
+  generateKeyPairStrings,
+  hashEmailForMatch,
+  HEADERS,
+  importPrivateKey,
   importPublicKey,
   type Key,
   type Listing,
+  type PartnerIndexEntry,
+  type PartnerLinkTicket,
+  partnerSsoAssertionSchema,
+  type PartnerSummaryResponse,
   PATHS,
+  pkceChallenge,
   ProtocolError,
   publicKeyFromPrivateKey,
+  signToken,
+  type UpsertCompany,
+  verifyRequest,
   verifyToken,
 } from "@betterrewards/protocol";
 import {
@@ -34,21 +47,31 @@ import {
   commissionEntries,
   networkApplications,
   networkConnection,
+  networkNonces,
   partners,
+  payeeDetails,
   programs,
+  promotionCodes,
+  referralCodes,
   referrals,
   settings,
+  users,
 } from "../db/schema/index";
+import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
+import { balances } from "./ledger";
 import { createPartner } from "./partners";
 import type { StripeAccount } from "../stripe/account";
 
-// Optional connection to a betterrewards network. Off unless NETWORK_URL and
-// NETWORK_PRIVATE_KEY are both set. What leaves the instance: program terms of programs the
-// owner lists, application decisions, and daily counts. Never customer data, Stripe ids,
-// revenue per customer or payout details. Partner email reaches the instance only after the
-// partner agrees on the network (a signed consent assertion).
+// Optional connection to betterrewards.network. Configured either via one-click OAuth2
+// (private key encrypted at rest with AUTH_SECRET) or via NETWORK_PRIVATE_KEY.
+// What leaves the instance: company profile, program terms of listed programs, desensitized
+// partner email hashes (when enabled), application decisions, daily counts, and real-time
+// summaries for already-linked partners. Never customer PII, Stripe ids or payout details.
+
+/** Official betterrewards network origin; NETWORK_URL overrides it for local dev and tests. */
+export const DEFAULT_NETWORK_URL = "https://app.betterrewards.network";
 
 export type NetworkConfig = {
   networkUrl: string;
@@ -56,27 +79,110 @@ export type NetworkConfig = {
   /** The key being rotated away from (NETWORK_PREVIOUS_PRIVATE_KEY), until the rotation. */
   previousPrivateKey: string | null;
   appUrl: string;
+  /** HMAC key from the network for zero-PII emailHash partner matching. */
+  matchKey?: string | null;
+};
+
+export type NetworkEnv = {
+  NETWORK_URL?: string;
+  NETWORK_PRIVATE_KEY?: string;
+  NETWORK_PREVIOUS_PRIVATE_KEY?: string;
+  APP_URL: string;
+  AUTH_SECRET?: string;
 };
 
 export type NetworkDeps = {
   fetch?: typeof fetch;
   now?: () => Date;
+  authSecret?: string;
 };
 
-/** Null when the integration is off. */
+function secretKey(authSecret: string): Buffer {
+  return Buffer.from(
+    hkdfSync("sha256", authSecret, "betterrewards", "betterrewards:network-secrets", 32),
+  );
+}
+
+/** AES-256-GCM encryption for OAuth-managed network keys and cookies (same pattern as payees). */
+export function encryptNetworkSecret(authSecret: string, plaintext: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", secretKey(authSecret), iv);
+  const body = Buffer.concat([
+    cipher.update(plaintext, "utf8"),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ]);
+  return `${iv.toString("base64url")}.${body.toString("base64url")}`;
+}
+
+export function decryptNetworkSecret(authSecret: string, value: string): string | null {
+  try {
+    const [ivPart, bodyPart] = value.split(".");
+    if (!ivPart || !bodyPart) return null;
+    const body = Buffer.from(bodyPart, "base64url");
+    const decipher = createDecipheriv(
+      "aes-256-gcm",
+      secretKey(authSecret),
+      Buffer.from(ivPart, "base64url"),
+    );
+    decipher.setAuthTag(body.subarray(body.length - 16));
+    return Buffer.concat([
+      decipher.update(body.subarray(0, body.length - 16)),
+      decipher.final(),
+    ]).toString("utf8");
+  } catch {
+    return null;
+  }
+}
+
+export function oauthNetworkOrigin(env: { NETWORK_URL?: string }): string {
+  return new URL(env.NETWORK_URL ?? DEFAULT_NETWORK_URL).origin;
+}
+
+/** Env-only config (null when NETWORK_PRIVATE_KEY is unset). Kept for backwards compatibility. */
 export function networkConfig(env: {
   NETWORK_URL?: string;
   NETWORK_PRIVATE_KEY?: string;
   NETWORK_PREVIOUS_PRIVATE_KEY?: string;
   APP_URL: string;
 }): NetworkConfig | null {
-  if (!env.NETWORK_URL || !env.NETWORK_PRIVATE_KEY) return null;
+  if (!env.NETWORK_PRIVATE_KEY) return null;
   return {
-    networkUrl: new URL(env.NETWORK_URL).origin,
+    networkUrl: oauthNetworkOrigin(env),
     privateKey: env.NETWORK_PRIVATE_KEY,
     previousPrivateKey: env.NETWORK_PREVIOUS_PRIVATE_KEY ?? null,
     appUrl: env.APP_URL,
   };
+}
+
+/**
+ * Active network config from either NETWORK_PRIVATE_KEY env var OR the OAuth-managed encrypted
+ * key stored in `network_connection`. Also resolves `matchKey` when present.
+ */
+export async function resolveNetworkConfig(
+  db: Database,
+  env: NetworkEnv,
+): Promise<NetworkConfig | null> {
+  const connection = await getConnection(db);
+  const matchKey =
+    connection?.matchKeyEncrypted && env.AUTH_SECRET
+      ? decryptNetworkSecret(env.AUTH_SECRET, connection.matchKeyEncrypted)
+      : null;
+  const fromEnv = networkConfig(env);
+  if (fromEnv) return { ...fromEnv, matchKey };
+  if (connection?.status === "connected" && connection.privateKeyEncrypted && env.AUTH_SECRET) {
+    const privateKey = decryptNetworkSecret(env.AUTH_SECRET, connection.privateKeyEncrypted);
+    if (privateKey) {
+      return {
+        networkUrl: connection.networkUrl,
+        privateKey,
+        previousPrivateKey: null,
+        appUrl: env.APP_URL,
+        matchKey,
+      };
+    }
+  }
+  return null;
 }
 
 /**
@@ -120,17 +226,19 @@ function clientFor(
 }
 
 /** Settings → Network. */
-export async function networkStatus(db: Database, env: Parameters<typeof networkConfig>[0]) {
-  const config = networkConfig(env);
+export async function networkStatus(db: Database, env: NetworkEnv) {
+  const config = await resolveNetworkConfig(db, env);
   const connection = await getConnection(db);
   const publicKey = config ? await publicKeyFromPrivateKey(config.privateKey) : null;
   const previousPublicKey = config?.previousPrivateKey
     ? await publicKeyFromPrivateKey(config.previousPrivateKey).catch(() => null)
     : null;
   return {
-    networkUrl: env.NETWORK_URL ?? null,
+    networkUrl: config?.networkUrl ?? oauthNetworkOrigin(env),
     keyConfigured: Boolean(env.NETWORK_PRIVATE_KEY),
+    managedByOAuth: Boolean(!env.NETWORK_PRIVATE_KEY && connection?.privateKeyEncrypted),
     enabled: config !== null,
+    syncPartnerIndex: connection?.syncPartnerIndex ?? true,
     connection: connection
       ? {
           instanceId: connection.instanceId,
@@ -155,6 +263,179 @@ export async function networkStatus(db: Database, env: Parameters<typeof network
   };
 }
 
+// --- OAuth2 + PKCE one-click connect ----------------------------------------------------------
+
+export const OAUTH_COOKIE = "br_network_oauth";
+export const OAUTH_CALLBACK_PATH = "/api/network/oauth/callback";
+
+/** Step 1: builds the network OAuth2 authorization URL and an encrypted state+PKCE cookie. */
+export async function startOAuthConnect(
+  db: Database,
+  env: Pick<NetworkEnv, "APP_URL" | "NETWORK_URL"> & { AUTH_SECRET: string },
+) {
+  const state = randomBytes(24).toString("base64url");
+  const codeVerifier = randomBytes(32).toString("base64url");
+  const challenge = await pkceChallenge(codeVerifier);
+  const [configRow] = await db.select().from(settings).limit(1);
+  const url = new URL(PATHS.oauthAuthorize, oauthNetworkOrigin(env));
+  url.searchParams.set("app_url", new URL(env.APP_URL).origin);
+  url.searchParams.set("return_url", new URL(OAUTH_CALLBACK_PATH, env.APP_URL).toString());
+  url.searchParams.set("state", state);
+  url.searchParams.set("code_challenge", challenge);
+  url.searchParams.set("code_challenge_method", "S256");
+  if (configRow?.businessName?.trim()) url.searchParams.set("name", configRow.businessName.trim());
+  if (configRow?.websiteUrl?.trim()) {
+    url.searchParams.set("website_url", configRow.websiteUrl.trim());
+  }
+  if (configRow?.logoUrl?.trim()) url.searchParams.set("logo_url", configRow.logoUrl.trim());
+  const cookieValue = encryptNetworkSecret(
+    env.AUTH_SECRET,
+    JSON.stringify({ state, codeVerifier }),
+  );
+  return { url: url.toString(), cookieValue };
+}
+
+/**
+ * Step 2: validates state + PKCE, registers a fresh Ed25519 key (encrypted in DB unless
+ * NETWORK_PRIVATE_KEY env is set), defaults active programs to listed, and syncs immediately.
+ */
+export async function completeOAuthConnect(
+  db: Database,
+  env: NetworkEnv & { AUTH_SECRET: string },
+  input: { code: string; state: string; cookie: string | undefined; actorUserId: string },
+  deps: NetworkDeps = {},
+) {
+  if (!input.cookie) {
+    throw new ServiceError("bad_state", "OAuth session missing or expired; try connecting again");
+  }
+  const decrypted = decryptNetworkSecret(env.AUTH_SECRET, input.cookie);
+  let parsed: unknown = null;
+  try {
+    parsed = decrypted ? JSON.parse(decrypted) : null;
+  } catch {
+    parsed = null;
+  }
+  const stored =
+    typeof parsed === "object" && parsed !== null
+      ? {
+          state: "state" in parsed ? parsed.state : undefined,
+          codeVerifier: "codeVerifier" in parsed ? parsed.codeVerifier : undefined,
+        }
+      : {};
+  if (
+    typeof stored.state !== "string" ||
+    typeof stored.codeVerifier !== "string" ||
+    !input.state ||
+    stored.state !== input.state
+  ) {
+    throw new ServiceError("bad_state", "OAuth state mismatch; try connecting again");
+  }
+
+  const existing = await getConnection(db);
+  if (existing?.status === "connected") {
+    throw new ServiceError("already_connected", "Already connected; disconnect first");
+  }
+
+  const networkUrl = oauthNetworkOrigin(env);
+  let privateKey: string;
+  let publicKey: string;
+  let privateKeyEncrypted: string | null = null;
+  if (env.NETWORK_PRIVATE_KEY) {
+    privateKey = env.NETWORK_PRIVATE_KEY;
+    publicKey = await publicKeyFromPrivateKey(privateKey);
+  } else {
+    const pair = await generateKeyPairStrings();
+    privateKey = pair.privateKey;
+    publicKey = pair.publicKey;
+    privateKeyEncrypted = encryptNetworkSecret(env.AUTH_SECRET, privateKey);
+  }
+
+  const [configRow] = await db.select({ businessName: settings.businessName }).from(settings);
+  const resolved: NetworkConfig = {
+    networkUrl,
+    privateKey,
+    previousPrivateKey: null,
+    appUrl: env.APP_URL,
+  };
+  const client = clientFor(resolved, deps);
+  let exchanged: Awaited<ReturnType<typeof client.exchangeOAuth>>;
+  try {
+    exchanged = await client.exchangeOAuth({
+      code: input.code,
+      codeVerifier: stored.codeVerifier,
+      publicKey,
+      appUrl: env.APP_URL,
+      name: configRow?.businessName?.trim() || new URL(env.APP_URL).hostname,
+    });
+  } catch (error) {
+    if (error instanceof ProtocolError) throw new ServiceError(error.code, error.message);
+    throw error;
+  }
+
+  const values = {
+    networkUrl,
+    instanceId: exchanged.instanceId,
+    publicKey,
+    privateKeyEncrypted,
+    matchKeyEncrypted: encryptNetworkSecret(env.AUTH_SECRET, exchanged.matchKey),
+    status: "connected" as const,
+    applicationsCursor: "0",
+    claimsCursor: "0",
+    companyHash: null,
+    listingsHash: null,
+    partnersIndexHash: null,
+    lastError: null,
+  };
+  await db
+    .insert(networkConnection)
+    .values({ id: 1, ...values })
+    .onConflictDoUpdate({ target: networkConnection.id, set: values });
+
+  // Default all active programs to listed when connecting via one-click OAuth (owner can opt out).
+  await db.update(programs).set({ networkListed: true }).where(eq(programs.status, "active"));
+
+  await recordAudit(db, {
+    type: "network.connected",
+    actorUserId: input.actorUserId,
+    data: { networkUrl, instanceId: exchanged.instanceId, method: "oauth" },
+  });
+
+  // Push company, listings and partner index immediately (best-effort; worker retries on failure).
+  const fullConfig: NetworkConfig = { ...resolved, matchKey: exchanged.matchKey };
+  await syncNetwork(db, fullConfig, deps).catch(() => undefined);
+  return {
+    instanceId: exchanged.instanceId,
+    companyId: exchanged.companyId,
+    companySlug: exchanged.companySlug,
+  };
+}
+
+/** Toggle whether desensitized partner email hashes are synced for zero-PII matching on Network. */
+export async function setSyncPartnerIndex(
+  db: Database,
+  enabled: boolean,
+  actorUserId: string,
+): Promise<void> {
+  const connection = await getConnection(db);
+  if (!connection) throw notFound("Network connection");
+  await db
+    .update(networkConnection)
+    .set({ syncPartnerIndex: enabled, partnersIndexHash: null })
+    .where(eq(networkConnection.id, 1));
+  await recordAudit(db, {
+    type: "network.sync_partner_index",
+    actorUserId,
+    data: { enabled },
+  });
+}
+
+/** Triggers an immediate background sync when connected; safe no-op otherwise. */
+export async function enqueueNetworkSync(db: Database, jobs: JobSender): Promise<void> {
+  const connection = await getConnection(db);
+  if (connection?.status !== "connected") return;
+  await jobs.send(QUEUES.networkSync, {}, { singletonKey: "network-sync" });
+}
+
 /** Registers this instance with the network using a one-time code from the company console. */
 export async function connectNetwork(
   db: Database,
@@ -163,7 +444,7 @@ export async function connectNetwork(
   deps: NetworkDeps = {},
 ) {
   if (!config) {
-    throw new ServiceError("network_off", "Set NETWORK_URL and NETWORK_PRIVATE_KEY first");
+    throw new ServiceError("network_off", "Set NETWORK_PRIVATE_KEY first");
   }
   const existing = await getConnection(db);
   if (existing?.status === "connected") {
@@ -173,8 +454,9 @@ export async function connectNetwork(
   const publicKey = await publicKeyFromPrivateKey(config.privateKey);
   const client = clientFor(config, deps);
   let instanceId: string;
+  let matchKey: string | undefined;
   try {
-    ({ instanceId } = await client.register({
+    ({ instanceId, matchKey } = await client.register({
       code: input.code.trim().toUpperCase(),
       publicKey,
       appUrl: config.appUrl,
@@ -188,9 +470,15 @@ export async function connectNetwork(
     networkUrl: config.networkUrl,
     instanceId,
     publicKey,
+    privateKeyEncrypted: null,
+    matchKeyEncrypted:
+      matchKey && deps.authSecret ? encryptNetworkSecret(deps.authSecret, matchKey) : null,
     status: "connected" as const,
     applicationsCursor: "0",
+    claimsCursor: "0",
+    companyHash: null,
     listingsHash: null,
+    partnersIndexHash: null,
     lastError: null,
   };
   await db
@@ -274,9 +562,57 @@ async function sha256(value: string): Promise<string> {
   return Buffer.from(digest).toString("hex");
 }
 
+function isUnsupportedEndpoint(error: unknown): boolean {
+  return error instanceof ProtocolError && error.status === 404 && error.code === "not_found";
+}
+
+async function companySnapshot(db: Database, appUrl: string): Promise<UpsertCompany> {
+  const [row] = await db.select().from(settings).limit(1);
+  return {
+    name: row?.businessName?.trim() || new URL(appUrl).hostname,
+    websiteUrl: row?.websiteUrl?.trim() || null,
+    logoUrl: row?.logoUrl?.trim() || null,
+    about: row?.about?.trim() || null,
+  };
+}
+
+async function partnersIndexToPublish(
+  db: Database,
+  matchKey: string,
+  enabled: boolean,
+): Promise<PartnerIndexEntry[]> {
+  if (!enabled) return [];
+  const rows = await db
+    .select({
+      partnerId: partners.id,
+      programId: partners.programId,
+      email: partners.email,
+      status: partners.status,
+      linkedProfileId: partners.networkProfileId,
+    })
+    .from(partners)
+    .where(and(inArray(partners.status, ["approved", "suspended"]), isNull(partners.leftAt)))
+    .orderBy(asc(partners.createdAt))
+    .limit(10_000);
+  const entries: PartnerIndexEntry[] = [];
+  for (const row of rows) {
+    if (row.status !== "approved" && row.status !== "suspended") continue;
+    entries.push({
+      partnerId: row.partnerId,
+      programId: row.programId,
+      emailHash: await hashEmailForMatch(matchKey, row.email),
+      status: row.status,
+      linkedProfileId: row.linkedProfileId,
+    });
+  }
+  return entries;
+}
+
 /**
- * One sync round (worker, every few minutes): publish changed listings, pull new applications,
- * send pending decisions. No-op when the integration is off or not connected.
+ * One sync round (immediate on changes + periodic worker fallback):
+ * 1. Push company snapshot, changed listings and desensitized partner emailHash index.
+ * 2. Pull new applications and partner claims from the network.
+ * 3. Send pending application decisions.
  */
 export async function syncNetwork(
   db: Database,
@@ -293,6 +629,20 @@ export async function syncNetwork(
       connection.instanceId,
       await signingKey(config, connection.publicKey),
     );
+
+    // 1a. Company profile snapshot
+    const company = await companySnapshot(db, config.appUrl);
+    const companyHash = await sha256(JSON.stringify(company));
+    if (companyHash !== connection.companyHash) {
+      try {
+        await client.upsertCompany(company);
+        await db.update(networkConnection).set({ companyHash }).where(eq(networkConnection.id, 1));
+      } catch (error) {
+        if (!isUnsupportedEndpoint(error)) throw error;
+      }
+    }
+
+    // 1b. Listed programs
     const listings = await listingsToPublish(db, now());
     const hash = await sha256(JSON.stringify(listings));
     let published = false;
@@ -303,6 +653,78 @@ export async function syncNetwork(
         .set({ listingsHash: hash })
         .where(eq(networkConnection.id, 1));
       published = true;
+    }
+
+    // 1c. Desensitized partner emailHash index (for zero-PII partner matching on Network)
+    const matchKey =
+      config.matchKey ??
+      (connection.matchKeyEncrypted && deps.authSecret
+        ? decryptNetworkSecret(deps.authSecret, connection.matchKeyEncrypted)
+        : null);
+    let claimed = 0;
+    if (matchKey) {
+      // Pull claims first so newly linked partners reflect in the index immediately.
+      let claimsCursor = connection.claimsCursor;
+      for (let page = 0; page < 20; page++) {
+        let result: Awaited<ReturnType<typeof client.pullClaims>>;
+        try {
+          result = await client.pullClaims(claimsCursor);
+        } catch (error) {
+          if (isUnsupportedEndpoint(error)) break;
+          throw error;
+        }
+        if (result.claims.length > 0) {
+          const unlinked = await db
+            .select({ id: partners.id, email: partners.email, programId: partners.programId })
+            .from(partners)
+            .where(and(isNull(partners.networkProfileId), isNull(partners.leftAt)));
+          const byHash = new Map<string, { id: string; programId: string }[]>();
+          for (const row of unlinked) {
+            const h = await hashEmailForMatch(matchKey, row.email);
+            const list = byHash.get(h) ?? [];
+            list.push({ id: row.id, programId: row.programId });
+            byHash.set(h, list);
+          }
+          for (const claim of result.claims) {
+            const matches = byHash.get(claim.emailHash) ?? [];
+            const linkedIds: string[] = [];
+            for (const match of matches) {
+              const updated = await db
+                .update(partners)
+                .set({ networkProfileId: claim.profileId })
+                .where(and(eq(partners.id, match.id), isNull(partners.networkProfileId)))
+                .returning({ id: partners.id });
+              if (updated.length > 0) linkedIds.push(match.id);
+            }
+            if (linkedIds.length > 0) {
+              claimed += linkedIds.length;
+              await recordAudit(db, {
+                type: "network.partner_claimed",
+                subjectType: "network_profile",
+                subjectId: claim.profileId,
+                data: { claimId: claim.claimId, partners: linkedIds },
+              });
+            }
+          }
+        }
+        claimsCursor = result.cursor;
+        await db.update(networkConnection).set({ claimsCursor }).where(eq(networkConnection.id, 1));
+        if (result.claims.length < 100) break;
+      }
+
+      const partnerIndex = await partnersIndexToPublish(db, matchKey, connection.syncPartnerIndex);
+      const indexHash = await sha256(JSON.stringify(partnerIndex));
+      if (indexHash !== connection.partnersIndexHash) {
+        try {
+          await client.upsertPartnersIndex({ partners: partnerIndex });
+          await db
+            .update(networkConnection)
+            .set({ partnersIndexHash: indexHash })
+            .where(eq(networkConnection.id, 1));
+        } catch (error) {
+          if (!isUnsupportedEndpoint(error)) throw error;
+        }
+      }
     }
 
     let cursor = connection.applicationsCursor;
@@ -369,7 +791,7 @@ export async function syncNetwork(
       .update(networkConnection)
       .set({ lastSyncAt: now(), lastError: null })
       .where(eq(networkConnection.id, 1));
-    return { skipped: false as const, published, received, decisions: decisions.length };
+    return { skipped: false as const, published, received, claimed, decisions: decisions.length };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await db
@@ -699,6 +1121,10 @@ export async function consentRedirect(db: Database, config: NetworkConfig | null
 let wellKnownCache: { networkUrl: string; key: Key; fetchedAt: number } | undefined;
 
 async function networkPublicKey(config: NetworkConfig, deps: NetworkDeps): Promise<Key> {
+  if (deps.fetch) {
+    const wellKnown = await fetchWellKnown(config.networkUrl, deps.fetch);
+    return importPublicKey(wellKnown.publicKey);
+  }
   const now = Date.now();
   if (
     wellKnownCache?.networkUrl === config.networkUrl &&
@@ -706,7 +1132,7 @@ async function networkPublicKey(config: NetworkConfig, deps: NetworkDeps): Promi
   ) {
     return wellKnownCache.key;
   }
-  const wellKnown = await fetchWellKnown(config.networkUrl, deps.fetch);
+  const wellKnown = await fetchWellKnown(config.networkUrl);
   const key = await importPublicKey(wellKnown.publicKey);
   wellKnownCache = { networkUrl: config.networkUrl, key, fetchedAt: now };
   return key;
@@ -773,4 +1199,304 @@ export async function completeConsent(
     data: { consentId: assertion.consentId, partners: memberships.map((row) => row.id) },
   });
   return { email, created, programId: memberships[0]?.programId ?? null };
+}
+
+// --- RESTful real-time query (Network -> Instance GET /api/network/v1/partners/:id/summary) --
+
+const QUERY_TOLERANCE_SECONDS = 60;
+const LINK_TICKET_TTL_SECONDS = 120;
+const SSO_MAX_FUTURE_SECONDS = 120;
+
+/**
+ * Verifies an inbound REST request signed by the connected network's Ed25519 key.
+ * Rejects unsigned, tampered, stale, wrong-instance, or replayed requests.
+ */
+export async function verifyNetworkQueryRequest(
+  db: Database,
+  config: NetworkConfig | null,
+  request: Request,
+  deps: NetworkDeps = {},
+): Promise<{ instanceId: string }> {
+  const connection = await getConnection(db);
+  if (!config || connection?.status !== "connected") {
+    throw new ServiceError("not_connected", "Network connection is off", 404);
+  }
+  const now = (deps.now ?? (() => new Date()))();
+  const instanceId = request.headers.get(HEADERS.instanceId) ?? "";
+  const timestamp = Number(request.headers.get(HEADERS.timestamp));
+  const signature = request.headers.get(HEADERS.signature) ?? "";
+  const idempotencyKey = request.headers.get(HEADERS.idempotencyKey) ?? "";
+  if (
+    !instanceId ||
+    instanceId !== connection.instanceId ||
+    !Number.isInteger(timestamp) ||
+    !signature ||
+    !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)
+  ) {
+    throw new ServiceError("unauthorized", "Missing or invalid signature headers", 401);
+  }
+  if (Math.abs(now.getTime() / 1000 - timestamp) > QUERY_TOLERANCE_SECONDS) {
+    throw new ServiceError("unauthorized", "Request timestamp out of window", 401);
+  }
+  const url = new URL(request.url);
+  const path = `${url.pathname}${url.search}`;
+  const valid = await verifyRequest({
+    publicKey: await networkPublicKey(config, deps),
+    request: { method: request.method, path, timestamp, idempotencyKey, body: "" },
+    signature,
+    now,
+  });
+  if (!valid) {
+    throw new ServiceError("unauthorized", "Invalid signature", 401);
+  }
+  const accepted = await db
+    .insert(networkNonces)
+    .values({ scope: "query", nonce: idempotencyKey })
+    .onConflictDoNothing()
+    .returning({ nonce: networkNonces.nonce });
+  if (accepted.length === 0) {
+    throw new ServiceError("replayed", "Idempotency key already used", 401);
+  }
+  return { instanceId: connection.instanceId };
+}
+
+/** Real-time summary for one linked network partner profile. Returns null if not linked here. */
+export async function getPartnerSummaryForNetwork(
+  db: Database,
+  env: { TRACKING_DOMAIN?: string },
+  profileId: string,
+  now = new Date(),
+): Promise<PartnerSummaryResponse | null> {
+  const rows = await db
+    .select({ partner: partners, program: programs })
+    .from(partners)
+    .innerJoin(programs, eq(programs.id, partners.programId))
+    .where(and(eq(partners.networkProfileId, profileId), isNull(partners.leftAt)))
+    .orderBy(asc(partners.createdAt));
+  if (rows.length === 0) return null;
+
+  const partnerIds = rows.map((row) => row.partner.id);
+  const userIds = [
+    ...new Set(rows.map((row) => row.partner.userId).filter((id): id is string => Boolean(id))),
+  ];
+  const [codes, promos, payeeRows, configRows] = await Promise.all([
+    db
+      .select({
+        partnerId: referralCodes.partnerId,
+        code: referralCodes.code,
+        disabledAt: referralCodes.disabledAt,
+      })
+      .from(referralCodes)
+      .where(inArray(referralCodes.partnerId, partnerIds))
+      .orderBy(asc(referralCodes.createdAt)),
+    db
+      .select({
+        partnerId: promotionCodes.partnerId,
+        code: promotionCodes.code,
+        active: promotionCodes.active,
+      })
+      .from(promotionCodes)
+      .where(inArray(promotionCodes.partnerId, partnerIds))
+      .orderBy(asc(promotionCodes.createdAt)),
+    userIds.length
+      ? db
+          .select({ userId: payeeDetails.userId })
+          .from(payeeDetails)
+          .where(inArray(payeeDetails.userId, userIds))
+          .limit(1)
+      : Promise.resolve([]),
+    db.select({ payoutDay: settings.payoutDay }).from(settings).limit(1),
+  ]);
+
+  const payoutDay = configRows[0]?.payoutDay ?? null;
+  const nextPayoutOn = payoutDay ? nextPayoutDate(payoutDay, now).toISOString().slice(0, 10) : null;
+  const memberships: PartnerSummaryResponse["memberships"] = [];
+  for (const { partner, program } of rows) {
+    const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
+    const activeCode = codes.find((c) => c.partnerId === partner.id && !c.disabledAt)?.code ?? null;
+    const activePromo = promos.find((p) => p.partnerId === partner.id && p.active)?.code ?? null;
+    let referralUrl: string | null = null;
+    let shortUrl: string | null = null;
+    if (activeCode && programOpen && partner.status === "approved") {
+      const dest = new URL(program.destinationUrl);
+      dest.searchParams.set("via", activeCode);
+      referralUrl = dest.toString();
+      if (env.TRACKING_DOMAIN) shortUrl = `https://${env.TRACKING_DOMAIN}/${activeCode}`;
+    }
+    const partnerBalances = await balances(db, partner.id);
+    memberships.push({
+      partnerId: partner.id,
+      programId: program.id,
+      programName: program.name,
+      status: partner.status,
+      programOpen,
+      referralUrl,
+      shortUrl,
+      promotionCode: programOpen && partner.status === "approved" ? activePromo : null,
+      balances: partnerBalances.map((b) => ({
+        currency: b.currency,
+        pending: b.pending,
+        approved: b.approved,
+        paid: b.paid,
+      })),
+    });
+  }
+
+  return {
+    profileId,
+    hasPayee: payeeRows.length > 0,
+    nextPayoutOn,
+    memberships,
+  };
+}
+
+// --- Instance -> Network partner link ticket -------------------------------------------------
+
+/**
+ * Signs a short-lived link ticket so an existing signed-in partner on this instance can link
+ * their membership to betterrewards.network. The network still verifies the partner's identity
+ * on its own side (asymmetric trust: self-hosted instances cannot take over existing accounts).
+ */
+export async function createPartnerLinkRedirect(
+  db: Database,
+  config: NetworkConfig | null,
+  user: { id: string; email: string; name: string },
+  now = new Date(),
+): Promise<string> {
+  const connection = await getConnection(db);
+  if (!config || connection?.status !== "connected") throw notFound("Network connection");
+  if (!config.matchKey) {
+    throw new ServiceError(
+      "match_key_missing",
+      "Reconnect to betterrewards.network to enable linking",
+    );
+  }
+  const [membership] = await db
+    .select({ id: partners.id, name: partners.name })
+    .from(partners)
+    .where(and(eq(partners.userId, user.id), isNull(partners.leftAt)))
+    .limit(1);
+  if (!membership)
+    throw new ServiceError("no_membership", "No partner profile for this account", 404);
+
+  const keyStr = await signingKey(config, connection.publicKey);
+  const key = await importPrivateKey(keyStr);
+  const ticket: PartnerLinkTicket = {
+    v: 1,
+    instanceId: connection.instanceId,
+    emailHash: await hashEmailForMatch(config.matchKey, user.email),
+    displayName: membership.name || user.name || user.email.split("@")[0] || "Partner",
+    exp: Math.floor(now.getTime() / 1000) + LINK_TICKET_TTL_SECONDS,
+  };
+  const signed = await signToken(key, ticket);
+  const url = new URL(PATHS.partnerLink, config.networkUrl);
+  url.searchParams.set("instance", connection.instanceId);
+  url.searchParams.set("ticket", signed);
+  return url.toString();
+}
+
+// --- Network -> Instance one-click partner SSO -----------------------------------------------
+
+/**
+ * Verifies a single-use network-signed SSO assertion and returns the local partner user id to
+ * sign in. Never signs in owners or admins (they must authenticate directly on the instance).
+ */
+export async function completePartnerSso(
+  db: Database,
+  config: NetworkConfig | null,
+  input: { assertion: string },
+  deps: NetworkDeps = {},
+): Promise<{ userId: string; programId: string | null }> {
+  const connection = await getConnection(db);
+  if (!config || connection?.status !== "connected") throw notFound("Network connection");
+  const payload = await verifyToken(await networkPublicKey(config, deps), input.assertion);
+  const parsed = partnerSsoAssertionSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new ServiceError("bad_assertion", "Invalid SSO assertion", 400);
+  }
+  const assertion = parsed.data;
+  const now = (deps.now ?? (() => new Date()))();
+  const nowSec = Math.floor(now.getTime() / 1000);
+  if (assertion.exp < nowSec || assertion.exp > nowSec + SSO_MAX_FUTURE_SECONDS) {
+    throw new ServiceError("expired", "SSO link expired; open the portal again", 400);
+  }
+  if (assertion.instanceId !== connection.instanceId) {
+    throw new ServiceError("bad_assertion", "SSO link is for another instance", 400);
+  }
+
+  const consumed = await db
+    .insert(networkNonces)
+    .values({ scope: "sso", nonce: assertion.jti })
+    .onConflictDoNothing()
+    .returning({ nonce: networkNonces.nonce });
+  if (consumed.length === 0) {
+    throw new ServiceError("replayed", "SSO link was already used", 409);
+  }
+
+  const email = assertion.email.trim().toLowerCase();
+  const linked = await db
+    .select({
+      id: partners.id,
+      programId: partners.programId,
+      name: partners.name,
+      userId: partners.userId,
+    })
+    .from(partners)
+    .where(
+      and(
+        eq(partners.networkProfileId, assertion.profileId),
+        sql`lower(${partners.email}) = ${email}`,
+        isNull(partners.leftAt),
+      ),
+    )
+    .orderBy(asc(partners.createdAt));
+  if (linked.length === 0) {
+    throw new ServiceError("not_linked", "Partner is not linked to this instance", 403);
+  }
+
+  // Hard security rule: owner/admin accounts can NEVER be signed in via network SSO.
+  const [existingUser] = await db
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${email}`)
+    .limit(1);
+  if (existingUser && existingUser.role !== "partner") {
+    throw new ServiceError("staff_sso_forbidden", "Staff accounts must sign in directly", 403);
+  }
+
+  let userId = existingUser?.id;
+  if (!userId) {
+    userId = createId("usr");
+    await db.insert(users).values({
+      id: userId,
+      email,
+      name: linked[0]?.name ?? email.split("@")[0] ?? "Partner",
+      emailVerified: true,
+      role: "partner",
+    });
+  }
+  await db
+    .update(partners)
+    .set({ userId })
+    .where(and(isNull(partners.userId), sql`lower(${partners.email}) = ${email}`));
+
+  await recordAudit(db, {
+    type: "network.partner_sso",
+    actorUserId: userId,
+    subjectType: "network_profile",
+    subjectId: assertion.profileId,
+  });
+
+  const programId =
+    assertion.programId && linked.some((row) => row.programId === assertion.programId)
+      ? assertion.programId
+      : (linked[0]?.programId ?? null);
+  return { userId, programId };
+}
+
+/** Drops network nonce rows older than 24 hours (called by maintenance job). */
+export async function pruneNetworkNonces(db: Database, now = new Date()): Promise<void> {
+  await db
+    .delete(networkNonces)
+    .where(lt(networkNonces.createdAt, new Date(now.getTime() - 24 * 60 * 60 * 1000)));
 }

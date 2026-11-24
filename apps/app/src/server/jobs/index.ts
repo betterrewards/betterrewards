@@ -4,13 +4,20 @@ import type { Database } from "../db/index";
 import { settings, stripeEvents } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
 import { pruneRateLimits } from "../rate-limit";
+import { installCheckClickId } from "../services/install";
 import { approveDue } from "../services/ledger";
 import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
 import type { StripeGateway } from "../stripe/gateway";
 import { processStripeEvent } from "../stripe/process";
 import type { Mailer } from "../email/mailer";
-import { type NetworkConfig, reportToNetwork, syncNetwork } from "../services/network";
+import {
+  type NetworkConfig,
+  pruneNetworkNonces,
+  reportToNetwork,
+  resolveNetworkConfig,
+  syncNetwork,
+} from "../services/network";
 import { sendNotification } from "../services/notifications";
 import { queueProgramEndedEmails, sweepPrograms } from "../services/program-lifecycle";
 import type { StripeAccount } from "../stripe/account";
@@ -26,7 +33,7 @@ export type JobDeps = {
   authSecret: string;
   fetch: typeof fetch;
   now: () => Date;
-  /** Null unless NETWORK_URL and NETWORK_PRIVATE_KEY are set. */
+  /** Null unless NETWORK_PRIVATE_KEY is set. */
   network: NetworkConfig | null;
   /** Null when the worker has no SMTP settings: notifications are then skipped. */
   mailer: Mailer | null;
@@ -35,7 +42,12 @@ export type JobDeps = {
 
 export async function runStripeEventJob(deps: JobDeps, eventId: string) {
   const outcome = await processStripeEvent(
-    { db: deps.db, gateway: deps.gateway, now: deps.now },
+    {
+      db: deps.db,
+      gateway: deps.gateway,
+      now: deps.now,
+      installCheckClickId: installCheckClickId(deps.authSecret),
+    },
     eventId,
   );
   if (outcome.result === "earned" && typeof outcome.entryId === "string") {
@@ -110,12 +122,27 @@ export async function runMaintenanceJob(deps: JobDeps) {
     await deps.jobs.send(QUEUES.stripeEvent, { eventId: event.id }, { singletonKey: event.id });
   }
   await pruneRateLimits(deps.db, deps.now());
+  await pruneNetworkNonces(deps.db, deps.now());
   return { requeued: stale.length };
+}
+
+async function activeNetworkConfig(deps: JobDeps): Promise<NetworkConfig | null> {
+  if (deps.network) return deps.network;
+  if (!deps.appUrl) return null;
+  return resolveNetworkConfig(deps.db, {
+    APP_URL: deps.appUrl,
+    AUTH_SECRET: deps.authSecret,
+  });
 }
 
 /** Network sync round; does nothing unless the instance is connected. */
 export async function runNetworkSyncJob(deps: JobDeps) {
-  const result = await syncNetwork(deps.db, deps.network, { fetch: deps.fetch, now: deps.now });
+  const config = await activeNetworkConfig(deps);
+  const result = await syncNetwork(deps.db, config, {
+    fetch: deps.fetch,
+    now: deps.now,
+    authSecret: deps.authSecret,
+  });
   if (!result.skipped && result.received > 0) {
     await deps.jobs.send(QUEUES.notification, {
       type: "network_applications",
@@ -146,5 +173,10 @@ export async function runNotificationJob(deps: JobDeps, data: unknown) {
 }
 
 export async function runNetworkReportJob(deps: JobDeps) {
-  return reportToNetwork(deps.db, deps.network, { fetch: deps.fetch, now: deps.now });
+  const config = await activeNetworkConfig(deps);
+  return reportToNetwork(deps.db, config, {
+    fetch: deps.fetch,
+    now: deps.now,
+    authSecret: deps.authSecret,
+  });
 }

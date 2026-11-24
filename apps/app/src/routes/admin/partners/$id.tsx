@@ -1,4 +1,6 @@
+import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { ExternalLink, FileText } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
@@ -33,6 +35,7 @@ export const Route = createFileRoute("/admin/partners/$id")({
 
 function PartnerPage() {
   const t = useTranslations("partners");
+  const tpp = useTranslations("partnerProfile");
   const tc = useTranslations("common");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
@@ -111,6 +114,128 @@ function PartnerPage() {
           </>
         }
       />
+
+      <Card title={t("profileCard")} className="mb-4">
+        {data.profile ? (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-3 text-sm">
+              {data.profile.bio ? (
+                <div>
+                  <div className="text-xs font-medium text-muted-foreground">{t("bio")}</div>
+                  <p className="mt-1 whitespace-pre-wrap">{data.profile.bio}</p>
+                </div>
+              ) : null}
+              <div className="flex flex-wrap gap-4">
+                {data.profile.websiteUrl ? (
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground">{t("website")}</div>
+                    <a
+                      href={data.profile.websiteUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-0.5 inline-flex items-center gap-1 underline underline-offset-4"
+                    >
+                      {data.profile.websiteUrl}
+                      <ExternalLink className="size-3.5" aria-hidden />
+                    </a>
+                  </div>
+                ) : null}
+                {data.profile.audienceSize ? (
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground">{t("audience")}</div>
+                    <div className="mt-0.5 font-medium">
+                      {tpp(`audiences.${data.profile.audienceSize}`)}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+              {data.profile.channels.length > 0 ? (
+                <div>
+                  <div className="mb-1.5 text-xs font-medium text-muted-foreground">
+                    {t("channels")}
+                  </div>
+                  <ul className="m-0 grid list-none gap-1.5 p-0">
+                    {data.profile.channels.map((channel, index) => (
+                      <li
+                        key={`${channel.kind}-${index}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                      >
+                        <a
+                          href={channel.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline"
+                        >
+                          <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                            {tpp(`channelKinds.${channel.kind}`)}
+                          </span>
+                          <span className="truncate">{channel.url}</span>
+                          <ExternalLink className="size-3 flex-none" aria-hidden />
+                        </a>
+                        {channel.followers ? (
+                          <span className="text-muted-foreground">{channel.followers}</span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+            <div className="grid content-start gap-3 text-sm">
+              <div className="text-xs font-medium text-muted-foreground">{t("proofs")}</div>
+              {data.profile.proofFiles.length === 0 && data.profile.proofLinks.length === 0 ? (
+                <p className="text-xs text-muted-foreground">{tc("none")}</p>
+              ) : (
+                <ul className="m-0 grid list-none gap-2 p-0">
+                  {data.profile.proofFiles.map((file) => (
+                    <li key={file.id}>
+                      <a
+                        href={`/api/partner-proofs/${file.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs hover:bg-accent"
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <FileText
+                            className="size-4 flex-none text-muted-foreground"
+                            aria-hidden
+                          />
+                          <span className="truncate font-medium">{file.fileName}</span>
+                        </span>
+                        <ExternalLink
+                          className="size-3.5 flex-none text-muted-foreground"
+                          aria-hidden
+                        />
+                      </a>
+                    </li>
+                  ))}
+                  {data.profile.proofLinks.map((link, index) => (
+                    <li key={`proof-link-${index}`}>
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs hover:bg-accent"
+                      >
+                        <span className="min-w-0">
+                          <span className="block font-medium">{link.label}</span>
+                          <span className="block truncate text-muted-foreground">{link.url}</span>
+                        </span>
+                        <ExternalLink
+                          className="size-3.5 flex-none text-muted-foreground"
+                          aria-hidden
+                        />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{t("profileMissing")}</p>
+        )}
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={t("links")}>
@@ -313,7 +438,9 @@ function OverrideCard(props: { partnerId: string; override: Override }) {
   const duration = props.override?.duration;
   const [rateType, setRateType] = useState<"" | "percent" | "flat">(rate?.type ?? "");
   const [percent, setPercent] = useState(rate?.type === "percent" ? String(rate.bps / 100) : "");
-  const [flatAmount, setFlatAmount] = useState(rate?.type === "flat" ? String(rate.amount) : "");
+  const [flatAmount, setFlatAmount] = useState(
+    rate?.type === "flat" ? formatMinorUnits(rate.amount, rate.currency) : "",
+  );
   const [flatCurrency, setFlatCurrency] = useState(rate?.type === "flat" ? rate.currency : "usd");
   const [durationKind, setDurationKind] = useState<
     "" | "first_payment" | "fixed_months" | "lifetime"
@@ -334,7 +461,11 @@ function OverrideCard(props: { partnerId: string; override: Override }) {
             rateType === "percent"
               ? { type: "percent" as const, bps: Math.round(Number(percent) * 100) }
               : rateType === "flat"
-                ? { type: "flat" as const, amount: Number(flatAmount), currency: flatCurrency }
+                ? {
+                    type: "flat" as const,
+                    amount: parseMajorUnits(flatAmount, flatCurrency) ?? 0,
+                    currency: flatCurrency,
+                  }
                 : null,
           duration:
             durationKind === "fixed_months"
@@ -377,8 +508,9 @@ function OverrideCard(props: { partnerId: string; override: Override }) {
           <div className="grid grid-cols-2 gap-2">
             <Field label={tp("flatAmount")}>
               <Input
-                type="number"
-                min={1}
+                inputMode="decimal"
+                pattern="[0-9]+(\.[0-9]+)?"
+                placeholder="10.00"
                 value={flatAmount}
                 onChange={(e) => setFlatAmount(e.target.value)}
               />

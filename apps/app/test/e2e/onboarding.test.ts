@@ -1,0 +1,662 @@
+import { referralMetadata } from "@betterrewards/sdk";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Database } from "~/server/db/index";
+import {
+  auditEvents,
+  commissionEntries,
+  partnerProfiles,
+  partnerProofFiles,
+  programs,
+  referralCodes,
+  referrals,
+  settings,
+  users,
+} from "~/server/db/schema/index";
+import type { JobSender } from "~/server/queue";
+import { deleteAccount, exportAccountData } from "~/server/services/account";
+import { adminChecklist } from "~/server/services/insights";
+import { installCheckClickId, recordInstallCheck } from "~/server/services/install";
+import { approveDueEntries } from "~/server/services/ledger";
+import {
+  completeAdminOnboarding,
+  completePartnerOnboarding,
+  deletePartnerProofFile,
+  detectAllowedProofMime,
+  getAdminOnboardingStatus,
+  getPartnerOnboardingStatus,
+  getPartnerProfile,
+  getPartnerProofFile,
+  savePartnerProfile,
+  uploadPartnerProofFile,
+} from "~/server/services/onboarding";
+import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
+import { savePayeeDetails } from "~/server/services/payees";
+import { createPayoutBatch, markPayoutPaid, payoutPreview } from "~/server/services/payouts";
+import { createProgram } from "~/server/services/programs";
+import { portalOverview } from "~/server/services/queries";
+import { ingestStripeWebhook } from "~/server/stripe/ingest";
+import { processStripeEvent } from "~/server/stripe/process";
+import { findActiveCode, recordClick } from "~/server/tracking/clicks";
+import {
+  FakeStripeGateway,
+  invoicePaid,
+  signedRequest,
+  stripe,
+  stripeEvent,
+  TEST_WEBHOOK_SECRET,
+} from "../fixtures/stripe";
+import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+
+const SECRET = "o".repeat(32);
+
+// Minimal valid 1x1 PNG header bytes (16 bytes).
+const SAMPLE_PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+const SAMPLE_PDF = new TextEncoder().encode("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n");
+const FAKE_HTML = new TextEncoder().encode("<html><script>alert(1)</script></html>");
+
+describe("proof file magic-byte detection", () => {
+  it("accepts PDF/PNG/JPEG/WebP and rejects HTML or truncated bytes", () => {
+    expect(detectAllowedProofMime(SAMPLE_PNG)).toBe("image/png");
+    expect(detectAllowedProofMime(SAMPLE_PDF)).toBe("application/pdf");
+    expect(detectAllowedProofMime(FAKE_HTML)).toBeNull();
+    expect(detectAllowedProofMime(new Uint8Array([1, 2, 3]))).toBeNull();
+  });
+});
+
+describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => {
+  let db: Database;
+  let drop: () => Promise<void>;
+  let programSlug: string;
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDatabase());
+    await db
+      .insert(users)
+      .values({ id: "usr_owner", email: "owner@acme.test", name: "Owner", role: "owner" });
+  });
+
+  afterAll(async () => {
+    await drop();
+  });
+
+  it("blocks completing product onboarding until brand and first program are configured", async () => {
+    const initial = await getAdminOnboardingStatus(db);
+    expect(initial).toMatchObject({
+      needsOnboarding: true,
+      brandDone: false,
+      programDone: false,
+      requiredComplete: false,
+    });
+    await expect(completeAdminOnboarding(db, "usr_owner")).rejects.toMatchObject({
+      code: "onboarding_incomplete",
+    });
+
+    await db.update(settings).set({
+      businessName: "Acme SaaS",
+      websiteUrl: "https://acme.example.com",
+    });
+    const afterBrand = await getAdminOnboardingStatus(db);
+    expect(afterBrand).toMatchObject({
+      needsOnboarding: true,
+      brandDone: true,
+      programDone: false,
+      requiredComplete: false,
+    });
+    await expect(completeAdminOnboarding(db, "usr_owner")).rejects.toMatchObject({
+      code: "onboarding_incomplete",
+    });
+
+    const programId = await createProgram(
+      db,
+      null,
+      {
+        name: "Acme Partners",
+        destinationUrl: "https://acme.example.com",
+        rate: { type: "percent", bps: 2000 },
+        duration: { kind: "fixed_months", months: 12 },
+        holdDays: 14,
+        attributionWindowDays: 30,
+        discount: null,
+        eligibleStripeProductIds: [],
+      },
+      "usr_owner",
+    );
+    const [program] = await db.select().from(programs).where(eq(programs.id, programId));
+    programSlug = program?.slug ?? "";
+
+    const ready = await getAdminOnboardingStatus(db);
+    expect(ready).toMatchObject({
+      brandDone: true,
+      programDone: true,
+      requiredComplete: true,
+    });
+
+    // Leaving the wizard is allowed, but the instance is not launch-ready: without Stripe and
+    // the tracking checks a partner's link earns nothing.
+    expect(ready).toMatchObject({
+      stripeDone: false,
+      installDone: false,
+      attributionDone: false,
+      launchReady: false,
+    });
+
+    await completeAdminOnboarding(db, "usr_owner");
+    const done = await getAdminOnboardingStatus(db);
+    expect(done.completedAt).toBeInstanceOf(Date);
+    expect(done.needsOnboarding).toBe(false);
+    const audits = await db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.type, "onboarding.admin_completed"));
+    expect(audits).toHaveLength(1);
+  });
+
+  it("treats Stripe as connected once the key works and an event arrived (no endpoint probe needed)", async () => {
+    await db
+      .update(settings)
+      .set({ stripePermissions: { keyValid: true, webhookVerified: false } });
+    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(false);
+
+    const event = stripeEvent(
+      "customer.subscription.updated",
+      { id: "sub_probe", object: "subscription", customer: "cus_probe", status: "active" },
+      new Date(),
+    );
+    const res = await ingestStripeWebhook({
+      request: signedRequest(event),
+      stripe,
+      webhookSecret: TEST_WEBHOOK_SECRET,
+      db,
+      jobs: { send: async () => "job" },
+    });
+    expect(res.status).toBe(200);
+    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(true);
+  });
+
+  it("does not count a webhook event as a connected API key on the checklist", async () => {
+    await db.update(settings).set({ stripePermissions: null });
+    const steps = await adminChecklist(db);
+    expect(steps.find((step) => step.key === "webhook")?.done).toBe(true);
+    expect(steps.find((step) => step.key === "stripeKey")?.done).toBe(false);
+    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(false);
+    await db
+      .update(settings)
+      .set({ stripePermissions: { keyValid: true, webhookVerified: false } });
+  });
+
+  it("proves checkout passes the click to Stripe with the install check's test click", async () => {
+    const gateway = new FakeStripeGateway();
+    const sent: string[] = [];
+    const jobs: JobSender = {
+      send: async (_name, data) => {
+        sent.push((data as { eventId: string }).eventId);
+        return "job";
+      },
+    };
+    const testClick = installCheckClickId(SECRET);
+    expect(testClick).toMatch(/^clk_[0-9a-f]{32}$/);
+
+    // The owner opens the test page, then pays on their own site in the same browser: their
+    // checkout tags the Stripe customer with the click id from the snippet's cookie.
+    gateway.customerMetadata.set("cus_owner_test", referralMetadata(testClick));
+    gateway.invoicePaymentIntents.set("in_owner_test", "pi_owner_test");
+    const paidAt = new Date();
+    const event = stripeEvent(
+      "invoice.paid",
+      invoicePaid({
+        id: "in_owner_test",
+        customer: "cus_owner_test",
+        subscription: "sub_owner_test",
+        amount: 100,
+        product: "prod_any",
+        paidAt,
+        billingReason: "subscription_create",
+      }),
+      paidAt,
+    );
+    await ingestStripeWebhook({
+      request: signedRequest(event),
+      stripe,
+      webhookSecret: TEST_WEBHOOK_SECRET,
+      db,
+      jobs,
+    });
+    const outcome = await processStripeEvent(
+      { db, gateway, now: () => paidAt, installCheckClickId: testClick },
+      sent.at(-1) ?? "",
+    );
+
+    // Recorded as proof, credited to nobody.
+    expect(outcome).toMatchObject({ result: "unattributed", reason: "install_check" });
+    expect(await db.$count(referrals, eq(referrals.stripeCustomerId, "cus_owner_test"))).toBe(0);
+    const [config] = await db.select().from(settings);
+    expect(config?.attributionVerifiedAt).toBeInstanceOf(Date);
+
+    await recordInstallCheck(db, "https://acme.example.com", paidAt);
+    expect(await getAdminOnboardingStatus(db)).toMatchObject({
+      stripeDone: true,
+      installDone: true,
+      attributionDone: true,
+      launchReady: true,
+    });
+  });
+
+  it("requires profile, proof and a program under manual review; the payout method is optional", async () => {
+    await db.insert(users).values({
+      id: "usr_creator",
+      email: "creator@example.com",
+      name: "",
+      role: "partner",
+    });
+
+    const step0 = await getPartnerOnboardingStatus(db, SECRET, "usr_creator");
+    expect(step0).toMatchObject({
+      needsOnboarding: true,
+      profileDone: false,
+      programDone: false,
+      payoutDone: false,
+      requiredComplete: false,
+    });
+    await expect(completePartnerOnboarding(db, SECRET, "usr_creator")).rejects.toMatchObject({
+      code: "onboarding_incomplete",
+    });
+
+    // Rejects spoofed HTML disguised as PNG.
+    await expect(
+      uploadPartnerProofFile(db, "usr_creator", {
+        fileName: "evil.png",
+        mimeType: "image/png",
+        bytes: FAKE_HTML,
+      }),
+    ).rejects.toMatchObject({ code: "unsupported_file_type" });
+
+    // Save channels & bio WITHOUT proof -> still incomplete!
+    await savePartnerProfile(db, "usr_creator", {
+      displayName: "Creator Jane",
+      bio: "Weekly SaaS newsletter and YouTube reviews for developers.",
+      websiteUrl: "https://jane.dev",
+      audienceSize: "10k_50k",
+      channels: [
+        { kind: "youtube", url: "https://youtube.com/@janedev", followers: "18k subs" },
+        { kind: "newsletter", url: "https://jane.substack.com", followers: "9k readers" },
+      ],
+      proofLinks: [],
+    });
+    const withoutProof = await getPartnerOnboardingStatus(db, SECRET, "usr_creator");
+    expect(withoutProof).toMatchObject({ reviewRequired: true, profileDone: false });
+
+    // Manual review needs at least one channel and a bio.
+    await expect(
+      savePartnerProfile(db, "usr_creator", {
+        displayName: "Creator Jane",
+        bio: "",
+        channels: [],
+        proofLinks: [],
+      }),
+    ).rejects.toMatchObject({ code: "bio_required" });
+
+    // Upload a real PNG analytics screenshot -> Step 1 becomes complete!
+    const uploaded = await uploadPartnerProofFile(db, "usr_creator", {
+      fileName: "youtube-studio.png",
+      mimeType: "image/png",
+      bytes: SAMPLE_PNG,
+    });
+    expect(uploaded.fileName).toBe("youtube-studio.png");
+
+    const afterProfile = await getPartnerOnboardingStatus(db, SECRET, "usr_creator");
+    expect(afterProfile).toMatchObject({
+      profileDone: true,
+      programDone: false,
+      payoutDone: false,
+      requiredComplete: false,
+    });
+
+    // Apply to program -> done. The payout method can wait until the first payout.
+    await applyToProgram(db, null, {
+      userId: "usr_creator",
+      email: "creator@example.com",
+      programSlug,
+      name: "Creator Jane",
+      note: "Planning a dedicated review video",
+    });
+    const afterProgram = await getPartnerOnboardingStatus(db, SECRET, "usr_creator");
+    expect(afterProgram).toMatchObject({
+      profileDone: true,
+      programDone: true,
+      payoutDone: false,
+      requiredComplete: true,
+      needsOnboarding: false,
+    });
+
+    // Adding the payout method later is still tracked.
+    await savePayeeDetails(db, SECRET, "usr_creator", {
+      method: "wise",
+      details: "jane@wise.example.com",
+    });
+    const ready = await getPartnerOnboardingStatus(db, SECRET, "usr_creator");
+    expect(ready).toMatchObject({
+      profileDone: true,
+      programDone: true,
+      payoutDone: true,
+      requiredComplete: true,
+    });
+
+    await completePartnerOnboarding(db, SECRET, "usr_creator");
+    const done = await getPartnerOnboardingStatus(db, SECRET, "usr_creator");
+    expect(done.completedAt).toBeInstanceOf(Date);
+    expect(done.needsOnboarding).toBe(false);
+
+    // Profile & proof metadata are exported cleanly and cascade-deleted on account deletion.
+    const exported = await exportAccountData(db, SECRET, "usr_creator");
+    expect(exported.profile?.channels).toHaveLength(2);
+    expect(exported.profile?.proofFiles).toHaveLength(1);
+    expect(exported.profile?.proofFiles[0]?.id).toBe(uploaded.id);
+
+    // Proof file deletion works for owner, and account deletion wipes profile & files.
+    const extraPdf = await uploadPartnerProofFile(db, "usr_creator", {
+      fileName: "media-kit.pdf",
+      mimeType: "application/pdf",
+      bytes: SAMPLE_PDF,
+    });
+    expect(await deletePartnerProofFile(db, "usr_creator", extraPdf.id)).toBe(true);
+    expect((await getPartnerProfile(db, "usr_creator"))?.proofFiles).toHaveLength(1);
+
+    await deleteAccount(db, null, "usr_creator");
+    expect(
+      await db.select().from(partnerProfiles).where(eq(partnerProfiles.userId, "usr_creator")),
+    ).toHaveLength(0);
+    expect(
+      await db.select().from(partnerProofFiles).where(eq(partnerProofFiles.userId, "usr_creator")),
+    ).toHaveLength(0);
+  });
+
+  it("earns real commission and completes payout right after Product + Partner onboarding", async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const now = new Date();
+    const gateway = new FakeStripeGateway();
+    const sent: { name: string; data: { eventId: string } }[] = [];
+    const jobs: JobSender = {
+      send: async (name, data) => {
+        sent.push({ name, data: data as { eventId: string } });
+        return "job";
+      },
+    };
+
+    // Product finishes install verification step as well.
+    await recordInstallCheck(db, "https://acme.example.com", now);
+    const adminStatus = await getAdminOnboardingStatus(db);
+    expect(adminStatus).toMatchObject({
+      needsOnboarding: false,
+      brandDone: true,
+      programDone: true,
+      installDone: true,
+    });
+
+    // --- Path A: Manual approval flow (default) ---
+    await db.insert(users).values({
+      id: "usr_earner",
+      email: "earner@example.com",
+      name: "",
+      role: "partner",
+    });
+
+    // Step 1: Profile + social/newsletter channels + uploaded proof screenshot.
+    await savePartnerProfile(db, "usr_earner", {
+      displayName: "Alex Tech",
+      bio: "Deep-dive SaaS reviews on YouTube and a weekly developer newsletter.",
+      websiteUrl: "https://alextech.dev",
+      audienceSize: "10k_50k",
+      channels: [
+        { kind: "youtube", url: "https://youtube.com/@alextech", followers: "32k subs" },
+        { kind: "newsletter", url: "https://alextech.substack.com", followers: "14k readers" },
+      ],
+      proofLinks: [{ label: "Media Kit", url: "https://alextech.dev/media-kit" }],
+    });
+    const proof = await uploadPartnerProofFile(db, "usr_earner", {
+      fileName: "analytics-q4.png",
+      mimeType: "image/png",
+      bytes: SAMPLE_PNG,
+    });
+
+    // Step 2: Apply to the product's program with a custom referral code.
+    const membership = await applyToProgram(db, null, {
+      userId: "usr_earner",
+      email: "earner@example.com",
+      programSlug,
+      name: "Alex Tech",
+      note: "Featured in Friday newsletter",
+      customCode: "ALEX20",
+    });
+    expect(membership.status).toBe("pending");
+
+    // Step 3: Set payout method (required before completing onboarding).
+    await savePayeeDetails(db, SECRET, "usr_earner", {
+      method: "paypal",
+      details: "alex@paypal.example.com",
+      legalName: "Alex Tech LLC",
+    });
+
+    // Step 4: Finish partner onboarding.
+    await completePartnerOnboarding(db, SECRET, "usr_earner", now);
+    expect((await getPartnerOnboardingStatus(db, SECRET, "usr_earner", now)).needsOnboarding).toBe(
+      false,
+    );
+
+    // Before approval, the code is NOT active yet.
+    expect(await findActiveCode(db, "alex20")).toBeNull();
+
+    // Product Owner reviews submitted profile & proof file, then approves.
+    const reviewedProfile = await getPartnerProfile(db, "usr_earner");
+    expect(reviewedProfile?.channels).toHaveLength(2);
+    expect(reviewedProfile?.proofFiles[0]?.id).toBe(proof.id);
+    const storedFile = await getPartnerProofFile(db, proof.id);
+    expect(storedFile?.mimeType).toBe("image/png");
+
+    await setPartnerStatus(db, null, membership.id, "approved", "usr_owner");
+
+    // Partner immediately has their live referral code (`alex20`).
+    const [codeRow] = await db
+      .select()
+      .from(referralCodes)
+      .where(eq(referralCodes.partnerId, membership.id));
+    expect(codeRow?.code).toBe("alex20");
+
+    // Buyer visits `https://acme.example.com/?via=alex20` -> snippet calls `/api/track/click`.
+    const activeCode = await findActiveCode(db, "alex20");
+    expect(activeCode).not.toBeNull();
+    const clickId = await recordClick(db, {
+      code: activeCode!,
+      source: "snippet",
+      landingUrl: "https://acme.example.com/?via=alex20",
+      referrer: "https://youtube.com/@alextech",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130",
+      ip: "203.0.113.42",
+      authSecret: SECRET,
+    });
+    expect(clickId).toMatch(/^clk_[0-9a-f]{32}$/);
+
+    // Buyer signs up & pays $100.00 via Stripe with `br_click_id`.
+    gateway.customerMetadata.set("cus_buyer_1", referralMetadata(clickId));
+    gateway.invoicePaymentIntents.set("in_buyer_1", "pi_buyer_1");
+    const paidAt = new Date(now.getTime() + 60_000);
+    const event = stripeEvent(
+      "invoice.paid",
+      invoicePaid({
+        id: "in_buyer_1",
+        customer: "cus_buyer_1",
+        subscription: "sub_buyer_1",
+        amount: 10_000, // $100.00
+        product: "prod_any",
+        paidAt,
+        billingReason: "subscription_create",
+      }),
+      paidAt,
+    );
+    const ingestRes = await ingestStripeWebhook({
+      request: signedRequest(event),
+      stripe,
+      webhookSecret: TEST_WEBHOOK_SECRET,
+      db,
+      jobs,
+    });
+    expect(ingestRes.status).toBe(200);
+    const outcome = await processStripeEvent(
+      { db, gateway, now: () => paidAt },
+      sent.at(-1)?.data.eventId ?? "",
+    );
+    expect(outcome).toMatchObject({ result: "earned", amount: 2_000, decision: "new_click" });
+
+    // Partner sees the click, referral, and $20.00 pending commission in their portal.
+    const [refRow] = await db
+      .select()
+      .from(referrals)
+      .where(eq(referrals.partnerId, membership.id));
+    expect(refRow?.stripeCustomerId).toBe("cus_buyer_1");
+    const overviewPending = await portalOverview(
+      db,
+      membership.id,
+      new Date(paidAt.getTime() + 1000),
+    );
+    expect(overviewPending.clicks).toBe(1);
+    expect(overviewPending.referrals).toBe(1);
+    expect(overviewPending.earned30).toBe(2_000);
+    expect(overviewPending.balances).toEqual([
+      { currency: "usd", pending: 2_000, approved: 0, paid: 0 },
+    ]);
+
+    // After the 14-day hold period, commission approves and the partner (who added a payout
+    // method during onboarding) is ready for payout.
+    const afterHold = new Date(paidAt.getTime() + 15 * DAY);
+    await approveDueEntries(db, afterHold);
+    const preview = await payoutPreview(db);
+    expect(preview.missingMethod.map((row) => row.partnerId)).not.toContain(membership.id);
+    expect(preview.ready.map((row) => row.partnerId)).toContain(membership.id);
+
+    const batchId = await createPayoutBatch(db, { actorUserId: "usr_owner", now: afterHold });
+    expect(batchId).toBeTruthy();
+    const overviewReady = await portalOverview(db, membership.id, afterHold);
+    const payoutId = overviewReady.payouts[0]?.id ?? "";
+    expect(payoutId).toBeTruthy();
+    await markPayoutPaid(db, payoutId, {
+      reference: "PAYPAL-TX-001",
+      actorUserId: "usr_owner",
+      now: afterHold,
+    });
+
+    const overviewPaid = await portalOverview(db, membership.id, afterHold);
+    expect(overviewPaid.balances).toEqual([
+      { currency: "usd", pending: 0, approved: 0, paid: 2_000 },
+    ]);
+    expect(overviewPaid.payouts[0]).toMatchObject({
+      status: "paid",
+      amount: 2_000,
+      reference: "PAYPAL-TX-001",
+    });
+
+    // --- Path B: Auto-approve enabled -> a name is enough, no proof or payout up front ---
+    await db.update(settings).set({ autoApprovePartners: true });
+    await db.insert(users).values({
+      id: "usr_auto",
+      email: "auto@example.com",
+      name: "",
+      role: "partner",
+    });
+    await savePartnerProfile(db, "usr_auto", {
+      displayName: "Auto Creator",
+      bio: "",
+      channels: [],
+      proofLinks: [],
+    });
+    expect(await getPartnerOnboardingStatus(db, SECRET, "usr_auto")).toMatchObject({
+      reviewRequired: false,
+      profileDone: true,
+      programDone: false,
+    });
+    const autoMember = await applyToProgram(db, null, {
+      userId: "usr_auto",
+      email: "auto@example.com",
+      programSlug,
+      name: "Auto Creator",
+      note: null,
+      customCode: "AUTO20",
+    });
+    expect(autoMember.status).toBe("approved");
+    await completePartnerOnboarding(db, SECRET, "usr_auto", afterHold);
+
+    // Referral link works immediately with zero admin intervention!
+    const autoCode = await findActiveCode(db, "auto20");
+    expect(autoCode).not.toBeNull();
+    const autoClick = await recordClick(db, {
+      code: autoCode!,
+      source: "snippet",
+      landingUrl: "https://acme.example.com/?via=auto20",
+      userAgent: "Mozilla/5.0 Chrome/130",
+      ip: "203.0.113.99",
+      authSecret: SECRET,
+    });
+    gateway.customerMetadata.set("cus_buyer_2", referralMetadata(autoClick));
+    gateway.invoicePaymentIntents.set("in_buyer_2", "pi_buyer_2");
+    const autoEvent = stripeEvent(
+      "invoice.paid",
+      invoicePaid({
+        id: "in_buyer_2",
+        customer: "cus_buyer_2",
+        subscription: "sub_buyer_2",
+        amount: 5_000, // $50.00
+        product: "prod_any",
+        paidAt: afterHold,
+        billingReason: "subscription_create",
+      }),
+      afterHold,
+    );
+    const autoIngest = await ingestStripeWebhook({
+      request: signedRequest(autoEvent),
+      stripe,
+      webhookSecret: TEST_WEBHOOK_SECRET,
+      db,
+      jobs,
+    });
+    expect(autoIngest.status).toBe(200);
+    const autoOutcome = await processStripeEvent(
+      { db, gateway, now: () => afterHold },
+      sent.at(-1)?.data.eventId ?? "",
+    );
+    expect(autoOutcome).toMatchObject({ result: "earned", amount: 1_000, decision: "new_click" });
+    expect(await db.$count(commissionEntries, eq(commissionEntries.partnerId, autoMember.id))).toBe(
+      1,
+    );
+    await db.update(settings).set({ autoApprovePartners: false });
+  });
+
+  it("lets an auto-approved partner who applied on the join page skip the wizard", async () => {
+    await db.update(settings).set({ autoApprovePartners: true });
+    await db.insert(users).values({
+      id: "usr_joiner",
+      email: "joiner@example.com",
+      name: "",
+      role: "partner",
+    });
+    const before = await getPartnerOnboardingStatus(db, SECRET, "usr_joiner");
+    expect(before).toMatchObject({ profileDone: false, needsOnboarding: true });
+
+    // The join page's form asks for a name; that is all an auto-approved partner needs.
+    const member = await applyToProgram(db, null, {
+      userId: "usr_joiner",
+      email: "joiner@example.com",
+      programSlug,
+      name: "Sam Builds",
+      note: null,
+    });
+    expect(member.status).toBe("approved");
+    expect(await getPartnerOnboardingStatus(db, SECRET, "usr_joiner")).toMatchObject({
+      profileDone: true,
+      programDone: true,
+      payoutDone: false,
+      needsOnboarding: false,
+    });
+    await db.update(settings).set({ autoApprovePartners: false });
+  });
+});

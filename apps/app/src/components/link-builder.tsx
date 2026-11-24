@@ -1,7 +1,9 @@
+import { Download } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 import { Card, CopyField, Field } from "~/components/kit";
+import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
 /** Builds a link to any page of the product, optionally tagged with the partner's channel. */
@@ -27,7 +29,15 @@ export function buildPartnerLink(
   return { url: target.toString() };
 }
 
-function QrCode({ value, label }: { value: string; label: string }) {
+function QrCode({
+  value,
+  label,
+  downloadLabel,
+}: {
+  value: string;
+  label: string;
+  downloadLabel: string;
+}) {
   const { path, size } = useMemo(() => {
     const qr = qrcode(0, "M");
     qr.addData(value);
@@ -41,16 +51,34 @@ function QrCode({ value, label }: { value: string; label: string }) {
     }
     return { path: d, size: count + 4 };
   }, [value]);
+
+  function downloadSvg() {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="512" height="512"><rect width="100%" height="100%" fill="#ffffff"/><path d="${path}" fill="#111111"/></svg>`;
+    const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "referral-qr.svg";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   return (
-    <svg
-      role="img"
-      aria-label={label}
-      data-testid="link-qr"
-      viewBox={`0 0 ${size} ${size}`}
-      className="size-40 rounded-md bg-white"
-    >
-      <path d={path} fill="#111" />
-    </svg>
+    <div className="flex flex-col items-center gap-2">
+      <svg
+        role="img"
+        aria-label={label}
+        data-testid="link-qr"
+        viewBox={`0 0 ${size} ${size}`}
+        className="size-40 rounded-md border bg-white"
+      >
+        <path d={path} fill="#111" />
+      </svg>
+      <Button type="button" variant="outline" size="sm" onClick={downloadSvg}>
+        <Download className="size-3.5" aria-hidden />
+        {downloadLabel}
+      </Button>
+    </div>
   );
 }
 
@@ -89,7 +117,7 @@ export function LinkBuilder({ baseLink }: { baseLink: string }) {
               <CopyField value={result.url} />
             </div>
           </div>
-          <QrCode value={result.url} label={t("qr")} />
+          <QrCode value={result.url} label={t("qr")} downloadLabel={t("downloadQr")} />
         </div>
       ) : (
         <p className="mt-4 text-sm text-destructive">

@@ -3,6 +3,11 @@ import {
   applicationSchema,
   aggregateReportSchema,
   canonicalRequest,
+  hashEmailForMatch,
+  partnerIndexEntrySchema,
+  partnerSummaryResponseSchema,
+  PATHS,
+  pkceChallenge,
   PROTOCOL_VERSION,
   type SignableRequest,
   signRequest,
@@ -123,5 +128,86 @@ describe("request signing", () => {
         now: new Date(now.getTime() + 301_000),
       }),
     ).resolves.toBe(false);
+  });
+
+  it("supports RESTful GET partner summary signing with empty body", async () => {
+    const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
+    const req: SignableRequest = {
+      method: "GET",
+      path: PATHS.instancePartnerSummary("pro_123"),
+      timestamp: 1_800_000_000,
+      idempotencyKey: "query_12345678",
+      body: "",
+    };
+    const signature = await signRequest(keys.privateKey, req);
+    await expect(
+      verifyRequest({
+        publicKey: keys.publicKey,
+        request: req,
+        signature,
+        now: new Date(req.timestamp * 1000),
+      }),
+    ).resolves.toBe(true);
+  });
+});
+
+describe("email match hashing, PKCE and strict partner schemas", () => {
+  it("normalizes case and whitespace for HMAC email matching", async () => {
+    const key = "k".repeat(48);
+    const a = await hashEmailForMatch(key, " Alice@Example.COM ");
+    const b = await hashEmailForMatch(key, "alice@example.com");
+    const c = await hashEmailForMatch("m".repeat(48), "alice@example.com");
+    expect(a).toMatch(/^[0-9a-f]{64}$/);
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+  });
+
+  it("computes standard S256 PKCE challenges", async () => {
+    // RFC 7636 Appendix B test vector
+    const challenge = await pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk");
+    expect(challenge).toBe("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+  });
+
+  it("rejects plaintext email in partner index entries and accepts summary responses", async () => {
+    const validHash = await hashEmailForMatch("k".repeat(48), "alice@example.com");
+    expect(
+      partnerIndexEntrySchema.safeParse({
+        partnerId: "prt_1",
+        programId: "prg_1",
+        emailHash: validHash,
+        status: "approved",
+        linkedProfileId: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      partnerIndexEntrySchema.safeParse({
+        partnerId: "prt_1",
+        programId: "prg_1",
+        emailHash: validHash,
+        email: "alice@example.com",
+        status: "approved",
+        linkedProfileId: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      partnerSummaryResponseSchema.safeParse({
+        profileId: "pro_1",
+        hasPayee: true,
+        nextPayoutOn: "2026-12-01",
+        memberships: [
+          {
+            partnerId: "prt_1",
+            programId: "prg_1",
+            programName: "Acme Pro",
+            status: "approved",
+            programOpen: true,
+            referralUrl: "https://acme.example.com/?via=alice",
+            shortUrl: null,
+            promotionCode: "ALICE10",
+            balances: [{ currency: "usd", pending: 1000, approved: 5000, paid: 2000 }],
+          },
+        ],
+      }).success,
+    ).toBe(true);
   });
 });

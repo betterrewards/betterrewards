@@ -435,6 +435,7 @@ export function PromptButton(props: {
   fieldLabel: string;
   confirmLabel?: string;
   required?: boolean;
+  minLength?: number;
   size?: "sm" | "default";
   variant?: "default" | "outline" | "ghost";
   disabled?: boolean;
@@ -443,6 +444,8 @@ export function PromptButton(props: {
   const t = useTranslations("common");
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
+  const trimmed = value.trim();
+  const tooShort = props.minLength !== undefined && trimmed.length < props.minLength;
   return (
     <Dialog
       open={open}
@@ -465,7 +468,8 @@ export function PromptButton(props: {
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            props.onConfirm(value.trim());
+            if (tooShort) return;
+            props.onConfirm(trimmed);
             setOpen(false);
             setValue("");
           }}
@@ -474,6 +478,7 @@ export function PromptButton(props: {
             aria-label={props.fieldLabel}
             placeholder={props.fieldLabel}
             required={props.required}
+            minLength={props.minLength}
             rows={3}
             maxLength={1000}
             value={value}
@@ -483,7 +488,9 @@ export function PromptButton(props: {
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               {t("cancel")}
             </Button>
-            <Button type="submit">{props.confirmLabel ?? props.label}</Button>
+            <Button type="submit" disabled={tooShort}>
+              {props.confirmLabel ?? props.label}
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

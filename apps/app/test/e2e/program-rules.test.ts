@@ -85,6 +85,7 @@ function fakeAccount() {
       if (access.noRead) throw new Error("permission denied");
       return active.get(id) ?? null;
     },
+    ensureWebhookEndpoint: async () => ({ status: "no_permission" }),
   };
   return { account, coupons, active, takenInStripe, access };
 }

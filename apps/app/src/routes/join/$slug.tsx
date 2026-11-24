@@ -1,11 +1,12 @@
 import { formatMinorUnits } from "@betterrewards/core";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ExternalLink } from "lucide-react";
-import type { ReactNode } from "react";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { ArrowLeft, ExternalLink } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { ApplyForm } from "~/components/apply-form";
 import { BrandLogo } from "~/components/brand";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import { formatMoney } from "~/lib/format";
 import { getJoinPage } from "~/server/fns/portal";
 
@@ -49,9 +50,76 @@ function Term({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+function EarningsEstimator(props: {
+  rateType: "percent" | "flat";
+  rateBps: number | null;
+  rateAmount: number | null;
+  rateCurrency: string | null;
+  durationKind: "first_payment" | "fixed_months" | "lifetime";
+}) {
+  const t = useTranslations("join");
+  const locale = useLocale();
+  const [customers, setCustomers] = useState(10);
+  const [price, setPrice] = useState(50);
+  const currency = props.rateType === "flat" ? (props.rateCurrency ?? "usd") : "usd";
+  const estimatedMinor =
+    props.rateType === "percent"
+      ? Math.round(customers * Math.max(0, price) * 100 * ((props.rateBps ?? 0) / 10_000))
+      : customers * (props.rateAmount ?? 0);
+
+  return (
+    <div className="mt-6 rounded-lg border bg-muted/40 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">{t("estimatorTitle")}</h2>
+        <div className="text-right">
+          <span className="font-display text-2xl tabular-nums">
+            {formatMoney(estimatedMinor, currency, locale)}
+          </span>
+          <span className="ml-1.5 text-xs text-muted-foreground">
+            {props.durationKind === "first_payment"
+              ? t("estimatorPerPayment")
+              : t("estimatorPerMonth")}
+          </span>
+        </div>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-xs">
+          <span className="flex justify-between text-muted-foreground">
+            <span>{t("estimatorCustomers")}</span>
+            <span className="font-medium text-foreground tabular-nums">{customers}</span>
+          </span>
+          <input
+            type="range"
+            min={1}
+            max={100}
+            value={customers}
+            onChange={(event) => setCustomers(Number(event.target.value))}
+            className="accent-primary"
+          />
+        </label>
+        {props.rateType === "percent" ? (
+          <label className="grid gap-1 text-xs">
+            <span className="text-muted-foreground">{t("estimatorPrice")}</span>
+            <Input
+              type="number"
+              min={1}
+              max={100000}
+              step={5}
+              value={price}
+              onChange={(event) => setPrice(Number(event.target.value) || 0)}
+              className="h-8 bg-background text-sm tabular-nums"
+            />
+          </label>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function JoinPage() {
   const t = useTranslations("join");
   const locale = useLocale();
+  const router = useRouter();
   const {
     program,
     company,
@@ -63,6 +131,7 @@ function JoinPage() {
     terms,
   } = Route.useLoaderData();
   const { slug } = Route.useParams();
+  const [reapplying, setReapplying] = useState(false);
 
   const rate =
     program.rateType === "percent"
@@ -81,6 +150,15 @@ function JoinPage() {
   return (
     <main className="force-light flex min-h-screen items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-xl rounded-xl border bg-card p-6">
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="size-3.5" aria-hidden />
+            {t("allPrograms")}
+          </Link>
+        </div>
         {company.name || company.logoUrl ? (
           <div className="mb-4 flex items-center gap-2">
             {company.logoUrl ? (
@@ -138,6 +216,14 @@ function JoinPage() {
           </Term>
         </dl>
 
+        <EarningsEstimator
+          rateType={program.rateType}
+          rateBps={program.rateBps}
+          rateAmount={program.rateAmount}
+          rateCurrency={program.rateCurrency}
+          durationKind={program.durationKind}
+        />
+
         <div className="mt-6">
           {partnerStatus === "approved" || partnerStatus === "suspended" ? (
             <div className="grid gap-3">
@@ -149,13 +235,31 @@ function JoinPage() {
               </Button>
             </div>
           ) : partnerStatus === "rejected" ? (
-            <div className="rounded-md border bg-muted p-3 text-sm">
-              <p>{t("rejected")}</p>
-              {rejectionReason ? (
-                <p className="mt-1 text-muted-foreground">
-                  {t("rejectedNote", { reason: rejectionReason })}
-                </p>
-              ) : null}
+            <div className="grid gap-4">
+              <div className="rounded-md border bg-muted p-3 text-sm">
+                <p>{t("rejected")}</p>
+                {rejectionReason ? (
+                  <p className="mt-1 text-muted-foreground">
+                    {t("rejectedNote", { reason: rejectionReason })}
+                  </p>
+                ) : null}
+              </div>
+              {reapplying && viewer ? (
+                <ApplyForm
+                  programSlug={slug}
+                  defaultName={viewer.name}
+                  submitLabel={t("reapply")}
+                  terms={terms}
+                  onApplied={() => {
+                    setReapplying(false);
+                    void router.invalidate();
+                  }}
+                />
+              ) : (
+                <Button variant="outline" onClick={() => setReapplying(true)}>
+                  {t("reapply")}
+                </Button>
+              )}
             </div>
           ) : partnerStatus ? (
             <div className="grid gap-3">
@@ -181,6 +285,11 @@ function JoinPage() {
               defaultName={viewer.name}
               submitLabel={t("apply")}
               terms={terms}
+              onApplied={() => {
+                // Straight on: the portal sends first-time partners through the rest of
+                // onboarding, keeping this program selected.
+                void router.navigate({ to: "/portal", search: { program: program.id } });
+              }}
             />
           )}
         </div>

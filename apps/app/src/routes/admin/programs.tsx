@@ -274,7 +274,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           <Field label={t("slug")} hint={t("slugHint")}>
             <Input
               maxLength={63}
-              pattern="[a-zA-Z0-9][a-zA-Z0-9-]*"
+              pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*"
               placeholder={slugPreview(form.name)}
               value={form.slug}
               onChange={(e) => set({ slug: e.target.value })}

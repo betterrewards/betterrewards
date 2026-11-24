@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ArrowRight, ChevronLeft, Link2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
@@ -7,7 +7,7 @@ import { BrandMark, useBrand } from "~/components/brand";
 import { LetterArt } from "~/components/login-art";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
-import { getLoginOptions } from "~/server/fns/session";
+import { getLoginOptions, getViewer } from "~/server/fns/session";
 
 export const Route = createFileRoute("/login")({
   validateSearch: z.object({
@@ -21,6 +21,13 @@ export const Route = createFileRoute("/login")({
       .optional()
       .catch(undefined),
   }),
+  beforeLoad: async ({ search }) => {
+    const viewer = await getViewer();
+    if (!viewer) return;
+    // A link meant for another account must still be able to sign in as that account.
+    if (search.email && search.email.toLowerCase() !== viewer.email.toLowerCase()) return;
+    throw redirect({ href: search.next && !/^\/[\\/]/.test(search.next) ? search.next : "/" });
+  },
   loader: () => getLoginOptions(),
   component: LoginPage,
 });

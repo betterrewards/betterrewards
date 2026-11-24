@@ -233,6 +233,20 @@ function PortalOverview() {
               {t("rejectionNote", { reason: data.partner.statusReason })}
             </p>
           ) : null}
+          {data.partner.status === "rejected" ? (
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {data.programOpen && "slug" in data.program ? (
+                <Button asChild size="sm">
+                  <Link to="/join/$slug" params={{ slug: data.program.slug }}>
+                    {t("reapply")}
+                  </Link>
+                </Button>
+              ) : null}
+              <Button asChild size="sm" variant="outline">
+                <Link to="/portal/programs">{t("browsePrograms")}</Link>
+              </Button>
+            </div>
+          ) : null}
         </Card>
         <PayeeCard data={data} />
       </>
@@ -450,6 +464,19 @@ function PortalOverview() {
               </li>
             ))}
           </ul>
+          {!data.payee && (pending > 0 || payable > 0) ? (
+            <div className="relative flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary-foreground/15 px-3.5 py-2.5 text-xs">
+              <span>{t("payeeWarningText")}</span>
+              <Link
+                to="/portal/payouts"
+                search={{ program: program.id }}
+                className="inline-flex items-center gap-1 rounded-full bg-primary-foreground px-2.5 py-1 font-bold text-primary hover:opacity-90"
+              >
+                {t("payeeWarningCta")}
+                <ArrowRight className="size-3" aria-hidden />
+              </Link>
+            </div>
+          ) : null}
           <Link
             to="/portal/payouts"
             search={{ program: program.id }}

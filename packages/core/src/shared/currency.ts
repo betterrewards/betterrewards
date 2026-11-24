@@ -57,3 +57,39 @@ export function formatMinorUnits(amount: number, currency: string): string {
   const padded = digits.padStart(exponent + 1, "0");
   return `${sign}${padded.slice(0, -exponent)}.${padded.slice(-exponent)}`;
 }
+
+/** Settlement conversion details from a Stripe Charge + its BalanceTransaction. */
+export type PaymentSettlement = {
+  /** Original charge amount in the payment currency's minor units (e.g. 15000 for ¥15,000 JPY). */
+  chargeAmount: number;
+  /** Original charge currency (lowercase ISO 4217). */
+  chargeCurrency: string;
+  /** Gross settled amount in the account's settlement minor units (before Stripe processing fees). */
+  settledAmount: number;
+  /** Stripe account settlement currency (lowercase ISO 4217, e.g. "usd"). */
+  settledCurrency: string;
+  /** Optional Stripe major-to-major FX rate, used as fallback when chargeAmount is 0. */
+  exchangeRate?: number | null;
+};
+
+/**
+ * Converts a minor-unit amount from a payment's currency into Stripe's settlement currency.
+ * Using `settledAmount / chargeAmount` naturally accounts for both the FX rate and any
+ * decimal-precision difference (e.g. 0-decimal JPY -> 2-decimal USD).
+ */
+export function convertToSettlementCurrency(
+  amountMinor: number,
+  settlement: PaymentSettlement,
+): number {
+  const from = normalizeCurrency(settlement.chargeCurrency);
+  const to = normalizeCurrency(settlement.settledCurrency);
+  if (from === to) return amountMinor;
+  if (settlement.chargeAmount > 0 && settlement.settledAmount > 0) {
+    return Math.round((amountMinor * settlement.settledAmount) / settlement.chargeAmount);
+  }
+  if (settlement.exchangeRate != null && settlement.exchangeRate > 0) {
+    const scale = 10 ** (currencyExponent(to) - currencyExponent(from));
+    return Math.round(amountMinor * settlement.exchangeRate * scale);
+  }
+  return amountMinor;
+}

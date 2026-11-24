@@ -1,11 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
-import { getContext } from "~/server/context";
+import { getContext, getStripe } from "~/server/context";
 import { QUEUES } from "~/server/queue";
 import { clientIp, tooManyRequests } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
 import { ServiceError } from "~/server/services/errors";
-import { CONSENT_STATE_COOKIE, completeConsent } from "~/server/services/network";
+import {
+  CONSENT_STATE_COOKIE,
+  completeConsent,
+  resolveNetworkConfig,
+} from "~/server/services/network";
 
 function readCookie(request: Request, name: string): string | undefined {
   for (const part of (request.headers.get("cookie") ?? "").split(";")) {
@@ -28,11 +32,15 @@ export const Route = createFileRoute("/api/network/consent")({
         const assertion = new URL(request.url).searchParams.get("assertion") ?? "";
         const clear = `${CONSENT_STATE_COOKIE}=; Path=/api/network; HttpOnly; SameSite=Lax; Max-Age=0`;
         try {
+          const config = await resolveNetworkConfig(ctx.db, ctx.env);
           const { email, created, programId } = await completeConsent(
             ctx.db,
-            ctx.account,
-            ctx.network,
-            { assertion, state: readCookie(request, CONSENT_STATE_COOKIE) },
+            (await getStripe()).account,
+            config,
+            {
+              assertion,
+              state: readCookie(request, CONSENT_STATE_COOKIE),
+            },
           );
           for (const partnerId of created) {
             await ctx.jobs.send(

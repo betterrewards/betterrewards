@@ -1,0 +1,285 @@
+import { AlertTriangle, Check, ExternalLink } from "lucide-react";
+import { useState } from "react";
+import { useTranslations } from "use-intl";
+import { CopyField, Field, useAction } from "~/components/kit";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { KEY_PERMISSION_CHECKLIST, stripeRestrictedKeyUrl } from "~/lib/stripe-links";
+import { saveStripeKeyFn, saveStripeWebhookSecretFn } from "~/server/fns/admin";
+import type { StripeConnectionView, StripeConnectResult } from "~/server/services/stripe-setup";
+
+export type StripeConnectData = {
+  connection: StripeConnectionView;
+  webhookUrl: string;
+  appUrl: string;
+  requiredEvents: readonly string[];
+};
+
+function Notice({ tone, children }: { tone: "ok" | "warn"; children: React.ReactNode }) {
+  return (
+    <p
+      role="status"
+      className={`flex items-start gap-2 rounded-lg border p-3 text-xs ${
+        tone === "ok" ? "border-chart-3/40 bg-chart-3/10" : "border-chart-2/50 bg-chart-2/10"
+      }`}
+    >
+      {tone === "ok" ? (
+        <Check className="mt-0.5 size-4 flex-none text-chart-3" aria-hidden />
+      ) : (
+        <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden />
+      )}
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/**
+ * Connecting Stripe without environment variables: create a restricted key with one click,
+ * paste it, and betterrewards stores it encrypted and creates its webhook endpoint. The
+ * manual webhook form only appears when that cannot work (local URL, missing permission).
+ */
+export function StripeConnect({ data, keyName }: { data: StripeConnectData; keyName: string }) {
+  const t = useTranslations("stripeConnect");
+  const tst = useTranslations("stripe");
+  const { run, pending } = useAction();
+  const { connection } = data;
+  const [apiKey, setApiKey] = useState("");
+  const [secret, setSecret] = useState("");
+  const [replacing, setReplacing] = useState(false);
+  const [result, setResult] = useState<StripeConnectResult | null>(null);
+
+  const keyFromEnv = connection.apiKeySource === "environment";
+  const keySaved = connection.apiKeySource === "database";
+  const showKeyForm = connection.canEdit && !keyFromEnv && (!keySaved || replacing);
+  const needsManualWebhook =
+    connection.apiKeySource !== null && connection.webhookSecretSource === null;
+
+  const resultMessage = (outcome: StripeConnectResult) => {
+    switch (outcome.webhook) {
+      case "created":
+        return { tone: "ok" as const, text: t("resultCreated") };
+      case "exists":
+        return { tone: "ok" as const, text: t("resultExists") };
+      case "environment":
+        return { tone: "ok" as const, text: t("resultEnvironment") };
+      case "needs_public_url":
+        return {
+          tone: "warn" as const,
+          text: t("resultNeedsPublicUrl", { url: data.appUrl, webhookUrl: data.webhookUrl }),
+        };
+      case "no_permission":
+        return { tone: "warn" as const, text: t("resultNoPermission") };
+      default:
+        return { tone: "warn" as const, text: t("resultConflict") };
+    }
+  };
+
+  return (
+    <div className="grid gap-3">
+      {connection.undecryptable ? <Notice tone="warn">{t("undecryptable")}</Notice> : null}
+
+      <div className="rounded-lg border p-3">
+        <div className="mb-1 text-sm font-medium">{t("stepKey")}</div>
+        <p className="mb-2 text-xs text-muted-foreground">{t("stepKeyHint")}</p>
+        <dl className="mb-3 grid gap-1.5 rounded-md border bg-muted/30 p-2.5 text-xs">
+          {(
+            [
+              ["read", t("permsRead")],
+              ["webhook", t("permsWebhook")],
+              ["discounts", t("permsDiscounts")],
+            ] as const
+          ).map(([group, level]) => (
+            <div
+              key={group}
+              className="grid gap-0.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:gap-3"
+            >
+              <dt className="font-medium">{KEY_PERMISSION_CHECKLIST[group].join(", ")}</dt>
+              <dd className="m-0 text-muted-foreground">{level}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm">
+            <a href={stripeRestrictedKeyUrl({ name: keyName })} target="_blank" rel="noreferrer">
+              {tst("createKey")}
+              <ExternalLink className="size-3.5" aria-hidden />
+            </a>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <a
+              href={stripeRestrictedKeyUrl({ name: keyName, testMode: true })}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {tst("createTestKey")}
+              <ExternalLink className="size-3.5" aria-hidden />
+            </a>
+          </Button>
+        </div>
+      </div>
+
+      <div className="rounded-lg border p-3">
+        <div className="mb-1 text-sm font-medium">{t("stepPaste")}</div>
+        <p className="mb-2 text-xs text-muted-foreground">{t("stepPasteHint")}</p>
+        {keyFromEnv ? (
+          <Notice tone="ok">{t("fromEnvironment", { last4: connection.apiKeyLast4 ?? "" })}</Notice>
+        ) : !connection.canEdit ? (
+          <p className="text-xs text-muted-foreground">{t("ownerOnly")}</p>
+        ) : null}
+        {keySaved && !replacing ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Notice tone="ok">{t("saved", { last4: connection.apiKeyLast4 ?? "" })}</Notice>
+            {connection.canEdit ? (
+              <Button type="button" size="sm" variant="outline" onClick={() => setReplacing(true)}>
+                {t("replace")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {showKeyForm ? (
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run(() => saveStripeKeyFn({ data: { apiKey } })).then((outcome) => {
+                if (!outcome) return;
+                setResult(outcome);
+                setApiKey("");
+                setReplacing(false);
+              });
+            }}
+          >
+            <div className="min-w-0 flex-1">
+              <Field label={t("keyLabel")} htmlFor="stripe-key">
+                <Input
+                  id="stripe-key"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  required
+                  placeholder="rk_live_…"
+                  value={apiKey}
+                  onChange={(event) => setApiKey(event.target.value)}
+                />
+              </Field>
+            </div>
+            <Button type="submit" disabled={pending || !apiKey.trim()}>
+              {pending ? t("connecting") : t("connect")}
+            </Button>
+            {replacing ? (
+              <Button type="button" variant="ghost" onClick={() => setReplacing(false)}>
+                {t("cancel")}
+              </Button>
+            ) : null}
+          </form>
+        ) : null}
+        {result ? (
+          <div className="mt-3 grid gap-2">
+            {(() => {
+              const message = resultMessage(result);
+              return <Notice tone={message.tone}>{message.text}</Notice>;
+            })()}
+            {result.missingPermissions.length > 0 ? (
+              <Notice tone="warn">
+                {t("missingPermissions", { list: result.missingPermissions.join(", ") })}
+              </Notice>
+            ) : null}
+          </div>
+        ) : null}
+        {connection.webhookSecretSource ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {t("webhookReady", {
+              source:
+                connection.webhookSecretSource === "environment"
+                  ? t("sourceEnvironment")
+                  : t("sourceDatabase"),
+            })}
+          </p>
+        ) : null}
+      </div>
+
+      {needsManualWebhook ? (
+        <div className="rounded-lg border p-3">
+          <div className="mb-1 text-sm font-medium">{t("manualTitle")}</div>
+          <p className="mb-2 text-xs text-muted-foreground">{t("manualHint")}</p>
+          <div className="grid gap-2">
+            <CopyField value={data.webhookUrl} />
+            <div className="flex flex-wrap gap-1.5">
+              {data.requiredEvents.map((event) => (
+                <code key={event} className="rounded border bg-muted px-2 py-0.5 text-[11px]">
+                  {event}
+                </code>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm" variant="outline">
+                <a
+                  href="https://dashboard.stripe.com/webhooks/create"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t("openWebhooks")}
+                  <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+              </Button>
+              <Button asChild size="sm" variant="ghost">
+                <a
+                  href="https://dashboard.stripe.com/test/webhooks/create"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t("testMode")}
+                  <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+              </Button>
+            </div>
+            {connection.canEdit ? (
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void run(() => saveStripeWebhookSecretFn({ data: { secret } })).then(
+                    (outcome) => {
+                      if (outcome?.ok) setSecret("");
+                    },
+                  );
+                }}
+              >
+                <div className="min-w-0 flex-1">
+                  <Field label={t("secretLabel")} htmlFor="stripe-webhook-secret">
+                    <Input
+                      id="stripe-webhook-secret"
+                      type="password"
+                      autoComplete="off"
+                      spellCheck={false}
+                      required
+                      placeholder="whsec_…"
+                      value={secret}
+                      onChange={(event) => setSecret(event.target.value)}
+                    />
+                  </Field>
+                </div>
+                <Button type="submit" variant="outline" disabled={pending || !secret.trim()}>
+                  {t("saveSecret")}
+                </Button>
+              </form>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      <details className="rounded-lg border p-3 text-xs">
+        <summary className="cursor-pointer font-medium">{t("envTitle")}</summary>
+        <p className="mt-2 text-muted-foreground">{t("envHint")}</p>
+        <pre className="my-2 overflow-x-auto rounded-md border bg-muted p-2.5 font-mono">
+          {"STRIPE_API_KEY=rk_live_…\nSTRIPE_WEBHOOK_SECRET=whsec_…"}
+        </pre>
+        <ul className="m-0 grid list-disc gap-1 pl-5 text-muted-foreground">
+          <li>{t("envVercel")}</li>
+          <li>{t("envCloudflare")}</li>
+          <li>{t("envDocker")}</li>
+        </ul>
+      </details>
+    </div>
+  );
+}

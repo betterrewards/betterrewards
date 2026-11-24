@@ -7,7 +7,7 @@ import {
   type NormalizedPayment,
   planEarning,
   planReversal,
-  type RevenueLineItem,
+  settlePayment,
 } from "@betterrewards/core";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
@@ -23,6 +23,7 @@ import {
   users,
 } from "../db/schema/index";
 import { recordAudit } from "../services/audit";
+import { recordAttributionCheck } from "../services/install";
 import { loadAttributionPartners, loadPartnerTerms } from "../services/terms";
 import type { StripeGateway } from "./gateway";
 import { promotionCodeIdsFromDiscounts } from "./gateway";
@@ -42,6 +43,8 @@ export type ProcessDeps = {
   /** Null when STRIPE_API_KEY is not configured; events needing API reads then fail and retry. */
   gateway: StripeGateway | null;
   now: () => Date;
+  /** The install check's test click id: a payment carrying it proves checkout passes clicks. */
+  installCheckClickId?: string | null;
 };
 
 type Outcome = Record<string, unknown> & { result: string };
@@ -145,7 +148,12 @@ type Signals = {
 
 async function resolveReferral(
   tx: Tx,
-  input: { customerKey: string; signals: () => Promise<Signals>; occurredAt: Date },
+  input: {
+    customerKey: string;
+    signals: () => Promise<Signals>;
+    occurredAt: Date;
+    installCheckClickId?: string | null;
+  },
 ): Promise<{ referral: typeof referrals.$inferSelect | null; decision: string }> {
   const [existing] = await tx
     .select()
@@ -154,6 +162,11 @@ async function resolveReferral(
   if (existing) return { referral: existing, decision: "existing" };
 
   const signals = await input.signals();
+  // The owner's own test purchase: proves the integration, credits nobody.
+  if (input.installCheckClickId && signals.clickId === input.installCheckClickId) {
+    await recordAttributionCheck(tx, input.occurredAt);
+    return { referral: null, decision: "install_check" };
+  }
   const [promo] = signals.promotionCodeIds.length
     ? await tx
         .select({ id: promotionCodes.id, partnerId: promotionCodes.partnerId })
@@ -333,15 +346,21 @@ async function handleCheckout(
   const paymentIntentId = stripeIdOf(session.payment_intent);
   const isPaidOneTime =
     session.mode === "payment" && session.payment_status === "paid" && paymentIntentId !== null;
-  const lineItems: RevenueLineItem[] | null = isPaidOneTime
-    ? await requireGateway(deps).listCheckoutLineItems(session.id)
-    : null;
+  const gateway = isPaidOneTime ? requireGateway(deps) : null;
+  const [lineItems, settlement] =
+    isPaidOneTime && gateway && paymentIntentId
+      ? await Promise.all([
+          gateway.listCheckoutLineItems(session.id),
+          gateway.getPaymentSettlement?.(paymentIntentId) ?? Promise.resolve(null),
+        ])
+      : [null, null];
 
   return deps.db.transaction(async (tx) => {
     const { referral, decision } = await resolveReferral(tx, {
       customerKey,
       signals: async () => signals,
       occurredAt,
+      installCheckClickId: deps.installCheckClickId,
     });
     if (!referral) return { result: "unattributed", reason: decision };
     if (!isPaidOneTime || !lineItems || !paymentIntentId || !session.currency) {
@@ -350,12 +369,15 @@ async function handleCheckout(
     const earning = await recordEarning(deps, tx, {
       referral,
       eventId,
-      payment: {
-        paymentKey: paymentIntentId,
-        currency: session.currency,
-        occurredAt,
-        lineItems,
-      },
+      payment: settlePayment(
+        {
+          paymentKey: paymentIntentId,
+          currency: session.currency,
+          occurredAt,
+          lineItems,
+        },
+        settlement,
+      ),
     });
     return { ...earning, referralId: referral.id, decision };
   });
@@ -376,8 +398,11 @@ async function handleInvoicePaid(
   const lineItems = invoice.lines.has_more
     ? await gateway.listInvoiceLines(invoice.id)
     : invoice.lines.data.map(invoiceLineToRevenue);
-  const paymentKey =
-    (await gateway.getInvoicePaymentIntentId(invoice.id)) ?? `invoice:${invoice.id}`;
+  const paymentIntentId = await gateway.getInvoicePaymentIntentId(invoice.id);
+  const paymentKey = paymentIntentId ?? `invoice:${invoice.id}`;
+  const settlement = paymentIntentId
+    ? ((await gateway.getPaymentSettlement?.(paymentIntentId)) ?? null)
+    : null;
   const paidAt = invoice.status_transitions?.paid_at;
 
   // Attribution signals are only fetched when the customer has no referral yet: the customer's
@@ -401,17 +426,21 @@ async function handleInvoicePaid(
       customerKey: customerId,
       signals,
       occurredAt,
+      installCheckClickId: deps.installCheckClickId,
     });
     if (!referral) return { result: "unattributed", reason: decision };
     const earning = await recordEarning(deps, tx, {
       referral,
       eventId,
-      payment: {
-        paymentKey,
-        currency: invoice.currency,
-        occurredAt: paidAt ? new Date(paidAt * 1000) : occurredAt,
-        lineItems,
-      },
+      payment: settlePayment(
+        {
+          paymentKey,
+          currency: invoice.currency,
+          occurredAt: paidAt ? new Date(paidAt * 1000) : occurredAt,
+          lineItems,
+        },
+        settlement,
+      ),
     });
     return { ...earning, referralId: referral.id, decision };
   });
