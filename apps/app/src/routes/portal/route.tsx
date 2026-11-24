@@ -49,8 +49,8 @@ function PortalLayout() {
       nav={[
         {
           label: t("groups.earning"),
-          // Until a program approves them, partners only need the overview (their application),
-          // the programs and their account: the other pages would all be empty.
+          // Until a program approves them, partners only need the overview (their application)
+          // and their account: the other pages would all be empty.
           items: [
             { to: "/portal", label: t("overview"), icon: LayoutDashboard, exact: true },
             ...(approved
@@ -60,10 +60,17 @@ function PortalLayout() {
                   { to: "/portal/analytics", label: t("analytics"), icon: BarChart3 },
                 ]
               : []),
-            { to: "/portal/programs", label: t("programs"), icon: Compass },
           ],
         },
-        { items: [{ to: "/portal/account", label: t("account"), icon: UserRound }] },
+        {
+          label: t("groups.account"),
+          items: [
+            ...(canDiscover
+              ? [{ to: "/portal/programs", label: t("programs"), icon: Compass }]
+              : []),
+            { to: "/portal/account", label: t("account"), icon: UserRound },
+          ],
+        },
       ]}
     >
       <Outlet />

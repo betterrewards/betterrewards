@@ -132,22 +132,20 @@ export async function portalChecklist(
   input: { partnerIds: string[]; approved: boolean; hasPayee: boolean; programId: string },
 ): Promise<ChecklistStep[]> {
   const ids = input.partnerIds;
-  const [clickCount, customerCount, earnings] = ids.length
+  const [clickCount, earnings] = ids.length
     ? await Promise.all([
         db.$count(clicks, inArray(clicks.partnerId, ids)),
-        db.$count(referrals, inArray(referrals.partnerId, ids)),
         db.$count(
           commissionEntries,
           and(inArray(commissionEntries.partnerId, ids), eq(commissionEntries.kind, "earning")),
         ),
       ])
-    : [0, 0, 0];
+    : [0, 0];
   const query = `?program=${input.programId}`;
   return [
     { key: "approved", done: input.approved, href: `/portal/programs${query}` },
-    { key: "payout", done: input.hasPayee, href: `/portal/account${query}#payout-method` },
+    { key: "payout", done: input.hasPayee, href: `/portal/account?tab=payout` },
     { key: "share", done: clickCount > 0, href: `/portal/links${query}` },
-    { key: "customer", done: customerCount > 0, href: `/portal/analytics${query}` },
     { key: "commission", done: earnings > 0, href: `/portal/payouts${query}` },
   ];
 }

@@ -35,17 +35,28 @@ function SubNav({ items }: { items: SubNavItem[] }) {
   );
 }
 
-/** Shared horizontal tab bar across General settings, Stripe, Tracking, Webhooks, Network & Audit. */
+/** Shared horizontal tab bar across Integrations: Stripe, Tracking, Webhooks & Network. */
+export function AdminIntegrationsTabs() {
+  const t = useTranslations("nav");
+  return (
+    <SubNav
+      items={[
+        { to: "/admin/stripe", label: t("stripe") },
+        { to: "/admin/install", label: t("install") },
+        { to: "/admin/webhooks", label: t("webhooks") },
+        { to: "/admin/network", label: t("network") },
+      ]}
+    />
+  );
+}
+
+/** Shared horizontal tab bar across Settings: General & Audit log. */
 export function AdminSettingsTabs() {
   const t = useTranslations("nav");
   return (
     <SubNav
       items={[
         { to: "/admin/settings", label: t("general"), exact: true },
-        { to: "/admin/stripe", label: t("stripe") },
-        { to: "/admin/install", label: t("install") },
-        { to: "/admin/webhooks", label: t("webhooks") },
-        { to: "/admin/network", label: t("network") },
         { to: "/admin/audit", label: t("audit") },
       ]}
     />

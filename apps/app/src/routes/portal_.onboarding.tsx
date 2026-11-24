@@ -4,28 +4,17 @@ import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { ApplyForm } from "~/components/apply-form";
-import {
-  Card,
-  CopyField,
-  Empty,
-  Field,
-  nativeSelectClass,
-  StatusBadge,
-  useAction,
-} from "~/components/kit";
+import { Card, CopyField, Empty, StatusBadge, useAction } from "~/components/kit";
 import { LinkBuilder } from "~/components/link-builder";
 import { OnboardingFrame, type OnboardingStepItem } from "~/components/onboarding-frame";
 import { PartnerProfileForm } from "~/components/partner-profile-form";
+import { PayeeMethodFields, type PayeeMethodOption } from "~/components/portal";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
-import { Textarea } from "~/components/ui/textarea";
 import { formatDateTime, formatMoney, useDisplayTimeZone } from "~/lib/format";
 import { PARTNER_ONBOARDING_STEPS, type PartnerOnboardingStep } from "~/lib/onboarding";
 import { completePartnerOnboardingFn, getPartnerOnboardingFn } from "~/server/fns/onboarding";
 import { savePayeeFn } from "~/server/fns/portal";
 import { getViewer } from "~/server/fns/session";
-
-const METHODS = ["paypal", "wise", "bank_transfer", "other"] as const;
 
 export const Route = createFileRoute("/portal_/onboarding")({
   validateSearch: z.object({
@@ -112,11 +101,14 @@ function PartnerOnboardingPage() {
   }, [testWaiting, router]);
 
   // Step 3: Payout method form state
-  const [method, setMethod] = useState<(typeof METHODS)[number]>(data.payee?.method ?? "paypal");
+  const [method, setMethod] = useState<PayeeMethodOption>(data.payee?.method ?? "paypal");
   const [details, setDetails] = useState(data.payee?.details ?? "");
   const [legalName, setLegalName] = useState(data.payee?.legalName ?? "");
   const [taxId, setTaxId] = useState(data.payee?.taxId ?? "");
 
+  // Partners who already applied on `/join/$slug` skip the program step, so show a clean 3-step flow.
+  const hideProgramStep =
+    Boolean(search.program) && data.status.programDone && !cameFromProgramStep;
   const steps: OnboardingStepItem[] = [
     {
       key: "profile",
@@ -124,13 +116,17 @@ function PartnerOnboardingPage() {
       done: data.status.profileDone,
       required: true,
     },
-    {
-      key: "program",
-      label: t("steps.program"),
-      done: data.status.programDone,
-      required: true,
-      locked: !data.status.profileDone,
-    },
+    ...(hideProgramStep
+      ? []
+      : [
+          {
+            key: "program",
+            label: t("steps.program"),
+            done: data.status.programDone,
+            required: true,
+            locked: !data.status.profileDone,
+          },
+        ]),
     {
       key: "payout",
       label: t("steps.payout"),
@@ -280,10 +276,47 @@ function PartnerOnboardingPage() {
                         ) : null}
                       </div>
                       {selected ? (
-                        <div className="mt-4 border-t pt-4">
+                        <div className="mt-4 grid gap-4 border-t pt-4">
+                          <dl className="m-0 grid gap-1.5 rounded-lg border bg-card/70 px-3 py-2.5 text-xs sm:grid-cols-2">
+                            <div className="flex justify-between gap-2">
+                              <dt className="text-muted-foreground">{tj("termHold")}</dt>
+                              <dd className="m-0 font-medium">
+                                {program.holdDays > 0 ? `${program.holdDays}d` : tj("termHoldNone")}
+                              </dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <dt className="text-muted-foreground">{tj("termWindow")}</dt>
+                              <dd className="m-0 font-medium">{program.attributionWindowDays}d</dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <dt className="text-muted-foreground">{tj("termMinimum")}</dt>
+                              <dd className="m-0 font-medium">
+                                {Object.entries(data.company.payoutMinimums).filter(
+                                  ([, amount]) => amount > 0,
+                                ).length > 0
+                                  ? Object.entries(data.company.payoutMinimums)
+                                      .filter(([, amount]) => amount > 0)
+                                      .map(([currency, amount]) =>
+                                        formatMoney(amount, currency, locale),
+                                      )
+                                      .join(", ")
+                                  : tj("termMinimumNone")}
+                              </dd>
+                            </div>
+                            <div className="flex justify-between gap-2">
+                              <dt className="text-muted-foreground">{tj("termPayout")}</dt>
+                              <dd className="m-0 font-medium">
+                                {data.company.payoutDay
+                                  ? tj("termPayoutDay", { day: data.company.payoutDay })
+                                  : tj("termPayoutManual")}
+                              </dd>
+                            </div>
+                          </dl>
                           <ApplyForm
                             programSlug={program.slug}
                             defaultName={data.user.name}
+                            defaultNote={data.profile?.bio ?? null}
+                            hideProfileFields
                             submitLabel={t("program.applyAndContinue")}
                             terms={data.terms}
                             hasDiscount={Boolean(program.discountBps)}
@@ -331,52 +364,17 @@ function PartnerOnboardingPage() {
               });
             }}
           >
-            <Field label={tp("payeeMethod")}>
-              <select
-                aria-label={tp("payeeMethod")}
-                className={nativeSelectClass}
-                value={method}
-                onChange={(event) =>
-                  setMethod(METHODS.find((value) => value === event.target.value) ?? "other")
-                }
-              >
-                {METHODS.map((value) => (
-                  <option key={value} value={value}>
-                    {tp(`methods.${value}`)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label={tp("payeeDetails")} hint={tp("payeeHint")}>
-              <Textarea
-                aria-label={tp("payeeDetails")}
-                required
-                minLength={3}
-                maxLength={1000}
-                rows={3}
-                placeholder={tp("payeeDetailsPlaceholder")}
-                value={details}
-                onChange={(event) => setDetails(event.target.value)}
-              />
-            </Field>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={tp("legalName")} hint={tp("legalNameHint")} htmlFor="ob-payee-legal">
-                <Input
-                  id="ob-payee-legal"
-                  maxLength={200}
-                  value={legalName}
-                  onChange={(event) => setLegalName(event.target.value)}
-                />
-              </Field>
-              <Field label={tp("taxId")} hint={tp("taxIdHint")} htmlFor="ob-payee-tax">
-                <Input
-                  id="ob-payee-tax"
-                  maxLength={64}
-                  value={taxId}
-                  onChange={(event) => setTaxId(event.target.value)}
-                />
-              </Field>
-            </div>
+            <PayeeMethodFields
+              method={method}
+              onMethodChange={setMethod}
+              details={details}
+              onDetailsChange={setDetails}
+              legalName={legalName}
+              onLegalNameChange={setLegalName}
+              taxId={taxId}
+              onTaxIdChange={setTaxId}
+              idPrefix="ob-payee"
+            />
             <div className="flex items-center justify-between gap-2 border-t pt-4">
               <Button
                 type="button"

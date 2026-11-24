@@ -13,6 +13,9 @@ type CodeState = "idle" | "checking" | "available" | "taken" | "invalid";
 export function ApplyForm(props: {
   programSlug: string;
   defaultName: string;
+  defaultNote?: string | null;
+  /** Hide duplicate name & note inputs when the partner already filled them in onboarding step 1. */
+  hideProfileFields?: boolean;
   submitLabel: string;
   /** The partner agreement; when set, it must be accepted. */
   terms?: string | null;
@@ -23,7 +26,7 @@ export function ApplyForm(props: {
   const t = useTranslations("join");
   const { run, pending } = useAction();
   const [name, setName] = useState(props.defaultName);
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(props.defaultNote ?? "");
   const [code, setCode] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [checked, setChecked] = useState<{ code: string; state: CodeState } | null>(null);
@@ -78,8 +81,12 @@ export function ApplyForm(props: {
         });
       }}
     >
-      <Label htmlFor="name">{t("nameLabel")}</Label>
-      <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
+      {props.hideProfileFields ? null : (
+        <>
+          <Label htmlFor="name">{t("nameLabel")}</Label>
+          <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
+        </>
+      )}
       <Label htmlFor="code">{t("codeLabel")}</Label>
       <Input
         id="code"
@@ -103,8 +110,12 @@ export function ApplyForm(props: {
           ? t(props.hasDiscount ? "codeHintDiscount" : "codeHint")
           : t(`codeStatus.${codeState}`)}
       </p>
-      <Label htmlFor="note">{t("noteLabel")}</Label>
-      <Textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} />
+      {props.hideProfileFields ? null : (
+        <>
+          <Label htmlFor="note">{t("noteLabel")}</Label>
+          <Textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} />
+        </>
+      )}
       {props.terms ? (
         <div className="grid gap-2 rounded-md border p-3 text-sm">
           <details>

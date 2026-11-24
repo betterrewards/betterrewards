@@ -11,13 +11,18 @@ import { Input } from "~/components/ui/input";
 import { formatMoney } from "~/lib/format";
 import { getJoinPage } from "~/server/fns/portal";
 
+const hasProgramWord = (name: string) => /\bprogram\b|计划/i.test(name);
+
 // Public program page: who is behind it, the full terms, and the application (after signing in).
 export const Route = createFileRoute("/join/$slug")({
   loader: ({ params }) => getJoinPage({ data: { slug: params.slug } }),
   head: ({ loaderData }) => {
     if (!loaderData) return {};
     const { program, company } = loaderData;
-    const title = `${program.name} partner program${company.name ? ` · ${company.name}` : ""}`;
+    const baseTitle = hasProgramWord(program.name)
+      ? program.name
+      : `${program.name} partner program`;
+    const title = `${baseTitle}${company.name ? ` · ${company.name}` : ""}`;
     const rate =
       program.rateType === "percent"
         ? `Earn ${(program.rateBps ?? 0) / 100}% commission`
@@ -129,6 +134,7 @@ function JoinPage() {
     rejectionReason,
     payoutMinimums,
     payoutDay,
+    autoApprove,
     terms,
   } = Route.useLoaderData();
   const { slug } = Route.useParams();
@@ -169,7 +175,9 @@ function JoinPage() {
             {company.name ? <span className="font-display text-lg">{company.name}</span> : null}
           </div>
         ) : null}
-        <h1 className="text-2xl">{t("title", { program: program.name })}</h1>
+        <h1 className="text-2xl">
+          {t(hasProgramWord(program.name) ? "titleDirect" : "title", { program: program.name })}
+        </h1>
         <p className="mt-3 text-sm font-medium">
           {rate} {duration}
         </p>
@@ -288,7 +296,7 @@ function JoinPage() {
             <ApplyForm
               programSlug={slug}
               defaultName={viewer.name}
-              submitLabel={t("apply")}
+              submitLabel={autoApprove ? t("apply") : t("continueApplication")}
               terms={terms}
               hasDiscount={Boolean(program.discountBps)}
               onApplied={() => {

@@ -144,6 +144,7 @@ export const getPartnerOnboardingStatusFn = createServerFn({ method: "GET" }).ha
       requiredComplete: true,
       hasApprovedProgram: false,
       hasOpenPrograms: false,
+      hasOtherOpenPrograms: false,
       completedAt: null,
     };
   }
@@ -181,6 +182,7 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
       durationMonths: program.durationMonths,
       holdDays: program.holdDays,
       attributionWindowDays: program.attributionWindowDays,
+      attributionModel: program.attributionModel,
       discountBps: program.discountBps,
       promoNotes: program.promoNotes,
       destinationUrl: program.destinationUrl,

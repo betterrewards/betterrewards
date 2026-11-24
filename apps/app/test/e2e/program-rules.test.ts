@@ -580,7 +580,7 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
       hasPayee: false,
       programId,
     });
-    expect(portal.map((step) => step.done)).toEqual([true, false, false, false, false]);
+    expect(portal.map((step) => step.done)).toEqual([true, false, false, false]);
     expect(await db.$count(commissionEntries)).toBeGreaterThan(0);
     expect(await db.$count(referrals)).toBeGreaterThan(0);
     expect(await db.$count(partners)).toBeGreaterThan(0);

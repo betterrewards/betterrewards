@@ -1,5 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
-import { ExternalLink } from "lucide-react";
+import { Check, Copy, ExternalLink } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { Card, CopyField, Field, StatusBadge } from "~/components/kit";
@@ -26,10 +26,33 @@ const PAYMENT_WATCH_MS = 15 * 60_000;
 const POLL_MS = 3000;
 
 function CodeBlock({ code }: { code: string }) {
+  const tc = useTranslations("common");
+  const [copied, setCopied] = useState(false);
   return (
-    <pre className="overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs leading-relaxed">
-      <code>{code}</code>
-    </pre>
+    <div className="relative">
+      <pre className="overflow-x-auto rounded-md border bg-muted p-3 pr-20 font-mono text-xs leading-relaxed">
+        <code>{code}</code>
+      </pre>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="absolute top-2 right-2 h-7 bg-card/90 px-2 text-xs"
+        onClick={() => {
+          void navigator.clipboard.writeText(code).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          });
+        }}
+      >
+        {copied ? (
+          <Check className="size-3" aria-hidden />
+        ) : (
+          <Copy className="size-3" aria-hidden />
+        )}
+        {copied ? tc("copied") : tc("copy")}
+      </Button>
+    </div>
   );
 }
 

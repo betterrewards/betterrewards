@@ -1,9 +1,10 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router";
 import {
   Banknote,
   BarChart3,
   LayoutDashboard,
   ListChecks,
+  Plug,
   Settings,
   Users,
   Workflow,
@@ -34,6 +35,8 @@ function AdminLayout() {
   const t = useTranslations("nav");
   const { viewer } = Route.useRouteContext();
   const counts = Route.useLoaderData();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const showRecruitPromo = counts.activePartners === 0 && !pathname.startsWith("/admin/partners");
   return (
     <AppShell
       email={viewer.email}
@@ -43,15 +46,20 @@ function AdminLayout() {
         label: viewer.role === "owner" ? t("roles.ownerAccount") : t("roles.adminAccount"),
         to: "/admin/settings",
       }}
-      promo={{
-        eyebrow: t("promoAdmin.eyebrow"),
-        title: t("promoAdmin.title"),
-        cta: t("promoAdmin.cta"),
-        to: "/admin/partners",
-        search: { invite: true },
-      }}
+      promo={
+        showRecruitPromo
+          ? {
+              eyebrow: t("promoAdmin.eyebrow"),
+              title: t("promoAdmin.title"),
+              cta: t("promoAdmin.cta"),
+              to: "/admin/partners",
+              search: { invite: true },
+            }
+          : undefined
+      }
       nav={[
         {
+          label: t("groups.manage"),
           items: [
             { to: "/admin", label: t("overview"), icon: LayoutDashboard, exact: true },
             { to: "/admin/programs", label: t("programs"), icon: Workflow },
@@ -85,17 +93,17 @@ function AdminLayout() {
           items: [
             { to: "/admin/analytics", label: t("analytics"), icon: BarChart3 },
             {
+              to: "/admin/stripe",
+              label: t("integrations"),
+              icon: Plug,
+              badge: counts.networkApplications,
+              includes: ["/admin/install", "/admin/webhooks", "/admin/network"],
+            },
+            {
               to: "/admin/settings",
               label: t("settings"),
               icon: Settings,
-              badge: counts.networkApplications,
-              includes: [
-                "/admin/stripe",
-                "/admin/install",
-                "/admin/webhooks",
-                "/admin/network",
-                "/admin/audit",
-              ],
+              includes: ["/admin/audit"],
             },
           ],
         },

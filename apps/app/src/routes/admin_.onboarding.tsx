@@ -1054,7 +1054,17 @@ function AdminOnboardingPage() {
               <div className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                 {t("launch.shareHeading")}
               </div>
-              <CopyField value={joinUrl} />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <CopyField value={joinUrl} />
+                </div>
+                <Button asChild size="sm" variant="outline">
+                  <a href={joinUrl} target="_blank" rel="noreferrer">
+                    {tp("previewJoin")}
+                    <ExternalLink className="size-3.5" aria-hidden />
+                  </a>
+                </Button>
+              </div>
               <p className="mt-2 text-xs text-muted-foreground">
                 {t("launch.directoryHint", { url: data.appUrl })}
               </p>

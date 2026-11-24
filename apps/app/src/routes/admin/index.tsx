@@ -93,8 +93,11 @@ function Overview() {
           </Button>
         </div>
       </div>
-      {!data.readiness.launchReady ? <NotReadyAlert readiness={data.readiness} /> : null}
-      <SetupChecklist steps={data.checklist} scope="admin" />
+      {!data.readiness.launchReady ? (
+        <NotReadyAlert readiness={data.readiness} />
+      ) : (
+        <SetupChecklist steps={data.checklist} scope="admin" />
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           highlight
@@ -293,7 +296,7 @@ function Overview() {
                     [t("programHold"), t("days", { days: program.holdDays })],
                   ] as const
                 ).map(([label, value]) => (
-                  <div key={label}>
+                  <div key={label} className="flex flex-col justify-between">
                     <dt className="font-mono text-[10px] tracking-[0.1em] text-muted-foreground uppercase">
                       {label}
                     </dt>

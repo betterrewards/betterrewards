@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
-import { AdminSettingsTabs } from "~/components/admin-sub-nav";
+import { AdminIntegrationsTabs } from "~/components/admin-sub-nav";
 import { Card, Empty, Field, PageHeader, StatusBadge, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -51,7 +51,7 @@ function NetworkPage() {
   return (
     <>
       <PageHeader title={t("title")} description={t("description")} />
-      <AdminSettingsTabs />
+      <AdminIntegrationsTabs />
       {search.oauth_error ? (
         <p
           role="alert"

@@ -78,6 +78,7 @@ export function PartnerProfileForm(props: {
     props.initialProfile?.proofFiles ?? [],
   );
   const [uploading, setUploading] = useState(false);
+  const [attemptedSubmit, setAttemptedSubmit] = useState(false);
 
   const validChannels = channels
     .map((channel) => ({
@@ -172,6 +173,7 @@ export function PartnerProfileForm(props: {
       className="grid gap-5"
       onSubmit={(event) => {
         event.preventDefault();
+        setAttemptedSubmit(true);
         if (requireDetails && validChannels.length === 0) {
           toast.error(t("channelRequired"));
           return;
@@ -484,12 +486,20 @@ export function PartnerProfileForm(props: {
         </div>
 
         {requireProof && !hasProof ? (
-          <p className="text-xs font-medium text-destructive">{t("proofRequired")}</p>
+          <p
+            className={
+              attemptedSubmit
+                ? "text-xs font-medium text-destructive"
+                : "text-xs text-muted-foreground"
+            }
+          >
+            {t("proofRequired")}
+          </p>
         ) : null}
       </div>
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={pending || uploading || (requireProof && !hasProof)}>
+        <Button type="submit" disabled={pending || uploading}>
           {props.submitLabel}
         </Button>
       </div>
