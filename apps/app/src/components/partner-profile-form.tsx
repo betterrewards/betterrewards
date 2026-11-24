@@ -34,6 +34,9 @@ const pickChannelKind = (value: string): ChannelKind =>
 const pickAudienceSize = (value: string): AudienceSize | "" =>
   AUDIENCE_SIZES.find((size) => size === value) ?? "";
 
+let channelRowSeq = 1;
+const nextRowId = () => channelRowSeq++;
+
 export function PartnerProfileForm(props: {
   defaultName: string;
   /** Prefills an empty bio (the note from the join page's application). */
@@ -58,10 +61,11 @@ export function PartnerProfileForm(props: {
   const [audienceSize, setAudienceSize] = useState<AudienceSize | "">(
     props.initialProfile?.audienceSize ?? "",
   );
-  const [channels, setChannels] = useState<PartnerChannel[]>(
-    props.initialProfile?.channels.length
+  const [channels, setChannels] = useState<(PartnerChannel & { rowId: number })[]>(() =>
+    (props.initialProfile?.channels.length
       ? props.initialProfile.channels
-      : [{ kind: "other", url: "", followers: "" }],
+      : [{ kind: "other" as const, url: "", followers: "" }]
+    ).map((channel) => ({ ...channel, rowId: nextRowId() })),
   );
   // Rows whose platform the partner picked by hand; the others follow the URL.
   const [kindPicked, setKindPicked] = useState<boolean[]>(() =>
@@ -188,7 +192,7 @@ export function PartnerProfileForm(props: {
                 proofLinks: validProofLinks,
               },
             }),
-          tc("save"),
+          tc("saved"),
         ).then((result) => {
           if (result?.ok) props.onSaved?.();
         });
@@ -258,7 +262,10 @@ export function PartnerProfileForm(props: {
               size="sm"
               variant="outline"
               onClick={() => {
-                setChannels((prev) => [...prev, { kind: "other", url: "", followers: "" }]);
+                setChannels((prev) => [
+                  ...prev,
+                  { kind: "other", url: "", followers: "", rowId: nextRowId() },
+                ]);
                 setKindPicked((prev) => [...prev.slice(0, channels.length), false]);
               }}
             >
@@ -270,7 +277,7 @@ export function PartnerProfileForm(props: {
         <div className="grid gap-2.5">
           {channels.map((channel, index) => (
             <div
-              key={`${channel.kind}-${index}`}
+              key={channel.rowId}
               className="grid gap-2 rounded-lg border bg-card p-3 sm:grid-cols-[140px_1fr_130px_auto]"
             >
               <select

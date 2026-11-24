@@ -1,11 +1,11 @@
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useLocale, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import { BrandMark } from "~/components/brand";
+import { LocaleSwitcher } from "~/components/locale-switcher";
 import { ThemeToggle } from "~/components/theme";
 import { Button } from "~/components/ui/button";
-import { setLocale } from "~/i18n/locale";
 import { authClient } from "~/lib/auth-client";
 
 export type NavItem = {
@@ -51,7 +51,6 @@ export function AppShell(props: {
 }) {
   const t = useTranslations("common");
   const router = useRouter();
-  const locale = useLocale();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const current = activeItem(props.nav, pathname);
   const displayName = props.name?.trim() || props.email;
@@ -87,7 +86,7 @@ export function AppShell(props: {
             </span>
           </span>
         </Link>
-        <nav className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
+        <nav className="flex gap-1 overflow-x-auto pb-1 max-md:pr-6 max-md:[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] md:flex-col md:overflow-visible md:pb-0">
           {props.nav.map((group, index) => (
             <div key={group.label ?? index} className="flex gap-1 md:contents">
               {group.label ? (
@@ -98,22 +97,26 @@ export function AppShell(props: {
                   {group.label}
                 </span>
               ) : null}
-              {group.items.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  activeOptions={{ exact: item.exact ?? false }}
-                  className="flex h-[42px] flex-none items-center gap-3 rounded-xl px-3 text-sm font-medium whitespace-nowrap text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[status=active]:bg-sidebar-primary data-[status=active]:font-semibold data-[status=active]:text-sidebar-primary-foreground"
-                >
-                  <item.icon className="size-[18px]" aria-hidden />
-                  {item.label}
-                  {item.badge ? (
-                    <span className="ml-auto rounded-full bg-chart-2 px-1.5 py-px font-mono text-[11px] leading-4 font-semibold text-[#17183b]">
-                      {item.badge > 99 ? "99+" : item.badge}
-                    </span>
-                  ) : null}
-                </Link>
-              ))}
+              {group.items.map((item) => {
+                const isCurrent = current?.to === item.to;
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    activeOptions={{ exact: item.exact ?? false }}
+                    data-current={isCurrent ? "true" : undefined}
+                    className="flex h-[42px] flex-none items-center gap-3 rounded-xl px-3 text-sm font-medium whitespace-nowrap text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[current=true]:bg-sidebar-primary data-[current=true]:font-semibold data-[current=true]:text-sidebar-primary-foreground data-[status=active]:bg-sidebar-primary data-[status=active]:font-semibold data-[status=active]:text-sidebar-primary-foreground"
+                  >
+                    <item.icon className="size-[18px]" aria-hidden />
+                    {item.label}
+                    {item.badge ? (
+                      <span className="ml-auto rounded-full bg-chart-2 px-1.5 py-px font-mono text-[11px] leading-4 font-semibold text-[#17183b]">
+                        {item.badge > 99 ? "99+" : item.badge}
+                      </span>
+                    ) : null}
+                  </Link>
+                );
+              })}
             </div>
           ))}
         </nav>
@@ -160,19 +163,7 @@ export function AppShell(props: {
               ) : null}
             </nav>
             <div className="ml-auto flex items-center gap-2.5">
-              <select
-                aria-label={t("language")}
-                className="h-9 rounded-xl border bg-card px-2.5 text-sm"
-                value={locale}
-                onChange={(event) => {
-                  void setLocale({
-                    data: { locale: event.target.value === "zh" ? "zh" : "en" },
-                  }).then(() => router.invalidate());
-                }}
-              >
-                <option value="en">English</option>
-                <option value="zh">中文</option>
-              </select>
+              <LocaleSwitcher />
               <ThemeToggle
                 labels={{ light: t("themeLight"), dark: t("themeDark"), system: t("themeSystem") }}
               />

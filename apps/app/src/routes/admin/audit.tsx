@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
+import { AdminSettingsTabs } from "~/components/admin-sub-nav";
 import { Card, Empty, nativeSelectClass, PageHeader } from "~/components/kit";
 import {
   Table,
@@ -48,6 +49,7 @@ function AuditPage() {
           </select>
         }
       />
+      <AdminSettingsTabs />
       <Card>
         {events.length === 0 ? (
           <Empty>{t("empty")}</Empty>

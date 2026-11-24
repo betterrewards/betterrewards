@@ -18,7 +18,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { EntriesTable } from "~/components/entries-table";
-import { formatDate, useDisplayTimeZone } from "~/lib/format";
+import { formatDate } from "~/lib/format";
 import { partnerShortLink } from "~/lib/links";
 import {
   addReferralCodeFn,
@@ -39,12 +39,12 @@ function PartnerPage() {
   const tpp = useTranslations("partnerProfile");
   const tc = useTranslations("common");
   const locale = useLocale();
-  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { partner, program } = data;
   const { run, pending } = useAction();
   const [newCode, setNewCode] = useState("");
   const [promoId, setPromoId] = useState("");
+  const isPending = partner.status === "pending";
 
   const links = data.codes
     .filter((code) => !code.disabledAt)
@@ -243,186 +243,244 @@ function PartnerPage() {
         )}
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title={t("links")}>
-          {links.length === 0 ? (
-            <Empty>{tc("none")}</Empty>
-          ) : (
-            <div className="grid gap-2">
-              {links.map((link) => (
-                <CopyField key={link} value={link} />
-              ))}
-            </div>
-          )}
-          {partner.applicationNote ? (
-            <p className="mt-4 text-sm text-muted-foreground">
-              {t("applicationNote")}: {partner.applicationNote}
-            </p>
-          ) : null}
-          {partner.statusReason ? (
-            <p className="mt-2 text-sm text-muted-foreground">
-              {t("rejectReason")}: {partner.statusReason}
-            </p>
-          ) : null}
-          <p className="mt-2 text-sm text-muted-foreground">
-            {t("termsAccepted")}:{" "}
-            {partner.termsAcceptedAt
-              ? formatDate(partner.termsAcceptedAt, locale, timeZone)
-              : tc("none")}
-          </p>
-          <div className="mt-4 grid gap-1 text-sm">
-            <span className="font-medium">{t("payee")}</span>
-            {data.payee ? (
-              <span className="whitespace-pre-wrap text-muted-foreground">
-                {t(`payeeMethods.${data.payee.method}`)}:{" "}
-                {data.payee.details ?? t("payeeUnreadable")}
-                {data.payee.legalName ? `\n${t("legalName")}: ${data.payee.legalName}` : ""}
-                {data.payee.taxId ? `\n${t("taxId")}: ${data.payee.taxId}` : ""}
-              </span>
-            ) : (
-              <span className="text-muted-foreground">{t("payeeMissing")}</span>
-            )}
-          </div>
-          {data.otherPrograms.length > 0 ? (
-            <div className="mt-4 grid gap-1 text-sm">
-              <span className="font-medium">{t("otherPrograms")}</span>
-              {data.otherPrograms.map((other) => (
-                <Link
-                  key={other.partnerId}
-                  to="/admin/partners/$id"
-                  params={{ id: other.partnerId }}
-                  className="underline"
-                >
-                  {other.programName} ({other.status})
-                </Link>
-              ))}
-            </div>
-          ) : null}
-        </Card>
-
-        <Card title={tc("amount")}>
-          {data.balances.length === 0 ? (
-            <Empty>{tc("none")}</Empty>
-          ) : (
-            <ul className="grid gap-2 text-sm">
-              {data.balances.map((balance) => (
-                <li key={balance.currency} className="grid grid-cols-3 gap-2">
-                  <span>
-                    <StatusBadge state="pending" />{" "}
-                    <Money amount={balance.pending} currency={balance.currency} />
-                  </span>
-                  <span>
-                    <StatusBadge state="approved" />{" "}
-                    <Money amount={balance.approved} currency={balance.currency} />
-                  </span>
-                  <span>
-                    <StatusBadge state="paid" />{" "}
-                    <Money amount={balance.paid} currency={balance.currency} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        <Card title={t("codes")}>
-          {data.codes.length === 0 && partner.requestedCode ? (
-            <p className="mb-3 text-sm">
-              {t("requestedCode")}: <code className="font-mono">{partner.requestedCode}</code>
-            </p>
-          ) : null}
-          <ul className="mb-3 grid gap-1 font-mono text-sm">
-            {data.codes.map((code) => (
-              <li
-                key={code.id}
-                className={code.disabledAt ? "text-muted-foreground line-through" : ""}
-              >
-                {code.code}
-              </li>
-            ))}
-          </ul>
-          <form
-            className="flex gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void run(() => addReferralCodeFn({ data: { id: partner.id, code: newCode } })).then(
-                (code) => {
-                  if (code) setNewCode("");
-                },
-              );
-            }}
-          >
-            <Input
-              value={newCode}
-              onChange={(e) => setNewCode(e.target.value)}
-              placeholder="spring-launch"
-              aria-label={t("addCode")}
-            />
-            <Button type="submit" variant="outline" disabled={pending || newCode.length < 2}>
-              {t("addCode")}
-            </Button>
-          </form>
-        </Card>
-
-        <Card title={t("promotionCodes")}>
-          {data.promotionCodes.length === 0 ? (
-            <Empty>{tc("none")}</Empty>
-          ) : (
-            <ul className="mb-3 grid gap-1 text-sm">
-              {data.promotionCodes.map((promo) => (
-                <li key={promo.id} className="flex items-center justify-between gap-2">
-                  <span className="font-mono">{promo.code}</span>
-                  <StatusBadge state={promo.active ? "active" : "archived"} />
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="grid gap-2">
-            {program.stripeCouponId ? (
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => void run(() => createPromotionCodeFn({ data: { id: partner.id } }))}
-              >
-                {t("createPromotionCode")}
-              </Button>
+      <Card title={t("applicationCard")} className="mb-4">
+        <div className="grid gap-4 text-sm sm:grid-cols-2">
+          <div className="grid content-start gap-2.5">
+            {partner.applicationNote ? (
+              <div>
+                <div className="text-xs font-medium text-muted-foreground">
+                  {t("applicationNote")}
+                </div>
+                <p className="mt-0.5 whitespace-pre-wrap">{partner.applicationNote}</p>
+              </div>
             ) : null}
-            <form
-              className="flex gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(() =>
-                  mapPromotionCodeFn({
-                    data: { id: partner.id, stripePromotionCodeId: promoId.trim() },
-                  }),
-                ).then(() => setPromoId(""));
-              }}
-            >
-              <Input
-                value={promoId}
-                onChange={(e) => setPromoId(e.target.value)}
-                placeholder="promo_…"
-                aria-label={t("promotionCodeId")}
-              />
-              <Button
-                type="submit"
-                variant="outline"
-                disabled={pending || !promoId.startsWith("promo_")}
-              >
-                {t("mapPromotionCode")}
-              </Button>
-            </form>
+            {partner.requestedCode ? (
+              <div>
+                <div className="text-xs font-medium text-muted-foreground">
+                  {t("requestedCode")}
+                </div>
+                <code className="mt-0.5 inline-block rounded border bg-muted px-2 py-0.5 font-mono text-xs">
+                  {partner.requestedCode}
+                </code>
+              </div>
+            ) : null}
+            {partner.statusReason ? (
+              <div>
+                <div className="text-xs font-medium text-muted-foreground">{t("rejectReason")}</div>
+                <p className="mt-0.5">{partner.statusReason}</p>
+              </div>
+            ) : null}
+            <div>
+              <div className="text-xs font-medium text-muted-foreground">{t("termsAccepted")}</div>
+              <div className="mt-0.5 text-muted-foreground">
+                {partner.termsAcceptedAt
+                  ? formatDate(partner.termsAcceptedAt, locale, "UTC")
+                  : tc("none")}
+              </div>
+            </div>
           </div>
-        </Card>
-
-        <OverrideCard partnerId={partner.id} override={data.override} />
-      </div>
-
-      <Card title={t("ledger")} className="mt-4">
-        <EntriesTable entries={data.entries} showPartner={false} />
+          <div className="grid content-start gap-2.5">
+            <div>
+              <div className="text-xs font-medium text-muted-foreground">{t("payee")}</div>
+              {data.payee ? (
+                <div className="mt-0.5 whitespace-pre-wrap">
+                  <span className="font-medium">{t(`payeeMethods.${data.payee.method}`)}</span>:{" "}
+                  <span className="text-muted-foreground">
+                    {data.payee.details ?? t("payeeUnreadable")}
+                  </span>
+                  {data.payee.legalName ? (
+                    <div className="text-xs text-muted-foreground">
+                      {t("legalName")}: {data.payee.legalName}
+                    </div>
+                  ) : null}
+                  {data.payee.taxId ? (
+                    <div className="text-xs text-muted-foreground">
+                      {t("taxId")}: {data.payee.taxId}
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="mt-0.5 text-muted-foreground">{t("payeeMissing")}</div>
+              )}
+            </div>
+            {data.otherPrograms.length > 0 ? (
+              <div>
+                <div className="text-xs font-medium text-muted-foreground">
+                  {t("otherPrograms")}
+                </div>
+                <div className="mt-0.5 flex flex-wrap gap-2">
+                  {data.otherPrograms.map((other) => (
+                    <Link
+                      key={other.partnerId}
+                      to="/admin/partners/$id"
+                      params={{ id: other.partnerId }}
+                      className="underline underline-offset-4"
+                    >
+                      {other.programName} ({other.status})
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
       </Card>
-      <p className="mt-2 text-xs text-muted-foreground">
-        {formatDate(partner.createdAt, locale, timeZone)}
+
+      {(() => {
+        const operationalDetails = (
+          <>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card title={t("links")}>
+                {links.length === 0 ? (
+                  <Empty>{tc("none")}</Empty>
+                ) : (
+                  <div className="grid gap-2">
+                    {links.map((link) => (
+                      <CopyField key={link} value={link} />
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card title={t("balances")}>
+                {data.balances.length === 0 ? (
+                  <Empty>{tc("none")}</Empty>
+                ) : (
+                  <ul className="grid gap-2 text-sm">
+                    {data.balances.map((balance) => (
+                      <li key={balance.currency} className="grid grid-cols-3 gap-2">
+                        <span>
+                          <StatusBadge state="pending" />{" "}
+                          <Money amount={balance.pending} currency={balance.currency} />
+                        </span>
+                        <span>
+                          <StatusBadge state="approved" />{" "}
+                          <Money amount={balance.approved} currency={balance.currency} />
+                        </span>
+                        <span>
+                          <StatusBadge state="paid" />{" "}
+                          <Money amount={balance.paid} currency={balance.currency} />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
+              <Card title={t("codes")}>
+                <ul className="mb-3 grid gap-1 font-mono text-sm">
+                  {data.codes.map((code) => (
+                    <li
+                      key={code.id}
+                      className={code.disabledAt ? "text-muted-foreground line-through" : ""}
+                    >
+                      {code.code}
+                    </li>
+                  ))}
+                </ul>
+                <form
+                  className="flex gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void run(() =>
+                      addReferralCodeFn({ data: { id: partner.id, code: newCode } }),
+                    ).then((code) => {
+                      if (code) setNewCode("");
+                    });
+                  }}
+                >
+                  <Input
+                    value={newCode}
+                    onChange={(e) => setNewCode(e.target.value)}
+                    placeholder="spring-launch"
+                    aria-label={t("addCode")}
+                  />
+                  <Button type="submit" variant="outline" disabled={pending || newCode.length < 2}>
+                    {t("addCode")}
+                  </Button>
+                </form>
+              </Card>
+
+              <Card title={t("promotionCodes")}>
+                {data.promotionCodes.length === 0 ? (
+                  <Empty>{tc("none")}</Empty>
+                ) : (
+                  <ul className="mb-3 grid gap-1 text-sm">
+                    {data.promotionCodes.map((promo) => (
+                      <li key={promo.id} className="flex items-center justify-between gap-2">
+                        <span className="font-mono">{promo.code}</span>
+                        <StatusBadge state={promo.active ? "active" : "archived"} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="grid gap-2">
+                  {program.stripeCouponId ? (
+                    <Button
+                      variant="outline"
+                      disabled={pending}
+                      onClick={() =>
+                        void run(() => createPromotionCodeFn({ data: { id: partner.id } }))
+                      }
+                    >
+                      {t("createPromotionCode")}
+                    </Button>
+                  ) : null}
+                  <form
+                    className="flex gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void run(() =>
+                        mapPromotionCodeFn({
+                          data: { id: partner.id, stripePromotionCodeId: promoId.trim() },
+                        }),
+                      ).then(() => setPromoId(""));
+                    }}
+                  >
+                    <Input
+                      value={promoId}
+                      onChange={(e) => setPromoId(e.target.value)}
+                      placeholder="promo_…"
+                      aria-label={t("promotionCodeId")}
+                    />
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      disabled={pending || !promoId.startsWith("promo_")}
+                    >
+                      {t("mapPromotionCode")}
+                    </Button>
+                  </form>
+                </div>
+              </Card>
+
+              <div className="lg:col-span-2">
+                <OverrideCard partnerId={partner.id} override={data.override} />
+              </div>
+            </div>
+
+            <Card title={t("ledger")} className="mt-4">
+              <EntriesTable entries={data.entries} showPartner={false} />
+            </Card>
+          </>
+        );
+
+        return isPending ? (
+          <details className="rounded-[20px] border bg-card p-5">
+            <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
+              {t("moreDetails")}
+            </summary>
+            <div className="mt-4">{operationalDetails}</div>
+          </details>
+        ) : (
+          operationalDetails
+        );
+      })()}
+
+      <p className="mt-3 text-xs text-muted-foreground">
+        {isPending
+          ? t("appliedOn", { date: formatDate(partner.createdAt, locale, "UTC") })
+          : t("joinedOn", { date: formatDate(partner.createdAt, locale, "UTC") })}
       </p>
     </>
   );
@@ -481,7 +539,7 @@ function OverrideCard(props: { partnerId: string; override: Override }) {
                 : { kind: durationKind },
           holdDays: holdDays === "" ? null : Number(holdDays),
         };
-    void run(() => setPartnerOverrideFn({ data }), tc("save"));
+    void run(() => setPartnerOverrideFn({ data }), tc("saved"));
   }
 
   return (

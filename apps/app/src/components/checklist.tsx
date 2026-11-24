@@ -31,7 +31,7 @@ export function SetupChecklist({ steps, scope }: { steps: Step[]; scope: "admin"
         </span>
       }
     >
-      <ol className="grid gap-2 md:grid-cols-2">
+      <ol className={cn("grid gap-2", steps.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2")}>
         {steps.map((step, index) => (
           <li key={step.key}>
             <a

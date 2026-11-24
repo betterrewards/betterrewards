@@ -23,7 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney, percentChange, useDisplayTimeZone } from "~/lib/format";
+import { formatDate, formatMoney, percentChange } from "~/lib/format";
 import type { PartnerChannel, PartnerProofLink } from "~/lib/onboarding";
 import { getOverview, setPartnerStatusFn } from "~/server/fns/admin";
 
@@ -46,7 +46,6 @@ function Overview() {
   const t = useTranslations("overview");
   const tp = useTranslations("programs");
   const locale = useLocale();
-  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
 
@@ -70,19 +69,22 @@ function Overview() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t(data.readiness.stripeDone ? "period" : "periodUnverified", {
-              from: formatDate(data.periodFrom, locale, timeZone),
-              to: formatDate(data.periodTo, locale, timeZone),
+              from: formatDate(data.periodFrom, locale, "UTC"),
+              to: formatDate(data.periodTo, locale, "UTC"),
             })}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground">
+          <Link
+            to="/admin/stripe"
+            className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+          >
             <span
               className={`size-1.5 rounded-full ${data.stripeConnected ? "bg-chart-3" : "bg-chart-2"}`}
               aria-hidden
             />
             {data.stripeConnected ? t("stripeConnected") : t("stripeMissing")}
-          </span>
+          </Link>
           <Button asChild>
             <Link to="/admin/programs">
               <Plus />
@@ -206,7 +208,7 @@ function Overview() {
                       </div>
                     </div>
                     <span className="flex-none font-mono text-[11px] text-muted-foreground">
-                      {formatDate(application.createdAt, locale, timeZone)}
+                      {formatDate(application.createdAt, locale, "UTC")}
                     </span>
                   </div>
                   {application.note ? (
@@ -465,7 +467,7 @@ function ApplicationEvidence({
     ...proofLinks.map((proof) => ({ url: proof.url, label: proof.label || linkHost(proof.url) })),
   ];
   if (links.length === 0 && proofFileCount === 0) return null;
-  const hidden = links.length - MAX_EVIDENCE_LINKS + proofFileCount;
+  const hidden = Math.max(0, links.length - MAX_EVIDENCE_LINKS) + proofFileCount;
   return (
     <ul className="m-0 mt-1.5 flex list-none flex-wrap gap-1.5 p-0 text-[11px]">
       {links.slice(0, MAX_EVIDENCE_LINKS).map((link) => (

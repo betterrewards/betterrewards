@@ -2,15 +2,10 @@ import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import {
   Banknote,
   BarChart3,
-  CreditCard,
-  Code2,
   LayoutDashboard,
   ListChecks,
-  ReceiptText,
   Settings,
   Users,
-  Webhook,
-  Globe,
   Workflow,
 } from "lucide-react";
 import { useTranslations } from "use-intl";
@@ -59,26 +54,24 @@ function AdminLayout() {
         {
           items: [
             { to: "/admin", label: t("overview"), icon: LayoutDashboard, exact: true },
-            { to: "/admin/analytics", label: t("analytics"), icon: BarChart3 },
-          ],
-        },
-        {
-          label: t("groups.partnersPrograms"),
-          items: [
+            { to: "/admin/programs", label: t("programs"), icon: Workflow },
             {
               to: "/admin/partners",
               label: t("partners"),
               icon: Users,
               badge: counts.pendingPartners,
             },
-            { to: "/admin/programs", label: t("programs"), icon: Workflow },
           ],
         },
         {
           label: t("groups.money"),
           items: [
-            { to: "/admin/conversions", label: t("conversions"), icon: ReceiptText },
-            { to: "/admin/commissions", label: t("commissions"), icon: ListChecks },
+            {
+              to: "/admin/commissions",
+              label: t("commissions"),
+              icon: ListChecks,
+              includes: ["/admin/conversions"],
+            },
             {
               to: "/admin/payouts",
               label: t("payouts"),
@@ -88,32 +81,21 @@ function AdminLayout() {
           ],
         },
         {
-          label: t("groups.connections"),
+          label: t("groups.insightsSettings"),
           items: [
-            { to: "/admin/install", label: t("install"), icon: Code2 },
-            { to: "/admin/stripe", label: t("stripe"), icon: CreditCard },
-            { to: "/admin/webhooks", label: t("webhooks"), icon: Webhook },
-            // betterrewards.network is optional: listed once connected (Settings links to it).
-            ...(counts.showNetwork
-              ? [
-                  {
-                    to: "/admin/network",
-                    label: t("network"),
-                    icon: Globe,
-                    badge: counts.networkApplications,
-                  },
-                ]
-              : []),
-          ],
-        },
-        // The audit log is under Settings.
-        {
-          items: [
+            { to: "/admin/analytics", label: t("analytics"), icon: BarChart3 },
             {
               to: "/admin/settings",
               label: t("settings"),
               icon: Settings,
-              includes: counts.showNetwork ? ["/admin/audit"] : ["/admin/audit", "/admin/network"],
+              badge: counts.networkApplications,
+              includes: [
+                "/admin/stripe",
+                "/admin/install",
+                "/admin/webhooks",
+                "/admin/network",
+                "/admin/audit",
+              ],
             },
           ],
         },

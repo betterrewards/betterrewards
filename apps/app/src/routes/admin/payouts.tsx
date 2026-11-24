@@ -78,7 +78,12 @@ function PayoutsPage() {
             <div className="flex items-end gap-2">
               <Button
                 disabled={pending || preview.ready.length === 0}
-                onClick={() => void run(() => createPayoutBatchFn(), t("createBatch"))}
+                onClick={() =>
+                  void run(
+                    () => createPayoutBatchFn(),
+                    t("createBatch", { count: preview.ready.length }),
+                  )
+                }
               >
                 {t("createBatch", { count: preview.ready.length })}
               </Button>

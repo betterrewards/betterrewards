@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "use-intl";
+import { AdminSettingsTabs } from "~/components/admin-sub-nav";
 import {
   Card,
   CopyField,
@@ -49,6 +50,7 @@ function WebhooksPage() {
   return (
     <>
       <PageHeader title={t("title")} />
+      <AdminSettingsTabs />
       <Card title={t("add")} className="mb-4">
         <form
           className="grid gap-3 md:grid-cols-[2fr_1fr_auto] md:items-end"

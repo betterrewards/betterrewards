@@ -1,7 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
+import { AdminSettingsTabs } from "~/components/admin-sub-nav";
 import { Card, Field, nativeSelectClass, PageHeader, useAction } from "~/components/kit";
 import { PayoutMinimumsField } from "~/components/payout-minimums-field";
 import { Button } from "~/components/ui/button";
@@ -35,6 +35,7 @@ function SettingsPage() {
   return (
     <>
       <PageHeader title={t("title")} description={isOwner ? undefined : t("ownerOnly")} />
+      <AdminSettingsTabs />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <form
@@ -55,7 +56,7 @@ function SettingsPage() {
                       payoutDay: payoutDay ? Number(payoutDay) : null,
                     },
                   }),
-                tc("save"),
+                tc("saved"),
               );
             }}
           >
@@ -184,26 +185,6 @@ function SettingsPage() {
               </Button>
             </form>
           ) : null}
-        </Card>
-        <Card title={t("more")}>
-          <ul className="m-0 grid list-none gap-1 p-0">
-            {(["audit", "network"] as const).map((page) => (
-              <li key={page}>
-                <Link
-                  to={page === "audit" ? "/admin/audit" : "/admin/network"}
-                  className="flex items-center justify-between gap-3 rounded-lg p-2 text-sm hover:bg-secondary/60"
-                >
-                  <span>
-                    <span className="block font-medium">{t(`morePages.${page}.label`)}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {t(`morePages.${page}.hint`)}
-                    </span>
-                  </span>
-                  <ArrowRight className="size-4 flex-none text-muted-foreground" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
         </Card>
       </div>
     </>

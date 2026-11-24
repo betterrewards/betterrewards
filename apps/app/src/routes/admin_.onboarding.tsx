@@ -203,8 +203,7 @@ function AdminOnboardingPage() {
           discountMonths: "3",
         }
       : {
-          // The join page reads "Join the {name} partner program": the business name fits.
-          name: data.settings?.businessName.trim() || "Partner Program",
+          name: tp("defaultName"),
           destinationUrl: data.settings?.websiteUrl ?? "https://",
           description: "",
           promoNotes: "",
@@ -266,7 +265,7 @@ function AdminOnboardingPage() {
             <BrandLogo src={logoUrl} className="size-9 rounded-lg object-contain" />
           ) : (
             <span className="flex size-9 items-center justify-center rounded-lg bg-chart-2 font-display text-lg text-[#17183b]">
-              {(businessName.trim() || "A").charAt(0).toUpperCase()}
+              {(businessName.trim() || t("previewNameFallback")).charAt(0).toUpperCase()}
             </span>
           )}
           <div className="min-w-0">
@@ -403,15 +402,12 @@ function AdminOnboardingPage() {
                       payoutDay: payoutDay ? Number(payoutDay) : null,
                     },
                   }),
-                tc("save"),
+                tc("saved"),
               ).then((result) => {
                 if (result?.ok) {
                   const trimmedSite = websiteUrl.trim();
                   if (!programForm.destinationUrl || programForm.destinationUrl === "https://") {
                     setField("destinationUrl", trimmedSite);
-                  }
-                  if (!primaryProgram && programForm.name === "Partner Program") {
-                    setField("name", businessName.trim());
                   }
                   goTo("stripe");
                 }
@@ -577,11 +573,11 @@ function AdminOnboardingPage() {
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
-                disabled={pending}
+                size="sm"
+                variant="outline"
+                disabled={pending || !data.stripe.apiKeyConfigured}
                 onClick={() =>
                   void run(async () => {
-                    // Keys come from the environment: a redeploy is what changes them, so
-                    // reload first and only probe Stripe once a key is there.
                     if (data.stripe.apiKeyConfigured) await checkStripeFn();
                   })
                 }
@@ -590,7 +586,8 @@ function AdminOnboardingPage() {
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                size="sm"
+                variant="ghost"
                 disabled={pending || !data.stripe.apiKeyConfigured}
                 onClick={() => void run(() => importCatalogFn(), tst("importCatalog"))}
               >
@@ -625,21 +622,17 @@ function AdminOnboardingPage() {
             <Button type="button" variant="outline" onClick={() => goTo("brand")}>
               {t("back")}
             </Button>
-            <div className="flex gap-2">
-              {!data.status.stripeDone ? (
-                <Button type="button" variant="ghost" onClick={() => goTo("program")}>
-                  {t("skipForNow")}
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                disabled={!data.status.stripeDone}
-                onClick={() => goTo("program")}
-              >
+            {data.status.stripeDone ? (
+              <Button type="button" onClick={() => goTo("program")}>
                 {t("continue")}
                 <ArrowRight className="size-4" aria-hidden />
               </Button>
-            </div>
+            ) : (
+              <Button type="button" variant="outline" onClick={() => goTo("program")}>
+                {t("skipForNow")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            )}
           </div>
         </Card>
       ) : null}
@@ -672,7 +665,7 @@ function AdminOnboardingPage() {
                     },
                   });
                   return true;
-                }, tc("save")).then((saved) => {
+                }, tc("saved")).then((saved) => {
                   if (saved) goTo("install");
                 });
                 return;
@@ -698,7 +691,7 @@ function AdminOnboardingPage() {
                           : null,
                     },
                   }),
-                tc("create"),
+                tc("createdToast"),
               ).then((createdId) => {
                 if (createdId) goTo("install");
               });
@@ -890,19 +883,19 @@ function AdminOnboardingPage() {
                       <option value="first_click">{tp("firstClick")}</option>
                     </select>
                   </Field>
+                  {primaryProgram ? null : (
+                    <Field label={tp("slug")} hint={tp("slugHint")}>
+                      <Input
+                        maxLength={63}
+                        pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*"
+                        placeholder="partner-program"
+                        value={programForm.slug}
+                        onChange={(event) => setField("slug", event.target.value)}
+                      />
+                    </Field>
+                  )}
                 </div>
               </details>
-              {primaryProgram ? null : (
-                <Field label={tp("slug")} hint={tp("slugHint")}>
-                  <Input
-                    maxLength={63}
-                    pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*"
-                    placeholder="partner-program"
-                    value={programForm.slug}
-                    onChange={(event) => setField("slug", event.target.value)}
-                  />
-                </Field>
-              )}
             </div>
 
             <Field label={tp("description")} hint={tp("descriptionHint")}>
@@ -1001,21 +994,17 @@ function AdminOnboardingPage() {
             <Button type="button" variant="outline" onClick={() => goTo("program")}>
               {t("back")}
             </Button>
-            <div className="flex gap-2">
-              {!data.status.installDone || !data.status.attributionDone ? (
-                <Button type="button" variant="ghost" onClick={() => goTo("launch")}>
-                  {t("skipForNow")}
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                disabled={!data.status.installDone || !data.status.attributionDone}
-                onClick={() => goTo("launch")}
-              >
+            {data.status.installDone && data.status.attributionDone ? (
+              <Button type="button" onClick={() => goTo("launch")}>
                 {t("continue")}
                 <ArrowRight className="size-4" aria-hidden />
               </Button>
-            </div>
+            ) : (
+              <Button type="button" variant="outline" onClick={() => goTo("launch")}>
+                {t("skipForNow")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            )}
           </div>
         </Card>
       ) : null}

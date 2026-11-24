@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
@@ -14,13 +15,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
-import {
-  endOfLocalDay,
-  formatDate,
-  formatMoney,
-  toLocalDateInput,
-  useDisplayTimeZone,
-} from "~/lib/format";
+import { endOfLocalDay, formatDate, formatMoney, toLocalDateInput } from "~/lib/format";
 import {
   archiveProgramFn,
   createProgramFn,
@@ -40,7 +35,6 @@ function ProgramsPage() {
   const t = useTranslations("programs");
   const tc = useTranslations("common");
   const locale = useLocale();
-  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
   const [editing, setEditing] = useState<Program | "new" | null>(
@@ -114,9 +108,7 @@ function ProgramsPage() {
               </div>
               <div>
                 <dt className="text-muted-foreground">{t("endsOn")}</dt>
-                <dd>
-                  {program.endsAt ? formatDate(program.endsAt, locale, timeZone) : tc("none")}
-                </dd>
+                <dd>{program.endsAt ? formatDate(program.endsAt, locale, "UTC") : tc("none")}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground">{t("discount")}</dt>
@@ -139,7 +131,17 @@ function ProgramsPage() {
             ) : null}
             <div className="mt-4">
               <div className="mb-1 text-xs text-muted-foreground">{t("joinLink")}</div>
-              <CopyField value={`${data.appUrl}/join/${program.slug}`} />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <CopyField value={`${data.appUrl}/join/${program.slug}`} />
+                </div>
+                <Button asChild size="sm" variant="outline">
+                  <a href={`/join/${program.slug}`} target="_blank" rel="noreferrer">
+                    {t("previewJoin")}
+                    <ExternalLink className="size-3.5" aria-hidden />
+                  </a>
+                </Button>
+              </div>
             </div>
           </Card>
         ))}
@@ -246,7 +248,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
                       : null,
                   },
                 });
-          void run(action, tc("save")).then((result) => {
+          void run(action, p ? tc("saved") : tc("createdToast")).then((result) => {
             if (result !== undefined || p) props.onDone();
           });
         }}

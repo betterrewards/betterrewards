@@ -35,7 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney, percentChange, useDisplayTimeZone } from "~/lib/format";
+import { formatDate, formatMoney, percentChange } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { getPortal } from "~/server/fns/portal";
 
@@ -89,7 +89,6 @@ function RecentCommissions(props: {
 }) {
   const t = useTranslations("portal");
   const locale = useLocale();
-  const timeZone = useDisplayTimeZone();
   const [filter, setFilter] = useState<(typeof COMMISSION_FILTERS)[number]["key"]>("all");
   const [page, setPage] = useState(0);
   const rows =
@@ -135,7 +134,7 @@ function RecentCommissions(props: {
             <TableBody>
               {visible.map((entry) => (
                 <TableRow key={entry.id}>
-                  <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
+                  <TableCell>{formatDate(entry.createdAt, locale, "UTC")}</TableCell>
                   <TableCell>
                     <div>{props.programName}</div>
                     {entry.products.length > 0 ? (
@@ -168,7 +167,7 @@ function RecentCommissions(props: {
                       {entry.state === "pending" ? (
                         <span className="text-xs text-muted-foreground">
                           {t("clearsOn", {
-                            date: formatDate(entry.availableAt, locale, timeZone),
+                            date: formatDate(entry.availableAt, locale, "UTC"),
                           })}
                         </span>
                       ) : null}
@@ -211,7 +210,6 @@ function PortalOverview() {
   const t = useTranslations("portal");
   const tp = useTranslations("programs");
   const locale = useLocale();
-  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const [metric, setMetric] = useState<Metric>("earnings");
   const hour = useSyncExternalStore(noSubscription, browserHour, () => null);
@@ -231,7 +229,7 @@ function PortalOverview() {
             <div className="grid justify-items-center gap-3 text-center">
               <p className="max-w-md text-sm text-muted-foreground">
                 {t("pendingSince", {
-                  date: formatDate(data.partner.createdAt, locale, timeZone),
+                  date: formatDate(data.partner.createdAt, locale, "UTC"),
                   program: data.program.name,
                 })}
               </p>
@@ -241,7 +239,7 @@ function PortalOverview() {
                 </Button>
                 {data.payee ? null : (
                   <Button asChild size="sm" variant="ghost">
-                    <Link to="/portal/account" hash="payout-method">
+                    <Link to="/portal/account" search={{ tab: "payout" }}>
                       {t("payoutMethodCta")}
                     </Link>
                   </Button>
@@ -279,7 +277,9 @@ function PortalOverview() {
   const payable = overview.balances[0]?.approved ?? 0;
   const paid = overview.balances[0]?.paid ?? 0;
   const minimum = overview.payoutMinimums[primaryCurrency] ?? 0;
-  const progress = minimum > 0 ? Math.min(100, Math.round((payable / minimum) * 100)) : null;
+  const payableProgress = minimum > 0 ? Math.min(100, Math.round((payable / minimum) * 100)) : null;
+  const projectedProgress =
+    minimum > 0 ? Math.min(100, Math.round(((payable + pending) / minimum) * 100)) : null;
   const ready = payable > 0 && payable >= minimum;
   // Money still in hold: when it is actually paid (the next payout date alone misleads when
   // the hold ends after it).
@@ -326,8 +326,8 @@ function PortalOverview() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("period", {
-              from: formatDate(overview.periodFrom, locale, timeZone),
-              to: formatDate(overview.periodTo, locale, timeZone),
+              from: formatDate(overview.periodFrom, locale, "UTC"),
+              to: formatDate(overview.periodTo, locale, "UTC"),
             })}
           </p>
         </div>
@@ -378,9 +378,11 @@ function PortalOverview() {
           icon={Wallet}
           value={<Money amount={payable} currency={primaryCurrency} />}
           hint={
-            data.nextPayoutOn
-              ? t("sendsOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
-              : t("paidToDate", { amount: formatMoney(paid, primaryCurrency, locale) })
+            upcomingFirst
+              ? t("holdClearsOn", { date: formatDate(upcomingFirst.payableOn, locale, "UTC") })
+              : data.nextPayoutOn
+                ? t("sendsOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
+                : t("paidToDate", { amount: formatMoney(paid, primaryCurrency, locale) })
           }
         />
       </div>
@@ -472,18 +474,28 @@ function PortalOverview() {
               </div>
             ) : null}
           </div>
-          {progress !== null ? (
+          {payableProgress !== null && projectedProgress !== null ? (
             <div className="relative">
               <div className="flex justify-between text-xs text-primary-foreground/80">
                 <span>
                   {t("minimum", { amount: formatMoney(minimum, primaryCurrency, locale) })}
                 </span>
-                <span>{progress}%</span>
+                <span>
+                  {upcomingFirst
+                    ? `${projectedProgress}% (${t("inHoldSuffix")})`
+                    : `${payableProgress}%`}
+                </span>
               </div>
-              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-primary-foreground/25">
+              <div className="relative mt-1 h-1.5 overflow-hidden rounded-full bg-primary-foreground/25">
+                {projectedProgress > payableProgress ? (
+                  <div
+                    className="absolute inset-y-0 left-0 rounded-full bg-[#f7b07a]"
+                    style={{ width: `${projectedProgress}%` }}
+                  />
+                ) : null}
                 <div
-                  className="h-full rounded-full bg-primary-foreground"
-                  style={{ width: `${progress}%` }}
+                  className="relative h-full rounded-full bg-primary-foreground"
+                  style={{ width: `${payableProgress}%` }}
                 />
               </div>
             </div>
@@ -519,7 +531,7 @@ function PortalOverview() {
               <span>{t("payeeWarningText")}</span>
               <Link
                 to="/portal/account"
-                hash="payout-method"
+                search={{ tab: "payout" }}
                 className="inline-flex items-center gap-1 rounded-full bg-primary-foreground px-2.5 py-1 font-bold text-primary hover:opacity-90"
               >
                 {t("payeeWarningCta")}

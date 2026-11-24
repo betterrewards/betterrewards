@@ -10,9 +10,11 @@ export const Route = createFileRoute("/portal")({
     const viewer = await getViewer();
     if (!viewer) throw redirect({ to: "/login", search: { next: location.href } });
     let approved = true;
+    let canDiscover = false;
     if (viewer.role === "partner") {
       const onboarding = await getPartnerOnboardingStatusFn();
       approved = onboarding.hasApprovedProgram;
+      canDiscover = onboarding.hasApprovedProgram && onboarding.hasOtherOpenPrograms;
       if (onboarding.needsOnboarding) {
         // Keep the program the partner came from (the join page links here with ?program=).
         const search: Record<string, unknown> = location.search;
@@ -20,26 +22,30 @@ export const Route = createFileRoute("/portal")({
         throw redirect({ to: "/portal/onboarding", search: program ? { program } : {} });
       }
     }
-    return { viewer, approved };
+    return { viewer, approved, canDiscover };
   },
   component: PortalLayout,
 });
 
 function PortalLayout() {
   const t = useTranslations("nav");
-  const { viewer, approved } = Route.useRouteContext();
+  const { viewer, approved, canDiscover } = Route.useRouteContext();
   return (
     <AppShell
       email={viewer.email}
       name={viewer.name}
       role={t("roles.partner")}
       account={{ label: t("roles.partnerAccount"), to: "/portal/account" }}
-      promo={{
-        eyebrow: t("promoPortal.eyebrow"),
-        title: t("promoPortal.title"),
-        cta: t("promoPortal.cta"),
-        to: "/portal/programs",
-      }}
+      promo={
+        canDiscover
+          ? {
+              eyebrow: t("promoPortal.eyebrow"),
+              title: t("promoPortal.title"),
+              cta: t("promoPortal.cta"),
+              to: "/portal/programs",
+            }
+          : undefined
+      }
       nav={[
         {
           label: t("groups.earning"),

@@ -89,7 +89,7 @@ export function PayeeCard({
                   taxId: taxId.trim() || null,
                 },
               }),
-            tc("save"),
+            tc("saved"),
           );
         }}
       >

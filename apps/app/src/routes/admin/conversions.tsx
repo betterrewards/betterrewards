@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
+import { AdminMoneyTabs } from "~/components/admin-sub-nav";
 import { Card, Empty, Money, nativeSelectClass, PageHeader, StatusBadge } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import {
@@ -97,6 +98,7 @@ function ConversionsPage() {
           </>
         }
       />
+      <AdminMoneyTabs />
       <Card>
         {conversions.length === 0 ? (
           <Empty>{t("empty")}</Empty>

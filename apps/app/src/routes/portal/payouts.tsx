@@ -14,7 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney, useDisplayTimeZone } from "~/lib/format";
+import { formatDate, formatMoney } from "~/lib/format";
 import { getPortal } from "~/server/fns/portal";
 
 export const Route = createFileRoute("/portal/payouts")({
@@ -33,12 +33,12 @@ function PortalPayouts() {
   const tn = useTranslations("nav");
   const tc = useTranslations("common");
   const locale = useLocale();
-  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
 
   if (!data) return <NoMembership />;
   const balances = data.overview?.balances ?? [];
   const owed = balances.some((balance) => balance.pending > 0 || balance.approved > 0);
+  const hasPayable = balances.some((balance) => balance.approved > 0);
   const upcoming = data.upcoming;
   return (
     <>
@@ -51,12 +51,39 @@ function PortalPayouts() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
           <span>{t("payeeMissing")}</span>
           <Button asChild size="sm">
-            <Link to="/portal/account" hash="payout-method">
+            <Link to="/portal/account" search={{ tab: "payout" }}>
               {t("payoutMethodCta")}
             </Link>
           </Button>
         </div>
-      ) : null}
+      ) : data.payee ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm">
+          <div className="min-w-0">
+            <span className="text-muted-foreground">{t("payoutMethodSummary")}: </span>
+            <span className="font-medium">{t(`methods.${data.payee.method}`)}</span>
+            {data.payee.details ? (
+              <span className="text-muted-foreground"> · {data.payee.details}</span>
+            ) : null}
+          </div>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/portal/account" search={{ tab: "payout" }}>
+              {t("payoutMethodEdit")}
+            </Link>
+          </Button>
+        </div>
+      ) : (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/30 px-4 py-3 text-sm">
+          <span className="text-muted-foreground">
+            <strong className="font-medium text-foreground">{t("payoutMethodSummary")}:</strong>{" "}
+            {t("payoutMethodNotSet")}
+          </span>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/portal/account" search={{ tab: "payout" }}>
+              {t("payoutMethodCta")}
+            </Link>
+          </Button>
+        </div>
+      )}
       {data.overview ? (
         <Card title={t("nextPayoutTitle")} className="mb-4">
           {balances.length === 0 ? (
@@ -111,13 +138,18 @@ function PortalPayouts() {
               })}
             </ul>
           )}
-          <p data-testid="next-payout" className="mt-4 text-sm">
-            {data.nextPayoutOn
-              ? t("nextPayoutOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
-              : t("nextPayoutManual")}
-          </p>
+          {hasPayable || !upcoming ? (
+            <p data-testid="next-payout" className="mt-4 text-sm">
+              {data.nextPayoutOn
+                ? t("nextPayoutOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
+                : t("nextPayoutManual")}
+            </p>
+          ) : null}
           {upcoming ? (
-            <p data-testid="upcoming-payout" className="mt-1 text-sm text-muted-foreground">
+            <p
+              data-testid="upcoming-payout"
+              className={hasPayable ? "mt-1 text-sm text-muted-foreground" : "mt-4 text-sm"}
+            >
               {upcoming.paidOn
                 ? t("upcomingLine", {
                     amount: formatMoney(upcoming.amount, upcoming.currency, locale),
@@ -161,7 +193,7 @@ function PortalPayouts() {
                 {data.overview.payouts.map((payout) => (
                   <TableRow key={payout.id}>
                     <TableCell>
-                      {formatDate(payout.paidAt ?? payout.createdAt, locale, timeZone)}
+                      {formatDate(payout.paidAt ?? payout.createdAt, locale, "UTC")}
                     </TableCell>
                     <TableCell className="text-right">
                       <Money amount={payout.amount} currency={payout.currency} />

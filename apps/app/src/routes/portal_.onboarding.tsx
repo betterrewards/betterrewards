@@ -83,8 +83,11 @@ function PartnerOnboardingPage() {
   const { run, pending } = useAction();
 
   const currentStep = clampPartnerStep(search.step, data.status);
-  const goTo = (step: PartnerOnboardingStep) =>
+  const [cameFromProgramStep, setCameFromProgramStep] = useState(false);
+  const goTo = (step: PartnerOnboardingStep) => {
+    if (step === "program") setCameFromProgramStep(true);
     void navigate({ search: (prev) => ({ ...prev, step }) });
+  };
 
   // Step 2: selected program to apply (the one the partner came from, if any)
   const [selectedSlug, setSelectedSlug] = useState<string | null>(
@@ -322,7 +325,7 @@ function PartnerOnboardingPage() {
                       taxId: taxId.trim() || null,
                     },
                   }),
-                tc("save"),
+                tc("saved"),
               ).then((result) => {
                 if (result?.ok) goTo("share");
               });
@@ -375,7 +378,11 @@ function PartnerOnboardingPage() {
               </Field>
             </div>
             <div className="flex items-center justify-between gap-2 border-t pt-4">
-              <Button type="button" variant="outline" onClick={() => goTo("program")}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => goTo(cameFromProgramStep ? "program" : "profile")}
+              >
                 {t("back")}
               </Button>
               <div className="flex items-center gap-3">
@@ -472,7 +479,20 @@ function PartnerOnboardingPage() {
                       ? t("share.timelineDay", { day: data.company.payoutDay })
                       : t("share.timelineManual", { company: data.company.name })}
                   </li>
-                  {!data.status.payoutDone ? <li>{t("share.checkPayoutMissing")}</li> : null}
+                  {!data.status.payoutDone ? (
+                    <li className="flex flex-wrap items-center gap-2">
+                      <span>{t("share.checkPayoutMissing")}</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="link"
+                        className="h-auto p-0 text-xs"
+                        onClick={() => goTo("payout")}
+                      >
+                        {t("share.addPayoutNow")}
+                      </Button>
+                    </li>
+                  ) : null}
                   {Object.keys(data.company.payoutMinimums).length > 0 ? (
                     <li>
                       {t("share.timelineMinimum", {
@@ -511,13 +531,28 @@ function PartnerOnboardingPage() {
                   <Check className="size-4 text-chart-3" aria-hidden />
                   {t("share.checkProgram")}
                 </li>
-                <li className="flex items-center gap-2">
+                <li className="flex flex-wrap items-center gap-2">
                   {data.status.payoutDone ? (
                     <Check className="size-4 text-chart-3" aria-hidden />
                   ) : (
                     <Circle className="size-4 text-muted-foreground" aria-hidden />
                   )}
-                  {data.status.payoutDone ? t("share.checkPayout") : t("share.checkPayoutMissing")}
+                  <span>
+                    {data.status.payoutDone
+                      ? t("share.checkPayout")
+                      : t("share.checkPayoutMissing")}
+                  </span>
+                  {!data.status.payoutDone ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="link"
+                      className="h-auto p-0 text-xs"
+                      onClick={() => goTo("payout")}
+                    >
+                      {t("share.addPayoutNow")}
+                    </Button>
+                  ) : null}
                 </li>
               </ul>
             </Card>

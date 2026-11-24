@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 import { z } from "zod";
 import { useTranslations } from "use-intl";
+import { AdminMoneyTabs } from "~/components/admin-sub-nav";
 import { EntriesTable } from "~/components/entries-table";
 import { Card, PageHeader, PromptButton, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
@@ -46,6 +47,7 @@ function CommissionsPage() {
           </Button>
         }
       />
+      <AdminMoneyTabs />
       <div className="mb-3 flex flex-wrap gap-2 text-sm">
         <Link
           to="/admin/commissions"
