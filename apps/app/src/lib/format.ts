@@ -86,6 +86,6 @@ export function isValidationError(error: unknown): boolean {
 
 /** Percent change, one decimal; null when there is no previous value to compare against. */
 export function percentChange(current: number, previous: number): number | null {
-  if (previous === 0) return current === 0 ? 0 : null;
+  if (previous === 0) return null;
   return Math.round(((current - previous) / previous) * 1000) / 10;
 }

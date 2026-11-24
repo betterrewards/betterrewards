@@ -357,7 +357,7 @@ export async function getAdminOnboardingStatus(db: Database): Promise<AdminOnboa
   const requiredComplete = brandDone && programDone;
   const launchReady = requiredComplete && stripeDone && installDone && attributionDone;
   const completedAt = config?.onboardingCompletedAt ?? null;
-  const needsOnboarding = completedAt === null && !requiredComplete;
+  const needsOnboarding = completedAt === null;
   return {
     needsOnboarding,
     brandDone,
@@ -404,6 +404,8 @@ export type PartnerOnboardingStatus = {
   requiredComplete: boolean;
   hasApprovedProgram: boolean;
   hasOpenPrograms: boolean;
+  /** True when at least one open program exists that this partner has not joined yet. */
+  hasOtherOpenPrograms: boolean;
   completedAt: Date | null;
 };
 
@@ -436,8 +438,10 @@ export async function getPartnerOnboardingStatus(
   const payoutDone = payee !== null;
   const requiredComplete = profileDone && programDone;
   const completedAt = user.onboardingCompletedAt ?? null;
+  const joinedProgramIds = new Set(memberships.map((row) => row.program.id));
+  const hasOtherOpenPrograms = openPrograms.some((program) => !joinedProgramIds.has(program.id));
   const hasApprovedProgram = activeMemberships.some((row) => row.partner.status === "approved");
-  const needsOnboarding = completedAt === null && !requiredComplete;
+  const needsOnboarding = completedAt === null;
   return {
     needsOnboarding,
     reviewRequired,
@@ -447,6 +451,7 @@ export async function getPartnerOnboardingStatus(
     requiredComplete,
     hasApprovedProgram,
     hasOpenPrograms: openPrograms.length > 0,
+    hasOtherOpenPrograms,
     completedAt,
   };
 }

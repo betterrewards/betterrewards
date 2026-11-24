@@ -120,7 +120,7 @@ export async function adminOverview(db: Database, now: Date) {
     analytics.topReferrers({ from: since, to: now }, 5),
     balances(db),
     db.$count(referrals, gte(referrals.createdAt, since)),
-    db.$count(partners, gte(partners.createdAt, since)),
+    db.$count(partners, and(eq(partners.status, "approved"), gte(partners.createdAt, since))),
     db.$count(partners, eq(partners.status, "pending")),
     db
       .select({

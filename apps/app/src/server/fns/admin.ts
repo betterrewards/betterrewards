@@ -634,15 +634,19 @@ export const saveStripeKeyFn = createServerFn({ method: "POST" })
     const ctx = getContext();
     const webhookUrl = stripeWebhookUrl(ctx.env.APP_URL);
     try {
-      return await saveStripeApiKey(
+      const account = createStripeAccount(createStripeClient(data.apiKey), webhookUrl);
+      const outcome = await saveStripeApiKey(
         {
           db: ctx.db,
           env: ctx.env,
           webhookUrl,
-          accountFor: (apiKey) => createStripeAccount(createStripeClient(apiKey), webhookUrl),
+          accountFor: () => account,
         },
         { apiKey: data.apiKey, actorUserId: owner.id },
       );
+      // Best-effort initial catalog import so product filters & onboarding count are ready immediately.
+      await importCatalog(ctx.db, account, owner.id).catch(() => {});
+      return outcome;
     } finally {
       invalidateStripe();
     }

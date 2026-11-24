@@ -4,7 +4,7 @@ import { type Auth, createAuth } from "./auth/auth";
 import { createDatabase, type Database } from "./db/index";
 import { createSmtpMailer, type Mailer } from "./email/mailer";
 import { type Env, getEnv } from "./env";
-import { createBoss, type JobSender, QUEUES } from "./queue";
+import { createBoss, ensureQueues, type JobSender, QUEUES } from "./queue";
 import { type NetworkConfig, networkConfig } from "./services/network";
 import { createStripeAccount, type StripeAccount } from "./stripe/account";
 import { readStripeCredentials, type StripeCredentials } from "./stripe/credentials";
@@ -26,7 +26,11 @@ let context: AppContext | undefined;
 function createJobSender(connectionString: string): JobSender {
   let started: Promise<PgBoss> | undefined;
   const boss = () => {
-    started ??= createBoss(connectionString, { supervise: false }).start();
+    started ??= (async () => {
+      const instance = await createBoss(connectionString, { supervise: false }).start();
+      await ensureQueues(instance);
+      return instance;
+    })();
     return started;
   };
   return {

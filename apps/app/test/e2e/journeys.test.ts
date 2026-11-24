@@ -355,6 +355,32 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
         })
       )?.belowMinimum,
     ).toBe(true);
+
+    // Regression: an entry clearing on the UTC calendar day before payoutDay (after 00:00 UTC)
+    // lands in the next day's batch and must not be dropped by a 24h timestamp cutoff.
+    await user("usr_cutoff", "cutoff@example.com");
+    const cutoffPartnerId = await partnerFor("cutoff@example.com", "usr_cutoff");
+    const dayBeforePayout = new Date("2026-11-30T15:00:00Z");
+    await db.insert(commissionEntries).values({
+      ...pending!,
+      id: "ent_cutoff_regression",
+      partnerId: cutoffPartnerId,
+      paymentKey: "pi_cutoff_regression",
+      availableAt: dayBeforePayout,
+    } as typeof commissionEntries.$inferInsert);
+    expect(
+      await upcomingPayout(db, {
+        partnerId: cutoffPartnerId,
+        payoutDay: 1,
+        payoutMinimums: {},
+        payable: {},
+      }),
+    ).toMatchObject({
+      amount: pending?.amount,
+      payableOn: dayBeforePayout,
+      paidOn: new Date("2026-12-01T00:00:00Z"),
+      belowMinimum: false,
+    });
     const [mine] = await listEntries(db, { partnerId, forPartner: true });
     expect(mine?.customerId).toBeNull();
     expect(mine?.products.every((name) => !name.startsWith("prod_"))).toBe(true);

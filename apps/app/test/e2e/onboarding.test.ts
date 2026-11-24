@@ -324,7 +324,8 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       programDone: true,
       payoutDone: false,
       requiredComplete: true,
-      needsOnboarding: false,
+      // Partner stays in onboarding until they finish Step 3/4 (payout method & confirmation).
+      needsOnboarding: true,
     });
 
     // Adding the payout method later is still tracked.
@@ -627,7 +628,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
     await db.update(settings).set({ autoApprovePartners: false });
   });
 
-  it("lets an auto-approved partner who applied on the join page skip the wizard", async () => {
+  it("guides an auto-approved join-page partner through payout & link test before finishing onboarding", async () => {
     await db.update(settings).set({ autoApprovePartners: true });
     await db.insert(users).values({
       id: "usr_joiner",
@@ -638,7 +639,8 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
     const before = await getPartnerOnboardingStatus(db, SECRET, "usr_joiner");
     expect(before).toMatchObject({ profileDone: false, needsOnboarding: true });
 
-    // The join page's form asks for a name; that is all an auto-approved partner needs.
+    // The join page's form asks for a name; profile & program steps are done, while the wizard
+    // still opens at Step 3/4 (payout method + live link test) until they finish onboarding.
     const member = await applyToProgram(db, null, {
       userId: "usr_joiner",
       email: "joiner@example.com",
@@ -651,8 +653,14 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       profileDone: true,
       programDone: true,
       payoutDone: false,
-      needsOnboarding: false,
+      requiredComplete: true,
+      needsOnboarding: true,
     });
+
+    await completePartnerOnboarding(db, SECRET, "usr_joiner");
+    expect((await getPartnerOnboardingStatus(db, SECRET, "usr_joiner")).needsOnboarding).toBe(
+      false,
+    );
     await db.update(settings).set({ autoApprovePartners: false });
   });
 });

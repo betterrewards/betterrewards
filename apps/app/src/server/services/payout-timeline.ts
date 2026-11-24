@@ -47,10 +47,17 @@ export async function upcomingPayout(
   const first = earnings.reduce((a, b) => (b.availableAt < a.availableAt ? b : a));
   const currency = first.currency;
   const paidOn = input.payoutDay ? expectedPayoutDate(input.payoutDay, first.availableAt) : null;
-  // Everything that clears in time for that payout (all of it when there is no fixed day).
-  const cutoff = paidOn ? paidOn.getTime() - 86_400_000 : Number.POSITIVE_INFINITY;
+  // Everything that lands in that payout (all of it when there is no fixed day).
+  // Comparing via expectedPayoutDate guarantees UTC-day parity with the batch schedule,
+  // including entries clearing on the day before payoutDay after 00:00 UTC.
   const amount = pending
-    .filter((row) => row.currency === currency && row.availableAt.getTime() < cutoff)
+    .filter(
+      (row) =>
+        row.currency === currency &&
+        (!paidOn ||
+          !input.payoutDay ||
+          expectedPayoutDate(input.payoutDay, row.availableAt).getTime() <= paidOn.getTime()),
+    )
     .reduce((sum, row) => sum + row.amount, 0);
   if (amount <= 0) return null;
   const minimum = input.payoutMinimums[currency] ?? 0;
