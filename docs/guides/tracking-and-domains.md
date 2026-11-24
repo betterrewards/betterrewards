@@ -66,7 +66,7 @@ removed, so links already shared keep working; up to five.
 
 ## Add the snippet
 
-**Admin → Install** shows this code with your address filled in, and a test that proves the
+**Admin → Tracking & links** shows this code with your address filled in, and a test that proves the
 snippet runs on your site without recording a click.
 
 On every page of your marketing site and app where visitors can land:

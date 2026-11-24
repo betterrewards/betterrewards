@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   ListChecks,
   ReceiptText,
-  ScrollText,
   Settings,
   Users,
   Webhook,
@@ -16,6 +15,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
+import { getAdminNav } from "~/server/fns/admin";
 import { getAdminOnboardingStatusFn } from "~/server/fns/onboarding";
 import { getViewer } from "~/server/fns/session";
 
@@ -30,12 +30,15 @@ export const Route = createFileRoute("/admin")({
     }
     return { viewer };
   },
+  // Re-run after every action (router.invalidate), so the badges stay current.
+  loader: () => getAdminNav(),
   component: AdminLayout,
 });
 
 function AdminLayout() {
   const t = useTranslations("nav");
   const { viewer } = Route.useRouteContext();
+  const counts = Route.useLoaderData();
   return (
     <AppShell
       email={viewer.email}
@@ -62,7 +65,12 @@ function AdminLayout() {
         {
           label: t("groups.partnersPrograms"),
           items: [
-            { to: "/admin/partners", label: t("partners"), icon: Users },
+            {
+              to: "/admin/partners",
+              label: t("partners"),
+              icon: Users,
+              badge: counts.pendingPartners,
+            },
             { to: "/admin/programs", label: t("programs"), icon: Workflow },
           ],
         },
@@ -71,7 +79,12 @@ function AdminLayout() {
           items: [
             { to: "/admin/conversions", label: t("conversions"), icon: ReceiptText },
             { to: "/admin/commissions", label: t("commissions"), icon: ListChecks },
-            { to: "/admin/payouts", label: t("payouts"), icon: Banknote },
+            {
+              to: "/admin/payouts",
+              label: t("payouts"),
+              icon: Banknote,
+              badge: counts.payoutsToAct,
+            },
           ],
         },
         {
@@ -80,13 +93,28 @@ function AdminLayout() {
             { to: "/admin/install", label: t("install"), icon: Code2 },
             { to: "/admin/stripe", label: t("stripe"), icon: CreditCard },
             { to: "/admin/webhooks", label: t("webhooks"), icon: Webhook },
-            { to: "/admin/network", label: t("network"), icon: Globe },
+            // betterrewards.network is optional: listed once connected (Settings links to it).
+            ...(counts.showNetwork
+              ? [
+                  {
+                    to: "/admin/network",
+                    label: t("network"),
+                    icon: Globe,
+                    badge: counts.networkApplications,
+                  },
+                ]
+              : []),
           ],
         },
+        // The audit log is under Settings.
         {
           items: [
-            { to: "/admin/audit", label: t("audit"), icon: ScrollText },
-            { to: "/admin/settings", label: t("settings"), icon: Settings },
+            {
+              to: "/admin/settings",
+              label: t("settings"),
+              icon: Settings,
+              includes: counts.showNetwork ? ["/admin/audit"] : ["/admin/audit", "/admin/network"],
+            },
           ],
         },
       ]}

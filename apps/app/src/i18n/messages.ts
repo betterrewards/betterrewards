@@ -94,10 +94,11 @@ export const en = {
     commissions: "Commissions",
     payouts: "Payouts",
     stripe: "Stripe",
-    webhooks: "Webhooks",
+    webhooks: "Outbound webhooks",
     network: "Network",
     settings: "Settings",
-    install: "Install",
+    install: "Tracking & links",
+    earnings: "Earnings",
     account: "Account",
     roles: {
       partner: "Partner",
@@ -135,6 +136,7 @@ export const en = {
     title: "{name}, at a glance.",
     titleNoName: "Your programs at a glance.",
     period: "Revenue and commissions from {from} to {to}, verified against Stripe.",
+    periodUnverified: "Revenue and commissions from {from} to {to}.",
     conversion: "{rate} conversion rate",
     joinedThisMonth: "+{count} joined this month",
     vsPrevious: "vs previous 30 days",
@@ -205,7 +207,7 @@ export const en = {
     tableRevenue: "Revenue",
     tableCommission: "Commission",
     noPartnersYet: "Your top partners appear here once they bring customers.",
-    applicationProofs: "{channels} channels · {proofs} proofs — review",
+    applicationMore: "+{count} more",
   },
   partners: {
     title: "Partners",
@@ -313,6 +315,9 @@ export const en = {
     windowDaysHint:
       "The referral cookie lasts this long, and later payments are credited within it.",
     attributionModel: "Several partner links clicked",
+    advancedTerms: "Advanced terms",
+    advancedSummary:
+      "{hold}-day hold · {window}-day attribution window · {model, select, first_click {first click} other {last click}}",
     lastClick: "Credit the latest click",
     firstClick: "Credit the first click",
     attributionModelHint:
@@ -332,6 +337,7 @@ export const en = {
   commissions: {
     title: "Commissions",
     sale: "Sale",
+    payment: "Payment",
     onRevenue: "on",
     kind: "Type",
     earning: "Earning",
@@ -364,6 +370,9 @@ export const en = {
     nothingPayable: "Nothing is ready to pay.",
     batches: "Batches",
     downloadCsv: "Download CSV",
+    paypalCsv: "PayPal file ({currency})",
+    paypalCsvHint:
+      "Upload it in PayPal under Business tools → Payouts to pay everyone who chose PayPal at once. Wise and bank transfers need full bank details, so pay those partners from the CSV.",
     markPaid: "Mark paid",
     markFailed: "Mark failed",
     reference: "Payment reference",
@@ -392,7 +401,7 @@ export const en = {
     createTestKey: "Create test-mode key",
   },
   webhooks: {
-    title: "Webhooks",
+    title: "Outbound webhooks",
     add: "Add endpoint",
     url: "URL",
     description: "Description",
@@ -459,6 +468,14 @@ export const en = {
   },
   settings: {
     title: "Settings",
+    more: "More",
+    morePages: {
+      audit: { label: "Audit log", hint: "Who changed what on this instance." },
+      network: {
+        label: "betterrewards.network (optional)",
+        hint: "List programs in the public directory and receive applications.",
+      },
+    },
     businessName: "Business name",
     autoApprove: "Approve new partners automatically",
     payoutMinimums: "Minimum payout",
@@ -511,6 +528,15 @@ export const en = {
     tabSales: "Sales",
     manage: "Manage",
     pendingReview: "Your application is waiting for review.",
+    pendingSince:
+      "You applied on {date}. {program} reviews each application by hand, and you get an email as soon as it is decided.",
+    pendingProfileCta: "Update your profile & proof",
+    pendingPayoutHint: "Meanwhile you can add how you want to be paid, in your account.",
+    payoutMethodCta: "Add payout method",
+    upcomingLine: "{amount} becomes payable on {payable} and is expected in the payout on {paid}.",
+    upcomingLineManual:
+      "{amount} becomes payable on {payable}; the company pays it in its next payout.",
+    upcomingBelowMinimum: "It is paid once your payable balance reaches {minimum}.",
     rejected: "Your application was not approved.",
     reapply: "Apply again",
     browsePrograms: "Browse programs",
@@ -529,6 +555,11 @@ export const en = {
     nextPayout: "Next payout",
     sendsOn: "Prepared on {date}",
     sendsManual: "Paid in batches by the company",
+    expectedOn: "Expected on {date}",
+    expectedManual: "Paid when the company sends the next payout",
+    payableFrom: "payable from {date}, after the hold",
+    belowMinimumNote: "Paid once your payable balance reaches {amount}",
+    thenUpcoming: "Then {amount} expected on {date}",
     payoutHistory: "View payout history",
     linksSubtitle:
       "One tracking link per program, plus a discount code when the company offers one.",
@@ -667,19 +698,8 @@ export const en = {
     guide: "Read the guide",
     admin: {
       title: "Get started",
-      stripeKey: {
-        label: "Connect your Stripe key",
-        hint: "Add a restricted key and run the check.",
-      },
-      webhook: { label: "Receive a Stripe event", hint: "Create the webhook endpoint in Stripe." },
-      catalog: { label: "Import your products", hint: "Bring in your Stripe catalog." },
       program: { label: "Create a program", hint: "Set the commission and an optional discount." },
       partner: { label: "Approve your first partner", hint: "Share a join link or add a partner." },
-      click: { label: "Get a first click", hint: "Add the tracking snippet to your site." },
-      attribution: {
-        label: "Pass clicks to Stripe",
-        hint: "Tag checkout with the click id, then make a test payment.",
-      },
       commission: {
         label: "Earn a first commission",
         hint: "It appears when a referred customer pays.",
@@ -810,8 +830,9 @@ export const en = {
       "Channel tags (?br_ch=) are not carried through these links; partners who want them use the ?via= link.",
   },
   install: {
-    title: "Install tracking",
-    subtitle: "Four steps so that clicks and payments reach the right partner.",
+    title: "Tracking & links",
+    subtitle:
+      "Four steps so that clicks and payments reach the right partner, then how partner links look.",
     step1: "1. Add the snippet to your site",
     step1Hint:
       "On every page visitors can land on. It is 3 KB and does nothing without a partner link.",
@@ -915,7 +936,8 @@ export const en = {
     openPortal: "Open partner portal",
     codeLabel: "Your code (optional)",
     codePlaceholder: "PATREVIEWS",
-    codeHint: "3 to 30 letters and digits. Used in your link and as your discount code.",
+    codeHint: "3 to 30 letters and digits. Used in your referral link.",
+    codeHintDiscount: "3 to 30 letters and digits. Used in your link and as your discount code.",
     codeStatus: {
       checking: "Checking…",
       available: "Available",
@@ -1245,10 +1267,11 @@ export const zh: DeepStrings<Messages> = {
     commissions: "佣金",
     payouts: "打款",
     stripe: "Stripe",
-    webhooks: "Webhooks",
+    webhooks: "对外通知",
     network: "网络",
     settings: "设置",
-    install: "安装",
+    install: "追踪与链接",
+    earnings: "收入",
     account: "账号",
     roles: {
       partner: "推广者",
@@ -1286,6 +1309,7 @@ export const zh: DeepStrings<Messages> = {
     title: "{name}，一目了然。",
     titleNoName: "你的推广计划，一目了然。",
     period: "{from} 至 {to} 的收入和佣金，已按 Stripe 核对。",
+    periodUnverified: "{from} 至 {to} 的收入和佣金。",
     conversion: "转化率 {rate}",
     joinedThisMonth: "本月新增 {count} 位",
     vsPrevious: "相比前 30 天",
@@ -1354,7 +1378,7 @@ export const zh: DeepStrings<Messages> = {
     tableRevenue: "收入",
     tableCommission: "佣金",
     noPartnersYet: "推广者带来客户后，会显示在这里。",
-    applicationProofs: "{channels} 个渠道 · {proofs} 份证明 — 查看审核",
+    applicationMore: "还有 {count} 项",
   },
   partners: {
     title: "推广者",
@@ -1448,6 +1472,9 @@ export const zh: DeepStrings<Messages> = {
     windowDays: "归因窗口（天）",
     windowDaysHint: "推荐 cookie 保留这么久，在此期间产生的付款都会归给推广者。",
     attributionModel: "点过多个推广者的链接时",
+    advancedTerms: "高级条款",
+    advancedSummary:
+      "冻结 {hold} 天 · 归因窗口 {window} 天 · {model, select, first_click {首次点击} other {最后一次点击}}",
     lastClick: "算给最后一次点击",
     firstClick: "算给第一次点击",
     attributionModelHint: "访客先后点了不同推广者的链接时，客户算给谁。",
@@ -1466,6 +1493,7 @@ export const zh: DeepStrings<Messages> = {
   commissions: {
     title: "佣金",
     sale: "成交",
+    payment: "付款",
     onRevenue: "计佣金额",
     kind: "类型",
     earning: "收入",
@@ -1498,6 +1526,9 @@ export const zh: DeepStrings<Messages> = {
     nothingPayable: "暂无可打款的佣金。",
     batches: "打款批次",
     downloadCsv: "下载 CSV",
+    paypalCsv: "PayPal 批量文件（{currency}）",
+    paypalCsvHint:
+      "在 PayPal 的「商业工具 → Payouts」上传，一次付给所有选择 PayPal 的推广者。Wise 和银行转账需要完整的银行信息，请按 CSV 逐个打款。",
     markPaid: "标记已付",
     markFailed: "标记失败",
     reference: "付款流水号",
@@ -1526,7 +1557,7 @@ export const zh: DeepStrings<Messages> = {
     createTestKey: "生成测试模式密钥",
   },
   webhooks: {
-    title: "Webhooks",
+    title: "对外通知",
     add: "添加地址",
     url: "URL",
     description: "描述",
@@ -1589,6 +1620,14 @@ export const zh: DeepStrings<Messages> = {
   },
   settings: {
     title: "设置",
+    more: "更多",
+    morePages: {
+      audit: { label: "审计日志", hint: "谁在这个实例上改了什么。" },
+      network: {
+        label: "betterrewards.network（可选）",
+        hint: "把推广计划列入公开目录，并接收申请。",
+      },
+    },
     businessName: "公司名称",
     autoApprove: "自动通过新的推广者申请",
     payoutMinimums: "最低打款金额",
@@ -1640,6 +1679,14 @@ export const zh: DeepStrings<Messages> = {
     tabSales: "客户",
     manage: "管理",
     pendingReview: "你的申请正在审核中。",
+    pendingSince:
+      "你在 {date} 提交了申请。{program} 会逐一人工审核，结果出来后会第一时间邮件通知你。",
+    pendingProfileCta: "完善推广资料和证明",
+    pendingPayoutHint: "等待期间，可以先在账户里填写收款方式。",
+    payoutMethodCta: "填写收款方式",
+    upcomingLine: "{amount} 将在 {payable} 起可结算，预计在 {paid} 的打款中到账。",
+    upcomingLineManual: "{amount} 将在 {payable} 起可结算，商家下次打款时支付。",
+    upcomingBelowMinimum: "可结算余额达到 {minimum} 后才会打款。",
     rejected: "你的申请未通过。",
     reapply: "重新申请",
     browsePrograms: "浏览计划",
@@ -1658,6 +1705,11 @@ export const zh: DeepStrings<Messages> = {
     nextPayout: "下次打款",
     sendsOn: "{date} 准备",
     sendsManual: "由公司按批次打款",
+    expectedOn: "预计 {date} 到账",
+    expectedManual: "商家下次打款时支付",
+    payableFrom: "冻结期结束后 {date} 起可结算",
+    belowMinimumNote: "可结算余额达到 {amount} 后支付",
+    thenUpcoming: "之后还有 {amount}，预计 {date} 到账",
     payoutHistory: "查看打款记录",
     linksSubtitle: "每个计划一条追踪链接，公司提供折扣时还有优惠码。",
     joinProgram: "加入计划",
@@ -1790,13 +1842,8 @@ export const zh: DeepStrings<Messages> = {
     guide: "查看指南",
     admin: {
       title: "快速开始",
-      stripeKey: { label: "连接 Stripe 密钥", hint: "添加受限密钥并运行检查。" },
-      webhook: { label: "收到一个 Stripe 事件", hint: "在 Stripe 中创建 webhook 地址。" },
-      catalog: { label: "导入商品", hint: "导入你的 Stripe 商品目录。" },
       program: { label: "创建推广计划", hint: "设置佣金和可选的客户折扣。" },
       partner: { label: "批准第一位推广者", hint: "分享加入链接或手动添加。" },
-      click: { label: "获得第一次点击", hint: "把追踪脚本加到你的网站。" },
-      attribution: { label: "把点击传给 Stripe", hint: "结账时带上点击 ID，再做一笔测试付款。" },
       commission: { label: "产生第一笔佣金", hint: "被推荐的客户付款后出现。" },
     },
     portal: {
@@ -1916,8 +1963,8 @@ export const zh: DeepStrings<Messages> = {
       "渠道标签（?br_ch=）不会经过这种短链带过去；需要渠道标签的推广者可以用 ?via= 链接。",
   },
   install: {
-    title: "安装追踪",
-    subtitle: "四步，让点击和付款准确归到对应的推广者。",
+    title: "追踪与链接",
+    subtitle: "四步，让点击和付款准确归到对应的推广者；下面再设置推广链接的样式。",
     step1: "1. 把代码片段加到你的网站",
     step1Hint: "放在访客可能落地的每个页面。只有 3 KB，没有推广链接时不做任何事。",
     step2: "2. 把点击信息传给 Stripe",
@@ -2016,7 +2063,8 @@ export const zh: DeepStrings<Messages> = {
     openPortal: "打开推广后台",
     codeLabel: "你的推广码（可选）",
     codePlaceholder: "PATREVIEWS",
-    codeHint: "3 到 30 位字母或数字，用于你的链接和折扣码。",
+    codeHint: "3 到 30 位字母或数字，用于你的推荐链接。",
+    codeHintDiscount: "3 到 30 位字母或数字，用于你的链接和折扣码。",
     codeStatus: {
       checking: "检查中…",
       available: "可以使用",

@@ -3,6 +3,8 @@ import { isProgramOpen, nextPayoutDate } from "@betterrewards/core";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { partnerShortLink } from "../../lib/links";
+import { upcomingPayout } from "../services/payout-timeline";
+import { balances } from "../services/ledger";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
 import { getContext, getStripe } from "../context";
 import { programs, settings } from "../db/schema/index";
@@ -61,6 +63,7 @@ export const getPortal = createServerFn({ method: "GET" })
         programOpen,
         program: { id: program.id, slug: program.slug, name: program.name },
         nextPayoutOn: null,
+        upcoming: null,
         trackingDomain: null,
         overview: null,
         entries: [],
@@ -72,8 +75,16 @@ export const getPortal = createServerFn({ method: "GET" })
       .from(settings);
     const [overview, entries] = await Promise.all([
       portalOverview(ctx.db, partner.id, new Date()),
-      listEntries(ctx.db, { partnerId: partner.id, limit: 100 }),
+      listEntries(ctx.db, { partnerId: partner.id, limit: 100, forPartner: true }),
     ]);
+    const upcoming = await upcomingPayout(ctx.db, {
+      partnerId: partner.id,
+      payoutDay: config?.payoutDay ?? null,
+      payoutMinimums: overview.payoutMinimums,
+      payable: Object.fromEntries(
+        overview.balances.map((balance) => [balance.currency, balance.approved]),
+      ),
+    });
     const code = overview.codes[0] ?? null;
     const destination = new URL(program.destinationUrl);
     if (code) destination.searchParams.set("via", code);
@@ -99,6 +110,7 @@ export const getPortal = createServerFn({ method: "GET" })
         promoNotes: program.promoNotes,
       },
       nextPayoutOn: config?.payoutDay ? nextPayoutDate(config.payoutDay, now) : null,
+      upcoming,
       trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
       overview,
       entries,
@@ -383,17 +395,26 @@ export const getOpenProgramsFn = createServerFn({ method: "GET" }).handler(async
 export const getAccountFn = createServerFn({ method: "GET" }).handler(async () => {
   const user = await requireUser();
   const ctx = getContext();
-  const [memberships, profile, reviewRequired] = await Promise.all([
+  const [memberships, profile, reviewRequired, payee] = await Promise.all([
     partnersForUser(ctx.db, user.id),
     getPartnerProfile(ctx.db, user.id),
     isPartnerReviewRequired(ctx.db),
+    getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, user.id),
   ]);
+  // Money pending or payable in any program makes a missing payout method urgent.
+  const owed =
+    memberships.length > 0 &&
+    (await Promise.all(memberships.map((row) => balances(ctx.db, row.partner.id)))).some((rows) =>
+      rows.some((row) => row.pending > 0 || row.approved > 0),
+    );
   return {
     email: user.email,
     name: memberships[0]?.partner.name ?? user.name,
     role: user.role,
     profile,
     reviewRequired,
+    payee,
+    owed,
     memberships: memberships.map((row) => ({
       programId: row.program.id,
       programName: row.program.name,

@@ -4,8 +4,11 @@ import {
   formatMinorUnits,
   isPayoutDay,
   isSelfReferral,
+  expectedPayoutDate,
   nextPayoutDate,
   parseMajorUnits,
+  paypalPayoutsCsv,
+  paypalRecipient,
   payoutsToCsv,
 } from "../src/index";
 
@@ -142,5 +145,57 @@ describe("isSelfReferral", () => {
     expect(isSelfReferral("p.a.t@example.net", ["pat@example.net"])).toBe(false);
     expect(isSelfReferral("someone@example.net", ["pat@example.net"])).toBe(false);
     expect(isSelfReferral(null, ["pat@example.net"])).toBe(false);
+  });
+});
+
+const utcDay = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+describe("expectedPayoutDate", () => {
+  it("is the first payout day after the day a commission clears", () => {
+    // Clears Dec 24 -> the Dec 1 batch has passed -> Jan 1.
+    expect(expectedPayoutDate(1, new Date("2026-12-24T03:00:00Z"))).toEqual(utcDay("2027-01-01"));
+    // Clears Nov 30 -> Dec 1.
+    expect(expectedPayoutDate(1, new Date("2026-11-30T10:00:00Z"))).toEqual(utcDay("2026-12-01"));
+    // Clears on the payout day itself -> the following month, to be safe.
+    expect(expectedPayoutDate(15, new Date("2026-12-15T00:30:00Z"))).toEqual(utcDay("2027-01-15"));
+  });
+});
+
+describe("paypalPayoutsCsv", () => {
+  const row = {
+    payoutId: "pay_0123456789abcdef0123456789abcdef",
+    payoutDetails: "PayPal: Ada@Example.com",
+    currency: "usd",
+    amount: 12_345,
+    note: "Acme partner commissions (Pro)",
+  };
+
+  it("finds the PayPal email or payer id in what the partner typed", () => {
+    expect(paypalRecipient(" ada@example.com ")).toBe("ada@example.com");
+    expect(paypalRecipient("PayPal: Ada@Example.com")).toBe("ada@example.com");
+    expect(paypalRecipient("ABCDEFGH12345")).toBe("ABCDEFGH12345");
+    expect(paypalRecipient("my paypal")).toBeNull();
+  });
+
+  it("writes PayPal's upload format: no header, one currency, 30-character ids", () => {
+    const { csv, skipped } = paypalPayoutsCsv("usd", [
+      row,
+      { ...row, payoutId: "pay_eur", currency: "eur" },
+      { ...row, payoutId: "pay_none", payoutDetails: "ask me" },
+    ]);
+    expect(csv).toBe(
+      "ada@example.com,123.45,USD,0123456789abcdef0123456789abcd,Acme partner commissions (Pro),PAYPAL\r\n",
+    );
+    expect(skipped).toEqual(["pay_eur", "pay_none"]);
+  });
+
+  it("uses a decimal comma for EUR, no decimals for JPY, and neutralizes formulas", () => {
+    expect(paypalPayoutsCsv("eur", [{ ...row, currency: "eur" }]).csv).toContain(',"123,45",EUR,');
+    expect(paypalPayoutsCsv("jpy", [{ ...row, currency: "jpy", amount: 5000 }]).csv).toContain(
+      ",5000,JPY,",
+    );
+    expect(paypalPayoutsCsv("usd", [{ ...row, note: "=HYPERLINK(1)" }]).csv).toContain(
+      ",'=HYPERLINK(1),",
+    );
   });
 });

@@ -77,6 +77,15 @@ async function dailyReferrals(db: Database, from: Date, partnerId?: string) {
 const sumOf = <T>(rows: T[], pick: (row: T) => number) =>
   rows.reduce((total, row) => total + pick(row), 0);
 
+export function countPendingPartners(db: Database) {
+  return db.$count(partners, eq(partners.status, "pending"));
+}
+
+/** Payouts in a batch that are not marked paid (or failed) yet. */
+export function countUnpaidPayouts(db: Database) {
+  return db.$count(payouts, eq(payouts.status, "pending"));
+}
+
 /** Applications from the network, decided under Admin → Network. They have no partner row yet. */
 export function countPendingNetworkApplications(db: Database) {
   return db.$count(networkApplications, eq(networkApplications.status, "pending"));
@@ -136,11 +145,14 @@ export async function adminOverview(db: Database, now: Date) {
         email: partners.email,
         programName: programs.name,
         createdAt: partners.createdAt,
-        channelCount: sql<number>`coalesce((select jsonb_array_length(pp.channels) from ${partnerProfiles} pp where pp.user_id = ${partners.userId}), 0)::int`,
-        proofCount: sql<number>`(coalesce((select jsonb_array_length(pp.proof_links) from ${partnerProfiles} pp where pp.user_id = ${partners.userId}), 0) + (select count(*)::int from ${partnerProofFiles} pf where pf.user_id = ${partners.userId}))::int`,
+        // Shown on the card so the owner can judge an application without opening it.
+        channels: partnerProfiles.channels,
+        proofLinks: partnerProfiles.proofLinks,
+        proofFileCount: sql<number>`(select count(*)::int from ${partnerProofFiles} pf where pf.user_id = ${partners.userId})`,
       })
       .from(partners)
       .innerJoin(programs, eq(programs.id, partners.programId))
+      .leftJoin(partnerProfiles, eq(partnerProfiles.userId, partners.userId))
       .where(eq(partners.status, "pending"))
       .orderBy(desc(partners.createdAt))
       .limit(5),
@@ -317,6 +329,11 @@ export async function listEntries(
     partnerId?: string;
     state?: (typeof commissionEntries.state.enumValues)[number];
     limit?: number;
+    /**
+     * Partners see product names only (never raw Stripe ids) and no Stripe customer ids; the
+     * owner keeps both for reconciliation.
+     */
+    forPartner?: boolean;
   },
 ) {
   const rows = await db
@@ -365,10 +382,15 @@ export async function listEntries(
     : [];
   return rows.map((row) => ({
     ...row,
-    products: items
-      .filter((item) => item.entryId === row.id)
-      .map((item) => item.name ?? item.productId)
-      .filter((name): name is string => Boolean(name)),
+    customerId: input.forPartner ? null : row.customerId,
+    products: [
+      ...new Set(
+        items
+          .filter((item) => item.entryId === row.id)
+          .map((item) => item.name ?? (input.forPartner ? null : item.productId))
+          .filter((name): name is string => Boolean(name)),
+      ),
+    ],
   }));
 }
 

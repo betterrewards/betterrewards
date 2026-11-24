@@ -15,7 +15,7 @@ import {
   webhookDeliveries,
   webhookEndpoints,
 } from "~/server/db/schema/index";
-import { adminChecklist } from "~/server/services/insights";
+import { getAdminOnboardingStatus } from "~/server/services/onboarding";
 import { applyToProgram, createPartner, setPartnerStatus } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
 import { listPartners } from "~/server/services/queries";
@@ -120,18 +120,16 @@ describe.skipIf(!hasTestDatabase)("standalone UX fixes", () => {
     expect(audits.some((event) => event.type === "partner.reapplied")).toBe(true);
   });
 
-  it("marks adminChecklist webhook step done when Stripe permissions verify it", async () => {
+  it("counts Stripe as connected once the permission check verifies the webhook", async () => {
     await db.update(settings).set({
       stripePermissions: { keyValid: true, webhookVerified: false },
     });
-    const incomplete = await adminChecklist(db);
-    expect(incomplete.find((step) => step.key === "webhook")?.done).toBe(false);
+    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(false);
 
     await db.update(settings).set({
       stripePermissions: { keyValid: true, webhookVerified: true },
     });
-    const complete = await adminChecklist(db);
-    expect(complete.find((step) => step.key === "webhook")?.done).toBe(true);
+    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(true);
   });
 
   it("filters partners by search query (name, email, code) and programId", async () => {

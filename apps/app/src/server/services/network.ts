@@ -206,6 +206,11 @@ async function signingKey(config: NetworkConfig, registeredPublicKey: string): P
   );
 }
 
+/** Whether this instance uses betterrewards.network at all (it is optional and off by default). */
+export async function networkInUse(db: Database, env: NetworkEnv): Promise<boolean> {
+  return networkConfig(env) !== null || (await getConnection(db)) !== null;
+}
+
 async function getConnection(db: Database) {
   const [row] = await db.select().from(networkConnection);
   return row ?? null;

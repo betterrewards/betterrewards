@@ -56,6 +56,7 @@ import { Route as ApiNetworkOauthCallbackRouteImport } from './routes/api/networ
 import { Route as ApiNetworkOauthStartRouteImport } from './routes/api/network/oauth/start'
 import { Route as ApiPayoutsPayoutIdStatementRouteImport } from './routes/api/payouts/$payoutId/statement'
 import { Route as ApiAdminPayoutBatchesBatchIdCsvRouteImport } from './routes/api/admin/payout-batches/$batchId/csv'
+import { Route as ApiAdminPayoutBatchesBatchIdPaypalRouteImport } from './routes/api/admin/payout-batches/$batchId/paypal'
 import { Route as ApiNetworkV1PartnersProfileIdSummaryRouteImport } from './routes/api/network/v1/partners/$profileId/summary'
 
 const IndexRoute = IndexRouteImport.update({
@@ -295,6 +296,12 @@ const ApiAdminPayoutBatchesBatchIdCsvRoute =
     path: '/api/admin/payout-batches/$batchId/csv',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiAdminPayoutBatchesBatchIdPaypalRoute =
+  ApiAdminPayoutBatchesBatchIdPaypalRouteImport.update({
+    id: '/api/admin/payout-batches/$batchId/paypal',
+    path: '/api/admin/payout-batches/$batchId/paypal',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiNetworkV1PartnersProfileIdSummaryRoute =
   ApiNetworkV1PartnersProfileIdSummaryRouteImport.update({
     id: '/api/network/v1/partners/$profileId/summary',
@@ -350,6 +357,7 @@ export interface FileRoutesByFullPath {
   '/api/network/oauth/start': typeof ApiNetworkOauthStartRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
+  '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
   '/api/network/v1/partners/$profileId/summary': typeof ApiNetworkV1PartnersProfileIdSummaryRoute
 }
 export interface FileRoutesByTo {
@@ -398,6 +406,7 @@ export interface FileRoutesByTo {
   '/api/network/oauth/start': typeof ApiNetworkOauthStartRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
+  '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
   '/api/network/v1/partners/$profileId/summary': typeof ApiNetworkV1PartnersProfileIdSummaryRoute
 }
 export interface FileRoutesById {
@@ -449,6 +458,7 @@ export interface FileRoutesById {
   '/api/network/oauth/start': typeof ApiNetworkOauthStartRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
+  '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
   '/api/network/v1/partners/$profileId/summary': typeof ApiNetworkV1PartnersProfileIdSummaryRoute
 }
 export interface FileRouteTypes {
@@ -501,6 +511,7 @@ export interface FileRouteTypes {
     | '/api/network/oauth/start'
     | '/api/payouts/$payoutId/statement'
     | '/api/admin/payout-batches/$batchId/csv'
+    | '/api/admin/payout-batches/$batchId/paypal'
     | '/api/network/v1/partners/$profileId/summary'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -549,6 +560,7 @@ export interface FileRouteTypes {
     | '/api/network/oauth/start'
     | '/api/payouts/$payoutId/statement'
     | '/api/admin/payout-batches/$batchId/csv'
+    | '/api/admin/payout-batches/$batchId/paypal'
     | '/api/network/v1/partners/$profileId/summary'
   id:
     | '__root__'
@@ -599,6 +611,7 @@ export interface FileRouteTypes {
     | '/api/network/oauth/start'
     | '/api/payouts/$payoutId/statement'
     | '/api/admin/payout-batches/$batchId/csv'
+    | '/api/admin/payout-batches/$batchId/paypal'
     | '/api/network/v1/partners/$profileId/summary'
   fileRoutesById: FileRoutesById
 }
@@ -629,6 +642,7 @@ export interface RootRouteChildren {
   ApiNetworkOauthStartRoute: typeof ApiNetworkOauthStartRoute
   ApiPayoutsPayoutIdStatementRoute: typeof ApiPayoutsPayoutIdStatementRoute
   ApiAdminPayoutBatchesBatchIdCsvRoute: typeof ApiAdminPayoutBatchesBatchIdCsvRoute
+  ApiAdminPayoutBatchesBatchIdPaypalRoute: typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
   ApiNetworkV1PartnersProfileIdSummaryRoute: typeof ApiNetworkV1PartnersProfileIdSummaryRoute
 }
 
@@ -963,6 +977,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminPayoutBatchesBatchIdCsvRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/payout-batches/$batchId/paypal': {
+      id: '/api/admin/payout-batches/$batchId/paypal'
+      path: '/api/admin/payout-batches/$batchId/paypal'
+      fullPath: '/api/admin/payout-batches/$batchId/paypal'
+      preLoaderRoute: typeof ApiAdminPayoutBatchesBatchIdPaypalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/network/v1/partners/$profileId/summary': {
       id: '/api/network/v1/partners/$profileId/summary'
       path: '/api/network/v1/partners/$profileId/summary'
@@ -1062,6 +1083,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiNetworkOauthStartRoute: ApiNetworkOauthStartRoute,
   ApiPayoutsPayoutIdStatementRoute: ApiPayoutsPayoutIdStatementRoute,
   ApiAdminPayoutBatchesBatchIdCsvRoute: ApiAdminPayoutBatchesBatchIdCsvRoute,
+  ApiAdminPayoutBatchesBatchIdPaypalRoute:
+    ApiAdminPayoutBatchesBatchIdPaypalRoute,
   ApiNetworkV1PartnersProfileIdSummaryRoute:
     ApiNetworkV1PartnersProfileIdSummaryRoute,
 }

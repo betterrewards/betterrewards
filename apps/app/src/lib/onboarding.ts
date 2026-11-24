@@ -15,6 +15,34 @@ export const CHANNEL_KINDS = [
 
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];
 
+const CHANNEL_HOSTS: [ChannelKind, RegExp][] = [
+  ["youtube", /(^|\.)(youtube\.com|youtu\.be)$/],
+  ["x", /(^|\.)(x\.com|twitter\.com)$/],
+  ["tiktok", /(^|\.)tiktok\.com$/],
+  ["instagram", /(^|\.)instagram\.com$/],
+  ["linkedin", /(^|\.)linkedin\.com$/],
+  [
+    "newsletter",
+    /(^|\.)(substack\.com|beehiiv\.com|buttondown\.(email|com)|convertkit\.com|kit\.com|mailchimp\.com|ghost\.io)$/,
+  ],
+  [
+    "podcast",
+    /(^|\.)(podcasts\.apple\.com|open\.spotify\.com|anchor\.fm|transistor\.fm|buzzsprout\.com)$/,
+  ],
+  ["community", /(^|\.)(discord\.gg|discord\.com|reddit\.com|slack\.com|circle\.so|skool\.com)$/],
+  ["blog", /(^|\.)(medium\.com|dev\.to|hashnode\.dev|wordpress\.com|blogspot\.com)$/],
+];
+
+/** The platform a channel URL belongs to, when its host is a known one. */
+export function detectChannelKind(url: string): ChannelKind | null {
+  try {
+    const host = new URL(url.trim()).hostname.toLowerCase();
+    return CHANNEL_HOSTS.find(([, pattern]) => pattern.test(host))?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export const AUDIENCE_SIZES = ["under_1k", "1k_10k", "10k_50k", "50k_250k", "250k_plus"] as const;
 
 export type AudienceSize = (typeof AUDIENCE_SIZES)[number];

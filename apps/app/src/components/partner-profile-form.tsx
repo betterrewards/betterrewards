@@ -10,6 +10,7 @@ import { Textarea } from "~/components/ui/textarea";
 import {
   AUDIENCE_SIZES,
   CHANNEL_KINDS,
+  detectChannelKind,
   PROOF_MAX_BYTES,
   PROOF_MAX_FILES,
   type AudienceSize,
@@ -35,6 +36,8 @@ const pickAudienceSize = (value: string): AudienceSize | "" =>
 
 export function PartnerProfileForm(props: {
   defaultName: string;
+  /** Prefills an empty bio (the note from the join page's application). */
+  defaultBio?: string | null;
   initialProfile: PartnerProfileView | null;
   submitLabel: string;
   /** Bio and at least one channel (the owner reviews applications by hand). Default true. */
@@ -50,7 +53,7 @@ export function PartnerProfileForm(props: {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [displayName, setDisplayName] = useState(props.defaultName);
-  const [bio, setBio] = useState(props.initialProfile?.bio ?? "");
+  const [bio, setBio] = useState(props.initialProfile?.bio || props.defaultBio || "");
   const [websiteUrl, setWebsiteUrl] = useState(props.initialProfile?.websiteUrl ?? "");
   const [audienceSize, setAudienceSize] = useState<AudienceSize | "">(
     props.initialProfile?.audienceSize ?? "",
@@ -58,7 +61,11 @@ export function PartnerProfileForm(props: {
   const [channels, setChannels] = useState<PartnerChannel[]>(
     props.initialProfile?.channels.length
       ? props.initialProfile.channels
-      : [{ kind: "youtube", url: "", followers: "" }],
+      : [{ kind: "other", url: "", followers: "" }],
+  );
+  // Rows whose platform the partner picked by hand; the others follow the URL.
+  const [kindPicked, setKindPicked] = useState<boolean[]>(() =>
+    (props.initialProfile?.channels ?? []).map(() => true),
   );
   const [proofLinks, setProofLinks] = useState<PartnerProofLink[]>(
     props.initialProfile?.proofLinks ?? [],
@@ -250,9 +257,10 @@ export function PartnerProfileForm(props: {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() =>
-                setChannels((prev) => [...prev, { kind: "newsletter", url: "", followers: "" }])
-              }
+              onClick={() => {
+                setChannels((prev) => [...prev, { kind: "other", url: "", followers: "" }]);
+                setKindPicked((prev) => [...prev.slice(0, channels.length), false]);
+              }}
             >
               <Plus className="size-3.5" aria-hidden />
               {t("addChannel")}
@@ -269,13 +277,18 @@ export function PartnerProfileForm(props: {
                 aria-label={t("channelType")}
                 className={nativeSelectClass}
                 value={channel.kind}
-                onChange={(event) =>
+                onChange={(event) => {
+                  setKindPicked((prev) => {
+                    const next = [...prev];
+                    next[index] = true;
+                    return next;
+                  });
                   setChannels((prev) =>
                     prev.map((item, i) =>
                       i === index ? { ...item, kind: pickChannelKind(event.target.value) } : item,
                     ),
-                  )
-                }
+                  );
+                }}
               >
                 {CHANNEL_KINDS.map((kind) => (
                   <option key={kind} value={kind}>
@@ -286,16 +299,20 @@ export function PartnerProfileForm(props: {
               <Input
                 type="url"
                 required={requireDetails && index === 0}
-                placeholder="https://youtube.com/@yourchannel"
+                placeholder="https://…"
                 aria-label={t("channelUrl")}
                 value={channel.url}
-                onChange={(event) =>
+                onChange={(event) => {
+                  const url = event.target.value;
+                  const detected = kindPicked[index] ? null : detectChannelKind(url);
                   setChannels((prev) =>
                     prev.map((item, i) =>
-                      i === index ? { ...item, url: event.target.value } : item,
+                      i === index
+                        ? { ...item, url, ...(detected ? { kind: detected } : {}) }
+                        : item,
                     ),
-                  )
-                }
+                  );
+                }}
               />
               <Input
                 maxLength={60}
@@ -316,7 +333,10 @@ export function PartnerProfileForm(props: {
                 variant="ghost"
                 disabled={channels.length === 1}
                 aria-label={t("remove")}
-                onClick={() => setChannels((prev) => prev.filter((_, i) => i !== index))}
+                onClick={() => {
+                  setChannels((prev) => prev.filter((_, i) => i !== index));
+                  setKindPicked((prev) => prev.filter((_, i) => i !== index));
+                }}
               >
                 <Trash2 className="size-4" aria-hidden />
               </Button>

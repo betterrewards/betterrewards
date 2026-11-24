@@ -8,8 +8,6 @@ import {
   partners,
   programs,
   referrals,
-  settings,
-  stripeEvents,
   stripeProducts,
   users,
 } from "../db/schema/index";
@@ -110,50 +108,20 @@ export async function listAuditEvents(db: Database, input: { type?: string; limi
 export type ChecklistStep = { key: string; done: boolean; href: string };
 
 /** The owner's path to a first commission. Disappears from the overview once complete. */
+/**
+ * The owner's path from a working setup to a first commission. Stripe, the snippet and
+ * checkout attribution are tracked by the "not ready to earn" alert on the dashboard, so they
+ * are not repeated here.
+ */
 export async function adminChecklist(db: Database): Promise<ChecklistStep[]> {
-  const [settingsRow] = await db
-    .select({
-      permissions: settings.stripePermissions,
-      installVerifiedAt: settings.installVerifiedAt,
-      attributionVerifiedAt: settings.attributionVerifiedAt,
-    })
-    .from(settings);
-  const [events, catalog, activePrograms, approved, clickCount, earnings, clickReferrals] =
-    await Promise.all([
-      db.$count(stripeEvents),
-      db.$count(stripeProducts),
-      db.$count(programs, eq(programs.status, "active")),
-      db.$count(partners, eq(partners.status, "approved")),
-      db.$count(clicks),
-      db.$count(commissionEntries, eq(commissionEntries.kind, "earning")),
-      db.$count(referrals, eq(referrals.source, "click")),
-    ]);
+  const [activePrograms, approved, earnings] = await Promise.all([
+    db.$count(programs, eq(programs.status, "active")),
+    db.$count(partners, eq(partners.status, "approved")),
+    db.$count(commissionEntries, eq(commissionEntries.kind, "earning")),
+  ]);
   return [
-    {
-      key: "stripeKey",
-      // A working key is proven by the permission probe or an imported catalog. A webhook
-      // event only proves the webhook secret, which can be set without any API key.
-      done: settingsRow?.permissions?.keyValid === true || catalog > 0,
-      href: "/admin/stripe",
-    },
-    {
-      key: "webhook",
-      done: events > 0 || settingsRow?.permissions?.webhookVerified === true,
-      href: "/admin/stripe",
-    },
-    { key: "catalog", done: catalog > 0, href: "/admin/stripe" },
     { key: "program", done: activePrograms > 0, href: "/admin/programs" },
     { key: "partner", done: approved > 0, href: "/admin/partners" },
-    {
-      key: "click",
-      done: clickCount > 0 || Boolean(settingsRow?.installVerifiedAt),
-      href: "/admin/install",
-    },
-    {
-      key: "attribution",
-      done: Boolean(settingsRow?.attributionVerifiedAt) || clickReferrals > 0,
-      href: "/admin/install",
-    },
     { key: "commission", done: earnings > 0, href: "/admin/commissions" },
   ];
 }
@@ -177,9 +145,9 @@ export async function portalChecklist(
   const query = `?program=${input.programId}`;
   return [
     { key: "approved", done: input.approved, href: `/portal/programs${query}` },
-    { key: "payout", done: input.hasPayee, href: `/portal/payouts${query}` },
+    { key: "payout", done: input.hasPayee, href: `/portal/account${query}#payout-method` },
     { key: "share", done: clickCount > 0, href: `/portal/links${query}` },
     { key: "customer", done: customerCount > 0, href: `/portal/analytics${query}` },
-    { key: "commission", done: earnings > 0, href: `/portal/commissions${query}` },
+    { key: "commission", done: earnings > 0, href: `/portal/payouts${query}` },
   ];
 }

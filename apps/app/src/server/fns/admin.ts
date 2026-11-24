@@ -38,7 +38,7 @@ import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboard
 import { checkStripe, importCatalog } from "../services/catalog";
 import { installCheckCode } from "../services/install";
 import { invitePartners } from "../services/invites";
-import { enqueueNetworkSync } from "../services/network";
+import { enqueueNetworkSync, networkInUse } from "../services/network";
 import { ServiceError } from "../services/errors";
 import { voidEntry } from "../services/ledger";
 import {
@@ -66,6 +66,8 @@ import {
 import {
   adminOverview,
   countPendingNetworkApplications,
+  countPendingPartners,
+  countUnpaidPayouts,
   getSettings,
   listCatalog,
   listEntries,
@@ -411,6 +413,26 @@ export const voidEntryFn = createServerFn({ method: "POST" })
     const user = await requireStaff();
     await voidEntry(getContext().db, data.id, data.reason, user.id);
   });
+
+/** What the admin menu needs: which optional pages to show and what waits for action. */
+export const getAdminNav = createServerFn({ method: "GET" }).handler(async () => {
+  await requireStaff();
+  const { db, env } = getContext();
+  const [pendingPartners, networkApplications, network, preview, unpaid] = await Promise.all([
+    countPendingPartners(db),
+    countPendingNetworkApplications(db),
+    networkInUse(db, env),
+    payoutPreview(db),
+    countUnpaidPayouts(db),
+  ]);
+  return {
+    showNetwork: network || networkApplications > 0,
+    pendingPartners,
+    networkApplications,
+    // Partners ready for a new batch, plus batch payouts not yet marked paid.
+    payoutsToAct: preview.ready.length + unpaid,
+  };
+});
 
 export const getPayouts = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();

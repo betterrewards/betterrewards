@@ -8,7 +8,16 @@ import { Button } from "~/components/ui/button";
 import { setLocale } from "~/i18n/locale";
 import { authClient } from "~/lib/auth-client";
 
-export type NavItem = { to: string; label: string; icon: LucideIcon; exact?: boolean };
+export type NavItem = {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  exact?: boolean;
+  /** Things waiting for action on that page; hidden at 0. */
+  badge?: number;
+  /** Pages without their own menu item that belong under this one (for the breadcrumb). */
+  includes?: string[];
+};
 export type NavGroup = { label?: string; items: NavItem[] };
 export type ShellPromo = {
   eyebrow: string;
@@ -22,12 +31,13 @@ export type ShellPromo = {
 function activeItem(groups: NavGroup[], pathname: string): NavItem | undefined {
   return groups
     .flatMap((group) => group.items)
-    .filter((item) =>
-      item.exact
-        ? pathname === item.to
-        : pathname === item.to || pathname.startsWith(`${item.to}/`),
+    .flatMap((item) => [item.to, ...(item.includes ?? [])].map((to) => ({ item, to })))
+    .filter(({ item, to }) =>
+      item.exact && to === item.to
+        ? pathname === to
+        : pathname === to || pathname.startsWith(`${to}/`),
     )
-    .toSorted((a, b) => b.to.length - a.to.length)[0];
+    .toSorted((a, b) => b.to.length - a.to.length)[0]?.item;
 }
 
 export function AppShell(props: {
@@ -97,6 +107,11 @@ export function AppShell(props: {
                 >
                   <item.icon className="size-[18px]" aria-hidden />
                   {item.label}
+                  {item.badge ? (
+                    <span className="ml-auto rounded-full bg-chart-2 px-1.5 py-px font-mono text-[11px] leading-4 font-semibold text-[#17183b]">
+                      {item.badge > 99 ? "99+" : item.badge}
+                    </span>
+                  ) : null}
                 </Link>
               ))}
             </div>

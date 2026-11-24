@@ -13,7 +13,6 @@ export const PORTAL_ROUTES = [
   "/portal",
   "/portal/links",
   "/portal/analytics",
-  "/portal/commissions",
   "/portal/payouts",
 ] as const;
 export type PortalRoute = (typeof PORTAL_ROUTES)[number];
@@ -46,20 +45,31 @@ export function ProgramSwitcher({ data, to }: { data: PortalData; to: PortalRout
 
 const METHODS = ["paypal", "wise", "bank_transfer", "other"] as const;
 
-/** Payout method, shared by all the account's programs on this instance. */
-export function PayeeCard({ data, className }: { data: PortalData; className?: string }) {
+type Payee = Awaited<ReturnType<typeof getPortal>>["payee"];
+
+/** Payout method, shared by all the account's programs on this instance (on the account page). */
+export function PayeeCard({
+  payee,
+  owed,
+  className,
+}: {
+  payee: Payee;
+  /** Money is pending or payable: a missing method is then urgent. */
+  owed: boolean;
+  className?: string;
+}) {
   const t = useTranslations("portal");
   const tc = useTranslations("common");
   const { run, pending } = useAction();
-  const [method, setMethod] = useState<(typeof METHODS)[number]>(data.payee?.method ?? "paypal");
-  const [details, setDetails] = useState(data.payee?.details ?? "");
-  const [legalName, setLegalName] = useState(data.payee?.legalName ?? "");
-  const [taxId, setTaxId] = useState(data.payee?.taxId ?? "");
+  const [method, setMethod] = useState<(typeof METHODS)[number]>(payee?.method ?? "paypal");
+  const [details, setDetails] = useState(payee?.details ?? "");
+  const [legalName, setLegalName] = useState(payee?.legalName ?? "");
+  const [taxId, setTaxId] = useState(payee?.taxId ?? "");
   return (
     <Card title={t("payee")} className={className ?? "mt-4"}>
-      {!data.payee ? (
+      {!payee ? (
         // Urgent only once there is money to pay out; before that it is just a reminder.
-        data.overview?.balances.some((balance) => balance.pending > 0 || balance.approved > 0) ? (
+        owed ? (
           <p className="mb-3 text-sm text-destructive">{t("payeeMissing")}</p>
         ) : (
           <p className="mb-3 text-sm text-muted-foreground">{t("payeeLater")}</p>

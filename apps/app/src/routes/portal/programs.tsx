@@ -109,6 +109,7 @@ function PortalPrograms() {
                       defaultName={data.defaultName}
                       submitLabel={t("send")}
                       terms={data.terms}
+                      hasDiscount={Boolean(program.discountBps)}
                       onApplied={() => {
                         setJoining(null);
                         void router.invalidate();

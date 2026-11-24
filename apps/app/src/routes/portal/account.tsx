@@ -1,12 +1,11 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
 import { useTranslations } from "use-intl";
-import { Card, Field, PageHeader, PromptButton, StatusBadge, useAction } from "~/components/kit";
+import { Card, PageHeader, PromptButton, StatusBadge, useAction } from "~/components/kit";
 import { PartnerProfileForm } from "~/components/partner-profile-form";
+import { PayeeCard } from "~/components/portal";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth-client";
-import { deleteAccountFn, getAccountFn, leaveProgramFn, renameFn } from "~/server/fns/portal";
+import { deleteAccountFn, getAccountFn, leaveProgramFn } from "~/server/fns/portal";
 
 export const Route = createFileRoute("/portal/account")({
   loader: () => getAccountFn(),
@@ -19,45 +18,13 @@ function AccountPage() {
   const data = Route.useLoaderData();
   const router = useRouter();
   const { run, pending } = useAction();
-  const [name, setName] = useState(data.name);
   const deleteWord = t("deleteWord");
 
   return (
     <>
       <PageHeader title={t("title")} description={data.email} />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title={t("profile")}>
-          <form
-            className="grid gap-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void run(() => renameFn({ data: { name } }), tc("save"));
-            }}
-          >
-            <Field label={t("displayName")} hint={t("displayNameHint")} htmlFor="account-name">
-              <Input
-                id="account-name"
-                required
-                maxLength={120}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
-            <div className="flex justify-end">
-              <Button type="submit" disabled={pending}>
-                {tc("save")}
-              </Button>
-            </div>
-          </form>
-        </Card>
-        <Card title={t("yourData")}>
-          <p className="mb-4 text-sm text-muted-foreground">{t("exportHint")}</p>
-          <Button asChild variant="outline">
-            <a href="/api/portal/export">{t("export")}</a>
-          </Button>
-        </Card>
-      </div>
-      <Card title={t("promotionProfile")} className="mt-4">
+      {/* One name, on the promotion profile: it is what the company and customers see. */}
+      <Card title={t("promotionProfile")}>
         <PartnerProfileForm
           defaultName={data.name}
           initialProfile={data.profile}
@@ -65,6 +32,15 @@ function AccountPage() {
           requireDetails={data.reviewRequired}
           requireProof={false}
         />
+      </Card>
+      <div id="payout-method" className="scroll-mt-20">
+        <PayeeCard payee={data.payee} owed={data.owed} />
+      </div>
+      <Card title={t("yourData")} className="mt-4">
+        <p className="mb-4 text-sm text-muted-foreground">{t("exportHint")}</p>
+        <Button asChild variant="outline">
+          <a href="/api/portal/export">{t("export")}</a>
+        </Button>
       </Card>
       <Card title={t("programs")} className="mt-4">
         <p className="mb-4 text-sm text-muted-foreground">{t("leaveHint")}</p>

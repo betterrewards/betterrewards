@@ -181,6 +181,7 @@ function PartnerOnboardingPage() {
           </p>
           <PartnerProfileForm
             defaultName={data.user.name}
+            defaultBio={data.applicationNote}
             initialProfile={data.profile}
             submitLabel={t("saveAndContinue")}
             requireDetails={data.status.reviewRequired}
@@ -282,6 +283,7 @@ function PartnerOnboardingPage() {
                             defaultName={data.user.name}
                             submitLabel={t("program.applyAndContinue")}
                             terms={data.terms}
+                            hasDiscount={Boolean(program.discountBps)}
                             onApplied={() => {
                               void router.invalidate().then(() => goTo("payout"));
                             }}

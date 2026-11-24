@@ -1,0 +1,65 @@
+import { expectedPayoutDate } from "@betterrewards/core";
+import { and, eq } from "drizzle-orm";
+import type { Database } from "../db/index";
+import { commissionEntries } from "../db/schema/index";
+
+/**
+ * When a partner's money still in hold will actually be paid: the commissions clearing first,
+ * the day they become payable, and the payout they land in. Partners otherwise only see the
+ * next payout date, which is wrong for money that clears after it.
+ */
+export type UpcomingPayout = {
+  currency: string;
+  /** Pending commissions (net of pending reversals) that clear before that payout. */
+  amount: number;
+  /** When the first of them becomes payable. */
+  payableOn: Date;
+  /** The payout they land in; null when the owner pays on no fixed day. */
+  paidOn: Date | null;
+  /** Payable balance plus this amount stays below the payout minimum. */
+  belowMinimum: boolean;
+  minimum: number;
+};
+
+export async function upcomingPayout(
+  db: Database,
+  input: {
+    partnerId: string;
+    payoutDay: number | null;
+    payoutMinimums: Record<string, number>;
+    /** Already payable, per currency. */
+    payable: Record<string, number>;
+  },
+): Promise<UpcomingPayout | null> {
+  const pending = await db
+    .select({
+      kind: commissionEntries.kind,
+      amount: commissionEntries.amount,
+      currency: commissionEntries.currency,
+      availableAt: commissionEntries.availableAt,
+    })
+    .from(commissionEntries)
+    .where(
+      and(eq(commissionEntries.partnerId, input.partnerId), eq(commissionEntries.state, "pending")),
+    );
+  const earnings = pending.filter((row) => row.kind === "earning" && row.amount > 0);
+  if (earnings.length === 0) return null;
+  const first = earnings.reduce((a, b) => (b.availableAt < a.availableAt ? b : a));
+  const currency = first.currency;
+  const paidOn = input.payoutDay ? expectedPayoutDate(input.payoutDay, first.availableAt) : null;
+  // Everything that clears in time for that payout (all of it when there is no fixed day).
+  const cutoff = paidOn ? paidOn.getTime() - 86_400_000 : Number.POSITIVE_INFINITY;
+  const amount = pending
+    .filter((row) => row.currency === currency && row.availableAt.getTime() < cutoff)
+    .reduce((sum, row) => sum + row.amount, 0);
+  if (amount <= 0) return null;
+  const minimum = input.payoutMinimums[currency] ?? 0;
+  return {
+    currency,
+    amount,
+    payableOn: first.availableAt,
+    paidOn,
+    belowMinimum: (input.payable[currency] ?? 0) + amount < minimum,
+    minimum,
+  };
+}

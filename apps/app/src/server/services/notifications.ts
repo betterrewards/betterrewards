@@ -1,10 +1,11 @@
-import { formatMinorUnits, isProgramOpen } from "@betterrewards/core";
+import { expectedPayoutDate, formatMinorUnits, isProgramOpen } from "@betterrewards/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index";
 import {
   commissionEntries,
   partners,
+  payeeDetails,
   payoutItems,
   payouts,
   programs,
@@ -90,8 +91,17 @@ async function membership(db: Database, partnerId: string) {
   return row ?? null;
 }
 
-const money = (amount: number, currency: string) =>
-  `${formatMinorUnits(amount, currency)} ${currency.toUpperCase()}`;
+/** "$120.00", "€35.50", as the portal shows money (en-US, the emails' language). */
+const money = (amount: number, currency: string) => {
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: currency.toUpperCase(),
+    }).format(Number(formatMinorUnits(amount, currency)));
+  } catch {
+    return `${formatMinorUnits(amount, currency)} ${currency.toUpperCase()}`;
+  }
+};
 
 /** The partner's link and discount code, so the welcome email is enough to start. */
 async function startingKit(db: Database, partnerId: string, destinationUrl: string) {
@@ -215,6 +225,16 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
       if (first?.id !== entry.id) return 0;
       const row = await membership(deps.db, entry.partnerId);
       if (!row) return 0;
+      const [[config], payee] = await Promise.all([
+        deps.db.select({ payoutDay: settings.payoutDay }).from(settings),
+        row.partner.userId
+          ? deps.db
+              .select({ userId: payeeDetails.userId })
+              .from(payeeDetails)
+              .where(eq(payeeDetails.userId, row.partner.userId))
+          : Promise.resolve([]),
+      ]);
+      const clears = entry.state === "pending" ? entry.availableAt : new Date();
       await deps.mailer.send(
         commissionEarnedEmail({
           to: row.partner.email,
@@ -227,7 +247,10 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
               : entry.availableAt > new Date()
                 ? { on: entry.availableAt }
                 : "soon",
-          url: url(`/portal/commissions?program=${row.partner.programId}`),
+          paidOn: config?.payoutDay ? expectedPayoutDate(config.payoutDay, clears) : null,
+          needsPayoutMethod: payee.length === 0,
+          url: url(`/portal/payouts?program=${row.partner.programId}`),
+          payoutMethodUrl: url(`/portal/account?program=${row.partner.programId}`),
         }),
       );
       return 1;

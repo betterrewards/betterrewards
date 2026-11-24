@@ -5,6 +5,7 @@ import {
   BadgeCheck,
   Check,
   Circle,
+  ExternalLink,
   Plus,
   TrendingUp,
   Users,
@@ -23,6 +24,7 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { formatDate, formatMoney, percentChange, useDisplayTimeZone } from "~/lib/format";
+import type { PartnerChannel, PartnerProofLink } from "~/lib/onboarding";
 import { getOverview, setPartnerStatusFn } from "~/server/fns/admin";
 
 export const Route = createFileRoute("/admin/")({
@@ -67,7 +69,7 @@ function Overview() {
             {data.businessName ? t("title", { name: data.businessName }) : t("titleNoName")}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {t("period", {
+            {t(data.readiness.stripeDone ? "period" : "periodUnverified", {
               from: formatDate(data.periodFrom, locale, timeZone),
               to: formatDate(data.periodTo, locale, timeZone),
             })}
@@ -195,18 +197,12 @@ function Overview() {
                         <div className="truncate text-xs text-muted-foreground">
                           {application.programName} · {application.email}
                         </div>
-                        {application.channelCount > 0 || application.proofCount > 0 ? (
-                          <Link
-                            to="/admin/partners/$id"
-                            params={{ id: application.id }}
-                            className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
-                          >
-                            {t("applicationProofs", {
-                              channels: application.channelCount,
-                              proofs: application.proofCount,
-                            })}
-                          </Link>
-                        ) : null}
+                        <ApplicationEvidence
+                          id={application.id}
+                          channels={application.channels ?? []}
+                          proofLinks={application.proofLinks ?? []}
+                          proofFileCount={application.proofFileCount}
+                        />
                       </div>
                     </div>
                     <span className="flex-none font-mono text-[11px] text-muted-foreground">
@@ -434,6 +430,70 @@ function Overview() {
         )}
       </Card>
     </>
+  );
+}
+
+const MAX_EVIDENCE_LINKS = 4;
+
+const linkHost = (url: string): string => {
+  try {
+    return new URL(url).host.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+/** The applicant's channels and proof links, inline, so most applications can be decided here. */
+function ApplicationEvidence({
+  id,
+  channels,
+  proofLinks,
+  proofFileCount,
+}: {
+  id: string;
+  channels: PartnerChannel[];
+  proofLinks: PartnerProofLink[];
+  proofFileCount: number;
+}) {
+  const t = useTranslations("overview");
+  const tk = useTranslations("partnerProfile.channelKinds");
+  const links = [
+    ...channels.map((channel) => ({
+      url: channel.url,
+      label: `${tk(channel.kind)}${channel.followers ? ` · ${channel.followers}` : ""}`,
+    })),
+    ...proofLinks.map((proof) => ({ url: proof.url, label: proof.label || linkHost(proof.url) })),
+  ];
+  if (links.length === 0 && proofFileCount === 0) return null;
+  const hidden = links.length - MAX_EVIDENCE_LINKS + proofFileCount;
+  return (
+    <ul className="m-0 mt-1.5 flex list-none flex-wrap gap-1.5 p-0 text-[11px]">
+      {links.slice(0, MAX_EVIDENCE_LINKS).map((link) => (
+        <li key={link.url} className="min-w-0">
+          <a
+            href={link.url}
+            target="_blank"
+            rel="noreferrer noopener"
+            title={link.url}
+            className="inline-flex max-w-56 items-center gap-1 truncate rounded-full border px-2 py-0.5 hover:border-primary/50 hover:text-primary"
+          >
+            <span className="truncate">{link.label}</span>
+            <ExternalLink className="size-3 flex-none" aria-hidden />
+          </a>
+        </li>
+      ))}
+      {hidden > 0 ? (
+        <li>
+          <Link
+            to="/admin/partners/$id"
+            params={{ id }}
+            className="inline-flex rounded-full px-1 py-0.5 font-medium text-primary hover:underline"
+          >
+            {t("applicationMore", { count: hidden })}
+          </Link>
+        </li>
+      ) : null}
+    </ul>
   );
 }
 

@@ -16,6 +16,8 @@ export function ApplyForm(props: {
   submitLabel: string;
   /** The partner agreement; when set, it must be accepted. */
   terms?: string | null;
+  /** The program gives referred customers a discount, so the code doubles as a promotion code. */
+  hasDiscount?: boolean;
   onApplied?: (status: string) => void;
 }) {
   const t = useTranslations("join");
@@ -97,7 +99,9 @@ export function ApplyForm(props: {
             : "text-xs text-muted-foreground"
         }
       >
-        {codeState === "idle" ? t("codeHint") : t(`codeStatus.${codeState}`)}
+        {codeState === "idle"
+          ? t(props.hasDiscount ? "codeHintDiscount" : "codeHint")
+          : t(`codeStatus.${codeState}`)}
       </p>
       <Label htmlFor="note">{t("noteLabel")}</Label>
       <Textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} />

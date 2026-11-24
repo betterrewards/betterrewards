@@ -27,6 +27,17 @@ import {
   markPayoutPaidFn,
 } from "~/server/fns/admin";
 
+/** Currencies with pending payouts to partners who chose PayPal: one PayPal file each. */
+const paypalCurrencies = (
+  rows: readonly { currency: string; status: string; payoutMethod: string | null }[],
+): string[] => [
+  ...new Set(
+    rows
+      .filter((row) => row.status === "pending" && row.payoutMethod === "paypal")
+      .map((row) => row.currency),
+  ),
+];
+
 export const Route = createFileRoute("/admin/payouts")({
   loader: () => getPayouts(),
   component: PayoutsPage,
@@ -119,6 +130,9 @@ function PayoutsPage() {
           </div>
         ) : null}
         <p className="mt-3 text-xs text-muted-foreground">{t("confirmHint")}</p>
+        {data.batches.some((batch) => paypalCurrencies(batch.payouts).length > 0) ? (
+          <p className="mt-1 text-xs text-muted-foreground">{t("paypalCsvHint")}</p>
+        ) : null}
       </Card>
 
       <h2 className="mb-2 text-sm font-medium">{t("batches")}</h2>
@@ -138,6 +152,16 @@ function PayoutsPage() {
                   <Button size="sm" variant="outline" asChild>
                     <a href={`/api/admin/payout-batches/${batch.id}/csv`}>{t("downloadCsv")}</a>
                   </Button>
+                  {paypalCurrencies(batch.payouts).map((currency) => (
+                    <Button key={currency} size="sm" variant="outline" asChild>
+                      <a
+                        href={`/api/admin/payout-batches/${batch.id}/paypal?currency=${currency}`}
+                        title={t("paypalCsvHint")}
+                      >
+                        {t("paypalCsv", { currency: currency.toUpperCase() })}
+                      </a>
+                    </Button>
+                  ))}
                   {batch.payouts.filter((payout) => payout.status === "pending").length > 1 ? (
                     <PromptButton
                       label={t("markAllPaid")}

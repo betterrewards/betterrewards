@@ -25,7 +25,7 @@ import {
   StatusBadge,
 } from "~/components/kit";
 import { NoMembership } from "~/components/no-membership";
-import { PayeeCard, ProgramSwitcher } from "~/components/portal";
+import { ProgramSwitcher } from "~/components/portal";
 import { Button } from "~/components/ui/button";
 import {
   Table,
@@ -225,9 +225,30 @@ function PortalOverview() {
           description={data.program.name}
           actions={<ProgramSwitcher data={data} to="/portal" />}
         />
-        <SetupChecklist steps={data.checklist} scope="portal" />
         <Card>
           <Empty>{data.partner.status === "rejected" ? t("rejected") : t("pendingReview")}</Empty>
+          {data.partner.status === "pending" ? (
+            <div className="grid justify-items-center gap-3 text-center">
+              <p className="max-w-md text-sm text-muted-foreground">
+                {t("pendingSince", {
+                  date: formatDate(data.partner.createdAt, locale, timeZone),
+                  program: data.program.name,
+                })}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/portal/account">{t("pendingProfileCta")}</Link>
+                </Button>
+                {data.payee ? null : (
+                  <Button asChild size="sm" variant="ghost">
+                    <Link to="/portal/account" hash="payout-method">
+                      {t("payoutMethodCta")}
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : null}
           {data.partner.status === "rejected" && data.partner.statusReason ? (
             <p className="text-center text-sm text-muted-foreground">
               {t("rejectionNote", { reason: data.partner.statusReason })}
@@ -248,7 +269,6 @@ function PortalOverview() {
             </div>
           ) : null}
         </Card>
-        <PayeeCard data={data} />
       </>
     );
   }
@@ -261,6 +281,12 @@ function PortalOverview() {
   const minimum = overview.payoutMinimums[primaryCurrency] ?? 0;
   const progress = minimum > 0 ? Math.min(100, Math.round((payable / minimum) * 100)) : null;
   const ready = payable > 0 && payable >= minimum;
+  // Money still in hold: when it is actually paid (the next payout date alone misleads when
+  // the hold ends after it).
+  const upcoming =
+    data.upcoming && data.upcoming.currency === primaryCurrency ? data.upcoming : null;
+  const upcomingFirst = payable === 0 ? upcoming : null;
+  const upcomingLater = payable > 0 && upcoming && !upcoming.belowMinimum ? upcoming : null;
   const conversion =
     overview.clicks > 0 ? ((overview.referrals30 / overview.clicks) * 100).toFixed(2) : "0.00";
   const firstName = data.partner.name.split(" ")[0] ?? data.partner.name;
@@ -414,13 +440,37 @@ function PortalOverview() {
           </div>
           <div className="relative">
             <div className="font-display text-[42px] leading-none tabular-nums">
-              <Money amount={payable} currency={primaryCurrency} />
+              <Money
+                amount={upcomingFirst ? upcomingFirst.amount : payable}
+                currency={primaryCurrency}
+              />
             </div>
             <div className="mt-1.5 text-xs text-primary-foreground/80">
-              {data.nextPayoutOn
-                ? t("sendsOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
-                : t("sendsManual")}
+              {upcomingFirst
+                ? [
+                    upcomingFirst.belowMinimum
+                      ? t("belowMinimumNote", {
+                          amount: formatMoney(upcomingFirst.minimum, primaryCurrency, locale),
+                        })
+                      : upcomingFirst.paidOn
+                        ? t("expectedOn", {
+                            date: formatDate(upcomingFirst.paidOn, locale, "UTC"),
+                          })
+                        : t("expectedManual"),
+                    t("payableFrom", { date: formatDate(upcomingFirst.payableOn, locale, "UTC") }),
+                  ].join(" · ")
+                : data.nextPayoutOn
+                  ? t("sendsOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
+                  : t("sendsManual")}
             </div>
+            {upcomingLater ? (
+              <div className="mt-1 text-xs text-primary-foreground/80">
+                {t("thenUpcoming", {
+                  amount: formatMoney(upcomingLater.amount, primaryCurrency, locale),
+                  date: formatDate(upcomingLater.paidOn ?? upcomingLater.payableOn, locale, "UTC"),
+                })}
+              </div>
+            ) : null}
           </div>
           {progress !== null ? (
             <div className="relative">
@@ -468,8 +518,8 @@ function PortalOverview() {
             <div className="relative flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary-foreground/15 px-3.5 py-2.5 text-xs">
               <span>{t("payeeWarningText")}</span>
               <Link
-                to="/portal/payouts"
-                search={{ program: program.id }}
+                to="/portal/account"
+                hash="payout-method"
                 className="inline-flex items-center gap-1 rounded-full bg-primary-foreground px-2.5 py-1 font-bold text-primary hover:opacity-90"
               >
                 {t("payeeWarningCta")}

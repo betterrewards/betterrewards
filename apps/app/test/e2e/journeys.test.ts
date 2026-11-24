@@ -21,7 +21,7 @@ import { runPayoutScheduleJob, type JobDeps } from "~/server/jobs/index";
 import { QUEUES } from "~/server/queue";
 import { deleteAccount, exportAccountData, leaveProgram } from "~/server/services/account";
 import { analyticsReport } from "~/server/services/analytics";
-import { adminChecklist } from "~/server/services/insights";
+import { getAdminOnboardingStatus } from "~/server/services/onboarding";
 import { installCheckCode, recordInstallCheck } from "~/server/services/install";
 import { invitePartners, parseInviteLines } from "~/server/services/invites";
 import { approveDue } from "~/server/services/ledger";
@@ -32,8 +32,12 @@ import {
   markBatchPaid,
   markPayoutFailed,
   payoutBatchCsv,
+  payoutBatchPaypalCsv,
   payoutPreview,
 } from "~/server/services/payouts";
+import { upcomingPayout } from "~/server/services/payout-timeline";
+import { listEntries } from "~/server/services/queries";
+import { expectedPayoutDate } from "@betterrewards/core";
 import { createProgram } from "~/server/services/programs";
 import { payoutStatement, statementHtml } from "~/server/services/statement";
 import { processStripeEvent } from "~/server/stripe/process";
@@ -260,6 +264,21 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
     const csv = await payoutBatchCsv(db, batchId ?? "", SECRET);
     expect(csv).toContain("Paid Person Ltd,DE123");
 
+    // PayPal's upload file: only the PayPal payee, no header, one currency.
+    const currency = inBatch[0]?.currency ?? "usd";
+    const paypal = await payoutBatchPaypalCsv(db, {
+      batchId: batchId ?? "",
+      currency,
+      authSecret: SECRET,
+    });
+    expect(paypal.rows).toBe(1);
+    expect(paypal.skipped).toBe(inBatch.filter((row) => row.currency === currency).length - 1);
+    expect(paypal.csv).toMatch(
+      new RegExp(
+        `^paid@paypal\\.example\\.com,[0-9.]+,${currency.toUpperCase()},[0-9a-f]{30},[^\\r\\n]*,PAYPAL\\r\\n$`,
+      ),
+    );
+
     // A failed payout returns to the balance and the partner hears why.
     const failing = inBatch.find((row) => row.partnerId === external);
     await markPayoutFailed(db, failing?.id ?? "", {
@@ -305,7 +324,40 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
       }),
     ).toBe(1);
     expect(sent.at(-1)?.subject).toContain("You earned");
+    // No payout method yet: the email says where to add one.
+    expect(sent.at(-1)?.text).toContain("/portal/account?program=");
     expect(sent).toHaveLength(before + 1);
+
+    // The portal shows when that money will be paid, and partners never see Stripe ids.
+    const [pending] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.id, String(first.entryId)));
+    const upcoming = await upcomingPayout(db, {
+      partnerId,
+      payoutDay: 1,
+      payoutMinimums: {},
+      payable: {},
+    });
+    expect(upcoming).toMatchObject({
+      amount: pending?.amount,
+      payableOn: pending?.availableAt,
+      paidOn: expectedPayoutDate(1, pending!.availableAt),
+      belowMinimum: false,
+    });
+    expect(
+      (
+        await upcomingPayout(db, {
+          partnerId,
+          payoutDay: null,
+          payoutMinimums: { [pending!.currency]: pending!.amount + 1 },
+          payable: {},
+        })
+      )?.belowMinimum,
+    ).toBe(true);
+    const [mine] = await listEntries(db, { partnerId, forPartner: true });
+    expect(mine?.customerId).toBeNull();
+    expect(mine?.products.every((name) => !name.startsWith("prod_"))).toBe(true);
     const [referral] = await db.select().from(referrals).where(eq(referrals.partnerId, partnerId));
     const [entry] = await db
       .select()
@@ -444,7 +496,6 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
     const [config] = await db.select().from(settings);
     expect(config?.installVerifiedOrigin).toBe("https://www.saas.example.com");
     expect(await db.$count(clicks)).toBe(clicksBefore);
-    const steps = await adminChecklist(db);
-    expect(steps.find((step) => step.key === "click")?.href).toBe("/admin/install");
+    expect((await getAdminOnboardingStatus(db)).installDone).toBe(true);
   });
 });

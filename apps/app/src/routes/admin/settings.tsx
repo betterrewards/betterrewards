@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { Card, Field, nativeSelectClass, PageHeader, useAction } from "~/components/kit";
@@ -183,6 +184,26 @@ function SettingsPage() {
               </Button>
             </form>
           ) : null}
+        </Card>
+        <Card title={t("more")}>
+          <ul className="m-0 grid list-none gap-1 p-0">
+            {(["audit", "network"] as const).map((page) => (
+              <li key={page}>
+                <Link
+                  to={page === "audit" ? "/admin/audit" : "/admin/network"}
+                  className="flex items-center justify-between gap-3 rounded-lg p-2 text-sm hover:bg-secondary/60"
+                >
+                  <span>
+                    <span className="block font-medium">{t(`morePages.${page}.label`)}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {t(`morePages.${page}.hint`)}
+                    </span>
+                  </span>
+                  <ArrowRight className="size-4 flex-none text-muted-foreground" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
         </Card>
       </div>
     </>

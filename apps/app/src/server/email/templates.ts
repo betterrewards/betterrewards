@@ -146,6 +146,9 @@ export function partnerInvitedEmail(input: {
 }
 
 /** A new customer paid through the partner. */
+const longDate = (date: Date) =>
+  new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(date);
+
 export function commissionEarnedEmail(input: {
   to: string;
   name: string;
@@ -153,7 +156,12 @@ export function commissionEarnedEmail(input: {
   amount: string;
   /** "now", "soon" (no hold, approved at the next sweep), or the day the hold ends. */
   payable: "now" | "soon" | { on: Date };
+  /** The payout it lands in, when the owner pays on a fixed day. */
+  paidOn?: Date | null;
+  /** The partner has not said how to be paid yet. */
+  needsPayoutMethod?: boolean;
   url: string;
+  payoutMethodUrl?: string;
 }): EmailMessage {
   const payable =
     input.payable === "now"
@@ -170,6 +178,12 @@ export function commissionEarnedEmail(input: {
     lines: [
       `Hi ${input.name}, a new customer you referred to ${input.programName} just paid. You earned ${input.amount}.`,
       payable,
+      ...(input.paidOn ? [`It is expected in the payout on ${longDate(input.paidOn)}.`] : []),
+      ...(input.needsPayoutMethod
+        ? [
+            `Tell ${input.programName} how to pay you before then: ${input.payoutMethodUrl ?? input.url}`,
+          ]
+        : []),
     ],
     link: { label: "See your commissions", url: input.url },
   });

@@ -58,7 +58,7 @@ export function EntriesTable(props: {
             {props.showPartner ? <TableCell>{entry.partnerName}</TableCell> : null}
             <TableCell>{entry.kind === "earning" ? t("earning") : t("reversal")}</TableCell>
             <TableCell>
-              <div>{entry.products?.join(", ") || "—"}</div>
+              <div>{entry.products?.join(", ") || t("payment")}</div>
               <div className="text-xs text-muted-foreground">
                 {entry.customerId ? maskCustomerId(entry.customerId) : ""}
                 {entry.revenue != null && entry.kind === "earning" ? (

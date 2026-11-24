@@ -153,7 +153,7 @@ describe.skipIf(!hasTestDatabase)("memberships, payee details and notifications"
       reference: "ref-1",
     });
     expect(await sendNotification(deps, { type: "payout_paid", payoutId: "pay_1" })).toBe(1);
-    expect(sent.at(-1)).toMatchObject({ subject: "Payout sent: 12.34 USD" });
+    expect(sent.at(-1)).toMatchObject({ subject: "Payout sent: $12.34" });
     expect(sent.at(-1)?.text).toContain("ref-1");
     await expect(sendNotification(deps, { type: "unknown" })).rejects.toThrow(/Invalid/);
   });

@@ -25,7 +25,21 @@ import {
   referralForClick,
 } from "~/server/tracking/clicks";
 import { eq } from "drizzle-orm";
+import { detectChannelKind } from "~/lib/onboarding";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+
+describe("channel detection", () => {
+  it("names the platform from a channel URL, and nothing for unknown hosts", () => {
+    expect(detectChannelKind("https://www.youtube.com/@ada")).toBe("youtube");
+    expect(detectChannelKind("https://youtu.be/abc")).toBe("youtube");
+    expect(detectChannelKind("https://x.com/ada")).toBe("x");
+    expect(detectChannelKind("https://ada.substack.com/")).toBe("newsletter");
+    expect(detectChannelKind("https://podcasts.apple.com/us/podcast/x/id1")).toBe("podcast");
+    expect(detectChannelKind("https://notyoutube.com/")).toBeNull();
+    expect(detectChannelKind("https://ada.dev/")).toBeNull();
+    expect(detectChannelKind("not a url")).toBeNull();
+  });
+});
 
 describe("referral link helpers", () => {
   it("accepts only a https template with a fixed path and {code} at the end", () => {

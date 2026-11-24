@@ -41,7 +41,14 @@ Paying is always manual:
    encrypted with a key derived from `AUTH_SECRET` (changing the secret means partners enter it
    again) and shown on the partner page. Cells that a spreadsheet would run as formulas are
    prefixed with `'`.
-2. Pay each partner in your bank, PayPal, Wise or anything else.
+2. Pay each partner in your bank, PayPal, Wise or anything else. For partners who chose PayPal,
+   **PayPal file (USD)** (one per currency) downloads PayPal's bulk payout format: no header row,
+   then `email, amount, currency, customer id, note, PAYPAL`. Upload it in PayPal under
+   Business tools → Payouts to pay them all at once (PayPal takes up to 5,000 rows and one
+   currency per file). The customer id is the payout id without its `pay_` prefix, cut to
+   PayPal's 30 characters. Partners whose PayPal details contain no email are left out; pay them
+   from the CSV. Wise and bank transfers need structured bank details that partners enter as free
+   text, so there is no Wise file.
 3. **Mark paid** with your transfer reference, per payout or **Mark all paid** for the batch. The
    payout's commissions become paid, a `payout.confirmed` notification is sent to your webhook
    endpoints (below), and the partner gets an email and a printable statement.

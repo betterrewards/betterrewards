@@ -371,40 +371,55 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
         ) : (
           <span />
         )}
-        <Field label={t("holdDays")}>
-          <Input
-            type="number"
-            min={0}
-            max={365}
-            required
-            value={form.holdDays}
-            onChange={(e) => set({ holdDays: e.target.value })}
-          />
-        </Field>
-        <Field label={t("windowDays")} hint={t("windowDaysHint")}>
-          <Input
-            type="number"
-            min={1}
-            max={365}
-            required
-            value={form.windowDays}
-            onChange={(e) => set({ windowDays: e.target.value })}
-          />
-        </Field>
-        <Field label={t("attributionModel")} hint={t("attributionModelHint")}>
-          <select
-            className={nativeSelectClass}
-            value={form.attributionModel}
-            onChange={(e) =>
-              set({
-                attributionModel: e.target.value === "first_click" ? "first_click" : "last_click",
-              })
-            }
-          >
-            <option value="last_click">{t("lastClick")}</option>
-            <option value="first_click">{t("firstClick")}</option>
-          </select>
-        </Field>
+        <details className="rounded-md border p-3 md:col-span-2">
+          <summary className="cursor-pointer text-sm font-medium">
+            {t("advancedTerms")}
+            <span className="ml-2 font-normal text-muted-foreground">
+              {t("advancedSummary", {
+                hold: form.holdDays || "0",
+                window: form.windowDays || "0",
+                model: form.attributionModel,
+              })}
+            </span>
+          </summary>
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            <Field label={t("holdDays")}>
+              <Input
+                type="number"
+                min={0}
+                max={365}
+                required
+                value={form.holdDays}
+                onChange={(e) => set({ holdDays: e.target.value })}
+              />
+            </Field>
+            <Field label={t("windowDays")} hint={t("windowDaysHint")}>
+              <Input
+                type="number"
+                min={1}
+                max={365}
+                required
+                value={form.windowDays}
+                onChange={(e) => set({ windowDays: e.target.value })}
+              />
+            </Field>
+            <Field label={t("attributionModel")} hint={t("attributionModelHint")}>
+              <select
+                className={nativeSelectClass}
+                value={form.attributionModel}
+                onChange={(e) =>
+                  set({
+                    attributionModel:
+                      e.target.value === "first_click" ? "first_click" : "last_click",
+                  })
+                }
+              >
+                <option value="last_click">{t("lastClick")}</option>
+                <option value="first_click">{t("firstClick")}</option>
+              </select>
+            </Field>
+          </div>
+        </details>
 
         <Field label={t("endsOn")} hint={t("endsOnHint")}>
           <Input

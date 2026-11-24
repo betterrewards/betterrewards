@@ -254,6 +254,10 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
       payoutMinimums: config?.payoutMinimums ?? {},
     },
     profile,
+    // What the partner wrote on the join page's application, so the wizard does not ask twice.
+    applicationNote:
+      activeMemberships.find((row) => row.partner.applicationNote?.trim())?.partner
+        .applicationNote ?? null,
     terms: agreement?.text ?? null,
     openPrograms,
     memberships: activeMemberships.map((row) => ({

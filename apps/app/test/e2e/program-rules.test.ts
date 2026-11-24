@@ -569,13 +569,9 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
     expect(await db.$count(auditEvents)).toBeGreaterThan(0);
 
     const steps = await adminChecklist(db);
-    expect(Object.fromEntries(steps.map((step) => [step.key, step.done]))).toMatchObject({
-      // Products came through Stripe, so the key evidently works.
-      stripeKey: true,
-      catalog: true,
+    expect(Object.fromEntries(steps.map((step) => [step.key, step.done]))).toEqual({
       program: true,
       partner: true,
-      click: true,
       commission: true,
     });
     const portal = await portalChecklist(db, {

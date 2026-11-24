@@ -32,7 +32,8 @@ it with you.
    The private key stays in the environment; the database stores only its public half.
 2. Restart the app and the worker (`docker compose up -d`).
 3. On the network, create a company, verify your domain and create a registration code.
-4. In **Admin → Network**, paste the code and connect. Tick the programs to list. They appear
+4. In **Admin → Network**, paste the code and connect. (The Network menu item appears once a
+   key is set or a connection exists; before that, open it from Settings → More.) Tick the programs to list. They appear
    in the directory once the network approved your company and your landing page's domain is
    verified.
 

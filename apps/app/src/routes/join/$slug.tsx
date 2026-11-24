@@ -252,6 +252,7 @@ function JoinPage() {
                   defaultName={viewer.name}
                   submitLabel={t("reapply")}
                   terms={terms}
+                  hasDiscount={Boolean(program.discountBps)}
                   onApplied={() => {
                     setReapplying(false);
                     void router.invalidate();
@@ -287,6 +288,7 @@ function JoinPage() {
               defaultName={viewer.name}
               submitLabel={t("apply")}
               terms={terms}
+              hasDiscount={Boolean(program.discountBps)}
               onApplied={() => {
                 // Straight on: the portal sends first-time partners through the rest of
                 // onboarding, keeping this program selected.

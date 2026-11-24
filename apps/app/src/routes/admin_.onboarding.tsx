@@ -842,41 +842,56 @@ function AdminOnboardingPage() {
               ) : (
                 <div className="hidden sm:block" aria-hidden />
               )}
-              <Field label={tp("holdDays")}>
-                <Input
-                  type="number"
-                  min={0}
-                  max={365}
-                  required
-                  value={programForm.holdDays}
-                  onChange={(event) => setField("holdDays", event.target.value)}
-                />
-              </Field>
-              <Field label={tp("windowDays")} hint={tp("windowDaysHint")}>
-                <Input
-                  type="number"
-                  min={1}
-                  max={365}
-                  required
-                  value={programForm.windowDays}
-                  onChange={(event) => setField("windowDays", event.target.value)}
-                />
-              </Field>
-              <Field label={tp("attributionModel")} hint={tp("attributionModelHint")}>
-                <select
-                  className={nativeSelectClass}
-                  value={programForm.attributionModel}
-                  onChange={(event) =>
-                    setField(
-                      "attributionModel",
-                      event.target.value === "first_click" ? "first_click" : "last_click",
-                    )
-                  }
-                >
-                  <option value="last_click">{tp("lastClick")}</option>
-                  <option value="first_click">{tp("firstClick")}</option>
-                </select>
-              </Field>
+              {/* Sensible defaults most owners never touch; kept out of the way. */}
+              <details className="rounded-md border p-3 sm:col-span-2">
+                <summary className="cursor-pointer text-sm font-medium">
+                  {tp("advancedTerms")}
+                  <span className="ml-2 font-normal text-muted-foreground">
+                    {tp("advancedSummary", {
+                      hold: programForm.holdDays || "0",
+                      window: programForm.windowDays || "0",
+                      model: programForm.attributionModel,
+                    })}
+                  </span>
+                </summary>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                  <Field label={tp("holdDays")}>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={365}
+                      required
+                      value={programForm.holdDays}
+                      onChange={(event) => setField("holdDays", event.target.value)}
+                    />
+                  </Field>
+                  <Field label={tp("windowDays")} hint={tp("windowDaysHint")}>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={365}
+                      required
+                      value={programForm.windowDays}
+                      onChange={(event) => setField("windowDays", event.target.value)}
+                    />
+                  </Field>
+                  <Field label={tp("attributionModel")} hint={tp("attributionModelHint")}>
+                    <select
+                      className={nativeSelectClass}
+                      value={programForm.attributionModel}
+                      onChange={(event) =>
+                        setField(
+                          "attributionModel",
+                          event.target.value === "first_click" ? "first_click" : "last_click",
+                        )
+                      }
+                    >
+                      <option value="last_click">{tp("lastClick")}</option>
+                      <option value="first_click">{tp("firstClick")}</option>
+                    </select>
+                  </Field>
+                </div>
+              </details>
               {primaryProgram ? null : (
                 <Field label={tp("slug")} hint={tp("slugHint")}>
                   <Input

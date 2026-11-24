@@ -15,7 +15,6 @@ import {
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { deleteAccount, exportAccountData } from "~/server/services/account";
-import { adminChecklist } from "~/server/services/insights";
 import { installCheckClickId, recordInstallCheck } from "~/server/services/install";
 import { approveDueEntries } from "~/server/services/ledger";
 import {
@@ -176,11 +175,8 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
     expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(true);
   });
 
-  it("does not count a webhook event as a connected API key on the checklist", async () => {
+  it("does not count a webhook event as a connected API key", async () => {
     await db.update(settings).set({ stripePermissions: null });
-    const steps = await adminChecklist(db);
-    expect(steps.find((step) => step.key === "webhook")?.done).toBe(true);
-    expect(steps.find((step) => step.key === "stripeKey")?.done).toBe(false);
     expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(false);
     await db
       .update(settings)
