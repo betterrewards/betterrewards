@@ -22,11 +22,10 @@ it with you.
 
 ## Setup
 
-1. Create a key on the server and put it in `.env` with the network's URL:
+1. Create a key on the server and put it in `.env`:
 
    ```sh
    docker compose run --rm worker node worker/index.mjs create-network-key
-   # NETWORK_URL=https://app.betterrewards.network
    # NETWORK_PRIVATE_KEY=<printed value>
    ```
 

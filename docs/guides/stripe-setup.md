@@ -1,14 +1,39 @@
 # Stripe setup
 
 betterrewards reads payments from **your own** Stripe account with a restricted API key and
-receives events through a webhook endpoint you create. There is no Stripe Connect and no OAuth.
+receives events through a webhook endpoint. There is no Stripe Connect and no OAuth.
 
-You need two values in `.env`:
+## Quick path: paste the key in the admin UI
+
+1. In the setup wizard (or **Stripe** in the admin), click **Create restricted key in Stripe**.
+   Stripe opens its key form. Set the permissions in [the table below](#1-create-the-restricted-key)
+   (the page lists them too), leave everything else at **None**, click **Create key** and copy it.
+   The link pre-selects them, but Stripe does not document that behaviour, so check each row.
+2. Paste it and click **Connect**.
+
+betterrewards checks the key, stores it encrypted in the database (AES-256-GCM, with a key
+derived from `AUTH_SECRET`) and creates its webhook endpoint in your Stripe account, keeping
+the signing secret. It takes effect at once: no restart, no redeploy.
+
+The endpoint is created automatically only when Stripe can reach the instance (`APP_URL` is a
+public `https://` address) and the key has **Webhook Endpoints: Write**. Otherwise the page asks
+you to add the endpoint yourself ([step 2](#2-create-the-webhook-endpoint)) and paste its
+signing secret. betterrewards only ever replaces endpoints it created itself (marked with
+`created_by: betterrewards` metadata); if another endpoint already uses the URL, you paste that
+one's secret instead.
+
+If `AUTH_SECRET` changes, saved credentials can no longer be decrypted and the page asks for
+the key again.
+
+## Alternative: environment variables
 
 | Variable | Value |
 |---|---|
 | `STRIPE_API_KEY` | a restricted key (`rk_live_…` or `rk_test_…`) with the permissions below |
 | `STRIPE_WEBHOOK_SECRET` | the signing secret (`whsec_…`) of the endpoint below |
+
+When set, these take precedence over what is saved in the admin UI, and the UI shows them as
+managed by the environment. They take effect after a restart or redeploy.
 
 Start in test mode (`rk_test_…`), check everything works, then repeat in live mode.
 
@@ -27,7 +52,8 @@ Stripe Dashboard → Developers → API keys → **Create restricted key**. Set 
 | Disputes | Read | permission check only |
 | Products | Read | importing your catalog |
 | Prices | Read | importing your catalog |
-| Webhook Endpoints | Read | *optional*: lets the setup page verify your endpoint and its events |
+| Balance Transaction Sources | Read | the settled amount and currency of a payment (after fees and conversion); also grants Balance: Read |
+| Webhook Endpoints, Event Destinations | **Write** | *optional*: lets the setup page create and verify its own endpoint (Read is enough to verify only) |
 | Coupons | **Write** | *optional*: the program discount coupon |
 | Promotion codes | **Write** | *optional*: one promotion code per approved partner |
 
@@ -61,7 +87,8 @@ Stripe Dashboard → Developers → Webhooks → **Add endpoint**:
   - `customer.subscription.updated`
   - `customer.subscription.deleted`
 
-Copy the endpoint's signing secret into `STRIPE_WEBHOOK_SECRET` and restart the containers.
+Paste the endpoint's signing secret on the Stripe page of the admin UI, or put it in
+`STRIPE_WEBHOOK_SECRET` and restart the containers.
 
 Signatures are verified on the raw request body. Each event is stored once (the Stripe event
 id is the primary key) and processed by the worker, so Stripe's retries and redeliveries are

@@ -39,7 +39,7 @@ Postgres is the only dependency. Queues live in the `pgboss` schema.
 | `apps/app/src/server` | Adapters around core: Drizzle schema and queries, Stripe gateway, services, server functions, routes. Route files only call services. |
 | `apps/worker` | Wires pg-boss queues and schedules to the job handlers in `apps/app/src/server/jobs`. |
 | `packages/sdk` | Browser snippet and Stripe parameter helpers for the SaaS that embeds betterrewards. |
-| `packages/protocol` | Versioned (`/v1`) wire types for an optional network connection: Ed25519-signed requests with timestamp and idempotency key, aggregate-only reports. Used by the optional network connection (`apps/app/src/server/services/network.ts`, see [the guide](guides/network.md)); nothing connects unless `NETWORK_URL` and `NETWORK_PRIVATE_KEY` are set. |
+| `packages/protocol` | Versioned (`/v1`) wire types for an optional network connection: Ed25519-signed requests with timestamp and idempotency key, aggregate-only reports. Used by the optional network connection (`apps/app/src/server/services/network.ts`, see [the guide](guides/network.md)); nothing connects unless `NETWORK_PRIVATE_KEY` is set. |
 
 ## Request paths
 

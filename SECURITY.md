@@ -14,9 +14,14 @@ betterrewards is self-hosted. You operate the instance, its database and its sec
 
 ### Secrets
 
-- Every secret comes from environment variables: `AUTH_SECRET`, `STRIPE_API_KEY`,
-  `STRIPE_WEBHOOK_SECRET`, `SMTP_PASSWORD`, `GOOGLE_CLIENT_SECRET`, the database password.
-  None are written to the database or logs.
+- Infrastructure secrets come from environment variables: `AUTH_SECRET`, `SMTP_PASSWORD`,
+  `GOOGLE_CLIENT_SECRET`, the database password. None are written to the database or logs.
+- The Stripe key and webhook signing secret come from `STRIPE_API_KEY` /
+  `STRIPE_WEBHOOK_SECRET` when set. Otherwise the owner pastes the key in the admin UI and it is
+  stored encrypted (AES-256-GCM, key derived from `AUTH_SECRET` with HKDF), as is the webhook
+  secret. A database dump alone does not reveal them; the UI only ever shows the last four
+  characters, and only the owner can change them. Rotating `AUTH_SECRET` makes them unreadable,
+  so the owner enters the key again.
 - Outbound webhook signing secrets are derived from `AUTH_SECRET` and the endpoint id (HMAC).
   They are not stored; rotating `AUTH_SECRET` rotates them, and also signs everyone out.
 - Use a restricted Stripe key with only the permissions in
@@ -56,7 +61,7 @@ forward) and refuse deletes and truncation. Every transition is logged in the ap
 - Clicks store a keyed hash of the IP, not the IP, and no user agent.
 - Stripe event payloads are deleted once processed. The instance keeps Stripe ids (customer,
   payment), amounts and currencies, not customer names, emails or addresses.
-- The optional network connection (off unless `NETWORK_URL` and `NETWORK_PRIVATE_KEY` are set)
+- The optional network connection (off unless `NETWORK_PRIVATE_KEY` is set)
   sends program terms of the programs you list, application decisions and daily counts. It
   never sends customer data, Stripe ids, per-customer revenue or partner payout details. Every
   request is Ed25519-signed with a key that lives only in the environment. Partner emails

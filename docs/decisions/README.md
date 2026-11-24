@@ -16,4 +16,4 @@ Short records of the decisions that shape betterrewards. The migration notes in
 | 9 | **TanStack Start server routes for the API**, no Hono. One Docker image runs the app, the worker and migrations. | Fewer moving parts; the UI and API share types. |
 | 10 | **Sign-in by email magic link (SMTP) or Google**, no passwords. The owner is set after deploying with `create-owner <email>` (`--replace` hands it over). | Passwordless sign-in for partners. Ownership needs shell access to the server, never "first sign-up wins". (Replaced the `OWNER_EMAIL` variable at checkpoint 3.) |
 | 12 | **MIT license.** | Decided at checkpoint 3. |
-| 11 | **Optional network integration is off by default** (`NETWORK_URL` empty). Only the `/v1` wire types exist, with Ed25519-signed requests and aggregate-only reports. | The instance must work fully on its own and never leak customer or payout data. |
+| 11 | **Optional network integration is off by default** (`NETWORK_PRIVATE_KEY` empty). Only the `/v1` wire types exist, with Ed25519-signed requests and aggregate-only reports. | The instance must work fully on its own and never leak customer or payout data. |

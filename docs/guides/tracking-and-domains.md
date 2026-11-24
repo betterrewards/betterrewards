@@ -74,6 +74,22 @@ Without the SDK, set `client_reference_id` to the click id or
 `metadata: { br_click_id: "<click id>" }` yourself. Values that are not click ids are ignored,
 so an existing `client_reference_id` is safe.
 
+### Check that it works end to end
+
+**Install** in the admin (also the last step of the setup wizard) runs two checks without
+needing a partner:
+
+1. **Snippet.** Open your site with the test link it gives you. The snippet reports back and
+   the step turns green. No click is recorded.
+2. **Checkout.** The test link also stores a test click id in the snippet's cookie. In the same
+   browser, sign up or pay on your site. When Stripe sends that payment with the test click id
+   (as `client_reference_id` or `br_click_id` metadata), the step turns green. The payment is
+   credited to nobody. With live keys, make a small real purchase and refund it.
+
+The worker must be running, and Stripe must be able to reach your webhook endpoint (locally,
+use `stripe listen --forward-to`). Until both checks pass, the admin overview shows a reminder
+that partners can't earn from their links yet.
+
 ### Pre-applying the partner's discount (optional)
 
 If the program has a customer discount, each partner has a Stripe promotion code. At checkout:
