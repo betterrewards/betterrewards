@@ -48,12 +48,21 @@ export const getPortal = createServerFn({ method: "GET" })
     const payee = await getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, user.id);
     const now = new Date();
     const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
-    const checklist = await portalChecklist(ctx.db, {
-      partnerIds: memberships.map((row) => row.partner.id),
-      approved: memberships.some((row) => row.partner.status === "approved"),
-      hasPayee: payee !== null,
-      programId: program.id,
-    });
+    const [checklist, allPrograms] = await Promise.all([
+      portalChecklist(ctx.db, {
+        partnerIds: memberships.map((row) => row.partner.id),
+        approved: memberships.some((row) => row.partner.status === "approved"),
+        hasPayee: payee !== null,
+        programId: program.id,
+      }),
+      ctx.db
+        .select({ id: programs.id, status: programs.status, endsAt: programs.endsAt })
+        .from(programs),
+    ]);
+    const joinedIds = new Set(memberships.map((row) => row.program.id));
+    const hasOtherOpenPrograms = allPrograms.some(
+      (item) => !joinedIds.has(item.id) && isProgramOpen(item, now),
+    );
     if (partner.status !== "approved" && partner.status !== "suspended") {
       return {
         partner,
@@ -61,6 +70,7 @@ export const getPortal = createServerFn({ method: "GET" })
         payee,
         checklist,
         programOpen,
+        hasOtherOpenPrograms,
         program: { id: program.id, slug: program.slug, name: program.name },
         nextPayoutOn: null,
         upcoming: null,
@@ -77,12 +87,23 @@ export const getPortal = createServerFn({ method: "GET" })
       portalOverview(ctx.db, partner.id, new Date()),
       listEntries(ctx.db, { partnerId: partner.id, limit: 100, forPartner: true }),
     ]);
+    const processingByCurrency = new Map<string, number>();
+    for (const payout of overview.payouts) {
+      if (payout.status !== "pending") continue;
+      processingByCurrency.set(
+        payout.currency,
+        (processingByCurrency.get(payout.currency) ?? 0) + payout.amount,
+      );
+    }
     const upcoming = await upcomingPayout(ctx.db, {
       partnerId: partner.id,
       payoutDay: config?.payoutDay ?? null,
       payoutMinimums: overview.payoutMinimums,
       payable: Object.fromEntries(
-        overview.balances.map((balance) => [balance.currency, balance.approved]),
+        overview.balances.map((balance) => [
+          balance.currency,
+          Math.max(0, balance.approved - (processingByCurrency.get(balance.currency) ?? 0)),
+        ]),
       ),
     });
     const code = overview.codes[0] ?? null;
@@ -94,6 +115,7 @@ export const getPortal = createServerFn({ method: "GET" })
       payee,
       checklist,
       programOpen,
+      hasOtherOpenPrograms,
       program: {
         id: program.id,
         name: program.name,
@@ -297,6 +319,7 @@ export const getJoinPage = createServerFn({ method: "GET" })
       },
       payoutMinimums: config?.payoutMinimums ?? {},
       payoutDay: config?.payoutDay ?? null,
+      autoApprove: config?.autoApprovePartners ?? false,
       terms: agreement?.text ?? null,
     };
   });

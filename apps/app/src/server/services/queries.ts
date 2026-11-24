@@ -81,6 +81,10 @@ export function countPendingPartners(db: Database) {
   return db.$count(partners, eq(partners.status, "pending"));
 }
 
+export function countActivePartners(db: Database) {
+  return db.$count(partners, eq(partners.status, "approved"));
+}
+
 /** Payouts in a batch that are not marked paid (or failed) yet. */
 export function countUnpaidPayouts(db: Database) {
   return db.$count(payouts, eq(payouts.status, "pending"));
@@ -407,6 +411,7 @@ export async function listPayoutBatches(db: Database) {
           reference: payouts.reference,
           error: payouts.error,
           partnerId: payouts.partnerId,
+          userId: partners.userId,
           partnerName: partners.name,
           partnerEmail: partners.email,
           partnerExternalId: partners.externalId,

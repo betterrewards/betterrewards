@@ -1,4 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Check, Copy } from "lucide-react";
+import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
   Card,
@@ -18,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
+import { formatDate } from "~/lib/format";
 import {
   createPayoutBatchFn,
   getPayouts,
@@ -26,6 +28,31 @@ import {
   markBatchPaidFn,
   markPayoutPaidFn,
 } from "~/server/fns/admin";
+
+function CopyInline({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        void navigator.clipboard.writeText(value).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+      className="inline-flex cursor-pointer items-center gap-1 rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-foreground transition-colors hover:bg-muted"
+    >
+      <span className="max-w-52 truncate">{value}</span>
+      {copied ? (
+        <Check className="size-3 flex-none text-chart-3" aria-hidden />
+      ) : (
+        <Copy className="size-3 flex-none text-muted-foreground" aria-hidden />
+      )}
+    </button>
+  );
+}
 
 /** Currencies with pending payouts to partners who chose PayPal: one PayPal file each. */
 const paypalCurrencies = (
@@ -48,7 +75,6 @@ function PayoutsPage() {
   const tc = useTranslations("common");
   const tp = useTranslations("portal");
   const locale = useLocale();
-  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
   const { preview } = data;
@@ -81,7 +107,7 @@ function PayoutsPage() {
                 onClick={() =>
                   void run(
                     () => createPayoutBatchFn(),
-                    t("createBatch", { count: preview.ready.length }),
+                    t("batchCreatedToast", { count: preview.ready.length }),
                   )
                 }
               >
@@ -120,13 +146,20 @@ function PayoutsPage() {
                     <TableCell
                       className={row.key === "ready" ? "text-sm" : "text-sm text-destructive"}
                     >
-                      {row.key === "ready"
-                        ? row.method
-                          ? tp(`methods.${row.method}`)
-                          : t("paidByYourSystem")
-                        : row.key === "missing"
-                          ? t("noMethod")
-                          : t("belowMinimum")}
+                      {row.key === "ready" ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>
+                            {row.method ? tp(`methods.${row.method}`) : t("paidByYourSystem")}
+                          </span>
+                          {row.payoutDetails ? (
+                            <CopyInline value={row.payoutDetails} label={t("copyDetails")} />
+                          ) : null}
+                        </div>
+                      ) : row.key === "missing" ? (
+                        t("noMethod")
+                      ) : (
+                        t("belowMinimum")
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -150,7 +183,7 @@ function PayoutsPage() {
           {data.batches.map((batch) => (
             <Card
               key={batch.id}
-              title={formatDateTime(batch.createdAt, locale, timeZone)}
+              title={formatDate(batch.createdAt, locale, "UTC")}
               actions={
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusBadge state={batch.status} />
@@ -173,10 +206,15 @@ function PayoutsPage() {
                       title={t("markAllPaid")}
                       description={t("markAllHint")}
                       fieldLabel={t("reference")}
+                      fieldPlaceholder={t("referencePlaceholder")}
                       disabled={pending}
                       onConfirm={(reference) =>
-                        void run(() =>
-                          markBatchPaidFn({ data: { id: batch.id, reference: reference || null } }),
+                        void run(
+                          () =>
+                            markBatchPaidFn({
+                              data: { id: batch.id, reference: reference || null },
+                            }),
+                          t("markedPaidToast"),
                         )
                       }
                     />
@@ -197,12 +235,17 @@ function PayoutsPage() {
                   {batch.payouts.map((payout) => (
                     <TableRow key={payout.id}>
                       <TableCell>
-                        {payout.partnerName}
+                        <div className="font-medium">{payout.partnerName}</div>
                         <div className="text-xs text-muted-foreground">{payout.partnerEmail}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {payout.payoutMethod
-                            ? tp(`methods.${payout.payoutMethod}`)
-                            : t("paidByYourSystem")}
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="text-muted-foreground">
+                            {payout.payoutMethod
+                              ? tp(`methods.${payout.payoutMethod}`)
+                              : t("paidByYourSystem")}
+                          </span>
+                          {payout.payoutDetails ? (
+                            <CopyInline value={payout.payoutDetails} label={t("copyDetails")} />
+                          ) : null}
                         </div>
                       </TableCell>
                       <TableCell className="text-right">
@@ -227,12 +270,15 @@ function PayoutsPage() {
                               title={t("markPaidTitle", { name: payout.partnerName })}
                               description={t("markPaidHint")}
                               fieldLabel={t("reference")}
+                              fieldPlaceholder={t("referencePlaceholder")}
                               disabled={pending}
                               onConfirm={(reference) =>
-                                void run(() =>
-                                  markPayoutPaidFn({
-                                    data: { id: payout.id, reference: reference || null },
-                                  }),
+                                void run(
+                                  () =>
+                                    markPayoutPaidFn({
+                                      data: { id: payout.id, reference: reference || null },
+                                    }),
+                                  t("markedPaidToast"),
                                 )
                               }
                             />

@@ -68,6 +68,7 @@ export async function payoutPreview(db: Database) {
     ? await db
         .select({
           id: partners.id,
+          userId: partners.userId,
           name: partners.name,
           email: partners.email,
           programName: programs.name,
@@ -79,6 +80,7 @@ export async function payoutPreview(db: Database) {
   const person = new Map(people.map((row) => [row.id, row]));
   const describe = (row: { partnerId: string; currency: string; amount: number }) => ({
     partnerId: row.partnerId,
+    userId: person.get(row.partnerId)?.userId ?? null,
     name: person.get(row.partnerId)?.name ?? "",
     email: person.get(row.partnerId)?.email ?? "",
     programName: person.get(row.partnerId)?.programName ?? "",

@@ -274,19 +274,25 @@ function PortalOverview() {
   if (!("holdDays" in program)) return null;
   const primaryCurrency = overview.balances[0]?.currency ?? "usd";
   const pending = overview.balances[0]?.pending ?? 0;
-  const payable = overview.balances[0]?.approved ?? 0;
+  const approvedTotal = overview.balances[0]?.approved ?? 0;
+  const processing = overview.payouts
+    .filter((payout) => payout.status === "pending" && payout.currency === primaryCurrency)
+    .reduce((sum, payout) => sum + payout.amount, 0);
+  const payable = Math.max(0, approvedTotal - processing);
   const paid = overview.balances[0]?.paid ?? 0;
   const minimum = overview.payoutMinimums[primaryCurrency] ?? 0;
   const payableProgress = minimum > 0 ? Math.min(100, Math.round((payable / minimum) * 100)) : null;
   const projectedProgress =
     minimum > 0 ? Math.min(100, Math.round(((payable + pending) / minimum) * 100)) : null;
+  const isProcessingOnly = processing > 0 && payable === 0;
   const ready = payable > 0 && payable >= minimum;
   // Money still in hold: when it is actually paid (the next payout date alone misleads when
   // the hold ends after it).
   const upcoming =
     data.upcoming && data.upcoming.currency === primaryCurrency ? data.upcoming : null;
-  const upcomingFirst = payable === 0 ? upcoming : null;
-  const upcomingLater = payable > 0 && upcoming && !upcoming.belowMinimum ? upcoming : null;
+  const upcomingFirst = payable === 0 && !isProcessingOnly ? upcoming : null;
+  const upcomingLater =
+    (payable > 0 || isProcessingOnly) && upcoming && !upcoming.belowMinimum ? upcoming : null;
   const conversion =
     overview.clicks > 0 ? ((overview.referrals30 / overview.clicks) * 100).toFixed(2) : "0.00";
   const firstName = data.partner.name.split(" ")[0] ?? data.partner.name;
@@ -378,11 +384,13 @@ function PortalOverview() {
           icon={Wallet}
           value={<Money amount={payable} currency={primaryCurrency} />}
           hint={
-            upcomingFirst
-              ? t("holdClearsOn", { date: formatDate(upcomingFirst.payableOn, locale, "UTC") })
-              : data.nextPayoutOn
-                ? t("sendsOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
-                : t("paidToDate", { amount: formatMoney(paid, primaryCurrency, locale) })
+            processing > 0
+              ? t("processingHint", { amount: formatMoney(processing, primaryCurrency, locale) })
+              : upcomingFirst
+                ? t("holdClearsOn", { date: formatDate(upcomingFirst.payableOn, locale, "UTC") })
+                : data.nextPayoutOn
+                  ? t("sendsOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
+                  : t("paidToDate", { amount: formatMoney(paid, primaryCurrency, locale) })
           }
         />
       </div>
@@ -433,7 +441,11 @@ function PortalOverview() {
           />
           <div className="relative flex items-center justify-between gap-2">
             <h2 className="font-display text-[24px] leading-none">{t("nextPayout")}</h2>
-            {ready ? (
+            {isProcessingOnly ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-chart-2 px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#17183b] uppercase">
+                {t("processingBadge")}
+              </span>
+            ) : ready ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-primary-foreground px-2.5 py-1 text-[10px] font-bold tracking-wider text-primary uppercase">
                 <Check className="size-3" aria-hidden />
                 {t("ready")}
@@ -443,27 +455,33 @@ function PortalOverview() {
           <div className="relative">
             <div className="font-display text-[42px] leading-none tabular-nums">
               <Money
-                amount={upcomingFirst ? upcomingFirst.amount : payable}
+                amount={
+                  isProcessingOnly ? processing : upcomingFirst ? upcomingFirst.amount : payable
+                }
                 currency={primaryCurrency}
               />
             </div>
             <div className="mt-1.5 text-xs text-primary-foreground/80">
-              {upcomingFirst
-                ? [
-                    upcomingFirst.belowMinimum
-                      ? t("belowMinimumNote", {
-                          amount: formatMoney(upcomingFirst.minimum, primaryCurrency, locale),
-                        })
-                      : upcomingFirst.paidOn
-                        ? t("expectedOn", {
-                            date: formatDate(upcomingFirst.paidOn, locale, "UTC"),
+              {isProcessingOnly
+                ? t("processingNote")
+                : upcomingFirst
+                  ? [
+                      upcomingFirst.belowMinimum
+                        ? t("belowMinimumNote", {
+                            amount: formatMoney(upcomingFirst.minimum, primaryCurrency, locale),
                           })
-                        : t("expectedManual"),
-                    t("payableFrom", { date: formatDate(upcomingFirst.payableOn, locale, "UTC") }),
-                  ].join(" · ")
-                : data.nextPayoutOn
-                  ? t("sendsOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
-                  : t("sendsManual")}
+                        : upcomingFirst.paidOn
+                          ? t("expectedOn", {
+                              date: formatDate(upcomingFirst.paidOn, locale, "UTC"),
+                            })
+                          : t("expectedManual"),
+                      t("payableFrom", {
+                        date: formatDate(upcomingFirst.payableOn, locale, "UTC"),
+                      }),
+                    ].join(" · ")
+                  : data.nextPayoutOn
+                    ? t("sendsOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
+                    : t("sendsManual")}
             </div>
             {upcomingLater ? (
               <div className="mt-1 text-xs text-primary-foreground/80">
@@ -474,7 +492,7 @@ function PortalOverview() {
               </div>
             ) : null}
           </div>
-          {payableProgress !== null && projectedProgress !== null ? (
+          {!isProcessingOnly && payableProgress !== null && projectedProgress !== null ? (
             <div className="relative">
               <div className="flex justify-between text-xs text-primary-foreground/80">
                 <span>
@@ -511,6 +529,7 @@ function PortalOverview() {
                   "bg-[#f7b07a]",
                 ],
                 [t("payable"), payable, "bg-primary"],
+                ...(processing > 0 ? ([[t("inPayout"), processing, "bg-chart-2"]] as const) : []),
                 [t("paidShort"), paid, "bg-[#66ae3e]"],
               ] as const
             ).map(([label, amount, dot]) => (
@@ -556,12 +575,14 @@ function PortalOverview() {
             <h2 className="font-display text-[22px] leading-tight">{t("linksTitle")}</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">{t("linksSubtitle")}</p>
           </div>
-          <Button asChild variant="outline" size="sm">
-            <Link to="/portal/programs">
-              <Plus />
-              {t("joinProgram")}
-            </Link>
-          </Button>
+          {data.hasOtherOpenPrograms ? (
+            <Button asChild variant="outline" size="sm">
+              <Link to="/portal/programs">
+                <Plus />
+                {t("joinProgram")}
+              </Link>
+            </Button>
+          ) : null}
         </div>
         <div className="grid items-center gap-4 rounded-2xl border bg-background p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]">
           <div className="flex min-w-0 items-center gap-3">
@@ -597,10 +618,10 @@ function PortalOverview() {
           <dl className="m-0 grid grid-cols-3 gap-5 text-center">
             {(
               [
-                [t("tabClicks"), overview.clicks],
-                [t("salesLabel"), overview.referrals30],
+                [t("clicks30Short"), overview.clicks],
+                [t("customers30Short"), overview.referrals30],
                 [
-                  t("earned"),
+                  t("earned30Short"),
                   <Money key="earned" amount={overview.earned30} currency={primaryCurrency} />,
                 ],
               ] as const

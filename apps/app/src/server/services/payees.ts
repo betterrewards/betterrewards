@@ -13,13 +13,26 @@ import { recordAudit } from "./audit";
 export const PAYEE_METHODS = ["paypal", "wise", "bank_transfer", "other"] as const;
 export type PayeeMethod = (typeof PAYEE_METHODS)[number];
 
-export const payeeInputSchema = z.object({
-  method: z.enum(PAYEE_METHODS),
-  details: z.string().trim().min(3).max(1000),
-  /** For the owner's records and payout statements. */
-  legalName: z.string().trim().max(200).nullable().optional(),
-  taxId: z.string().trim().max(64).nullable().optional(),
-});
+export const payeeInputSchema = z
+  .object({
+    method: z.enum(PAYEE_METHODS),
+    details: z.string().trim().min(3).max(1000),
+    /** For the owner's records and payout statements. */
+    legalName: z.string().trim().max(200).nullable().optional(),
+    taxId: z.string().trim().max(64).nullable().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (
+      (value.method === "paypal" || value.method === "wise") &&
+      !z.email().safeParse(value.details).success
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["details"],
+        message: "Enter a valid email address",
+      });
+    }
+  });
 
 function key(authSecret: string): Buffer {
   return Buffer.from(

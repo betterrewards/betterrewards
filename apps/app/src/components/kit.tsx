@@ -433,6 +433,7 @@ export function PromptButton(props: {
   title: string;
   description?: string;
   fieldLabel: string;
+  fieldPlaceholder?: string;
   confirmLabel?: string;
   required?: boolean;
   minLength?: number;
@@ -476,7 +477,7 @@ export function PromptButton(props: {
         >
           <Textarea
             aria-label={props.fieldLabel}
-            placeholder={props.fieldLabel}
+            placeholder={props.fieldPlaceholder ?? props.fieldLabel}
             required={props.required}
             minLength={props.minLength}
             rows={3}
@@ -516,4 +517,4 @@ export function Field(props: {
 }
 
 export const nativeSelectClass =
-  "h-9 w-full rounded-md border border-input bg-transparent py-1 pr-8 pl-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+  "native-select-chevron h-9 w-full cursor-pointer rounded-md border border-input bg-transparent py-1 pr-8 pl-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";

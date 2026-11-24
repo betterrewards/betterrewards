@@ -33,7 +33,7 @@ import {
   setProgramArchived,
 } from "../services/program-lifecycle";
 import { recordAudit } from "../services/audit";
-import { getPayeeDetails } from "../services/payees";
+import { getPayeeDetails, payeeDetailsByUser } from "../services/payees";
 import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
 import { checkStripe, importCatalog } from "../services/catalog";
 import { installCheckCode } from "../services/install";
@@ -65,6 +65,7 @@ import {
 } from "../services/programs";
 import {
   adminOverview,
+  countActivePartners,
   countPendingNetworkApplications,
   countPendingPartners,
   countUnpaidPayouts,
@@ -418,15 +419,18 @@ export const voidEntryFn = createServerFn({ method: "POST" })
 export const getAdminNav = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
   const { db, env } = getContext();
-  const [pendingPartners, networkApplications, network, preview, unpaid] = await Promise.all([
-    countPendingPartners(db),
-    countPendingNetworkApplications(db),
-    networkInUse(db, env),
-    payoutPreview(db),
-    countUnpaidPayouts(db),
-  ]);
+  const [activePartners, pendingPartners, networkApplications, network, preview, unpaid] =
+    await Promise.all([
+      countActivePartners(db),
+      countPendingPartners(db),
+      countPendingNetworkApplications(db),
+      networkInUse(db, env),
+      payoutPreview(db),
+      countUnpaidPayouts(db),
+    ]);
   return {
     showNetwork: network || networkApplications > 0,
+    activePartners,
     pendingPartners,
     networkApplications,
     // Partners ready for a new batch, plus batch payouts not yet marked paid.
@@ -436,13 +440,38 @@ export const getAdminNav = createServerFn({ method: "GET" }).handler(async () =>
 
 export const getPayouts = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
-  const db = getContext().db;
+  const ctx = getContext();
   const [batches, payable, preview] = await Promise.all([
-    listPayoutBatches(db),
-    payableSummary(db),
-    payoutPreview(db),
+    listPayoutBatches(ctx.db),
+    payableSummary(ctx.db),
+    payoutPreview(ctx.db),
   ]);
-  return { batches, payable, preview };
+  const userIds = [
+    ...batches.flatMap((batch) => batch.payouts.flatMap((p) => (p.userId ? [p.userId] : []))),
+    ...preview.ready.flatMap((row) => (row.userId ? [row.userId] : [])),
+  ];
+  const detailsByUser = await payeeDetailsByUser(ctx.db, ctx.env.AUTH_SECRET, userIds);
+  const detailsFor = (userId: string | null) =>
+    userId ? (detailsByUser.get(userId)?.details ?? null) : null;
+  return {
+    batches: batches.map((batch) => ({
+      ...batch,
+      payouts: batch.payouts.map(({ userId, ...payout }) => ({
+        ...payout,
+        payoutDetails: detailsFor(userId),
+      })),
+    })),
+    payable,
+    preview: {
+      ...preview,
+      ready: preview.ready.map(({ userId, ...row }) => ({
+        ...row,
+        payoutDetails: detailsFor(userId),
+      })),
+      missingMethod: preview.missingMethod.map(({ userId: _u, ...row }) => row),
+      belowMinimum: preview.belowMinimum.map(({ userId: _u, ...row }) => row),
+    },
+  };
 });
 
 export const createPayoutBatchFn = createServerFn({ method: "POST" }).handler(async () => {

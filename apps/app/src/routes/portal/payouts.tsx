@@ -37,8 +37,20 @@ function PortalPayouts() {
 
   if (!data) return <NoMembership />;
   const balances = data.overview?.balances ?? [];
+  const processingByCurrency = new Map<string, number>();
+  for (const payout of data.overview?.payouts ?? []) {
+    if (payout.status !== "pending") continue;
+    processingByCurrency.set(
+      payout.currency,
+      (processingByCurrency.get(payout.currency) ?? 0) + payout.amount,
+    );
+  }
+  const hasProcessing = [...processingByCurrency.values()].some((amount) => amount > 0);
   const owed = balances.some((balance) => balance.pending > 0 || balance.approved > 0);
-  const hasPayable = balances.some((balance) => balance.approved > 0);
+  const hasPayable = balances.some(
+    (balance) =>
+      Math.max(0, balance.approved - (processingByCurrency.get(balance.currency) ?? 0)) > 0,
+  );
   const upcoming = data.upcoming;
   return (
     <>
@@ -89,27 +101,31 @@ function PortalPayouts() {
           {balances.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t("noBalanceYet")}</p>
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-3">
+            <ul
+              className={hasProcessing ? "grid gap-4 sm:grid-cols-4" : "grid gap-4 sm:grid-cols-3"}
+            >
               {balances.map((balance) => {
                 const minimum = data.overview?.payoutMinimums[balance.currency] ?? 0;
+                const processing = processingByCurrency.get(balance.currency) ?? 0;
+                const unbatchedPayable = Math.max(0, balance.approved - processing);
                 return (
                   <li key={balance.currency} className="contents">
                     <div data-testid="payable-balance">
                       <div className="text-xs text-muted-foreground">{t("payable")}</div>
                       <Money
-                        amount={balance.approved}
+                        amount={unbatchedPayable}
                         currency={balance.currency}
                         className="font-display text-2xl"
                       />
                       {minimum > 0 ? (
                         <div className="mt-1 text-xs text-muted-foreground">
-                          {balance.approved >= minimum ? (
+                          {unbatchedPayable >= minimum ? (
                             t("minimumReached")
                           ) : (
                             <>
                               {t("toMinimum")}{" "}
                               <Money
-                                amount={minimum - balance.approved}
+                                amount={minimum - unbatchedPayable}
                                 currency={balance.currency}
                               />
                             </>
@@ -117,6 +133,16 @@ function PortalPayouts() {
                         </div>
                       ) : null}
                     </div>
+                    {hasProcessing ? (
+                      <div data-testid="processing-balance">
+                        <div className="text-xs text-muted-foreground">{t("inPayout")}</div>
+                        <Money
+                          amount={processing}
+                          currency={balance.currency}
+                          className="font-display text-2xl"
+                        />
+                      </div>
+                    ) : null}
                     <div>
                       <div className="text-xs text-muted-foreground">{t("inHold")}</div>
                       <Money
@@ -138,7 +164,11 @@ function PortalPayouts() {
               })}
             </ul>
           )}
-          {hasPayable || !upcoming ? (
+          {hasProcessing && !hasPayable ? (
+            <p data-testid="processing-payout" className="mt-4 text-sm">
+              {t("processingBalanceNote")}
+            </p>
+          ) : hasPayable || !upcoming ? (
             <p data-testid="next-payout" className="mt-4 text-sm">
               {data.nextPayoutOn
                 ? t("nextPayoutOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
