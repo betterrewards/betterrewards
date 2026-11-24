@@ -29,11 +29,8 @@ export function Toaster(props: ToasterProps) {
   return (
     <SonnerToaster
       theme="system"
-      // Sonner defaults to bottom-right, which collides with fixed bottom action bars — the
-      // SheetFooter action buttons among them. Top-center clears
-      // every such bar without needing per-callsite overrides.
-      position="top-center"
-      duration={6000} // default 4s is too short to read a full error description
+      position="bottom-right"
+      duration={5000}
       richColors
       dir="ltr"
       className="toaster group [&_[data-icon]]:size-6"

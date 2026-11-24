@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 import { BrandMark, useBrand } from "~/components/brand";
+import { LocaleSwitcher } from "~/components/locale-switcher";
 import { LetterArt } from "~/components/login-art";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
@@ -130,7 +131,10 @@ function LoginPage() {
       </aside>
 
       <main className="flex flex-1 flex-col">
-        <div className="flex flex-1 items-center justify-center px-6 py-10 sm:px-8 lg:px-12 lg:py-16">
+        <div className="flex justify-end px-6 pt-5 sm:px-8 lg:px-10">
+          <LocaleSwitcher />
+        </div>
+        <div className="flex flex-1 items-center justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-12">
           <div className="flex w-full max-w-[440px] flex-col gap-7">
             <div className="flex flex-col gap-3">
               <h1 className="m-0 font-display text-[clamp(44px,5vw,60px)] leading-[0.95] tracking-[-0.015em] text-primary">

@@ -1,10 +1,10 @@
 import { useRouter } from "@tanstack/react-router";
 import { Check, Lock } from "lucide-react";
 import type { ReactNode } from "react";
-import { useLocale, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import { BrandLogo, BrandMark } from "~/components/brand";
+import { LocaleSwitcher } from "~/components/locale-switcher";
 import { Button } from "~/components/ui/button";
-import { setLocale } from "~/i18n/locale";
 import { authClient } from "~/lib/auth-client";
 import { cn } from "~/lib/utils";
 
@@ -28,7 +28,6 @@ export function OnboardingFrame(props: {
 }) {
   const tc = useTranslations("common");
   const router = useRouter();
-  const locale = useLocale();
   const currentIndex = Math.max(
     0,
     props.steps.findIndex((step) => step.key === props.currentStep),
@@ -53,23 +52,7 @@ export function OnboardingFrame(props: {
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <select
-              aria-label={tc("language")}
-              className="h-8 rounded-lg border border-sidebar-foreground/30 bg-sidebar-foreground/10 px-2 text-xs text-sidebar-foreground"
-              value={locale}
-              onChange={(event) => {
-                void setLocale({
-                  data: { locale: event.target.value === "zh" ? "zh" : "en" },
-                }).then(() => router.invalidate());
-              }}
-            >
-              <option value="en" className="text-foreground">
-                English
-              </option>
-              <option value="zh" className="text-foreground">
-                中文
-              </option>
-            </select>
+            <LocaleSwitcher variant="sidebar" />
             <Button
               variant="outline"
               size="sm"

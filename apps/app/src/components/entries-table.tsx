@@ -8,7 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, maskCustomerId, useDisplayTimeZone } from "~/lib/format";
+import { formatDate, maskCustomerId } from "~/lib/format";
 import type { ReactNode } from "react";
 
 export type EntryRow = {
@@ -35,7 +35,6 @@ export function EntriesTable(props: {
   const t = useTranslations("commissions");
   const tc = useTranslations("common");
   const locale = useLocale();
-  const timeZone = useDisplayTimeZone();
   if (props.entries.length === 0) return <Empty>{t("empty")}</Empty>;
   return (
     <Table>
@@ -54,7 +53,7 @@ export function EntriesTable(props: {
       <TableBody>
         {props.entries.map((entry) => (
           <TableRow key={entry.id}>
-            <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
+            <TableCell>{formatDate(entry.createdAt, locale, "UTC")}</TableCell>
             {props.showPartner ? <TableCell>{entry.partnerName}</TableCell> : null}
             <TableCell>{entry.kind === "earning" ? t("earning") : t("reversal")}</TableCell>
             <TableCell>
@@ -79,7 +78,7 @@ export function EntriesTable(props: {
               ) : null}
             </TableCell>
             <TableCell>
-              {entry.state === "pending" ? formatDate(entry.availableAt, locale, timeZone) : "—"}
+              {entry.state === "pending" ? formatDate(entry.availableAt, locale, "UTC") : "—"}
             </TableCell>
             {props.actions ? (
               <TableCell className="text-right">{props.actions(entry)}</TableCell>

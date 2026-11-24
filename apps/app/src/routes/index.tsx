@@ -2,6 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
 import { BrandLogo, BrandMark } from "~/components/brand";
+import { LocaleSwitcher } from "~/components/locale-switcher";
 import { Button } from "~/components/ui/button";
 import { formatMoney } from "~/lib/format";
 import { getPublicDirectoryFn } from "~/server/fns/portal";
@@ -65,6 +66,7 @@ function LandingPage() {
                 <ExternalLink className="size-3.5" aria-hidden />
               </a>
             ) : null}
+            <LocaleSwitcher />
             <Button asChild variant="outline" size="sm">
               <Link to="/login">{t("signIn")}</Link>
             </Button>

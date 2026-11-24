@@ -8,7 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney, useDisplayTimeZone } from "~/lib/format";
+import { formatDate, formatMoney } from "~/lib/format";
 
 type Money = { currency: string; revenue: number; commission: number };
 type Counters = {
@@ -150,14 +150,13 @@ export function AnalyticsReport({
 }) {
   const t = useTranslations("analytics");
   const locale = useLocale();
-  const timeZone = useDisplayTimeZone();
   const { totals } = report;
   return (
     <>
       <p className="mb-4 text-sm text-muted-foreground">
         {t("period", {
-          from: formatDate(report.from, locale, timeZone),
-          to: formatDate(report.to, locale, timeZone),
+          from: formatDate(report.from, locale, "UTC"),
+          to: formatDate(report.to, locale, "UTC"),
         })}
       </p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { ApplyForm } from "~/components/apply-form";
 import { BrandLogo } from "~/components/brand";
+import { LocaleSwitcher } from "~/components/locale-switcher";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { formatMoney } from "~/lib/format";
@@ -158,6 +159,7 @@ function JoinPage() {
             <ArrowLeft className="size-3.5" aria-hidden />
             {t("allPrograms")}
           </Link>
+          <LocaleSwitcher />
         </div>
         {company.name || company.logoUrl ? (
           <div className="mb-4 flex items-center gap-2">
