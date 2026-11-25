@@ -15,3 +15,5 @@ wrangler.jsonc
 .wrangler/
 .dev.vars
 .dev.vars.*
+# Vercel: build output and the project link (vercel link)
+.vercel/

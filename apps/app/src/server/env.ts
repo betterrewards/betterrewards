@@ -88,12 +88,25 @@ export const envSchema = z
       .or(z.literal("").transform(() => undefined)),
     /**
      * Where client IPs come from: "true" trusts X-Forwarded-For (only behind your own reverse
-     * proxy, e.g. the bundled Caddy), "cloudflare" trusts CF-Connecting-IP (on Cloudflare).
+     * proxy, e.g. the bundled Caddy), "cloudflare" CF-Connecting-IP, "vercel"
+     * X-Vercel-Forwarded-For. The platform's value is the default on Cloudflare and Vercel.
      */
     TRUST_PROXY: z
-      .enum(["true", "false", "cloudflare", ""])
+      .enum(["true", "false", "cloudflare", "vercel", ""])
       .optional()
-      .transform((value): TrustProxy => (value === "cloudflare" ? "cloudflare" : value === "true")),
+      .transform((value): TrustProxy =>
+        value === "cloudflare" || value === "vercel" ? value : value === "true",
+      ),
+    /**
+     * Serverless deployments (Vercel): the secret a scheduler sends as "Authorization: Bearer
+     * …" to /api/cron/tick, which runs background jobs. Unset = the endpoint is off.
+     */
+    CRON_SECRET: z
+      .string()
+      .trim()
+      .min(16, "use at least 16 random characters")
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
   })
   .refine((env) => env.EMAIL_TRANSPORT !== "smtp" || env.SMTP_HOST !== undefined, {
     message: "required for EMAIL_TRANSPORT=smtp (sign-in is by email magic link)",
@@ -114,8 +127,19 @@ export const envSchema = z
 
 export type Env = z.infer<typeof envSchema>;
 
-/** false: the socket address; true: X-Forwarded-For; "cloudflare": CF-Connecting-IP. */
-export type TrustProxy = boolean | "cloudflare";
+/**
+ * false: the socket address; true: X-Forwarded-For; "cloudflare": CF-Connecting-IP;
+ * "vercel": X-Vercel-Forwarded-For.
+ */
+export type TrustProxy = boolean | "cloudflare" | "vercel";
+
+/** Defaults that depend on where the app runs (Vercel sets VERCEL=1). */
+export function withPlatformDefaults(
+  source: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  if (source.VERCEL === "1" && !source.TRUST_PROXY) return { ...source, TRUST_PROXY: "vercel" };
+  return source;
+}
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
   const result = envSchema.safeParse(source);
@@ -133,6 +157,6 @@ let cached: Env | undefined;
 export function getEnv(): Env {
   const scope = currentScope();
   if (scope) return scope.env;
-  cached ??= parseEnv(process.env);
+  cached ??= parseEnv(withPlatformDefaults(process.env));
   return cached;
 }

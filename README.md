@@ -34,14 +34,14 @@ through a signed `payout.confirmed` webhook.
 
 Both run the same code against the same Postgres schema, so you can switch later.
 
-| | Docker (`docker compose`) | Cloudflare Workers |
-|---|---|---|
-| Good for | a VPS or your own server, everything in one place | no server to look after |
-| You need | Docker | Workers Paid (USD 5 a month), a Postgres such as Neon (free tier works) |
-| Email | SMTP or Resend | Cloudflare Email Service or Resend |
-| Background jobs | the `worker` container | inside the Worker (after each request, and every minute) |
-| HTTPS | optional Caddy profile | Cloudflare custom domains |
-| Guide | [Quickstart](#quickstart) below | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) |
+| | Docker (`docker compose`) | Vercel | Cloudflare Workers |
+|---|---|---|---|
+| Good for | a VPS or your own server, everything in one place | no server to look after, deploys from git | no server to look after, runs at the edge |
+| You need | Docker | a Vercel account (Hobby is free but non-commercial; Pro for running a business), a Postgres such as Neon | Workers Paid (USD 5 a month), a Postgres such as Neon |
+| Email | SMTP or Resend | SMTP or Resend | Cloudflare Email Service or Resend |
+| Background jobs | the `worker` container | after each request, and a schedule (every 15 minutes, or every minute on Pro) | after each request, and every minute |
+| HTTPS | optional Caddy profile | Vercel domains | Cloudflare custom domains |
+| Guide | [Quickstart](#quickstart) below | [Deploy on Vercel](docs/guides/deploy-vercel.md) | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) |
 
 Either way you need a Stripe account and a way to send email (sign-in is by magic link).
 
@@ -93,6 +93,13 @@ TRUST_PROXY=true
 docker compose --profile https up -d
 ```
 
+## Deploy on Vercel
+
+Import the repository in Vercel with Root Directory `apps/app`, add a Neon database and the
+environment variables, and deploy. Background jobs run after each request and on a Vercel
+Schedule. Step by step, including what Hobby and Pro change:
+[docs/guides/deploy-vercel.md](docs/guides/deploy-vercel.md).
+
 ## Deploy on Cloudflare
 
 The same code also runs as a Cloudflare Worker (Workers Paid), with Postgres on Neon through
@@ -111,7 +118,7 @@ pnpm --filter @betterrewards/app deploy:cf
 
 | Path | Contents |
 |---|---|
-| `apps/app` | TanStack Start: admin UI, partner portal, API, Stripe webhook and tracking routes; built for Node (Docker) or as a Cloudflare Worker (`BR_TARGET=cloudflare`) |
+| `apps/app` | TanStack Start: admin UI, partner portal, API, Stripe webhook and tracking routes; built for Node (Docker), Vercel (`BR_TARGET=vercel`) or as a Cloudflare Worker (`BR_TARGET=cloudflare`) |
 | `apps/worker` | Background jobs and `migrate` (same Docker image, `node worker/index.mjs`) |
 | `packages/core` | Commission rules, ledger, attribution, payouts: pure TypeScript, no framework imports |
 | `packages/sdk` | Browser snippet (`/v1/br.js`) and server-side Stripe helpers |

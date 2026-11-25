@@ -124,7 +124,7 @@ describe.skipIf(!hasTestDatabase)("job tick (Cloudflare background work)", () =>
   it("hands each tick the window since the previous one, so jittered ticks miss nothing", async () => {
     ran.length = 0;
     const tick1 = new Date("2026-11-27T05:52:00Z");
-    const tick2 = new Date("2026-11-27T06:09:00Z"); // late, irregular
+    const tick2 = new Date("2026-11-27T06:09:00Z"); // Vercel Hobby: late, irregular
     expect(await claimTickWindow(db, tick1)).toBeNull(); // the first tick ever
     const since = await claimTickWindow(db, tick2);
     expect(since).toEqual(tick1);

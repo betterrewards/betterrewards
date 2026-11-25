@@ -39,6 +39,7 @@ import { Route as PortalOnboardingRouteImport } from './routes/portal_.onboardin
 import { Route as AdminPartnersIndexRouteImport } from './routes/admin/partners/index'
 import { Route as AdminPartnersIdRouteImport } from './routes/admin/partners/$id'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiCronTickRouteImport } from './routes/api/cron/tick'
 import { Route as ApiNetworkConsentRouteImport } from './routes/api/network/consent'
 import { Route as ApiNetworkLinkRouteImport } from './routes/api/network/link'
 import { Route as ApiNetworkLinkAccountRouteImport } from './routes/api/network/link-account'
@@ -209,6 +210,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiCronTickRoute = ApiCronTickRouteImport.update({
+  id: '/api/cron/tick',
+  path: '/api/cron/tick',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiNetworkConsentRoute = ApiNetworkConsentRouteImport.update({
   id: '/api/network/consent',
   path: '/api/network/consent',
@@ -339,6 +345,7 @@ export interface FileRoutesByFullPath {
   '/portal/': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/tick': typeof ApiCronTickRoute
   '/api/network/consent': typeof ApiNetworkConsentRoute
   '/api/network/link': typeof ApiNetworkLinkRoute
   '/api/network/link-account': typeof ApiNetworkLinkAccountRoute
@@ -388,6 +395,7 @@ export interface FileRoutesByTo {
   '/portal': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/tick': typeof ApiCronTickRoute
   '/api/network/consent': typeof ApiNetworkConsentRoute
   '/api/network/link': typeof ApiNetworkLinkRoute
   '/api/network/link-account': typeof ApiNetworkLinkAccountRoute
@@ -440,6 +448,7 @@ export interface FileRoutesById {
   '/portal/': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/cron/tick': typeof ApiCronTickRoute
   '/api/network/consent': typeof ApiNetworkConsentRoute
   '/api/network/link': typeof ApiNetworkLinkRoute
   '/api/network/link-account': typeof ApiNetworkLinkAccountRoute
@@ -493,6 +502,7 @@ export interface FileRouteTypes {
     | '/portal/'
     | '/admin/partners/$id'
     | '/api/auth/$'
+    | '/api/cron/tick'
     | '/api/network/consent'
     | '/api/network/link'
     | '/api/network/link-account'
@@ -542,6 +552,7 @@ export interface FileRouteTypes {
     | '/portal'
     | '/admin/partners/$id'
     | '/api/auth/$'
+    | '/api/cron/tick'
     | '/api/network/consent'
     | '/api/network/link'
     | '/api/network/link-account'
@@ -593,6 +604,7 @@ export interface FileRouteTypes {
     | '/portal/'
     | '/admin/partners/$id'
     | '/api/auth/$'
+    | '/api/cron/tick'
     | '/api/network/consent'
     | '/api/network/link'
     | '/api/network/link-account'
@@ -625,6 +637,7 @@ export interface RootRouteChildren {
   JoinSlugRoute: typeof JoinSlugRoute
   PortalOnboardingRoute: typeof PortalOnboardingRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiCronTickRoute: typeof ApiCronTickRoute
   ApiNetworkConsentRoute: typeof ApiNetworkConsentRoute
   ApiNetworkLinkRoute: typeof ApiNetworkLinkRoute
   ApiNetworkLinkAccountRoute: typeof ApiNetworkLinkAccountRoute
@@ -858,6 +871,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/cron/tick': {
+      id: '/api/cron/tick'
+      path: '/api/cron/tick'
+      fullPath: '/api/cron/tick'
+      preLoaderRoute: typeof ApiCronTickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/network/consent': {
       id: '/api/network/consent'
       path: '/api/network/consent'
@@ -1066,6 +1086,7 @@ const rootRouteChildren: RootRouteChildren = {
   JoinSlugRoute: JoinSlugRoute,
   PortalOnboardingRoute: PortalOnboardingRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiCronTickRoute: ApiCronTickRoute,
   ApiNetworkConsentRoute: ApiNetworkConsentRoute,
   ApiNetworkLinkRoute: ApiNetworkLinkRoute,
   ApiNetworkLinkAccountRoute: ApiNetworkLinkAccountRoute,

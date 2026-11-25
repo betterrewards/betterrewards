@@ -1,0 +1,13 @@
+# Files `vercel deploy` (CLI) never uploads. Git-based deployments use the repository as is.
+node_modules
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+**/.output
+**/.wrangler
+**/dist
+apps/app/.vercel
+apps/app/wrangler.jsonc
+coverage

@@ -38,10 +38,10 @@ export const requestRateLimits = pgTable(
 );
 
 /**
- * Background job state for serverless deployments (Cloudflare), where a cron trigger calls the
- * job tick. `last_tick_at` is when the previous tick ran, so a tick queues every schedule that
- * fell due since then, even when a trigger runs late or is missed. Docker's worker does not
- * use it.
+ * Background job state for serverless deployments (Cloudflare, Vercel), where a cron trigger
+ * calls the job tick. `last_tick_at` is when the previous tick ran, so a tick queues every
+ * schedule that fell due since then, however irregular the trigger (Vercel Hobby: every 15
+ * minutes with up to 15 minutes of jitter). Docker's worker does not use it.
  */
 export const jobTicks = pgTable("job_ticks", {
   id: text("id").primaryKey(),

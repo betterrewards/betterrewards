@@ -5,6 +5,9 @@ import type { QueueName } from "./queue";
 // Where the server runs:
 //   Docker (Node)  one long-lived process: the context in server/context.ts is created once and
 //                  shared, and the worker container runs background jobs.
+//   Vercel         Node functions that are suspended between requests: the context is shared too,
+//                  but there is no worker. Jobs a request queues are worked off after it
+//                  responds (waitUntil), and a cron schedule calls /api/cron/tick.
 //   Cloudflare     database connections must not outlive the request that opened them, so the
 //                  Worker entry (server/cloudflare.ts) runs every request and cron tick inside a
 //                  request scope, and getContext() builds a fresh context per scope.
@@ -40,14 +43,19 @@ export function runInScope<T>(scope: RequestScope, fn: () => T): T {
   return storage.run(scope, fn);
 }
 
-/** The current request's scope on Cloudflare; always undefined in Docker. */
+/** The current request's scope on Cloudflare; always undefined in Docker and on Vercel. */
 export function currentScope(): RequestScope | undefined {
   return storage.getStore();
 }
 
+/** Vercel sets VERCEL=1 in its builds and functions. */
+export function onVercel(): boolean {
+  return process.env.VERCEL === "1";
+}
+
 /** Serverless deployments have no worker: jobs are sent one at a time and worked off later. */
 export function isServerless(): boolean {
-  return currentScope() !== undefined;
+  return currentScope() !== undefined || onVercel();
 }
 
 // The queues a request sent jobs to, so its jobs can be worked off once it has responded.

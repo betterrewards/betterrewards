@@ -121,17 +121,20 @@ Clicks live in Postgres behind the `AnalyticsStore` interface (core). The defaul
 the `clicks` table and answers daily clicks and visits (non-bot) and top referrers with SQL.
 Analytics never feed attribution. Raw IPs are not stored, only a keyed hash.
 
-## Jobs (apps/worker, or the Cloudflare Worker)
+## Jobs (apps/worker, or serverless)
 
 Jobs are pg-boss queues in Postgres. In Docker the `worker` process runs them and pg-boss fires
-the schedules. On Cloudflare there is no long-running process (`server/jobs/serverless.ts`): a
-request's queued jobs are worked off right after it responds (`waitUntil`), and a cron trigger
-every minute queues every schedule that fell due since the previous tick (the same `*_CRON`
-settings; the last tick is kept in `job_ticks`, so late or missed triggers miss nothing) and
-works the queues (`server/jobs/tick.ts`). Handlers (`createJobHandlers`) and retries are
-shared, so either side can process jobs the other queued. Per-request state on Cloudflare
-(database pool, auth, the Stripe lookup) lives in a request scope (`server/runtime.ts`); Docker
-keeps process-wide singletons. See [guides/deploy-cloudflare.md](guides/deploy-cloudflare.md).
+the schedules. On Vercel and Cloudflare there is no long-running process
+(`server/jobs/serverless.ts`): a request's queued jobs are worked off right after it responds
+(`waitUntil`), and a cron trigger (Cloudflare: every minute; Vercel: a Schedule calling
+`/api/cron/tick`, every 15 minutes by default) queues every schedule that fell due since the
+previous tick (the same `*_CRON` settings; the last tick is kept in `job_ticks`, so late or
+jittered triggers miss nothing) and works the queues (`server/jobs/tick.ts`). Handlers
+(`createJobHandlers`) and retries are shared, so any deployment can process jobs another
+queued. On Cloudflare per-request state (database pool, auth, the Stripe lookup) lives in a
+request scope (`server/runtime.ts`); Docker and Vercel keep process-wide singletons. See
+[guides/deploy-vercel.md](guides/deploy-vercel.md) and
+[guides/deploy-cloudflare.md](guides/deploy-cloudflare.md).
 
 | Queue | Schedule (UTC, env) | What it does |
 |---|---|---|

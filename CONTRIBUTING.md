@@ -29,10 +29,10 @@ pnpm build
 ```
 
 `pnpm format` fixes formatting. CI runs all of the above plus a gitleaks scan, a Docker build and
-a Cloudflare Worker build. To check the Worker build locally:
-`cd apps/app && WRANGLER_CONFIG=wrangler.example.jsonc pnpm build:cf`.
+Vercel and Cloudflare Worker builds. To check them locally: `cd apps/app && BR_TARGET=vercel
+pnpm build` and `cd apps/app && WRANGLER_CONFIG=wrangler.example.jsonc pnpm build:cf`.
 
-The app runs both as a Node server (Docker) and as a Cloudflare Worker. On Cloudflare a database
+The app runs as a Node server (Docker), as Vercel Functions and as a Cloudflare Worker. On Cloudflare a database
 connection must not outlive its request, so take the database, mailer and job sender from
 `getContext()` inside the handler, never from a module-level variable, and don't keep promises
 in module-level caches.

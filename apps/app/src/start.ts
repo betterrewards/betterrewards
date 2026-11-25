@@ -1,7 +1,25 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { getContext } from "./server/context";
+import { onVercel, trackQueuedJobs } from "./server/runtime";
 import { handleTrackingHost } from "./server/tracking/redirect";
+
+// On Vercel there is no worker: jobs a request queued (a Stripe event, a notification email)
+// are worked off right after the response, while the function stays alive for them (waitUntil).
+// The cron schedule calling /api/cron/tick catches anything left. Cloudflare does the same in
+// its Worker entry; Docker's worker container polls the queues.
+const afterResponseJobs = createMiddleware().server(async ({ next }) => {
+  if (!onVercel()) return next();
+  const { result, queued } = await trackQueuedJobs(async () => next());
+  if (queued.size > 0) {
+    const [{ waitUntil }, { workAfterResponse }] = await Promise.all([
+      import("@vercel/functions"),
+      import("./server/jobs/serverless"),
+    ]);
+    waitUntil(workAfterResponse(queued));
+  }
+  return result;
+});
 
 // The app serves APP_URL and, when set, TRACKING_DOMAIN. Requests for the tracking host are
 // answered here (short-link redirects) before routing.
@@ -16,6 +34,7 @@ const PUBLIC_PREFIXES = ["/api/stripe/", "/api/track/", "/api/network/sso"];
 
 export const startInstance = createStart(() => ({
   requestMiddleware: [
+    afterResponseJobs,
     trackingHost,
     createCsrfMiddleware({
       filter: ({ request }) =>

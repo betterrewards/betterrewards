@@ -78,7 +78,7 @@ export const MAX_CATCH_UP_MS = 24 * 60 * MINUTE_MS;
 
 /**
  * Whether the schedule fell due in (after, until]: at least one matching minute since the
- * previous tick. Ticks may be late, irregular or missed.
+ * previous tick. Ticks may be late or irregular (Vercel Hobby jitters by up to 15 minutes).
  */
 export function cronDueBetween(spec: CronSpec, after: Date, until: Date): boolean {
   const end = Math.floor(until.getTime() / MINUTE_MS) * MINUTE_MS;

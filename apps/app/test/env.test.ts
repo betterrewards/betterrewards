@@ -79,6 +79,14 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...base, TRUST_PROXY: "yes" })).toThrow(/TRUST_PROXY/);
   });
 
+  it("turns the cron endpoint on with a long enough secret", () => {
+    expect(parseEnv(base).CRON_SECRET).toBeUndefined();
+    expect(parseEnv({ ...base, CRON_SECRET: "" }).CRON_SECRET).toBeUndefined();
+    expect(parseEnv({ ...base, CRON_SECRET: "c".repeat(32) }).CRON_SECRET).toBe("c".repeat(32));
+    expect(() => parseEnv({ ...base, CRON_SECRET: "short" })).toThrow(/CRON_SECRET/);
+    expect(parseEnv({ ...base, TRUST_PROXY: "vercel" }).TRUST_PROXY).toBe("vercel");
+  });
+
   it("rejects a short auth secret", () => {
     expect(() => parseEnv({ ...base, AUTH_SECRET: "short" })).toThrow(/AUTH_SECRET/);
   });

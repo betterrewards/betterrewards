@@ -5,7 +5,7 @@ import { createDatabase, type Database } from "./db/index";
 import { createMailerFromEnv, type Mailer } from "./email/mailer";
 import { type Env, getEnv } from "./env";
 import { createBoss, ensureQueues, type JobSender, QUEUES, withBoss } from "./queue";
-import { currentScope, isServerless, noteQueuedJob, type RequestScope } from "./runtime";
+import { currentScope, isServerless, noteQueuedJob, onVercel, type RequestScope } from "./runtime";
 import { type NetworkConfig, networkConfig } from "./services/network";
 import { createStripeAccount, type StripeAccount } from "./stripe/account";
 import { readStripeCredentials, type StripeCredentials } from "./stripe/credentials";
@@ -46,7 +46,7 @@ function createJobSender(connectionString: string): JobSender {
 }
 
 /**
- * Serverless (Cloudflare): a short-lived pg-boss per send, and the queue is noted so
+ * Serverless (Cloudflare, Vercel): a short-lived pg-boss per send, and the queue is noted so
  * the job is worked off right after the response instead of at the next cron tick.
  */
 function createServerlessJobSender(connectionString: string): JobSender {
@@ -62,8 +62,14 @@ function createServerlessJobSender(connectionString: string): JobSender {
 
 function createContext(env: Env, scope: RequestScope | undefined): AppContext {
   const serverless = isServerless();
-  // A Worker request rarely needs more than a few connections; Hyperdrive pools behind them.
+  // Few connections per request or function instance: Hyperdrive or Neon's pooler is behind.
   const db = createDatabase(env.DATABASE_URL, serverless ? { max: 5 } : {});
+  if (onVercel()) {
+    // Closes idle connections before Vercel suspends the function.
+    void import("@vercel/functions").then(({ attachDatabasePool }) =>
+      attachDatabasePool(db.$client),
+    );
+  }
   const mailer = createMailerFromEnv(env, { email: scope?.bindings.EMAIL });
   return {
     env,

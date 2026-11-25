@@ -32,6 +32,11 @@ export function clientIp(request: Request, trustProxy: TrustProxy, socketIp?: st
   if (trustProxy === "cloudflare") {
     return request.headers.get("cf-connecting-ip")?.trim() || socketIp || "unknown";
   }
+  if (trustProxy === "vercel") {
+    // Set by Vercel's edge from the connecting client; first entry is the client.
+    const forwarded = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    return forwarded || request.headers.get("x-real-ip")?.trim() || socketIp || "unknown";
+  }
   if (trustProxy) {
     const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
     if (forwarded) return forwarded;

@@ -7,7 +7,7 @@ import { createJobHandlers, type JobDeps } from "./index";
 import type { JobSchedule } from "./schedules";
 import { runTick, TICK_QUEUE_ORDER, type TickResult } from "./tick";
 
-// Background work on serverless deployments (Cloudflare Workers), which have no
+// Background work on serverless deployments (Cloudflare Workers, Vercel), which have no
 // long-running worker: requests work off the jobs they queued once they have responded, and a
 // cron trigger calls runScheduledTick. Same pg-boss queues and handlers as the Docker worker.
 

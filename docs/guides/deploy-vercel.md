@@ -1,0 +1,137 @@
+# Deploy on Vercel
+
+betterrewards runs with Docker (`docker compose`, the reference deployment), on
+[Cloudflare](deploy-cloudflare.md) or on Vercel. All three are built from the same code and use
+the same Postgres schema, so you can move between them with `pg_dump` and `pg_restore`.
+
+| | Docker | Vercel |
+|---|---|---|
+| Web app and API | `app` container | a Vercel Function (Node 24, Fluid compute) |
+| Background jobs | `worker` container, always running | right after each request that queued work, and a Vercel Schedule calling `/api/cron/tick` |
+| Postgres | bundled container, or any Postgres | Neon (recommended) or any Postgres reachable from the internet |
+| Email | SMTP or Resend | SMTP or Resend |
+| HTTPS and domains | the Caddy profile | Vercel domains |
+| Migrations, owner | `docker compose exec worker …` | the same commands, run from your machine |
+
+## Hobby or Pro
+
+The code is the same on both plans. The differences:
+
+| | Hobby (free) | Pro |
+|---|---|---|
+| Use | personal and non-commercial only ([Vercel's fair use guidelines](https://vercel.com/docs/limits/fair-use-guidelines)). Running a company's partner program is commercial use, so Hobby suits trying betterrewards out. | commercial use |
+| Schedule (`BR_TICK_CRON`) | at most every 15 minutes, with up to 15 minutes of jitter | down to every minute |
+| Function time | up to 300 seconds | up to 800 seconds |
+| Usage | 4 hours of active CPU and 1 million invocations a month included; above that, usage is paused, not billed | billed on demand |
+
+With a 15-minute schedule (the default, which works on both plans) nothing on the money path
+waits: sign-in emails, clicks, attribution, Stripe payments and the "you earned" email all
+happen within the request, or right after it. What can run up to about 30 minutes late on
+Hobby:
+
+- approving commissions after their hold period (counted in days, so it does not matter);
+- preparing the batch on the payout day (paying stays manual);
+- retries of outbound webhooks that failed (the first delivery is immediate);
+- turning off the Stripe promotion codes of a program that just ended. Clicks and sales stop
+  earning at the end date right away; only the customer discount lingers;
+- betterrewards.network sync, if you use it.
+
+On Pro, set `BR_TICK_CRON` to `* * * * *` to run them every minute, as Docker does.
+
+## What you need
+
+- A Vercel account, and this repository on GitHub, GitLab or Bitbucket (or the Vercel CLI).
+- A Postgres database. [Neon](https://neon.tech) has a free tier, and Vercel can create one
+  for you (Storage → Create Database → Neon) and set `DATABASE_URL` on the project.
+- A way to send email: an SMTP provider, or [Resend](https://resend.com).
+- Node 24 and pnpm 11 on your machine, to create the schema and the owner.
+
+## 1. Database
+
+Create a Neon database. You get two connection strings: a pooled one (host contains
+`-pooler`) for the app, and a direct one for migrations. With Vercel's Neon integration they are
+`DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
+
+Create the schema and job queues, then make yourself the owner, with the **direct** one:
+
+```sh
+pnpm install
+DATABASE_URL='postgres://…?sslmode=require' pnpm db:migrate
+DATABASE_URL='postgres://…?sslmode=require' pnpm create-owner you@example.com
+```
+
+`db:migrate` is the same `migrate` command docker compose runs. Run it again before deploying a
+new version.
+
+## 2. Project
+
+In Vercel, Add New → Project, import the repository, and set **Root Directory** to `apps/app`.
+`apps/app/vercel.json` sets the install and build commands, so leave the framework preset and
+build settings as they are.
+
+## 3. Environment variables
+
+Settings → Environment Variables, for **Production**:
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | the pooled connection string (set by the Neon integration) |
+| `APP_URL` | the public address, e.g. `https://rewards.example.com` |
+| `AUTH_SECRET` | `openssl rand -base64 32`. Keep it: changing it signs everyone out and makes stored payout details and Stripe keys unreadable |
+| `CRON_SECRET` | `openssl rand -hex 32`. Vercel sends it to `/api/cron/tick`; without it, background jobs only run after requests |
+| `EMAIL_FROM` | e.g. `Rewards <rewards@example.com>` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | for SMTP, or: |
+| `EMAIL_TRANSPORT`, `RESEND_API_KEY` | `resend` and your API key |
+| `BR_TICK_CRON` | optional, Pro only: `* * * * *` |
+
+Everything else in `.env.example` works the same way (`TRACKING_DOMAIN`, `GOOGLE_CLIENT_ID`,
+`STRIPE_API_KEY`, …). Stripe keys can also be pasted on the setup page after signing in.
+`TRUST_PROXY` defaults to `vercel` (the client IP comes from `X-Vercel-Forwarded-For`).
+
+Preview deployments get their own schedule too. Leave `CRON_SECRET` unset for Preview (or point
+Preview at a separate Neon branch) so previews never work the production queues.
+
+## 4. Deploy and domains
+
+Deploy. Then Settings → Domains: add the host of `APP_URL` (and `TRACKING_DOMAIN` if you use
+short links), set `APP_URL` to it, and redeploy. Open `APP_URL`, sign in with the owner email
+and follow the setup steps. The Stripe step creates the webhook endpoint at
+`https://<APP_URL>/api/stripe/webhook` for you.
+
+Check background jobs: `npx vercel schedules invoke betterrewards-jobs` runs the schedule now
+(through Vercel, with the `CRON_SECRET` header), and the function logs show
+`[jobs] tick: …` when there was work. `npx vercel schedules executions list betterrewards-jobs`
+shows past runs.
+
+## The same with the Vercel CLI
+
+From the repository root, after `npx vercel login`:
+
+```sh
+npx vercel project create my-rewards
+npx vercel project update my-rewards --root-directory apps/app --yes
+npx vercel link --yes --project my-rewards
+# A free Neon database connected to the project (sets DATABASE_URL, DATABASE_URL_UNPOOLED):
+npx vercel install neon --billing-plan free_v3 --meta region=iad1 --meta auth=false
+# Each variable from step 3, for example:
+openssl rand -base64 32 | npx vercel env add AUTH_SECRET production
+npx vercel env pull .env.production.local --environment production   # for db:migrate
+npx vercel deploy --prod
+```
+
+`vercel deploy` uploads the working tree; `.vercelignore` keeps `.env` files and build output
+out. Pick the Neon region next to your users; functions run in `iad1` unless you change the
+project's function region.
+
+## Updating
+
+```sh
+git pull && pnpm install
+DATABASE_URL='postgres://…' pnpm db:migrate     # the direct connection string
+git push                                         # Vercel deploys the new version
+```
+
+## Moving between Docker, Cloudflare and Vercel
+
+The database is the same. Copy it with `pg_dump` and `pg_restore`, keep `AUTH_SECRET`, and point
+`APP_URL` at the new deployment. Run only one set of background jobs at a time.

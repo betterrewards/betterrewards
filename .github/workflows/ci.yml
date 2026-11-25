@@ -37,6 +37,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build (also generates the route tree used by typecheck)
         run: pnpm build
+      - name: Build for Vercel (Build Output API, with the jobs schedule)
+        working-directory: apps/app
+        env:
+          BR_TARGET: vercel
+        run: |
+          pnpm build
+          grep -q '"/api/cron/tick"' .vercel/output/config.json
       - name: Build the Cloudflare Worker from the template and check it would deploy
         working-directory: apps/app
         env:

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { getContext } from "~/server/context";
 import { normalizeConnectionString } from "~/server/db/index";
-import { getEnv, parseEnv } from "~/server/env";
+import { getEnv, parseEnv, withPlatformDefaults } from "~/server/env";
 import { clientIp } from "~/server/http";
 import { cronDueBetween, cronMatches, parseCron } from "~/server/jobs/cron";
+import { cronAuthorized } from "~/server/jobs/cron-endpoint";
 import { jobSchedules, scheduleEnvSchema } from "~/server/jobs/schedules";
 import { QUEUES } from "~/server/queue";
 import {
@@ -42,7 +43,7 @@ describe("cron matching (Cloudflare tick)", () => {
   it("finds schedules that fell due since an irregular previous tick", () => {
     const every15 = parseCron("*/15 * * * *")!;
     const daily = parseCron("0 6 * * *")!;
-    // Ticks that run late or at irregular times.
+    // Vercel Hobby: ticks 15 minutes apart give or take up to 15 minutes of jitter.
     expect(cronDueBetween(every15, at("2026-11-26T10:07:30Z"), at("2026-11-26T10:21:10Z"))).toBe(
       true,
     );
@@ -87,7 +88,15 @@ describe("client IP", () => {
     headers: {
       "cf-connecting-ip": "203.0.113.9",
       "x-forwarded-for": "198.51.100.1",
+      "x-vercel-forwarded-for": "192.0.2.7, 10.0.0.2",
     },
+  });
+
+  it("reads Vercel's header on Vercel, where it is the default", () => {
+    expect(clientIp(request, "vercel", undefined)).toBe("192.0.2.7");
+    expect(withPlatformDefaults({ VERCEL: "1" }).TRUST_PROXY).toBe("vercel");
+    expect(withPlatformDefaults({ VERCEL: "1", TRUST_PROXY: "false" }).TRUST_PROXY).toBe("false");
+    expect(withPlatformDefaults({}).TRUST_PROXY).toBeUndefined();
   });
 
   it("reads CF-Connecting-IP on Cloudflare and X-Forwarded-For behind a proxy", () => {
@@ -95,6 +104,22 @@ describe("client IP", () => {
     expect(clientIp(request, true, "10.0.0.1")).toBe("198.51.100.1");
     expect(clientIp(request, false, "10.0.0.1")).toBe("10.0.0.1");
     expect(clientIp(new Request("https://x.test/"), "cloudflare", undefined)).toBe("unknown");
+  });
+});
+
+const call = (authorization?: string) =>
+  new Request("https://rewards.example.com/api/cron/tick", {
+    headers: authorization ? { authorization } : {},
+  });
+
+describe("cron endpoint secret", () => {
+  const secret = "s".repeat(24);
+  it("accepts only the bearer secret", () => {
+    expect(cronAuthorized(call(`Bearer ${secret}`), secret)).toBe(true);
+    expect(cronAuthorized(call(`Bearer ${secret}x`), secret)).toBe(false);
+    expect(cronAuthorized(call(secret), secret)).toBe(false);
+    expect(cronAuthorized(call(), secret)).toBe(false);
+    expect(cronAuthorized(call("Bearer "), secret)).toBe(false);
   });
 });
 
