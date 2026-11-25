@@ -21,6 +21,8 @@ export const RATE_LIMITS = {
   networkConsent: { name: "network-consent", limit: 30, windowSeconds: 600 },
   networkSso: { name: "network-sso", limit: 30, windowSeconds: 600 },
   networkQuery: { name: "network-query", limit: 120, windowSeconds: 60 },
+  /** Per recipient (hashed address): stops anyone flooding an inbox with sign-in links. */
+  magicLinkEmail: { name: "magic-link-email", limit: 5, windowSeconds: 3600 },
 } satisfies Record<string, RateLimitRule>;
 
 export type RateLimitResult = { allowed: true } | { allowed: false; retryAfterSeconds: number };

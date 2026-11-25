@@ -9,7 +9,13 @@ import {
 import { and, asc, eq, lte } from "drizzle-orm";
 import type { Database, Executor } from "../db/index";
 import { webhookDeliveries, webhookEndpoints } from "../db/schema/index";
-import { assertSafeOutboundUrl, type DnsLookup, safeOutboundErrorMessage } from "../url-safety";
+import {
+  assertSafeOutboundUrl,
+  type DnsLookup,
+  isNetworkFetch,
+  outboundFetch,
+  safeOutboundErrorMessage,
+} from "../url-safety";
 import { notFound } from "./errors";
 
 export const OUTBOUND_EVENT_TYPES: readonly OutboundEventType[] = ["payout.confirmed"];
@@ -237,12 +243,15 @@ async function attempt(
     timestamp: Math.floor(input.now().getTime() / 1000),
   });
   try {
+    const network = isNetworkFetch(input.fetch);
     await assertSafeOutboundUrl(endpoint.url, {
       allowHttp: false,
-      resolveDns: input.fetch === globalThis.fetch,
+      resolveDns: network,
       lookup: input.lookup,
     });
-    const response = await input.fetch(endpoint.url, {
+    // Real requests connect only to the addresses that pass the check (no DNS rebinding).
+    const send = network ? outboundFetch : input.fetch;
+    const response = await send(endpoint.url, {
       method: "POST",
       headers: {
         "content-type": "application/json",

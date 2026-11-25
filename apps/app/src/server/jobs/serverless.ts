@@ -3,6 +3,7 @@ import { getContext, getStripe } from "../context";
 import type { Database } from "../db/index";
 import { jobTicks } from "../db/schema/index";
 import { type JobSender, QUEUES, type QueueName, withBoss } from "../queue";
+import { platformFetch } from "../url-safety";
 import { createJobHandlers, type JobDeps } from "./index";
 import type { JobSchedule } from "./schedules";
 import { runTick, TICK_QUEUE_ORDER, type TickResult } from "./tick";
@@ -52,7 +53,7 @@ export async function workQueues(options: {
       account,
       jobs,
       authSecret: ctx.env.AUTH_SECRET,
-      fetch: (input, init) => fetch(input, init),
+      fetch: platformFetch,
       now: () => new Date(),
       network: ctx.network,
       mailer: ctx.mailer,

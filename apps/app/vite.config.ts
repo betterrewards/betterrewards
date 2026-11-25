@@ -58,7 +58,15 @@ const platform = await platformPlugins();
 
 export default defineConfig({
   server: { port: 3000 },
-  resolve: { alias: { "~": fileURLToPath(new URL("./src", import.meta.url)) } },
+  resolve: {
+    alias: {
+      "~": fileURLToPath(new URL("./src", import.meta.url)),
+      // Workers send outbound requests with the platform fetch; keep Node's HTTP client out.
+      ...(target === "cloudflare"
+        ? { undici: fileURLToPath(new URL("./src/server/stubs/undici.ts", import.meta.url)) }
+        : {}),
+    },
+  },
   plugins:
     target === "cloudflare"
       ? [...platform, tailwindcss(), tanstackStart(), viteReact()]

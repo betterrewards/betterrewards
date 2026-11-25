@@ -49,6 +49,7 @@
     "sonner": "2.0.8",
     "stripe": "23.2.0",
     "tailwind-merge": "3.7.1",
+    "undici": "7.30.1",
     "use-intl": "4.15.1",
     "zod": "4.6.7"
   },

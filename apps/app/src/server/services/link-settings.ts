@@ -8,7 +8,13 @@ import {
   parseShortLinkTemplate,
   shortLinkFor,
 } from "../../lib/links";
-import { assertSafeOutboundUrl, type DnsLookup, isPublicHttpsUrl } from "../url-safety";
+import {
+  assertSafeOutboundUrl,
+  type DnsLookup,
+  isNetworkFetch,
+  isPublicHttpsUrl,
+  outboundFetch,
+} from "../url-safety";
 import { recordAudit } from "./audit";
 import { ServiceError } from "./errors";
 
@@ -156,10 +162,11 @@ export async function checkShortLink(
   const testCode = `brtest${randomBytes(3).toString("hex")}`;
   const url = shortLinkTemplate ? shortLinkFor(shortLinkTemplate, testCode) : null;
   if (!url || !isPublicHttpsUrl(url)) return { ok: false, reason: "not_configured" };
+  const network = isNetworkFetch(deps.fetch);
   try {
     await assertSafeOutboundUrl(url, {
       allowHttp: false,
-      resolveDns: deps.fetch === globalThis.fetch,
+      resolveDns: network,
       lookup: deps.lookup,
     });
   } catch {
@@ -168,7 +175,8 @@ export async function checkShortLink(
 
   let response: Response;
   try {
-    response = await deps.fetch(url, {
+    // Real requests connect only to the addresses that pass the check (no DNS rebinding).
+    response = await (network ? outboundFetch : deps.fetch)(url, {
       method: "GET",
       redirect: "manual",
       headers: { "user-agent": "betterrewards-link-check" },

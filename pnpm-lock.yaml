@@ -92,6 +92,9 @@ importers:
       tailwind-merge:
         specifier: 3.7.1
         version: 3.7.1
+      undici:
+        specifier: 7.30.1
+        version: 7.30.1
       use-intl:
         specifier: 4.15.1
         version: 4.15.1(@types/react@19.3.0)(react@19.3.1)

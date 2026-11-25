@@ -489,14 +489,24 @@ export async function listWebhooks(db: Database) {
   return { endpoints, deliveries };
 }
 
+/** The settings page's data. Never the stored (encrypted) Stripe credentials. */
 export async function getSettings(db: Database) {
-  const [row] = await db.select().from(settings);
+  const [stored] = await db.select().from(settings);
+  const row = stored ? withoutStoredSecrets(stored) : undefined;
   const team = await db
     .select({ id: users.id, email: users.email, name: users.name, role: users.role })
     .from(users)
     .where(inArray(users.role, ["owner", "admin"]))
     .orderBy(asc(users.createdAt));
   return { settings: row ?? null, team };
+}
+
+/** Drops the encrypted credential columns, which only the server needs to read. */
+export function withoutStoredSecrets<T extends Record<string, unknown>>(
+  row: T,
+): Omit<T, "stripeApiKeyEncrypted" | "stripeWebhookSecretEncrypted"> {
+  const { stripeApiKeyEncrypted: _key, stripeWebhookSecretEncrypted: _secret, ...rest } = row;
+  return rest;
 }
 
 // ---------------------------------------------------------------------------------------------

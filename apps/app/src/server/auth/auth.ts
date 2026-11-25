@@ -1,6 +1,7 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { createId } from "@betterrewards/core";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
@@ -17,8 +18,14 @@ import {
 import type { Mailer } from "../email/mailer";
 import { magicLinkEmail } from "../email/templates";
 import type { Env } from "../env";
+import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 
 export const MAGIC_LINK_EXPIRES_IN_SECONDS = 10 * 60;
+
+/** Rate-limit key for an email address: a hash, so the counters table holds no addresses. */
+export function recipientKey(email: string): string {
+  return createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 32);
+}
 
 /** Set by the auth route from the socket (or trusted proxy) address; never from the client. */
 export const CLIENT_IP_HEADER = "x-betterrewards-client-ip";
@@ -96,6 +103,14 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
       magicLink({
         expiresIn: MAGIC_LINK_EXPIRES_IN_SECONDS,
         sendMagicLink: async ({ email, url }) => {
+          // Per recipient, on top of better-auth's per-IP limit: a caller switching IPs still
+          // cannot flood one inbox (or burn the sender's reputation and quota).
+          const limit = await consumeRateLimit(db, RATE_LIMITS.magicLinkEmail, recipientKey(email));
+          if (!limit.allowed) {
+            throw new APIError("TOO_MANY_REQUESTS", {
+              message: "Too many sign-in links were sent to this address. Try again later.",
+            });
+          }
           await mailer.send(
             magicLinkEmail({
               to: email,

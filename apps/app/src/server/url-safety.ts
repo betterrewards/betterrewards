@@ -222,3 +222,89 @@ export function safeOutboundErrorMessage(error: unknown): string {
   }
   return "Connection failed";
 }
+
+type LookupCallback = (
+  error: NodeJS.ErrnoException | null,
+  address: string | { address: string; family: number }[],
+  family?: number,
+) => void;
+
+const familyOf = (address: string) => (address.includes(":") ? 6 : 4);
+
+/**
+ * A `net` lookup for outbound sockets that resolves the name and refuses to connect when any
+ * address is private or reserved. The socket connects to exactly the addresses checked here,
+ * so a name cannot resolve to a public address for the check and a private one for the
+ * connection (DNS rebinding).
+ */
+export function guardedLookup(resolve: DnsLookup = defaultNodeLookup) {
+  return (hostname: string, options: { all?: boolean }, callback: LookupCallback): void => {
+    void (async () => {
+      let addresses: string[];
+      try {
+        addresses = await resolve(hostname);
+      } catch (error) {
+        callback(error instanceof Error ? error : new Error(String(error)), "");
+        return;
+      }
+      const first = addresses[0];
+      if (!first) {
+        callback(Object.assign(new Error(`No address for ${hostname}`), { code: "ENOTFOUND" }), "");
+        return;
+      }
+      if (addresses.some((address) => isPrivateOrReservedIp(address))) {
+        const error = new Error(`${hostname} resolves to a private or reserved address`);
+        callback(Object.assign(error, { code: "ERR_UNSAFE_ADDRESS" }), "");
+        return;
+      }
+      if (options.all) {
+        callback(
+          null,
+          addresses.map((address) => ({ address, family: familyOf(address) })),
+        );
+      } else {
+        callback(null, first, familyOf(first));
+      }
+    })();
+  };
+}
+
+const onWorkers = () =>
+  typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
+
+/** fetch whose connections only reach public addresses (Node); `resolve` is for tests. */
+export async function createPinnedFetch(resolve?: DnsLookup): Promise<typeof fetch> {
+  const { Agent } = await import("undici");
+  const dispatcher = new Agent({ connect: { lookup: guardedLookup(resolve) } });
+  return (input, init) => {
+    // Node's fetch takes an undici dispatcher; RequestInit's DOM type does not list it.
+    const pinned: RequestInit & { dispatcher: unknown } = { ...init, dispatcher };
+    return fetch(input, pinned);
+  };
+}
+
+let pinnedFetch: Promise<typeof fetch> | undefined;
+
+/**
+ * The network fetch for owner-configured targets (outbound webhooks, the short-link check).
+ * On Node it is pinned to the addresses that pass the private-range check. Cloudflare Workers
+ * cannot reach private networks, so they use the platform fetch.
+ */
+export const outboundFetch: typeof fetch = async (input, init) => {
+  if (onWorkers()) return fetch(input, init);
+  pinnedFetch ??= createPinnedFetch().catch((error: unknown) => {
+    pinnedFetch = undefined;
+    throw error;
+  });
+  return (await pinnedFetch)(input, init);
+};
+
+/** The platform fetch, callable detached (Workers reject an unbound `globalThis.fetch`). */
+export const platformFetch: typeof fetch = (input, init) => fetch(input, init);
+
+/** Whether `candidate` is the real network fetch (tests inject fakes, which skip DNS). */
+export function isNetworkFetch(candidate: typeof fetch): boolean {
+  return (
+    candidate === globalThis.fetch || candidate === platformFetch || candidate === outboundFetch
+  );
+}
