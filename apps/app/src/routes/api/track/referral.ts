@@ -15,7 +15,7 @@ export const Route = createFileRoute("/api/track/referral")({
       GET: async ({ request }) => {
         const cors = corsHeaders(request);
         const ctx = getContext();
-        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP());
+        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP(), ctx.env.TRUST_PROXY_HOPS);
         const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.promotionCode, ip);
         if (!limit.allowed) return tooManyRequests(limit);
 

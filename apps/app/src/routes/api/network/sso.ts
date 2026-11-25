@@ -2,10 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { issueSessionCookie } from "~/server/auth/auth";
 import { getContext } from "~/server/context";
-import { clientIp, tooManyRequests } from "~/server/http";
+import { BodyTooLargeError, clientIp, readBodyBytes, tooManyRequests } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
 import { ServiceError } from "~/server/services/errors";
 import { completePartnerSso, resolveNetworkConfig } from "~/server/services/network";
+
+const MAX_SSO_BODY_BYTES = 64 * 1024;
 
 // One-click partner SSO from betterrewards.network (cross-origin HTML form POST; never in URL).
 // Authenticates via Network Ed25519 signature + single-use jti; strictly blocks owner/admin SSO.
@@ -14,9 +16,25 @@ export const Route = createFileRoute("/api/network/sso")({
     handlers: {
       POST: async ({ request }) => {
         const ctx = getContext();
-        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP());
+        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP(), ctx.env.TRUST_PROXY_HOPS);
         const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.networkSso, ip);
         if (!limit.allowed) return tooManyRequests(limit);
+
+        let rawBody: Uint8Array<ArrayBuffer>;
+        try {
+          rawBody = await readBodyBytes(request, MAX_SSO_BODY_BYTES);
+        } catch (error) {
+          if (error instanceof BodyTooLargeError) {
+            return new Response("Payload too large", {
+              status: 413,
+              headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+            });
+          }
+          return new Response("Invalid body", {
+            status: 400,
+            headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+          });
+        }
 
         let assertion = "";
         const contentType = request.headers.get("content-type") ?? "";
@@ -24,12 +42,18 @@ export const Route = createFileRoute("/api/network/sso")({
           contentType.includes("application/x-www-form-urlencoded") ||
           contentType.includes("multipart/form-data")
         ) {
-          const form = await request.formData();
-          const value = form.get("assertion");
-          assertion = typeof value === "string" ? value : "";
+          try {
+            const form = await new Response(rawBody, {
+              headers: { "content-type": contentType },
+            }).formData();
+            const value = form.get("assertion");
+            assertion = typeof value === "string" ? value : "";
+          } catch {
+            assertion = "";
+          }
         } else {
           try {
-            const json: unknown = await request.json();
+            const json: unknown = JSON.parse(new TextDecoder().decode(rawBody));
             assertion =
               typeof json === "object" &&
               json !== null &&

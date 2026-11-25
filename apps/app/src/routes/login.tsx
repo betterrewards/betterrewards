@@ -8,6 +8,7 @@ import { LocaleSwitcher } from "~/components/locale-switcher";
 import { LetterArt } from "~/components/login-art";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
+import { safeNextPath } from "~/lib/safe-redirect";
 import { getLoginOptions, getViewer } from "~/server/fns/session";
 
 export const Route = createFileRoute("/login")({
@@ -25,9 +26,10 @@ export const Route = createFileRoute("/login")({
   beforeLoad: async ({ search }) => {
     const viewer = await getViewer();
     if (!viewer) return;
-    // A link meant for another account must still be able to sign in as that account.
+    // A link meant for another account (or freshly linked via network consent) must still allow switching.
     if (search.email && search.email.toLowerCase() !== viewer.email.toLowerCase()) return;
-    throw redirect({ href: search.next && !/^\/[\\/]/.test(search.next) ? search.next : "/" });
+    if (search.linked) return;
+    throw redirect({ href: safeNextPath(search.next) });
   },
   loader: () => getLoginOptions(),
   component: LoginPage,
@@ -82,11 +84,11 @@ function LoginPage() {
   const { next, email: suggestedEmail, linked } = Route.useSearch();
   const brand = useBrand();
   const lastMethod = useSyncExternalStore(noSubscription, readLastMethod, () => null);
-  const [email, setEmail] = useState(suggestedEmail ?? "");
+  const [email, setEmail] = useState(suggestedEmail ?? options.hintEmail ?? "");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(null);
-  // Only same-app paths; "//host" would leave the app.
-  const callbackURL = next && !next.startsWith("//") ? next : "/";
+  // Only same-app relative paths; blocks "//host", "/\host", and control characters.
+  const callbackURL = safeNextPath(next);
 
   return (
     <div className="force-light flex min-h-screen flex-col bg-background lg:flex-row">

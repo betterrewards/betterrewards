@@ -1,5 +1,6 @@
 import { buildPayoutBatch, createId, paypalPayoutsCsv, payoutsToCsv } from "@betterrewards/core";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { SecretList } from "../crypto";
 import type { Database, Executor } from "../db/index";
 import {
   commissionEntries,
@@ -177,7 +178,7 @@ export async function createPayoutBatch(
 export async function payoutBatchCsv(
   db: Database,
   batchId: string,
-  authSecret: string,
+  authSecret: SecretList,
 ): Promise<string> {
   const rows = await db
     .select({
@@ -223,7 +224,7 @@ export async function payoutBatchCsv(
  */
 export async function payoutBatchPaypalCsv(
   db: Database,
-  input: { batchId: string; currency: string; authSecret: string },
+  input: { batchId: string; currency: string; authSecret: SecretList },
 ): Promise<{ csv: string; rows: number; skipped: number }> {
   const currency = input.currency.toLowerCase();
   const rows = await db

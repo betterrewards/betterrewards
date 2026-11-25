@@ -1,5 +1,6 @@
 import { formatMinorUnits } from "@betterrewards/core";
 import { asc, eq } from "drizzle-orm";
+import type { SecretList } from "../crypto";
 import type { Database } from "../db/index";
 import {
   commissionEntries,
@@ -18,7 +19,7 @@ const escapeHtml = (value: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-export async function payoutStatement(db: Database, authSecret: string, payoutId: string) {
+export async function payoutStatement(db: Database, authSecret: SecretList, payoutId: string) {
   const [row] = await db
     .select({ payout: payouts, partner: partners, programName: programs.name })
     .from(payouts)

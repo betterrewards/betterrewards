@@ -13,6 +13,7 @@ import {
   type PartnerProofLink,
   type ProofAllowedMime,
 } from "../../lib/onboarding";
+import type { SecretList } from "../crypto";
 import type { Database } from "../db/index";
 import {
   partnerProfiles,
@@ -411,7 +412,7 @@ export type PartnerOnboardingStatus = {
 
 export async function getPartnerOnboardingStatus(
   db: Database,
-  authSecret: string,
+  authSecret: SecretList,
   userId: string,
   now = new Date(),
 ): Promise<PartnerOnboardingStatus> {
@@ -458,7 +459,7 @@ export async function getPartnerOnboardingStatus(
 
 export async function completePartnerOnboarding(
   db: Database,
-  authSecret: string,
+  authSecret: SecretList,
   userId: string,
   now = new Date(),
 ): Promise<void> {

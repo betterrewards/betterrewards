@@ -57,11 +57,16 @@ export async function handleTrackingHost(
     return segments.length === 0 ? Response.redirect(ctx.env.APP_URL, 302) : notFoundPage();
   }
 
-  const ip = clientIp(request, ctx.env.TRUST_PROXY, socketIp);
+  const ip = clientIp(request, ctx.env.TRUST_PROXY, socketIp, ctx.env.TRUST_PROXY_HOPS);
   const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.redirect, ip);
   if (!limit.allowed) return tooManyRequests(limit);
 
-  const rawCode = decodeURIComponent(segments[0]);
+  let rawCode: string;
+  try {
+    rawCode = decodeURIComponent(segments[0]);
+  } catch {
+    return notFoundPage();
+  }
   const code = await findActiveCode(ctx.db, rawCode);
   if (!code) {
     const ended = await closedProgramForCode(ctx.db, rawCode);

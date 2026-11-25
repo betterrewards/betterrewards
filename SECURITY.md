@@ -20,8 +20,9 @@ betterrewards is self-hosted. You operate the instance, its database and its sec
   `STRIPE_WEBHOOK_SECRET` when set. Otherwise the owner pastes the key in the admin UI and it is
   stored encrypted (AES-256-GCM, key derived from `AUTH_SECRET` with HKDF), as is the webhook
   secret. A database dump alone does not reveal them; the UI only ever shows the last four
-  characters, and only the owner can change them. Rotating `AUTH_SECRET` makes them unreadable,
-  so the owner enters the key again.
+  characters, and only the owner can change them. To rotate `AUTH_SECRET`, set the old value as
+  `PREVIOUS_AUTH_SECRET`: stored secrets (Stripe credentials, payout details, network keys) stay
+  readable and are encrypted with the new secret when saved again.
 - Outbound webhook signing secrets are derived from `AUTH_SECRET` and the endpoint id (HMAC).
   They are not stored; rotating `AUTH_SECRET` rotates them, and also signs everyone out.
 - Use a restricted Stripe key with only the permissions in
@@ -72,5 +73,10 @@ forward) and refuse deletes and truncation. Every transition is logged in the ap
 
 - Serve over HTTPS (the bundled Caddy profile does this) and set `APP_URL` to the `https://` URL.
 - Generate `AUTH_SECRET` with `openssl rand -base64 32`.
-- Keep Postgres private: compose publishes it on `127.0.0.1` only.
+- Keep Postgres private: compose publishes it on `127.0.0.1` only. The app port is published on
+  `127.0.0.1` too (`APP_BIND`), so outside traffic goes through Caddy.
+- Behind your own proxy, set `TRUST_PROXY=true` and `TRUST_PROXY_HOPS` to the number of proxies
+  that append to `X-Forwarded-For`; rate limits then key on the real client IP.
+- Outbound webhooks and the short-link check only reach public addresses: private, loopback,
+  link-local and cloud metadata ranges are refused, also when a public name resolves to one.
 - Back up the database. The ledger is the record of what you owe.

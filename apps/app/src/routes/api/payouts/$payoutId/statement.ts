@@ -12,7 +12,11 @@ export const Route = createFileRoute("/api/payouts/$payoutId/statement")({
         const user = await currentUser();
         if (!user) return errorResponse(401, "unauthorized", "Sign in first");
         const ctx = getContext();
-        const statement = await payoutStatement(ctx.db, ctx.env.AUTH_SECRET, params.payoutId);
+        const statement = await payoutStatement(
+          ctx.db,
+          [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET],
+          params.payoutId,
+        );
         if (!statement || (user.role === "partner" && statement.userId !== user.id)) {
           return errorResponse(404, "not_found", "Payout not found");
         }

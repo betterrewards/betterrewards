@@ -27,8 +27,16 @@ export function tooManyRequests(result: Extract<RateLimitResult, { allowed: fals
  * Client IP for rate limiting and click de-duplication. X-Forwarded-For is only trusted when
  * TRUST_PROXY is set (the app runs behind the owner's own proxy, e.g. the bundled Caddy), and
  * CF-Connecting-IP only on Cloudflare, which sets it on every request and strips client copies.
+ *
+ * When TRUST_PROXY=true, reads from the right (`proxyHops` from the end, default 1) so
+ * client-spoofed leftmost entries cannot bypass per-IP rate limits behind appending proxies.
  */
-export function clientIp(request: Request, trustProxy: TrustProxy, socketIp?: string): string {
+export function clientIp(
+  request: Request,
+  trustProxy: TrustProxy,
+  socketIp?: string,
+  proxyHops = 1,
+): string {
   if (trustProxy === "cloudflare") {
     return request.headers.get("cf-connecting-ip")?.trim() || socketIp || "unknown";
   }
@@ -38,8 +46,16 @@ export function clientIp(request: Request, trustProxy: TrustProxy, socketIp?: st
     return forwarded || request.headers.get("x-real-ip")?.trim() || socketIp || "unknown";
   }
   if (trustProxy) {
-    const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-    if (forwarded) return forwarded;
+    const entries = (request.headers.get("x-forwarded-for") ?? "")
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    if (entries.length > 0) {
+      const hops = Math.max(1, Math.floor(proxyHops));
+      const index = Math.max(0, entries.length - hops);
+      const selected = entries[index];
+      if (selected) return selected;
+    }
     const real = request.headers.get("x-real-ip")?.trim();
     if (real) return real;
   }
@@ -66,8 +82,57 @@ export function corsHeaders(request: Request): Record<string, string> {
     : {};
 }
 
+export class BodyTooLargeError extends RangeError {
+  constructor(maxBytes: number) {
+    super(`Request body exceeds ${maxBytes} bytes`);
+    this.name = "BodyTooLargeError";
+  }
+}
+
+/** Reads a Request body up to `maxBytes`, aborting early if Content-Length or streamed bytes exceed it. */
+export async function readBodyBytes(
+  request: Request,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const declared = request.headers.get("content-length");
+  if (declared !== null) {
+    const length = Number(declared);
+    if (Number.isFinite(length) && length > maxBytes) throw new BodyTooLargeError(maxBytes);
+  }
+  if (!request.body) return new Uint8Array(new ArrayBuffer(0));
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new BodyTooLargeError(maxBytes);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const combined = new Uint8Array(new ArrayBuffer(total));
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+}
+
+export async function readBodyText(request: Request, maxBytes: number): Promise<string> {
+  const bytes = await readBodyBytes(request, maxBytes);
+  return new TextDecoder().decode(bytes);
+}
+
 export async function readJson(request: Request, maxBytes = 16_384): Promise<unknown> {
-  const text = await request.text();
-  if (text.length > maxBytes) throw new RangeError("Request body too large");
+  const text = await readBodyText(request, maxBytes);
   return text ? JSON.parse(text) : {};
 }

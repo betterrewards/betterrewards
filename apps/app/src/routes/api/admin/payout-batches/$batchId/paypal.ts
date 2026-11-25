@@ -4,6 +4,8 @@ import { getContext } from "~/server/context";
 import { errorResponse } from "~/server/http";
 import { payoutBatchPaypalCsv } from "~/server/services/payouts";
 
+const SAFE_BATCH_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
 // PayPal Payouts upload file for one currency of a batch (owner and admins only).
 export const Route = createFileRoute("/api/admin/payout-batches/$batchId/paypal")({
   server: {
@@ -11,6 +13,9 @@ export const Route = createFileRoute("/api/admin/payout-batches/$batchId/paypal"
       GET: async ({ params, request }) => {
         const user = await currentUser();
         if (!user || user.role === "partner") return errorResponse(403, "forbidden", "Admins only");
+        if (!SAFE_BATCH_ID.test(params.batchId)) {
+          return errorResponse(400, "invalid_batch_id", "Invalid payout batch id");
+        }
         const currency = new URL(request.url).searchParams.get("currency")?.toLowerCase() ?? "";
         if (!/^[a-z]{3}$/.test(currency)) {
           return errorResponse(
@@ -23,7 +28,7 @@ export const Route = createFileRoute("/api/admin/payout-batches/$batchId/paypal"
         const result = await payoutBatchPaypalCsv(ctx.db, {
           batchId: params.batchId,
           currency,
-          authSecret: ctx.env.AUTH_SECRET,
+          authSecret: [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET],
         }).catch(() => null);
         if (!result) return errorResponse(404, "not_found", "Payout batch not found");
         if (result.rows === 0) {

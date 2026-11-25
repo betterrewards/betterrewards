@@ -46,7 +46,11 @@ export const getPortal = createServerFn({ method: "GET" })
       name: row.program.name,
       status: row.partner.status,
     }));
-    const payee = await getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, user.id);
+    const payee = await getPayeeDetails(
+      ctx.db,
+      [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET],
+      user.id,
+    );
     const now = new Date();
     const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
     const [checklist, allPrograms] = await Promise.all([
@@ -339,6 +343,10 @@ export const applyFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireUser();
     const ctx = getContext();
+    const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.partnerApply, user.id);
+    if (!limit.allowed) {
+      throw new ServiceError("rate_limited", "Too many applications; try again soon", 429);
+    }
     const partner = await applyToProgram(ctx.db, (await getStripe()).account, {
       userId: user.id,
       email: user.email,
@@ -424,7 +432,7 @@ export const getAccountFn = createServerFn({ method: "GET" }).handler(async () =
     partnersForUser(ctx.db, user.id),
     getPartnerProfile(ctx.db, user.id),
     isPartnerReviewRequired(ctx.db),
-    getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, user.id),
+    getPayeeDetails(ctx.db, [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET], user.id),
   ]);
   // Money pending or payable in any program makes a missing payout method urgent.
   const owed =
@@ -467,6 +475,10 @@ export const leaveProgramFn = createServerFn({ method: "POST" })
 export const deleteAccountFn = createServerFn({ method: "POST" }).handler(async () => {
   const user = await requireUser();
   const ctx = getContext();
+  const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.accountDelete, user.id);
+  if (!limit.allowed) {
+    throw new ServiceError("rate_limited", "Too many requests; try again later", 429);
+  }
   await deleteAccount(ctx.db, (await getStripe()).account, user.id);
   return { ok: true } as const;
 });

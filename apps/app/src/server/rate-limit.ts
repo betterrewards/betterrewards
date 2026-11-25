@@ -4,7 +4,7 @@ import { requestRateLimits } from "./db/schema/index";
 
 export type RateLimitRule = { name: string; limit: number; windowSeconds: number };
 
-/** Limits for public, unauthenticated endpoints, per client IP. */
+/** Limits for public endpoints (per client IP) and sensitive authenticated actions (per user). */
 export const RATE_LIMITS = {
   click: { name: "click", limit: 120, windowSeconds: 60 },
   redirect: { name: "redirect", limit: 240, windowSeconds: 60 },
@@ -12,6 +12,12 @@ export const RATE_LIMITS = {
   stripeWebhook: { name: "stripe-webhook", limit: 600, windowSeconds: 60 },
   join: { name: "join", limit: 10, windowSeconds: 600 },
   codeCheck: { name: "code-check", limit: 60, windowSeconds: 60 },
+  proofUpload: { name: "proof-upload", limit: 20, windowSeconds: 600 },
+  accountExport: { name: "account-export", limit: 10, windowSeconds: 3600 },
+  partnerApply: { name: "partner-apply", limit: 10, windowSeconds: 600 },
+  accountDelete: { name: "account-delete", limit: 5, windowSeconds: 3600 },
+  partnerInvite: { name: "partner-invite", limit: 20, windowSeconds: 3600 },
+  testWebhook: { name: "test-webhook", limit: 30, windowSeconds: 600 },
   networkConsent: { name: "network-consent", limit: 30, windowSeconds: 600 },
   networkSso: { name: "network-sso", limit: 30, windowSeconds: 600 },
   networkQuery: { name: "network-query", limit: 120, windowSeconds: 60 },

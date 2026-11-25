@@ -24,7 +24,7 @@ export const Route = createFileRoute("/api/network/v1/partners/$profileId/summar
     handlers: {
       GET: async ({ request, params }) => {
         const ctx = getContext();
-        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP());
+        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP(), ctx.env.TRUST_PROXY_HOPS);
         const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.networkQuery, ip);
         if (!limit.allowed) return tooManyRequests(limit);
 

@@ -1,8 +1,10 @@
 import type Stripe from "stripe";
 import type { Database } from "../db/index";
 import { stripeEvents } from "../db/schema/index";
-import { errorResponse, json } from "../http";
+import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
 import { type JobSender, QUEUES } from "../queue";
+
+const MAX_STRIPE_WEBHOOK_BYTES = 2 * 1024 * 1024;
 
 /**
  * Thin webhook intake: verify the signature over the raw body, record the event once
@@ -22,7 +24,15 @@ export async function ingestStripeWebhook(input: {
   const signature = input.request.headers.get("stripe-signature");
   if (!signature) return errorResponse(400, "missing_signature", "Missing Stripe-Signature");
 
-  const rawBody = await input.request.text();
+  let rawBody: string;
+  try {
+    rawBody = await readBodyText(input.request, MAX_STRIPE_WEBHOOK_BYTES);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return errorResponse(413, "payload_too_large", "Webhook payload too large");
+    }
+    throw error;
+  }
   let event: Stripe.Event;
   try {
     event = await input.stripe.webhooks.constructEventAsync(

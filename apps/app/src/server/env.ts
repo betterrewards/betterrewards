@@ -33,6 +33,16 @@ export const envSchema = z
     DATABASE_URL: z.string().min(1),
     /** Signs sessions and derived tokens. At least 32 characters. */
     AUTH_SECRET: z.string().min(32),
+    /**
+     * Previous AUTH_SECRET kept temporarily during secret rotation so stored encrypted
+     * credentials (Stripe keys, partner payee details, OAuth network keys) remain readable.
+     */
+    PREVIOUS_AUTH_SECRET: z
+      .string()
+      .trim()
+      .min(32)
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
     /** Owner's own Stripe restricted key (rk_...). Optional so the app can boot before setup. */
     STRIPE_API_KEY: optionalString,
     /** Signing secret of the owner's webhook endpoint (whsec_...). */
@@ -97,6 +107,14 @@ export const envSchema = z
       .transform((value): TrustProxy =>
         value === "cloudflare" || value === "vercel" ? value : value === "true",
       ),
+    /**
+     * Number of trusted reverse proxies appending to X-Forwarded-For when TRUST_PROXY=true
+     * (default 1 = rightmost entry appended by your edge proxy, ignoring client-spoofed values).
+     */
+    TRUST_PROXY_HOPS: z
+      .union([z.literal(""), z.coerce.number().int().min(1).max(10)])
+      .optional()
+      .transform((value) => (value === "" || value === undefined ? 1 : value)),
     /**
      * Serverless deployments (Vercel): the secret a scheduler sends as "Authorization: Bearer
      * …" to /api/cron/tick, which runs background jobs. Unset = the endpoint is off.

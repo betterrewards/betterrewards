@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { getContext, getStripe } from "~/server/context";
+import { sealSecret } from "~/server/crypto";
 import { QUEUES } from "~/server/queue";
 import { clientIp, tooManyRequests } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
@@ -10,6 +11,9 @@ import {
   completeConsent,
   resolveNetworkConfig,
 } from "~/server/services/network";
+
+export const LOGIN_HINT_COOKIE = "br_login_hint";
+export const LOGIN_HINT_PURPOSE = "betterrewards:login-hint";
 
 function readCookie(request: Request, name: string): string | undefined {
   for (const part of (request.headers.get("cookie") ?? "").split(";")) {
@@ -26,11 +30,12 @@ export const Route = createFileRoute("/api/network/consent")({
     handlers: {
       GET: async ({ request }) => {
         const ctx = getContext();
-        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP());
+        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP(), ctx.env.TRUST_PROXY_HOPS);
         const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.networkConsent, ip);
         if (!limit.allowed) return tooManyRequests(limit);
         const assertion = new URL(request.url).searchParams.get("assertion") ?? "";
-        const clear = `${CONSENT_STATE_COOKIE}=; Path=/api/network; HttpOnly; SameSite=Lax; Max-Age=0`;
+        const secure = new URL(ctx.env.APP_URL).protocol === "https:" ? "; Secure" : "";
+        const clear = `${CONSENT_STATE_COOKIE}=; Path=/api/network; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
         try {
           const config = await resolveNetworkConfig(ctx.db, ctx.env);
           const { email, created, programId } = await completeConsent(
@@ -50,17 +55,21 @@ export const Route = createFileRoute("/api/network/consent")({
             );
           }
           const login = new URL("/login", ctx.env.APP_URL);
-          login.searchParams.set("email", email);
           login.searchParams.set("linked", "1");
           if (programId) login.searchParams.set("next", `/portal?program=${programId}`);
-          return new Response(null, {
-            status: 302,
-            headers: {
-              location: login.toString(),
-              "set-cookie": clear,
-              "cache-control": "no-store",
-            },
+          // Carry the prefill email in a short-lived encrypted HttpOnly cookie instead of the URL
+          // query string so it stays out of browser history, proxy logs and Referer headers.
+          const hint = sealSecret(ctx.env.AUTH_SECRET, LOGIN_HINT_PURPOSE, email);
+          const headers = new Headers({
+            location: login.toString(),
+            "cache-control": "no-store",
           });
+          headers.append("set-cookie", clear);
+          headers.append(
+            "set-cookie",
+            `${LOGIN_HINT_COOKIE}=${hint}; Path=/; HttpOnly; SameSite=Lax; Max-Age=300${secure}`,
+          );
+          return new Response(null, { status: 302, headers });
         } catch (error) {
           const message =
             error instanceof ServiceError ? error.message : "Something went wrong; try again.";

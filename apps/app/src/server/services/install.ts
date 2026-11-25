@@ -34,8 +34,22 @@ function originOf(value: string | null): string | null {
   }
 }
 
+function originMatchesWebsite(origin: string | null, websiteUrl: string | null): boolean {
+  if (!origin || !websiteUrl) return true;
+  try {
+    const incomingHost = new URL(origin).hostname.toLowerCase();
+    const configuredHost = new URL(websiteUrl).hostname.toLowerCase().replace(/^www\./, "");
+    return incomingHost === configuredHost || incomingHost.endsWith(`.${configuredHost}`);
+  } catch {
+    return true;
+  }
+}
+
 export async function recordInstallCheck(db: Database, rawOrigin: string | null, now: Date) {
-  const values = { installVerifiedAt: now, installVerifiedOrigin: originOf(rawOrigin) };
+  const origin = originOf(rawOrigin);
+  const [existing] = await db.select({ websiteUrl: settings.websiteUrl }).from(settings);
+  const verifiedOrigin = originMatchesWebsite(origin, existing?.websiteUrl ?? null) ? origin : null;
+  const values = { installVerifiedAt: now, installVerifiedOrigin: verifiedOrigin };
   await db
     .insert(settings)
     .values({ id: 1, ...values })

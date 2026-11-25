@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { SecretList } from "../crypto";
 import type { Database } from "../db/index";
 import {
   clicks,
@@ -80,7 +81,7 @@ export async function leaveProgram(
 }
 
 /** Everything held about the account, for the partner to download. */
-export async function exportAccountData(db: Database, authSecret: string, userId: string) {
+export async function exportAccountData(db: Database, authSecret: SecretList, userId: string) {
   const [user] = await db.select().from(users).where(eq(users.id, userId));
   if (!user) throw notFound("Account");
   const memberships = await db

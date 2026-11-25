@@ -1,6 +1,7 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { createId, isProgramOpen, nextPayoutDate } from "@betterrewards/core";
 import { partnerShortLink } from "../../lib/links";
+import { constantTimeEqual, type SecretList, sealSecret, unsealSecret } from "../crypto";
 import {
   type AggregateReport,
   consentAssertionSchema,
@@ -90,6 +91,7 @@ export type NetworkEnv = {
   NETWORK_PREVIOUS_PRIVATE_KEY?: string;
   APP_URL: string;
   AUTH_SECRET?: string;
+  PREVIOUS_AUTH_SECRET?: string;
 };
 
 export type NetworkDeps = {
@@ -98,42 +100,15 @@ export type NetworkDeps = {
   authSecret?: string;
 };
 
-function secretKey(authSecret: string): Buffer {
-  return Buffer.from(
-    hkdfSync("sha256", authSecret, "betterrewards", "betterrewards:network-secrets", 32),
-  );
-}
+const NETWORK_SECRET_PURPOSE = "betterrewards:network-secrets";
 
 /** AES-256-GCM encryption for OAuth-managed network keys and cookies (same pattern as payees). */
 export function encryptNetworkSecret(authSecret: string, plaintext: string): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", secretKey(authSecret), iv);
-  const body = Buffer.concat([
-    cipher.update(plaintext, "utf8"),
-    cipher.final(),
-    cipher.getAuthTag(),
-  ]);
-  return `${iv.toString("base64url")}.${body.toString("base64url")}`;
+  return sealSecret(authSecret, NETWORK_SECRET_PURPOSE, plaintext);
 }
 
-export function decryptNetworkSecret(authSecret: string, value: string): string | null {
-  try {
-    const [ivPart, bodyPart] = value.split(".");
-    if (!ivPart || !bodyPart) return null;
-    const body = Buffer.from(bodyPart, "base64url");
-    const decipher = createDecipheriv(
-      "aes-256-gcm",
-      secretKey(authSecret),
-      Buffer.from(ivPart, "base64url"),
-    );
-    decipher.setAuthTag(body.subarray(body.length - 16));
-    return Buffer.concat([
-      decipher.update(body.subarray(0, body.length - 16)),
-      decipher.final(),
-    ]).toString("utf8");
-  } catch {
-    return null;
-  }
+export function decryptNetworkSecret(authSecret: SecretList, value: string): string | null {
+  return unsealSecret(authSecret, NETWORK_SECRET_PURPOSE, value);
 }
 
 export function oauthNetworkOrigin(env: { NETWORK_URL?: string }): string {
@@ -164,15 +139,16 @@ export async function resolveNetworkConfig(
   db: Database,
   env: NetworkEnv,
 ): Promise<NetworkConfig | null> {
+  const secrets: SecretList = [env.AUTH_SECRET, env.PREVIOUS_AUTH_SECRET];
   const connection = await getConnection(db);
   const matchKey =
     connection?.matchKeyEncrypted && env.AUTH_SECRET
-      ? decryptNetworkSecret(env.AUTH_SECRET, connection.matchKeyEncrypted)
+      ? decryptNetworkSecret(secrets, connection.matchKeyEncrypted)
       : null;
   const fromEnv = networkConfig(env);
   if (fromEnv) return { ...fromEnv, matchKey };
   if (connection?.status === "connected" && connection.privateKeyEncrypted && env.AUTH_SECRET) {
-    const privateKey = decryptNetworkSecret(env.AUTH_SECRET, connection.privateKeyEncrypted);
+    const privateKey = decryptNetworkSecret(secrets, connection.privateKeyEncrypted);
     if (privateKey) {
       return {
         networkUrl: connection.networkUrl,
@@ -332,7 +308,7 @@ export async function completeOAuthConnect(
     typeof stored.state !== "string" ||
     typeof stored.codeVerifier !== "string" ||
     !input.state ||
-    stored.state !== input.state
+    !constantTimeEqual(stored.state, input.state)
   ) {
     throw new ServiceError("bad_state", "OAuth state mismatch; try connecting again");
   }
@@ -1162,7 +1138,7 @@ export async function completeConsent(
   if (!parsed.success) throw new ServiceError("bad_assertion", "The network's answer is invalid");
   const assertion = parsed.data;
   const now = (deps.now ?? (() => new Date()))();
-  if (!input.state || assertion.state !== input.state) {
+  if (!input.state || !constantTimeEqual(assertion.state, input.state)) {
     throw new ServiceError("bad_state", "This link was started in another browser; try again");
   }
   if (assertion.exp * 1000 < now.getTime()) {

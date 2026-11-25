@@ -14,6 +14,7 @@ x-app-env: &app-env
   TRACKING_DOMAIN: ${TRACKING_DOMAIN:-}
   DATABASE_URL: postgres://${POSTGRES_USER:-betterrewards}:${POSTGRES_PASSWORD:-betterrewards}@postgres:5432/${POSTGRES_DB:-betterrewards}
   AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env (openssl rand -base64 32)}
+  PREVIOUS_AUTH_SECRET: ${PREVIOUS_AUTH_SECRET:-}
   STRIPE_API_KEY: ${STRIPE_API_KEY:-}
   STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -32,6 +33,7 @@ x-app-env: &app-env
   NETWORK_PRIVATE_KEY: ${NETWORK_PRIVATE_KEY:-}
   NETWORK_PREVIOUS_PRIVATE_KEY: ${NETWORK_PREVIOUS_PRIVATE_KEY:-}
   TRUST_PROXY: ${TRUST_PROXY:-false}
+  TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-}
   PAYOUT_BATCH_CRON: ${PAYOUT_BATCH_CRON:-}
   APPROVE_CRON: ${APPROVE_CRON:-*/15 * * * *}
   WEBHOOK_DELIVERY_CRON: ${WEBHOOK_DELIVERY_CRON:-* * * * *}
@@ -77,8 +79,9 @@ services:
     pull_policy: never
     restart: unless-stopped
     environment: *app-env
+    # Published on loopback by default so external traffic goes through Caddy (set APP_BIND=0.0.0.0 to expose directly).
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
     depends_on:
       migrate:
         condition: service_completed_successfully

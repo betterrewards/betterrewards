@@ -2,6 +2,7 @@ import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/r
 import { getRequestIP } from "@tanstack/react-start/server";
 import { getContext } from "./server/context";
 import { onVercel, trackQueuedJobs } from "./server/runtime";
+import { securityHeaderDefaults, withSecurityHeaders } from "./server/security-headers";
 import { handleTrackingHost } from "./server/tracking/redirect";
 
 // On Vercel there is no worker: jobs a request queued (a Stripe event, a notification email)
@@ -28,12 +29,27 @@ const trackingHost = createMiddleware().server(async ({ request, next }) => {
   return response ?? next();
 });
 
-// Public cross-origin endpoints (Stripe, the tracking snippet, network SSO form POST)
-// authenticate by signature or are anonymous by design; everything else must be same-origin.
-const PUBLIC_PREFIXES = ["/api/stripe/", "/api/track/", "/api/network/sso"];
+// Default security headers applied to every response unless a route sets stricter ones
+// (e.g. proof downloads and printable statements set their own Content-Security-Policy).
+const securityHeaders = createMiddleware().server(async ({ next }) => {
+  const result = await next();
+  return {
+    ...result,
+    response: withSecurityHeaders(
+      result.response,
+      securityHeaderDefaults(getContext().env.APP_URL),
+    ),
+  };
+});
+
+// Public cross-origin endpoints (Stripe, the tracking snippet, network SSO form POST,
+// bearer-authenticated cron) authenticate by signature/token or are anonymous by design;
+// everything else must be same-origin.
+const PUBLIC_PREFIXES = ["/api/stripe/", "/api/track/", "/api/network/sso", "/api/cron/"];
 
 export const startInstance = createStart(() => ({
   requestMiddleware: [
+    securityHeaders,
     afterResponseJobs,
     trackingHost,
     createCsrfMiddleware({

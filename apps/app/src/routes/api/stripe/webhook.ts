@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/stripe/webhook")({
     handlers: {
       POST: async ({ request }) => {
         const ctx = getContext();
-        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP());
+        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP(), ctx.env.TRUST_PROXY_HOPS);
         const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.stripeWebhook, ip);
         if (!limit.allowed) return tooManyRequests(limit);
         const { webhookVerifier, credentials } = await getStripe(ctx);

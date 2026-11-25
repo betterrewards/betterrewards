@@ -149,19 +149,21 @@ export const getPartnerOnboardingStatusFn = createServerFn({ method: "GET" }).ha
     };
   }
   const ctx = getContext();
-  return getPartnerOnboardingStatus(ctx.db, ctx.env.AUTH_SECRET, viewer.id);
+  const secrets = [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET];
+  return getPartnerOnboardingStatus(ctx.db, secrets, viewer.id);
 });
 
 export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(async () => {
   const user = await requireUser();
   const ctx = getContext();
+  const secrets = [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET];
   const now = new Date();
   const [status, profile, memberships, payee, [config], agreement, allPrograms, net] =
     await Promise.all([
-      getPartnerOnboardingStatus(ctx.db, ctx.env.AUTH_SECRET, user.id, now),
+      getPartnerOnboardingStatus(ctx.db, secrets, user.id, now),
       getPartnerProfile(ctx.db, user.id),
       partnersForUser(ctx.db, user.id),
-      getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, user.id),
+      getPayeeDetails(ctx.db, secrets, user.id),
       ctx.db.select().from(settings),
       partnerAgreement(ctx.db),
       ctx.db.select().from(programs).orderBy(asc(programs.createdAt)),
@@ -297,6 +299,10 @@ export const savePartnerProfileFn = createServerFn({ method: "POST" })
 export const completePartnerOnboardingFn = createServerFn({ method: "POST" }).handler(async () => {
   const user = await requireUser();
   const ctx = getContext();
-  await completePartnerOnboarding(ctx.db, ctx.env.AUTH_SECRET, user.id);
+  await completePartnerOnboarding(
+    ctx.db,
+    [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET],
+    user.id,
+  );
   return { ok: true } as const;
 });

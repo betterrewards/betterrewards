@@ -105,6 +105,17 @@ describe("client IP", () => {
     expect(clientIp(request, false, "10.0.0.1")).toBe("10.0.0.1");
     expect(clientIp(new Request("https://x.test/"), "cloudflare", undefined)).toBe("unknown");
   });
+
+  it("ignores client-spoofed leftmost X-Forwarded-For entries behind appending proxies", () => {
+    const spoofed = new Request("https://rewards.example.com/", {
+      headers: { "x-forwarded-for": "1.2.3.4, 198.51.100.42" },
+    });
+    expect(clientIp(spoofed, true, "10.0.0.1")).toBe("198.51.100.42");
+    const twoHops = new Request("https://rewards.example.com/", {
+      headers: { "x-forwarded-for": "1.2.3.4, 198.51.100.42, 10.0.0.5" },
+    });
+    expect(clientIp(twoHops, true, "10.0.0.1", 2)).toBe("198.51.100.42");
+  });
 });
 
 const call = (authorization?: string) =>

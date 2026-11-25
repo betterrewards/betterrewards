@@ -8,7 +8,7 @@ import {
   parseShortLinkTemplate,
   shortLinkFor,
 } from "../../lib/links";
-import { isPublicHttpsUrl } from "../stripe/credentials";
+import { assertSafeOutboundUrl, type DnsLookup, isPublicHttpsUrl } from "../url-safety";
 import { recordAudit } from "./audit";
 import { ServiceError } from "./errors";
 
@@ -150,12 +150,21 @@ export type ShortLinkCheck =
  */
 export async function checkShortLink(
   db: Database,
-  deps: { fetch: typeof fetch; now: Date },
+  deps: { fetch: typeof fetch; now: Date; lookup?: DnsLookup },
 ): Promise<ShortLinkCheck> {
   const { shortLinkTemplate, legacyParams } = await getLinkSettings(db);
   const testCode = `brtest${randomBytes(3).toString("hex")}`;
   const url = shortLinkTemplate ? shortLinkFor(shortLinkTemplate, testCode) : null;
   if (!url || !isPublicHttpsUrl(url)) return { ok: false, reason: "not_configured" };
+  try {
+    await assertSafeOutboundUrl(url, {
+      allowHttp: false,
+      resolveDns: deps.fetch === globalThis.fetch,
+      lookup: deps.lookup,
+    });
+  } catch {
+    return { ok: false, reason: "unreachable" };
+  }
 
   let response: Response;
   try {

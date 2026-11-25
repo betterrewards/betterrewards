@@ -27,6 +27,8 @@ import {
 } from "../services/link-settings";
 import { settings, users, webhookEndpoints } from "../db/schema/index";
 import { QUEUES } from "../queue";
+import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
+import { isPublicHttpsUrl } from "../url-safety";
 import {
   programCodeIssues,
   queueProgramEndedEmails,
@@ -205,7 +207,11 @@ export const getPartner = createServerFn({ method: "GET" })
     if (!detail) throw notFound();
     const [payee, profile] = detail.partner.userId
       ? await Promise.all([
-          getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, detail.partner.userId),
+          getPayeeDetails(
+            ctx.db,
+            [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET],
+            detail.partner.userId,
+          ),
           getPartnerProfile(ctx.db, detail.partner.userId),
         ])
       : [null, null];
@@ -255,6 +261,10 @@ export const invitePartnersFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
+    const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.partnerInvite, user.id);
+    if (!limit.allowed) {
+      throw new ServiceError("rate_limited", "Too many invite batches; try again later", 429);
+    }
     return invitePartners(ctx.db, ctx.jobs, { ...data, actorUserId: user.id });
   });
 
@@ -452,7 +462,11 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
     ...batches.flatMap((batch) => batch.payouts.flatMap((p) => (p.userId ? [p.userId] : []))),
     ...preview.ready.flatMap((row) => (row.userId ? [row.userId] : [])),
   ];
-  const detailsByUser = await payeeDetailsByUser(ctx.db, ctx.env.AUTH_SECRET, userIds);
+  const detailsByUser = await payeeDetailsByUser(
+    ctx.db,
+    [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET],
+    userIds,
+  );
   const detailsFor = (userId: string | null) =>
     userId ? (detailsByUser.get(userId)?.details ?? null) : null;
   return {
@@ -718,7 +732,10 @@ export const createWebhookEndpointFn = createServerFn({ method: "POST" })
     z.object({
       url: z
         .url()
-        .refine((url) => url.startsWith("https://") || url.startsWith("http://"), "http(s) only"),
+        .refine(
+          (url) => isPublicHttpsUrl(url),
+          "Must be a public HTTPS URL (localhost and private addresses are not allowed)",
+        ),
       description: z.string().trim().max(200).nullable(),
       eventTypes: z.array(z.enum(["payout.confirmed"])),
     }),
@@ -764,8 +781,12 @@ export const revealWebhookSecretFn = createServerFn({ method: "POST" })
 export const sendTestWebhookFn = createServerFn({ method: "POST" })
   .validator(id)
   .handler(async ({ data }) => {
-    await requireOwner();
+    const owner = await requireOwner();
     const ctx = getContext();
+    const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.testWebhook, owner.id);
+    if (!limit.allowed) {
+      throw new ServiceError("rate_limited", "Too many test deliveries; try again soon", 429);
+    }
     return sendTestWebhook(ctx.db, {
       endpointId: data.id,
       authSecret: ctx.env.AUTH_SECRET,

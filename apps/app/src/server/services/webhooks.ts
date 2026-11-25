@@ -9,6 +9,7 @@ import {
 import { and, asc, eq, lte } from "drizzle-orm";
 import type { Database, Executor } from "../db/index";
 import { webhookDeliveries, webhookEndpoints } from "../db/schema/index";
+import { assertSafeOutboundUrl, type DnsLookup, safeOutboundErrorMessage } from "../url-safety";
 import { notFound } from "./errors";
 
 export const OUTBOUND_EVENT_TYPES: readonly OutboundEventType[] = ["payout.confirmed"];
@@ -76,6 +77,7 @@ export async function deliverDueWebhooks(
     fetch: typeof fetch;
     limit?: number;
     timeoutMs?: number;
+    lookup?: DnsLookup;
   },
 ): Promise<DeliveryResult> {
   const result: DeliveryResult = { delivered: 0, retried: 0, failed: 0 };
@@ -156,6 +158,7 @@ export async function sendTestWebhook(
     fetch: typeof fetch;
     now: Date;
     timeoutMs?: number;
+    lookup?: DnsLookup;
   },
 ): Promise<TestWebhookResult> {
   const [endpoint] = await db
@@ -200,6 +203,7 @@ export async function sendTestWebhook(
     now: () => input.now,
     fetch: input.fetch,
     timeoutMs: input.timeoutMs ?? 8_000,
+    lookup: input.lookup,
   });
   await db
     .update(webhookDeliveries)
@@ -218,7 +222,13 @@ export async function sendTestWebhook(
 async function attempt(
   endpoint: typeof webhookEndpoints.$inferSelect,
   delivery: typeof webhookDeliveries.$inferSelect,
-  input: { authSecret: string; now: () => Date; fetch: typeof fetch; timeoutMs?: number },
+  input: {
+    authSecret: string;
+    now: () => Date;
+    fetch: typeof fetch;
+    timeoutMs?: number;
+    lookup?: DnsLookup;
+  },
 ): Promise<{ ok: boolean; status: number | null; error: string | null }> {
   const body = JSON.stringify(delivery.payload);
   const signature = await signWebhookPayload({
@@ -227,6 +237,11 @@ async function attempt(
     timestamp: Math.floor(input.now().getTime() / 1000),
   });
   try {
+    await assertSafeOutboundUrl(endpoint.url, {
+      allowHttp: false,
+      resolveDns: input.fetch === globalThis.fetch,
+      lookup: input.lookup,
+    });
     const response = await input.fetch(endpoint.url, {
       method: "POST",
       headers: {
@@ -246,7 +261,7 @@ async function attempt(
     return {
       ok: false,
       status: null,
-      error: error instanceof Error ? error.message : String(error),
+      error: safeOutboundErrorMessage(error),
     };
   }
 }

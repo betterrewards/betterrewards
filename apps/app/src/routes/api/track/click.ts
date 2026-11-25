@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { constantTimeEqual } from "~/server/crypto";
 import { getContext } from "~/server/context";
 import {
   clientIp,
@@ -33,7 +34,7 @@ export const Route = createFileRoute("/api/track/click")({
       POST: async ({ request }) => {
         const cors = corsHeaders(request);
         const ctx = getContext();
-        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP());
+        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP(), ctx.env.TRUST_PROXY_HOPS);
         const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.click, ip);
         if (!limit.allowed) return tooManyRequests(limit);
 
@@ -45,7 +46,9 @@ export const Route = createFileRoute("/api/track/click")({
         }
         // The owner's install check: proves the snippet runs, records no click. The test click
         // id lets the owner's next checkout prove that the click reaches Stripe too.
-        if (parsed.data.code.toLowerCase() === installCheckCode(ctx.env.AUTH_SECRET)) {
+        if (
+          constantTimeEqual(parsed.data.code.toLowerCase(), installCheckCode(ctx.env.AUTH_SECRET))
+        ) {
           await recordInstallCheck(ctx.db, request.headers.get("origin"), new Date());
           return json(
             {

@@ -1,6 +1,6 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database } from "../db/index";
 import { payeeDetails } from "../db/schema/index";
 import { recordAudit } from "./audit";
@@ -34,42 +34,15 @@ export const payeeInputSchema = z
     }
   });
 
-function key(authSecret: string): Buffer {
-  return Buffer.from(
-    hkdfSync("sha256", authSecret, "betterrewards", "betterrewards:payee-details", 32),
-  );
-}
+const PAYEE_SECRET_PURPOSE = "betterrewards:payee-details";
 
 export function encryptPayeeDetails(authSecret: string, plaintext: string): string {
-  const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key(authSecret), iv);
-  const body = Buffer.concat([
-    cipher.update(plaintext, "utf8"),
-    cipher.final(),
-    cipher.getAuthTag(),
-  ]);
-  return `${iv.toString("base64url")}.${body.toString("base64url")}`;
+  return sealSecret(authSecret, PAYEE_SECRET_PURPOSE, plaintext);
 }
 
 /** Null when the value cannot be decrypted (for example after AUTH_SECRET changed). */
-export function decryptPayeeDetails(authSecret: string, value: string): string | null {
-  try {
-    const [ivPart, bodyPart] = value.split(".");
-    if (!ivPart || !bodyPart) return null;
-    const body = Buffer.from(bodyPart, "base64url");
-    const decipher = createDecipheriv(
-      "aes-256-gcm",
-      key(authSecret),
-      Buffer.from(ivPart, "base64url"),
-    );
-    decipher.setAuthTag(body.subarray(body.length - 16));
-    return Buffer.concat([
-      decipher.update(body.subarray(0, body.length - 16)),
-      decipher.final(),
-    ]).toString("utf8");
-  } catch {
-    return null;
-  }
+export function decryptPayeeDetails(authSecret: SecretList, value: string): string | null {
+  return unsealSecret(authSecret, PAYEE_SECRET_PURPOSE, value);
 }
 
 export type PayeeDetails = {
@@ -80,7 +53,7 @@ export type PayeeDetails = {
   updatedAt: Date;
 };
 
-function readRow(authSecret: string, row: typeof payeeDetails.$inferSelect): PayeeDetails {
+function readRow(authSecret: SecretList, row: typeof payeeDetails.$inferSelect): PayeeDetails {
   let tax: { legalName?: unknown; taxId?: unknown } = {};
   if (row.taxEncrypted) {
     try {
@@ -100,7 +73,7 @@ function readRow(authSecret: string, row: typeof payeeDetails.$inferSelect): Pay
 
 export async function getPayeeDetails(
   db: Database,
-  authSecret: string,
+  authSecret: SecretList,
   userId: string,
 ): Promise<PayeeDetails | null> {
   const [row] = await db.select().from(payeeDetails).where(eq(payeeDetails.userId, userId));
@@ -110,7 +83,7 @@ export async function getPayeeDetails(
 /** Details for several accounts at once (payout CSV, partner pages). */
 export async function payeeDetailsByUser(
   db: Database,
-  authSecret: string,
+  authSecret: SecretList,
   userIds: string[],
 ): Promise<Map<string, PayeeDetails>> {
   const ids = [...new Set(userIds)];

@@ -90,4 +90,18 @@ describe("parseEnv", () => {
   it("rejects a short auth secret", () => {
     expect(() => parseEnv({ ...base, AUTH_SECRET: "short" })).toThrow(/AUTH_SECRET/);
   });
+
+  it("accepts optional secret rotation and proxy hop count", () => {
+    expect(parseEnv(base).PREVIOUS_AUTH_SECRET).toBeUndefined();
+    expect(parseEnv(base).TRUST_PROXY_HOPS).toBe(1);
+    expect(parseEnv({ ...base, PREVIOUS_AUTH_SECRET: "" }).PREVIOUS_AUTH_SECRET).toBeUndefined();
+    expect(parseEnv({ ...base, PREVIOUS_AUTH_SECRET: "p".repeat(32) }).PREVIOUS_AUTH_SECRET).toBe(
+      "p".repeat(32),
+    );
+    expect(() => parseEnv({ ...base, PREVIOUS_AUTH_SECRET: "short" })).toThrow(
+      /PREVIOUS_AUTH_SECRET/,
+    );
+    expect(parseEnv({ ...base, TRUST_PROXY_HOPS: "2" }).TRUST_PROXY_HOPS).toBe(2);
+    expect(() => parseEnv({ ...base, TRUST_PROXY_HOPS: "0" })).toThrow(/TRUST_PROXY_HOPS/);
+  });
 });
