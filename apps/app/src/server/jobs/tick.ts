@@ -11,7 +11,7 @@ import type { JobSchedule } from "./schedules";
 export type JobHandlers = Record<QueueName, (data: unknown) => Promise<unknown>>;
 
 /** The pg-boss calls a tick makes (a fake in tests). */
-export type TickBoss = Pick<PgBoss, "sendThrottled" | "fetch" | "complete" | "fail" | "supervise">;
+export type TickBoss = Pick<PgBoss, "send" | "fetch" | "complete" | "fail" | "supervise">;
 
 /** Most time-sensitive first: payments and emails before housekeeping. */
 export const TICK_QUEUE_ORDER: readonly QueueName[] = [
@@ -70,8 +70,10 @@ export async function runTick(
       ? cronDueBetween(spec, options.since, options.now)
       : cronMatches(spec, options.now);
     if (!due) continue;
-    // One job per queue per minute, even if the trigger fires twice.
-    const id = await boss.sendThrottled(schedule.queue, {}, null, 60, schedule.queue);
+    // Queued once per due run: overlapping ticks get disjoint windows (claimTickWindow). No
+    // clock-minute throttle: triggers fire a little early or late, so the ticks for two
+    // consecutive minutes can both send within one clock minute.
+    const id = await boss.send(schedule.queue, {}, {});
     if (id) result.scheduled.push(schedule.queue);
   }
 

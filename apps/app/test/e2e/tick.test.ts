@@ -58,9 +58,9 @@ describe.skipIf(!hasTestDatabase)("job tick (Cloudflare background work)", () =>
       [QUEUES.approveDue, QUEUES.payoutSchedule].toSorted(),
     );
     expect(first.completed).toBe(2);
-    // The trigger firing twice in the same minute queues nothing new.
+    // The trigger firing twice for the same minute gets an empty window and queues nothing.
     const again = await withBoss(url, (boss) =>
-      runTick(boss, handlers(), { now, schedules, deadline: Date.now() + 10_000 }),
+      runTick(boss, handlers(), { now, since: now, schedules, deadline: Date.now() + 10_000 }),
     );
     expect(again.scheduled).toEqual([]);
     expect(ran.map((job) => job.queue).toSorted()).toEqual(
@@ -132,7 +132,6 @@ describe.skipIf(!hasTestDatabase)("job tick (Cloudflare background work)", () =>
     expect(await claimTickWindow(db, tick1)).toEqual(tick1);
 
     const schedules = [
-      // Queues the earlier tests did not use: pg-boss also throttles each queue per minute.
       { queue: QUEUES.payoutBatch, cron: "0 6 * * *" },
       { queue: QUEUES.networkReport, cron: "20 0 * * *" },
     ];
@@ -146,5 +145,27 @@ describe.skipIf(!hasTestDatabase)("job tick (Cloudflare background work)", () =>
     );
     // 06:00 passed between the ticks although neither ran at 06:00.
     expect(result.scheduled).toEqual([QUEUES.payoutBatch]);
+  });
+
+  it("queues the every-minute jobs of consecutive minutes even when both ticks run in one clock minute", async () => {
+    // Cloudflare fires a little before the minute and the work lands just after it, so the
+    // ticks for 06:01 and 06:02 can both send within the same wall-clock minute.
+    ran.length = 0;
+    const every = [{ queue: QUEUES.webhookDelivery, cron: "* * * * *" }];
+    const tick = (since: string, now: string) =>
+      withBoss(url, (boss) =>
+        runTick(boss, handlers(), {
+          now: new Date(now),
+          since: new Date(since),
+          schedules: every,
+          queues: [QUEUES.webhookDelivery],
+          deadline: Date.now() + 10_000,
+        }),
+      );
+    const first = await tick("2026-11-28T06:00:57.769Z", "2026-11-28T06:01:57.769Z");
+    const second = await tick("2026-11-28T06:01:57.769Z", "2026-11-28T06:02:57.769Z");
+    expect(first.scheduled).toEqual([QUEUES.webhookDelivery]);
+    expect(second.scheduled).toEqual([QUEUES.webhookDelivery]);
+    expect(ran.filter((job) => job.queue === QUEUES.webhookDelivery)).toHaveLength(2);
   });
 });
