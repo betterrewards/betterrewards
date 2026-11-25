@@ -12,6 +12,7 @@ import { deleteAccount, leaveProgram, renamePartner } from "../services/account"
 import { partnerAgreement } from "../services/branding";
 import { ANALYTICS_RANGES, type AnalyticsDays, analyticsReport } from "../services/analytics";
 import { customCodeSchema, isCodeAvailable } from "../services/codes";
+import { notFound } from "@tanstack/react-router";
 import { ServiceError } from "../services/errors";
 import { portalChecklist } from "../services/insights";
 import { enqueueNetworkSync, resolveNetworkConfig } from "../services/network";
@@ -297,7 +298,8 @@ export const getJoinPage = createServerFn({ method: "GET" })
       !program ||
       !isProgramOpen({ status: program.status, endsAt: program.endsAt }, new Date())
     ) {
-      throw new ServiceError("not_found", "Program not found", 404);
+      // The router's not-found: the not-found page with HTTP 404, not an error page.
+      throw notFound();
     }
     const user = await currentUser();
     const existing = user ? await partnerForUserInProgram(ctx.db, user.id, program.id) : null;

@@ -39,6 +39,7 @@ import { checkStripe, importCatalog } from "../services/catalog";
 import { installCheckCode } from "../services/install";
 import { invitePartners } from "../services/invites";
 import { enqueueNetworkSync, networkInUse } from "../services/network";
+import { notFound } from "@tanstack/react-router";
 import { ServiceError } from "../services/errors";
 import { voidEntry } from "../services/ledger";
 import {
@@ -200,7 +201,8 @@ export const getPartner = createServerFn({ method: "GET" })
     await requireStaff();
     const ctx = getContext();
     const detail = await partnerDetail(ctx.db, data.id);
-    if (!detail) throw new ServiceError("not_found", "Partner not found", 404);
+    // The router's not-found: the not-found page with HTTP 404, not an error page.
+    if (!detail) throw notFound();
     const [payee, profile] = detail.partner.userId
       ? await Promise.all([
           getPayeeDetails(ctx.db, ctx.env.AUTH_SECRET, detail.partner.userId),
