@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { currentScope } from "./runtime";
 
 // Every secret and deployment setting comes from the environment (never from the database).
-// Parsed once per process; invalid configuration fails fast at startup.
+// Parsed once per process (in Docker) or per Worker isolate (on Cloudflare, from its bindings);
+// invalid configuration fails fast.
 
 const optionalString = z
   .string()
@@ -37,13 +39,22 @@ export const envSchema = z
     STRIPE_WEBHOOK_SECRET: optionalString,
     GOOGLE_CLIENT_ID: optionalString,
     GOOGLE_CLIENT_SECRET: optionalString,
-    // Outgoing mail is required: sign-in is by magic link (better-auth), delivered over SMTP.
-    SMTP_HOST: z.string().trim().min(1),
+    /**
+     * How mail is sent (sign-in is by magic link, so mail is required): "smtp" (default),
+     * "resend" (RESEND_API_KEY) or "cloudflare" (the EMAIL binding of a Cloudflare deployment).
+     */
+    EMAIL_TRANSPORT: z
+      .enum(["smtp", "resend", "cloudflare", ""])
+      .optional()
+      .transform((value) => (value ? value : "smtp")),
+    SMTP_HOST: optionalString,
     SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
     /** Implicit TLS (usually port 465). Defaults to true only for port 465; 587 uses STARTTLS. */
     SMTP_SECURE: booleanString,
     SMTP_USER: optionalString,
     SMTP_PASSWORD: optionalString,
+    /** API key for EMAIL_TRANSPORT=resend. */
+    RESEND_API_KEY: optionalString,
     /** Sender, e.g. "Rewards <rewards@example.com>". */
     EMAIL_FROM: z.string().trim().min(3),
     /**
@@ -75,8 +86,22 @@ export const envSchema = z
       .regex(/^[A-Za-z0-9_-]{40,}$/, "PKCS#8 key, base64url")
       .optional()
       .or(z.literal("").transform(() => undefined)),
-    /** Trust X-Forwarded-For for client IPs (only behind your own reverse proxy). */
-    TRUST_PROXY: booleanString.transform((value) => value ?? false),
+    /**
+     * Where client IPs come from: "true" trusts X-Forwarded-For (only behind your own reverse
+     * proxy, e.g. the bundled Caddy), "cloudflare" trusts CF-Connecting-IP (on Cloudflare).
+     */
+    TRUST_PROXY: z
+      .enum(["true", "false", "cloudflare", ""])
+      .optional()
+      .transform((value): TrustProxy => (value === "cloudflare" ? "cloudflare" : value === "true")),
+  })
+  .refine((env) => env.EMAIL_TRANSPORT !== "smtp" || env.SMTP_HOST !== undefined, {
+    message: "required for EMAIL_TRANSPORT=smtp (sign-in is by email magic link)",
+    path: ["SMTP_HOST"],
+  })
+  .refine((env) => env.EMAIL_TRANSPORT !== "resend" || env.RESEND_API_KEY !== undefined, {
+    message: "required for EMAIL_TRANSPORT=resend",
+    path: ["RESEND_API_KEY"],
   })
   .refine((env) => (env.SMTP_USER === undefined) === (env.SMTP_PASSWORD === undefined), {
     message: "set both SMTP_USER and SMTP_PASSWORD, or neither",
@@ -88,6 +113,9 @@ export const envSchema = z
   }));
 
 export type Env = z.infer<typeof envSchema>;
+
+/** false: the socket address; true: X-Forwarded-For; "cloudflare": CF-Connecting-IP. */
+export type TrustProxy = boolean | "cloudflare";
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
   const result = envSchema.safeParse(source);
@@ -103,6 +131,8 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
 let cached: Env | undefined;
 
 export function getEnv(): Env {
+  const scope = currentScope();
+  if (scope) return scope.env;
   cached ??= parseEnv(process.env);
   return cached;
 }

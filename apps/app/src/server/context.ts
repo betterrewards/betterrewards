@@ -2,15 +2,19 @@ import type { PgBoss } from "pg-boss";
 import type Stripe from "stripe";
 import { type Auth, createAuth } from "./auth/auth";
 import { createDatabase, type Database } from "./db/index";
-import { createSmtpMailer, type Mailer } from "./email/mailer";
+import { createMailerFromEnv, type Mailer } from "./email/mailer";
 import { type Env, getEnv } from "./env";
-import { createBoss, ensureQueues, type JobSender, QUEUES } from "./queue";
+import { createBoss, ensureQueues, type JobSender, QUEUES, withBoss } from "./queue";
+import { currentScope, isServerless, noteQueuedJob, type RequestScope } from "./runtime";
 import { type NetworkConfig, networkConfig } from "./services/network";
 import { createStripeAccount, type StripeAccount } from "./stripe/account";
 import { readStripeCredentials, type StripeCredentials } from "./stripe/credentials";
 import { createStripeClient, createStripeGateway, type StripeGateway } from "./stripe/gateway";
 
-/** Process-wide singletons for request handlers. Created on first use. */
+/**
+ * What request handlers use. In Docker: process-wide singletons, created on first use. On
+ * Cloudflare: created per request (connections must not outlive it), see server/runtime.ts.
+ */
 export type AppContext = {
   env: Env;
   db: Database;
@@ -41,19 +45,50 @@ function createJobSender(connectionString: string): JobSender {
   };
 }
 
-export function getContext(): AppContext {
-  if (context) return context;
-  const env = getEnv();
-  const db = createDatabase(env.DATABASE_URL);
-  const mailer = createSmtpMailer(env);
-  context = {
+/**
+ * Serverless (Cloudflare): a short-lived pg-boss per send, and the queue is noted so
+ * the job is worked off right after the response instead of at the next cron tick.
+ */
+function createServerlessJobSender(connectionString: string): JobSender {
+  return {
+    async send(name, data, options) {
+      if (!Object.values(QUEUES).includes(name)) throw new Error(`Unknown queue ${name}`);
+      const id = await withBoss(connectionString, (boss) => boss.send(name, data, options ?? {}));
+      noteQueuedJob(name);
+      return id;
+    },
+  };
+}
+
+function createContext(env: Env, scope: RequestScope | undefined): AppContext {
+  const serverless = isServerless();
+  // A Worker request rarely needs more than a few connections; Hyperdrive pools behind them.
+  const db = createDatabase(env.DATABASE_URL, serverless ? { max: 5 } : {});
+  const mailer = createMailerFromEnv(env, { email: scope?.bindings.EMAIL });
+  return {
     env,
     db,
-    jobs: createJobSender(env.DATABASE_URL),
+    jobs: serverless
+      ? createServerlessJobSender(env.DATABASE_URL)
+      : createJobSender(env.DATABASE_URL),
     mailer,
     auth: createAuth({ db, env, mailer }),
     network: networkConfig(env),
   };
+}
+
+const isAppContext = (value: unknown): value is AppContext =>
+  typeof value === "object" && value !== null && "db" in value && "auth" in value;
+
+export function getContext(): AppContext {
+  const scope = currentScope();
+  if (scope) {
+    if (isAppContext(scope.context)) return scope.context;
+    const created = createContext(scope.env, scope);
+    scope.context = created;
+    return created;
+  }
+  context ??= createContext(getEnv(), undefined);
   return context;
 }
 
@@ -99,7 +134,20 @@ async function loadStripeClients(ctx: AppContext): Promise<StripeClients> {
   };
 }
 
+// On Cloudflare the pending lookup stays within its request: another request must not wait on
+// a promise this one's database query resolves.
+const scopedStripe = new WeakMap<RequestScope, Promise<StripeClients>>();
+
 export function getStripe(ctx: AppContext = getContext()): Promise<StripeClients> {
+  const scope = currentScope();
+  if (scope) {
+    let value = scopedStripe.get(scope);
+    if (!value) {
+      value = loadStripeClients(ctx);
+      scopedStripe.set(scope, value);
+    }
+    return value;
+  }
   const now = Date.now();
   if (stripeCache && now - stripeCache.at < STRIPE_CACHE_MS) return stripeCache.value;
   const value = loadStripeClients(ctx).catch((error: unknown) => {

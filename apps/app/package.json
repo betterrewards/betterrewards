@@ -18,6 +18,9 @@
   "scripts": {
     "dev": "node scripts/copy-snippet.mjs && vite dev",
     "build": "node scripts/copy-snippet.mjs && vite build",
+    "dev:cf": "node scripts/copy-snippet.mjs && BR_TARGET=cloudflare vite dev",
+    "build:cf": "node scripts/copy-snippet.mjs && BR_TARGET=cloudflare vite build",
+    "deploy:cf": "pnpm build:cf && wrangler deploy",
     "start": "node .output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
@@ -50,6 +53,7 @@
   },
   "devDependencies": {
     "@betterrewards/sdk": "workspace:*",
+    "@cloudflare/vite-plugin": "1.68.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.0",
@@ -60,6 +64,7 @@
     "tailwindcss": "4.3.5",
     "tsx": "4.23.15",
     "tw-animate-css": "1.4.0",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "wrangler": "4.157.0"
   }
 }

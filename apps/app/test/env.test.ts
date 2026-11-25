@@ -59,6 +59,26 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...base, SMTP_USER: "mailer" })).toThrow(/SMTP_PASSWORD/);
   });
 
+  it("picks the mail transport and requires what it needs", () => {
+    expect(parseEnv(base).EMAIL_TRANSPORT).toBe("smtp");
+    expect(parseEnv({ ...base, EMAIL_TRANSPORT: "" }).EMAIL_TRANSPORT).toBe("smtp");
+    const { SMTP_HOST: _host, ...noSmtp } = base;
+    expect(() => parseEnv({ ...noSmtp, EMAIL_TRANSPORT: "resend" })).toThrow(/RESEND_API_KEY/);
+    expect(
+      parseEnv({ ...noSmtp, EMAIL_TRANSPORT: "resend", RESEND_API_KEY: "re_test" }).EMAIL_TRANSPORT,
+    ).toBe("resend");
+    expect(parseEnv({ ...noSmtp, EMAIL_TRANSPORT: "cloudflare" }).EMAIL_TRANSPORT).toBe(
+      "cloudflare",
+    );
+    expect(() => parseEnv({ ...base, EMAIL_TRANSPORT: "sendgrid" })).toThrow(/EMAIL_TRANSPORT/);
+  });
+
+  it("trusts the Cloudflare client IP header only when asked", () => {
+    expect(parseEnv({ ...base, TRUST_PROXY: "true" }).TRUST_PROXY).toBe(true);
+    expect(parseEnv({ ...base, TRUST_PROXY: "cloudflare" }).TRUST_PROXY).toBe("cloudflare");
+    expect(() => parseEnv({ ...base, TRUST_PROXY: "yes" })).toThrow(/TRUST_PROXY/);
+  });
+
   it("rejects a short auth secret", () => {
     expect(() => parseEnv({ ...base, AUTH_SECRET: "short" })).toThrow(/AUTH_SECRET/);
   });

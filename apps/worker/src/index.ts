@@ -1,19 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { closeDatabase, createDatabase, runMigrations } from "@betterrewards/app/db";
-import {
-  type JobDeps,
-  runApproveDueJob,
-  runMaintenanceJob,
-  runNetworkReportJob,
-  runNetworkSyncJob,
-  runNotificationJob,
-  runPayoutBatchJob,
-  runPayoutScheduleJob,
-  runProgramSweepJob,
-  runStripeEventJob,
-  runWebhookDeliveryJob,
-} from "@betterrewards/app/jobs";
-import { createSmtpMailer } from "@betterrewards/app/mailer";
+import { createJobHandlers, type JobDeps, jobSchedules } from "@betterrewards/app/jobs";
+import { createResendMailer, createSmtpMailer, type Mailer } from "@betterrewards/app/mailer";
 import { networkConfig } from "@betterrewards/app/network";
 import { createOwner } from "@betterrewards/app/owner";
 import { generateKeyPairStrings } from "@betterrewards/protocol";
@@ -37,10 +25,41 @@ async function migrate(databaseUrl: string): Promise<void> {
   const db = createDatabase(databaseUrl, { max: 1 });
   try {
     await runMigrations(db, MIGRATIONS_FOLDER);
-    console.info("[migrate] database is up to date");
   } finally {
     await closeDatabase(db);
   }
+  // The job queues too: a Docker worker would create them on start, a Cloudflare Worker does not.
+  const boss = createBoss(databaseUrl, { supervise: false });
+  boss.on("error", (error) => console.error("[migrate] queue error", error));
+  await boss.start();
+  try {
+    await ensureQueues(boss);
+  } finally {
+    await boss.stop({ graceful: false });
+  }
+  console.info("[migrate] database is up to date");
+}
+
+/** Notification emails; null (skipped) when the worker has no way to send them. */
+function workerMailer(env: WorkerEnv): Mailer | null {
+  if (!env.EMAIL_FROM) return null;
+  if (env.EMAIL_TRANSPORT === "resend") {
+    return env.RESEND_API_KEY ? createResendMailer(env.RESEND_API_KEY, env.EMAIL_FROM) : null;
+  }
+  if (env.EMAIL_TRANSPORT === "cloudflare") {
+    console.warn("[worker] EMAIL_TRANSPORT=cloudflare only works on Cloudflare; emails skipped");
+    return null;
+  }
+  return env.SMTP_HOST
+    ? createSmtpMailer({
+        SMTP_HOST: env.SMTP_HOST,
+        SMTP_PORT: env.SMTP_PORT,
+        SMTP_SECURE: env.SMTP_SECURE ?? env.SMTP_PORT === 465,
+        SMTP_USER: env.SMTP_USER,
+        SMTP_PASSWORD: env.SMTP_PASSWORD,
+        EMAIL_FROM: env.EMAIL_FROM,
+      })
+    : null;
 }
 
 /** Sets the instance owner. They then sign in at APP_URL with a magic link or Google. */
@@ -95,17 +114,7 @@ async function work(env: WorkerEnv): Promise<void> {
             NETWORK_PREVIOUS_PRIVATE_KEY: env.NETWORK_PREVIOUS_PRIVATE_KEY,
           })
         : null,
-    mailer:
-      env.SMTP_HOST && env.EMAIL_FROM
-        ? createSmtpMailer({
-            SMTP_HOST: env.SMTP_HOST,
-            SMTP_PORT: env.SMTP_PORT,
-            SMTP_SECURE: env.SMTP_SECURE ?? env.SMTP_PORT === 465,
-            SMTP_USER: env.SMTP_USER,
-            SMTP_PASSWORD: env.SMTP_PASSWORD,
-            EMAIL_FROM: env.EMAIL_FROM,
-          })
-        : null,
+    mailer: workerMailer(env),
     appUrl: env.APP_URL ?? null,
   };
 
@@ -132,37 +141,21 @@ async function work(env: WorkerEnv): Promise<void> {
       return handler(...args);
     };
 
+  // Payments and emails may run a few at a time; the scheduled jobs one at a time.
   const options = { localConcurrency: env.WORKER_CONCURRENCY };
-  await boss.work<{ eventId: string }>(
-    QUEUES.stripeEvent,
-    options,
-    withStripe(async ([job]) => (job ? runStripeEventJob(deps, job.data.eventId) : null)),
-  );
-  await boss.work(QUEUES.approveDue, async () => runApproveDueJob(deps));
-  await boss.work(QUEUES.payoutBatch, async () => runPayoutBatchJob(deps));
-  await boss.work(QUEUES.payoutSchedule, async () => runPayoutScheduleJob(deps));
-  await boss.work(QUEUES.webhookDelivery, async () => runWebhookDeliveryJob(deps));
-  await boss.work(QUEUES.maintenance, async () => runMaintenanceJob(deps));
-  await boss.work(
-    QUEUES.programSweep,
-    withStripe(async () => runProgramSweepJob(deps)),
-  );
-  await boss.work(QUEUES.networkSync, async () => runNetworkSyncJob(deps));
-  await boss.work(QUEUES.networkReport, async () => runNetworkReportJob(deps));
-  await boss.work(QUEUES.notification, options, async ([job]) =>
-    job ? runNotificationJob(deps, job.data) : null,
-  );
+  const concurrent = new Set<QueueName>([QUEUES.stripeEvent, QUEUES.notification]);
+  const handlers = createJobHandlers(deps);
+  for (const name of Object.values(QUEUES)) {
+    await boss.work<object>(
+      name,
+      concurrent.has(name) ? options : {},
+      withStripe(async ([job]) => (job ? handlers[name](job.data) : null)),
+    );
+  }
 
-  await setSchedule(boss, QUEUES.approveDue, env.APPROVE_CRON);
-  await setSchedule(boss, QUEUES.webhookDelivery, env.WEBHOOK_DELIVERY_CRON);
-  await setSchedule(boss, QUEUES.maintenance, env.MAINTENANCE_CRON);
-  await setSchedule(boss, QUEUES.programSweep, env.PROGRAM_SWEEP_CRON);
-  await setSchedule(boss, QUEUES.payoutBatch, env.PAYOUT_BATCH_CRON);
-  await setSchedule(boss, QUEUES.payoutSchedule, env.PAYOUT_SCHEDULE_CRON);
-  // Network jobs are no-ops unless connected (either via OAuth in DB or NETWORK_PRIVATE_KEY).
-  const canConnectNetwork = Boolean(env.APP_URL);
-  await setSchedule(boss, QUEUES.networkSync, canConnectNetwork ? env.NETWORK_SYNC_CRON : "");
-  await setSchedule(boss, QUEUES.networkReport, canConnectNetwork ? env.NETWORK_REPORT_CRON : "");
+  for (const schedule of jobSchedules(env, { appUrl: env.APP_URL })) {
+    await setSchedule(boss, schedule.queue, schedule.cron);
+  }
   console.info("[worker] started");
 
   const shutdown = async (signal: string) => {

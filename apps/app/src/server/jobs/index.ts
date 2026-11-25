@@ -21,8 +21,10 @@ import {
 import { sendNotification } from "../services/notifications";
 import { queueProgramEndedEmails, sweepPrograms } from "../services/program-lifecycle";
 import type { StripeAccount } from "../stripe/account";
+import type { JobHandlers } from "./tick";
 
-// Job handlers run by apps/worker. Kept here so they share the app's services and schema.
+// Job handlers, run by apps/worker in Docker and by the cron tick on Cloudflare. Kept here so
+// they share the app's services and schema.
 
 export type JobDeps = {
   db: Database;
@@ -164,7 +166,7 @@ export async function runProgramSweepJob(deps: JobDeps) {
 /** Sends one queued notification email. */
 export async function runNotificationJob(deps: JobDeps, data: unknown) {
   if (!deps.mailer || !deps.appUrl) {
-    console.warn("[worker] notification skipped: set SMTP_HOST, EMAIL_FROM and APP_URL");
+    console.warn("[jobs] notification skipped: configure email (EMAIL_FROM) and APP_URL");
     return { sent: 0 };
   }
   return {
@@ -180,3 +182,30 @@ export async function runNetworkReportJob(deps: JobDeps) {
     authSecret: deps.authSecret,
   });
 }
+
+function stripeEventId(data: unknown): string {
+  if (typeof data === "object" && data !== null && "eventId" in data) {
+    const { eventId } = data;
+    if (typeof eventId === "string") return eventId;
+  }
+  throw new Error("stripe-event job without an eventId");
+}
+
+/** Which handler runs each queue's jobs. */
+export function createJobHandlers(deps: JobDeps): JobHandlers {
+  return {
+    [QUEUES.stripeEvent]: (data) => runStripeEventJob(deps, stripeEventId(data)),
+    [QUEUES.approveDue]: () => runApproveDueJob(deps),
+    [QUEUES.payoutBatch]: () => runPayoutBatchJob(deps),
+    [QUEUES.payoutSchedule]: () => runPayoutScheduleJob(deps),
+    [QUEUES.webhookDelivery]: () => runWebhookDeliveryJob(deps),
+    [QUEUES.maintenance]: () => runMaintenanceJob(deps),
+    [QUEUES.programSweep]: () => runProgramSweepJob(deps),
+    [QUEUES.networkSync]: () => runNetworkSyncJob(deps),
+    [QUEUES.networkReport]: () => runNetworkReportJob(deps),
+    [QUEUES.notification]: (data) => runNotificationJob(deps, data),
+  };
+}
+
+export { jobSchedules, scheduleEnvSchema, scheduleEnvShape, type JobSchedule } from "./schedules";
+export { runTick, TICK_QUEUE_ORDER, type JobHandlers, type TickResult } from "./tick";

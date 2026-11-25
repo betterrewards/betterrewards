@@ -1,3 +1,4 @@
+import type { TrustProxy } from "./env";
 import type { RateLimitResult } from "./rate-limit";
 
 export function json(body: unknown, init: ResponseInit = {}): Response {
@@ -24,9 +25,13 @@ export function tooManyRequests(result: Extract<RateLimitResult, { allowed: fals
 
 /**
  * Client IP for rate limiting and click de-duplication. X-Forwarded-For is only trusted when
- * TRUST_PROXY is set (the app runs behind the owner's own proxy, e.g. the bundled Caddy).
+ * TRUST_PROXY is set (the app runs behind the owner's own proxy, e.g. the bundled Caddy), and
+ * CF-Connecting-IP only on Cloudflare, which sets it on every request and strips client copies.
  */
-export function clientIp(request: Request, trustProxy: boolean, socketIp?: string): string {
+export function clientIp(request: Request, trustProxy: TrustProxy, socketIp?: string): string {
+  if (trustProxy === "cloudflare") {
+    return request.headers.get("cf-connecting-ip")?.trim() || socketIp || "unknown";
+  }
   if (trustProxy) {
     const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
     if (forwarded) return forwarded;

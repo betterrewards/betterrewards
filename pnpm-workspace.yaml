@@ -12,3 +12,5 @@ minimumReleaseAgeExclude:
 allowBuilds:
   # esbuild (via drizzle-kit) ships prebuilt binaries as optional deps; its install script is not needed.
   esbuild: false
+  # workerd (via wrangler, for the Cloudflare build) also ships prebuilt binaries as optional deps.
+  workerd: false

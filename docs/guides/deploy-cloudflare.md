@@ -1,0 +1,145 @@
+# Deploy on Cloudflare
+
+betterrewards runs either with Docker (`docker compose`, the reference deployment) or as a
+Cloudflare Worker. Both are built from the same code and use the same Postgres schema, so you can
+move between them with `pg_dump` and `pg_restore`.
+
+| | Docker | Cloudflare |
+|---|---|---|
+| Web app and API | `app` container (Node) | the Worker |
+| Background jobs | `worker` container, always running | the same Worker: right after each request that queued work, and a cron trigger every minute |
+| Postgres | bundled container, or any Postgres | Neon (recommended) or any Postgres, through Hyperdrive |
+| Email | SMTP or Resend | Cloudflare Email Service or Resend |
+| HTTPS and domains | the Caddy profile | Cloudflare custom domains |
+| Migrations, owner | `docker compose exec worker …` | the same commands, run from your machine |
+
+Jobs use the same pg-boss queues, handlers, schedules (`*_CRON`) and retries in both. On
+Cloudflare a scheduled job can start up to a minute later than its cron time.
+
+## What you need
+
+- A Cloudflare account on **Workers Paid**. The Free plan allows 10 ms of CPU per request,
+  which is not enough to render the dashboard.
+- Your domain on Cloudflare (for the custom domain and, optionally, Email Service).
+- A [Neon](https://neon.tech) project (any Postgres reachable from the internet works).
+- This repository, with Node 24 and pnpm 11, for building, migrating and deploying.
+
+All commands below run from the repository root unless noted. `wrangler` is a dependency of
+`apps/app`; run it as `pnpm --filter @betterrewards/app exec wrangler …` or from `apps/app`
+with `npx wrangler …`. Sign in once with `npx wrangler login`.
+
+## 1. Database
+
+Create a Neon project and copy its **direct** connection string (not the `-pooler` host:
+Hyperdrive does the pooling). It looks like
+`postgres://user:password@ep-….neon.tech/neondb?sslmode=require`.
+
+Create the schema and job queues, then make yourself the owner:
+
+```sh
+pnpm install
+DATABASE_URL='postgres://…?sslmode=require' pnpm db:migrate
+DATABASE_URL='postgres://…?sslmode=require' pnpm create-owner you@example.com
+```
+
+`db:migrate` is the same `migrate` command docker compose runs. Run it again before deploying a
+new version.
+
+## 2. Hyperdrive
+
+```sh
+cd apps/app
+npx wrangler hyperdrive create betterrewards --connection-string='postgres://…?sslmode=require'
+```
+
+Note the id it prints.
+
+## 3. Configuration
+
+```sh
+cp wrangler.example.jsonc wrangler.jsonc   # in apps/app; wrangler.jsonc is git-ignored
+```
+
+In `wrangler.jsonc`:
+
+- `hyperdrive[0].id`: the id from step 2.
+- `vars.APP_URL`: the public address, e.g. `https://rewards.example.com`.
+- `routes`: the same host as a custom domain. Add the short-link host too if you set
+  `TRACKING_DOMAIN` (see [Tracking and domains](tracking-and-domains.md)).
+- `vars.EMAIL_FROM` and the email option below.
+
+Every setting from `.env.example` works as a var (plain values) or a secret. `TRUST_PROXY`
+defaults to `cloudflare` (the client IP comes from `CF-Connecting-IP`).
+
+### Email
+
+Sign-in is by magic link, so email is required. Pick one:
+
+- **Cloudflare Email Service**: in the dashboard, Compute → Email Service → Email Sending →
+  Onboard Domain, for the domain of `EMAIL_FROM`. Keep the `send_email` block and
+  `EMAIL_TRANSPORT=cloudflare`.
+- **Resend**: verify your domain at [resend.com](https://resend.com), set
+  `EMAIL_TRANSPORT=resend`, remove the `send_email` block, and add the API key as a secret
+  (below). Resend also works in Docker.
+
+## 4. Secrets
+
+```sh
+cd apps/app
+openssl rand -base64 32 | npx wrangler secret put AUTH_SECRET
+npx wrangler secret put RESEND_API_KEY          # only with EMAIL_TRANSPORT=resend
+```
+
+Stripe keys can be pasted on the setup page after signing in (they are stored encrypted, as in
+Docker), or set as secrets: `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`. The same goes for
+`GOOGLE_CLIENT_SECRET` and `NETWORK_PRIVATE_KEY` if you use them.
+
+Keep `AUTH_SECRET` safe and stable: changing it signs everyone out and makes stored payout
+details and Stripe credentials unreadable.
+
+## 5. Deploy
+
+```sh
+pnpm --filter @betterrewards/app deploy:cf
+```
+
+This builds the Worker (`BR_TARGET=cloudflare`) into `apps/app/dist` and runs `wrangler deploy`.
+Open `APP_URL`, sign in with the owner email and follow the setup steps. The Stripe step creates
+the webhook endpoint at `https://<APP_URL>/api/stripe/webhook` for you.
+
+Logs: `npx wrangler tail`, or Workers → betterrewards → Logs in the dashboard. A cron tick that
+did something logs `[jobs] tick: …`.
+
+## Updating
+
+```sh
+git pull && pnpm install
+DATABASE_URL='postgres://…' pnpm db:migrate
+pnpm --filter @betterrewards/app deploy:cf
+```
+
+## Local development on the Workers runtime
+
+`pnpm dev` runs the Node build. To run the Worker build locally (workerd), against the Postgres
+of docker compose:
+
+```sh
+docker compose up -d postgres
+DATABASE_URL=postgres://betterrewards:betterrewards@localhost:5432/betterrewards pnpm db:migrate
+cd apps/app
+cp wrangler.example.jsonc wrangler.jsonc       # localConnectionString already points there
+echo "AUTH_SECRET=$(openssl rand -base64 32)" > .dev.vars
+pnpm dev:cf
+```
+
+Hyperdrive uses `localConnectionString`; with `EMAIL_TRANSPORT=cloudflare`, emails are printed
+to the console instead of sent. Run the cron tick by hand with
+`curl "http://localhost:3000/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`.
+
+## Moving between Docker and Cloudflare
+
+The database is the same. Copy it with `pg_dump` and `pg_restore`, use the same `AUTH_SECRET`,
+and point `APP_URL` at the new deployment. Run only one set of background jobs at a time.
+
+You can also split the two: serve the app from Cloudflare and keep a Docker `worker` container
+on your own server for background jobs. Remove `triggers` from `wrangler.jsonc` in that case.

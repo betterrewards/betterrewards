@@ -17,7 +17,12 @@ function withDatabaseName(url: string, name: string): string {
 }
 
 /** Creates a throwaway database, migrates it, and returns a handle plus a cleanup function. */
-export async function createTestDatabase(): Promise<{ db: Database; drop: () => Promise<void> }> {
+export async function createTestDatabase(): Promise<{
+  db: Database;
+  /** Connection string of the throwaway database (e.g. for pg-boss). */
+  url: string;
+  drop: () => Promise<void>;
+}> {
   if (!testDatabaseUrl) throw new Error("TEST_DATABASE_URL is not set");
   const name = `br_test_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
   const admin = new Client({ connectionString: testDatabaseUrl });
@@ -25,11 +30,13 @@ export async function createTestDatabase(): Promise<{ db: Database; drop: () => 
   await admin.query(`CREATE DATABASE "${name}"`);
   await admin.end();
 
-  const db = createDatabase(withDatabaseName(testDatabaseUrl, name), { max: 4 });
+  const url = withDatabaseName(testDatabaseUrl, name);
+  const db = createDatabase(url, { max: 4 });
   await runMigrations(db, MIGRATIONS_FOLDER);
 
   return {
     db,
+    url,
     drop: async () => {
       await closeDatabase(db);
       const cleanup = new Client({ connectionString: testDatabaseUrl });

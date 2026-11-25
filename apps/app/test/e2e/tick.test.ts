@@ -1,0 +1,150 @@
+import type { PgBoss } from "pg-boss";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { claimTickWindow } from "~/server/jobs/serverless";
+import { type JobHandlers, runTick } from "~/server/jobs/tick";
+import { createBoss, ensureQueues, QUEUES, type QueueName, withBoss } from "~/server/queue";
+import type { Database } from "~/server/db/index";
+import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+
+// The Cloudflare cron tick against real pg-boss tables: the same queues the Docker worker uses.
+
+describe.skipIf(!hasTestDatabase)("job tick (Cloudflare background work)", () => {
+  let url: string;
+  let db: Database;
+  let drop: () => Promise<void>;
+  let installer: PgBoss;
+  const ran: { queue: QueueName; data: unknown }[] = [];
+
+  const handlers = (fail: Partial<Record<QueueName, string>> = {}): JobHandlers => {
+    const entries = Object.values(QUEUES).map((queue) => [
+      queue,
+      async (data: unknown) => {
+        ran.push({ queue, data });
+        if (fail[queue]) throw new Error(fail[queue]);
+        return null;
+      },
+    ]);
+    return Object.fromEntries(entries) as JobHandlers;
+  };
+
+  beforeAll(async () => {
+    const created = await createTestDatabase();
+    drop = created.drop;
+    url = created.url;
+    db = created.db;
+    // What `migrate` does: install pg-boss and create the queues.
+    installer = createBoss(url, { supervise: false });
+    await installer.start();
+    await ensureQueues(installer);
+    await installer.stop({ graceful: false });
+  });
+  afterAll(async () => {
+    await drop();
+  });
+
+  it("queues due schedules once per minute and works them off", async () => {
+    ran.length = 0;
+    const now = new Date("2026-11-26T06:00:00Z");
+    const schedules = [
+      { queue: QUEUES.payoutSchedule, cron: "0 6 * * *" },
+      { queue: QUEUES.approveDue, cron: "*/15 * * * *" },
+      { queue: QUEUES.payoutBatch, cron: "" },
+      { queue: QUEUES.networkReport, cron: "20 0 * * *" },
+    ];
+    const first = await withBoss(url, (boss) =>
+      runTick(boss, handlers(), { now, schedules, supervise: true, deadline: Date.now() + 10_000 }),
+    );
+    expect(first.scheduled.toSorted()).toEqual(
+      [QUEUES.approveDue, QUEUES.payoutSchedule].toSorted(),
+    );
+    expect(first.completed).toBe(2);
+    // The trigger firing twice in the same minute queues nothing new.
+    const again = await withBoss(url, (boss) =>
+      runTick(boss, handlers(), { now, schedules, deadline: Date.now() + 10_000 }),
+    );
+    expect(again.scheduled).toEqual([]);
+    expect(ran.map((job) => job.queue).toSorted()).toEqual(
+      [QUEUES.approveDue, QUEUES.payoutSchedule].toSorted(),
+    );
+  });
+
+  it("works jobs a request queued, payments first, and hands failures to pg-boss retries", async () => {
+    ran.length = 0;
+    await withBoss(url, async (boss) => {
+      await boss.send(QUEUES.notification, { type: "partner_approved", partnerId: "ptr_1" });
+      await boss.send(QUEUES.stripeEvent, { eventId: "evt_1" });
+      await boss.send(QUEUES.webhookDelivery, {});
+    });
+    const result = await withBoss(url, (boss) =>
+      runTick(boss, handlers({ [QUEUES.webhookDelivery]: "endpoint down" }), {
+        now: new Date(),
+        queues: [QUEUES.stripeEvent, QUEUES.notification, QUEUES.webhookDelivery],
+        deadline: Date.now() + 10_000,
+      }),
+    );
+    expect(ran.map((job) => job.queue)).toEqual([
+      QUEUES.stripeEvent,
+      QUEUES.notification,
+      QUEUES.webhookDelivery,
+    ]);
+    expect(ran[0]?.data).toEqual({ eventId: "evt_1" });
+    expect(result).toMatchObject({ completed: 2, failed: 1 });
+
+    // The failed job waits for its retry (JOB_RETRY backoff) instead of running again at once.
+    const [failed] = await withBoss(url, (boss) =>
+      boss.findJobs(QUEUES.webhookDelivery, { queued: true }),
+    );
+    expect(failed?.state).toBe("retry");
+  });
+
+  it("stops fetching once the time budget is spent", async () => {
+    ran.length = 0;
+    await withBoss(url, async (boss) => {
+      for (let i = 0; i < 3; i++) await boss.send(QUEUES.notification, { n: i });
+    });
+    const result = await withBoss(url, (boss) =>
+      runTick(boss, handlers(), {
+        now: new Date(),
+        queues: [QUEUES.notification],
+        deadline: 0,
+      }),
+    );
+    expect(result.completed).toBe(0);
+    const drained = await withBoss(url, (boss) =>
+      runTick(boss, handlers(), {
+        now: new Date(),
+        queues: [QUEUES.notification],
+        batchSize: 2,
+        deadline: Date.now() + 10_000,
+      }),
+    );
+    expect(drained.completed).toBe(3);
+  });
+
+  it("hands each tick the window since the previous one, so jittered ticks miss nothing", async () => {
+    ran.length = 0;
+    const tick1 = new Date("2026-11-27T05:52:00Z");
+    const tick2 = new Date("2026-11-27T06:09:00Z"); // late, irregular
+    expect(await claimTickWindow(db, tick1)).toBeNull(); // the first tick ever
+    const since = await claimTickWindow(db, tick2);
+    expect(since).toEqual(tick1);
+    // A duplicate or late trigger gets an empty window.
+    expect(await claimTickWindow(db, tick1)).toEqual(tick1);
+
+    const schedules = [
+      // Queues the earlier tests did not use: pg-boss also throttles each queue per minute.
+      { queue: QUEUES.payoutBatch, cron: "0 6 * * *" },
+      { queue: QUEUES.networkReport, cron: "20 0 * * *" },
+    ];
+    const result = await withBoss(url, (boss) =>
+      runTick(boss, handlers(), {
+        now: tick2,
+        since,
+        schedules,
+        deadline: Date.now() + 10_000,
+      }),
+    );
+    // 06:00 passed between the ticks although neither ran at 06:00.
+    expect(result.scheduled).toEqual([QUEUES.payoutBatch]);
+  });
+});

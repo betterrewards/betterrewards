@@ -1,3 +1,4 @@
+import { normalizeConnectionString } from "./db/index";
 import { PgBoss } from "pg-boss";
 
 /** Background job queues (pg-boss, Postgres-backed). The worker process runs the handlers. */
@@ -33,12 +34,44 @@ export const JOB_RETRY = { retryLimit: 8, retryDelay: 15, retryBackoff: true, re
 
 export function createBoss(connectionString: string, options: { supervise: boolean }): PgBoss {
   return new PgBoss({
-    connectionString,
+    connectionString: normalizeConnectionString(connectionString),
     schema: PG_BOSS_SCHEMA,
     // Only the worker maintains queues and fires cron schedules; the app just sends jobs.
     supervise: options.supervise,
     schedule: options.supervise,
   });
+}
+
+/**
+ * A short-lived pg-boss for one unit of work, then closed (Cloudflare: connections may not outlive
+ * the request or cron tick that opened them). It neither installs the schema (`migrate` does), nor
+ * keeps timers, nor registers itself as a long-running instance.
+ */
+export async function withBoss<T>(
+  connectionString: string,
+  work: (boss: PgBoss) => Promise<T>,
+): Promise<T> {
+  const boss = new PgBoss({
+    connectionString: normalizeConnectionString(connectionString),
+    schema: PG_BOSS_SCHEMA,
+    max: 2,
+    migrate: false,
+    supervise: false,
+    schedule: false,
+    registerInstance: false,
+  });
+  let stopping = false;
+  boss.on("error", (error) => {
+    // On Workers, pg's socket reports "closed" once more after the pool has shut down cleanly.
+    if (!stopping) console.error("[jobs] queue error", error);
+  });
+  await boss.start();
+  try {
+    return await work(boss);
+  } finally {
+    stopping = true;
+    await boss.stop({ graceful: false, close: true });
+  }
 }
 
 export async function ensureQueues(boss: PgBoss): Promise<void> {

@@ -1,6 +1,7 @@
-import { createTransport, type SendMailOptions } from "nodemailer";
+import type { SendMailOptions } from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import type { Env } from "../env";
+import type { EmailBinding } from "../runtime";
 
 export type EmailMessage = {
   to: string;
@@ -41,5 +42,81 @@ export function createMailer(transport: MailTransport, from: string): Mailer {
 }
 
 export function createSmtpMailer(env: SmtpEnv & Pick<Env, "EMAIL_FROM">): Mailer {
-  return createMailer(createTransport(smtpTransportOptions(env)), env.EMAIL_FROM);
+  // Loaded on first send: nodemailer is Node-only and unused on Cloudflare.
+  let transport: Promise<MailTransport> | undefined;
+  return {
+    async send(message) {
+      transport ??= import("nodemailer").then(({ createTransport }) =>
+        createTransport(smtpTransportOptions(env)),
+      );
+      await (await transport).sendMail({ from: env.EMAIL_FROM, ...message });
+    },
+  };
+}
+
+const RESEND_ENDPOINT = "https://api.resend.com/emails";
+
+/** Resend's HTTP API (https://resend.com/docs/api-reference/emails/send-email). */
+export function createResendMailer(
+  apiKey: string,
+  from: string,
+  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+): Mailer {
+  return {
+    async send(message) {
+      const response = await fetchImpl(RESEND_ENDPOINT, {
+        method: "POST",
+        headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          from,
+          to: [message.to],
+          subject: message.subject,
+          html: message.html,
+          text: message.text,
+        }),
+      });
+      if (!response.ok) {
+        const detail = (await response.text().catch(() => "")).slice(0, 300);
+        throw new Error(`Resend rejected the email (${response.status}): ${detail}`);
+      }
+    },
+  };
+}
+
+/** "Rewards <rewards@example.com>" → { name, email }; a bare address stays a string. */
+export function parseSender(from: string): string | { email: string; name: string } {
+  const match = /^\s*"?([^"<]*?)"?\s*<([^<>\s]+@[^<>\s]+)>\s*$/.exec(from);
+  if (!match?.[2]) return from.trim();
+  const name = match[1]?.trim() ?? "";
+  return name ? { email: match[2], name } : match[2];
+}
+
+/** Cloudflare Email Service through the Worker's `send_email` binding. */
+export function createCloudflareMailer(binding: EmailBinding, from: string): Mailer {
+  const sender = parseSender(from);
+  return {
+    async send(message) {
+      await binding.send({ ...message, from: sender });
+    },
+  };
+}
+
+type MailEnv = SmtpEnv & Pick<Env, "EMAIL_TRANSPORT" | "EMAIL_FROM" | "RESEND_API_KEY">;
+
+/** The mailer EMAIL_TRANSPORT asks for. The email binding only exists on Cloudflare. */
+export function createMailerFromEnv(env: MailEnv, options: { email?: EmailBinding } = {}): Mailer {
+  switch (env.EMAIL_TRANSPORT) {
+    case "resend":
+      if (!env.RESEND_API_KEY) throw new Error("RESEND_API_KEY is required for Resend");
+      return createResendMailer(env.RESEND_API_KEY, env.EMAIL_FROM);
+    case "cloudflare":
+      if (!options.email) {
+        throw new Error(
+          'EMAIL_TRANSPORT=cloudflare needs the "send_email" binding named EMAIL (Cloudflare only)',
+        );
+      }
+      return createCloudflareMailer(options.email, env.EMAIL_FROM);
+    default:
+      return createSmtpMailer(env);
+  }
 }

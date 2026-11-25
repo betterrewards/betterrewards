@@ -37,6 +37,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build (also generates the route tree used by typecheck)
         run: pnpm build
+      - name: Build the Cloudflare Worker from the template and check it would deploy
+        working-directory: apps/app
+        env:
+          WRANGLER_CONFIG: wrangler.example.jsonc
+        run: |
+          pnpm build:cf
+          pnpm exec wrangler deploy --dry-run -c dist/server/wrangler.json
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test

@@ -36,3 +36,14 @@ export const requestRateLimits = pgTable(
     index("request_rate_limits_window_idx").on(table.windowStart),
   ],
 );
+
+/**
+ * Background job state for serverless deployments (Cloudflare), where a cron trigger calls the
+ * job tick. `last_tick_at` is when the previous tick ran, so a tick queues every schedule that
+ * fell due since then, even when a trigger runs late or is missed. Docker's worker does not
+ * use it.
+ */
+export const jobTicks = pgTable("job_ticks", {
+  id: text("id").primaryKey(),
+  lastTickAt: timestamptz("last_tick_at").notNull(),
+});

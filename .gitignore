@@ -10,3 +10,8 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
+# Cloudflare: the filled-in wrangler config (wrangler.example.jsonc is the template) and its state
+wrangler.jsonc
+.wrangler/
+.dev.vars
+.dev.vars.*

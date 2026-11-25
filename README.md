@@ -30,14 +30,31 @@ through a signed `payout.confirmed` webhook.
   next payout date, statements, other open programs, a self-chosen code, and account controls
   (export, leave, delete). English and Chinese.
 
+## Choose how to run it
+
+Both run the same code against the same Postgres schema, so you can switch later.
+
+| | Docker (`docker compose`) | Cloudflare Workers |
+|---|---|---|
+| Good for | a VPS or your own server, everything in one place | no server to look after |
+| You need | Docker | Workers Paid (USD 5 a month), a Postgres such as Neon (free tier works) |
+| Email | SMTP or Resend | Cloudflare Email Service or Resend |
+| Background jobs | the `worker` container | inside the Worker (after each request, and every minute) |
+| HTTPS | optional Caddy profile | Cloudflare custom domains |
+| Guide | [Quickstart](#quickstart) below | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) |
+
+Either way you need a Stripe account and a way to send email (sign-in is by magic link).
+
 ## Quickstart
 
-You need Docker, an SMTP server (sign-in is by email magic link) and a Stripe account.
+With Docker. You need Docker, a way to send email (SMTP or [Resend](https://resend.com)) and a
+Stripe account.
 
 ```sh
 cp .env.example .env
 #   AUTH_SECRET=$(openssl rand -base64 32)
-#   SMTP_HOST=... EMAIL_FROM=...         # or use the bundled mail catcher, below
+#   SMTP_HOST=... EMAIL_FROM=...         # or EMAIL_TRANSPORT=resend RESEND_API_KEY=...,
+#                                        # or the bundled mail catcher, below
 #   STRIPE_API_KEY=rk_... STRIPE_WEBHOOK_SECRET=whsec_...
 docker compose up -d
 
@@ -47,7 +64,7 @@ docker compose exec worker node worker/index.mjs create-owner you@example.com
 
 Open http://localhost:3000, sign in with that email, and follow the checklist on the Overview
 page. The full walkthrough is in the [product owner guide](https://betterrewards.network/docs/getting-started-product).
-Only PostgreSQL (bundled), your Stripe keys and SMTP are required.
+Only PostgreSQL (bundled), your Stripe keys and email (SMTP or Resend) are required.
 
 Everyone else who signs in gets a partner account. To hand ownership to someone else later, run
 `create-owner other@example.com --replace` (the current owner becomes an admin).
@@ -76,11 +93,25 @@ TRUST_PROXY=true
 docker compose --profile https up -d
 ```
 
+## Deploy on Cloudflare
+
+The same code also runs as a Cloudflare Worker (Workers Paid), with Postgres on Neon through
+Hyperdrive and email through Cloudflare Email Service or Resend. Background jobs run in the
+Worker: after each request and on a per-minute cron trigger. The database is the same as with
+Docker, so you can move between the two. Step by step:
+[docs/guides/deploy-cloudflare.md](docs/guides/deploy-cloudflare.md).
+
+```sh
+DATABASE_URL='postgres://…neon.tech/neondb?sslmode=require' pnpm db:migrate
+cp apps/app/wrangler.example.jsonc apps/app/wrangler.jsonc   # fill in Hyperdrive id, APP_URL
+pnpm --filter @betterrewards/app deploy:cf
+```
+
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `apps/app` | TanStack Start: admin UI, partner portal, API, Stripe webhook and tracking routes |
+| `apps/app` | TanStack Start: admin UI, partner portal, API, Stripe webhook and tracking routes; built for Node (Docker) or as a Cloudflare Worker (`BR_TARGET=cloudflare`) |
 | `apps/worker` | Background jobs and `migrate` (same Docker image, `node worker/index.mjs`) |
 | `packages/core` | Commission rules, ledger, attribution, payouts: pure TypeScript, no framework imports |
 | `packages/sdk` | Browser snippet (`/v1/br.js`) and server-side Stripe helpers |

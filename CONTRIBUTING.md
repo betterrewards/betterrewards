@@ -28,7 +28,14 @@ pnpm test        # unit tests; Postgres tests run when TEST_DATABASE_URL is set
 pnpm build
 ```
 
-`pnpm format` fixes formatting. CI runs all of the above plus a gitleaks scan and a Docker build.
+`pnpm format` fixes formatting. CI runs all of the above plus a gitleaks scan, a Docker build and
+a Cloudflare Worker build. To check the Worker build locally:
+`cd apps/app && WRANGLER_CONFIG=wrangler.example.jsonc pnpm build:cf`.
+
+The app runs both as a Node server (Docker) and as a Cloudflare Worker. On Cloudflare a database
+connection must not outlive its request, so take the database, mailer and job sender from
+`getContext()` inside the handler, never from a module-level variable, and don't keep promises
+in module-level caches.
 
 ## Where code goes
 
@@ -38,7 +45,7 @@ pnpm build
 | Persistence, Stripe calls, orchestration | `apps/app/src/server/services` or `stripe/` |
 | UI data access | a server function in `apps/app/src/server/fns`, which checks the role and calls a service |
 | HTTP endpoint | a route in `apps/app/src/routes/api`, kept thin: validate, call a service, return |
-| Background work | a handler in `apps/app/src/server/jobs`, registered in `apps/worker` |
+| Background work | a handler in `apps/app/src/server/jobs`, added to `createJobHandlers` (the Docker worker and the Cloudflare cron tick both use it); a schedule goes in `jobs/schedules.ts` |
 | Schema | `apps/app/src/server/db/schema`, then `pnpm --filter @betterrewards/app db:generate`. Hand-written SQL (triggers) goes in a `db:custom` migration. Never edit an applied migration. |
 
 The commission ledger is append-only. Do not add code that updates amounts or deletes entries;

@@ -1,0 +1,48 @@
+// Cloudflare deployment of betterrewards. Copy to wrangler.jsonc (git-ignored) and fill in the
+// placeholders. Guide: docs/guides/deploy-cloudflare.md
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "betterrewards",
+  "main": "src/server.cloudflare.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "upload_source_maps": true,
+
+  // Postgres (Neon recommended) through Hyperdrive:
+  //   npx wrangler hyperdrive create betterrewards --connection-string="postgres://…"
+  // For local development (pnpm dev:cf) the Worker connects to localConnectionString instead,
+  // e.g. the Postgres of docker compose.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "<hyperdrive-id>",
+      "localConnectionString": "postgres://betterrewards:betterrewards@localhost:5432/betterrewards",
+    },
+  ],
+
+  // Background jobs: every minute (needs Workers Paid; the Free plan allows 10 ms of CPU).
+  "triggers": { "crons": ["* * * * *"] },
+
+  // Only for EMAIL_TRANSPORT=cloudflare: Cloudflare Email Service, with EMAIL_FROM on a domain
+  // onboarded under Email Service → Email Sending. Remove the block for Resend or SMTP.
+  "send_email": [{ "name": "EMAIL" }],
+
+  // Plain settings. Secrets go through `npx wrangler secret put <NAME>`:
+  //   AUTH_SECRET (openssl rand -base64 32), and as used: RESEND_API_KEY, STRIPE_API_KEY,
+  //   STRIPE_WEBHOOK_SECRET, GOOGLE_CLIENT_SECRET, NETWORK_PRIVATE_KEY, SMTP_PASSWORD.
+  "vars": {
+    "NODE_ENV": "production",
+    "APP_URL": "https://rewards.example.com",
+    "EMAIL_TRANSPORT": "cloudflare",
+    "EMAIL_FROM": "Rewards <rewards@example.com>",
+    // "TRACKING_DOMAIN": "go.example.com",
+    // "GOOGLE_CLIENT_ID": "",
+  },
+
+  // The dashboard host, plus the optional short-link host (TRACKING_DOMAIN).
+  "routes": [
+    { "pattern": "rewards.example.com", "custom_domain": true },
+    // { "pattern": "go.example.com", "custom_domain": true },
+  ],
+}

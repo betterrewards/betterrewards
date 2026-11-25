@@ -18,7 +18,11 @@ x-app-env: &app-env
   STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
   GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-  SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST in .env (sign-in is by email magic link)}
+  # Mail is required (sign-in is by magic link): SMTP_HOST for smtp, RESEND_API_KEY for resend.
+  # The app refuses to start without the one EMAIL_TRANSPORT needs.
+  EMAIL_TRANSPORT: ${EMAIL_TRANSPORT:-smtp}
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  SMTP_HOST: ${SMTP_HOST:-}
   SMTP_PORT: ${SMTP_PORT:-587}
   SMTP_SECURE: ${SMTP_SECURE:-}
   SMTP_USER: ${SMTP_USER:-}
