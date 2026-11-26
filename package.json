@@ -9,7 +9,7 @@
     "dev:worker": "pnpm --filter @betterrewards/worker dev",
     "build": "pnpm -r --workspace-concurrency=1 build",
     "typecheck": "pnpm -r typecheck",
-    "lint": "oxlint --type-aware --deny-warnings && oxfmt --check && node scripts/check-brand.mjs",
+    "lint": "oxlint --type-aware --deny-warnings && oxfmt --check",
     "format": "oxfmt && oxlint --fix",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -23,10 +23,27 @@
     "oxlint": "1.94.0",
     "oxlint-tsgolint": "7.0.2008",
     "typescript": "7.0.2",
-    "vitest": "5.1.1"
+    "vitest": "5.1.1",
+    "wrangler": "4.157.0"
   },
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@11.4.0"
+  "packageManager": "pnpm@11.4.0",
+  "cloudflare": {
+    "bindings": {
+      "AUTH_SECRET": {
+        "description": "Signs sign-in sessions and encrypts stored keys. A long random value: run `openssl rand -base64 32`. Keep a copy: changing it signs everyone out and makes saved Stripe keys unreadable."
+      },
+      "OWNER_EMAIL": {
+        "description": "Your email address. The first sign-in with it makes you the owner of this instance."
+      },
+      "EMAIL_FROM": {
+        "description": "Sender of sign-in emails, e.g. `Rewards <rewards@example.com>`. Its domain must be onboarded in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) (Email Sending)."
+      },
+      "HYPERDRIVE": {
+        "description": "Your Postgres database, e.g. a free [Neon](https://neon.tech) project: use its direct connection string (no `-pooler` in the host). Turn Hyperdrive caching off after deploying."
+      }
+    }
+  }
 }

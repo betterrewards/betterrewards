@@ -31,6 +31,10 @@ One Docker image, three commands:
 
 Postgres is the only dependency. Queues live in the `pgboss` schema.
 
+Vercel and Cloudflare have no `migrate` step to run: the first request after a deploy applies
+pending migrations (bundled into the build, serialized with an advisory lock, recorded in the
+same `drizzle.__drizzle_migrations` table) and creates the queues (`server/db/setup.ts`).
+
 ## Packages
 
 | Package | Rule |

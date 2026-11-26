@@ -16,8 +16,11 @@ function withDatabaseName(url: string, name: string): string {
   return parsed.toString();
 }
 
-/** Creates a throwaway database, migrates it, and returns a handle plus a cleanup function. */
-export async function createTestDatabase(): Promise<{
+/**
+ * Creates a throwaway database, migrates it (unless `migrate: false`), and returns a handle plus
+ * a cleanup function.
+ */
+export async function createTestDatabase(options: { migrate?: boolean } = {}): Promise<{
   db: Database;
   /** Connection string of the throwaway database (e.g. for pg-boss). */
   url: string;
@@ -32,7 +35,7 @@ export async function createTestDatabase(): Promise<{
 
   const url = withDatabaseName(testDatabaseUrl, name);
   const db = createDatabase(url, { max: 4 });
-  await runMigrations(db, MIGRATIONS_FOLDER);
+  if (options.migrate !== false) await runMigrations(db, MIGRATIONS_FOLDER);
 
   return {
     db,

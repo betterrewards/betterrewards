@@ -1,0 +1,5 @@
+# Asked for by the Deploy to Cloudflare button (stored as Worker secrets). Descriptions are in
+# package.json under "cloudflare". For local development (pnpm dev:cf), copy to apps/app/.dev.vars.
+AUTH_SECRET=
+OWNER_EMAIL=
+EMAIL_FROM=

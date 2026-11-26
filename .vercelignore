@@ -9,5 +9,6 @@ node_modules
 **/.wrangler
 **/dist
 apps/app/.vercel
+.vercel/output
 apps/app/wrangler.jsonc
 coverage

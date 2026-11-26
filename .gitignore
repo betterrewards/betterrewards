@@ -10,10 +10,12 @@ coverage/
 .env.*
 !.env.example
 .DS_Store
-# Cloudflare: the filled-in wrangler config (wrangler.example.jsonc is the template) and its state
-wrangler.jsonc
+# Cloudflare: the filled-in wrangler config (wrangler.example.jsonc is the template) and its state.
+# The root wrangler.jsonc and .dev.vars.example are the Deploy to Cloudflare button's.
+apps/app/wrangler.jsonc
 .wrangler/
 .dev.vars
 .dev.vars.*
+!.dev.vars.example
 # Vercel: build output and the project link (vercel link)
 .vercel/

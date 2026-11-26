@@ -19,6 +19,7 @@ import type { Mailer } from "../email/mailer";
 import { magicLinkEmail } from "../email/templates";
 import type { Env } from "../env";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
+import { claimOwnerFromEnv } from "../services/owner";
 
 export const MAGIC_LINK_EXPIRES_IN_SECONDS = 10 * 60;
 
@@ -41,7 +42,8 @@ const ID_PREFIX: Record<string, string> = {
 /**
  * Sign-in: email magic link (always, delivered over SMTP) and Google (when configured).
  * There are no passwords. Every new account is a partner account: the owner is set from the shell
- * (`create-owner`, which pre-creates the account) and admins are added by the owner.
+ * (`create-owner`, which pre-creates the account) or, on one-click deploys, by signing in as
+ * OWNER_EMAIL; admins are added by the owner.
  */
 export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
   const { db, env, mailer } = input;
@@ -75,6 +77,14 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     },
     databaseHooks: {
+      session: {
+        create: {
+          // One-click deploys: OWNER_EMAIL's first sign-in makes them the owner (if none yet).
+          before: async (session) => {
+            if (env.OWNER_EMAIL) await claimOwnerFromEnv(db, session.userId, env.OWNER_EMAIL);
+          },
+        },
+      },
       user: {
         create: {
           before: async (user) => ({

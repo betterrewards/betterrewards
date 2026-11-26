@@ -43,6 +43,17 @@ export const envSchema = z
       .min(32)
       .optional()
       .or(z.literal("").transform(() => undefined)),
+    /**
+     * One-click deploys, where nobody can run `create-owner`: the first person to sign in with
+     * this address becomes the owner, as long as the instance has none.
+     */
+    OWNER_EMAIL: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .pipe(z.email())
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
     /** Owner's own Stripe restricted key (rk_...). Optional so the app can boot before setup. */
     STRIPE_API_KEY: optionalString,
     /** Signing secret of the owner's webhook endpoint (whsec_...). */
@@ -52,6 +63,7 @@ export const envSchema = z
     /**
      * How mail is sent (sign-in is by magic link, so mail is required): "smtp" (default),
      * "resend" (RESEND_API_KEY) or "cloudflare" (the EMAIL binding of a Cloudflare deployment).
+     * Unset with only RESEND_API_KEY given: "resend" (see parseEnv).
      */
     EMAIL_TRANSPORT: z
       .enum(["smtp", "resend", "cloudflare", ""])
@@ -151,16 +163,33 @@ export type Env = z.infer<typeof envSchema>;
  */
 export type TrustProxy = boolean | "cloudflare" | "vercel";
 
-/** Defaults that depend on where the app runs (Vercel sets VERCEL=1). */
+/**
+ * Defaults that depend on where the app runs. Vercel sets VERCEL=1 and the project's production
+ * domain (its custom domain once one is added, else <project>.vercel.app).
+ */
 export function withPlatformDefaults(
   source: Record<string, string | undefined>,
 ): Record<string, string | undefined> {
-  if (source.VERCEL === "1" && !source.TRUST_PROXY) return { ...source, TRUST_PROXY: "vercel" };
-  return source;
+  if (source.VERCEL !== "1") return source;
+  const domain = source.VERCEL_PROJECT_PRODUCTION_URL;
+  return {
+    ...source,
+    TRUST_PROXY: source.TRUST_PROXY || "vercel",
+    APP_URL: source.APP_URL || (domain ? `https://${domain}` : undefined),
+  };
+}
+
+/** EMAIL_TRANSPORT left empty: Resend when only its key is given (one-click deploys), else SMTP. */
+function withEmailTransport(
+  source: Record<string, string | undefined>,
+): Record<string, string | undefined> {
+  if (source.EMAIL_TRANSPORT?.trim()) return source;
+  const resendOnly = Boolean(source.RESEND_API_KEY?.trim()) && !source.SMTP_HOST?.trim();
+  return resendOnly ? { ...source, EMAIL_TRANSPORT: "resend" } : source;
 }
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
-  const result = envSchema.safeParse(source);
+  const result = envSchema.safeParse(withEmailTransport(source));
   if (!result.success) {
     const issues = result.error.issues
       .map((issue) => `  ${issue.path.join(".")}: ${issue.message}`)

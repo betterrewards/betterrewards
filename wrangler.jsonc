@@ -1,0 +1,38 @@
+// Cloudflare deployment from the repository root, used by the Deploy to Cloudflare button (and
+// Workers Builds). Deploying by hand instead? Copy apps/app/wrangler.example.jsonc to
+// apps/app/wrangler.jsonc, which takes precedence. Guide: docs/guides/deploy-cloudflare.md
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "betterrewards",
+  "main": "apps/app/src/server.cloudflare.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "upload_source_maps": true,
+
+  // Postgres (Neon recommended) through Hyperdrive. The deploy button creates the Hyperdrive
+  // configuration from your database's connection string; turn its caching off afterwards
+  // (Hyperdrive → betterrewards → Settings), so balances and settings are never stale.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgres://betterrewards:betterrewards@localhost:5432/betterrewards",
+    },
+  ],
+
+  // Background jobs every minute (Workers Paid).
+  "triggers": { "crons": ["* * * * *"] },
+
+  // Sign-in emails through Cloudflare Email Service: onboard the domain of EMAIL_FROM under
+  // Compute → Email Service → Email Sending.
+  "send_email": [{ "name": "EMAIL" }],
+
+  // APP_URL is optional here: until you set it, the app uses the address it is opened at (its
+  // workers.dev address). Set it when you add your own domain. Secrets (AUTH_SECRET,
+  // OWNER_EMAIL, EMAIL_FROM) are asked for by the deploy button, see .dev.vars.example.
+  "vars": {
+    "NODE_ENV": "production",
+    "EMAIL_TRANSPORT": "cloudflare",
+  },
+}

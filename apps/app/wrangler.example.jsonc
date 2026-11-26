@@ -10,7 +10,8 @@
   "upload_source_maps": true,
 
   // Postgres (Neon recommended) through Hyperdrive:
-  //   npx wrangler hyperdrive create betterrewards --connection-string="postgres://…"
+  //   npx wrangler hyperdrive create betterrewards --connection-string="postgres://…" --caching-disabled
+  // (caching must stay off: the app reads back what it just wrote).
   // For local development (pnpm dev:cf) the Worker connects to localConnectionString instead,
   // e.g. the Postgres of docker compose.
   "hyperdrive": [
@@ -29,7 +30,7 @@
   "send_email": [{ "name": "EMAIL" }],
 
   // Plain settings. Secrets go through `npx wrangler secret put <NAME>`:
-  //   AUTH_SECRET (openssl rand -base64 32), and as used: RESEND_API_KEY, STRIPE_API_KEY,
+  //   AUTH_SECRET (openssl rand -base64 32), and as used: OWNER_EMAIL, RESEND_API_KEY, STRIPE_API_KEY,
   //   STRIPE_WEBHOOK_SECRET, GOOGLE_CLIENT_SECRET, NETWORK_PRIVATE_KEY, SMTP_PASSWORD.
   "vars": {
     "NODE_ENV": "production",

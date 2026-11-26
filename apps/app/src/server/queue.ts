@@ -75,8 +75,15 @@ export async function withBoss<T>(
 }
 
 export async function ensureQueues(boss: PgBoss): Promise<void> {
+  const existing = new Set((await boss.getQueues()).map((queue) => queue.name));
   for (const name of Object.values(QUEUES)) {
-    if (!(await boss.getQueue(name))) await boss.createQueue(name, JOB_RETRY);
+    if (existing.has(name)) continue;
+    try {
+      await boss.createQueue(name, JOB_RETRY);
+    } catch (error) {
+      // Another instance created it at the same time (serverless setup).
+      if (!(await boss.getQueue(name))) throw error;
+    }
   }
 }
 

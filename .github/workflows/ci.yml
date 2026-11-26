@@ -51,6 +51,18 @@ jobs:
         run: |
           pnpm build:cf
           pnpm exec wrangler deploy --dry-run -c dist/server/wrangler.json
+      - name: Deploy to Vercel button (root vercel.json, as Vercel runs it)
+        env:
+          VERCEL: "1"
+        run: |
+          sh -c "$(node -p 'require("./vercel.json").buildCommand')"
+          grep -q '"/api/cron/tick"' .vercel/output/config.json
+      - name: Deploy to Cloudflare button (root wrangler.jsonc, as Workers Builds runs it)
+        env:
+          WORKERS_CI: "1"
+        run: |
+          pnpm build
+          pnpm exec wrangler deploy --dry-run
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test

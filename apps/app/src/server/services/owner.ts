@@ -73,6 +73,34 @@ export async function createOwner(
   });
 }
 
+/**
+ * OWNER_EMAIL (one-click deploys): makes the signed-in user the owner when their address is
+ * OWNER_EMAIL and the instance has no owner yet. Signing in proves control of the address.
+ * Returns whether they became the owner.
+ */
+export async function claimOwnerFromEnv(
+  db: Database,
+  userId: string,
+  ownerEmail: string,
+): Promise<boolean> {
+  const [user] = await db
+    .select({ email: users.email, role: users.role })
+    .from(users)
+    .where(eq(users.id, userId));
+  if (!user || user.role === "owner" || user.email.toLowerCase() !== ownerEmail.toLowerCase()) {
+    return false;
+  }
+  if (await hasOwner(db)) return false;
+  try {
+    await createOwner(db, user.email);
+    return true;
+  } catch (error) {
+    // Someone else became the owner in the meantime.
+    if (error instanceof ServiceError && error.code === "owner_exists") return false;
+    throw error;
+  }
+}
+
 export async function hasOwner(db: Database): Promise<boolean> {
   return (await db.$count(users, eq(users.role, "owner"))) > 0;
 }

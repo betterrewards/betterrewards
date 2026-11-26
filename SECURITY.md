@@ -38,8 +38,10 @@ to systems you control.
 ### Authentication and authorization
 
 - Sign-in is by email magic link (single use, 10 minutes) or Google. There are no passwords.
-- Roles: `owner` (set from the server shell with `create-owner`), `admin` (added by the owner),
-  `partner` (everyone else who signs in). Nobody can make themselves owner through the web.
+- Roles: `owner` (set from the server shell with `create-owner`, or `OWNER_EMAIL`: the first
+  sign-in with that address, while the instance has no owner), `admin` (added by the owner),
+  `partner` (everyone else who signs in). Signing in proves control of the address; nobody else
+  can make themselves owner through the web. Once an owner exists, `OWNER_EMAIL` does nothing.
   Every admin server function checks the session role. Partners only see their own data.
 - Sessions are httpOnly cookies managed by better-auth. State-changing requests must be
   same-origin (CSRF middleware); only the Stripe webhook and the public tracking endpoints are

@@ -38,6 +38,34 @@ Hobby:
 
 On Pro, set `BR_TICK_CRON` to `* * * * *` to run them every minute, as Docker does.
 
+## One click
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fbetterrewards%2Fbetterrewards&project-name=betterrewards&repository-name=betterrewards&env=AUTH_SECRET%2CCRON_SECRET%2COWNER_EMAIL%2CEMAIL_FROM%2CRESEND_API_KEY&envDefaults=%7B%22EMAIL_FROM%22%3A%22Rewards%20%3Conboarding%40resend.dev%3E%22%7D&envDescription=AUTH_SECRET%20and%20CRON_SECRET%3A%20long%20random%20values%20%28openssl%20rand%20-base64%2032%29.%20OWNER_EMAIL%3A%20you%3B%20your%20first%20sign-in%20makes%20you%20the%20owner.%20RESEND_API_KEY%3A%20from%20resend.com.%20Until%20you%20verify%20a%20domain%20there%2C%20keep%20EMAIL_FROM%20and%20use%20your%20Resend%20account%20address%20as%20OWNER_EMAIL.&envLink=https%3A%2F%2Fbetterrewards.network%2Fdocs%2Fdeploy-vercel&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D)
+
+The button copies the repository to your GitHub account, creates the Vercel project with a
+Neon database (`DATABASE_URL`), and asks for:
+
+| Name | Value |
+|---|---|
+| `AUTH_SECRET` | `openssl rand -base64 32`. Keep a copy: changing it signs everyone out and makes stored payout details and Stripe keys unreadable |
+| `CRON_SECRET` | `openssl rand -hex 32`. Lets the schedule run background jobs |
+| `OWNER_EMAIL` | your address: your first sign-in makes you the owner |
+| `EMAIL_FROM` | the sender of sign-in emails |
+| `RESEND_API_KEY` | an API key from [Resend](https://resend.com) |
+
+The suggested `EMAIL_FROM`, `onboarding@resend.dev`, is Resend's test sender: it only delivers
+to the address you signed up to Resend with, so use that address as `OWNER_EMAIL`. Verify your
+own domain at Resend before inviting partners, then change `EMAIL_FROM` (Settings →
+Environment Variables) and redeploy. SMTP works too: set `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USER` and `SMTP_PASSWORD` instead.
+
+When the deployment is ready, open it and sign in with `OWNER_EMAIL`. The first request creates
+the database tables and job queues, so it takes a few seconds. `APP_URL` defaults to the
+project's production domain (your custom domain once you add one). Then follow the setup steps
+on the Overview page.
+
+The rest of this guide sets up the same by hand.
+
 ## What you need
 
 - A Vercel account, and this repository on GitHub, GitLab or Bitbucket (or the Vercel CLI).
@@ -52,7 +80,9 @@ Create a Neon database. You get two connection strings: a pooled one (host conta
 `-pooler`) for the app, and a direct one for migrations. With Vercel's Neon integration they are
 `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
 
-Create the schema and job queues, then make yourself the owner, with the **direct** one:
+The first request after each deploy creates or updates the tables and job queues by itself,
+and `OWNER_EMAIL` (step 3) makes your first sign-in the owner. To do both from a terminal
+instead, with the **direct** connection string:
 
 ```sh
 pnpm install
@@ -60,14 +90,13 @@ DATABASE_URL='postgres://…?sslmode=require' pnpm db:migrate
 DATABASE_URL='postgres://…?sslmode=require' pnpm create-owner you@example.com
 ```
 
-`db:migrate` is the same `migrate` command docker compose runs. Run it again before deploying a
-new version.
+`db:migrate` is the same `migrate` command docker compose runs.
 
 ## 2. Project
 
-In Vercel, Add New → Project, import the repository, and set **Root Directory** to `apps/app`.
-`apps/app/vercel.json` sets the install and build commands, so leave the framework preset and
-build settings as they are.
+In Vercel, Add New → Project and import the repository. Leave **Root Directory** at the
+repository root: `vercel.json` sets the install and build commands, so leave the framework
+preset and build settings as they are.
 
 ## 3. Environment variables
 
@@ -76,7 +105,8 @@ Settings → Environment Variables, for **Production**:
 | Name | Value |
 |---|---|
 | `DATABASE_URL` | the pooled connection string (set by the Neon integration) |
-| `APP_URL` | the public address, e.g. `https://rewards.example.com` |
+| `APP_URL` | optional: the public address, e.g. `https://rewards.example.com`. Defaults to the project's production domain |
+| `OWNER_EMAIL` | your address: your first sign-in makes you the owner (or use `create-owner`, step 1) |
 | `AUTH_SECRET` | `openssl rand -base64 32`. Keep it: changing it signs everyone out and makes stored payout details and Stripe keys unreadable |
 | `CRON_SECRET` | `openssl rand -hex 32`. Vercel sends it to `/api/cron/tick`; without it, background jobs only run after requests |
 | `EMAIL_FROM` | e.g. `Rewards <rewards@example.com>` |
@@ -93,8 +123,8 @@ Preview at a separate Neon branch) so previews never work the production queues.
 
 ## 4. Deploy and domains
 
-Deploy. Then Settings → Domains: add the host of `APP_URL` (and `TRACKING_DOMAIN` if you use
-short links), set `APP_URL` to it, and redeploy. Open `APP_URL`, sign in with the owner email
+Deploy. Then Settings → Domains: add your host (and `TRACKING_DOMAIN` if you use short links)
+and redeploy; `APP_URL` follows the production domain unless you set it. Open `APP_URL`, sign in with the owner email
 and follow the setup steps. The Stripe step creates the webhook endpoint at
 `https://<APP_URL>/api/stripe/webhook` for you.
 
@@ -109,14 +139,12 @@ From the repository root, after `npx vercel login`:
 
 ```sh
 npx vercel project create my-rewards
-npx vercel project update my-rewards --root-directory apps/app --yes
 npx vercel link --yes --project my-rewards
 # A free Neon database connected to the project (sets DATABASE_URL, DATABASE_URL_UNPOOLED):
 npx vercel install neon --billing-plan free_v3 --meta region=iad1 --meta auth=false
 # Each variable from step 3, for example:
 openssl rand -base64 32 | npx vercel env add AUTH_SECRET production
-npx vercel env pull .env.production.local --environment production   # for db:migrate
-npx vercel deploy --prod
+npx vercel deploy --prod      # the first request sets up the database
 ```
 
 `vercel deploy` uploads the working tree; `.vercelignore` keeps `.env` files and build output
@@ -126,9 +154,8 @@ project's function region.
 ## Updating
 
 ```sh
-git pull && pnpm install
-DATABASE_URL='postgres://…' pnpm db:migrate     # the direct connection string
-git push                                         # Vercel deploys the new version
+git pull
+git push         # Vercel deploys; the first request applies new migrations
 ```
 
 ## Moving between Docker, Cloudflare and Vercel

@@ -16,6 +16,30 @@ move between them with `pg_dump` and `pg_restore`.
 Jobs use the same pg-boss queues, handlers, schedules (`*_CRON`) and retries in both. On
 Cloudflare a scheduled job can start up to a minute later than its cron time.
 
+## One click
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/betterrewards/betterrewards)
+
+The button copies the repository to your GitHub account and deploys it with Workers Builds,
+using `wrangler.jsonc` at the repository root. Have ready:
+
+- a Postgres database, e.g. a free [Neon](https://neon.tech) project, and its **direct**
+  connection string (no `-pooler` in the host) for the Hyperdrive step;
+- `AUTH_SECRET`: `openssl rand -base64 32`. Keep a copy;
+- `OWNER_EMAIL`: your address. Your first sign-in makes you the owner;
+- `EMAIL_FROM`: the sender of sign-in emails, on a domain you onboard in Cloudflare Email Service
+  (Compute → Email Service → Email Sending → Onboard Domain), before or right after deploying.
+
+After the deploy, **turn Hyperdrive's query caching off**:
+`npx wrangler hyperdrive update <id> --caching-disabled`, or Hyperdrive → the configuration →
+Settings in the dashboard. Until then the app shows a page saying so. Then open the
+`workers.dev` address and sign in with `OWNER_EMAIL`. The first request creates the database
+tables and job queues, so it takes a few seconds (longer when the database is far away).
+`APP_URL` is optional: the app uses the address it is opened at, until you set `APP_URL` in
+`wrangler.jsonc` of your copy, which you should do when you add your own domain.
+
+The rest of this guide sets up the same by hand.
+
 ## What you need
 
 - A Cloudflare account on **Workers Paid**. The Free plan allows 10 ms of CPU per request,
@@ -34,7 +58,9 @@ Create a Neon project and copy its **direct** connection string (not the `-poole
 Hyperdrive does the pooling). It looks like
 `postgres://user:password@ep-….neon.tech/neondb?sslmode=require`.
 
-Create the schema and job queues, then make yourself the owner:
+The Worker creates or updates the tables and job queues itself on the first request after each
+deploy, and an `OWNER_EMAIL` secret (step 4) makes your first sign-in the owner. To do both from
+a terminal instead:
 
 ```sh
 pnpm install
@@ -42,17 +68,19 @@ DATABASE_URL='postgres://…?sslmode=require' pnpm db:migrate
 DATABASE_URL='postgres://…?sslmode=require' pnpm create-owner you@example.com
 ```
 
-`db:migrate` is the same `migrate` command docker compose runs. Run it again before deploying a
-new version.
+`db:migrate` is the same `migrate` command docker compose runs.
 
 ## 2. Hyperdrive
 
 ```sh
 cd apps/app
-npx wrangler hyperdrive create betterrewards --connection-string='postgres://…?sslmode=require'
+npx wrangler hyperdrive create betterrewards --connection-string='postgres://…?sslmode=require' \
+  --caching-disabled
 ```
 
-Note the id it prints.
+Note the id it prints. Keep caching off: Hyperdrive would otherwise answer reads from a cache
+for up to a minute, and betterrewards relies on reading what it just wrote (sign-in, rate
+limits, balances). With caching on, the app answers with a page explaining how to turn it off.
 
 ## 3. Configuration
 
@@ -63,7 +91,8 @@ cp wrangler.example.jsonc wrangler.jsonc   # in apps/app; wrangler.jsonc is git-
 In `wrangler.jsonc`:
 
 - `hyperdrive[0].id`: the id from step 2.
-- `vars.APP_URL`: the public address, e.g. `https://rewards.example.com`.
+- `vars.APP_URL`: the public address, e.g. `https://rewards.example.com`. Optional without
+  `TRACKING_DOMAIN`: the app then uses the address it is opened at.
 - `routes`: the same host as a custom domain. Add the short-link host too if you set
   `TRACKING_DOMAIN` (see [Tracking and domains](tracking-and-domains.md)).
 - `vars.EMAIL_FROM` and the email option below.
@@ -87,6 +116,7 @@ Sign-in is by magic link, so email is required. Pick one:
 ```sh
 cd apps/app
 openssl rand -base64 32 | npx wrangler secret put AUTH_SECRET
+npx wrangler secret put OWNER_EMAIL             # or use create-owner, step 1
 npx wrangler secret put RESEND_API_KEY          # only with EMAIL_TRANSPORT=resend
 ```
 
@@ -114,9 +144,10 @@ did something logs `[jobs] tick: …`.
 
 ```sh
 git pull && pnpm install
-DATABASE_URL='postgres://…' pnpm db:migrate
-pnpm --filter @betterrewards/app deploy:cf
+pnpm --filter @betterrewards/app deploy:cf      # the first request applies new migrations
 ```
+
+With the button, sync your copy on GitHub instead: Workers Builds deploys it.
 
 ## Local development on the Workers runtime
 

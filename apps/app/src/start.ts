@@ -1,9 +1,20 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { getContext } from "./server/context";
-import { onVercel, trackQueuedJobs } from "./server/runtime";
+import { isServerless, onVercel, trackQueuedJobs } from "./server/runtime";
 import { securityHeaderDefaults, withSecurityHeaders } from "./server/security-headers";
 import { handleTrackingHost } from "./server/tracking/redirect";
+
+// Serverless deployments set up their database themselves: the first request after a deploy
+// applies pending migrations and creates the job queues (Docker runs its migrate container).
+const databaseReady = createMiddleware().server(async ({ next }) => {
+  if (isServerless()) {
+    const { ensureDatabaseReady } = await import("./server/db/setup");
+    const { db, env } = getContext();
+    await ensureDatabaseReady(db, env.DATABASE_URL);
+  }
+  return next();
+});
 
 // On Vercel there is no worker: jobs a request queued (a Stripe event, a notification email)
 // are worked off right after the response, while the function stays alive for them (waitUntil).
@@ -49,6 +60,7 @@ const PUBLIC_PREFIXES = ["/api/stripe/", "/api/track/", "/api/network/sso", "/ap
 
 export const startInstance = createStart(() => ({
   requestMiddleware: [
+    databaseReady,
     securityHeaders,
     afterResponseJobs,
     trackingHost,

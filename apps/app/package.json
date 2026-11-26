@@ -20,7 +20,7 @@
     "build": "node scripts/copy-snippet.mjs && vite build",
     "dev:cf": "node scripts/copy-snippet.mjs && BR_TARGET=cloudflare vite dev",
     "build:cf": "node scripts/copy-snippet.mjs && BR_TARGET=cloudflare vite build",
-    "deploy:cf": "pnpm build:cf && wrangler deploy",
+    "deploy:cf": "pnpm build:cf && wrangler deploy -c dist/server/wrangler.json",
     "start": "node .output/server/index.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",

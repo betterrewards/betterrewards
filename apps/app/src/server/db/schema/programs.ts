@@ -49,6 +49,11 @@ export const settings = pgTable(
     stripeApiKeyEncrypted: text("stripe_api_key_encrypted"),
     stripeApiKeyLast4: text("stripe_api_key_last4"),
     stripeWebhookSecretEncrypted: text("stripe_webhook_secret_encrypted"),
+    /**
+     * Cloudflare without APP_URL: the address the app was last opened at, so cron ticks (which
+     * have no request) can still build links in emails.
+     */
+    appUrlSeen: text("app_url_seen"),
     /** The endpoint betterrewards created in Stripe, reused when the key is saved again. */
     stripeWebhookEndpointId: text("stripe_webhook_endpoint_id"),
     stripeCredentialsUpdatedAt: timestamptz("stripe_credentials_updated_at"),
