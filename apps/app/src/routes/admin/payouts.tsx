@@ -1,5 +1,6 @@
+import { type ApiPayoutProvider, providerForPayeeMethod } from "@betterrewards/core";
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
@@ -11,7 +12,16 @@ import {
   StatusBadge,
   useAction,
 } from "~/components/kit";
+import { PayoutChannelsPanel } from "~/components/payout-channels-panel";
 import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -23,10 +33,12 @@ import {
 import { formatDate } from "~/lib/format";
 import {
   createPayoutBatchFn,
+  executeBatchPayoutsFn,
   getPayouts,
-  markPayoutFailedFn,
   markBatchPaidFn,
+  markPayoutFailedFn,
   markPayoutPaidFn,
+  syncPayoutStatusFn,
 } from "~/server/fns/admin";
 
 function CopyInline({ value, label }: { value: string; label: string }) {
@@ -65,6 +77,14 @@ const paypalCurrencies = (
   ),
 ];
 
+function summarizeTotals(rows: readonly { currency: string; amount: number }[]) {
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    totals.set(row.currency, (totals.get(row.currency) ?? 0) + row.amount);
+  }
+  return [...totals.entries()].map(([currency, amount]) => ({ currency, amount }));
+}
+
 export const Route = createFileRoute("/admin/payouts")({
   loader: () => getPayouts(),
   component: PayoutsPage,
@@ -77,245 +97,473 @@ function PayoutsPage() {
   const locale = useLocale();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
-  const { preview } = data;
+  const { preview, providers } = data;
+  const isOwner = data.viewerRole === "owner";
+
+  const [tab, setTab] = useState<"batches" | "channels">("batches");
+  const [confirmSend, setConfirmSend] = useState<{
+    batchId: string;
+    provider: ApiPayoutProvider;
+    mode: "sandbox" | "live";
+    count: number;
+    totals: { currency: string; amount: number }[];
+  } | null>(null);
+
+  const enabledProviders = {
+    paypal: providers.paypal.enabled,
+    wise: providers.wise.enabled,
+  };
 
   return (
     <>
-      <PageHeader title={t("title")} />
-      <Card title={t("payable")} className="mb-4">
-        {data.payable.length === 0 ? (
-          <Empty>{t("nothingPayable")}</Empty>
-        ) : (
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <ul className="grid gap-1 text-sm">
-              {data.payable.map((row) => (
-                <li key={row.currency}>
-                  <Money
-                    amount={row.amount}
-                    currency={row.currency}
-                    className="text-lg font-semibold"
-                  />{" "}
-                  <span className="text-muted-foreground">
-                    · {row.partners} {tc("partner")}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <div className="flex items-end gap-2">
-              <Button
-                disabled={pending || preview.ready.length === 0}
-                onClick={() =>
-                  void run(
-                    () => createPayoutBatchFn(),
-                    t("batchCreatedToast", { count: preview.ready.length }),
-                  )
-                }
-              >
-                {t("createBatch", { count: preview.ready.length })}
-              </Button>
-            </div>
-          </div>
-        )}
-        {preview.ready.length + preview.missingMethod.length + preview.belowMinimum.length > 0 ? (
-          <div className="mt-4">
-            <div className="mb-1 text-xs font-medium">{t("previewTitle")}</div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{tc("partner")}</TableHead>
-                  <TableHead>{tc("program")}</TableHead>
-                  <TableHead className="text-right">{tc("amount")}</TableHead>
-                  <TableHead>{t("payoutState")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {[
-                  ...preview.ready.map((row) => ({ ...row, key: "ready" as const })),
-                  ...preview.missingMethod.map((row) => ({ ...row, key: "missing" as const })),
-                  ...preview.belowMinimum.map((row) => ({ ...row, key: "below" as const })),
-                ].map((row) => (
-                  <TableRow key={`${row.partnerId}:${row.currency}`}>
-                    <TableCell>
-                      {row.name}
-                      <div className="text-xs text-muted-foreground">{row.email}</div>
-                    </TableCell>
-                    <TableCell>{row.programName}</TableCell>
-                    <TableCell className="text-right">
-                      <Money amount={row.amount} currency={row.currency} />
-                    </TableCell>
-                    <TableCell
-                      className={row.key === "ready" ? "text-sm" : "text-sm text-destructive"}
-                    >
-                      {row.key === "ready" ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span>
-                            {row.method ? tp(`methods.${row.method}`) : t("paidByYourSystem")}
-                          </span>
-                          {row.payoutDetails ? (
-                            <CopyInline value={row.payoutDetails} label={t("copyDetails")} />
-                          ) : null}
-                        </div>
-                      ) : row.key === "missing" ? (
-                        t("noMethod")
-                      ) : (
-                        t("belowMinimum")
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        ) : null}
-        <p className="mt-3 text-xs text-muted-foreground">{t("confirmHint")}</p>
-        {data.batches.some((batch) => paypalCurrencies(batch.payouts).length > 0) ? (
-          <p className="mt-1 text-xs text-muted-foreground">{t("paypalCsvHint")}</p>
-        ) : null}
-      </Card>
-
-      <h2 className="mb-2 text-sm font-medium">{t("batches")}</h2>
-      {data.batches.length === 0 ? (
-        <Card>
-          <Empty>{t("empty")}</Empty>
-        </Card>
-      ) : (
-        <div className="grid gap-4">
-          {data.batches.map((batch) => (
-            <Card
-              key={batch.id}
-              title={formatDate(batch.createdAt, locale, "UTC")}
-              actions={
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge state={batch.status} />
-                  <Button size="sm" variant="outline" asChild>
-                    <a href={`/api/admin/payout-batches/${batch.id}/csv`}>{t("downloadCsv")}</a>
-                  </Button>
-                  {paypalCurrencies(batch.payouts).map((currency) => (
-                    <Button key={currency} size="sm" variant="outline" asChild>
-                      <a
-                        href={`/api/admin/payout-batches/${batch.id}/paypal?currency=${currency}`}
-                        title={t("paypalCsvHint")}
-                      >
-                        {t("paypalCsv", { currency: currency.toUpperCase() })}
-                      </a>
-                    </Button>
-                  ))}
-                  {batch.payouts.filter((payout) => payout.status === "pending").length > 1 ? (
-                    <PromptButton
-                      label={t("markAllPaid")}
-                      title={t("markAllPaid")}
-                      description={t("markAllHint")}
-                      fieldLabel={t("reference")}
-                      fieldPlaceholder={t("referencePlaceholder")}
-                      disabled={pending}
-                      onConfirm={(reference) =>
-                        void run(
-                          () =>
-                            markBatchPaidFn({
-                              data: { id: batch.id, reference: reference || null },
-                            }),
-                          t("markedPaidToast"),
-                        )
-                      }
-                    />
-                  ) : null}
-                </div>
-              }
+      <PageHeader
+        title={t("title")}
+        actions={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              size="sm"
+              variant={tab === "batches" ? "default" : "outline"}
+              onClick={() => setTab("batches")}
             >
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{tc("partner")}</TableHead>
-                    <TableHead className="text-right">{tc("amount")}</TableHead>
-                    <TableHead>{tc("status")}</TableHead>
-                    <TableHead className="text-right">{tc("actions")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {batch.payouts.map((payout) => (
-                    <TableRow key={payout.id}>
-                      <TableCell>
-                        <div className="font-medium">{payout.partnerName}</div>
-                        <div className="text-xs text-muted-foreground">{payout.partnerEmail}</div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                          <span className="text-muted-foreground">
-                            {payout.payoutMethod
-                              ? tp(`methods.${payout.payoutMethod}`)
-                              : t("paidByYourSystem")}
-                          </span>
-                          {payout.payoutDetails ? (
-                            <CopyInline value={payout.payoutDetails} label={t("copyDetails")} />
-                          ) : null}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Money amount={payout.amount} currency={payout.currency} />
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge state={payout.status} />
-                        {payout.reference ? (
-                          <span className="ml-2 text-xs text-muted-foreground">
-                            {payout.reference}
-                          </span>
-                        ) : null}
-                        {payout.error ? (
-                          <span className="ml-2 text-xs text-destructive">{payout.error}</span>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {payout.status === "pending" ? (
-                          <div className="flex justify-end gap-1">
-                            <PromptButton
-                              label={t("markPaid")}
-                              title={t("markPaidTitle", { name: payout.partnerName })}
-                              description={t("markPaidHint")}
-                              fieldLabel={t("reference")}
-                              fieldPlaceholder={t("referencePlaceholder")}
-                              disabled={pending}
-                              onConfirm={(reference) =>
-                                void run(
-                                  () =>
-                                    markPayoutPaidFn({
-                                      data: { id: payout.id, reference: reference || null },
-                                    }),
-                                  t("markedPaidToast"),
-                                )
-                              }
-                            />
-                            <PromptButton
-                              label={t("markFailed")}
-                              title={t("markFailedTitle", { name: payout.partnerName })}
-                              description={t("markFailedHint")}
-                              fieldLabel={t("failureReason")}
-                              required
-                              variant="ghost"
-                              disabled={pending}
-                              onConfirm={(error) =>
-                                void run(() =>
-                                  markPayoutFailedFn({ data: { id: payout.id, error } }),
-                                )
-                              }
-                            />
-                          </div>
-                        ) : (
-                          <a
-                            href={`/api/payouts/${payout.id}/statement`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-xs underline underline-offset-4"
-                          >
-                            {t("statement")}
-                          </a>
-                        )}
-                      </TableCell>
-                    </TableRow>
+              {t("tabBatches")}
+            </Button>
+            <Button
+              size="sm"
+              variant={tab === "channels" ? "default" : "outline"}
+              onClick={() => setTab("channels")}
+            >
+              {t("tabChannels")}
+              {providers.paypal.enabled || providers.wise.enabled ? (
+                <span className="ml-1.5 rounded-full bg-background/20 px-1.5 text-[10px]">
+                  {[providers.paypal.enabled && "PayPal", providers.wise.enabled && "Wise"]
+                    .filter(Boolean)
+                    .join(" + ")}
+                </span>
+              ) : null}
+            </Button>
+          </div>
+        }
+      />
+
+      {tab === "channels" ? (
+        <PayoutChannelsPanel providers={providers} isOwner={isOwner} />
+      ) : (
+        <>
+          <Card title={t("payable")} className="mb-4">
+            {data.payable.length === 0 ? (
+              <Empty>{t("nothingPayable")}</Empty>
+            ) : (
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <ul className="grid gap-1 text-sm">
+                  {data.payable.map((row) => (
+                    <li key={row.currency}>
+                      <Money
+                        amount={row.amount}
+                        currency={row.currency}
+                        className="text-lg font-semibold"
+                      />{" "}
+                      <span className="text-muted-foreground">
+                        · {row.partners} {tc("partner")}
+                      </span>
+                    </li>
                   ))}
-                </TableBody>
-              </Table>
+                </ul>
+                <div className="flex items-end gap-2">
+                  <Button
+                    disabled={pending || preview.ready.length === 0}
+                    onClick={() =>
+                      void run(
+                        () => createPayoutBatchFn(),
+                        t("batchCreatedToast", { count: preview.ready.length }),
+                      )
+                    }
+                  >
+                    {t("createBatch", { count: preview.ready.length })}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {preview.ready.length + preview.missingMethod.length + preview.belowMinimum.length >
+            0 ? (
+              <div className="mt-4">
+                <div className="mb-1 text-xs font-medium">{t("previewTitle")}</div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{tc("partner")}</TableHead>
+                      <TableHead>{tc("program")}</TableHead>
+                      <TableHead className="text-right">{tc("amount")}</TableHead>
+                      <TableHead>{t("payoutState")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {[
+                      ...preview.ready.map((row) => ({ ...row, key: "ready" as const })),
+                      ...preview.missingMethod.map((row) => ({ ...row, key: "missing" as const })),
+                      ...preview.belowMinimum.map((row) => ({ ...row, key: "below" as const })),
+                    ].map((row) => (
+                      <TableRow key={`${row.partnerId}:${row.currency}`}>
+                        <TableCell>
+                          {row.name}
+                          <div className="text-xs text-muted-foreground">{row.email}</div>
+                        </TableCell>
+                        <TableCell>{row.programName}</TableCell>
+                        <TableCell className="text-right">
+                          <Money amount={row.amount} currency={row.currency} />
+                        </TableCell>
+                        <TableCell
+                          className={row.key === "ready" ? "text-sm" : "text-sm text-destructive"}
+                        >
+                          {row.key === "ready" ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span>
+                                {row.method ? tp(`methods.${row.method}`) : t("paidByYourSystem")}
+                              </span>
+                              {row.payoutDetails ? (
+                                <CopyInline value={row.payoutDetails} label={t("copyDetails")} />
+                              ) : null}
+                            </div>
+                          ) : row.key === "missing" ? (
+                            t("noMethod")
+                          ) : (
+                            t("belowMinimum")
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ) : null}
+            <p className="mt-3 text-xs text-muted-foreground">{t("confirmHint")}</p>
+            {data.batches.some((batch) => paypalCurrencies(batch.payouts).length > 0) ? (
+              <p className="mt-1 text-xs text-muted-foreground">{t("paypalCsvHint")}</p>
+            ) : null}
+          </Card>
+
+          <h2 className="mb-2 text-sm font-medium">{t("batches")}</h2>
+          {data.batches.length === 0 ? (
+            <Card>
+              <Empty>{t("empty")}</Empty>
             </Card>
-          ))}
-        </div>
+          ) : (
+            <div className="grid gap-4">
+              {data.batches.map((batch) => {
+                const paypalEligible = batch.payouts.filter(
+                  (p) =>
+                    p.status === "pending" &&
+                    providerForPayeeMethod(p.payoutMethod, enabledProviders) === "paypal",
+                );
+                const wiseEligible = batch.payouts.filter(
+                  (p) =>
+                    p.status === "pending" &&
+                    providerForPayeeMethod(p.payoutMethod, enabledProviders) === "wise",
+                );
+                const submittedCount = batch.payouts.filter((p) => p.status === "submitted").length;
+
+                return (
+                  <Card
+                    key={batch.id}
+                    title={formatDate(batch.createdAt, locale, "UTC")}
+                    actions={
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge state={batch.status} />
+                        {isOwner && paypalEligible.length > 0 ? (
+                          <Button
+                            size="sm"
+                            disabled={pending}
+                            onClick={() =>
+                              setConfirmSend({
+                                batchId: batch.id,
+                                provider: "paypal",
+                                mode: providers.paypal.mode,
+                                count: paypalEligible.length,
+                                totals: summarizeTotals(paypalEligible),
+                              })
+                            }
+                          >
+                            <Send className="mr-1.5 size-3.5" aria-hidden />
+                            {t("payViaPayPal", { count: paypalEligible.length })}
+                          </Button>
+                        ) : null}
+                        {isOwner && wiseEligible.length > 0 ? (
+                          <Button
+                            size="sm"
+                            disabled={pending}
+                            onClick={() =>
+                              setConfirmSend({
+                                batchId: batch.id,
+                                provider: "wise",
+                                mode: providers.wise.mode,
+                                count: wiseEligible.length,
+                                totals: summarizeTotals(wiseEligible),
+                              })
+                            }
+                          >
+                            <Send className="mr-1.5 size-3.5" aria-hidden />
+                            {t("payViaWise", { count: wiseEligible.length })}
+                          </Button>
+                        ) : null}
+                        {submittedCount > 0 ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={() =>
+                              void run(() => syncPayoutStatusFn({ data: {} }), t("syncedToast"))
+                            }
+                          >
+                            <RefreshCw className="mr-1.5 size-3.5" aria-hidden />
+                            {t("syncSubmitted", { count: submittedCount })}
+                          </Button>
+                        ) : null}
+                        <Button size="sm" variant="outline" asChild>
+                          <a href={`/api/admin/payout-batches/${batch.id}/csv`}>
+                            {t("downloadCsv")}
+                          </a>
+                        </Button>
+                        {paypalCurrencies(batch.payouts).map((currency) => (
+                          <Button key={currency} size="sm" variant="outline" asChild>
+                            <a
+                              href={`/api/admin/payout-batches/${batch.id}/paypal?currency=${currency}`}
+                              title={t("paypalCsvHint")}
+                            >
+                              {t("paypalCsv", { currency: currency.toUpperCase() })}
+                            </a>
+                          </Button>
+                        ))}
+                        {batch.payouts.filter((payout) => payout.status === "pending").length >
+                        1 ? (
+                          <PromptButton
+                            label={t("markAllPaid")}
+                            title={t("markAllPaid")}
+                            description={t("markAllHint")}
+                            fieldLabel={t("reference")}
+                            fieldPlaceholder={t("referencePlaceholder")}
+                            disabled={pending}
+                            onConfirm={(reference) =>
+                              void run(
+                                () =>
+                                  markBatchPaidFn({
+                                    data: { id: batch.id, reference: reference || null },
+                                  }),
+                                t("markedPaidToast"),
+                              )
+                            }
+                          />
+                        ) : null}
+                      </div>
+                    }
+                  >
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>{tc("partner")}</TableHead>
+                          <TableHead className="text-right">{tc("amount")}</TableHead>
+                          <TableHead>{tc("status")}</TableHead>
+                          <TableHead className="text-right">{tc("actions")}</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {batch.payouts.map((payout) => (
+                          <TableRow key={payout.id}>
+                            <TableCell>
+                              <div className="font-medium">{payout.partnerName}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {payout.partnerEmail}
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                                <span className="text-muted-foreground">
+                                  {payout.payoutMethod
+                                    ? tp(`methods.${payout.payoutMethod}`)
+                                    : t("paidByYourSystem")}
+                                </span>
+                                {payout.payoutDetails ? (
+                                  <CopyInline
+                                    value={payout.payoutDetails}
+                                    label={t("copyDetails")}
+                                  />
+                                ) : null}
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Money amount={payout.amount} currency={payout.currency} />
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <StatusBadge state={payout.status} />
+                                {payout.provider && payout.provider !== "manual" ? (
+                                  <span className="rounded border bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
+                                    {payout.provider}
+                                    {payout.providerStatus ? ` · ${payout.providerStatus}` : ""}
+                                  </span>
+                                ) : null}
+                              </div>
+                              {payout.providerPayoutId ? (
+                                <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                                  {payout.providerPayoutId}
+                                </div>
+                              ) : null}
+                              {payout.reference ? (
+                                <span className="mt-0.5 block text-xs text-muted-foreground">
+                                  {payout.reference}
+                                </span>
+                              ) : null}
+                              {payout.error ? (
+                                <span className="mt-0.5 block text-xs text-destructive">
+                                  {payout.error}
+                                </span>
+                              ) : null}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              {payout.status === "pending" ? (
+                                <div className="flex justify-end gap-1">
+                                  <PromptButton
+                                    label={t("markPaid")}
+                                    title={t("markPaidTitle", { name: payout.partnerName })}
+                                    description={t("markPaidHint")}
+                                    fieldLabel={t("reference")}
+                                    fieldPlaceholder={t("referencePlaceholder")}
+                                    disabled={pending}
+                                    onConfirm={(reference) =>
+                                      void run(
+                                        () =>
+                                          markPayoutPaidFn({
+                                            data: { id: payout.id, reference: reference || null },
+                                          }),
+                                        t("markedPaidToast"),
+                                      )
+                                    }
+                                  />
+                                  <PromptButton
+                                    label={t("markFailed")}
+                                    title={t("markFailedTitle", { name: payout.partnerName })}
+                                    description={t("markFailedHint")}
+                                    fieldLabel={t("failureReason")}
+                                    required
+                                    variant="ghost"
+                                    disabled={pending}
+                                    onConfirm={(error) =>
+                                      void run(() =>
+                                        markPayoutFailedFn({ data: { id: payout.id, error } }),
+                                      )
+                                    }
+                                  />
+                                </div>
+                              ) : payout.status === "submitted" ? (
+                                <div className="flex justify-end gap-1">
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={pending}
+                                    onClick={() =>
+                                      void run(
+                                        () => syncPayoutStatusFn({ data: { payoutId: payout.id } }),
+                                        t("syncedToast"),
+                                      )
+                                    }
+                                  >
+                                    <RefreshCw className="mr-1 size-3" aria-hidden />
+                                    {t("syncStatus")}
+                                  </Button>
+                                </div>
+                              ) : (
+                                <a
+                                  href={`/api/payouts/${payout.id}/statement`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-xs underline underline-offset-4"
+                                >
+                                  {t("statement")}
+                                </a>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
+
+      {/* Owner two-step confirmation dialog before sending real/sandbox API payouts */}
+      <Dialog
+        open={confirmSend !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmSend(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {confirmSend
+                ? t("confirmApiSendTitle", {
+                    provider: confirmSend.provider === "paypal" ? "PayPal" : "Wise",
+                    count: confirmSend.count,
+                  })
+                : ""}
+            </DialogTitle>
+            <DialogDescription>{t("confirmApiSendDesc")}</DialogDescription>
+          </DialogHeader>
+          {confirmSend ? (
+            <div className="grid gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">{t("modeLabel")}</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-semibold uppercase ${
+                    confirmSend.mode === "live"
+                      ? "bg-destructive/15 text-destructive"
+                      : "bg-muted text-foreground"
+                  }`}
+                >
+                  {confirmSend.mode === "live" ? t("modeLiveWarning") : t("modeSandbox")}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">{t("confirmCount")}</span>
+                <span className="font-medium">{confirmSend.count}</span>
+              </div>
+              <div className="border-t pt-2">
+                <div className="mb-1 text-xs text-muted-foreground">{t("confirmTotals")}</div>
+                <ul className="grid gap-1">
+                  {confirmSend.totals.map((row) => (
+                    <li key={row.currency} className="font-medium">
+                      <Money amount={row.amount} currency={row.currency} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmSend(null)}>
+              {tc("cancel")}
+            </Button>
+            <Button
+              variant={confirmSend?.mode === "live" ? "destructive" : "default"}
+              disabled={pending || !confirmSend}
+              onClick={() => {
+                if (!confirmSend) return;
+                const target = confirmSend;
+                setConfirmSend(null);
+                void run(
+                  () =>
+                    executeBatchPayoutsFn({
+                      data: { batchId: target.batchId, provider: target.provider },
+                    }),
+                  t("apiPayoutsSubmittedToast"),
+                );
+              }}
+            >
+              {t("confirmApiSendButton")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

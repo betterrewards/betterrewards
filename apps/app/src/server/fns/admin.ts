@@ -61,6 +61,18 @@ import {
   queueMissingMethodEmails,
 } from "../services/payouts";
 import {
+  disconnectPayoutProvider,
+  generateAndSaveWiseScaKey,
+  getPayoutProvidersView,
+  savePayPalConfig,
+  saveWiseConfig,
+} from "../payout-providers/config";
+import {
+  executeBatchViaProvider,
+  syncSubmittedPayouts,
+  testPayoutProviderConnection,
+} from "../payout-providers/service";
+import {
   createProgram,
   listPrograms,
   programInputSchema,
@@ -451,12 +463,13 @@ export const getAdminNav = createServerFn({ method: "GET" }).handler(async () =>
 });
 
 export const getPayouts = createServerFn({ method: "GET" }).handler(async () => {
-  await requireStaff();
+  const viewer = await requireStaff();
   const ctx = getContext();
-  const [batches, payable, preview] = await Promise.all([
+  const [batches, payable, preview, providers] = await Promise.all([
     listPayoutBatches(ctx.db),
     payableSummary(ctx.db),
     payoutPreview(ctx.db),
+    getPayoutProvidersView(ctx.db, ctx.env, ctx.env.APP_URL),
   ]);
   const userIds = [
     ...batches.flatMap((batch) => batch.payouts.flatMap((p) => (p.userId ? [p.userId] : []))),
@@ -469,12 +482,17 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
   );
   const detailsFor = (userId: string | null) =>
     userId ? (detailsByUser.get(userId)?.details ?? null) : null;
+  const hasStructuredFor = (userId: string | null) =>
+    userId ? Boolean(detailsByUser.get(userId)?.structured) : false;
   return {
+    viewerRole: viewer.role,
+    providers,
     batches: batches.map((batch) => ({
       ...batch,
       payouts: batch.payouts.map(({ userId, ...payout }) => ({
         ...payout,
         payoutDetails: detailsFor(userId),
+        hasStructured: hasStructuredFor(userId),
       })),
     })),
     payable,
@@ -557,6 +575,100 @@ export const markPayoutFailedFn = createServerFn({ method: "POST" })
       QUEUES.notification,
       { type: "payout_failed", payoutId: data.id },
       { singletonKey: `payout-failed:${data.id}` },
+    );
+  });
+
+// --- Payout Providers (Owner-only configuration & API execution) --------------------------------
+
+export const savePayPalProviderFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      enabled: z.boolean(),
+      mode: z.enum(["sandbox", "live"]),
+      clientId: z.string().trim().max(256).nullable().optional(),
+      clientSecret: z.string().trim().max(256).nullable().optional(),
+      webhookId: z.string().trim().max(128).nullable().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    await savePayPalConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    return { ok: true } as const;
+  });
+
+export const saveWiseProviderFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      enabled: z.boolean(),
+      mode: z.enum(["sandbox", "live"]),
+      apiToken: z.string().trim().max(512).nullable().optional(),
+      profileId: z.string().trim().max(64).nullable().optional(),
+      sourceCurrency: z.string().trim().max(8).nullable().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    await saveWiseConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    return { ok: true } as const;
+  });
+
+export const generateWiseScaKeyFn = createServerFn({ method: "POST" }).handler(async () => {
+  const owner = await requireOwner();
+  const ctx = getContext();
+  return generateAndSaveWiseScaKey(ctx.db, ctx.env, owner.id);
+});
+
+export const disconnectPayoutProviderFn = createServerFn({ method: "POST" })
+  .validator(z.object({ provider: z.enum(["paypal", "wise"]) }))
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    await disconnectPayoutProvider(ctx.db, ctx.env, data.provider, owner.id);
+    return { ok: true } as const;
+  });
+
+export const testPayoutProviderFn = createServerFn({ method: "POST" })
+  .validator(z.object({ provider: z.enum(["paypal", "wise"]) }))
+  .handler(async ({ data }) => {
+    await requireOwner();
+    const ctx = getContext();
+    return testPayoutProviderConnection({ db: ctx.db, env: ctx.env }, data.provider);
+  });
+
+/** Owner-only: submits eligible pending payouts in a batch through PayPal or Wise API. */
+export const executeBatchPayoutsFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      batchId: z.string().min(1).max(64),
+      provider: z.enum(["paypal", "wise"]),
+      payoutIds: z.array(z.string().min(1).max(64)).max(500).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    return executeBatchViaProvider(
+      { db: ctx.db, env: ctx.env, jobs: ctx.jobs },
+      {
+        batchId: data.batchId,
+        provider: data.provider,
+        payoutIds: data.payoutIds,
+        actorUserId: owner.id,
+      },
+    );
+  });
+
+/** Reconciles one submitted payout (or all submitted payouts) against PayPal / Wise. */
+export const syncPayoutStatusFn = createServerFn({ method: "POST" })
+  .validator(z.object({ payoutId: z.string().min(1).max(64).optional() }))
+  .handler(async ({ data }) => {
+    await requireStaff();
+    const ctx = getContext();
+    return syncSubmittedPayouts(
+      { db: ctx.db, env: ctx.env, jobs: ctx.jobs },
+      { payoutId: data.payoutId },
     );
   });
 

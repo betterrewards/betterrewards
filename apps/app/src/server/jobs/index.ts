@@ -6,6 +6,7 @@ import { type JobSender, QUEUES } from "../queue";
 import { pruneRateLimits } from "../rate-limit";
 import { installCheckClickId } from "../services/install";
 import { approveDue } from "../services/ledger";
+import { syncSubmittedPayouts } from "../payout-providers/service";
 import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
 import type { StripeGateway } from "../stripe/gateway";
@@ -94,6 +95,35 @@ export async function runPayoutScheduleJob(deps: JobDeps) {
   }
   await queueMissingMethodEmails(deps.db, deps.jobs, now);
   return { batchId };
+}
+
+/** Polls submitted PayPal / Wise payouts to reconcile async terminal states. */
+export async function runPayoutSyncJob(deps: JobDeps) {
+  return syncSubmittedPayouts({
+    db: deps.db,
+    env: {
+      AUTH_SECRET: deps.authSecret,
+      PREVIOUS_AUTH_SECRET: undefined,
+      PAYPAL_CLIENT_ID: process.env.PAYPAL_CLIENT_ID || undefined,
+      PAYPAL_CLIENT_SECRET: process.env.PAYPAL_CLIENT_SECRET || undefined,
+      PAYPAL_WEBHOOK_ID: process.env.PAYPAL_WEBHOOK_ID || undefined,
+      PAYPAL_MODE:
+        process.env.PAYPAL_MODE === "live" || process.env.PAYPAL_MODE === "sandbox"
+          ? process.env.PAYPAL_MODE
+          : undefined,
+      WISE_API_TOKEN: process.env.WISE_API_TOKEN || undefined,
+      WISE_PROFILE_ID: process.env.WISE_PROFILE_ID || undefined,
+      WISE_SCA_PRIVATE_KEY: process.env.WISE_SCA_PRIVATE_KEY || undefined,
+      WISE_SOURCE_CURRENCY: process.env.WISE_SOURCE_CURRENCY || undefined,
+      WISE_MODE:
+        process.env.WISE_MODE === "live" || process.env.WISE_MODE === "sandbox"
+          ? process.env.WISE_MODE
+          : undefined,
+    },
+    jobs: deps.jobs,
+    fetch: deps.fetch,
+    now: deps.now,
+  });
 }
 
 /** Delivers due outbound webhooks (e.g. `payout.confirmed` after a payout is marked paid). */
@@ -198,6 +228,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [QUEUES.approveDue]: () => runApproveDueJob(deps),
     [QUEUES.payoutBatch]: () => runPayoutBatchJob(deps),
     [QUEUES.payoutSchedule]: () => runPayoutScheduleJob(deps),
+    [QUEUES.payoutSync]: () => runPayoutSyncJob(deps),
     [QUEUES.webhookDelivery]: () => runWebhookDeliveryJob(deps),
     [QUEUES.maintenance]: () => runMaintenanceJob(deps),
     [QUEUES.programSweep]: () => runProgramSweepJob(deps),

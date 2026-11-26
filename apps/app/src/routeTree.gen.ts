@@ -51,6 +51,8 @@ import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhoo
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackPromotionCodeRouteImport } from './routes/api/track/promotion-code'
 import { Route as ApiTrackReferralRouteImport } from './routes/api/track/referral'
+import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
+import { Route as ApiWebhooksWiseRouteImport } from './routes/api/webhooks/wise'
 import { Route as ApiAdminCommissionsCsvRouteImport } from './routes/api/admin/commissions/csv'
 import { Route as ApiAdminConversionsCsvRouteImport } from './routes/api/admin/conversions/csv'
 import { Route as ApiNetworkOauthCallbackRouteImport } from './routes/api/network/oauth/callback'
@@ -270,6 +272,16 @@ const ApiTrackReferralRoute = ApiTrackReferralRouteImport.update({
   path: '/api/track/referral',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksPaypalRoute = ApiWebhooksPaypalRouteImport.update({
+  id: '/api/webhooks/paypal',
+  path: '/api/webhooks/paypal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksWiseRoute = ApiWebhooksWiseRouteImport.update({
+  id: '/api/webhooks/wise',
+  path: '/api/webhooks/wise',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAdminCommissionsCsvRoute = ApiAdminCommissionsCsvRouteImport.update({
   id: '/api/admin/commissions/csv',
   path: '/api/admin/commissions/csv',
@@ -357,6 +369,8 @@ export interface FileRoutesByFullPath {
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
+  '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
+  '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
@@ -407,6 +421,8 @@ export interface FileRoutesByTo {
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
+  '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
+  '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
@@ -460,6 +476,8 @@ export interface FileRoutesById {
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
+  '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
+  '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
@@ -514,6 +532,8 @@ export interface FileRouteTypes {
     | '/api/track/click'
     | '/api/track/promotion-code'
     | '/api/track/referral'
+    | '/api/webhooks/paypal'
+    | '/api/webhooks/wise'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
@@ -564,6 +584,8 @@ export interface FileRouteTypes {
     | '/api/track/click'
     | '/api/track/promotion-code'
     | '/api/track/referral'
+    | '/api/webhooks/paypal'
+    | '/api/webhooks/wise'
     | '/admin/partners'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
@@ -616,6 +638,8 @@ export interface FileRouteTypes {
     | '/api/track/click'
     | '/api/track/promotion-code'
     | '/api/track/referral'
+    | '/api/webhooks/paypal'
+    | '/api/webhooks/wise'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
@@ -649,6 +673,8 @@ export interface RootRouteChildren {
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackPromotionCodeRoute: typeof ApiTrackPromotionCodeRoute
   ApiTrackReferralRoute: typeof ApiTrackReferralRoute
+  ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
+  ApiWebhooksWiseRoute: typeof ApiWebhooksWiseRoute
   ApiAdminCommissionsCsvRoute: typeof ApiAdminCommissionsCsvRoute
   ApiAdminConversionsCsvRoute: typeof ApiAdminConversionsCsvRoute
   ApiNetworkOauthCallbackRoute: typeof ApiNetworkOauthCallbackRoute
@@ -955,6 +981,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackReferralRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/paypal': {
+      id: '/api/webhooks/paypal'
+      path: '/api/webhooks/paypal'
+      fullPath: '/api/webhooks/paypal'
+      preLoaderRoute: typeof ApiWebhooksPaypalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/wise': {
+      id: '/api/webhooks/wise'
+      path: '/api/webhooks/wise'
+      fullPath: '/api/webhooks/wise'
+      preLoaderRoute: typeof ApiWebhooksWiseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin/commissions/csv': {
       id: '/api/admin/commissions/csv'
       path: '/api/admin/commissions/csv'
@@ -1098,6 +1138,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackPromotionCodeRoute: ApiTrackPromotionCodeRoute,
   ApiTrackReferralRoute: ApiTrackReferralRoute,
+  ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,
+  ApiWebhooksWiseRoute: ApiWebhooksWiseRoute,
   ApiAdminCommissionsCsvRoute: ApiAdminCommissionsCsvRoute,
   ApiAdminConversionsCsvRoute: ApiAdminConversionsCsvRoute,
   ApiNetworkOauthCallbackRoute: ApiNetworkOauthCallbackRoute,

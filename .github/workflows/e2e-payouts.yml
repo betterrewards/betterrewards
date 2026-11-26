@@ -1,0 +1,96 @@
+name: Payouts sandbox end-to-end
+
+# Live API regression against real Wise Sandbox V2 (api.wise-sandbox.com) and PayPal Payouts
+# Sandbox (api-m.sandbox.paypal.com). Runs on demand, weekly on schedule, and whenever payout
+# provider code changes on main. Each job skips gracefully with a notice if its secrets are unset.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly Monday 03:00 UTC to catch upstream sandbox API changes early.
+    - cron: "0 3 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - "apps/app/src/server/payout-providers/**"
+      - "apps/app/src/lib/payee-structured.ts"
+      - "apps/app/src/server/services/payees.ts"
+      - "apps/app/src/server/services/payouts.ts"
+      - "packages/core/src/payouts/**"
+      - "scripts/e2e-payouts/**"
+      - ".github/workflows/e2e-payouts.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: payouts-sandbox-e2e
+  cancel-in-progress: false
+
+jobs:
+  wise-sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      WISE_SANDBOX_API_TOKEN: ${{ secrets.WISE_SANDBOX_API_TOKEN }}
+      WISE_SANDBOX_PROFILE_ID: ${{ secrets.WISE_SANDBOX_PROFILE_ID }}
+      WISE_SANDBOX_SCA_PRIVATE_KEY: ${{ secrets.WISE_SANDBOX_SCA_PRIVATE_KEY }}
+    steps:
+      - name: Check for Wise sandbox token
+        id: key
+        run: |
+          if [ -z "$WISE_SANDBOX_API_TOKEN" ]; then
+            echo "::notice::WISE_SANDBOX_API_TOKEN is not set; skipping Wise Sandbox E2E."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        if: steps.key.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Run Wise Sandbox V2 E2E
+        if: steps.key.outputs.present == 'true'
+        run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-payouts/wise-sandbox.ts
+
+  paypal-sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PAYPAL_SANDBOX_CLIENT_ID: ${{ secrets.PAYPAL_SANDBOX_CLIENT_ID }}
+      PAYPAL_SANDBOX_CLIENT_SECRET: ${{ secrets.PAYPAL_SANDBOX_CLIENT_SECRET }}
+      PAYPAL_SANDBOX_RECEIVER_EMAIL: ${{ secrets.PAYPAL_SANDBOX_RECEIVER_EMAIL }}
+      PAYPAL_SANDBOX_WEBHOOK_ID: ${{ secrets.PAYPAL_SANDBOX_WEBHOOK_ID }}
+    steps:
+      - name: Check for PayPal sandbox credentials
+        id: key
+        run: |
+          if [ -z "$PAYPAL_SANDBOX_CLIENT_ID" ] || [ -z "$PAYPAL_SANDBOX_CLIENT_SECRET" ]; then
+            echo "::notice::PAYPAL_SANDBOX_CLIENT_ID/SECRET not set; skipping PayPal Sandbox E2E."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        if: steps.key.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Run PayPal Sandbox E2E
+        if: steps.key.outputs.present == 'true'
+        run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-payouts/paypal-sandbox.ts
