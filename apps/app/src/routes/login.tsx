@@ -146,7 +146,13 @@ function LoginPage() {
               </h1>
               <p className="m-0 text-base leading-relaxed text-muted-foreground">{t("subtitle")}</p>
             </div>
-            {options.ownerMissing ? (
+            {options.owner === "claimable" ? (
+              // Never shows OWNER_EMAIL itself: this page is public.
+              <p className="m-0 rounded-2xl border border-sun/40 bg-secondary p-3 text-xs">
+                {t("ownerClaimable")}
+              </p>
+            ) : null}
+            {options.owner === "missing" ? (
               <p className="m-0 rounded-2xl border border-sun/40 bg-secondary p-3 text-xs">
                 {t("ownerMissing")}{" "}
                 <code className="font-mono">

@@ -26,8 +26,13 @@ export const getLoginOptions = createServerFn({ method: "GET" }).handler(async (
     : null;
   return {
     google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
-    // Before create-owner has run, nobody can reach the admin UI; the page says how to fix it.
-    ownerMissing: !(await hasOwner(db)),
+    // Until there is an owner, nobody can reach the admin UI; the page says how to fix it. With
+    // OWNER_EMAIL set (one-click deploys) that is signing in, not a server command.
+    owner: (await hasOwner(db))
+      ? ("present" as const)
+      : env.OWNER_EMAIL
+        ? ("claimable" as const)
+        : ("missing" as const),
     appHost: new URL(env.APP_URL).host,
     hintEmail,
   };

@@ -85,6 +85,8 @@ export const en = {
     linked: "Your network profile is linked. Sign in with this email to see your referral link.",
     google: "Continue with Google",
     ownerMissing: "This instance has no owner yet. On the server, run:",
+    ownerClaimable:
+      "Setting up this instance? Sign in with the address you set as OWNER_EMAIL to become its owner.",
   },
   nav: {
     overview: "Overview",
@@ -1302,6 +1304,7 @@ export const zh: DeepStrings<Messages> = {
     linked: "你的网络资料已关联。用这个邮箱登录即可查看推广链接。",
     google: "使用 Google 登录",
     ownerMissing: "这个实例还没有所有者。请在服务器上执行：",
+    ownerClaimable: "正在设置这个实例？用部署时填写的 OWNER_EMAIL 邮箱登录，即可成为所有者。",
   },
   nav: {
     overview: "概览",
