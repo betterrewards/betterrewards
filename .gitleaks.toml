@@ -1,0 +1,8 @@
+# gitleaks (CI `secrets` job): the default rules, minus the made-up Stripe keys that tests use
+# as fixtures. Real keys never belong in test files either; they come from the environment.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake keys in test fixtures"
+paths = ['''(^|/)test/.*\.test\.ts$''']
