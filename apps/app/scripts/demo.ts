@@ -132,7 +132,10 @@ async function main() {
       .onConflictDoNothing();
     const [pat] = await db.select().from(users).where(eq(users.email, "pat@example.net"));
     if (pat) {
-      await db.update(partners).set({ userId: pat.id }).where(eq(partners.id, partnerIds[0] ?? ""));
+      await db
+        .update(partners)
+        .set({ userId: pat.id })
+        .where(eq(partners.id, partnerIds[0] ?? ""));
       const authSecret = process.env.AUTH_SECRET;
       if (authSecret) {
         await savePayeeDetails(db, authSecret, pat.id, {
