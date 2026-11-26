@@ -3,7 +3,7 @@
 <a href="https://betterrewards.network">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/wordmark-dark.svg">
-    <img src=".github/assets/wordmark-light.svg" alt="betterrewards" width="380">
+    <img src=".github/assets/wordmark-light.svg" alt="betterrewards" width="420">
   </picture>
 </a>
 

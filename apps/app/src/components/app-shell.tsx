@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { BrandMark } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
+import { PoweredByBetterRewards } from "~/components/powered-by";
 import { ThemeToggle } from "~/components/theme";
 import { Button } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
@@ -54,12 +55,12 @@ export function AppShell(props: {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const current = activeItem(props.nav, pathname);
   const displayName = props.name?.trim() || props.email;
-  // The card only shows when it fits under the navigation, so it is never cut off.
+  // The card only shows when it fits under the navigation above the attribution badge.
   const itemCount = props.nav.reduce((total, group) => total + group.items.length, 0);
   const promoVisibility =
     itemCount > 9
-      ? "[@media(min-width:768px)_and_(min-height:1080px)]:flex"
-      : "[@media(min-width:768px)_and_(min-height:820px)]:flex";
+      ? "[@media(min-width:768px)_and_(min-height:1140px)]:flex"
+      : "[@media(min-width:768px)_and_(min-height:880px)]:flex";
 
   return (
     <div className="halftone min-h-screen bg-sidebar md:flex">
@@ -120,30 +121,33 @@ export function AppShell(props: {
             </div>
           ))}
         </nav>
-        {props.promo ? (
-          <div
-            className={`relative mt-auto hidden flex-none flex-col gap-2.5 overflow-hidden rounded-[20px] bg-[#fcebd2] p-[18px] text-[#17183b] ${promoVisibility}`}
-          >
-            <span
-              aria-hidden="true"
-              className="halftone absolute -top-9 -right-10 size-[110px] rounded-full bg-chart-2"
-            />
-            <span className="relative font-mono text-[10px] tracking-[0.14em] text-[#4a4b6a] uppercase">
-              {props.promo.eyebrow}
-            </span>
-            <span className="relative font-display text-[22px] leading-[1.05]">
-              {props.promo.title}
-            </span>
-            <Link
-              to={props.promo.to}
-              search={props.promo.search}
-              className="relative inline-flex h-9 items-center gap-1.5 self-start rounded-full bg-[#1c2bb5] px-3.5 text-xs font-bold tracking-[0.06em] text-[#fcebd2] uppercase"
+        <div className="mt-auto hidden flex-none flex-col gap-3 md:flex">
+          {props.promo ? (
+            <div
+              className={`relative hidden flex-none flex-col gap-2.5 overflow-hidden rounded-[20px] bg-[#fcebd2] p-[18px] text-[#17183b] ${promoVisibility}`}
             >
-              {props.promo.cta}
-              <ArrowRight className="size-3" aria-hidden />
-            </Link>
-          </div>
-        ) : null}
+              <span
+                aria-hidden="true"
+                className="halftone absolute -top-9 -right-10 size-[110px] rounded-full bg-chart-2"
+              />
+              <span className="relative font-mono text-[10px] tracking-[0.14em] text-[#4a4b6a] uppercase">
+                {props.promo.eyebrow}
+              </span>
+              <span className="relative font-display text-[22px] leading-[1.05]">
+                {props.promo.title}
+              </span>
+              <Link
+                to={props.promo.to}
+                search={props.promo.search}
+                className="relative inline-flex h-9 items-center gap-1.5 self-start rounded-full bg-[#1c2bb5] px-3.5 text-xs font-bold tracking-[0.06em] text-[#fcebd2] uppercase"
+              >
+                {props.promo.cta}
+                <ArrowRight className="size-3" aria-hidden />
+              </Link>
+            </div>
+          ) : null}
+          <PoweredByBetterRewards />
+        </div>
       </aside>
       <div className="min-w-0 flex-1 md:py-2.5 md:pr-2.5">
         <div className="flex min-h-[calc(100vh-120px)] flex-col rounded-t-3xl bg-background md:min-h-[calc(100vh-20px)] md:rounded-3xl">
