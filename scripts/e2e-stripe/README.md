@@ -30,5 +30,6 @@ The key needs the permissions in `docs/guides/stripe-setup.md` (an `sk_test_…`
 ## CI
 
 `.github/workflows/e2e-stripe.yml` runs it on demand (Actions → Stripe end-to-end → Run
-workflow) and on pushes to `main` that touch the money path. It reads the key from the
-`STRIPE_TEST_API_KEY` secret and is skipped with a notice when the secret is missing.
+workflow), weekly on schedule (Monday 04:00 UTC), and on pushes to `main` that touch the money
+path. It reads the key from the `STRIPE_TEST_API_KEY` secret and is skipped with a notice when
+the secret is missing.

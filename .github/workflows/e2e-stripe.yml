@@ -1,12 +1,16 @@
 name: Stripe end-to-end
 
-# The money path against a real Stripe test account (scripts/e2e-stripe). Runs on demand and
-# when code on the money path changes. Needs the STRIPE_TEST_API_KEY secret (a test-mode key);
-# without it the job is skipped with a notice. Every run sends events to the Stripe account's
-# webhook endpoints and leaves br-e2e-* invoices and refunds in its test data.
+# The money path against a real Stripe test account (scripts/e2e-stripe). Runs on demand,
+# weekly on schedule, and when code on the money path changes. Needs the STRIPE_TEST_API_KEY
+# secret (a test-mode key); without it the job is skipped with a notice. Every run sends events
+# to the Stripe account's webhook endpoints and leaves br-e2e-* invoices and refunds in its test
+# data.
 
 on:
   workflow_dispatch:
+  schedule:
+    # Weekly Monday 04:00 UTC to catch upstream Stripe API / SDK regressions early.
+    - cron: "0 4 * * 1"
   push:
     branches: [main]
     paths:
