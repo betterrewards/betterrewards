@@ -39,7 +39,7 @@
         "description": "Your email address. The first sign-in with it makes you the owner of this instance."
       },
       "EMAIL_FROM": {
-        "description": "Sender of sign-in emails, e.g. `Rewards <rewards@example.com>`. Its domain must be onboarded in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) (Email Sending)."
+        "description": "Sender address of sign-in emails, e.g. `rewards@example.com`. Its domain must be onboarded in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) (Email Sending)."
       },
       "HYPERDRIVE": {
         "description": "Your Postgres database, e.g. a free [Neon](https://neon.tech) project: use its direct connection string (no `-pooler` in the host). Turn Hyperdrive caching off after deploying."
