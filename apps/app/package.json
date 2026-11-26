@@ -25,7 +25,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "db:custom": "drizzle-kit generate --custom",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "demo": "tsx scripts/demo.ts"
   },
   "dependencies": {
     "@betterrewards/core": "workspace:*",

@@ -18,7 +18,7 @@ Cloudflare a scheduled job can start up to a minute later than its cron time.
 
 ## One click
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/betterrewards/betterrewards)
+<a href="https://deploy.workers.cloudflare.com/?url=https://github.com/betterrewards/betterrewards"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare" height="32"></a>
 
 The button copies the repository to your GitHub account and deploys it with Workers Builds,
 using `wrangler.jsonc` at the repository root. Have ready:

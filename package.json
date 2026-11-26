@@ -14,6 +14,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "seed": "pnpm --filter @betterrewards/app seed",
+    "demo": "pnpm --filter @betterrewards/app demo",
     "db:migrate": "pnpm --filter @betterrewards/worker build && node apps/worker/dist/index.mjs migrate",
     "create-owner": "pnpm --filter @betterrewards/worker build >/dev/null && node apps/worker/dist/index.mjs create-owner"
   },
