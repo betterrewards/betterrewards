@@ -78,7 +78,7 @@ async function signIn(page, email) {
   await page.fill("#email", email);
   await page.click('button[type="submit"]');
   await page.waitForSelector("text=/Check your inbox/");
-  const mail = await mailTo(email, started, /sign-in/i);
+  const mail = await mailTo(email, started, /sign[- ]in/i);
   await page.goto(mail.Text.match(/https?:\/\/\S+/)[0]);
   await page.waitForLoadState("networkidle");
   check(true, `${email} signed in`);
