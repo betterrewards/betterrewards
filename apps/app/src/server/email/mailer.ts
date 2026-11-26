@@ -8,6 +8,8 @@ export type EmailMessage = {
   subject: string;
   text: string;
   html: string;
+  /** Replaces EMAIL_FROM's display name, so emails come from the company (see brandEmail). */
+  senderName?: string;
 };
 
 export type Mailer = {
@@ -35,8 +37,8 @@ export type MailTransport = {
 
 export function createMailer(transport: MailTransport, from: string): Mailer {
   return {
-    async send(message) {
-      await transport.sendMail({ from, ...message });
+    async send({ senderName, ...message }) {
+      await transport.sendMail({ from: senderFor(from, senderName), ...message });
     },
   };
 }
@@ -45,11 +47,11 @@ export function createSmtpMailer(env: SmtpEnv & Pick<Env, "EMAIL_FROM">): Mailer
   // Loaded on first send: nodemailer is Node-only and unused on Cloudflare.
   let transport: Promise<MailTransport> | undefined;
   return {
-    async send(message) {
+    async send({ senderName, ...message }) {
       transport ??= import("nodemailer").then(({ createTransport }) =>
         createTransport(smtpTransportOptions(env)),
       );
-      await (await transport).sendMail({ from: env.EMAIL_FROM, ...message });
+      await (await transport).sendMail({ from: senderFor(env.EMAIL_FROM, senderName), ...message });
     },
   };
 }
@@ -68,7 +70,7 @@ export function createResendMailer(
         method: "POST",
         headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
         body: JSON.stringify({
-          from,
+          from: senderFor(from, message.senderName),
           to: [message.to],
           subject: message.subject,
           html: message.html,
@@ -91,12 +93,22 @@ export function parseSender(from: string): string | { email: string; name: strin
   return name ? { email: match[2], name } : match[2];
 }
 
+/**
+ * EMAIL_FROM's address under the given display name (the company's, once the owner has named
+ * it); EMAIL_FROM unchanged without one.
+ */
+export function senderFor(from: string, name: string | undefined): string {
+  const clean = name?.replace(/["\\<>\r\n]/g, "").trim();
+  if (!clean) return from;
+  const sender = parseSender(from);
+  return `"${clean}" <${typeof sender === "string" ? sender : sender.email}>`;
+}
+
 /** Cloudflare Email Service through the Worker's `send_email` binding. */
 export function createCloudflareMailer(binding: EmailBinding, from: string): Mailer {
-  const sender = parseSender(from);
   return {
-    async send(message) {
-      await binding.send({ ...message, from: sender });
+    async send({ senderName, ...message }) {
+      await binding.send({ ...message, from: parseSender(senderFor(from, senderName)) });
     },
   };
 }

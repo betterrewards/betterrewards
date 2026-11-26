@@ -147,9 +147,11 @@ function LandingPage() {
           </div>
         </section>
 
-        <footer className="mt-14 border-t pt-6 text-xs text-muted-foreground">
-          {t("poweredBy")}
-        </footer>
+        {company.name ? null : (
+          <footer className="mt-14 border-t pt-6 text-xs text-muted-foreground">
+            {t("poweredBy")}
+          </footer>
+        )}
       </div>
     </main>
   );

@@ -14,6 +14,7 @@ import {
   settings,
   users,
 } from "../db/schema/index";
+import { brandEmail } from "../email/brand";
 import type { Mailer } from "../email/mailer";
 import {
   commissionEarnedEmail,
@@ -29,6 +30,7 @@ import {
   payoutPaidEmail,
   programEndedEmail,
 } from "../email/templates";
+import { getBranding } from "./branding";
 
 // Notification emails, queued by request handlers and sent by the worker (QUEUES.notification),
 // so a slow or failing mail server never blocks a request and sends are retried.
@@ -130,13 +132,16 @@ async function startingKit(db: Database, partnerId: string, destinationUrl: stri
 export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<number> {
   const notification = notificationSchema.parse(raw);
   const url = (path: string) => new URL(path, deps.appUrl).toString();
+  // Every email carries the company's name and logo and comes from the company.
+  const brand = await getBranding(deps.db);
+  const mailer: Mailer = { send: (message) => deps.mailer.send(brandEmail(message, brand)) };
   switch (notification.type) {
     case "partner_applied": {
       const row = await membership(deps.db, notification.partnerId);
       if (!row || row.partner.status !== "pending") return 0;
       const recipients = await staffEmails(deps.db);
       for (const to of recipients) {
-        await deps.mailer.send(
+        await mailer.send(
           partnerAppliedEmail({
             to,
             partnerName: row.partner.name,
@@ -150,7 +155,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
     case "network_applications": {
       const recipients = await staffEmails(deps.db);
       for (const to of recipients) {
-        await deps.mailer.send(
+        await mailer.send(
           networkApplicationsEmail({ to, count: notification.count, url: url("/admin/network") }),
         );
       }
@@ -162,7 +167,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
       if (!row || row.partner.status !== "approved" || !isProgramOpen(row.program, new Date())) {
         return 0;
       }
-      await deps.mailer.send(
+      await mailer.send(
         partnerApprovedEmail({
           to: row.partner.email,
           name: row.partner.name,
@@ -176,7 +181,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
     case "partner_rejected": {
       const row = await membership(deps.db, notification.partnerId);
       if (!row || row.partner.status !== "rejected") return 0;
-      await deps.mailer.send(
+      await mailer.send(
         partnerRejectedEmail({
           to: row.partner.email,
           name: row.partner.name,
@@ -193,7 +198,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         .where(eq(programs.id, notification.programId));
       if (!program || !isProgramOpen(program, new Date())) return 0;
       const [config] = await deps.db.select().from(settings);
-      await deps.mailer.send(
+      await mailer.send(
         partnerInvitedEmail({
           to: notification.email,
           name: notification.name,
@@ -235,7 +240,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           : Promise.resolve([]),
       ]);
       const clears = entry.state === "pending" ? entry.availableAt : new Date();
-      await deps.mailer.send(
+      await mailer.send(
         commissionEarnedEmail({
           to: row.partner.email,
           name: row.partner.name,
@@ -274,7 +279,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         )
         .groupBy(commissionEntries.currency);
       if (balances.length === 0) return 0;
-      await deps.mailer.send(
+      await mailer.send(
         commissionsApprovedEmail({
           to: row.partner.email,
           name: row.partner.name,
@@ -294,7 +299,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         .innerJoin(programs, eq(programs.id, partners.programId))
         .where(eq(payouts.id, notification.payoutId));
       if (!row || row.payout.status !== "failed") return 0;
-      await deps.mailer.send(
+      await mailer.send(
         payoutFailedEmail({
           to: row.partner.email,
           name: row.partner.name,
@@ -309,7 +314,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
     case "payout_method_needed": {
       const row = await membership(deps.db, notification.partnerId);
       if (!row) return 0;
-      await deps.mailer.send(
+      await mailer.send(
         payoutMethodNeededEmail({
           to: row.partner.email,
           name: row.partner.name,
@@ -325,7 +330,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
       if (count === 0) return 0;
       const recipients = await staffEmails(deps.db);
       for (const to of recipients) {
-        await deps.mailer.send(
+        await mailer.send(
           payoutBatchReadyEmail({ to, payouts: count, url: url("/admin/payouts") }),
         );
       }
@@ -336,7 +341,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
       if (!row || row.partner.status !== "approved" || isProgramOpen(row.program, new Date())) {
         return 0;
       }
-      await deps.mailer.send(
+      await mailer.send(
         programEndedEmail({
           to: row.partner.email,
           name: row.partner.name,
@@ -354,7 +359,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         .innerJoin(programs, eq(programs.id, partners.programId))
         .where(eq(payouts.id, notification.payoutId));
       if (!row || row.payout.status !== "paid") return 0;
-      await deps.mailer.send(
+      await mailer.send(
         payoutPaidEmail({
           to: row.partner.email,
           name: row.partner.name,

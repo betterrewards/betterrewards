@@ -15,10 +15,12 @@ import {
   users,
   verifications,
 } from "../db/schema/index";
+import { brandEmail } from "../email/brand";
 import type { Mailer } from "../email/mailer";
 import { magicLinkEmail } from "../email/templates";
 import type { Env } from "../env";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
+import { getBranding } from "../services/branding";
 import { claimOwnerFromEnv } from "../services/owner";
 
 export const MAGIC_LINK_EXPIRES_IN_SECONDS = 10 * 60;
@@ -121,12 +123,17 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
               message: "Too many sign-in links were sent to this address. Try again later.",
             });
           }
+          const brand = await getBranding(db);
           await mailer.send(
-            magicLinkEmail({
-              to: email,
-              url,
-              expiresInMinutes: MAGIC_LINK_EXPIRES_IN_SECONDS / 60,
-            }),
+            brandEmail(
+              magicLinkEmail({
+                to: email,
+                url,
+                expiresInMinutes: MAGIC_LINK_EXPIRES_IN_SECONDS / 60,
+                brandName: brand.name,
+              }),
+              brand,
+            ),
           );
         },
       }),

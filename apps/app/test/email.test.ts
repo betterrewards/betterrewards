@@ -7,8 +7,10 @@ import {
   createResendMailer,
   type MailTransport,
   parseSender,
+  senderFor,
   smtpTransportOptions,
 } from "~/server/email/mailer";
+import { brandEmail } from "~/server/email/brand";
 import type { EmailBinding } from "~/server/runtime";
 import { magicLinkEmail } from "~/server/email/templates";
 
@@ -135,5 +137,82 @@ describe("Resend and Cloudflare mailers", () => {
     expect(() => createMailerFromEnv({ ...env, EMAIL_TRANSPORT: "cloudflare" })).toThrow(
       /send_email/,
     );
+  });
+});
+
+describe("branded emails", () => {
+  const podwise = {
+    name: "Podwise",
+    logoUrl: "https://podwise.ai/logo.png",
+    websiteUrl: "https://podwise.ai",
+  };
+
+  it("leaves emails alone until the owner names the company", () => {
+    expect(brandEmail(message, { name: " ", logoUrl: null, websiteUrl: null })).toEqual(message);
+  });
+
+  it("wraps the email in the company's logo and name and sends it under that name", async () => {
+    const branded = brandEmail(
+      magicLinkEmail({
+        to: "partner@example.com",
+        url: "https://rewards.podwise.ai/api/auth/magic-link/verify?token=abc",
+        expiresInMinutes: 5,
+        brandName: "Podwise",
+      }),
+      podwise,
+    );
+    expect(branded.subject).toBe("Sign in to Podwise");
+    expect(branded.html).toContain('<img src="https://podwise.ai/logo.png"');
+    expect(branded.html).toContain(">Podwise</span>");
+    expect(branded.html).toContain(">podwise.ai</a>");
+    expect(branded.text).toMatch(/sign in to Podwise\./);
+    expect(branded.text).toMatch(/--\nPodwise\nhttps:\/\/podwise\.ai$/);
+    expect(branded.html.toLowerCase()).not.toContain("betterrewards");
+
+    const sent: SendMailOptions[] = [];
+    const transport: MailTransport = { sendMail: async (mail) => void sent.push(mail) };
+    await createMailer(transport, "Rewards <onboarding@resend.dev>").send(branded);
+    expect(sent[0]?.from).toBe('"Podwise" <onboarding@resend.dev>');
+    expect(sent[0]).not.toHaveProperty("senderName");
+  });
+
+  it("escapes the company's name and skips a logo that is not https", () => {
+    const branded = brandEmail(message, {
+      name: "A <b>&</b> Co",
+      logoUrl: "http://example.com/logo.png",
+      websiteUrl: null,
+    });
+    expect(branded.html).toContain("A &lt;b&gt;&amp;&lt;/b&gt; Co");
+    expect(branded.html).not.toContain("<img");
+  });
+
+  it("puts the company's name on EMAIL_FROM's address, whatever the transport", async () => {
+    expect(senderFor("rewards@podwise.ai", "Podwise")).toBe('"Podwise" <rewards@podwise.ai>');
+    expect(senderFor("Rewards <rewards@podwise.ai>", 'Pod"wise\r\n')).toBe(
+      '"Podwise" <rewards@podwise.ai>',
+    );
+    expect(senderFor("Rewards <rewards@podwise.ai>", undefined)).toBe(
+      "Rewards <rewards@podwise.ai>",
+    );
+
+    const sent: unknown[] = [];
+    const binding: EmailBinding = { send: async (mail) => void sent.push(mail) };
+    await createCloudflareMailer(binding, "rewards@podwise.ai").send({
+      ...message,
+      senderName: "Podwise",
+    });
+    expect(sent).toEqual([{ ...message, from: { email: "rewards@podwise.ai", name: "Podwise" } }]);
+
+    const bodies: unknown[] = [];
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      bodies.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
+      return new Response("{}", { status: 200 });
+    };
+    await createResendMailer("re_key", "rewards@podwise.ai", fetchImpl).send({
+      ...message,
+      senderName: "Podwise",
+    });
+    expect(bodies[0]).toMatchObject({ from: '"Podwise" <rewards@podwise.ai>' });
+    expect(bodies[0]).not.toHaveProperty("senderName");
   });
 });

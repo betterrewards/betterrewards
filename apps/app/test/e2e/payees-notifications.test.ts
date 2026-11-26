@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import { payeeDetails, payouts, users } from "~/server/db/schema/index";
+import { payeeDetails, payouts, settings, users } from "~/server/db/schema/index";
 import type { EmailMessage } from "~/server/email/mailer";
 import { sendNotification } from "~/server/services/notifications";
 import { applyToProgram, createPartner } from "~/server/services/partners";
@@ -156,5 +156,20 @@ describe.skipIf(!hasTestDatabase)("memberships, payee details and notifications"
     expect(sent.at(-1)).toMatchObject({ subject: "Payout sent: $12.34" });
     expect(sent.at(-1)?.text).toContain("ref-1");
     await expect(sendNotification(deps, { type: "unknown" })).rejects.toThrow(/Invalid/);
+  });
+
+  it("sends every email under the company's name and logo once the owner has set them", async () => {
+    const deps = { db, mailer, appUrl: "https://rewards.podwise.ai" };
+    const brand = {
+      businessName: "Podwise",
+      logoUrl: "https://podwise.ai/logo.png",
+      websiteUrl: "https://podwise.ai",
+    };
+    await db.insert(settings).values(brand).onConflictDoUpdate({ target: settings.id, set: brand });
+    expect(await sendNotification(deps, { type: "payout_paid", payoutId: "pay_1" })).toBe(1);
+    const email = sent.at(-1);
+    expect(email?.senderName).toBe("Podwise");
+    expect(email?.html).toContain('<img src="https://podwise.ai/logo.png"');
+    expect(email?.text).toMatch(/--\nPodwise\nhttps:\/\/podwise\.ai$/);
   });
 });

@@ -96,8 +96,9 @@ function LoginPage() {
         <LetterArt className="pointer-events-none absolute inset-0 hidden size-full lg:block" />
         <div className="relative flex flex-1 flex-col gap-10 p-6 sm:p-8 lg:p-12">
           <div className="flex items-center justify-between gap-6">
-            <span className="min-w-0 font-display text-[26px] leading-none tracking-[-0.01em] lg:text-[42px]">
-              <BrandMark />
+            <span className="min-w-0 font-display text-[24px] leading-none tracking-[-0.01em] lg:text-[34px]">
+              {/* The logo about as tall as the name's capitals and ascenders, not a small icon. */}
+              <BrandMark logoClassName="size-7 lg:size-8" className="gap-2 lg:gap-2.5" />
             </span>
             {brand.websiteUrl ? (
               <a
@@ -127,7 +128,8 @@ function LoginPage() {
               <Link2 className="size-[18px]" aria-hidden />
               {options.appHost}
             </span>
-            <span>{t("heroFoot")}</span>
+            {/* The company's portal, not the software's, once the owner has named it. */}
+            {brand.name ? null : <span>{t("heroFoot")}</span>}
           </div>
         </div>
       </aside>

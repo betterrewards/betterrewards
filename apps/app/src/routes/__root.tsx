@@ -15,8 +15,13 @@ import { MESSAGES } from "~/i18n/messages";
 import { getBrand } from "~/server/fns/session";
 import appCss from "~/styles/app.css?url";
 
-const FAVICON_DATA_URL =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231c2bb5'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='20' fill='%23fcebd2'%3Eb%3C/text%3E%3C/svg%3E";
+/** A letter tile: the company's initial once the owner has named it, else the product's "b". */
+function letterFavicon(name: string): string {
+  const letter = Array.from(name.trim())[0] ?? "b";
+  const escaped = letter.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#1c2bb5'/><text x='16' y='22' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='20' fill='#fcebd2'>${escaped}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
 
 export const Route = createRootRoute({
   loader: async () => {
@@ -32,7 +37,10 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", type: "image/svg+xml", href: FAVICON_DATA_URL },
+      // The company's logo once the owner has set one.
+      loaderData?.brand.logoUrl
+        ? { rel: "icon", href: loaderData.brand.logoUrl }
+        : { rel: "icon", type: "image/svg+xml", href: letterFavicon(loaderData?.brand.name ?? "") },
     ],
   }),
   headers: () => ({ "cache-control": "private, no-store" }),
