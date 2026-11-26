@@ -25,6 +25,7 @@ import { InstallGuide } from "~/components/install-guide";
 import { LinkSettings } from "~/components/link-settings";
 import { StripeConnect } from "~/components/stripe-connect";
 import { OnboardingFrame, type OnboardingStepItem } from "~/components/onboarding-frame";
+import { PayoutChannelsPanel } from "~/components/payout-channels-panel";
 import { PayoutMinimumsField } from "~/components/payout-minimums-field";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -83,7 +84,9 @@ function clampStep(requested: AdminOnboardingStep | undefined, status: StepStatu
   const step = requested ?? defaultStep(status);
   // Key steps (brand & program) cannot be bypassed.
   if (!status.brandDone && step !== "brand") return "brand";
-  if (!status.programDone && (step === "install" || step === "launch")) return "program";
+  if (!status.programDone && (step === "install" || step === "payouts" || step === "launch")) {
+    return "program";
+  }
   return step;
 }
 
@@ -245,6 +248,12 @@ function AdminOnboardingPage() {
       key: "install",
       label: t("steps.install"),
       done: data.status.installDone && data.status.attributionDone,
+      locked: !data.status.brandDone || !data.status.programDone,
+    },
+    {
+      key: "payouts",
+      label: t("steps.payouts"),
+      done: data.status.payoutsDone,
       locked: !data.status.brandDone || !data.status.programDone,
     },
     {
@@ -995,18 +1004,46 @@ function AdminOnboardingPage() {
               {t("back")}
             </Button>
             {data.status.installDone && data.status.attributionDone ? (
-              <Button type="button" onClick={() => goTo("launch")}>
+              <Button type="button" onClick={() => goTo("payouts")}>
                 {t("continue")}
                 <ArrowRight className="size-4" aria-hidden />
               </Button>
             ) : (
-              <Button type="button" variant="outline" onClick={() => goTo("launch")}>
+              <Button type="button" variant="outline" onClick={() => goTo("payouts")}>
                 {t("skipForNow")}
                 <ArrowRight className="size-4" aria-hidden />
               </Button>
             )}
           </div>
         </Card>
+      ) : null}
+
+      {currentStep === "payouts" ? (
+        <div className="grid gap-4">
+          <Card
+            title={t("payouts.title")}
+            actions={<StatusBadge state={data.status.payoutsDone ? "active" : "pending"} />}
+          >
+            <p className="text-sm text-muted-foreground">{t("payouts.description")}</p>
+          </Card>
+          <PayoutChannelsPanel providers={data.payoutProviders} isOwner />
+          <div className="flex items-center justify-between gap-2 border-t pt-4">
+            <Button type="button" variant="outline" onClick={() => goTo("install")}>
+              {t("back")}
+            </Button>
+            {data.status.payoutsDone ? (
+              <Button type="button" onClick={() => goTo("launch")}>
+                {t("continue")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" onClick={() => goTo("launch")}>
+                {t("payouts.skipManual")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            )}
+          </div>
+        </div>
       ) : null}
 
       {currentStep === "launch" ? (
@@ -1048,6 +1085,30 @@ function AdminOnboardingPage() {
               <p className="mt-2 text-xs text-muted-foreground">
                 {data.status.launchReady ? t("launch.allReady") : t("launch.notReady")}
               </p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs">
+                <span className="text-muted-foreground">
+                  {t("launch.payoutChannelsLabel")}:{" "}
+                  <strong className="font-medium text-foreground">
+                    {data.payoutProviders.paypal.enabled || data.payoutProviders.wise.enabled
+                      ? [
+                          data.payoutProviders.paypal.enabled && "PayPal API",
+                          data.payoutProviders.wise.enabled && "Wise API",
+                        ]
+                          .filter(Boolean)
+                          .join(" + ")
+                      : t("launch.payoutChannelsManual")}
+                  </strong>
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => goTo("payouts")}
+                >
+                  {t("launch.configurePayouts")}
+                </Button>
+              </div>
             </div>
 
             <div className="rounded-xl border bg-muted/25 p-4">
@@ -1141,7 +1202,7 @@ function AdminOnboardingPage() {
             ) : null}
 
             <div className="flex items-center justify-between gap-2 border-t pt-4">
-              <Button type="button" variant="outline" onClick={() => goTo("install")}>
+              <Button type="button" variant="outline" onClick={() => goTo("payouts")}>
                 {t("back")}
               </Button>
               <Button

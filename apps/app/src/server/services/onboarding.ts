@@ -19,6 +19,7 @@ import {
   partnerProfiles,
   partnerProofFiles,
   partners,
+  payoutProviderConfigs,
   programs,
   referrals,
   settings,
@@ -332,6 +333,8 @@ export type AdminOnboardingStatus = {
   installDone: boolean;
   /** A payment reached Stripe carrying a click id (the install check's, or a real one). */
   attributionDone: boolean;
+  /** Optional: at least one API payout provider (PayPal or Wise) is enabled. */
+  payoutsDone: boolean;
   /** Brand and program: the minimum to leave the wizard. */
   requiredComplete: boolean;
   /** Everything a partner needs to actually earn from a link. */
@@ -340,12 +343,14 @@ export type AdminOnboardingStatus = {
 };
 
 export async function getAdminOnboardingStatus(db: Database): Promise<AdminOnboardingStatus> {
-  const [[config], activeProgramCount, eventCount, clickReferralCount] = await Promise.all([
-    db.select().from(settings),
-    db.$count(programs, eq(programs.status, "active")),
-    db.$count(stripeEvents),
-    db.$count(referrals, eq(referrals.source, "click")),
-  ]);
+  const [[config], activeProgramCount, eventCount, clickReferralCount, enabledProviderCount] =
+    await Promise.all([
+      db.select().from(settings),
+      db.$count(programs, eq(programs.status, "active")),
+      db.$count(stripeEvents),
+      db.$count(referrals, eq(referrals.source, "click")),
+      db.$count(payoutProviderConfigs, eq(payoutProviderConfigs.enabled, true)),
+    ]);
   const brandDone = Boolean(config?.businessName.trim() && config.websiteUrl?.trim());
   // A received event proves the webhook as well as the endpoint probe does (and works with
   // `stripe listen` locally, where no endpoint exists to probe).
@@ -355,6 +360,7 @@ export async function getAdminOnboardingStatus(db: Database): Promise<AdminOnboa
   const programDone = activeProgramCount > 0;
   const installDone = Boolean(config?.installVerifiedAt) || clickReferralCount > 0;
   const attributionDone = Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0;
+  const payoutsDone = enabledProviderCount > 0;
   const requiredComplete = brandDone && programDone;
   const launchReady = requiredComplete && stripeDone && installDone && attributionDone;
   const completedAt = config?.onboardingCompletedAt ?? null;
@@ -366,6 +372,7 @@ export async function getAdminOnboardingStatus(db: Database): Promise<AdminOnboa
     programDone,
     installDone,
     attributionDone,
+    payoutsDone,
     requiredComplete,
     launchReady,
     completedAt,

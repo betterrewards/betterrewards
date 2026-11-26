@@ -1171,6 +1171,7 @@ export const en = {
         stripe: "Stripe",
         program: "First program",
         install: "Tracking",
+        payouts: "Payouts",
         launch: "Launch",
       },
       brand: {
@@ -1220,6 +1221,12 @@ export const en = {
         description:
           "Two parts: the snippet records the click on your site, and your checkout passes it to Stripe. Without both, sales aren't credited to partners.",
       },
+      payouts: {
+        title: "Connect payout channels (optional)",
+        description:
+          "Connect PayPal Payouts API and/or Wise Business API now so partners immediately see the exact payout methods you support (e.g. Wise enables local bank cards, Wise email, and Alipay CNY). Or skip to start with manual CSV payouts and connect APIs later.",
+        skipManual: "Skip, use manual payouts",
+      },
       launch: {
         title: "Recruit your first partners",
         description: "Share your public join link or invite creators you already know.",
@@ -1233,6 +1240,9 @@ export const en = {
         allReady: "Everything is connected. A partner's link will earn commission.",
         notReady:
           "Partners can join and share links now, but no commission is recorded until every item above is done. Your dashboard keeps a reminder.",
+        payoutChannelsLabel: "Payout channels",
+        payoutChannelsManual: "Manual CSV payouts",
+        configurePayouts: "Configure",
         finishAnyway: "Finish later, go to the dashboard",
         shareHeading: "Your public join link",
         directoryHint: "Your public program directory is also live at {url}",
@@ -2431,6 +2441,7 @@ export const zh: DeepStrings<Messages> = {
         stripe: "Stripe",
         program: "首个计划",
         install: "安装追踪",
+        payouts: "打款通道",
         launch: "上线招募",
       },
       brand: {
@@ -2477,6 +2488,12 @@ export const zh: DeepStrings<Messages> = {
         description:
           "分两部分：追踪脚本在你的网站上记录点击，你的结账流程把点击传给 Stripe。缺一个，成交都不会算给推广者。",
       },
+      payouts: {
+        title: "配置打款通道（可选）",
+        description:
+          "现在接入 PayPal Payouts API 和/或 Wise Business API，推广者入驻时即可只看到你支持的收款方式（例如接入 Wise 支持本地银行卡、Wise 邮箱与支付宝 CNY）。也可以先跳过，使用手动 CSV 打款，随时在后台再配置。",
+        skipManual: "先跳过，使用手动打款",
+      },
       launch: {
         title: "开始招募推广者",
         description: "分享你的公开加入链接，或直接邮件邀请你认识的创作者。",
@@ -2490,6 +2507,9 @@ export const zh: DeepStrings<Messages> = {
         allReady: "全部连通了。推广者的链接带来的成交会产生佣金。",
         notReady:
           "推广者现在就可以加入并分享链接，但上面几项全部完成之前，不会记录任何佣金。后台首页会一直提醒你。",
+        payoutChannelsLabel: "打款通道",
+        payoutChannelsManual: "手动 CSV 打款",
+        configurePayouts: "去配置",
         finishAnyway: "稍后完成，先进入后台",
         shareHeading: "公开加入链接",
         directoryHint: "你的公开推广计划目录页也已在 {url} 上线",

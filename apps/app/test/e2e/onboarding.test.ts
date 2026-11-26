@@ -7,6 +7,7 @@ import {
   commissionEntries,
   partnerProfiles,
   partnerProofFiles,
+  payoutProviderConfigs,
   programs,
   referralCodes,
   referrals,
@@ -236,8 +237,23 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       stripeDone: true,
       installDone: true,
       attributionDone: true,
+      payoutsDone: false,
       launchReady: true,
     });
+
+    // Connecting a payout API channel marks the optional payouts step done without affecting
+    // launch readiness.
+    await db.insert(payoutProviderConfigs).values({
+      provider: "paypal",
+      enabled: true,
+      mode: "sandbox",
+      secretsEncrypted: "enc_test",
+    });
+    expect(await getAdminOnboardingStatus(db)).toMatchObject({
+      payoutsDone: true,
+      launchReady: true,
+    });
+    await db.delete(payoutProviderConfigs);
   });
 
   it("requires profile, proof and a program under manual review; the payout method is optional", async () => {

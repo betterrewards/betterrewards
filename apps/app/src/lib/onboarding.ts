@@ -78,7 +78,14 @@ export type ProofAllowedMime = (typeof PROOF_ALLOWED_MIMES)[number];
 export const PROOF_MAX_BYTES = 2 * 1024 * 1024; // 2 MiB per file
 export const PROOF_MAX_FILES = 5;
 
-export const ADMIN_ONBOARDING_STEPS = ["brand", "stripe", "program", "install", "launch"] as const;
+export const ADMIN_ONBOARDING_STEPS = [
+  "brand",
+  "stripe",
+  "program",
+  "install",
+  "payouts",
+  "launch",
+] as const;
 export type AdminOnboardingStep = (typeof ADMIN_ONBOARDING_STEPS)[number];
 
 export const PARTNER_ONBOARDING_STEPS = ["profile", "program", "payout", "share"] as const;

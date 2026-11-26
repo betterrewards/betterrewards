@@ -20,7 +20,7 @@ import {
   savePartnerProfile,
 } from "../services/onboarding";
 import { getPayeeDetails } from "../services/payees";
-import { getAvailablePayeeMethods } from "../payout-providers/config";
+import { getAvailablePayeeMethods, getPayoutProvidersView } from "../payout-providers/config";
 import { listPrograms } from "../services/programs";
 import { listCatalog, partnersForUser, portalOverview } from "../services/queries";
 
@@ -36,6 +36,7 @@ export const getAdminOnboardingStatusFn = createServerFn({ method: "GET" }).hand
       programDone: true,
       installDone: true,
       attributionDone: true,
+      payoutsDone: true,
       requiredComplete: true,
       launchReady: true,
       completedAt: null,
@@ -58,16 +59,19 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       });
     }
   }
-  const [status, [config], programRows, catalog, net] = await Promise.all([
+  const [status, [config], programRows, catalog, net, payoutProviders] = await Promise.all([
     getAdminOnboardingStatus(ctx.db),
     ctx.db.select().from(settings),
     listPrograms(ctx.db),
     listCatalog(ctx.db),
     resolveNetworkConfig(ctx.db, ctx.env),
+    getPayoutProvidersView(ctx.db, ctx.env, ctx.env.APP_URL),
   ]);
   const activePrograms = programRows.filter((program) => program.status === "active");
+  const payoutsDone = payoutProviders.paypal.enabled || payoutProviders.wise.enabled;
   return {
-    status,
+    status: { ...status, payoutsDone },
+    payoutProviders,
     appUrl: ctx.env.APP_URL,
     settings: config ?? null,
     stripe: {
