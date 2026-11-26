@@ -32,7 +32,7 @@ export type LinkSettingsData = {
 
 function Code({ children }: { children: string }) {
   return (
-    <pre className="overflow-x-auto rounded-md border bg-muted p-2.5 font-mono text-xs leading-relaxed">
+    <pre className="max-w-full overflow-x-auto rounded-md border bg-muted p-2.5 font-mono text-xs leading-relaxed">
       <code>{children}</code>
     </pre>
   );
@@ -81,8 +81,8 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
   };
 
   return (
-    <div className="grid gap-3">
-      <div className="rounded-lg border p-3">
+    <div className="grid min-w-0 gap-3">
+      <div className="min-w-0 rounded-lg border p-3">
         <div className="mb-1 text-sm font-medium">{t("paramsTitle")}</div>
         <p className="mb-2 text-xs text-muted-foreground">{t("paramsHint")}</p>
         <ul className="m-0 mb-2 flex list-none flex-wrap gap-1.5 p-0">
@@ -139,7 +139,7 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
         ) : null}
       </div>
 
-      <div className="rounded-lg border p-3">
+      <div className="min-w-0 rounded-lg border p-3">
         <div className="mb-1 text-sm font-medium">{t("outboundTitle")}</div>
         <p className="mb-2 text-xs text-muted-foreground">{t("outboundHint")}</p>
         {data.canEdit ? (
@@ -186,7 +186,7 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
         ) : null}
       </div>
 
-      <div className="rounded-lg border p-3">
+      <div className="min-w-0 rounded-lg border p-3">
         <div className="mb-1 flex items-center justify-between gap-2">
           <span className="text-sm font-medium">{t("shortTitle")}</span>
           {saved ? <StatusBadge state={data.shortLinkVerifiedAt ? "active" : "pending"} /> : null}

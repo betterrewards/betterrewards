@@ -29,8 +29,8 @@ function CodeBlock({ code }: { code: string }) {
   const tc = useTranslations("common");
   const [copied, setCopied] = useState(false);
   return (
-    <div className="relative">
-      <pre className="overflow-x-auto rounded-md border bg-muted p-3 pr-20 font-mono text-xs leading-relaxed">
+    <div className="relative min-w-0">
+      <pre className="max-w-full overflow-x-auto rounded-md border bg-muted p-3 pr-20 font-mono text-xs leading-relaxed">
         <code>{code}</code>
       </pre>
       <Button
@@ -140,7 +140,7 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
         {body}
       </Card>
     ) : (
-      <div key={key} className="rounded-lg border p-3">
+      <div key={key} className="min-w-0 rounded-lg border p-3">
         <div className="mb-1 flex items-center justify-between gap-2">
           <div className="text-sm font-medium">{title}</div>
           {status ? <StatusBadge state={status} /> : null}
@@ -151,13 +151,13 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
     );
 
   return (
-    <div className={framed ? "grid gap-4" : "grid gap-3"}>
+    <div className={framed ? "grid min-w-0 gap-4" : "grid min-w-0 gap-3"}>
       {section("snippet", t("step1"), t("step1Hint"), <CopyField value={snippet} />)}
       {section(
         "stripe",
         t("step2"),
         t("step2Hint"),
-        <div className="grid gap-3">
+        <div className="grid min-w-0 gap-3">
           <CodeBlock code={CHECKOUT_SAMPLE} />
           <CodeBlock code={SIGNUP_SAMPLE} />
         </div>,
