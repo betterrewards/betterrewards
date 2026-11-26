@@ -507,7 +507,8 @@ export const en = {
     amount: "Amount",
     websiteUrl: "Website",
     logoUrl: "Logo URL",
-    logoHint: "An https image. Shown to partners on the join page and in the portal.",
+    logoHint:
+      "A square PNG or JPG over https, at least 80×80. Used on every page, as the browser tab icon and in emails (most email apps do not show SVG).",
     about: "About your company",
     aboutHint: "A few sentences for people deciding whether to promote you.",
     partnerTerms: "Partner agreement",
@@ -1703,7 +1704,8 @@ export const zh: DeepStrings<Messages> = {
     amount: "金额",
     websiteUrl: "官网",
     logoUrl: "Logo 地址",
-    logoHint: "https 图片。会显示在加入页和推广者门户。",
+    logoHint:
+      "https 的正方形 PNG 或 JPG，至少 80×80。用于所有页面、浏览器标签图标和邮件（多数邮件客户端不显示 SVG）。",
     about: "公司介绍",
     aboutHint: "用几句话告诉推广者为什么值得推荐你。",
     partnerTerms: "推广协议",

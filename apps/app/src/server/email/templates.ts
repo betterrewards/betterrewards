@@ -1,5 +1,44 @@
-import { escapeHtml } from "./brand";
 import type { EmailMessage } from "./mailer";
+import {
+  button,
+  callout,
+  eyebrow,
+  fallbackLink,
+  finePrint,
+  highlight,
+  paragraph,
+  preheader,
+  quote,
+  rows,
+  steps,
+  title,
+  type Row,
+} from "./email-ui";
+
+/*
+ * Transactional emails. `html` is the inside of the card: brandEmail() (./brand) puts it in
+ * the shell from ./email-ui (the company's logo and name, the footer) before it is sent.
+ */
+
+const longDate = (date: Date) =>
+  new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(date);
+
+function message(
+  to: string,
+  subject: string,
+  html: string[],
+  text: (string | false | null | undefined)[],
+): EmailMessage {
+  return {
+    to,
+    subject,
+    html: html.filter(Boolean).join("\n"),
+    text: text.filter((l): l is string => typeof l === "string").join("\n"),
+  };
+}
+
+/** Plain-text version of label/value rows. */
+const textRows = (items: Row[]) => items.map((r) => `${r.label}: ${r.value}`);
 
 /** Sign-in email for better-auth's magic link plugin. Keep the expiry in sync with the plugin. */
 export function magicLinkEmail(input: {
@@ -9,49 +48,32 @@ export function magicLinkEmail(input: {
   /** The company running this instance, once the owner has named it. */
   brandName?: string;
 }): EmailMessage {
-  const url = escapeHtml(input.url);
   const brandName = input.brandName?.trim();
-  return {
-    to: input.to,
-    subject: brandName ? `Sign in to ${brandName}` : "Your sign-in link",
-    text: [
-      brandName
-        ? `Use the link below to sign in to ${brandName}.`
-        : "Use the link below to sign in.",
-      `It works once and expires in ${input.expiresInMinutes} minutes.`,
+  const expiry = `It works once and expires in ${input.expiresInMinutes} minutes.`;
+  return message(
+    input.to,
+    brandName ? `Sign in to ${brandName}` : "Your sign-in link",
+    [
+      preheader(`Your sign-in link. ${expiry}`),
+      eyebrow("Sign in"),
+      title(brandName ? `Sign in to ${brandName}.` : "Your sign-in link."),
+      paragraph(`Tap the button to sign in. ${expiry}`),
+      button("Sign in", input.url),
+      fallbackLink(input.url),
+      finePrint(
+        "Didn’t ask for this? You can ignore this email — nobody can sign in without the link.",
+      ),
+    ],
+    [
+      brandName ? `Sign in to ${brandName}` : "Your sign-in link",
+      "",
+      `Use the link below to sign in. ${expiry}`,
       "",
       input.url,
       "",
       "If you did not request this, you can ignore this email.",
-    ].join("\n"),
-    html: [
-      `<p>Use the button below to sign in${brandName ? ` to ${escapeHtml(brandName)}` : ""}. It works once and expires in ${input.expiresInMinutes} minutes.</p>`,
-      `<p><a href="${url}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">Sign in</a></p>`,
-      `<p style="color:#666;font-size:13px">Or paste this URL into your browser:<br>${url}</p>`,
-      `<p style="color:#666;font-size:13px">If you did not request this, you can ignore this email.</p>`,
-    ].join("\n"),
-  };
-}
-
-function simpleEmail(input: {
-  to: string;
-  subject: string;
-  lines: string[];
-  link?: { label: string; url: string };
-}): EmailMessage {
-  const text = [
-    ...input.lines,
-    ...(input.link ? ["", `${input.link.label}: ${input.link.url}`] : []),
-  ];
-  const html = [
-    ...input.lines.map((line) => `<p>${escapeHtml(line)}</p>`),
-    ...(input.link
-      ? [
-          `<p><a href="${escapeHtml(input.link.url)}" style="display:inline-block;padding:10px 16px;background:#111;color:#fff;border-radius:6px;text-decoration:none">${escapeHtml(input.link.label)}</a></p>`,
-        ]
-      : []),
-  ];
-  return { to: input.to, subject: input.subject, text: text.join("\n"), html: html.join("\n") };
+    ],
+  );
 }
 
 /** To the owner and admins: someone applied through the join page. */
@@ -61,12 +83,24 @@ export function partnerAppliedEmail(input: {
   programName: string;
   url: string;
 }): EmailMessage {
-  return simpleEmail({
-    to: input.to,
-    subject: `New partner application: ${input.partnerName}`,
-    lines: [`${input.partnerName} applied to ${input.programName}.`],
-    link: { label: "Review application", url: input.url },
-  });
+  return message(
+    input.to,
+    `New partner application: ${input.partnerName}`,
+    [
+      preheader(`${input.partnerName} applied to ${input.programName}.`),
+      eyebrow("New application", "sun"),
+      title(`${input.partnerName} wants to join.`),
+      paragraph(
+        `${input.partnerName} applied to ${input.programName}. Approve them and they get their referral link right away.`,
+      ),
+      button("Review application", input.url),
+    ],
+    [
+      `${input.partnerName} applied to ${input.programName}.`,
+      "",
+      `Review application: ${input.url}`,
+    ],
+  );
 }
 
 /** To the owner and admins: new applications arrived from the network. */
@@ -75,14 +109,25 @@ export function networkApplicationsEmail(input: {
   count: number;
   url: string;
 }): EmailMessage {
-  return simpleEmail({
-    to: input.to,
-    subject: `${input.count} new partner ${input.count === 1 ? "application" : "applications"} from the network`,
-    lines: [
-      "Partners applied to your listed programs. They share their email only after you approve and they agree.",
+  const n = input.count === 1 ? "application" : "applications";
+  return message(
+    input.to,
+    `${input.count} new partner ${n} from the network`,
+    [
+      preheader(`${input.count} new partner ${n} from the network.`),
+      eyebrow("From the network", "sun"),
+      title(`${input.count} new ${n}.`),
+      paragraph("Partners found your listed programs and applied."),
+      callout("They share their email only after you approve and they agree.", "info"),
+      button(input.count === 1 ? "Review application" : "Review applications", input.url),
     ],
-    link: { label: "Review applications", url: input.url },
-  });
+    [
+      `${input.count} new partner ${n} from the network.`,
+      "Partners applied to your listed programs. They share their email only after you approve and they agree.",
+      "",
+      `Review applications: ${input.url}`,
+    ],
+  );
 }
 
 /** To a partner whose membership was approved. */
@@ -94,17 +139,46 @@ export function partnerApprovedEmail(input: {
   referralLink?: string | null;
   promotionCode?: string | null;
 }): EmailMessage {
-  return simpleEmail({
-    to: input.to,
-    subject: `Welcome to ${input.programName}`,
-    lines: [
-      `Hi ${input.name}, you're in: ${input.programName} approved your partner account.`,
-      ...(input.referralLink ? [`Your referral link: ${input.referralLink}`] : []),
-      ...(input.promotionCode ? [`Discount code for your audience: ${input.promotionCode}`] : []),
-      "Sign in with this email to see your clicks, commissions and payouts.",
+  const details: Row[] = [
+    ...(input.referralLink
+      ? [
+          {
+            label: "Your referral link",
+            value: input.referralLink,
+            kind: "link" as const,
+            href: input.referralLink,
+          },
+        ]
+      : []),
+    ...(input.promotionCode
+      ? [{ label: "Code for your audience", value: input.promotionCode, kind: "code" as const }]
+      : []),
+  ];
+  return message(
+    input.to,
+    `Welcome to ${input.programName}`,
+    [
+      preheader(`You're in. ${input.programName} approved your partner account.`),
+      eyebrow("You’re in", "success"),
+      title(`Welcome to ${input.programName}.`),
+      paragraph(
+        `Hi ${input.name}, ${input.programName} approved your partner account. Here’s what to share:`,
+      ),
+      rows(details),
+      paragraph("Sign in with this email to see your clicks, commissions and payouts.", {
+        muted: true,
+        size: 15,
+      }),
+      button("Open your partner portal", input.url),
     ],
-    link: { label: "Open your partner portal", url: input.url },
-  });
+    [
+      `Hi ${input.name}, you're in: ${input.programName} approved your partner account.`,
+      ...textRows(details),
+      "Sign in with this email to see your clicks, commissions and payouts.",
+      "",
+      `Open your partner portal: ${input.url}`,
+    ],
+  );
 }
 
 /** To someone whose application to a program was not approved. */
@@ -114,14 +188,23 @@ export function partnerRejectedEmail(input: {
   programName: string;
   reason?: string | null;
 }): EmailMessage {
-  return simpleEmail({
-    to: input.to,
-    subject: `Your application to ${input.programName}`,
-    lines: [
-      `Hi ${input.name}, ${input.programName} decided not to add you as a partner for now.`,
-      ...(input.reason ? [`Their note: ${input.reason}`] : []),
+  return message(
+    input.to,
+    `Your application to ${input.programName}`,
+    [
+      preheader(`An update on your application to ${input.programName}.`),
+      eyebrow("Application update"),
+      title("Not this time."),
+      paragraph(
+        `Hi ${input.name}, ${input.programName} decided not to add you as a partner for now.`,
+      ),
+      input.reason ? quote(input.reason, `A note from ${input.programName}`) : "",
     ],
-  });
+    [
+      `Hi ${input.name}, ${input.programName} decided not to add you as a partner for now.`,
+      input.reason ? `Their note: ${input.reason}` : null,
+    ],
+  );
 }
 
 /** An invitation from the owner to apply. */
@@ -133,21 +216,32 @@ export function partnerInvitedEmail(input: {
   url: string;
 }): EmailMessage {
   const from = input.businessName || input.programName;
-  return simpleEmail({
-    to: input.to,
-    subject: `${from} invited you to its partner program`,
-    lines: [
-      `Hi${input.name ? ` ${input.name}` : ""}, ${from} would like you to join the ${input.programName} partner program and earn commission on the customers you refer.`,
-      "See the terms and apply here. You got this email because they added your address.",
+  const hi = `Hi${input.name ? ` ${input.name}` : ""}`;
+  return message(
+    input.to,
+    `${from} invited you to its partner program`,
+    [
+      preheader(`Earn commission on the customers you refer to ${from}.`),
+      eyebrow("Invitation", "sun"),
+      title(`${from} invited you.`),
+      paragraph(
+        `${hi}, ${from} would like you to join the ${input.programName} partner program and earn commission on the customers you refer.`,
+      ),
+      button("See the program", input.url),
+      finePrint(
+        "You got this email because they added your address. If it isn’t for you, you can ignore it.",
+      ),
     ],
-    link: { label: "See the program", url: input.url },
-  });
+    [
+      `${hi}, ${from} would like you to join the ${input.programName} partner program and earn commission on the customers you refer.`,
+      "See the terms and apply here. You got this email because they added your address.",
+      "",
+      `See the program: ${input.url}`,
+    ],
+  );
 }
 
 /** A new customer paid through the partner. */
-const longDate = (date: Date) =>
-  new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(date);
-
 export function commissionEarnedEmail(input: {
   to: string;
   name: string;
@@ -164,28 +258,56 @@ export function commissionEarnedEmail(input: {
 }): EmailMessage {
   const payable =
     input.payable === "now"
+      ? "Now"
+      : input.payable === "soon"
+        ? "Shortly"
+        : longDate(input.payable.on);
+  const payableText =
+    input.payable === "now"
       ? "It is already payable."
       : input.payable === "soon"
         ? "It becomes payable shortly."
-        : `It becomes payable on ${new Intl.DateTimeFormat("en-US", {
-            dateStyle: "long",
-            timeZone: "UTC",
-          }).format(input.payable.on)}, after the program's hold period.`;
-  return simpleEmail({
-    to: input.to,
-    subject: `You earned ${input.amount} from ${input.programName}`,
-    lines: [
-      `Hi ${input.name}, a new customer you referred to ${input.programName} just paid. You earned ${input.amount}.`,
-      payable,
-      ...(input.paidOn ? [`It is expected in the payout on ${longDate(input.paidOn)}.`] : []),
-      ...(input.needsPayoutMethod
-        ? [
-            `Tell ${input.programName} how to pay you before then: ${input.payoutMethodUrl ?? input.url}`,
-          ]
-        : []),
+        : `It becomes payable on ${longDate(input.payable.on)}, after the program's hold period.`;
+  const details: Row[] = [
+    {
+      label: typeof input.payable === "object" ? "Payable after the hold" : "Payable",
+      value: payable,
+    },
+    ...(input.paidOn ? [{ label: "Expected payout", value: longDate(input.paidOn) }] : []),
+  ];
+  const methodUrl = input.payoutMethodUrl ?? input.url;
+  return message(
+    input.to,
+    `You earned ${input.amount} from ${input.programName}`,
+    [
+      preheader(`A customer you referred to ${input.programName} just paid.`),
+      eyebrow("Commission earned", "success"),
+      highlight({
+        label: "You earned",
+        value: input.amount,
+        note: `from a new ${input.programName} customer`,
+      }),
+      paragraph(`Hi ${input.name}, a new customer you referred to ${input.programName} just paid.`),
+      rows(details),
+      input.needsPayoutMethod
+        ? callout(`Tell ${input.programName} how to pay you before then.`, "warn", {
+            label: "Add a payout method",
+            url: methodUrl,
+          })
+        : "",
+      button("See your commissions", input.url),
     ],
-    link: { label: "See your commissions", url: input.url },
-  });
+    [
+      `Hi ${input.name}, a new customer you referred to ${input.programName} just paid. You earned ${input.amount}.`,
+      payableText,
+      input.paidOn ? `It is expected in the payout on ${longDate(input.paidOn)}.` : null,
+      input.needsPayoutMethod
+        ? `Tell ${input.programName} how to pay you before then: ${methodUrl}`
+        : null,
+      "",
+      `See your commissions: ${input.url}`,
+    ],
+  );
 }
 
 export function commissionsApprovedEmail(input: {
@@ -196,14 +318,29 @@ export function commissionsApprovedEmail(input: {
   balance: string;
   url: string;
 }): EmailMessage {
-  return simpleEmail({
-    to: input.to,
-    subject: `Commissions approved: ${input.balance} payable`,
-    lines: [
-      `Hi ${input.name}, ${input.count === 1 ? "a commission" : `${input.count} commissions`} from ${input.programName} passed the hold period. Your payable balance is now ${input.balance}.`,
+  const what = input.count === 1 ? "A commission" : `${input.count} commissions`;
+  return message(
+    input.to,
+    `Commissions approved: ${input.balance} payable`,
+    [
+      preheader(`${what} from ${input.programName} passed the hold period.`),
+      eyebrow("Now payable", "success"),
+      highlight({
+        label: "Payable balance",
+        value: input.balance,
+        note: `${what} cleared the hold`,
+      }),
+      paragraph(
+        `Hi ${input.name}, ${what.toLowerCase()} from ${input.programName} passed the hold period, so your payable balance is now ${input.balance}.`,
+      ),
+      button("See when you get paid", input.url),
     ],
-    link: { label: "See when you get paid", url: input.url },
-  });
+    [
+      `Hi ${input.name}, ${what.toLowerCase()} from ${input.programName} passed the hold period. Your payable balance is now ${input.balance}.`,
+      "",
+      `See when you get paid: ${input.url}`,
+    ],
+  );
 }
 
 export function payoutFailedEmail(input: {
@@ -214,16 +351,31 @@ export function payoutFailedEmail(input: {
   error: string | null;
   url: string;
 }): EmailMessage {
-  return simpleEmail({
-    to: input.to,
-    subject: `Your payout of ${input.amount} did not go through`,
-    lines: [
-      `Hi ${input.name}, ${input.programName} could not complete your payout of ${input.amount}. The money stays in your balance.`,
-      ...(input.error ? [`Reason: ${input.error}`] : []),
-      "Please check your payout method.",
+  return message(
+    input.to,
+    `Your payout of ${input.amount} did not go through`,
+    [
+      preheader(`The money stays in your balance. Please check your payout method.`),
+      eyebrow("Payout failed", "danger"),
+      title("Your payout didn’t go through."),
+      paragraph(
+        `Hi ${input.name}, ${input.programName} could not complete your payout of ${input.amount}. The money stays in your balance.`,
+      ),
+      input.error ? callout(`Reason: ${input.error}`, "danger") : "",
+      paragraph("Check your payout method and you’ll be included in the next payout.", {
+        muted: true,
+        size: 15,
+      }),
+      button("Check your payout method", input.url),
     ],
-    link: { label: "Check your payout method", url: input.url },
-  });
+    [
+      `Hi ${input.name}, ${input.programName} could not complete your payout of ${input.amount}. The money stays in your balance.`,
+      input.error ? `Reason: ${input.error}` : null,
+      "Please check your payout method.",
+      "",
+      `Check your payout method: ${input.url}`,
+    ],
+  );
 }
 
 export function payoutMethodNeededEmail(input: {
@@ -233,14 +385,28 @@ export function payoutMethodNeededEmail(input: {
   amount: string;
   url: string;
 }): EmailMessage {
-  return simpleEmail({
-    to: input.to,
-    subject: `Add a payout method to receive ${input.amount}`,
-    lines: [
-      `Hi ${input.name}, ${input.programName} is ready to pay you ${input.amount}, but has no payout method for you yet. Add one and you are included in the next payout.`,
+  return message(
+    input.to,
+    `Add a payout method to receive ${input.amount}`,
+    [
+      preheader(`${input.programName} is ready to pay you ${input.amount}.`),
+      eyebrow("Action needed", "sun"),
+      highlight({
+        label: "Ready to pay you",
+        value: input.amount,
+        note: `from ${input.programName}`,
+      }),
+      paragraph(
+        `Hi ${input.name}, ${input.programName} is ready to pay you, but has no payout method for you yet. Add one and you’re included in the next payout.`,
+      ),
+      button("Add a payout method", input.url),
     ],
-    link: { label: "Add a payout method", url: input.url },
-  });
+    [
+      `Hi ${input.name}, ${input.programName} is ready to pay you ${input.amount}, but has no payout method for you yet. Add one and you are included in the next payout.`,
+      "",
+      `Add a payout method: ${input.url}`,
+    ],
+  );
 }
 
 /** To the owner and admins when the scheduled batch is ready. */
@@ -249,14 +415,29 @@ export function payoutBatchReadyEmail(input: {
   payouts: number;
   url: string;
 }): EmailMessage {
-  return simpleEmail({
-    to: input.to,
-    subject: `Payout batch ready: ${input.payouts} ${input.payouts === 1 ? "partner" : "partners"}`,
-    lines: [
-      "Your scheduled payout batch is ready. Download the CSV, pay each partner, then mark them paid.",
+  const who = `${input.payouts} ${input.payouts === 1 ? "partner" : "partners"}`;
+  return message(
+    input.to,
+    `Payout batch ready: ${who}`,
+    [
+      preheader(`Your scheduled payout batch is ready for ${who}.`),
+      eyebrow("Payouts"),
+      title(`Batch ready: ${who}.`),
+      paragraph("Your scheduled payout batch is ready. Three steps:"),
+      steps([
+        "Download the CSV.",
+        "Pay each partner.",
+        "Mark them paid — partners get a confirmation email.",
+      ]),
+      button("Open payouts", input.url),
     ],
-    link: { label: "Open payouts", url: input.url },
-  });
+    [
+      `Payout batch ready: ${who}.`,
+      "Your scheduled payout batch is ready. Download the CSV, pay each partner, then mark them paid.",
+      "",
+      `Open payouts: ${input.url}`,
+    ],
+  );
 }
 
 /** To an approved partner when their program is archived or reaches its end date. */
@@ -266,15 +447,31 @@ export function programEndedEmail(input: {
   programName: string;
   url: string;
 }): EmailMessage {
-  return simpleEmail({
-    to: input.to,
-    subject: `${input.programName} has ended`,
-    lines: [
+  return message(
+    input.to,
+    `${input.programName} has ended`,
+    [
+      preheader(`Your links and discount codes no longer work. What you earned is still paid.`),
+      eyebrow("Program ended"),
+      title(`${input.programName} has ended.`),
+      paragraph(`Hi ${input.name}, the ${input.programName} partner program has ended.`),
+      callout("Your links and discount codes no longer work. Please stop sharing them.", "warn"),
+      paragraph(
+        "Customers you already referred keep earning you commission under the program’s terms, and what you have earned is still paid.",
+        {
+          muted: true,
+          size: 15,
+        },
+      ),
+      button("Open your partner portal", input.url),
+    ],
+    [
       `Hi ${input.name}, the ${input.programName} partner program has ended, so your links and discount codes no longer work. Please stop sharing them.`,
       "Customers you already referred keep earning you commission under the program's terms, and what you have earned is still paid.",
+      "",
+      `Open your partner portal: ${input.url}`,
     ],
-    link: { label: "Open your partner portal", url: input.url },
-  });
+  );
 }
 
 /** To a partner whose payout was marked paid. */
@@ -286,13 +483,22 @@ export function payoutPaidEmail(input: {
   reference: string | null;
   url: string;
 }): EmailMessage {
-  return simpleEmail({
-    to: input.to,
-    subject: `Payout sent: ${input.amount}`,
-    lines: [
-      `Hi ${input.name}, your payout of ${input.amount} for ${input.programName} was marked as paid.`,
-      ...(input.reference ? [`Reference: ${input.reference}`] : []),
+  return message(
+    input.to,
+    `Payout sent: ${input.amount}`,
+    [
+      preheader(`${input.programName} marked your payout of ${input.amount} as paid.`),
+      eyebrow("Payout sent", "success"),
+      highlight({ label: "Paid to you", value: input.amount, note: `by ${input.programName}` }),
+      paragraph(`Hi ${input.name}, your payout for ${input.programName} was marked as paid.`),
+      input.reference ? rows([{ label: "Reference", value: input.reference, kind: "mono" }]) : "",
+      button("See your payouts", input.url),
     ],
-    link: { label: "See your payouts", url: input.url },
-  });
+    [
+      `Hi ${input.name}, your payout of ${input.amount} for ${input.programName} was marked as paid.`,
+      input.reference ? `Reference: ${input.reference}` : null,
+      "",
+      `See your payouts: ${input.url}`,
+    ],
+  );
 }

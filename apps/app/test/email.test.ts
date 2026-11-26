@@ -147,8 +147,12 @@ describe("branded emails", () => {
     websiteUrl: "https://podwise.ai",
   };
 
-  it("leaves emails alone until the owner names the company", () => {
-    expect(brandEmail(message, { name: " ", logoUrl: null, websiteUrl: null })).toEqual(message);
+  it("says what runs the program until the owner names the company", () => {
+    const unbranded = brandEmail(message, { name: " ", logoUrl: null, websiteUrl: null });
+    expect(unbranded.senderName).toBeUndefined();
+    expect(unbranded.text).toBe(message.text);
+    expect(unbranded.html).toContain("<p>Hello</p>");
+    expect(unbranded.html).toContain("powered by");
   });
 
   it("wraps the email in the company's logo and name and sends it under that name", async () => {
@@ -163,11 +167,12 @@ describe("branded emails", () => {
     );
     expect(branded.subject).toBe("Sign in to Podwise");
     expect(branded.html).toContain('<img src="https://podwise.ai/logo.png"');
-    expect(branded.html).toContain(">Podwise</span>");
-    expect(branded.html).toContain(">podwise.ai</a>");
-    expect(branded.text).toMatch(/sign in to Podwise\./);
+    expect(branded.html).toContain(">Podwise</a></td>");
+    expect(branded.html).toContain("Sign in to Podwise.</h1>");
+    expect(branded.html).toContain(`<a href="https://podwise.ai"`);
+    expect(branded.text).toMatch(/^Sign in to Podwise\n/);
     expect(branded.text).toMatch(/--\nPodwise\nhttps:\/\/podwise\.ai$/);
-    expect(branded.html.toLowerCase()).not.toContain("betterrewards");
+    expect(branded.html).toContain("Partner program powered by");
 
     const sent: SendMailOptions[] = [];
     const transport: MailTransport = { sendMail: async (mail) => void sent.push(mail) };
