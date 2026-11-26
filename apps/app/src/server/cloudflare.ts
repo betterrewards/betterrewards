@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { and, eq, isNull, like, ne, or } from "drizzle-orm";
 import { getContext } from "./context";
 import { closeDatabase, createDatabase } from "./db/index";
 import { jobTicks, settings } from "./db/schema/index";
@@ -34,17 +34,33 @@ const databaseUrlOf = (bindings: CloudflareBindings) =>
   bindings.HYPERDRIVE?.connectionString ?? stringVars(bindings).DATABASE_URL ?? "";
 
 /**
- * APP_URL is optional on Cloudflare, so a one-click deploy works before anyone knows its
- * workers.dev address: requests then use the address they arrived at. Set it once the app has
- * its own domain (and always with TRACKING_DOMAIN, whose requests arrive at another host).
+ * APP_URL is optional on Cloudflare, so neither a one-click deploy nor adding a custom domain
+ * needs a code change: requests use the address they arrive at, and the app remembers its
+ * address for work outside requests (cron emails, the bare short-link domain), preferring a
+ * custom domain over workers.dev. Setting APP_URL pins the address instead.
  */
 function configuredAppUrl(bindings: CloudflareBindings): string | undefined {
-  const vars = stringVars(bindings);
-  if (vars.APP_URL) return vars.APP_URL;
-  if (vars.TRACKING_DOMAIN) {
-    throw new Error("Set APP_URL in wrangler.jsonc: it is required with TRACKING_DOMAIN");
+  return stringVars(bindings).APP_URL || undefined;
+}
+
+/** The address Cloudflare gives every Worker, used until the app has its own domain. */
+export const isPlatformAddress = (url: string) => new URL(url).hostname.endsWith(".workers.dev");
+
+/** Whether `seen` should replace the remembered address: a custom domain is never replaced by workers.dev. */
+export const shouldRemember = (seen: string, remembered: string | null) =>
+  seen !== remembered && (!remembered || !isPlatformAddress(seen) || isPlatformAddress(remembered));
+
+/** The address a request runs with: its own, or the app's when it came in on the short-link domain. */
+export function requestAppUrl(
+  requestUrl: string,
+  trackingDomain: string | undefined,
+  remembered: string | null,
+): string {
+  const url = new URL(requestUrl);
+  if (trackingDomain && url.hostname === trackingDomain.toLowerCase() && remembered) {
+    return remembered;
   }
-  return undefined;
+  return url.origin;
 }
 
 // Parsed once per isolate. Hyperdrive's connection string is read on every request and the
@@ -70,34 +86,48 @@ function workerConfig(bindings: CloudflareBindings, appUrl: string): WorkerConfi
   return config;
 }
 
-// The address last stored, so the database is written only when it changes.
-let rememberedAppUrl: string | undefined;
+// The address last stored or read in this isolate, so the database is written only when it changes.
+let rememberedAppUrl: string | null | undefined;
 
-/** Without APP_URL: stores the address requests arrive at, for the cron tick's emails. */
+/** Without APP_URL: stores the address requests arrive at, for work outside requests. */
 async function rememberAppUrl(appUrl: string): Promise<void> {
-  if (rememberedAppUrl === appUrl) return;
+  if (rememberedAppUrl !== undefined && !shouldRemember(appUrl, rememberedAppUrl)) return;
   try {
+    const keepCustomDomain = isPlatformAddress(appUrl)
+      ? or(isNull(settings.appUrlSeen), like(settings.appUrlSeen, "%.workers.dev"))
+      : undefined;
     await getContext()
       .db.update(settings)
       .set({ appUrlSeen: appUrl })
       .where(
-        and(eq(settings.id, 1), or(isNull(settings.appUrlSeen), ne(settings.appUrlSeen, appUrl))),
+        and(
+          eq(settings.id, 1),
+          or(isNull(settings.appUrlSeen), ne(settings.appUrlSeen, appUrl)),
+          keepCustomDomain,
+        ),
       );
-    rememberedAppUrl = appUrl;
+    // Without a known address the database may hold a custom domain that workers.dev did not replace.
+    if (rememberedAppUrl !== undefined || !isPlatformAddress(appUrl)) rememberedAppUrl = appUrl;
   } catch (error) {
     console.error("[setup] could not store the app address", error);
   }
 }
 
-/** The address stored by rememberAppUrl; null before the app was first opened. */
-async function storedAppUrl(databaseUrl: string): Promise<string | null> {
+/**
+ * The address stored by rememberAppUrl; null before the app was first opened. `cached` allows
+ * this isolate's copy (short-link requests); cron ticks read the database, as a domain may have
+ * been added since.
+ */
+async function storedAppUrl(databaseUrl: string, cached = false): Promise<string | null> {
+  if (cached && rememberedAppUrl) return rememberedAppUrl;
   const db = createDatabase(databaseUrl, { max: 1 });
   try {
     const [row] = await db
       .select({ appUrl: settings.appUrlSeen })
       .from(settings)
       .where(eq(settings.id, 1));
-    return row?.appUrl ?? null;
+    rememberedAppUrl = row?.appUrl ?? null;
+    return rememberedAppUrl;
   } catch {
     return null; // Not set up yet.
   } finally {
@@ -161,6 +191,20 @@ async function prepareWorker(env: Env): Promise<void> {
   workerReady = true;
 }
 
+/**
+ * The address emails from a request's jobs link to. A request that came in on workers.dev after
+ * the app got its own domain (an owner approving a partner there, say) still links to the domain.
+ */
+async function jobsAppUrl(
+  current: string,
+  configured: string | undefined,
+  bindings: CloudflareBindings,
+): Promise<string> {
+  if (configured || !isPlatformAddress(current)) return current;
+  const stored = await storedAppUrl(databaseUrlOf(bindings));
+  return stored && !isPlatformAddress(stored) ? stored : current;
+}
+
 export async function handleFetch(
   app: FetchApp,
   request: Request,
@@ -168,7 +212,17 @@ export async function handleFetch(
   ctx: WorkerExecutionContext,
 ): Promise<Response> {
   const configured = configuredAppUrl(bindings);
-  const { env } = workerConfig(bindings, configured ?? new URL(request.url).origin);
+  const trackingDomain = stringVars(bindings).TRACKING_DOMAIN;
+  const onTrackingHost =
+    !configured && trackingDomain && new URL(request.url).hostname === trackingDomain.toLowerCase();
+  const appUrl =
+    configured ??
+    requestAppUrl(
+      request.url,
+      trackingDomain,
+      onTrackingHost ? await storedAppUrl(databaseUrlOf(bindings), true) : null,
+    );
+  const { env } = workerConfig(bindings, appUrl);
   return runInScope({ env, bindings }, async () => {
     try {
       await prepareWorker(env);
@@ -182,8 +236,14 @@ export async function handleFetch(
     }
     const { result, queued } = await trackQueuedJobs(() => app.fetch(request));
     // After the response: the request's writes are committed, and the visitor does not wait.
-    if (queued.size > 0) ctx.waitUntil(workAfterResponse(queued));
-    if (!configured) ctx.waitUntil(rememberAppUrl(env.APP_URL));
+    if (queued.size > 0) {
+      ctx.waitUntil(
+        jobsAppUrl(env.APP_URL, configured, bindings).then((jobsUrl) =>
+          workAfterResponse(queued, { appUrl: jobsUrl }),
+        ),
+      );
+    }
+    if (!configured && !onTrackingHost) ctx.waitUntil(rememberAppUrl(env.APP_URL));
     return result;
   });
 }

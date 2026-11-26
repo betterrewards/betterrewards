@@ -40,6 +40,8 @@ export async function workQueues(options: {
   since?: Date | null;
   queues?: readonly QueueName[];
   supervise?: boolean;
+  /** The address emails link to, when it is not the current request's (see cloudflare.ts). */
+  appUrl?: string;
 }): Promise<TickResult> {
   const ctx = getContext();
   const { gateway, account } = await getStripe(ctx);
@@ -57,7 +59,7 @@ export async function workQueues(options: {
       now: () => new Date(),
       network: ctx.network,
       mailer: ctx.mailer,
-      appUrl: ctx.env.APP_URL,
+      appUrl: options.appUrl ?? ctx.env.APP_URL,
     };
     return runTick(boss, createJobHandlers(deps), {
       now: options.now,
@@ -98,12 +100,16 @@ export function queuesAfterRequest(queued: ReadonlySet<QueueName>): QueueName[] 
 export const AFTER_RESPONSE_BUDGET_MS = 20_000;
 
 /** Works off what a request queued; errors are logged, the cron tick retries. */
-export async function workAfterResponse(queued: ReadonlySet<QueueName>): Promise<void> {
+export async function workAfterResponse(
+  queued: ReadonlySet<QueueName>,
+  options: { appUrl?: string } = {},
+): Promise<void> {
   try {
     await workQueues({
       now: new Date(),
       budgetMs: AFTER_RESPONSE_BUDGET_MS,
       queues: queuesAfterRequest(queued),
+      appUrl: options.appUrl,
     });
   } catch (error) {
     console.error("[jobs] after-response work failed", error);

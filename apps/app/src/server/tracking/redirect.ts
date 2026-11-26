@@ -54,7 +54,11 @@ export async function handleTrackingHost(
   }
   const segments = url.pathname.split("/").filter(Boolean);
   if (segments.length !== 1 || !segments[0]) {
-    return segments.length === 0 ? Response.redirect(ctx.env.APP_URL, 302) : notFoundPage();
+    // The bare short-link domain leads to the app, unless the app's address is not known yet.
+    const app = new URL(ctx.env.APP_URL);
+    return segments.length === 0 && app.hostname !== trackingDomain
+      ? Response.redirect(app.origin, 302)
+      : notFoundPage();
   }
 
   const ip = clientIp(request, ctx.env.TRUST_PROXY, socketIp, ctx.env.TRUST_PROXY_HOPS);

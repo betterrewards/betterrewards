@@ -101,6 +101,12 @@ const handledEvents = () =>
   [...HANDLED_STRIPE_EVENTS] as Stripe.WebhookEndpointCreateParams.EnabledEvent[];
 
 export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeAccount {
+  const hasEndpointAt = async (url: string) => {
+    for await (const endpoint of stripe.webhookEndpoints.list({ limit: 100 })) {
+      if (endpoint.url === url) return true;
+    }
+    return false;
+  };
   return {
     async checkPermissions() {
       // A read call proves the read grant; write grants are only exercised when used
@@ -243,12 +249,19 @@ export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeA
         if (input.existingId && input.haveSecret) {
           try {
             const endpoint = await stripe.webhookEndpoints.retrieve(input.existingId);
-            if (endpoint.url === webhookUrl) {
+            // Ours at an earlier address (the app moved to its own domain): move it, keeping
+            // its signing secret, rather than leave it delivering to the old address.
+            const moved =
+              endpoint.url !== webhookUrl &&
+              endpoint.metadata?.created_by === CREATED_BY.created_by &&
+              !(await hasEndpointAt(webhookUrl));
+            if (endpoint.url === webhookUrl || moved) {
               const missing = endpoint.enabled_events.includes("*")
                 ? []
                 : HANDLED_STRIPE_EVENTS.filter((type) => !endpoint.enabled_events.includes(type));
-              if (missing.length > 0 || endpoint.status === "disabled") {
+              if (moved || missing.length > 0 || endpoint.status === "disabled") {
                 await stripe.webhookEndpoints.update(endpoint.id, {
+                  url: webhookUrl,
                   enabled_events: handledEvents(),
                   disabled: false,
                 });

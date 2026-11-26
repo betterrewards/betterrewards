@@ -34,7 +34,8 @@
   //   STRIPE_WEBHOOK_SECRET, GOOGLE_CLIENT_SECRET, NETWORK_PRIVATE_KEY, SMTP_PASSWORD.
   "vars": {
     "NODE_ENV": "production",
-    "APP_URL": "https://rewards.example.com",
+    // Optional: without it the app uses the address it is opened at, preferring a custom domain.
+    // "APP_URL": "https://rewards.example.com",
     "EMAIL_TRANSPORT": "cloudflare",
     "EMAIL_FROM": "Rewards <rewards@example.com>",
     // "TRACKING_DOMAIN": "go.example.com",

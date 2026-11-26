@@ -35,8 +35,14 @@ After the deploy, **turn Hyperdrive's query caching off**:
 Settings in the dashboard. Until then the app shows a page saying so. Then open the
 `workers.dev` address and sign in with `OWNER_EMAIL`. The first request creates the database
 tables and job queues, so it takes a few seconds (longer when the database is far away).
-`APP_URL` is optional: the app uses the address it is opened at, until you set `APP_URL` in
-`wrangler.jsonc` of your copy, which you should do when you add your own domain.
+
+**Your own domain** needs no code change: Workers → your Worker → Settings → Domains & Routes →
+Add → Custom domain, e.g. `rewards.example.com`, then open the app there once. The app uses the
+address it is opened at, and from then on emails and the short-link domain use your domain
+rather than `workers.dev`. Other settings, such as `TRACKING_DOMAIN` (add it as a second custom
+domain) or `GOOGLE_CLIENT_ID`, go under Settings → Variables and Secrets; deploys keep them.
+Add the domain before the Stripe step if you can, so Stripe's webhook goes to it. Added later,
+save the Stripe key again (Settings → Stripe) and the webhook moves to your domain.
 
 The rest of this guide sets up the same by hand.
 
@@ -91,8 +97,9 @@ cp wrangler.example.jsonc wrangler.jsonc   # in apps/app; wrangler.jsonc is git-
 In `wrangler.jsonc`:
 
 - `hyperdrive[0].id`: the id from step 2.
-- `vars.APP_URL`: the public address, e.g. `https://rewards.example.com`. Optional without
-  `TRACKING_DOMAIN`: the app then uses the address it is opened at.
+- `vars.APP_URL`: optional. Without it the app uses the address it is opened at, preferring
+  your custom domain over `workers.dev`. Set it, e.g. `https://rewards.example.com`, to pin the
+  address.
 - `routes`: the same host as a custom domain. Add the short-link host too if you set
   `TRACKING_DOMAIN` (see [Tracking and domains](tracking-and-domains.md)).
 - `vars.EMAIL_FROM` and the email option below.
@@ -134,8 +141,8 @@ pnpm --filter @betterrewards/app deploy:cf
 ```
 
 This builds the Worker (`BR_TARGET=cloudflare`) into `apps/app/dist` and runs `wrangler deploy`.
-Open `APP_URL`, sign in with the owner email and follow the setup steps. The Stripe step creates
-the webhook endpoint at `https://<APP_URL>/api/stripe/webhook` for you.
+Open your domain, sign in with the owner email and follow the setup steps. The Stripe step creates
+the webhook endpoint at `https://<your domain>/api/stripe/webhook` for you.
 
 Logs: `npx wrangler tail`, or Workers → betterrewards → Logs in the dashboard. A cron tick that
 did something logs `[jobs] tick: …`.

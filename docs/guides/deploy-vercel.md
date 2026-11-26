@@ -60,9 +60,14 @@ Environment Variables) and redeploy. SMTP works too: set `SMTP_HOST`, `SMTP_PORT
 `SMTP_USER` and `SMTP_PASSWORD` instead.
 
 When the deployment is ready, open it and sign in with `OWNER_EMAIL`. The first request creates
-the database tables and job queues, so it takes a few seconds. `APP_URL` defaults to the
-project's production domain (your custom domain once you add one). Then follow the setup steps
-on the Overview page.
+the database tables and job queues, so it takes a few seconds. Then follow the setup steps on
+the Overview page.
+
+**Your own domain** needs no code change and no `APP_URL`: add it under Settings → Domains, then
+redeploy (Deployments → the latest → Redeploy). The app follows the project's production
+domain, your custom domain once you add one. Add it before the Stripe step if you can, so
+Stripe's webhook goes to it. Added later, save the Stripe key again (Settings → Stripe) and the
+webhook moves to your domain.
 
 The rest of this guide sets up the same by hand.
 
@@ -124,9 +129,9 @@ Preview at a separate Neon branch) so previews never work the production queues.
 ## 4. Deploy and domains
 
 Deploy. Then Settings → Domains: add your host (and `TRACKING_DOMAIN` if you use short links)
-and redeploy; `APP_URL` follows the production domain unless you set it. Open `APP_URL`, sign in with the owner email
-and follow the setup steps. The Stripe step creates the webhook endpoint at
-`https://<APP_URL>/api/stripe/webhook` for you.
+and redeploy; `APP_URL` follows the production domain unless you set it. Open your domain, sign
+in with the owner email and follow the setup steps. The Stripe step creates the webhook endpoint
+at `https://<your domain>/api/stripe/webhook` for you.
 
 Check background jobs: `npx vercel schedules invoke betterrewards-jobs` runs the schedule now
 (through Vercel, with the `CRON_SECRET` header), and the function logs show
