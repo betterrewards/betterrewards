@@ -34,6 +34,7 @@ import {
   type DisputePayload,
   type InvoicePayload,
   invoiceLineToRevenue,
+  type PaymentIntentPayload,
   type SubscriptionPayload,
   stripeIdOf,
 } from "./normalize";
@@ -101,6 +102,13 @@ async function dispatch(deps: ProcessDeps, event: Stripe.Event): Promise<Outcome
       return handleCheckout(deps, event.id, object as CheckoutSessionPayload, occurredAt);
     case "invoice_paid":
       return handleInvoicePaid(deps, event.id, object as InvoicePayload, occurredAt);
+    case "payment_intent_succeeded":
+      return handlePaymentIntentSucceeded(
+        deps,
+        event.id,
+        object as PaymentIntentPayload,
+        occurredAt,
+      );
     case "charge_refunded": {
       const charge = object as ChargePayload;
       return applyReversal(deps, {
@@ -331,14 +339,26 @@ async function handleCheckout(
   occurredAt: Date,
 ): Promise<Outcome> {
   // Guest payments have no Stripe customer; they are keyed by the session (no renewals).
-  const customerKey = stripeIdOf(session.customer) ?? `guest:${session.id}`;
-  const signals: Signals = {
-    clickId: clickIdFromSignals({
-      clientReferenceId: session.client_reference_id,
-      metadata: session.metadata,
-    }),
-    promotionCodeIds: promotionCodeIdsFromDiscounts(session.discounts),
-    customerEmail: session.customer_details?.email ?? session.customer_email ?? null,
+  const customerId = stripeIdOf(session.customer);
+  const customerKey = customerId ?? `guest:${session.id}`;
+  const sessionClickId = clickIdFromSignals({
+    clientReferenceId: session.client_reference_id,
+    metadata: session.metadata,
+  });
+  const signals = async (): Promise<Signals> => {
+    // Fall back to metadata.br_click_id stored on the Stripe Customer at signup when the
+    // Checkout Session itself does not carry a click id (e.g. cookie expired or cross-device).
+    const customerMetadata =
+      !sessionClickId && customerId && deps.gateway?.getCustomerMetadata
+        ? await deps.gateway.getCustomerMetadata(customerId)
+        : null;
+    return {
+      clickId:
+        sessionClickId ??
+        (customerMetadata ? clickIdFromSignals({ metadata: customerMetadata }) : null),
+      promotionCodeIds: promotionCodeIdsFromDiscounts(session.discounts),
+      customerEmail: session.customer_details?.email ?? session.customer_email ?? null,
+    };
   };
 
   // One-time payments are commissioned from the session. Subscription payments are
@@ -358,7 +378,7 @@ async function handleCheckout(
   return deps.db.transaction(async (tx) => {
     const { referral, decision } = await resolveReferral(tx, {
       customerKey,
-      signals: async () => signals,
+      signals,
       occurredAt,
       installCheckClickId: deps.installCheckClickId,
     });
@@ -437,6 +457,78 @@ async function handleInvoicePaid(
           paymentKey,
           currency: invoice.currency,
           occurredAt: paidAt ? new Date(paidAt * 1000) : occurredAt,
+          lineItems,
+        },
+        settlement,
+      ),
+    });
+    return { ...earning, referralId: referral.id, decision };
+  });
+}
+
+/**
+ * Handles standalone PaymentIntents (e.g. Stripe Elements or direct `stripe.paymentIntents.create`).
+ * PaymentIntents belonging to a Checkout Session or Stripe Invoice are skipped so they continue
+ * to be commissioned with exact line items, taxes and discounts by `checkout.session.completed`
+ * or `invoice.paid`.
+ */
+async function handlePaymentIntentSucceeded(
+  deps: ProcessDeps,
+  eventId: string,
+  pi: PaymentIntentPayload,
+  occurredAt: Date,
+): Promise<Outcome> {
+  if (stripeIdOf(pi.invoice)) return { result: "skipped", reason: "handled_by_invoice" };
+  const amount = pi.amount_received && pi.amount_received > 0 ? pi.amount_received : pi.amount;
+  if (amount <= 0) return { result: "skipped", reason: "nothing_paid" };
+
+  const gateway = requireGateway(deps);
+  const [fromCheckout, fromInvoice] = await Promise.all([
+    gateway.hasCheckoutSessionForPaymentIntent?.(pi.id) ?? Promise.resolve(false),
+    gateway.hasInvoiceForPaymentIntent?.(pi.id) ?? Promise.resolve(false),
+  ]);
+  if (fromCheckout) return { result: "skipped", reason: "handled_by_checkout" };
+  if (fromInvoice) return { result: "skipped", reason: "handled_by_invoice" };
+
+  const settlement = (await gateway.getPaymentSettlement?.(pi.id)) ?? null;
+  const customerId = stripeIdOf(pi.customer);
+  const customerKey = customerId ?? `guest:${pi.id}`;
+  const piClickId = clickIdFromSignals({ metadata: pi.metadata });
+
+  const signals = async (): Promise<Signals> => {
+    const [customerMetadata, customerEmail] = await Promise.all([
+      !piClickId && customerId ? gateway.getCustomerMetadata(customerId) : Promise.resolve(null),
+      !pi.receipt_email && customerId && gateway.getCustomerEmail
+        ? gateway.getCustomerEmail(customerId)
+        : Promise.resolve(null),
+    ]);
+    return {
+      clickId:
+        piClickId ?? (customerMetadata ? clickIdFromSignals({ metadata: customerMetadata }) : null),
+      promotionCodeIds: [],
+      customerEmail: pi.receipt_email ?? customerEmail ?? null,
+    };
+  };
+
+  const productId = pi.metadata?.br_product_id?.trim() || null;
+  const lineItems = [{ amount, taxAmount: 0, stripeProductId: productId }];
+
+  return deps.db.transaction(async (tx) => {
+    const { referral, decision } = await resolveReferral(tx, {
+      customerKey,
+      signals,
+      occurredAt,
+      installCheckClickId: deps.installCheckClickId,
+    });
+    if (!referral) return { result: "unattributed", reason: decision };
+    const earning = await recordEarning(deps, tx, {
+      referral,
+      eventId,
+      payment: settlePayment(
+        {
+          paymentKey: pi.id,
+          currency: pi.currency,
+          occurredAt,
           lineItems,
         },
         settlement,

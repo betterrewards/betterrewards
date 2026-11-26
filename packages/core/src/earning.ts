@@ -14,7 +14,7 @@ import {
   type PaymentSettlement,
 } from "./shared/currency";
 
-/** A successful payment, normalized from a Stripe invoice or Checkout Session. */
+/** A successful payment, normalized from a Stripe invoice, Checkout Session, or PaymentIntent. */
 export type NormalizedPayment = {
   /** Stable id of the money movement (PaymentIntent or charge). One earning per key. */
   paymentKey: string;
@@ -107,6 +107,7 @@ export function planEarning(input: {
 export type StripeEventCategory =
   | "checkout_completed"
   | "invoice_paid"
+  | "payment_intent_succeeded"
   | "charge_refunded"
   | "dispute_created"
   | "subscription_updated"
@@ -117,6 +118,7 @@ const STRIPE_EVENT_CATEGORIES: Record<string, StripeEventCategory> = {
   "checkout.session.completed": "checkout_completed",
   "checkout.session.async_payment_succeeded": "checkout_completed",
   "invoice.paid": "invoice_paid",
+  "payment_intent.succeeded": "payment_intent_succeeded",
   "charge.refunded": "charge_refunded",
   "charge.dispute.created": "dispute_created",
   "customer.subscription.updated": "subscription_updated",

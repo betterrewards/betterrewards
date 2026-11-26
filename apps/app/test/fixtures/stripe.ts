@@ -105,10 +105,70 @@ export function chargeRefunded(input: {
   };
 }
 
+export function checkoutSessionCompleted(input: {
+  id: string;
+  mode: "payment" | "subscription";
+  paymentIntent?: string | null;
+  customer?: string | null;
+  clientReferenceId?: string | null;
+  metadata?: Record<string, string>;
+  customerEmail?: string | null;
+  currency?: string;
+  paymentStatus?: "paid" | "unpaid" | "no_payment_required";
+  createdAt: Date;
+}) {
+  return {
+    id: input.id,
+    object: "checkout.session",
+    mode: input.mode,
+    status: "complete",
+    payment_status: input.paymentStatus ?? "paid",
+    customer: input.customer ?? null,
+    client_reference_id: input.clientReferenceId ?? null,
+    metadata: input.metadata ?? {},
+    customer_email: input.customerEmail ?? null,
+    customer_details: input.customerEmail ? { email: input.customerEmail } : null,
+    currency: input.currency ?? "usd",
+    payment_intent: input.paymentIntent ?? null,
+    subscription: null,
+    discounts: [],
+    created: Math.floor(input.createdAt.getTime() / 1000),
+  };
+}
+
+export function paymentIntentSucceeded(input: {
+  id: string;
+  amount: number;
+  amountReceived?: number;
+  currency?: string;
+  customer?: string | null;
+  metadata?: Record<string, string>;
+  receiptEmail?: string | null;
+  invoice?: string | null;
+  createdAt: Date;
+}) {
+  return {
+    id: input.id,
+    object: "payment_intent",
+    status: "succeeded",
+    amount: input.amount,
+    amount_received: input.amountReceived ?? input.amount,
+    currency: input.currency ?? "usd",
+    customer: input.customer ?? null,
+    metadata: input.metadata ?? {},
+    receipt_email: input.receiptEmail ?? null,
+    ...(input.invoice ? { invoice: input.invoice } : {}),
+    created: Math.floor(input.createdAt.getTime() / 1000),
+  };
+}
+
 /** In-memory stand-in for the Stripe API reads made during processing. */
 export class FakeStripeGateway implements StripeGateway {
   customerMetadata = new Map<string, Record<string, string>>();
+  customerEmails = new Map<string, string>();
   invoicePaymentIntents = new Map<string, string>();
+  checkoutPaymentIntents = new Set<string>();
+  invoiceManagedPaymentIntents = new Set<string>();
   checkoutLineItems = new Map<string, RevenueLineItem[]>();
   paymentSettlements = new Map<string, PaymentSettlement>();
   charges = new Map<
@@ -139,6 +199,9 @@ export class FakeStripeGateway implements StripeGateway {
   async getCustomerMetadata(customerId: string) {
     return this.customerMetadata.get(customerId) ?? {};
   }
+  async getCustomerEmail(customerId: string) {
+    return this.customerEmails.get(customerId) ?? null;
+  }
   async getCharge(chargeId: string) {
     const charge = this.charges.get(chargeId);
     if (!charge) throw new Error(`unknown charge ${chargeId}`);
@@ -146,5 +209,15 @@ export class FakeStripeGateway implements StripeGateway {
   }
   async getPaymentSettlement(paymentIntentId: string) {
     return this.paymentSettlements.get(paymentIntentId) ?? null;
+  }
+  async hasCheckoutSessionForPaymentIntent(paymentIntentId: string) {
+    return this.checkoutPaymentIntents.has(paymentIntentId);
+  }
+  async hasInvoiceForPaymentIntent(paymentIntentId: string) {
+    if (this.invoiceManagedPaymentIntents.has(paymentIntentId)) return true;
+    for (const pi of this.invoicePaymentIntents.values()) {
+      if (pi === paymentIntentId) return true;
+    }
+    return false;
   }
 }

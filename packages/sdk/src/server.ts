@@ -16,7 +16,10 @@ export function readClickId(cookieHeader: string | null | undefined): string | n
   return null;
 }
 
-/** Metadata to set on the Stripe customer at signup: `stripe.customers.create({ metadata })`. */
+/**
+ * Metadata to attach to a Stripe customer at signup (`stripe.customers.create({ metadata })`)
+ * or a standalone PaymentIntent (`stripe.paymentIntents.create({ metadata })`).
+ */
 export function referralMetadata(clickId: string | null | undefined): Record<string, string> {
   return isClickId(clickId) ? { [CLICK_METADATA_KEY]: clickId } : {};
 }

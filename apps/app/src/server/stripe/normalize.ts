@@ -110,3 +110,16 @@ export type SubscriptionPayload = {
   status: string;
   ended_at?: number | null;
 };
+
+export type PaymentIntentPayload = {
+  id: string;
+  amount: number;
+  amount_received?: number;
+  currency: string;
+  customer: IdOrObject;
+  metadata: Record<string, string> | null;
+  receipt_email?: string | null;
+  /** Present on older Stripe API versions when the PaymentIntent belongs to an invoice. */
+  invoice?: IdOrObject;
+  created: number;
+};

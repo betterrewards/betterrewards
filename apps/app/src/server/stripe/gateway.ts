@@ -28,6 +28,12 @@ export interface StripeGateway {
    * settled amount. Requires `Charges: Read` and `Balance Transactions: Read`.
    */
   getPaymentSettlement?(paymentIntentId: string): Promise<PaymentSettlement | null>;
+  /** Whether a Checkout Session owns this PaymentIntent (handled via checkout.session.completed). */
+  hasCheckoutSessionForPaymentIntent?(paymentIntentId: string): Promise<boolean>;
+  /** Whether a Stripe Invoice owns this PaymentIntent (handled via invoice.paid). */
+  hasInvoiceForPaymentIntent?(paymentIntentId: string): Promise<boolean>;
+  /** Customer email for self-referral checks when a PaymentIntent has no receipt_email. */
+  getCustomerEmail?(customerId: string): Promise<string | null>;
 }
 
 export type CheckoutSignals = {
@@ -150,6 +156,27 @@ export function createStripeGateway(stripe: Stripe): StripeGateway {
         settledCurrency: bt.currency,
         exchangeRate: bt.exchange_rate,
       };
+    },
+
+    async hasCheckoutSessionForPaymentIntent(paymentIntentId) {
+      const sessions = await stripe.checkout.sessions.list({
+        payment_intent: paymentIntentId,
+        limit: 1,
+      });
+      return sessions.data.length > 0;
+    },
+
+    async hasInvoiceForPaymentIntent(paymentIntentId) {
+      const payments = await stripe.invoicePayments.list({
+        payment: { type: "payment_intent", payment_intent: paymentIntentId },
+        limit: 1,
+      });
+      return payments.data.length > 0;
+    },
+
+    async getCustomerEmail(customerId) {
+      const customer = await stripe.customers.retrieve(customerId);
+      return "deleted" in customer && customer.deleted ? null : (customer.email ?? null);
     },
   };
 }
