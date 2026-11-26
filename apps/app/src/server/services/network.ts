@@ -60,6 +60,7 @@ import {
   users,
 } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
+import { DEFAULT_NETWORK_URL, isAllowedNetworkUrl } from "../env";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { balances } from "./ledger";
@@ -72,8 +73,7 @@ import type { StripeAccount } from "../stripe/account";
 // partner email hashes (when enabled), application decisions, daily counts, and real-time
 // summaries for already-linked partners. Never customer PII, Stripe ids or payout details.
 
-/** Official betterrewards network origin; NETWORK_URL overrides it for local dev and tests. */
-export const DEFAULT_NETWORK_URL = "https://app.betterrewards.network";
+export { DEFAULT_NETWORK_URL, isAllowedNetworkUrl };
 
 export type NetworkConfig = {
   networkUrl: string;
@@ -112,7 +112,14 @@ export function decryptNetworkSecret(authSecret: SecretList, value: string): str
 }
 
 export function oauthNetworkOrigin(env: { NETWORK_URL?: string }): string {
-  return new URL(env.NETWORK_URL ?? DEFAULT_NETWORK_URL).origin;
+  const raw = env.NETWORK_URL?.trim();
+  if (!raw) return DEFAULT_NETWORK_URL;
+  if (!isAllowedNetworkUrl(raw)) {
+    throw new Error(
+      `NETWORK_URL must be ${DEFAULT_NETWORK_URL} (only localhost / host.docker.internal overrides are allowed for local testing)`,
+    );
+  }
+  return new URL(raw).origin;
 }
 
 /** Env-only config (null when NETWORK_PRIVATE_KEY is unset). Kept for backwards compatibility. */

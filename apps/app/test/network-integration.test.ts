@@ -20,10 +20,19 @@ describe("network OAuth secret encryption and defaults", () => {
     expect(decryptNetworkSecret(SECRET_A, "malformed")).toBeNull();
   });
 
-  it("defaults OAuth target to the official betterrewards.network origin", () => {
+  it("defaults OAuth target to the official betterrewards.network origin and rejects third-party hosts", () => {
     expect(oauthNetworkOrigin({})).toBe(DEFAULT_NETWORK_URL);
+    expect(oauthNetworkOrigin({ NETWORK_URL: `${DEFAULT_NETWORK_URL}/extra` })).toBe(
+      DEFAULT_NETWORK_URL,
+    );
     expect(oauthNetworkOrigin({ NETWORK_URL: "http://localhost:3101/extra" })).toBe(
       "http://localhost:3101",
+    );
+    expect(oauthNetworkOrigin({ NETWORK_URL: "http://host.docker.internal:3101" })).toBe(
+      "http://host.docker.internal:3101",
+    );
+    expect(() => oauthNetworkOrigin({ NETWORK_URL: "https://evil-network.example.com" })).toThrow(
+      /app\.betterrewards\.network/,
     );
   });
 });

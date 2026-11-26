@@ -38,6 +38,21 @@ describe("parseEnv", () => {
     expect(env.SMTP_USER).toBeUndefined();
   });
 
+  it("accepts only app.betterrewards.network or local dev hosts for NETWORK_URL", () => {
+    expect(
+      parseEnv({ ...base, NETWORK_URL: "https://app.betterrewards.network" }).NETWORK_URL,
+    ).toBe("https://app.betterrewards.network");
+    expect(parseEnv({ ...base, NETWORK_URL: "http://localhost:3101" }).NETWORK_URL).toBe(
+      "http://localhost:3101",
+    );
+    expect(parseEnv({ ...base, NETWORK_URL: "http://host.docker.internal:3101" }).NETWORK_URL).toBe(
+      "http://host.docker.internal:3101",
+    );
+    expect(() => parseEnv({ ...base, NETWORK_URL: "https://custom.network.example" })).toThrow(
+      /NETWORK_URL/,
+    );
+  });
+
   it("rejects a tracking domain with a scheme", () => {
     expect(() => parseEnv({ ...base, TRACKING_DOMAIN: "https://go.example.com" })).toThrow(
       /TRACKING_DOMAIN/,

@@ -47,7 +47,7 @@ import { createPartner } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
 
-const NETWORK = "https://app.network.example";
+const NETWORK = "http://127.0.0.1:3101";
 const APP_URL = "https://rewards.saas.example.com";
 
 /** A minimal network: verifies every signed request like the real one and records traffic. */

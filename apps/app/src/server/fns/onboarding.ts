@@ -8,7 +8,7 @@ import { clicks, programs, settings } from "../db/schema/index";
 import { partnerAgreement } from "../services/branding";
 import { checkStripe } from "../services/catalog";
 import { installCheckCode } from "../services/install";
-import { resolveNetworkConfig } from "../services/network";
+import { oauthNetworkOrigin, resolveNetworkConfig } from "../services/network";
 import { stripeConnectionView } from "../services/stripe-setup";
 import {
   completeAdminOnboarding,
@@ -123,9 +123,9 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       websiteUrl: config?.websiteUrl ?? null,
       canEdit: true,
     },
-    // The network is opt-in: the wizard only mentions it when the operator configured it.
-    network:
-      ctx.env.NETWORK_URL && !net ? { networkUrl: new URL(ctx.env.NETWORK_URL).origin } : null,
+    // Always offer optional one-click connection to app.betterrewards.network until connected;
+    // there is no custom network URL or separate env toggle.
+    network: !net ? { networkUrl: oauthNetworkOrigin(ctx.env) } : null,
   };
 });
 

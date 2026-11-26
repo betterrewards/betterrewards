@@ -23,6 +23,31 @@ const hostname = z
   .toLowerCase()
   .regex(/^[a-z0-9.-]+(:\d+)?$/, "must be a bare hostname (optionally with :port), no scheme");
 
+/** Official betterrewards network origin. Production instances can only connect here. */
+export const DEFAULT_NETWORK_URL = "https://app.betterrewards.network";
+
+const LOCAL_NETWORK_HOSTS = new Set([
+  "localhost",
+  "127.0.0.1",
+  "::1",
+  "[::1]",
+  "host.docker.internal",
+]);
+
+/**
+ * Only the official network origin is allowed in production. Loopback / container hosts are
+ * permitted strictly for local development and automated end-to-end tests.
+ */
+export function isAllowedNetworkUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.origin === DEFAULT_NETWORK_URL) return true;
+    return LOCAL_NETWORK_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -97,11 +122,14 @@ export const envSchema = z
     /** Sender, e.g. "Rewards <rewards@example.com>". */
     EMAIL_FROM: z.string().trim().min(3),
     /**
-     * Optional override for betterrewards.network (local dev and tests). Defaults to
-     * https://app.betterrewards.network whenever NETWORK_PRIVATE_KEY is set.
+     * Internal local-dev / automated E2E override only (localhost, 127.0.0.1, ::1, or
+     * host.docker.internal). Production instances always connect to https://app.betterrewards.network.
      */
     NETWORK_URL: z
       .url()
+      .refine(isAllowedNetworkUrl, {
+        message: `must be ${DEFAULT_NETWORK_URL} (only localhost / host.docker.internal overrides are allowed for local testing)`,
+      })
       .optional()
       .or(z.literal("").transform(() => undefined)),
     /**
