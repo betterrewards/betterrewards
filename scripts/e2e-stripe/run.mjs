@@ -146,6 +146,8 @@ try {
   await owner.click('button:has-text("Create program & continue")');
   await owner.waitForURL(/step=install/);
   await owner.locator("button", { hasText: /^(Continue|Skip for now)$/ }).click();
+  await owner.waitForURL(/step=payouts/);
+  await owner.locator("button", { hasText: /^(Continue|Skip, use manual payouts)$/ }).click();
   await owner.waitForURL(/step=launch/);
   await owner
     .locator("button", { hasText: /^(Enter admin dashboard|Finish later, go to the dashboard)$/ })
