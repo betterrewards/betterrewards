@@ -11,12 +11,19 @@ import {
   partners,
   payouts,
   programs,
+  stripeEvents,
+  stripePrices,
+  stripeProducts,
+  webhookDeliveries,
+  webhookEndpoints,
   referralCodes,
   referrals,
   settings,
   users,
 } from "../src/server/db/schema/index";
 import { approveDueEntries } from "../src/server/services/ledger";
+import { PERMISSIONS } from "../src/server/stripe/account";
+import { encryptStripeSecret } from "../src/server/stripe/credentials";
 import { createOwner } from "../src/server/services/owner";
 import { savePayeeDetails } from "../src/server/services/payees";
 import { createPartner } from "../src/server/services/partners";
@@ -41,6 +48,7 @@ async function main() {
   if (!url) throw new Error("DATABASE_URL is required");
   const db = createDatabase(url, { max: 2 });
   const rand = random(7);
+  const authSecret = process.env.AUTH_SECRET;
   try {
     if ((await db.$count(partners)) > 0) {
       console.info("[demo] partners already exist; nothing to do");
@@ -56,9 +64,28 @@ async function main() {
       payoutMinimums: { usd: 2_500 },
       autoApprovePartners: false,
       onboardingCompletedAt: now,
-      // As after connecting a working Stripe key (pass STRIPE_API_KEY to the app for the badge).
-      stripePermissions: { keyValid: true, webhookVerified: true },
+      // As after pasting a working restricted key (never used: the demo makes no Stripe calls).
+      stripePermissions: {
+        keyValid: true,
+        webhookVerified: true,
+        ...Object.fromEntries(PERMISSIONS.map((permission) => [permission.key, true])),
+      },
       stripePermissionsCheckedAt: now,
+      ...(authSecret
+        ? {
+            stripeApiKeyEncrypted: encryptStripeSecret(
+              authSecret,
+              ["rk", "live", "demo0000000000000000wXyZ"].join("_"),
+            ),
+            stripeApiKeyLast4: "wXyZ",
+            stripeWebhookSecretEncrypted: encryptStripeSecret(
+              authSecret,
+              ["whsec", "demo0000000000000000"].join("_"),
+            ),
+            stripeWebhookEndpointId: "we_1QdemoAcmeAnalytics",
+            stripeCredentialsUpdatedAt: now,
+          }
+        : {}),
     };
     await db
       .insert(settings)
@@ -136,7 +163,6 @@ async function main() {
         .update(partners)
         .set({ userId: pat.id })
         .where(eq(partners.id, partnerIds[0] ?? ""));
-      const authSecret = process.env.AUTH_SECRET;
       if (authSecret) {
         await savePayeeDetails(db, authSecret, pat.id, {
           method: "wise",
@@ -281,6 +307,101 @@ async function main() {
       }
     }
     await approveDueEntries(db, now);
+
+    // The Stripe catalog, recent Stripe events and an outbound webhook, for the settings pages.
+    await db.insert(stripeProducts).values([
+      { id: "prod_AcmePro", name: "Acme Pro", active: true },
+      { id: "prod_AcmeTeams", name: "Acme Teams", active: true },
+    ]);
+    await db.insert(stripePrices).values([
+      {
+        id: "price_ProMonthly",
+        productId: "prod_AcmePro",
+        currency: "usd",
+        unitAmount: 4_900,
+        recurringInterval: "month",
+        recurringIntervalCount: 1,
+        active: true,
+      },
+      {
+        id: "price_ProYearly",
+        productId: "prod_AcmePro",
+        currency: "usd",
+        unitAmount: 49_000,
+        recurringInterval: "year",
+        recurringIntervalCount: 1,
+        active: true,
+      },
+      {
+        id: "price_TeamsMonthly",
+        productId: "prod_AcmeTeams",
+        currency: "usd",
+        unitAmount: 9_900,
+        recurringInterval: "month",
+        recurringIntervalCount: 1,
+        active: true,
+      },
+    ]);
+    const eventTypes = [
+      "checkout.session.completed",
+      "invoice.paid",
+      "invoice.paid",
+      "customer.subscription.updated",
+      "invoice.paid",
+      "charge.refunded",
+    ];
+    await db.insert(stripeEvents).values(
+      eventTypes.map((type, index) => {
+        const at = new Date(now.getTime() - (index * 5 + 2) * 3_600_000);
+        return {
+          id: `evt_1QDemo${String(index).padStart(10, "0")}`,
+          type,
+          livemode: true,
+          objectId: null,
+          status:
+            type === "customer.subscription.updated"
+              ? ("ignored" as const)
+              : ("processed" as const),
+          outcome: {
+            result:
+              type === "charge.refunded"
+                ? "reversed"
+                : type === "invoice.paid" || type.startsWith("checkout")
+                  ? "earned"
+                  : "skipped",
+          },
+          stripeCreatedAt: at,
+          receivedAt: at,
+          processedAt: at,
+        };
+      }),
+    );
+    const [endpoint] = await db
+      .insert(webhookEndpoints)
+      .values({
+        id: createId("whe"),
+        url: "https://api.acme.example.com/hooks/betterrewards",
+        description: "Mark partners paid in our billing system",
+        eventTypes: ["payout.confirmed"],
+      })
+      .returning();
+    if (endpoint) {
+      const paid = await db.select().from(payouts).where(eq(payouts.status, "paid"));
+      await db.insert(webhookDeliveries).values(
+        paid.map((payout) => ({
+          id: createId("whd"),
+          endpointId: endpoint.id,
+          eventId: createId("evt"),
+          eventType: "payout.confirmed",
+          payload: { type: "payout.confirmed", data: { payout_id: payout.id } },
+          status: "succeeded" as const,
+          attempts: 1,
+          lastStatusCode: 204,
+          nextAttemptAt: lastPayout,
+          deliveredAt: lastPayout,
+        })),
+      );
+    }
     console.info(`[demo] Acme Analytics is ready; sign in as ${OWNER} or pat@example.net`);
   } finally {
     await closeDatabase(db);
