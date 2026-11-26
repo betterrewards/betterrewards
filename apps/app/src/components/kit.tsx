@@ -237,9 +237,10 @@ export function BarsWithLine(props: { bars: Point[]; line: Point[]; label: strin
         `${((index + 0.5) / count) * 100},${100 - (Math.max(0, value) / max) * 100}`,
     )
     .join(" ");
+  // Grows with a flex-column parent (a card beside a taller one), never below 14rem.
   return (
-    <div>
-      <div className="relative h-56" role="img" aria-label={props.label}>
+    <div className="flex flex-1 flex-col">
+      <div className="relative min-h-56 flex-1" role="img" aria-label={props.label}>
         <div className="absolute inset-0 flex items-end gap-1">
           {props.bars.map((point) => (
             <div

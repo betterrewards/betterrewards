@@ -130,7 +130,7 @@ function Overview() {
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.7fr_1fr]">
-        <Card>
+        <Card className="flex flex-col">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="font-display text-[22px] leading-tight">{t("revenueVsCommission")}</h2>
