@@ -72,8 +72,9 @@ curl -fsS -o /dev/null http://localhost:3200/api/health
 "${COMPOSE[@]}" exec -T app node worker/index.mjs create-owner owner@acme.example.com
 
 docker rm -f "$LISTENER" >/dev/null 2>&1 || true
-docker run -d --name "$LISTENER" --add-host host.docker.internal:host-gateway -e STRIPE_API_KEY "$STRIPE_CLI" listen \
-  --forward-to http://host.docker.internal:3200/api/stripe/webhook \
+# Host network: the app port is published on loopback only (APP_BIND defaults to 127.0.0.1).
+docker run -d --name "$LISTENER" --network host -e STRIPE_API_KEY "$STRIPE_CLI" listen \
+  --forward-to http://localhost:3200/api/stripe/webhook \
   --events checkout.session.completed,checkout.session.async_payment_succeeded,invoice.paid,charge.refunded,charge.dispute.created,customer.subscription.updated,customer.subscription.deleted \
   >/dev/null
 for _ in $(seq 1 30); do

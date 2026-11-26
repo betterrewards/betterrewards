@@ -84,10 +84,12 @@ async function signIn(page, email) {
   check(true, `${email} signed in`);
 }
 
+/** The input of a kit `Field`: the first control next to the label with this exact text. */
 const field = (page, label) =>
   page
-    .locator("div.grid", { has: page.locator(`label:text-is("${label}")`) })
-    .locator("input, select, textarea")
+    .locator(
+      `xpath=(//label[normalize-space()="${label}"]/..//*[self::input or self::select or self::textarea])[1]`,
+    )
     .first();
 
 /** Ids of the Stripe objects this run created, for cleanup. */
@@ -100,13 +102,18 @@ const created = {
 };
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const started = new Date();
+/** @type {Record<string, import("playwright-core").Page>} */
+const pages = {};
 
 try {
   const owner = await (await browser.newContext({ locale: "en-US" })).newPage();
   const partner = await (await browser.newContext({ locale: "en-US" })).newPage();
+  Object.assign(pages, { owner, partner });
 
-  step("owner: program with a 10% customer discount, partner added");
+  step("owner: setup wizard (brand, Stripe catalog, first program)");
   await signIn(owner, "owner@acme.example.com");
+  await owner.waitForURL(/\/admin\/onboarding/);
+  check(true, "a new owner starts in the setup wizard");
   const product = await stripe("POST", "/products", { name: `${RUN} plan` });
   created.products.push(product.id);
   const oneTime = await stripe("POST", "/prices", {
@@ -120,18 +127,43 @@ try {
     unit_amount: 5_000,
     "recurring[interval]": "month",
   });
-  await owner.goto(`${APP}/admin/stripe`);
+  await owner.fill("#ob-name", "Acme");
+  await owner.fill("#ob-website", "https://www.saas.example.com/");
+  // The wizard suggests a $100 minimum payout; this run pays $36.25, so lower it to $10.
+  await owner.click('summary:has-text("Payout schedule & partner terms")');
+  await owner.locator('#ob-minimums input[aria-label="Amount"]').first().fill("10");
+  await owner.click('button:has-text("Save & continue")');
+  await owner.waitForURL(/step=stripe/);
   await owner.click('button:has-text("Import products")');
   await waitFor("catalog import", () =>
     db(`select id from stripe_products where id = '${product.id}'`),
   );
   check(true, "Stripe product imported into the catalog");
+  await owner.locator("button", { hasText: /^(Continue|Skip for now)$/ }).click();
+  await owner.waitForURL(/step=program/);
+  await field(owner, "Name").fill(`${RUN} Starter`);
+  await field(owner, "Landing page URL").fill("https://www.saas.example.com/");
+  await owner.click('button:has-text("Create program & continue")');
+  await owner.waitForURL(/step=install/);
+  await owner.locator("button", { hasText: /^(Continue|Skip for now)$/ }).click();
+  await owner.waitForURL(/step=launch/);
+  await owner
+    .locator("button", { hasText: /^(Enter admin dashboard|Finish later, go to the dashboard)$/ })
+    .click();
+  await owner.waitForURL(/\/admin\/?$/);
+  check(
+    db("select onboarding_completed_at is not null from settings") === "t",
+    "setup wizard finished, owner in the dashboard",
+  );
+
+  step("owner: program with a 10% customer discount, partner added");
   await owner.goto(`${APP}/admin/programs`);
   await owner.click('button:has-text("New program")');
   await field(owner, "Name").fill(`${RUN} Pro`);
   await field(owner, "Landing page URL").fill("https://www.saas.example.com/");
   await field(owner, "Percent").fill("25");
   await field(owner, "Pays on").selectOption("lifetime");
+  await owner.click('summary:has-text("Advanced terms")');
   await field(owner, "Hold period (days)").fill("0");
   await owner.locator('label:has-text("Customer discount") input[type="checkbox"]').check();
   await field(owner, "Discount %").fill("10");
@@ -181,13 +213,37 @@ try {
   await mailTo("erin@example.com", started, /Welcome to/);
   check(true, "partner welcomed by email");
 
-  step("partner: payout method in the portal");
+  step("partner: setup wizard (profile, payout method)");
   await signIn(partner, "erin@example.com");
-  await partner.goto(`${APP}/portal/payouts`);
-  await partner.selectOption('select[aria-label="Method"]', "wise");
-  await partner.fill('textarea[aria-label="Details"]', "erin@wise.example.com");
-  await partner.click('form button:has-text("Save")');
+  await partner.waitForURL(/\/portal\/onboarding/);
+  check(true, "a new partner starts in the setup wizard");
+  // Manual review is the default, so the profile needs a plan, a channel and proof.
+  await partner.fill("#profile-display-name", "Erin Example");
+  await partner.fill("#profile-bio", "A weekly SaaS newsletter and YouTube reviews for founders.");
+  await partner
+    .locator('input[aria-label="Channel URL"]')
+    .first()
+    .fill("https://news.example.com/erin");
+  await partner.click('button:has-text("Add proof link")');
+  await partner.locator('input[placeholder="e.g. Media kit"]').first().fill("Media kit");
+  await partner
+    .locator('input[placeholder="https://notion.so/your-media-kit"]')
+    .first()
+    .fill("https://news.example.com/media-kit");
+  await partner.click('button:has-text("Save & continue")');
+  await partner.waitForURL(/step=(program|payout)/);
+  if (partner.url().includes("step=program")) {
+    await partner.click('button:has-text("Continue")');
+    await partner.waitForURL(/step=payout/);
+  }
+  await partner.selectOption("#ob-payee-method", "wise");
+  await partner.fill("#ob-payee-details", "erin@wise.example.com");
+  await partner.click('form button:has-text("Save & continue")');
   await waitFor("payee saved", () => db("select count(*) from payee_details") !== "0", 15_000);
+  await partner.waitForURL(/step=share/);
+  await partner.click('button:has-text("Enter partner portal")');
+  await partner.waitForURL(/\/portal\/?$/);
+  check(true, "setup wizard finished, partner in the portal");
 
   step("visitor clicks the link; the SDK writes the click id onto the Stripe customer");
   const click = await (
@@ -277,7 +333,7 @@ try {
     "referral source: promotion code",
   );
 
-  await mailTo("erin@example.com", started, /You earned 25\.00 USD/);
+  await mailTo("erin@example.com", started, /You earned \$25\.00 /);
   check(true, "partner emailed about the first sale");
 
   step("a partner buying through their own link earns nothing");
@@ -418,7 +474,7 @@ try {
   );
   await mailTo("nia@example.com", started, /Add a payout method/);
   check(true, "and is asked to add one");
-  const paidMail = await mailTo("erin@example.com", started, /Payout sent: 36\.25 USD/);
+  const paidMail = await mailTo("erin@example.com", started, /Payout sent: \$36\.25/);
   check(paidMail.Text.includes(`${RUN}-transfer`), "partner emailed with the reference");
 
   step("partner portal shows the payout");
@@ -541,6 +597,24 @@ try {
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;
+  // What each browser was looking at, and the money state, to debug the failure from CI logs.
+  for (const [name, page] of Object.entries(pages)) {
+    const text = await page
+      .locator("body")
+      .innerText({ timeout: 5000 })
+      .catch(() => "");
+    console.error(`\n-- ${name} page: ${page.url()}\n${text.slice(0, 2500)}`);
+  }
+  try {
+    console.error(
+      `\n-- commissions by partner and state\n${db(
+        "select p.name, e.kind, e.state, sum(e.amount) from commission_entries e join partners p on p.id = e.partner_id group by 1, 2, 3 order by 1",
+      )}`,
+    );
+    console.error(
+      `\n-- payout settings\n${db("select payout_day, payout_minimums from settings")}`,
+    );
+  } catch {}
 } finally {
   await browser.close();
   // Clean up what this run created in Stripe.
