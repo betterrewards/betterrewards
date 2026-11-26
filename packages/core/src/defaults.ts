@@ -1,6 +1,6 @@
 import type { ProgramTerms } from "./rules/types";
 
-/** Defaults for a new program. Carried over from the predecessor's platform defaults. */
+/** Defaults for a new program. */
 export const DEFAULT_PROGRAM_TERMS: ProgramTerms = {
   rate: { type: "percent", bps: 3000 },
   duration: { kind: "first_payment" },

@@ -6,8 +6,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Dashboard palettes (shadcn/ui tokens, Tailwind v4), carried over from the predecessor's
- * dashboard design:
+ * Dashboard palettes (shadcn/ui tokens, Tailwind v4):
  *   light  - cream surfaces, ink text, cobalt primary, sun-orange focus ring
  *   dark   - ink sky, cream text, peach primary
  *   sidebar - cobalt with a halftone dot pattern (deep ink in dark mode)

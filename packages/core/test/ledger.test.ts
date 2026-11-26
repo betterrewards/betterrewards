@@ -103,7 +103,6 @@ describe("createEarning", () => {
 });
 
 describe("planReversal (refunds and chargebacks)", () => {
-  // Ported from the predecessor's applyChargeRefund cases, re-expressed as append-only entries.
   it("reverses the refunded fraction of a pending earning as a new negative entry", () => {
     const plan = planReversal({
       earning: earning(),

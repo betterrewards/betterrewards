@@ -1,7 +1,6 @@
 # User stories
 
-Derived from the predecessor's test suite (its numbered story document was not available),
-mapped to the two roles of a self-hosted instance. Marketplace and platform-admin stories
+The stories of the two roles of a self-hosted instance. Marketplace and platform-admin stories
 (product verification, partner eligibility review, settlement collection, platform fees,
 payment default, discovery) belong to the hosted network and are not listed.
 

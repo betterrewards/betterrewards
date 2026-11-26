@@ -17,7 +17,6 @@ const program: ProgramTerms = {
 };
 
 describe("calculateCommission (percent)", () => {
-  // Ported from the predecessor's commission calculator tests.
   it("floors percentage commissions in basis points", () => {
     expect(calculateCommission({ type: "percent", bps: 2500 }, 10_000, "usd")).toEqual({
       amount: 2500,
