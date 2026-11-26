@@ -10,6 +10,7 @@ export const RATE_LIMITS = {
   redirect: { name: "redirect", limit: 240, windowSeconds: 60 },
   promotionCode: { name: "promotion-code", limit: 60, windowSeconds: 60 },
   stripeWebhook: { name: "stripe-webhook", limit: 600, windowSeconds: 60 },
+  payoutWebhook: { name: "payout-webhook", limit: 600, windowSeconds: 60 },
   join: { name: "join", limit: 10, windowSeconds: 600 },
   codeCheck: { name: "code-check", limit: 60, windowSeconds: 60 },
   proofUpload: { name: "proof-upload", limit: 20, windowSeconds: 600 },

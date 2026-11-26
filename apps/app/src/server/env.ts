@@ -58,6 +58,23 @@ export const envSchema = z
     STRIPE_API_KEY: optionalString,
     /** Signing secret of the owner's webhook endpoint (whsec_...). */
     STRIPE_WEBHOOK_SECRET: optionalString,
+    /** Optional PayPal Payouts API credentials (override database config when set). */
+    PAYPAL_CLIENT_ID: optionalString,
+    PAYPAL_CLIENT_SECRET: optionalString,
+    PAYPAL_WEBHOOK_ID: optionalString,
+    PAYPAL_MODE: z
+      .enum(["sandbox", "live", ""])
+      .optional()
+      .transform((v) => (v ? v : undefined)),
+    /** Optional Wise Business API credentials (override database config when set). */
+    WISE_API_TOKEN: optionalString,
+    WISE_PROFILE_ID: optionalString,
+    WISE_SCA_PRIVATE_KEY: optionalString,
+    WISE_SOURCE_CURRENCY: optionalString,
+    WISE_MODE: z
+      .enum(["sandbox", "live", ""])
+      .optional()
+      .transform((v) => (v ? v : undefined)),
     GOOGLE_CLIENT_ID: optionalString,
     GOOGLE_CLIENT_SECRET: optionalString,
     /**

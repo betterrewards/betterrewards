@@ -88,7 +88,12 @@ function AccountPage() {
 
       {activeTab === "payout" ? (
         <div id="payout-method" className="scroll-mt-20">
-          <PayeeCard payee={data.payee} owed={data.owed} className="mt-0" />
+          <PayeeCard
+            payee={data.payee}
+            availableMethods={data.availablePayeeMethods}
+            owed={data.owed}
+            className="mt-0"
+          />
         </div>
       ) : null}
 

@@ -23,6 +23,8 @@ export const scheduleEnvShape = {
   PAYOUT_BATCH_CRON: cron(""),
   /** Checks daily whether today is the payout day chosen in Settings. */
   PAYOUT_SCHEDULE_CRON: cron("0 6 * * *"),
+  /** Poll submitted PayPal / Wise payouts as a webhook fallback. */
+  PAYOUT_SYNC_CRON: cron("*/10 * * * *"),
   /** Network sync (listings, applications, decisions) and the daily report. */
   NETWORK_SYNC_CRON: cron("*/2 * * * *"),
   NETWORK_REPORT_CRON: cron("20 0 * * *"),
@@ -49,6 +51,7 @@ export function jobSchedules(
     { queue: QUEUES.programSweep, cron: env.PROGRAM_SWEEP_CRON },
     { queue: QUEUES.payoutBatch, cron: env.PAYOUT_BATCH_CRON },
     { queue: QUEUES.payoutSchedule, cron: env.PAYOUT_SCHEDULE_CRON },
+    { queue: QUEUES.payoutSync, cron: env.PAYOUT_SYNC_CRON },
     { queue: QUEUES.networkSync, cron: network ? env.NETWORK_SYNC_CRON : "" },
     { queue: QUEUES.networkReport, cron: network ? env.NETWORK_REPORT_CRON : "" },
   ];

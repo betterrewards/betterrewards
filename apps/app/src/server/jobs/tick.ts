@@ -21,6 +21,7 @@ export const TICK_QUEUE_ORDER: readonly QueueName[] = [
   QUEUES.approveDue,
   QUEUES.payoutSchedule,
   QUEUES.payoutBatch,
+  QUEUES.payoutSync,
   QUEUES.programSweep,
   QUEUES.maintenance,
   QUEUES.networkSync,

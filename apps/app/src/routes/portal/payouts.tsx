@@ -39,7 +39,7 @@ function PortalPayouts() {
   const balances = data.overview?.balances ?? [];
   const processingByCurrency = new Map<string, number>();
   for (const payout of data.overview?.payouts ?? []) {
-    if (payout.status !== "pending") continue;
+    if (payout.status !== "pending" && payout.status !== "submitted") continue;
     processingByCurrency.set(
       payout.currency,
       (processingByCurrency.get(payout.currency) ?? 0) + payout.amount,

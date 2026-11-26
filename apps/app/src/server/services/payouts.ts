@@ -398,7 +398,7 @@ async function completeBatchIfDone(
   const [open] = await tx
     .select({ id: payouts.id })
     .from(payouts)
-    .where(and(eq(payouts.batchId, batchId), eq(payouts.status, "pending")))
+    .where(and(eq(payouts.batchId, batchId), inArray(payouts.status, ["pending", "submitted"])))
     .limit(1);
   if (!open) {
     await tx

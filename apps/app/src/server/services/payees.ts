@@ -1,35 +1,98 @@
+import { PAYEE_METHODS, type PayeeMethod } from "@betterrewards/core";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import {
+  formatStructuredPayeeSummary,
+  type StructuredPayee,
+  structuredPayeeSchema,
+} from "../../lib/payee-structured";
 import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database } from "../db/index";
 import { payeeDetails } from "../db/schema/index";
 import { recordAudit } from "./audit";
+import { ServiceError } from "./errors";
 
-// Partners tell the owner how to pay them. Payouts stay manual: the owner sees these details in
-// the payout CSV and pays outside betterrewards. Encrypted at rest so a database dump alone does
-// not reveal bank details; the key is derived from AUTH_SECRET (rotating it makes partners
-// re-enter their details).
+// Partners tell the owner how to pay them. Encrypted at rest so a database dump alone does
+// not reveal bank details; the key is derived from AUTH_SECRET (rotating it requires
+// PREVIOUS_AUTH_SECRET or re-entry).
 
-export const PAYEE_METHODS = ["paypal", "wise", "bank_transfer", "other"] as const;
-export type PayeeMethod = (typeof PAYEE_METHODS)[number];
+export { PAYEE_METHODS, type PayeeMethod };
+
+const PAYPAL_PAYER_ID = /^[A-Z0-9]{13}$/;
 
 export const payeeInputSchema = z
   .object({
     method: z.enum(PAYEE_METHODS),
-    details: z.string().trim().min(3).max(1000),
+    details: z.string().trim().max(1000).optional().default(""),
+    structured: structuredPayeeSchema.nullable().optional(),
     /** For the owner's records and payout statements. */
     legalName: z.string().trim().max(200).nullable().optional(),
     taxId: z.string().trim().max(64).nullable().optional(),
   })
   .superRefine((value, ctx) => {
-    if (
-      (value.method === "paypal" || value.method === "wise") &&
-      !z.email().safeParse(value.details).success
-    ) {
+    if (value.method === "paypal") {
+      const ok =
+        z.email().safeParse(value.details).success || PAYPAL_PAYER_ID.test(value.details.trim());
+      if (!ok) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["details"],
+          message: "Enter a valid PayPal email address or 13-character Payer ID",
+        });
+      }
+      return;
+    }
+    if (value.method === "wise") {
+      if (!z.email().safeParse(value.details).success) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["details"],
+          message: "Enter a valid Wise email address",
+        });
+      }
+      return;
+    }
+    if (value.method === "alipay") {
+      if (value.structured && value.structured.kind !== "alipay") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["structured"],
+          message: "Alipay details are required",
+        });
+        return;
+      }
+      if (!value.structured && value.details.trim().length < 3) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["structured"],
+          message: "Enter your Alipay ID and legal name in Pinyin",
+        });
+      }
+      return;
+    }
+    if (value.method === "bank_transfer") {
+      if (value.structured && value.structured.kind !== "bank_transfer") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["structured"],
+          message: "Bank account details are required",
+        });
+        return;
+      }
+      if (!value.structured && value.details.trim().length < 3) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["details"],
+          message: "Enter your bank account details",
+        });
+      }
+      return;
+    }
+    if (value.details.trim().length < 3) {
       ctx.addIssue({
         code: "custom",
         path: ["details"],
-        message: "Enter a valid email address",
+        message: "Enter payout details (at least 3 characters)",
       });
     }
   });
@@ -48,6 +111,7 @@ export function decryptPayeeDetails(authSecret: SecretList, value: string): stri
 export type PayeeDetails = {
   method: PayeeMethod;
   details: string | null;
+  structured: StructuredPayee | null;
   legalName: string | null;
   taxId: string | null;
   updatedAt: Date;
@@ -62,9 +126,22 @@ function readRow(authSecret: SecretList, row: typeof payeeDetails.$inferSelect):
       tax = {};
     }
   }
+  let structured: StructuredPayee | null = null;
+  if (row.structuredEncrypted) {
+    try {
+      const raw = decryptPayeeDetails(authSecret, row.structuredEncrypted);
+      if (raw) {
+        const parsed = structuredPayeeSchema.safeParse(JSON.parse(raw));
+        if (parsed.success) structured = parsed.data;
+      }
+    } catch {
+      structured = null;
+    }
+  }
   return {
     method: row.method,
     details: decryptPayeeDetails(authSecret, row.detailsEncrypted),
+    structured,
     legalName: typeof tax.legalName === "string" ? tax.legalName : null,
     taxId: typeof tax.taxId === "string" ? tax.taxId : null,
     updatedAt: row.updatedAt,
@@ -80,7 +157,7 @@ export async function getPayeeDetails(
   return row ? readRow(authSecret, row) : null;
 }
 
-/** Details for several accounts at once (payout CSV, partner pages). */
+/** Details for several accounts at once (payout CSV, partner pages, API payout execution). */
 export async function payeeDetailsByUser(
   db: Database,
   authSecret: SecretList,
@@ -97,15 +174,39 @@ export async function savePayeeDetails(
   authSecret: string,
   userId: string,
   input: z.infer<typeof payeeInputSchema>,
+  options?: { allowedMethods?: readonly PayeeMethod[] },
 ): Promise<void> {
+  if (options?.allowedMethods && !options.allowedMethods.includes(input.method)) {
+    throw new ServiceError(
+      "unsupported_payout_method",
+      `Payout method "${input.method}" is not enabled for this program`,
+      400,
+    );
+  }
+  const structured =
+    input.method === "bank_transfer" || input.method === "alipay"
+      ? (input.structured ?? null)
+      : null;
+  const summary = structured ? formatStructuredPayeeSummary(structured) : input.details.trim();
+  const legalName =
+    input.legalName ||
+    (structured?.kind === "alipay"
+      ? structured.legalNamePinyin
+      : structured?.kind === "bank_transfer"
+        ? structured.accountHolderName
+        : null);
+
   const values = {
     method: input.method,
-    detailsEncrypted: encryptPayeeDetails(authSecret, input.details),
+    detailsEncrypted: encryptPayeeDetails(authSecret, summary),
+    structuredEncrypted: structured
+      ? encryptPayeeDetails(authSecret, JSON.stringify(structured))
+      : null,
     taxEncrypted:
-      input.legalName || input.taxId
+      legalName || input.taxId
         ? encryptPayeeDetails(
             authSecret,
-            JSON.stringify({ legalName: input.legalName || null, taxId: input.taxId || null }),
+            JSON.stringify({ legalName: legalName || null, taxId: input.taxId || null }),
           )
         : null,
   };

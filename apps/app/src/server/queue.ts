@@ -21,6 +21,8 @@ export const QUEUES = {
   programSweep: "program-sweep",
   /** Daily: prepare a payout batch on the owner's payout day. */
   payoutSchedule: "payout-schedule",
+  /** Poll submitted API payouts (PayPal / Wise) to reconcile async terminal states. */
+  payoutSync: "payout-sync",
   /** Send one notification email. data: services/notifications Notification */
   notification: "notification",
 } as const;

@@ -92,6 +92,13 @@
       "when": 1795998522061,
       "tag": "0012_app_url_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796084922061,
+      "tag": "0013_payout_providers",
+      "breakpoints": true
     }
   ]
 }

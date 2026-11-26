@@ -80,9 +80,13 @@ export const payeeDetails = pgTable("payee_details", {
   userId: text("user_id")
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
-  method: text("method", { enum: ["paypal", "wise", "bank_transfer", "other"] }).notNull(),
-  /** AES-256-GCM: base64url(iv).base64url(ciphertext+tag). */
+  method: text("method", {
+    enum: ["paypal", "wise", "bank_transfer", "alipay", "other"],
+  }).notNull(),
+  /** AES-256-GCM: base64url(iv).base64url(ciphertext+tag). Human-readable summary or email. */
   detailsEncrypted: text("details_encrypted").notNull(),
+  /** Encrypted JSON for structured bank / Alipay fields used by API payout providers (e.g. Wise). */
+  structuredEncrypted: text("structured_encrypted"),
   /** Encrypted JSON: { legalName, taxId }, for the owner's records and payout statements. */
   taxEncrypted: text("tax_encrypted"),
   updatedAt: updatedAt(),

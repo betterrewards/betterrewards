@@ -17,7 +17,7 @@ import { commissionEntries } from "./ledger";
 import { partners } from "./partners";
 
 export const payoutBatchStatus = pgEnum("payout_batch_status", ["open", "completed"]);
-export const payoutStatus = pgEnum("payout_status", ["pending", "paid", "failed"]);
+export const payoutStatus = pgEnum("payout_status", ["pending", "submitted", "paid", "failed"]);
 
 /** One run of the payout job (or a manual "create batch"). */
 export const payoutBatches = pgTable("payout_batches", {
@@ -40,7 +40,24 @@ export const payouts = pgTable(
     currency: text("currency").notNull(),
     amount: integer("amount").notNull(),
     status: payoutStatus("status").notNull().default("pending"),
-    /** Bank/transfer reference entered when marking the payout paid. */
+    /** Execution channel: manual, paypal, or wise. */
+    provider: text("provider", { enum: ["manual", "paypal", "wise"] })
+      .notNull()
+      .default("manual"),
+    /** Deterministic idempotency key sent to API providers to prevent duplicate payouts. */
+    idempotencyKey: text("idempotency_key"),
+    /** Provider's payout/transfer id (PayPal payout_item_id or Wise transfer id). */
+    providerPayoutId: text("provider_payout_id"),
+    /** Provider's batch id (PayPal payout_batch_id). */
+    providerBatchId: text("provider_batch_id"),
+    /** Provider's raw granular status (e.g. UNCLAIMED, outgoing_payment_sent, bounced_back). */
+    providerStatus: text("provider_status"),
+    submittedAt: timestamptz("submitted_at"),
+    submittedByUserId: text("submitted_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    lastSyncedAt: timestamptz("last_synced_at"),
+    /** Bank/transfer reference entered when marking the payout paid (or returned by provider). */
     reference: text("reference"),
     error: text("error"),
     paidAt: timestamptz("paid_at"),
@@ -54,9 +71,56 @@ export const payouts = pgTable(
       table.partnerId,
       table.currency,
     ),
+    uniqueIndex("payouts_idempotency_key_unique")
+      .on(table.idempotencyKey)
+      .where(sql`${table.idempotencyKey} is not null`),
+    uniqueIndex("payouts_provider_payout_id_unique")
+      .on(table.provider, table.providerPayoutId)
+      .where(sql`${table.providerPayoutId} is not null`),
     index("payouts_partner_idx").on(table.partnerId, table.createdAt),
+    index("payouts_submitted_idx").on(table.status, table.lastSyncedAt),
     check("payouts_amount_positive", sql`${table.amount} > 0`),
   ],
+);
+
+/**
+ * Owner-configured API payout providers (PayPal Payouts, Wise Business).
+ * Secrets are encrypted at rest with AES-256-GCM (HKDF from AUTH_SECRET).
+ * Environment variables take precedence when present.
+ */
+export const payoutProviderConfigs = pgTable("payout_provider_configs", {
+  provider: text("provider", { enum: ["paypal", "wise"] }).primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+  mode: text("mode", { enum: ["sandbox", "live"] })
+    .notNull()
+    .default("sandbox"),
+  /** Non-secret metadata: webhookId, profileId, sourceCurrency, publicKeyPem, etc. */
+  config: jsonb("config")
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default(sql`'{}'::jsonb`),
+  /** Encrypted JSON holding API credentials and Wise SCA private key. */
+  secretsEncrypted: text("secrets_encrypted"),
+  updatedAt: updatedAt(),
+});
+
+/** Deduplication and audit log of inbound PayPal / Wise webhook events. */
+export const payoutProviderEvents = pgTable(
+  "payout_provider_events",
+  {
+    id: text("id").primaryKey(),
+    provider: text("provider", { enum: ["paypal", "wise"] }).notNull(),
+    eventType: text("event_type").notNull(),
+    payoutId: text("payout_id").references(() => payouts.id, { onDelete: "set null" }),
+    status: text("status", { enum: ["received", "processed", "ignored", "failed"] })
+      .notNull()
+      .default("received"),
+    payload: jsonb("payload").notNull(),
+    error: text("error"),
+    receivedAt: createdAt(),
+    processedAt: timestamptz("processed_at"),
+  },
+  (table) => [index("payout_provider_events_provider_idx").on(table.provider, table.receivedAt)],
 );
 
 /** Ledger entries settled by a payout. An entry belongs to at most one live payout. */

@@ -9,6 +9,7 @@ import { LinkBuilder } from "~/components/link-builder";
 import { OnboardingFrame, type OnboardingStepItem } from "~/components/onboarding-frame";
 import { PartnerProfileForm } from "~/components/partner-profile-form";
 import { PayeeMethodFields, type PayeeMethodOption } from "~/components/portal";
+import type { StructuredPayee } from "~/lib/payee-structured";
 import { Button } from "~/components/ui/button";
 import { formatDateTime, formatMoney, useDisplayTimeZone } from "~/lib/format";
 import { PARTNER_ONBOARDING_STEPS, type PartnerOnboardingStep } from "~/lib/onboarding";
@@ -101,8 +102,16 @@ function PartnerOnboardingPage() {
   }, [testWaiting, router]);
 
   // Step 3: Payout method form state
-  const [method, setMethod] = useState<PayeeMethodOption>(data.payee?.method ?? "paypal");
+  const allowedMethods = data.availablePayeeMethods;
+  const initialMethod: PayeeMethodOption =
+    data.payee && allowedMethods.includes(data.payee.method)
+      ? data.payee.method
+      : (allowedMethods[0] ?? "paypal");
+  const [method, setMethod] = useState<PayeeMethodOption>(initialMethod);
   const [details, setDetails] = useState(data.payee?.details ?? "");
+  const [structured, setStructured] = useState<StructuredPayee | null>(
+    data.payee?.structured ?? null,
+  );
   const [legalName, setLegalName] = useState(data.payee?.legalName ?? "");
   const [taxId, setTaxId] = useState(data.payee?.taxId ?? "");
 
@@ -354,6 +363,8 @@ function PartnerOnboardingPage() {
                     data: {
                       method,
                       details,
+                      structured:
+                        method === "bank_transfer" || method === "alipay" ? structured : null,
                       legalName: legalName.trim() || null,
                       taxId: taxId.trim() || null,
                     },
@@ -365,10 +376,13 @@ function PartnerOnboardingPage() {
             }}
           >
             <PayeeMethodFields
+              availableMethods={allowedMethods}
               method={method}
               onMethodChange={setMethod}
               details={details}
               onDetailsChange={setDetails}
+              structured={structured}
+              onStructuredChange={setStructured}
               legalName={legalName}
               onLegalNameChange={setLegalName}
               taxId={taxId}

@@ -20,6 +20,7 @@ import {
   savePartnerProfile,
 } from "../services/onboarding";
 import { getPayeeDetails } from "../services/payees";
+import { getAvailablePayeeMethods } from "../payout-providers/config";
 import { listPrograms } from "../services/programs";
 import { listCatalog, partnersForUser, portalOverview } from "../services/queries";
 
@@ -158,17 +159,27 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
   const ctx = getContext();
   const secrets = [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET];
   const now = new Date();
-  const [status, profile, memberships, payee, [config], agreement, allPrograms, net] =
-    await Promise.all([
-      getPartnerOnboardingStatus(ctx.db, secrets, user.id, now),
-      getPartnerProfile(ctx.db, user.id),
-      partnersForUser(ctx.db, user.id),
-      getPayeeDetails(ctx.db, secrets, user.id),
-      ctx.db.select().from(settings),
-      partnerAgreement(ctx.db),
-      ctx.db.select().from(programs).orderBy(asc(programs.createdAt)),
-      resolveNetworkConfig(ctx.db, ctx.env),
-    ]);
+  const [
+    status,
+    profile,
+    memberships,
+    payee,
+    availablePayeeMethods,
+    [config],
+    agreement,
+    allPrograms,
+    net,
+  ] = await Promise.all([
+    getPartnerOnboardingStatus(ctx.db, secrets, user.id, now),
+    getPartnerProfile(ctx.db, user.id),
+    partnersForUser(ctx.db, user.id),
+    getPayeeDetails(ctx.db, secrets, user.id),
+    getAvailablePayeeMethods(ctx.db, ctx.env),
+    ctx.db.select().from(settings),
+    partnerAgreement(ctx.db),
+    ctx.db.select().from(programs).orderBy(asc(programs.createdAt)),
+    resolveNetworkConfig(ctx.db, ctx.env),
+  ]);
   const openPrograms = allPrograms
     .filter((program) => isProgramOpen({ status: program.status, endsAt: program.endsAt }, now))
     .map((program) => ({
@@ -283,6 +294,7 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
       },
     })),
     payee,
+    availablePayeeMethods,
     share,
     canLinkNetwork: Boolean(net?.matchKey && !isLinked),
   };

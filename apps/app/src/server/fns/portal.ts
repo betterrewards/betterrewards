@@ -19,6 +19,7 @@ import { enqueueNetworkSync, resolveNetworkConfig } from "../services/network";
 import { getPartnerProfile, isPartnerReviewRequired } from "../services/onboarding";
 import { applyToProgram } from "../services/partners";
 import { getPayeeDetails, payeeInputSchema, savePayeeDetails } from "../services/payees";
+import { getAvailablePayeeMethods } from "../payout-providers/config";
 import {
   listEntries,
   partnerForUserInProgram,
@@ -46,11 +47,10 @@ export const getPortal = createServerFn({ method: "GET" })
       name: row.program.name,
       status: row.partner.status,
     }));
-    const payee = await getPayeeDetails(
-      ctx.db,
-      [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET],
-      user.id,
-    );
+    const [payee, availablePayeeMethods] = await Promise.all([
+      getPayeeDetails(ctx.db, [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET], user.id),
+      getAvailablePayeeMethods(ctx.db, ctx.env),
+    ]);
     const now = new Date();
     const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
     const [checklist, allPrograms] = await Promise.all([
@@ -73,6 +73,7 @@ export const getPortal = createServerFn({ method: "GET" })
         partner,
         memberships: switcher,
         payee,
+        availablePayeeMethods,
         checklist,
         programOpen,
         hasOtherOpenPrograms,
@@ -94,7 +95,7 @@ export const getPortal = createServerFn({ method: "GET" })
     ]);
     const processingByCurrency = new Map<string, number>();
     for (const payout of overview.payouts) {
-      if (payout.status !== "pending") continue;
+      if (payout.status !== "pending" && payout.status !== "submitted") continue;
       processingByCurrency.set(
         payout.currency,
         (processingByCurrency.get(payout.currency) ?? 0) + payout.amount,
@@ -118,6 +119,7 @@ export const getPortal = createServerFn({ method: "GET" })
       partner,
       memberships: switcher,
       payee,
+      availablePayeeMethods,
       checklist,
       programOpen,
       hasOtherOpenPrograms,
@@ -267,7 +269,8 @@ export const savePayeeFn = createServerFn({ method: "POST" })
     if (user.role !== "partner" && (await partnersForUser(ctx.db, user.id)).length === 0) {
       throw new HttpError(403, "Partners only");
     }
-    await savePayeeDetails(ctx.db, ctx.env.AUTH_SECRET, user.id, data);
+    const allowedMethods = await getAvailablePayeeMethods(ctx.db, ctx.env);
+    await savePayeeDetails(ctx.db, ctx.env.AUTH_SECRET, user.id, data, { allowedMethods });
     return { ok: true } as const;
   });
 
@@ -428,11 +431,12 @@ export const getOpenProgramsFn = createServerFn({ method: "GET" }).handler(async
 export const getAccountFn = createServerFn({ method: "GET" }).handler(async () => {
   const user = await requireUser();
   const ctx = getContext();
-  const [memberships, profile, reviewRequired, payee] = await Promise.all([
+  const [memberships, profile, reviewRequired, payee, availablePayeeMethods] = await Promise.all([
     partnersForUser(ctx.db, user.id),
     getPartnerProfile(ctx.db, user.id),
     isPartnerReviewRequired(ctx.db),
     getPayeeDetails(ctx.db, [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET], user.id),
+    getAvailablePayeeMethods(ctx.db, ctx.env),
   ]);
   // Money pending or payable in any program makes a missing payout method urgent.
   const owed =
@@ -447,6 +451,7 @@ export const getAccountFn = createServerFn({ method: "GET" }).handler(async () =
     profile,
     reviewRequired,
     payee,
+    availablePayeeMethods,
     owed,
     memberships: memberships.map((row) => ({
       programId: row.program.id,

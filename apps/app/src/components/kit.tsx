@@ -313,6 +313,7 @@ const STATE_TONES: Record<string, Tone> = {
   processed: "good",
   succeeded: "good",
   completed: "good",
+  submitted: "info",
   void: "neutral",
   ignored: "neutral",
   archived: "neutral",

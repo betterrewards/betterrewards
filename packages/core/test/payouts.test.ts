@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  availablePayeeMethods,
   buildPayoutBatch,
   formatMinorUnits,
   isPayoutDay,
@@ -7,9 +8,11 @@ import {
   expectedPayoutDate,
   nextPayoutDate,
   parseMajorUnits,
+  PAYEE_METHODS,
   paypalPayoutsCsv,
   paypalRecipient,
   payoutsToCsv,
+  providerForPayeeMethod,
 } from "../src/index";
 
 describe("buildPayoutBatch", () => {
@@ -197,5 +200,43 @@ describe("paypalPayoutsCsv", () => {
     expect(paypalPayoutsCsv("usd", [{ ...row, note: "=HYPERLINK(1)" }]).csv).toContain(
       ",'=HYPERLINK(1),",
     );
+  });
+});
+
+describe("availablePayeeMethods & providerForPayeeMethod", () => {
+  it("shows only bank_transfer, wise email, and alipay when only Wise is connected", () => {
+    expect(availablePayeeMethods({ paypal: false, wise: true })).toEqual([
+      "bank_transfer",
+      "wise",
+      "alipay",
+    ]);
+  });
+
+  it("shows only paypal when only PayPal is connected", () => {
+    expect(availablePayeeMethods({ paypal: true, wise: false })).toEqual(["paypal"]);
+  });
+
+  it("shows paypal, bank_transfer, wise, and alipay when both are connected", () => {
+    expect(availablePayeeMethods({ paypal: true, wise: true })).toEqual([
+      "paypal",
+      "bank_transfer",
+      "wise",
+      "alipay",
+    ]);
+  });
+
+  it("keeps all manual methods available when no API channel is enabled", () => {
+    expect(availablePayeeMethods({ paypal: false, wise: false })).toEqual(PAYEE_METHODS);
+  });
+
+  it("routes each partner method to the matching enabled provider or manual fallback", () => {
+    expect(providerForPayeeMethod("paypal", { paypal: true, wise: false })).toBe("paypal");
+    expect(providerForPayeeMethod("paypal", { paypal: false, wise: true })).toBe("manual");
+    expect(providerForPayeeMethod("bank_transfer", { paypal: false, wise: true })).toBe("wise");
+    expect(providerForPayeeMethod("wise", { paypal: false, wise: true })).toBe("wise");
+    expect(providerForPayeeMethod("alipay", { paypal: false, wise: true })).toBe("wise");
+    expect(providerForPayeeMethod("alipay", { paypal: true, wise: false })).toBe("manual");
+    expect(providerForPayeeMethod("other", { paypal: true, wise: true })).toBe("manual");
+    expect(providerForPayeeMethod(null, { paypal: true, wise: true })).toBe("manual");
   });
 });
