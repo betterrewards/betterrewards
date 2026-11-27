@@ -203,8 +203,6 @@ importers:
 
   plugins/billing/google-play: {}
 
-  plugins/billing/revenuecat: {}
-
   plugins/billing/stripe: {}
 
   plugins/clients/expo: {}

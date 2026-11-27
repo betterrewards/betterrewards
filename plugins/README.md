@@ -20,9 +20,8 @@ Plugins are split into two layers:
 | Plugin | Package | Provider | Status |
 |---|---|---|---|
 | [Stripe](billing/stripe/README.md) | `@betterrewards/stripe` | Stripe Checkout, Customers, Subscriptions, PaymentIntents | Production |
-| [Apple IAP](billing/apple-iap/README.md) | `@betterrewards/apple-iap` | StoreKit 2 `appAccountToken` & App Store Server Notifications V2 | Contract & helpers |
-| [Google Play](billing/google-play/README.md) | `@betterrewards/google-play` | Play Billing `obfuscatedAccountId` & RTDN / Play Developer API | Contract & helpers |
-| [RevenueCat](billing/revenuecat/README.md) | `@betterrewards/revenuecat` | RevenueCat Subscriber Attributes & Webhooks | Contract & helpers |
+| [Apple IAP](billing/apple-iap/README.md) | `@betterrewards/apple-iap` | StoreKit 2 `appAccountToken`, Promotional Offers & Server Notifications V2 | Production |
+| [Google Play](billing/google-play/README.md) | `@betterrewards/google-play` | Play Billing `obfuscatedAccountId`, RTDN Pub/Sub & Play Developer API v3 | Production |
 
 ## Conventions
 

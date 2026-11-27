@@ -4,12 +4,12 @@ import { createdAt, timestamptz, updatedAt } from "./columns";
 import { clicks } from "./tracking";
 
 /**
- * Owner-configured billing providers beyond Stripe (Apple App Store IAP, Google Play Billing,
- * RevenueCat). Secrets are encrypted at rest with AES-256-GCM (HKDF from AUTH_SECRET).
+ * Owner-configured billing providers beyond Stripe (Apple App Store IAP, Google Play Billing).
+ * Secrets are encrypted at rest with AES-256-GCM (HKDF from AUTH_SECRET).
  * Environment variables take precedence when present.
  */
 export const billingProviderConfigs = pgTable("billing_provider_configs", {
-  provider: text("provider", { enum: ["apple_iap", "google_play", "revenuecat"] }).primaryKey(),
+  provider: text("provider", { enum: ["apple_iap", "google_play"] }).primaryKey(),
   enabled: boolean("enabled").notNull().default(false),
   mode: text("mode", { enum: ["sandbox", "live"] })
     .notNull()
@@ -24,12 +24,12 @@ export const billingProviderConfigs = pgTable("billing_provider_configs", {
   updatedAt: updatedAt(),
 });
 
-/** Deduplication and audit log of inbound Apple IAP / Google Play / RevenueCat webhook events. */
+/** Deduplication and audit log of inbound Apple IAP / Google Play webhook events. */
 export const billingProviderEvents = pgTable(
   "billing_provider_events",
   {
     id: text("id").primaryKey(),
-    provider: text("provider", { enum: ["apple_iap", "google_play", "revenuecat"] }).notNull(),
+    provider: text("provider", { enum: ["apple_iap", "google_play"] }).notNull(),
     eventType: text("event_type").notNull(),
     environment: text("environment").notNull().default("Production"),
     transactionId: text("transaction_id"),
