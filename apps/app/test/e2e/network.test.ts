@@ -6,6 +6,8 @@ import {
   HEADERS,
   importPrivateKey,
   importPublicKey,
+  type InstanceCapabilities,
+  instanceCapabilitiesSchema,
   type Key,
   oauthExchangeSchema,
   partnerLinkTicketSchema,
@@ -23,7 +25,15 @@ import {
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import { networkApplications, partners, programs, users } from "~/server/db/schema/index";
+import {
+  billingProviderConfigs,
+  networkApplications,
+  partners,
+  payoutProviderConfigs,
+  programs,
+  settings,
+  users,
+} from "~/server/db/schema/index";
 import {
   completeConsent,
   completeOAuthConnect,
@@ -55,6 +65,8 @@ function fakeNetwork(signingKey: Key, publicKeyString: string) {
   const state = {
     instanceKey: null as Key | null,
     instanceId: "ins_fake",
+    capabilities: null as InstanceCapabilities | null,
+    capabilityUploads: 0,
     listings: [] as unknown[],
     uploads: 0,
     queue: [] as Application[],
@@ -102,6 +114,11 @@ function fakeNetwork(signingKey: Key, publicKeyString: string) {
     }
     if (headers.get(HEADERS.instanceId) !== state.instanceId) {
       return Response.json({ error: { code: "unknown_instance", message: "?" } }, { status: 401 });
+    }
+    if (method === "PUT" && path === PATHS.self) {
+      state.capabilities = instanceCapabilitiesSchema.parse(JSON.parse(body));
+      state.capabilityUploads++;
+      return Response.json({ ok: true });
     }
     if (method === "PUT" && path === PATHS.listings) {
       state.listings = upsertListingsSchema.parse(JSON.parse(body)).listings;
@@ -269,11 +286,69 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
     const first = await syncNetwork(db, config, deps());
     expect(first).toMatchObject({ published: true, received: 2 });
     expect(network.state.listings).toEqual([
-      expect.objectContaining({ programId: listedProgram, rate: { type: "percent", bps: 2000 } }),
+      expect.objectContaining({
+        programId: listedProgram,
+        rate: { type: "percent", bps: 2000 },
+        attributionWindowDays: 60,
+        appleOffer: false,
+        googlePlayOffer: false,
+      }),
     ]);
+    expect(network.state.capabilities).toMatchObject({
+      billing: [],
+      tracking: { webSnippetVerified: false, webAttributionVerified: false },
+      autoApprovePartners: false,
+    });
+    expect(network.state.capabilityUploads).toBe(1);
     const second = await syncNetwork(db, config, deps());
     expect(second).toMatchObject({ published: false, received: 0 });
     expect(network.state.uploads).toBe(1);
+    expect(network.state.capabilityUploads).toBe(1);
+
+    // Enabling billing & payout providers updates the capabilities hash and syncs immediately.
+    await db.insert(billingProviderConfigs).values([
+      {
+        provider: "apple_iap",
+        enabled: true,
+        mode: "live",
+        config: { bundleId: "com.acme.ios" },
+      },
+      {
+        provider: "google_play",
+        enabled: true,
+        mode: "sandbox",
+        config: { packageName: "com.acme.android" },
+      },
+    ]);
+    await db.insert(payoutProviderConfigs).values({
+      provider: "wise",
+      enabled: true,
+      mode: "live",
+      config: { profileId: "12345" },
+    });
+    await db
+      .update(settings)
+      .set({ autoApprovePartners: true, payoutDay: 5, installVerifiedAt: now });
+    await syncNetwork(db, config, deps());
+    expect(network.state.capabilityUploads).toBe(2);
+    expect(network.state.capabilities).toEqual({
+      billing: [
+        { provider: "apple_iap", mode: "live", verified: true },
+        { provider: "google_play", mode: "sandbox", verified: true },
+      ],
+      tracking: { webSnippetVerified: true, webAttributionVerified: false },
+      payouts: {
+        methods: ["bank_transfer", "wise", "alipay"],
+        automatedProviders: ["wise"],
+        payoutDay: 5,
+      },
+      autoApprovePartners: true,
+    });
+    await db.delete(billingProviderConfigs);
+    await db.delete(payoutProviderConfigs);
+    await db
+      .update(settings)
+      .set({ autoApprovePartners: false, payoutDay: 1, installVerifiedAt: null });
   });
 
   it("stores applications without email or partner rows, then sends decisions once", async () => {
@@ -457,6 +532,10 @@ describe.skipIf(!hasTestDatabase)(
       }
       if (method === "PUT" && path === PATHS.company) {
         state.company = upsertCompanySchema.parse(JSON.parse(body));
+        return Response.json({ ok: true });
+      }
+      if (method === "PUT" && path === PATHS.self) {
+        instanceCapabilitiesSchema.parse(JSON.parse(body));
         return Response.json({ ok: true });
       }
       if (method === "PUT" && path === PATHS.listings) {

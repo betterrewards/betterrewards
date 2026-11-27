@@ -60,6 +60,7 @@ export async function workQueues(options: {
       network: ctx.network,
       mailer: ctx.mailer,
       appUrl: options.appUrl ?? ctx.env.APP_URL,
+      env: ctx.env,
     };
     return runTick(boss, createJobHandlers(deps), {
       now: options.now,

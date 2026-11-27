@@ -6,6 +6,7 @@ import {
   type ApplicationsPage,
   applicationsPageSchema,
   HEADERS,
+  type InstanceCapabilities,
   type OAuthExchange,
   type OAuthExchangeResponse,
   oauthExchangeResponseSchema,
@@ -127,6 +128,10 @@ export function createProtocolClient(options: ProtocolClientOptions) {
 
     async upsertCompany(input: UpsertCompany): Promise<void> {
       await call("PUT", PATHS.company, input);
+    },
+
+    async upsertCapabilities(input: InstanceCapabilities): Promise<void> {
+      await call("PUT", PATHS.self, input);
     },
 
     async upsertListings(input: UpsertListings): Promise<void> {

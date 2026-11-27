@@ -612,6 +612,7 @@ export const savePayPalProviderFn = createServerFn({ method: "POST" })
     const owner = await requireOwner();
     const ctx = getContext();
     await savePayPalConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
     return { ok: true } as const;
   });
 
@@ -629,6 +630,7 @@ export const saveWiseProviderFn = createServerFn({ method: "POST" })
     const owner = await requireOwner();
     const ctx = getContext();
     await saveWiseConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
     return { ok: true } as const;
   });
 
@@ -644,6 +646,7 @@ export const disconnectPayoutProviderFn = createServerFn({ method: "POST" })
     const owner = await requireOwner();
     const ctx = getContext();
     await disconnectPayoutProvider(ctx.db, ctx.env, data.provider, owner.id);
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
     return { ok: true } as const;
   });
 
@@ -790,7 +793,9 @@ export const checkStripeFn = createServerFn({ method: "POST" }).handler(async ()
   const ctx = getContext();
   const { account } = await getStripe(ctx);
   if (!account) throw new ServiceError("stripe_not_configured", "No Stripe key is set");
-  return checkStripe(ctx.db, account);
+  const report = await checkStripe(ctx.db, account);
+  await enqueueNetworkSync(ctx.db, ctx.jobs);
+  return report;
 });
 
 export const importCatalogFn = createServerFn({ method: "POST" }).handler(async () => {
@@ -821,6 +826,7 @@ export const saveStripeKeyFn = createServerFn({ method: "POST" })
       );
       // Best-effort initial catalog import so product filters & onboarding count are ready immediately.
       await importCatalog(ctx.db, account, owner.id).catch(() => {});
+      await enqueueNetworkSync(ctx.db, ctx.jobs);
       return outcome;
     } finally {
       invalidateStripe();
@@ -837,6 +843,7 @@ export const saveStripeWebhookSecretFn = createServerFn({ method: "POST" })
         { db: ctx.db, env: ctx.env },
         { secret: data.secret, actorUserId: owner.id },
       );
+      await enqueueNetworkSync(ctx.db, ctx.jobs);
     } finally {
       invalidateStripe();
     }
@@ -1021,6 +1028,7 @@ export const saveAppleIapConfigFn = createServerFn({ method: "POST" })
     const owner = await requireOwner();
     const ctx = getContext();
     await saveAppleIapConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
     return { ok: true } as const;
   });
 
@@ -1028,6 +1036,7 @@ export const disconnectAppleIapFn = createServerFn({ method: "POST" }).handler(a
   const owner = await requireOwner();
   const ctx = getContext();
   await disconnectAppleIapConfig(ctx.db, ctx.env, owner.id);
+  await enqueueNetworkSync(ctx.db, ctx.jobs);
   return { ok: true } as const;
 });
 
@@ -1073,6 +1082,7 @@ export const saveGooglePlayConfigFn = createServerFn({ method: "POST" })
     const owner = await requireOwner();
     const ctx = getContext();
     await saveGooglePlayConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
     return { ok: true } as const;
   });
 
@@ -1080,6 +1090,7 @@ export const disconnectGooglePlayFn = createServerFn({ method: "POST" }).handler
   const owner = await requireOwner();
   const ctx = getContext();
   await disconnectGooglePlayConfig(ctx.db, ctx.env, owner.id);
+  await enqueueNetworkSync(ctx.db, ctx.jobs);
   return { ok: true } as const;
 });
 

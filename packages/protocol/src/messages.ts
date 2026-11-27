@@ -107,6 +107,49 @@ export const upsertCompanySchema = z
   .strict();
 export type UpsertCompany = z.infer<typeof upsertCompanySchema>;
 
+export const billingProviderSchema = z.enum(["stripe", "apple_iap", "google_play"]);
+export type BillingProvider = z.infer<typeof billingProviderSchema>;
+
+export const billingModeSchema = z.enum(["live", "sandbox"]);
+export type BillingMode = z.infer<typeof billingModeSchema>;
+
+export const payoutMethodSchema = z.enum(["paypal", "wise", "bank_transfer", "alipay", "other"]);
+export type PayoutMethod = z.infer<typeof payoutMethodSchema>;
+
+export const payoutProviderSchema = z.enum(["paypal", "wise"]);
+export type PayoutProvider = z.infer<typeof payoutProviderSchema>;
+
+export const billingIntegrationSchema = z
+  .object({
+    provider: billingProviderSchema,
+    mode: billingModeSchema,
+    verified: z.boolean(),
+  })
+  .strict();
+export type BillingIntegration = z.infer<typeof billingIntegrationSchema>;
+
+/** Runtime integration & payout capabilities pushed by the instance via PUT /v1/instances/self. */
+export const instanceCapabilitiesSchema = z
+  .object({
+    billing: z.array(billingIntegrationSchema).max(10),
+    tracking: z
+      .object({
+        webSnippetVerified: z.boolean(),
+        webAttributionVerified: z.boolean(),
+      })
+      .strict(),
+    payouts: z
+      .object({
+        methods: z.array(payoutMethodSchema).max(10),
+        automatedProviders: z.array(payoutProviderSchema).max(10),
+        payoutDay: z.number().int().min(1).max(28).nullable(),
+      })
+      .strict(),
+    autoApprovePartners: z.boolean(),
+  })
+  .strict();
+export type InstanceCapabilities = z.infer<typeof instanceCapabilitiesSchema>;
+
 /** Signed with the current key; the new key replaces it. */
 export const rotateKeySchema = z.object({ publicKey }).strict();
 export type RotateKey = z.infer<typeof rotateKeySchema>;
@@ -132,9 +175,14 @@ export const listingSchema = z
     rate: listingRateSchema,
     duration: listingDurationSchema,
     holdDays: z.number().int().min(0).max(365),
-    /** Customer discount through the partner's promotion code, basis points. */
+    attributionWindowDays: z.number().int().min(1).max(365),
+    /** Customer discount through the partner's Stripe promotion code, basis points. */
     discountBps: z.number().int().min(1).max(10_000).nullable(),
-    /** The SaaS landing page partners send traffic to (its domain is verified by the network). */
+    /** Whether this program configures an Apple App Store promotional offer for referred buyers. */
+    appleOffer: z.boolean(),
+    /** Whether this program configures a Google Play offer for referred buyers. */
+    googlePlayOffer: z.boolean(),
+    /** The landing page partners send traffic to (its domain is verified by the network). */
     landingUrl: httpUrl,
   })
   .strict();

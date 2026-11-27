@@ -13,6 +13,7 @@ import type { StripeGateway } from "../stripe/gateway";
 import { processStripeEvent } from "../stripe/process";
 import type { Mailer } from "../email/mailer";
 import {
+  type CapabilitiesEnv,
   type NetworkConfig,
   pruneNetworkNonces,
   reportToNetwork,
@@ -41,6 +42,8 @@ export type JobDeps = {
   /** Null when the worker has no SMTP settings: notifications are then skipped. */
   mailer: Mailer | null;
   appUrl: string | null;
+  /** Optional provider env for reporting accurate instance capabilities to betterrewards.network. */
+  env?: CapabilitiesEnv;
 };
 
 export async function runStripeEventJob(deps: JobDeps, eventId: string) {
@@ -174,6 +177,7 @@ export async function runNetworkSyncJob(deps: JobDeps) {
     fetch: deps.fetch,
     now: deps.now,
     authSecret: deps.authSecret,
+    env: deps.env,
   });
   if (!result.skipped && result.received > 0) {
     await deps.jobs.send(QUEUES.notification, {

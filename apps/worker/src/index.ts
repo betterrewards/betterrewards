@@ -116,6 +116,7 @@ async function work(env: WorkerEnv): Promise<void> {
         : null,
     mailer: workerMailer(env),
     appUrl: env.APP_URL ?? null,
+    env,
   };
 
   // The Stripe key comes from STRIPE_API_KEY or from the setup page (stored encrypted), and

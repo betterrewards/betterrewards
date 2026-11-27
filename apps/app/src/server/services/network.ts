@@ -1,9 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { createId, isProgramOpen, nextPayoutDate } from "@betterrewards/core";
+import {
+  availablePayeeMethods,
+  createId,
+  isProgramOpen,
+  nextPayoutDate,
+} from "@betterrewards/core";
 import { partnerShortLink } from "../../lib/links";
 import { constantTimeEqual, type SecretList, sealSecret, unsealSecret } from "../crypto";
 import {
   type AggregateReport,
+  type BillingIntegration,
   consentAssertionSchema,
   createProtocolClient,
   fetchWellKnown,
@@ -12,6 +18,7 @@ import {
   HEADERS,
   importPrivateKey,
   importPublicKey,
+  type InstanceCapabilities,
   type Key,
   type Listing,
   type PartnerIndexEntry,
@@ -19,6 +26,7 @@ import {
   partnerSsoAssertionSchema,
   type PartnerSummaryResponse,
   PATHS,
+  type PayoutProvider,
   pkceChallenge,
   ProtocolError,
   publicKeyFromPrivateKey,
@@ -43,8 +51,11 @@ import {
   sum,
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { type AppleIapEnv, readAppleIapConfig } from "../billing/apple-config";
+import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/google-play-config";
 import type { Database } from "../db/index";
 import {
+  billingProviderConfigs,
   clicks,
   commissionEntries,
   networkApplications,
@@ -52,20 +63,28 @@ import {
   networkNonces,
   partners,
   payeeDetails,
+  payoutProviderConfigs,
   programs,
   promotionCodes,
   referralCodes,
   referrals,
   settings,
+  stripeEvents,
   users,
 } from "../db/schema/index";
-import { type JobSender, QUEUES } from "../queue";
 import { DEFAULT_NETWORK_URL, isAllowedNetworkUrl } from "../env";
+import {
+  type PayoutProviderEnv,
+  readPayPalConfig,
+  readWiseConfig,
+} from "../payout-providers/config";
+import { type JobSender, QUEUES } from "../queue";
+import type { StripeAccount } from "../stripe/account";
+import { readStripeCredentials, type StripeCredentialEnv } from "../stripe/credentials";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { balances } from "./ledger";
 import { createPartner } from "./partners";
-import type { StripeAccount } from "../stripe/account";
 
 // Optional connection to betterrewards.network. Configured either via one-click OAuth2
 // (private key encrypted at rest with AUTH_SECRET) or via NETWORK_PRIVATE_KEY.
@@ -94,10 +113,15 @@ export type NetworkEnv = {
   PREVIOUS_AUTH_SECRET?: string;
 };
 
+export type CapabilitiesEnv = Partial<
+  AppleIapEnv & GooglePlayEnv & PayoutProviderEnv & StripeCredentialEnv
+>;
+
 export type NetworkDeps = {
   fetch?: typeof fetch;
   now?: () => Date;
   authSecret?: string;
+  env?: CapabilitiesEnv;
 };
 
 const NETWORK_SECRET_PURPOSE = "betterrewards:network-secrets";
@@ -371,6 +395,7 @@ export async function completeOAuthConnect(
     applicationsCursor: "0",
     claimsCursor: "0",
     companyHash: null,
+    capabilitiesHash: null,
     listingsHash: null,
     partnersIndexHash: null,
     lastError: null,
@@ -389,9 +414,13 @@ export async function completeOAuthConnect(
     data: { networkUrl, instanceId: exchanged.instanceId, method: "oauth" },
   });
 
-  // Push company, listings and partner index immediately (best-effort; worker retries on failure).
+  // Push company, capabilities, listings and partner index immediately (worker retries on failure).
   const fullConfig: NetworkConfig = { ...resolved, matchKey: exchanged.matchKey };
-  await syncNetwork(db, fullConfig, deps).catch(() => undefined);
+  await syncNetwork(db, fullConfig, {
+    ...deps,
+    authSecret: env.AUTH_SECRET,
+    env: { ...deps.env, ...env },
+  }).catch(() => undefined);
   return {
     instanceId: exchanged.instanceId,
     companyId: exchanged.companyId,
@@ -466,6 +495,7 @@ export async function connectNetwork(
     applicationsCursor: "0",
     claimsCursor: "0",
     companyHash: null,
+    capabilitiesHash: null,
     listingsHash: null,
     partnersIndexHash: null,
     lastError: null,
@@ -541,7 +571,10 @@ export async function listingsToPublish(db: Database, at = new Date()): Promise<
         ? { kind: "fixed_months", months: program.durationMonths ?? 1 }
         : { kind: program.durationKind },
     holdDays: program.holdDays,
+    attributionWindowDays: program.attributionWindowDays,
     discountBps: program.discountBps && program.discountBps > 0 ? program.discountBps : null,
+    appleOffer: Boolean(program.appleOfferId?.trim()),
+    googlePlayOffer: Boolean(program.googlePlayOfferId?.trim()),
     landingUrl: program.destinationUrl,
   }));
 }
@@ -562,6 +595,137 @@ async function companySnapshot(db: Database, appUrl: string): Promise<UpsertComp
     websiteUrl: row?.websiteUrl?.trim() || null,
     logoUrl: row?.logoUrl?.trim() || null,
     about: row?.about?.trim() || null,
+  };
+}
+
+/**
+ * Verified runtime integration & payout capabilities of this instance. Derived exclusively from
+ * real configured providers and verification checks so partners see accurate platform support.
+ */
+export async function instanceCapabilitiesSnapshot(
+  db: Database,
+  deps: Pick<NetworkDeps, "authSecret" | "env"> = {},
+): Promise<InstanceCapabilities> {
+  const authSecret = deps.env?.AUTH_SECRET ?? deps.authSecret;
+  const fullEnv = authSecret
+    ? {
+        AUTH_SECRET: authSecret,
+        PREVIOUS_AUTH_SECRET: deps.env?.PREVIOUS_AUTH_SECRET,
+        STRIPE_API_KEY: deps.env?.STRIPE_API_KEY,
+        STRIPE_WEBHOOK_SECRET: deps.env?.STRIPE_WEBHOOK_SECRET,
+        APPLE_IAP_KEY_ID: deps.env?.APPLE_IAP_KEY_ID,
+        APPLE_IAP_ISSUER_ID: deps.env?.APPLE_IAP_ISSUER_ID,
+        APPLE_IAP_BUNDLE_ID: deps.env?.APPLE_IAP_BUNDLE_ID,
+        APPLE_IAP_PRIVATE_KEY: deps.env?.APPLE_IAP_PRIVATE_KEY,
+        APPLE_IAP_MODE: deps.env?.APPLE_IAP_MODE ?? ("sandbox" as const),
+        GOOGLE_PLAY_PACKAGE_NAME: deps.env?.GOOGLE_PLAY_PACKAGE_NAME,
+        GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: deps.env?.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON,
+        GOOGLE_PLAY_WEBHOOK_TOKEN: deps.env?.GOOGLE_PLAY_WEBHOOK_TOKEN,
+        GOOGLE_PLAY_MODE: deps.env?.GOOGLE_PLAY_MODE ?? ("sandbox" as const),
+        PAYPAL_CLIENT_ID: deps.env?.PAYPAL_CLIENT_ID,
+        PAYPAL_CLIENT_SECRET: deps.env?.PAYPAL_CLIENT_SECRET,
+        PAYPAL_WEBHOOK_ID: deps.env?.PAYPAL_WEBHOOK_ID,
+        PAYPAL_MODE: deps.env?.PAYPAL_MODE ?? ("sandbox" as const),
+        WISE_API_TOKEN: deps.env?.WISE_API_TOKEN,
+        WISE_PROFILE_ID: deps.env?.WISE_PROFILE_ID,
+        WISE_SCA_PRIVATE_KEY: deps.env?.WISE_SCA_PRIVATE_KEY,
+        WISE_SOURCE_CURRENCY: deps.env?.WISE_SOURCE_CURRENCY,
+        WISE_MODE: deps.env?.WISE_MODE ?? ("sandbox" as const),
+      }
+    : null;
+
+  const [[config], stripeEventCount, clickReferralCount] = await Promise.all([
+    db.select().from(settings).limit(1),
+    db.$count(stripeEvents),
+    db.$count(referrals, eq(referrals.source, "click")),
+  ]);
+
+  const billing: BillingIntegration[] = [];
+
+  // 1. Stripe (Web)
+  const stripeCreds = fullEnv ? await readStripeCredentials(db, fullEnv) : null;
+  const stripeKey = stripeCreds?.apiKey ?? deps.env?.STRIPE_API_KEY ?? null;
+  const stripeConfigured = Boolean(
+    stripeKey || config?.stripeApiKeyEncrypted || config?.stripePermissions?.keyValid === true,
+  );
+  if (stripeConfigured) {
+    const isTestKey = stripeKey
+      ? stripeKey.startsWith("rk_test_") || stripeKey.startsWith("sk_test_")
+      : false;
+    const stripeVerified =
+      config?.stripePermissions?.keyValid === true &&
+      (config.stripePermissions.webhookVerified === true || stripeEventCount > 0);
+    billing.push({
+      provider: "stripe",
+      mode: isTestKey ? "sandbox" : "live",
+      verified: stripeVerified,
+    });
+  }
+
+  // 2. Apple App Store (iOS) & Google Play Billing (Android)
+  if (fullEnv) {
+    const [apple, googlePlay] = await Promise.all([
+      readAppleIapConfig(db, fullEnv),
+      readGooglePlayConfig(db, fullEnv),
+    ]);
+    if (apple.enabled) {
+      billing.push({ provider: "apple_iap", mode: apple.mode, verified: true });
+    }
+    if (googlePlay.enabled) {
+      billing.push({ provider: "google_play", mode: googlePlay.mode, verified: true });
+    }
+  } else {
+    const rows = await db
+      .select({
+        provider: billingProviderConfigs.provider,
+        mode: billingProviderConfigs.mode,
+      })
+      .from(billingProviderConfigs)
+      .where(eq(billingProviderConfigs.enabled, true));
+    for (const row of rows) {
+      billing.push({
+        provider: row.provider,
+        mode: row.mode === "live" ? "live" : "sandbox",
+        verified: true,
+      });
+    }
+  }
+
+  // 3. Payout channels & partner-visible payout methods
+  let paypalEnabled = false;
+  let wiseEnabled = false;
+  if (fullEnv) {
+    const [paypal, wise] = await Promise.all([
+      readPayPalConfig(db, fullEnv),
+      readWiseConfig(db, fullEnv),
+    ]);
+    paypalEnabled = paypal.enabled;
+    wiseEnabled = wise.enabled;
+  } else {
+    const rows = await db
+      .select({ provider: payoutProviderConfigs.provider })
+      .from(payoutProviderConfigs)
+      .where(eq(payoutProviderConfigs.enabled, true));
+    paypalEnabled = rows.some((row) => row.provider === "paypal");
+    wiseEnabled = rows.some((row) => row.provider === "wise");
+  }
+  const automatedProviders: PayoutProvider[] = [
+    ...(paypalEnabled ? (["paypal"] as const) : []),
+    ...(wiseEnabled ? (["wise"] as const) : []),
+  ];
+
+  return {
+    billing,
+    tracking: {
+      webSnippetVerified: Boolean(config?.installVerifiedAt) || clickReferralCount > 0,
+      webAttributionVerified: Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0,
+    },
+    payouts: {
+      methods: [...availablePayeeMethods({ paypal: paypalEnabled, wise: wiseEnabled })],
+      automatedProviders,
+      payoutDay: config?.payoutDay ?? null,
+    },
+    autoApprovePartners: Boolean(config?.autoApprovePartners),
   };
 }
 
@@ -631,7 +795,22 @@ export async function syncNetwork(
       }
     }
 
-    // 1b. Listed programs
+    // 1b. Instance capabilities snapshot (billing, tracking, payout methods, approval mode)
+    const capabilities = await instanceCapabilitiesSnapshot(db, deps);
+    const capabilitiesHash = await sha256(JSON.stringify(capabilities));
+    if (capabilitiesHash !== connection.capabilitiesHash) {
+      try {
+        await client.upsertCapabilities(capabilities);
+        await db
+          .update(networkConnection)
+          .set({ capabilitiesHash })
+          .where(eq(networkConnection.id, 1));
+      } catch (error) {
+        if (!isUnsupportedEndpoint(error)) throw error;
+      }
+    }
+
+    // 1c. Listed programs
     const listings = await listingsToPublish(db, now());
     const hash = await sha256(JSON.stringify(listings));
     let published = false;

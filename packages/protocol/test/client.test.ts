@@ -7,6 +7,7 @@ import {
   HEADERS,
   importPrivateKey,
   importPublicKey,
+  instanceCapabilitiesSchema,
   listingSchema,
   PATHS,
   ProtocolError,
@@ -60,11 +61,33 @@ describe("message schemas", () => {
       rate: { type: "percent", bps: 3000 },
       duration: { kind: "lifetime" },
       holdDays: 30,
+      attributionWindowDays: 90,
       discountBps: null,
+      appleOffer: false,
+      googlePlayOffer: true,
       landingUrl: "https://saas.example.com/",
     };
     expect(listingSchema.parse(listing)).toEqual(listing);
     expect(listingSchema.safeParse({ ...listing, stripeApiKey: "rk_" }).success).toBe(false);
+
+    const capabilities = {
+      billing: [
+        { provider: "stripe", mode: "live", verified: true },
+        { provider: "apple_iap", mode: "live", verified: true },
+        { provider: "google_play", mode: "sandbox", verified: true },
+      ],
+      tracking: { webSnippetVerified: true, webAttributionVerified: true },
+      payouts: {
+        methods: ["paypal", "wise", "bank_transfer", "alipay"],
+        automatedProviders: ["paypal", "wise"],
+        payoutDay: 1,
+      },
+      autoApprovePartners: false,
+    };
+    expect(instanceCapabilitiesSchema.parse(capabilities)).toEqual(capabilities);
+    expect(
+      instanceCapabilitiesSchema.safeParse({ ...capabilities, secretKey: "bad" }).success,
+    ).toBe(false);
   });
 
   it("requires the consent assertion to name the instance, state and expiry", () => {

@@ -38,6 +38,8 @@ export const networkConnection = pgTable(
     claimsCursor: text("claims_cursor").notNull().default("0"),
     /** Hash of the company profile last published, to skip unchanged uploads. */
     companyHash: text("company_hash"),
+    /** Hash of the instance capabilities last published, to skip unchanged uploads. */
+    capabilitiesHash: text("capabilities_hash"),
     /** Hash of the listings last published, to skip unchanged uploads. */
     listingsHash: text("listings_hash"),
     /** Hash of the desensitized partner index last published, to skip unchanged uploads. */
