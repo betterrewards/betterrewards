@@ -80,7 +80,7 @@ export const PROOF_MAX_FILES = 5;
 
 export const ADMIN_ONBOARDING_STEPS = [
   "brand",
-  "stripe",
+  "billing",
   "program",
   "install",
   "payouts",

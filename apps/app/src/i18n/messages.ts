@@ -147,7 +147,7 @@ export const en = {
     noData: "No data yet",
     title: "{name}, at a glance.",
     titleNoName: "Your programs at a glance.",
-    period: "Revenue and commissions from {from} to {to}, verified against Stripe.",
+    period: "Revenue and commissions from {from} to {to}, verified against your billing providers.",
     periodUnverified: "Revenue and commissions from {from} to {to}.",
     conversion: "{rate} conversion rate",
     joinedThisMonth: "+{count} joined this month",
@@ -170,6 +170,8 @@ export const en = {
     noPrograms: "No active programs.",
     stripeConnected: "Stripe connected",
     stripeMissing: "Stripe not connected",
+    billingConnected: "Billing: {providers}",
+    billingMissing: "Billing not connected",
     notReadyTitle: "Partners can't earn from their links yet",
     notReadyHint:
       "Partners can join and share links, but no commission is recorded until these are done.",
@@ -1170,7 +1172,7 @@ export const en = {
       previewProgramTitle: "Program card preview",
       steps: {
         brand: "Brand",
-        stripe: "Stripe",
+        billing: "Billing",
         program: "First program",
         install: "Tracking",
         payouts: "Payouts",
@@ -1186,10 +1188,36 @@ export const en = {
         advancedHint: "The defaults work. You can change them later in Settings.",
         httpsOnly: "Use an address that starts with https://",
       },
+      billing: {
+        title: "Connect billing & in-app purchases (optional)",
+        description:
+          "Connect whichever platforms you sell on — Stripe (Web), Apple App Store (iOS), and/or Google Play (Android). Every provider is optional; you can skip any or all of them now and finish later under Integrations.",
+        connectedCount: "{count} connected",
+        noneConnected: "All optional",
+        statusConnected: "Connected",
+        statusOptional: "Optional",
+        guideLink: "Setup guide",
+        providers: {
+          stripe: {
+            title: "Stripe",
+            subtitle: "Web subscriptions & checkout",
+          },
+          apple: {
+            title: "Apple App Store",
+            subtitle: "iOS StoreKit 2 IAP",
+          },
+          googlePlay: {
+            title: "Google Play",
+            subtitle: "Android Play Billing v3",
+          },
+        },
+        skipWarning:
+          "No billing provider connected yet — you can still skip for now. Partners can share links, and commissions will record once you connect Stripe, Apple App Store, or Google Play under Integrations.",
+      },
       stripe: {
         title: "Connect Stripe",
         description:
-          "Payments reach betterrewards only through Stripe. Without it, partners can share links but earn nothing. It takes about a minute.",
+          "Connect Stripe to track web checkout and subscription renewals. Optional if you only sell via iOS or Android in-app purchases.",
         catalogLoaded: "Imported products",
         stepCheck: "Connection status",
         stepCheckHint: "Updated when you connect. Check again any time.",
@@ -1197,7 +1225,7 @@ export const en = {
         statusKeyValid: "The key works",
         statusWebhook: "Webhook endpoint found or event received",
         skipWarning:
-          "If you skip this, partners can share links but won't earn anything until Stripe is connected.",
+          "If you skip this, partners can share links but won't earn anything until a billing provider is connected.",
       },
       program: {
         title: "Create your first partner program",
@@ -1209,7 +1237,8 @@ export const en = {
         saveAndContinue: "Save changes & continue",
         editHint:
           "You can still adjust the terms. The link slug and discount are changed on the Programs page.",
-        discountNeedsStripe: "Connect Stripe to give referred customers a discount.",
+        discountNeedsStripe:
+          "Connect Stripe for automatic web promo codes. Mobile offer IDs (iOS / Android) can be set on the Programs page.",
         templateSelected: "Selected",
         templates: {
           saasRecurring: { title: "SaaS Recurring", hint: "20% · 12 months · 30d hold" },
@@ -1221,7 +1250,14 @@ export const en = {
         title: "Install & verify tracking",
         advancedLinks: "Optional: parameters for old links and custom short links",
         description:
-          "Two parts: the snippet records the click on your site, and your checkout passes it to Stripe. Without both, sales aren't credited to partners.",
+          "Add client tracking for the platforms you sell on — the Web snippet for Stripe, and/or @betterrewards/expo for iOS & Android apps.",
+        tabWeb: "Web (Stripe)",
+        tabMobile: "Mobile (iOS & Android)",
+        mobileReadyHint:
+          "Mobile billing is connected. Install @betterrewards/expo (or pass the click token natively) in your iOS / Android app so purchases credit the referring partner.",
+        mobileStep1: "1. Install & initialize @betterrewards/expo",
+        mobileStep2: "2. Pass the attribution token at purchase time",
+        mobileDocsCta: "Read full Expo / Mobile guide",
       },
       payouts: {
         title: "Connect payout channels (optional)",
@@ -1234,6 +1270,9 @@ export const en = {
         description: "Share your public join link or invite creators you already know.",
         readinessTitle: "Can partners earn from their links?",
         readiness: {
+          billing: "Billing connected ({providers})",
+          billingMissing: "At least one billing provider connected (Stripe, iOS, or Android)",
+          mobileReady: "Mobile in-app attribution ready (iOS / Android)",
           stripe: "Stripe connected",
           install: "Tracking snippet installed",
           attribution: "Checkout passes the click to Stripe",
@@ -1470,7 +1509,7 @@ export const zh: DeepStrings<Messages> = {
     noData: "暂无数据",
     title: "{name} 概览",
     titleNoName: "推广计划概览",
-    period: "{from} 至 {to} 的收入和佣金，已按 Stripe 核对。",
+    period: "{from} 至 {to} 的收入和佣金，已按支付通道核对。",
     periodUnverified: "{from} 至 {to} 的收入和佣金。",
     conversion: "转化率 {rate}",
     joinedThisMonth: "本月新增 {count} 位",
@@ -1492,6 +1531,8 @@ export const zh: DeepStrings<Messages> = {
     noPrograms: "没有进行中的计划。",
     stripeConnected: "Stripe 已连接",
     stripeMissing: "Stripe 未连接",
+    billingConnected: "已连接：{providers}",
+    billingMissing: "未连接支付通道",
     notReadyTitle: "推广者现在还不能通过链接赚钱",
     notReadyHint: "推广者可以加入并分享链接，但在下面几项完成之前，不会产生任何佣金。",
     notReadyCta: "继续完成设置",
@@ -2442,7 +2483,7 @@ export const zh: DeepStrings<Messages> = {
       previewProgramTitle: "计划卡片预览",
       steps: {
         brand: "品牌信息",
-        stripe: "Stripe",
+        billing: "支付与内购",
         program: "首个计划",
         install: "安装追踪",
         payouts: "打款通道",
@@ -2457,17 +2498,42 @@ export const zh: DeepStrings<Messages> = {
         advancedHint: "默认值就能用，之后可以在设置里修改。",
         httpsOnly: "请填写以 https:// 开头的地址",
       },
+      billing: {
+        title: "连接支付与内购（可选）",
+        description:
+          "按你的产品形态自由接入 Stripe（Web）、Apple App Store（iOS）和/或 Google Play（Android）。所有通道均为可选，可现在接入任意一个或多个，也可先跳过，随时在后台“集成”页补齐。",
+        connectedCount: "已连接 {count} 个",
+        noneConnected: "均为可选",
+        statusConnected: "已连接",
+        statusOptional: "可选",
+        guideLink: "接入文档",
+        providers: {
+          stripe: {
+            title: "Stripe",
+            subtitle: "Web 订阅与单次结账",
+          },
+          apple: {
+            title: "Apple App Store",
+            subtitle: "iOS StoreKit 2 内购",
+          },
+          googlePlay: {
+            title: "Google Play",
+            subtitle: "Android Play 内购",
+          },
+        },
+        skipWarning:
+          "当前尚未连接任何支付通道，你仍然可以先跳过继续。推广者可先加入并分享链接，后续在后台“集成”页连接 Stripe、Apple App Store 或 Google Play 后即可自动记录佣金。",
+      },
       stripe: {
         title: "连接 Stripe",
-        description:
-          "付款只能通过 Stripe 进入 betterrewards。不连接的话，推广者能分享链接，但一分钱也赚不到。大约需要 1 分钟。",
+        description: "连接 Stripe 追踪 Web 结账与订阅续费。如果只做 iOS / Android 内购可跳过。",
         catalogLoaded: "已导入商品数",
         stepCheck: "连接状态",
         stepCheckHint: "连接后自动更新，也可以随时重新检查。",
         recheck: "重新检查",
         statusKeyValid: "密钥可用",
         statusWebhook: "已找到 Webhook 地址或已收到事件",
-        skipWarning: "如果先跳过，推广者能分享链接，但在连接 Stripe 之前不会赚到任何佣金。",
+        skipWarning: "如果先跳过，推广者能分享链接，但在连接任意支付通道之前不会产生佣金。",
       },
       program: {
         title: "创建你的首个推广计划",
@@ -2478,7 +2544,8 @@ export const zh: DeepStrings<Messages> = {
         createAndContinue: "创建计划并继续",
         saveAndContinue: "保存修改并继续",
         editHint: "条款还可以调整。链接后缀和客户折扣请到“推广计划”页面修改。",
-        discountNeedsStripe: "连接 Stripe 后，才能给被推荐的客户提供折扣。",
+        discountNeedsStripe:
+          "连接 Stripe 后可自动生成 Web 优惠码；iOS / Android 内购优惠 ID 可在“推广计划”页配置。",
         templateSelected: "已选择",
         templates: {
           saasRecurring: { title: "SaaS 订阅标准", hint: "20% · 12 个月 · 30 天冻结" },
@@ -2490,7 +2557,14 @@ export const zh: DeepStrings<Messages> = {
         title: "安装并验证追踪代码",
         advancedLinks: "可选：兼容旧链接的参数、自定义短链",
         description:
-          "分两部分：追踪脚本在你的网站上记录点击，你的结账流程把点击传给 Stripe。缺一个，成交都不会算给推广者。",
+          "按你的平台安装客户端追踪：Web 站点安装追踪脚本并透传给 Stripe；iOS / Android App 使用 @betterrewards/expo 透传点击归因。",
+        tabWeb: "Web（Stripe）",
+        tabMobile: "移动端（iOS / Android）",
+        mobileReadyHint:
+          "已启用移动端内购通道。在 iOS / Android App 中集成 @betterrewards/expo（或原生透传点击 Token），即可将内购订单自动归因给推广者。",
+        mobileStep1: "1. 安装并初始化 @betterrewards/expo",
+        mobileStep2: "2. 发起内购时透传归因 Token",
+        mobileDocsCta: "查看完整 Expo / 移动端文档",
       },
       payouts: {
         title: "配置打款通道（可选）",
@@ -2503,6 +2577,9 @@ export const zh: DeepStrings<Messages> = {
         description: "分享你的公开加入链接，或直接邮件邀请你认识的创作者。",
         readinessTitle: "推广者现在能通过链接赚钱吗？",
         readiness: {
+          billing: "已连接支付通道（{providers}）",
+          billingMissing: "至少连接一个支付通道（Stripe、iOS 或 Android）",
+          mobileReady: "移动端内购归因已就绪（iOS / Android）",
           stripe: "已连接 Stripe",
           install: "已安装追踪脚本",
           attribution: "结账时会把点击传给 Stripe",

@@ -3,6 +3,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { asc, desc, eq } from "drizzle-orm";
 import { partnerShortLink } from "../../lib/links";
 import { requireOwner, requireStaff, requireUser } from "../auth/session.server";
+import { getAppleIapPublicView } from "../billing/apple-config";
+import { getGooglePlayPublicView } from "../billing/google-play-config";
 import { getContext, getStripe, stripeWebhookUrl } from "../context";
 import { clicks, programs, settings } from "../db/schema/index";
 import { partnerAgreement } from "../services/branding";
@@ -33,6 +35,9 @@ export const getAdminOnboardingStatusFn = createServerFn({ method: "GET" }).hand
       needsOnboarding: false,
       brandDone: true,
       stripeDone: true,
+      appleDone: false,
+      googlePlayDone: false,
+      billingDone: true,
       programDone: true,
       installDone: true,
       attributionDone: true,
@@ -42,7 +47,8 @@ export const getAdminOnboardingStatusFn = createServerFn({ method: "GET" }).hand
       completedAt: null,
     };
   }
-  return getAdminOnboardingStatus(getContext().db);
+  const ctx = getContext();
+  return getAdminOnboardingStatus(ctx.db, ctx.env);
 });
 
 export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(async () => {
@@ -59,19 +65,24 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       });
     }
   }
-  const [status, [config], programRows, catalog, net, payoutProviders] = await Promise.all([
-    getAdminOnboardingStatus(ctx.db),
-    ctx.db.select().from(settings),
-    listPrograms(ctx.db),
-    listCatalog(ctx.db),
-    resolveNetworkConfig(ctx.db, ctx.env),
-    getPayoutProvidersView(ctx.db, ctx.env, ctx.env.APP_URL),
-  ]);
+  const [status, [config], programRows, catalog, net, payoutProviders, appleIap, googlePlay] =
+    await Promise.all([
+      getAdminOnboardingStatus(ctx.db, ctx.env),
+      ctx.db.select().from(settings),
+      listPrograms(ctx.db),
+      listCatalog(ctx.db),
+      resolveNetworkConfig(ctx.db, ctx.env),
+      getPayoutProvidersView(ctx.db, ctx.env, ctx.env.APP_URL),
+      getAppleIapPublicView(ctx.db, ctx.env, ctx.env.APP_URL),
+      getGooglePlayPublicView(ctx.db, ctx.env, ctx.env.APP_URL, true),
+    ]);
   const activePrograms = programRows.filter((program) => program.status === "active");
   const payoutsDone = payoutProviders.paypal.enabled || payoutProviders.wise.enabled;
   return {
     status: { ...status, payoutsDone },
     payoutProviders,
+    appleIap,
+    googlePlay,
     appUrl: ctx.env.APP_URL,
     settings: config ?? null,
     stripe: {

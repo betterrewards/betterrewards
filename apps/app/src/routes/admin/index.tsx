@@ -59,6 +59,17 @@ function Overview() {
     data.revenue30 > 0 ? `${((data.commission30 / data.revenue30) * 100).toFixed(1)}%` : "0%";
   const [program, ...otherPrograms] = data.activePrograms;
   const waitingApplications = data.pendingPartners + data.pendingNetworkApplications;
+  const connectedBilling = [
+    data.stripeConnected && "Stripe",
+    data.appleConnected && "iOS",
+    data.googlePlayConnected && "Android",
+  ].filter((name): name is string => Boolean(name));
+  const billingLinkTo =
+    data.stripeConnected || connectedBilling.length === 0
+      ? "/admin/stripe"
+      : data.appleConnected
+        ? "/admin/apple"
+        : "/admin/google-play";
 
   return (
     <>
@@ -68,7 +79,7 @@ function Overview() {
             {data.businessName ? t("title", { name: data.businessName }) : t("titleNoName")}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {t(data.readiness.stripeDone ? "period" : "periodUnverified", {
+            {t(data.readiness.billingDone ? "period" : "periodUnverified", {
               from: formatDate(data.periodFrom, locale, "UTC"),
               to: formatDate(data.periodTo, locale, "UTC"),
             })}
@@ -76,14 +87,16 @@ function Overview() {
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
-            to="/admin/stripe"
+            to={billingLinkTo}
             className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
           >
             <span
-              className={`size-1.5 rounded-full ${data.stripeConnected ? "bg-chart-3" : "bg-chart-2"}`}
+              className={`size-1.5 rounded-full ${connectedBilling.length > 0 ? "bg-chart-3" : "bg-chart-2"}`}
               aria-hidden
             />
-            {data.stripeConnected ? t("stripeConnected") : t("stripeMissing")}
+            {connectedBilling.length > 0
+              ? t("billingConnected", { providers: connectedBilling.join(" · ") })
+              : t("billingMissing")}
           </Link>
           <Button asChild>
             <Link to="/admin/programs">
@@ -506,17 +519,38 @@ function ApplicationEvidence({
 function NotReadyAlert({
   readiness,
 }: {
-  readiness: { stripeDone: boolean; installDone: boolean; attributionDone: boolean };
+  readiness: {
+    stripeDone: boolean;
+    appleDone: boolean;
+    googlePlayDone: boolean;
+    billingDone: boolean;
+    installDone: boolean;
+    attributionDone: boolean;
+  };
 }) {
   const t = useTranslations("overview");
   const tl = useTranslations("onboarding.admin.launch.readiness");
+  const connectedNames = [
+    readiness.stripeDone && "Stripe",
+    readiness.appleDone && "Apple App Store",
+    readiness.googlePlayDone && "Google Play",
+  ].filter((name): name is string => Boolean(name));
   const items = [
-    { key: "stripe", done: readiness.stripeDone },
-    { key: "install", done: readiness.installDone },
-    { key: "attribution", done: readiness.attributionDone },
-  ] as const;
-  // The Stripe and Install pages carry the same steps as the wizard and are open to all staff.
-  const target = !readiness.stripeDone ? "/admin/stripe" : "/admin/install";
+    {
+      key: "billing",
+      label: readiness.billingDone
+        ? tl("billing", { providers: connectedNames.join(" · ") })
+        : tl("billingMissing"),
+      done: readiness.billingDone,
+    },
+    ...(readiness.stripeDone || !readiness.billingDone
+      ? [
+          { key: "install", label: tl("install"), done: readiness.installDone },
+          { key: "attribution", label: tl("attribution"), done: readiness.attributionDone },
+        ]
+      : []),
+  ];
+  const target = !readiness.billingDone ? "/admin/stripe" : "/admin/install";
   return (
     <div
       role="alert"
@@ -535,7 +569,7 @@ function NotReadyAlert({
                 ) : (
                   <Circle className="size-3.5 text-muted-foreground" aria-hidden />
                 )}
-                {tl(item.key)}
+                {item.label}
               </li>
             ))}
           </ul>

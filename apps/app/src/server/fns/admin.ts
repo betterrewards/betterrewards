@@ -172,25 +172,30 @@ const durationSchema = programInputSchema.shape.duration;
 
 export const getOverview = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
-  const { db } = getContext();
+  const { db, env } = getContext();
   const { account } = await getStripe();
   const now = new Date();
   const [overview, checklist, report, readiness] = await Promise.all([
     adminOverview(db, now),
     adminChecklist(db),
     analyticsReport(db, { days: 30, now }),
-    getAdminOnboardingStatus(db),
+    getAdminOnboardingStatus(db, env),
   ]);
   return {
     ...overview,
     checklist,
     readiness: {
       stripeDone: readiness.stripeDone,
+      appleDone: readiness.appleDone,
+      googlePlayDone: readiness.googlePlayDone,
+      billingDone: readiness.billingDone,
       installDone: readiness.installDone,
       attributionDone: readiness.attributionDone,
       launchReady: readiness.launchReady,
     },
     stripeConnected: account !== null,
+    appleConnected: readiness.appleDone,
+    googlePlayConnected: readiness.googlePlayDone,
     topPartners: report.byPartner
       .filter((partner) => partner.clicks > 0 || partner.customers > 0)
       .slice(0, 5),

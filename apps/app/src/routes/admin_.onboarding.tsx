@@ -5,14 +5,18 @@ import {
   ArrowRight,
   Check,
   Circle,
+  CreditCard,
   ExternalLink,
   Globe,
+  Smartphone,
   Sparkles,
 } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
+import { AppleIapConnect } from "~/components/apple-iap-connect";
 import { BrandLogo } from "~/components/brand";
+import { GooglePlayConnect } from "~/components/google-play-connect";
 import {
   Card,
   CopyField,
@@ -50,7 +54,12 @@ import { getViewer } from "~/server/fns/session";
 
 export const Route = createFileRoute("/admin_/onboarding")({
   validateSearch: z.object({
-    step: z.enum(ADMIN_ONBOARDING_STEPS).optional(),
+    step: z
+      .enum([...ADMIN_ONBOARDING_STEPS, "stripe"])
+      .optional()
+      .transform((value): AdminOnboardingStep | undefined =>
+        value === "stripe" ? "billing" : value,
+      ),
   }),
   beforeLoad: async ({ location }) => {
     const viewer = await getViewer();
@@ -66,6 +75,9 @@ export const Route = createFileRoute("/admin_/onboarding")({
 type StepStatus = {
   brandDone: boolean;
   stripeDone: boolean;
+  appleDone: boolean;
+  googlePlayDone: boolean;
+  billingDone: boolean;
   programDone: boolean;
   installDone: boolean;
   attributionDone: boolean;
@@ -74,9 +86,10 @@ type StepStatus = {
 /** Resumes at the first unfinished step, in the order the stepper shows. */
 function defaultStep(status: StepStatus): AdminOnboardingStep {
   if (!status.brandDone) return "brand";
-  if (!status.stripeDone && !status.programDone) return "stripe";
+  if (!status.billingDone && !status.programDone) return "billing";
   if (!status.programDone) return "program";
-  if (!status.installDone || !status.attributionDone) return "install";
+  const mobileOnly = !status.stripeDone && (status.appleDone || status.googlePlayDone);
+  if (!mobileOnly && (!status.installDone || !status.attributionDone)) return "install";
   return "launch";
 }
 
@@ -222,19 +235,42 @@ function AdminOnboardingPage() {
   const setField = <K extends keyof ProgramForm>(key: K, value: ProgramForm[K]) =>
     setProgramForm((prev) => ({ ...prev, [key]: value }));
 
+  // Step 2: Selected optional billing provider tab
+  const [billingProvider, setBillingProvider] = useState<"stripe" | "apple" | "google_play">(() => {
+    if (!data.status.stripeDone && data.status.appleDone) return "apple";
+    if (!data.status.stripeDone && data.status.googlePlayDone) return "google_play";
+    return "stripe";
+  });
+
+  // Step 4: Selected tracking platform tab (Web vs Mobile)
+  const [installPlatform, setInstallPlatform] = useState<"web" | "mobile">(() =>
+    !data.status.stripeDone && (data.status.appleDone || data.status.googlePlayDone)
+      ? "mobile"
+      : "web",
+  );
+
   // Step 5: Invite state
   const [inviteText, setInviteText] = useState("");
   const [inviteResult, setInviteResult] = useState<string | null>(null);
 
   const goTo = (step: AdminOnboardingStep) => void navigate({ search: { step } });
   const keyName = businessName.trim() ? `betterrewards (${businessName.trim()})` : "betterrewards";
+  const connectedBillingNames = [
+    data.status.stripeDone && "Stripe",
+    data.status.appleDone && "Apple App Store",
+    data.status.googlePlayDone && "Google Play",
+  ].filter((name): name is string => Boolean(name));
+  const mobileOnlyBilling =
+    !data.status.stripeDone && (data.status.appleDone || data.status.googlePlayDone);
+  const trackingStepDone =
+    (data.status.installDone && data.status.attributionDone) || mobileOnlyBilling;
 
   const steps: OnboardingStepItem[] = [
     { key: "brand", label: t("steps.brand"), done: data.status.brandDone, required: true },
     {
-      key: "stripe",
-      label: t("steps.stripe"),
-      done: data.status.stripeDone,
+      key: "billing",
+      label: t("steps.billing"),
+      done: data.status.billingDone,
       locked: !data.status.brandDone,
     },
     {
@@ -247,7 +283,7 @@ function AdminOnboardingPage() {
     {
       key: "install",
       label: t("steps.install"),
-      done: data.status.installDone && data.status.attributionDone,
+      done: trackingStepDone,
       locked: !data.status.brandDone || !data.status.programDone,
     },
     {
@@ -367,11 +403,71 @@ function AdminOnboardingPage() {
     attributionModel: programForm.attributionModel,
   });
 
-  const readiness = [
-    { key: "stripe", done: data.status.stripeDone, step: "stripe" as const },
-    { key: "install", done: data.status.installDone, step: "install" as const },
-    { key: "attribution", done: data.status.attributionDone, step: "install" as const },
+  const readiness: { key: string; label: string; done: boolean; step: AdminOnboardingStep }[] = [
+    {
+      key: "billing",
+      label: data.status.billingDone
+        ? t("launch.readiness.billing", { providers: connectedBillingNames.join(" · ") })
+        : t("launch.readiness.billingMissing"),
+      done: data.status.billingDone,
+      step: "billing",
+    },
+    ...(mobileOnlyBilling
+      ? [
+          {
+            key: "mobileReady",
+            label: t("launch.readiness.mobileReady"),
+            done: true,
+            step: "install" as const,
+          },
+        ]
+      : [
+          {
+            key: "install",
+            label: t("launch.readiness.install"),
+            done: data.status.installDone,
+            step: "install" as const,
+          },
+          {
+            key: "attribution",
+            label: t("launch.readiness.attribution"),
+            done: data.status.attributionDone,
+            step: "install" as const,
+          },
+        ]),
   ];
+
+  const stripeCard = {
+    key: "stripe" as const,
+    icon: CreditCard,
+    title: t("billing.providers.stripe.title"),
+    subtitle: t("billing.providers.stripe.subtitle"),
+    done: data.status.stripeDone,
+    docsUrl: DOCS.stripeGuide,
+  };
+  const appleCard = {
+    key: "apple" as const,
+    icon: Smartphone,
+    title: t("billing.providers.apple.title"),
+    subtitle: t("billing.providers.apple.subtitle"),
+    done: data.status.appleDone,
+    docsUrl: DOCS.appleIapGuide,
+  };
+  const googlePlayCard = {
+    key: "google_play" as const,
+    icon: Smartphone,
+    title: t("billing.providers.googlePlay.title"),
+    subtitle: t("billing.providers.googlePlay.subtitle"),
+    done: data.status.googlePlayDone,
+    docsUrl: DOCS.googlePlayGuide,
+  };
+  const billingProviderCards = [stripeCard, appleCard, googlePlayCard] as const;
+  const activeBillingCard =
+    billingProvider === "apple"
+      ? appleCard
+      : billingProvider === "google_play"
+        ? googlePlayCard
+        : stripeCard;
 
   return (
     <OnboardingFrame
@@ -418,7 +514,7 @@ function AdminOnboardingPage() {
                   if (!programForm.destinationUrl || programForm.destinationUrl === "https://") {
                     setField("destinationUrl", trimmedSite);
                   }
-                  goTo("stripe");
+                  goTo("billing");
                 }
               });
             }}
@@ -530,100 +626,167 @@ function AdminOnboardingPage() {
         </Card>
       ) : null}
 
-      {currentStep === "stripe" ? (
+      {currentStep === "billing" ? (
         <Card
-          title={t("stripe.title")}
+          title={t("billing.title")}
           actions={
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                data.status.billingDone
+                  ? "border-chart-3/40 bg-chart-3/10 text-foreground"
+                  : "text-muted-foreground"
+              }`}
+            >
+              {connectedBillingNames.length > 0
+                ? t("billing.connectedCount", { count: connectedBillingNames.length })
+                : t("billing.noneConnected")}
+            </span>
+          }
+        >
+          <p className="mb-4 text-sm text-muted-foreground">{t("billing.description")}</p>
+
+          <div className="mb-4 grid gap-2.5 sm:grid-cols-3">
+            {billingProviderCards.map((provider) => {
+              const Icon = provider.icon;
+              const selected = billingProvider === provider.key;
+              return (
+                <button
+                  key={provider.key}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setBillingProvider(provider.key)}
+                  className={`flex cursor-pointer flex-col gap-2 rounded-xl border p-3 text-left transition-colors hover:border-primary/50 ${
+                    selected ? "border-primary bg-secondary/40" : "bg-muted/25 hover:bg-muted/50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex size-8 items-center justify-center rounded-lg bg-background text-primary">
+                      <Icon className="size-4" aria-hidden />
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                        provider.done
+                          ? "border-chart-3/40 bg-chart-3/10 text-foreground"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {provider.done ? <Check className="size-3 text-chart-3" aria-hidden /> : null}
+                      {provider.done ? t("billing.statusConnected") : t("billing.statusOptional")}
+                    </span>
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold">{provider.title}</div>
+                    <div className="text-xs text-muted-foreground">{provider.subtitle}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+            <div className="text-sm font-semibold">{activeBillingCard.title}</div>
             <Button asChild variant="outline" size="sm">
-              <a href={DOCS.productGuide} target="_blank" rel="noreferrer">
-                {tst("guideLink")}
+              <a href={activeBillingCard.docsUrl} target="_blank" rel="noreferrer">
+                {t("billing.guideLink")}
                 <ExternalLink className="size-3.5" aria-hidden />
               </a>
             </Button>
-          }
-        >
-          <p className="mb-4 text-sm text-muted-foreground">{t("stripe.description")}</p>
-          <StripeConnect
-            data={{
-              connection: data.stripe.connection,
-              webhookUrl: data.stripe.webhookUrl,
-              appUrl: data.appUrl,
-              requiredEvents: data.stripe.requiredEvents,
-            }}
-            keyName={keyName}
-          />
-          <div className="mt-3 rounded-lg border p-3">
-            <div className="mb-1 text-sm font-medium">{t("stripe.stepCheck")}</div>
-            <p className="mb-2 text-xs text-muted-foreground">{t("stripe.stepCheckHint")}</p>
-            <ul className="m-0 mb-3 grid list-none gap-1.5 p-0 text-sm">
-              <li className="flex items-center justify-between">
-                <span className="text-xs">{tsc("statusKey")}</span>
-                <StatusBadge state={data.stripe.apiKeyConfigured ? "active" : "pending"} />
-              </li>
-              <li className="flex items-center justify-between">
-                <span className="text-xs">{tsc("statusSecret")}</span>
-                <StatusBadge state={data.stripe.webhookSecretConfigured ? "active" : "pending"} />
-              </li>
-              <li className="flex items-center justify-between">
-                <span className="text-xs">{t("stripe.statusKeyValid")}</span>
-                <StatusBadge
-                  state={data.stripe.permissions?.keyValid === true ? "active" : "pending"}
-                />
-              </li>
-              <li className="flex items-center justify-between">
-                <span className="text-xs">{t("stripe.statusWebhook")}</span>
-                <StatusBadge state={data.status.stripeDone ? "active" : "pending"} />
-              </li>
-              <li className="flex items-center justify-between">
-                <span className="text-xs">{t("stripe.catalogLoaded")}</span>
-                <span className="font-mono text-xs font-medium">{data.stripe.catalogCount}</span>
-              </li>
-            </ul>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={pending || !data.stripe.apiKeyConfigured}
-                onClick={() =>
-                  void run(async () => {
-                    if (data.stripe.apiKeyConfigured) await checkStripeFn();
-                  })
-                }
-              >
-                {t("stripe.recheck")}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={pending || !data.stripe.apiKeyConfigured}
-                onClick={() => void run(() => importCatalogFn(), tst("importCatalog"))}
-              >
-                {tst("importCatalog")}
-              </Button>
-            </div>
-            {data.stripe.permissions ? (
-              <details className="mt-3 rounded-lg border bg-muted/30 p-3 text-xs">
-                <summary className="cursor-pointer text-muted-foreground">
-                  {tst("permissions")} · {formatDateTime(data.stripe.checkedAt, locale, timeZone)}
-                </summary>
-                <div className="mt-2 grid gap-1 sm:grid-cols-2">
-                  {Object.entries(data.stripe.permissions).map(([key, granted]) => (
-                    <div key={key} className="flex items-center justify-between gap-2">
-                      <code className="truncate">{key}</code>
-                      <StatusBadge state={granted ? "active" : "failed"} />
-                    </div>
-                  ))}
-                </div>
-              </details>
-            ) : null}
           </div>
 
-          {!data.status.stripeDone ? (
+          {billingProvider === "stripe" ? (
+            <>
+              <StripeConnect
+                data={{
+                  connection: data.stripe.connection,
+                  webhookUrl: data.stripe.webhookUrl,
+                  appUrl: data.appUrl,
+                  requiredEvents: data.stripe.requiredEvents,
+                }}
+                keyName={keyName}
+              />
+              <div className="mt-3 rounded-lg border p-3">
+                <div className="mb-1 text-sm font-medium">{t("stripe.stepCheck")}</div>
+                <p className="mb-2 text-xs text-muted-foreground">{t("stripe.stepCheckHint")}</p>
+                <ul className="m-0 mb-3 grid list-none gap-1.5 p-0 text-sm">
+                  <li className="flex items-center justify-between">
+                    <span className="text-xs">{tsc("statusKey")}</span>
+                    <StatusBadge state={data.stripe.apiKeyConfigured ? "active" : "pending"} />
+                  </li>
+                  <li className="flex items-center justify-between">
+                    <span className="text-xs">{tsc("statusSecret")}</span>
+                    <StatusBadge
+                      state={data.stripe.webhookSecretConfigured ? "active" : "pending"}
+                    />
+                  </li>
+                  <li className="flex items-center justify-between">
+                    <span className="text-xs">{t("stripe.statusKeyValid")}</span>
+                    <StatusBadge
+                      state={data.stripe.permissions?.keyValid === true ? "active" : "pending"}
+                    />
+                  </li>
+                  <li className="flex items-center justify-between">
+                    <span className="text-xs">{t("stripe.statusWebhook")}</span>
+                    <StatusBadge state={data.status.stripeDone ? "active" : "pending"} />
+                  </li>
+                  <li className="flex items-center justify-between">
+                    <span className="text-xs">{t("stripe.catalogLoaded")}</span>
+                    <span className="font-mono text-xs font-medium">
+                      {data.stripe.catalogCount}
+                    </span>
+                  </li>
+                </ul>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={pending || !data.stripe.apiKeyConfigured}
+                    onClick={() =>
+                      void run(async () => {
+                        if (data.stripe.apiKeyConfigured) await checkStripeFn();
+                      })
+                    }
+                  >
+                    {t("stripe.recheck")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={pending || !data.stripe.apiKeyConfigured}
+                    onClick={() => void run(() => importCatalogFn(), tst("importCatalog"))}
+                  >
+                    {tst("importCatalog")}
+                  </Button>
+                </div>
+                {data.stripe.permissions ? (
+                  <details className="mt-3 rounded-lg border bg-muted/30 p-3 text-xs">
+                    <summary className="cursor-pointer text-muted-foreground">
+                      {tst("permissions")} ·{" "}
+                      {formatDateTime(data.stripe.checkedAt, locale, timeZone)}
+                    </summary>
+                    <div className="mt-2 grid gap-1 sm:grid-cols-2">
+                      {Object.entries(data.stripe.permissions).map(([key, granted]) => (
+                        <div key={key} className="flex items-center justify-between gap-2">
+                          <code className="truncate">{key}</code>
+                          <StatusBadge state={granted ? "active" : "failed"} />
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                ) : null}
+              </div>
+            </>
+          ) : billingProvider === "apple" ? (
+            <AppleIapConnect config={data.appleIap} canEdit compact />
+          ) : (
+            <GooglePlayConnect config={data.googlePlay} canEdit compact />
+          )}
+
+          {!data.status.billingDone ? (
             <p className="mt-4 flex items-start gap-2 rounded-lg border border-chart-2/50 bg-chart-2/10 p-3 text-xs">
               <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden />
-              {t("stripe.skipWarning")}
+              {t("billing.skipWarning")}
             </p>
           ) : null}
 
@@ -631,7 +794,7 @@ function AdminOnboardingPage() {
             <Button type="button" variant="outline" onClick={() => goTo("brand")}>
               {t("back")}
             </Button>
-            {data.status.stripeDone ? (
+            {data.status.billingDone ? (
               <Button type="button" onClick={() => goTo("program")}>
                 {t("continue")}
                 <ArrowRight className="size-4" aria-hidden />
@@ -967,7 +1130,7 @@ function AdminOnboardingPage() {
             )}
 
             <div className="flex items-center justify-between gap-2 border-t pt-4">
-              <Button type="button" variant="outline" onClick={() => goTo("stripe")}>
+              <Button type="button" variant="outline" onClick={() => goTo("billing")}>
                 {t("back")}
               </Button>
               <div className="flex items-center gap-3">
@@ -985,25 +1148,106 @@ function AdminOnboardingPage() {
       {currentStep === "install" ? (
         <Card
           title={t("install.title")}
-          actions={
-            <StatusBadge
-              state={data.status.installDone && data.status.attributionDone ? "active" : "pending"}
-            />
-          }
+          actions={<StatusBadge state={trackingStepDone ? "active" : "pending"} />}
         >
           <p className="mb-4 text-sm text-muted-foreground">{t("install.description")}</p>
-          <InstallGuide data={data.install} framed={false} />
-          <details className="mt-3 rounded-lg border p-3 text-sm">
-            <summary className="cursor-pointer font-medium">{t("install.advancedLinks")}</summary>
-            <div className="mt-3">
-              <LinkSettings data={data.links} />
+          <div className="mb-4 flex flex-wrap gap-2">
+            {(
+              [
+                ["web", t("install.tabWeb")],
+                ["mobile", t("install.tabMobile")],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                size="sm"
+                variant={installPlatform === key ? "default" : "outline"}
+                onClick={() => setInstallPlatform(key)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+
+          {installPlatform === "web" ? (
+            <>
+              <InstallGuide data={data.install} framed={false} />
+              <details className="mt-3 rounded-lg border p-3 text-sm">
+                <summary className="cursor-pointer font-medium">
+                  {t("install.advancedLinks")}
+                </summary>
+                <div className="mt-3">
+                  <LinkSettings data={data.links} />
+                </div>
+              </details>
+            </>
+          ) : (
+            <div className="grid gap-3">
+              {data.status.appleDone || data.status.googlePlayDone ? (
+                <p className="flex items-start gap-2 rounded-lg border border-chart-3/40 bg-chart-3/10 p-3 text-xs">
+                  <Check className="mt-0.5 size-4 flex-none text-chart-3" aria-hidden />
+                  {t("install.mobileReadyHint")}
+                </p>
+              ) : null}
+
+              <div className="rounded-lg border p-3">
+                <div className="mb-2 text-sm font-medium">{t("install.mobileStep1")}</div>
+                <pre className="m-0 overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs leading-relaxed">
+                  {`npm install @betterrewards/expo
+
+import { createBetterRewardsClient } from "@betterrewards/expo";
+
+export const br = createBetterRewardsClient({
+  endpoint: "${data.appUrl}",
+});
+
+// Capture ?via=<code> on app launch / deep link:
+await br.handleUrl(incomingUrl);`}
+                </pre>
+              </div>
+
+              <div className="rounded-lg border p-3">
+                <div className="mb-2 text-sm font-medium">{t("install.mobileStep2")}</div>
+                <pre className="m-0 overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs leading-relaxed">
+                  {`// iOS StoreKit 2 (Apple App Store):
+const appAccountToken = await br.getAppleAppAccountToken();
+// Pass UUID(uuidString: appAccountToken)! to Product.PurchaseOption.appAccountToken(...)
+
+// Android Play Billing v3 (Google Play):
+const obfuscatedAccountId = await br.getGooglePlayObfuscatedAccountId();
+// Pass to BillingFlowParams.Builder.setObfuscatedAccountId(obfuscatedAccountId)`}
+                </pre>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button asChild size="sm" variant="outline">
+                  <a href={DOCS.expoGuide} target="_blank" rel="noreferrer">
+                    {t("install.mobileDocsCta")}
+                    <ExternalLink className="size-3.5" aria-hidden />
+                  </a>
+                </Button>
+                <Button asChild size="sm" variant="ghost">
+                  <a href={DOCS.appleIapGuide} target="_blank" rel="noreferrer">
+                    iOS StoreKit 2
+                    <ExternalLink className="size-3.5" aria-hidden />
+                  </a>
+                </Button>
+                <Button asChild size="sm" variant="ghost">
+                  <a href={DOCS.googlePlayGuide} target="_blank" rel="noreferrer">
+                    Google Play Billing
+                    <ExternalLink className="size-3.5" aria-hidden />
+                  </a>
+                </Button>
+              </div>
             </div>
-          </details>
+          )}
+
           <div className="mt-4 flex items-center justify-between gap-2 border-t pt-4">
             <Button type="button" variant="outline" onClick={() => goTo("program")}>
               {t("back")}
             </Button>
-            {data.status.installDone && data.status.attributionDone ? (
+            {trackingStepDone ? (
               <Button type="button" onClick={() => goTo("payouts")}>
                 {t("continue")}
                 <ArrowRight className="size-4" aria-hidden />
@@ -1067,7 +1311,7 @@ function AdminOnboardingPage() {
                       ) : (
                         <Circle className="size-4 text-muted-foreground" aria-hidden />
                       )}
-                      {t(`launch.readiness.${item.key}`)}
+                      {item.label}
                     </span>
                     {!item.done ? (
                       <Button

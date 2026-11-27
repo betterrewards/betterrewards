@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
   auditEvents,
+  billingProviderConfigs,
   commissionEntries,
   partnerProfiles,
   partnerProofFiles,
@@ -134,12 +135,50 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       requiredComplete: true,
     });
 
-    // Leaving the wizard is allowed, but the instance is not launch-ready: without Stripe and
-    // the tracking checks a partner's link earns nothing.
+    // Leaving the wizard is allowed, but the instance is not launch-ready: without any billing
+    // provider connected a partner's link earns nothing.
     expect(ready).toMatchObject({
       stripeDone: false,
+      appleDone: false,
+      googlePlayDone: false,
+      billingDone: false,
       installDone: false,
       attributionDone: false,
+      launchReady: false,
+    });
+
+    // Optional mobile-only billing (Apple IAP or Google Play) makes the instance launch-ready
+    // without requiring Stripe or web snippet verification.
+    await db.insert(billingProviderConfigs).values({
+      provider: "apple_iap",
+      enabled: true,
+      mode: "sandbox",
+      config: { bundleId: "com.acme.ios" },
+    });
+    expect(await getAdminOnboardingStatus(db)).toMatchObject({
+      stripeDone: false,
+      appleDone: true,
+      googlePlayDone: false,
+      billingDone: true,
+      launchReady: true,
+    });
+    await db.insert(billingProviderConfigs).values({
+      provider: "google_play",
+      enabled: true,
+      mode: "sandbox",
+      config: { packageName: "com.acme.android" },
+    });
+    expect(await getAdminOnboardingStatus(db)).toMatchObject({
+      appleDone: true,
+      googlePlayDone: true,
+      billingDone: true,
+      launchReady: true,
+    });
+    await db.delete(billingProviderConfigs);
+    expect(await getAdminOnboardingStatus(db)).toMatchObject({
+      appleDone: false,
+      googlePlayDone: false,
+      billingDone: false,
       launchReady: false,
     });
 

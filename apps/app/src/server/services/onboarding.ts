@@ -14,8 +14,11 @@ import {
   type ProofAllowedMime,
 } from "../../lib/onboarding";
 import type { SecretList } from "../crypto";
+import { type AppleIapEnv, readAppleIapConfig } from "../billing/apple-config";
+import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/google-play-config";
 import type { Database } from "../db/index";
 import {
+  billingProviderConfigs,
   partnerProfiles,
   partnerProofFiles,
   partners,
@@ -325,10 +328,18 @@ export function isPartnerProfileComplete(input: {
   return true;
 }
 
+export type BillingStatusEnv = AppleIapEnv & GooglePlayEnv;
+
 export type AdminOnboardingStatus = {
   needsOnboarding: boolean;
   brandDone: boolean;
   stripeDone: boolean;
+  /** Optional: Apple App Store (iOS StoreKit 2) billing provider is enabled. */
+  appleDone: boolean;
+  /** Optional: Google Play Billing (Android) billing provider is enabled. */
+  googlePlayDone: boolean;
+  /** True when at least one billing provider (Stripe, Apple IAP, or Google Play) is ready. */
+  billingDone: boolean;
   programDone: boolean;
   installDone: boolean;
   /** A payment reached Stripe carrying a click id (the install check's, or a real one). */
@@ -342,33 +353,65 @@ export type AdminOnboardingStatus = {
   completedAt: Date | null;
 };
 
-export async function getAdminOnboardingStatus(db: Database): Promise<AdminOnboardingStatus> {
-  const [[config], activeProgramCount, eventCount, clickReferralCount, enabledProviderCount] =
-    await Promise.all([
-      db.select().from(settings),
-      db.$count(programs, eq(programs.status, "active")),
-      db.$count(stripeEvents),
-      db.$count(referrals, eq(referrals.source, "click")),
-      db.$count(payoutProviderConfigs, eq(payoutProviderConfigs.enabled, true)),
-    ]);
+export async function getAdminOnboardingStatus(
+  db: Database,
+  env?: BillingStatusEnv,
+): Promise<AdminOnboardingStatus> {
+  const [
+    [config],
+    activeProgramCount,
+    eventCount,
+    clickReferralCount,
+    enabledProviderCount,
+    billingStatus,
+  ] = await Promise.all([
+    db.select().from(settings),
+    db.$count(programs, eq(programs.status, "active")),
+    db.$count(stripeEvents),
+    db.$count(referrals, eq(referrals.source, "click")),
+    db.$count(payoutProviderConfigs, eq(payoutProviderConfigs.enabled, true)),
+    env
+      ? Promise.all([readAppleIapConfig(db, env), readGooglePlayConfig(db, env)]).then(
+          ([apple, googlePlay]) => ({
+            appleDone: apple.enabled,
+            googlePlayDone: googlePlay.enabled,
+          }),
+        )
+      : db
+          .select({ provider: billingProviderConfigs.provider })
+          .from(billingProviderConfigs)
+          .where(eq(billingProviderConfigs.enabled, true))
+          .then((rows) => ({
+            appleDone: rows.some((row) => row.provider === "apple_iap"),
+            googlePlayDone: rows.some((row) => row.provider === "google_play"),
+          })),
+  ]);
   const brandDone = Boolean(config?.businessName.trim() && config.websiteUrl?.trim());
   // A received event proves the webhook as well as the endpoint probe does (and works with
   // `stripe listen` locally, where no endpoint exists to probe).
   const stripeDone =
     config?.stripePermissions?.keyValid === true &&
     (config.stripePermissions.webhookVerified === true || eventCount > 0);
+  const { appleDone, googlePlayDone } = billingStatus;
+  const billingDone = stripeDone || appleDone || googlePlayDone;
   const programDone = activeProgramCount > 0;
   const installDone = Boolean(config?.installVerifiedAt) || clickReferralCount > 0;
   const attributionDone = Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0;
   const payoutsDone = enabledProviderCount > 0;
   const requiredComplete = brandDone && programDone;
-  const launchReady = requiredComplete && stripeDone && installDone && attributionDone;
+  // Web snippet & Stripe checkout attribution are required when Stripe is used; mobile-only
+  // apps (Apple IAP / Google Play) can earn via native SDK tokens without a web snippet.
+  const webTrackingReady = !stripeDone || (installDone && attributionDone);
+  const launchReady = requiredComplete && billingDone && webTrackingReady;
   const completedAt = config?.onboardingCompletedAt ?? null;
   const needsOnboarding = completedAt === null;
   return {
     needsOnboarding,
     brandDone,
     stripeDone,
+    appleDone,
+    googlePlayDone,
+    billingDone,
     programDone,
     installDone,
     attributionDone,
