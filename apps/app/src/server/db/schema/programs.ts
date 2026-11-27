@@ -126,6 +126,10 @@ export const programs = pgTable(
     couponDurationMonths: integer("coupon_duration_months"),
     /** Stripe Coupon created for this program when it has a discount. */
     stripeCouponId: text("stripe_coupon_id"),
+    /** Optional Apple StoreKit 2 Promotional Offer / Offer Code identifier shared by this program. */
+    appleOfferId: text("apple_offer_id"),
+    /** Optional Google Play Developer-Determined Offer identifier shared by this program. */
+    googlePlayOfferId: text("google_play_offer_id"),
     endsAt: timestamptz("ends_at"),
     /** Shown on the join page and, when listed, in the network directory. */
     description: text("description"),

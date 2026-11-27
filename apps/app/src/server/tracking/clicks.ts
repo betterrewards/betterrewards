@@ -180,6 +180,10 @@ export type ClickReferral = {
     months: number | null;
   } | null;
   promotionCode: { code: string; id: string } | null;
+  mobileOffers: {
+    appleOfferId: string | null;
+    googlePlayOfferId: string | null;
+  };
 };
 
 /**
@@ -198,6 +202,8 @@ export async function referralForClick(
       discountBps: programs.discountBps,
       couponDuration: programs.couponDuration,
       couponDurationMonths: programs.couponDurationMonths,
+      appleOfferId: programs.appleOfferId,
+      googlePlayOfferId: programs.googlePlayOfferId,
     })
     .from(clicks)
     .innerJoin(partners, eq(partners.id, clicks.partnerId))
@@ -216,6 +222,10 @@ export async function referralForClick(
           }
         : null,
     promotionCode: await promotionCodeForClick(db, clickId, now),
+    mobileOffers: {
+      appleOfferId: row.appleOfferId ?? null,
+      googlePlayOfferId: row.googlePlayOfferId ?? null,
+    },
   };
 }
 

@@ -1,11 +1,14 @@
 import {
   AppleJwsVerificationError,
   type AppleDecodedTransaction,
+  type ApplePromotionalOfferSignature,
   appAccountTokenToClickId,
   appleCustomerKey,
   appleMilliunitsToMinor,
   applePaymentKey,
   classifyAppleNotification,
+  clickIdToAppAccountToken,
+  signApplePromotionalOffer,
   type VerifiedAppleNotification,
   verifyAppleNotificationV2,
 } from "@betterrewards/apple-iap";
@@ -16,7 +19,7 @@ import {
   planEarning,
   planReversal,
 } from "@betterrewards/core";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { Database, Transaction as Tx } from "../db/index";
 import {
   billingProviderEvents,
@@ -24,6 +27,8 @@ import {
   commissionEntries,
   commissionEntryItems,
   mobileAttributionTokens,
+  partners as partnerTable,
+  programs,
   referrals,
 } from "../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
@@ -144,22 +149,38 @@ async function resolveAppleReferral(
 
   const rawToken = input.transaction.appAccountToken;
   const clickId = rawToken ? await resolveClickIdForAppleToken(tx, rawToken) : null;
-  if (!clickId) return { referral: null, decision: "no_signal" };
 
-  if (input.installCheckId && clickId === input.installCheckId) {
+  if (clickId && input.installCheckId && clickId === input.installCheckId) {
     await recordAttributionCheck(tx, input.occurredAt);
     return { referral: null, decision: "install_check" };
   }
 
-  const [click] = await tx
-    .select({ clickId: clicks.id, partnerId: clicks.partnerId, createdAt: clicks.createdAt })
-    .from(clicks)
-    .where(eq(clicks.id, clickId));
+  // Fallback for VIP external App Store Offer Code links (no appAccountToken): match partner.appleOfferId.
+  const offerIdentifier = input.transaction.offerIdentifier?.trim();
+  const [offerPartner] =
+    offerIdentifier && !clickId
+      ? await tx
+          .select({ id: partnerTable.id })
+          .from(partnerTable)
+          .where(eq(partnerTable.appleOfferId, offerIdentifier))
+      : [];
 
-  const partners = await loadAttributionPartners(tx, click ? [click.partnerId] : []);
+  const [click] = clickId
+    ? await tx
+        .select({ clickId: clicks.id, partnerId: clicks.partnerId, createdAt: clicks.createdAt })
+        .from(clicks)
+        .where(eq(clicks.id, clickId))
+    : [];
+
+  if (!click && !offerPartner) return { referral: null, decision: "no_signal" };
+
+  const partners = await loadAttributionPartners(
+    tx,
+    [offerPartner?.id, click?.partnerId].filter((id): id is string => Boolean(id)),
+  );
   const decision = decideAttribution({
     existingReferral: null,
-    promotionCodePartnerId: null,
+    promotionCodePartnerId: offerPartner?.id ?? null,
     click: click ?? null,
     partners,
     occurredAt: input.occurredAt,
@@ -579,4 +600,101 @@ export async function listBillingProviderEvents(
       receivedAt: row.receivedAt,
     };
   });
+}
+
+export type SignAppleOfferResult =
+  | { ok: true; signature: ApplePromotionalOfferSignature }
+  | {
+      ok: false;
+      status: number;
+      code: "not_configured" | "unknown_click" | "offer_not_configured" | "offer_mismatch";
+      message: string;
+    };
+
+/**
+ * Signs an Apple StoreKit 2 Promotional Offer for an active tracked click using the instance's
+ * configured In-App Purchase `.p8` key. Only signs the `appleOfferId` explicitly configured on
+ * the click's program (or partner), preventing abuse of the server key for arbitrary offers.
+ */
+export async function signAppleOfferForClick(
+  db: Database,
+  env: AppleIapEnv,
+  input: {
+    clickId: string;
+    productId: string;
+    offerId?: string;
+    now?: Date;
+  },
+): Promise<SignAppleOfferResult> {
+  const cfg = await readAppleIapConfig(db, env);
+  if (!cfg.enabled || !cfg.bundleId || !cfg.keyId || !cfg.privateKeyPem) {
+    return {
+      ok: false,
+      status: 503,
+      code: "not_configured",
+      message: "Apple App Store IAP signing key is not configured",
+    };
+  }
+
+  const now = input.now ?? new Date();
+  const [row] = await db
+    .select({
+      clickId: clicks.id,
+      programOfferId: programs.appleOfferId,
+      partnerOfferId: partnerTable.appleOfferId,
+    })
+    .from(clicks)
+    .innerJoin(partnerTable, eq(partnerTable.id, clicks.partnerId))
+    .innerJoin(programs, eq(programs.id, partnerTable.programId))
+    .where(
+      and(
+        eq(clicks.id, input.clickId),
+        eq(partnerTable.status, "approved"),
+        eq(programs.status, "active"),
+        or(isNull(programs.endsAt), gt(programs.endsAt, now)),
+      ),
+    )
+    .limit(1);
+
+  if (!row) {
+    return {
+      ok: false,
+      status: 404,
+      code: "unknown_click",
+      message: "No active referral click found",
+    };
+  }
+
+  const allowedOfferIds = [row.partnerOfferId, row.programOfferId].filter((id): id is string =>
+    Boolean(id && id.trim().length > 0),
+  );
+  const resolvedOfferId = input.offerId?.trim() || allowedOfferIds[0] || null;
+  if (!resolvedOfferId) {
+    return {
+      ok: false,
+      status: 404,
+      code: "offer_not_configured",
+      message: "This program does not have an Apple Offer ID configured",
+    };
+  }
+  if (!allowedOfferIds.includes(resolvedOfferId)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "offer_mismatch",
+      message: "Requested offerId is not allowed for this referral program",
+    };
+  }
+
+  const appAccountToken = clickIdToAppAccountToken(row.clickId);
+  const signature = signApplePromotionalOffer({
+    bundleId: cfg.bundleId,
+    keyId: cfg.keyId,
+    privateKeyPem: cfg.privateKeyPem,
+    productId: input.productId,
+    offerId: resolvedOfferId,
+    appAccountToken: appAccountToken ?? "",
+    timestamp: now.getTime(),
+  });
+  return { ok: true, signature };
 }

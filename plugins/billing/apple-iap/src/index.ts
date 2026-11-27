@@ -6,12 +6,15 @@ export {
   type AppleAppStoreClient,
   type AppleAppStoreClientOptions,
   type AppleAuthCheckResult,
+  type ApplePromotionalOfferSignature,
+  type ApplePromotionalOfferSignatureInput,
   type AppleTestNotificationResponse,
   type AppleTestNotificationStatusResponse,
   type AppleTransactionInfoResponse,
   createAppleApiJwt,
   createAppleAppStoreClient,
   normalizePem,
+  signApplePromotionalOffer,
 } from "./client";
 export {
   APPLE_ROOT_CA_FINGERPRINTS,

@@ -1,3 +1,4 @@
+import { generateKeyPairSync, verify as cryptoVerify } from "node:crypto";
 import { clickIdToAppAccountToken } from "@betterrewards/apple-iap";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -12,6 +13,7 @@ import {
   bindMobileAttributionToken,
   ingestAppleWebhook,
   listBillingProviderEvents,
+  signAppleOfferForClick,
 } from "~/server/billing/apple-process";
 import type { Database } from "~/server/db/index";
 import {
@@ -20,6 +22,8 @@ import {
   commissionEntries,
   commissionEntryItems,
   mobileAttributionTokens,
+  partners,
+  programs,
   referrals,
   settings,
   users,
@@ -28,7 +32,7 @@ import type { JobSender } from "~/server/queue";
 import { approveDue } from "~/server/services/ledger";
 import { createPartner } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
-import { findActiveCode, recordClick } from "~/server/tracking/clicks";
+import { findActiveCode, recordClick, referralForClick } from "~/server/tracking/clicks";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
 
 const AUTH_SECRET = "a".repeat(32);
@@ -439,5 +443,105 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
       .from(billingProviderEvents)
       .where(and(eq(billingProviderEvents.provider, "apple_iap")));
     expect(stored).toHaveLength(0);
+  });
+
+  it("exposes program mobileOffers, signs Apple Promotional Offers, and attributes VIP offerIdentifier fallback", async () => {
+    const chain = createTestAppleChain();
+    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+
+    await db
+      .update(programs)
+      .set({ appleOfferId: "partner_20_off", googlePlayOfferId: "partner-20-off" })
+      .where(eq(programs.id, programId));
+
+    const { partnerId, clickId } = await seedPartnerAndClick("carol");
+    await db
+      .update(partners)
+      .set({ appleOfferId: "VIP_CAROL_20" })
+      .where(eq(partners.id, partnerId));
+
+    // 1. GET /api/track/referral exposes shared mobileOffers for iOS & Android paywalls
+    const referralInfo = await referralForClick(db, clickId);
+    expect(referralInfo?.mobileOffers).toEqual({
+      appleOfferId: "partner_20_off",
+      googlePlayOfferId: "partner-20-off",
+    });
+
+    // 2. Server signs StoreKit 2 Promotional Offer for allowed offerId & rejects unauthorized offers
+    const envWithKey: AppleIapEnv = {
+      ...BASE_ENV,
+      APPLE_IAP_BUNDLE_ID: BUNDLE_ID,
+      APPLE_IAP_KEY_ID: "HGQ5L79GPT",
+      APPLE_IAP_ISSUER_ID: "2721d40f-17b2-4792-8b93-8cde24d66872",
+      APPLE_IAP_PRIVATE_KEY: privateKeyPem,
+      APPLE_IAP_MODE: "sandbox",
+    };
+
+    const signed = await signAppleOfferForClick(db, envWithKey, {
+      clickId,
+      productId: `${BUNDLE_ID}.pro.monthly`,
+      offerId: "partner_20_off",
+    });
+    expect(signed.ok).toBe(true);
+    if (!signed.ok) throw new Error(`Expected signature, got ${signed.code}`);
+    expect(signed.signature.appAccountToken).toBe(clickIdToAppAccountToken(clickId));
+    const payload = [
+      BUNDLE_ID,
+      signed.signature.keyId,
+      signed.signature.productId,
+      signed.signature.offerId,
+      signed.signature.appAccountToken,
+      signed.signature.nonce,
+      String(signed.signature.timestamp),
+    ].join("\u2063");
+    expect(
+      cryptoVerify(
+        "sha256",
+        Buffer.from(payload, "utf8"),
+        { key: publicKey, dsaEncoding: "der" },
+        Buffer.from(signed.signature.signature, "base64"),
+      ),
+    ).toBe(true);
+
+    const forbidden = await signAppleOfferForClick(db, envWithKey, {
+      clickId,
+      productId: `${BUNDLE_ID}.pro.monthly`,
+      offerId: "UNAUTHORIZED_99_OFF",
+    });
+    expect(forbidden).toMatchObject({ ok: false, status: 403, code: "offer_mismatch" });
+
+    // 3. External App Store Offer Code redemption without appAccountToken attributes via partner.appleOfferId
+    const now = new Date();
+    const vipTx = chain.signJws({
+      transactionId: "2000000300000001",
+      originalTransactionId: "2000000300000001",
+      bundleId: BUNDLE_ID,
+      productId: `${BUNDLE_ID}.pro.monthly`,
+      offerIdentifier: "VIP_CAROL_20",
+      price: 7990, // $7.99 -> 799 cents -> floor(20%) = 159 cents
+      currency: "USD",
+      environment: "Sandbox",
+      purchaseDate: now.getTime(),
+    });
+    const vipRes = await ingestAppleWebhook({
+      db,
+      env: envWithKey,
+      jobs,
+      now: () => now,
+      trustedRootFingerprints: [chain.rootFingerprint],
+      request: webhookRequest(
+        chain.signJws({
+          notificationType: "SUBSCRIBED",
+          subtype: "INITIAL_BUY",
+          notificationUUID: "00000000-0000-0000-0000-000000000301",
+          data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: vipTx },
+        }),
+      ),
+    });
+    expect(vipRes.status).toBe(200);
+    expect(await vipRes.json()).toMatchObject({
+      outcome: { result: "earned", amount: 159, decision: "new_promotion_code" },
+    });
   });
 });

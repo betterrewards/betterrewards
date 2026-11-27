@@ -183,6 +183,8 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     discountPercent: "10",
     discountDuration: "once" as "once" | "forever" | "repeating",
     discountMonths: "3",
+    appleOfferId: p?.appleOfferId ?? "",
+    googlePlayOfferId: p?.googlePlayOfferId ?? "",
     eligible: p?.eligibleStripeProductIds ?? [],
     endsOn: initialEndsOn,
   });
@@ -209,6 +211,8 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
       holdDays: Number(form.holdDays),
       attributionWindowDays: Number(form.windowDays),
       attributionModel: form.attributionModel,
+      appleOfferId: form.appleOfferId.trim() || null,
+      googlePlayOfferId: form.googlePlayOfferId.trim() || null,
       eligibleStripeProductIds: form.eligible,
       // The program runs through the chosen day in the admin's time zone. An untouched date
       // keeps its exact moment.
@@ -430,6 +434,29 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
             onChange={(e) => set({ endsOn: e.target.value })}
           />
         </Field>
+
+        <div className="grid gap-3 md:col-span-2 sm:grid-cols-2">
+          <Field
+            label="Apple StoreKit 2 Offer ID"
+            hint="Optional shared iOS Promotional Offer / Offer Code ID returned to mobile paywalls"
+          >
+            <Input
+              value={form.appleOfferId}
+              placeholder="partner_20_off"
+              onChange={(e) => set({ appleOfferId: e.target.value })}
+            />
+          </Field>
+          <Field
+            label="Google Play Offer ID"
+            hint="Optional shared Android Developer-Determined Offer ID returned to mobile paywalls"
+          >
+            <Input
+              value={form.googlePlayOfferId}
+              placeholder="partner-20-off"
+              onChange={(e) => set({ googlePlayOfferId: e.target.value })}
+            />
+          </Field>
+        </div>
 
         <fieldset className="grid gap-2 md:col-span-2">
           <legend className="mb-1 text-sm font-medium">{t("discount")}</legend>

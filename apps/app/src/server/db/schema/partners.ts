@@ -40,6 +40,8 @@ export const partners = pgTable(
     email: text("email").notNull(),
     /** The owner's own id for this partner; keys the `payout.confirmed` webhook. */
     externalId: text("external_id"),
+    /** Optional dedicated Apple Offer Code identifier mapped directly to this VIP partner. */
+    appleOfferId: text("apple_offer_id"),
     /** Network profile id when the partner joined through the network and shared details. */
     networkProfileId: text("network_profile_id"),
     /** Optional note from the partner's application (e.g. where they promote). */
@@ -61,6 +63,9 @@ export const partners = pgTable(
     uniqueIndex("partners_email_program_unique").on(sql`lower(${table.email})`, table.programId),
     uniqueIndex("partners_user_program_unique").on(table.userId, table.programId),
     uniqueIndex("partners_external_id_program_unique").on(table.externalId, table.programId),
+    uniqueIndex("partners_apple_offer_id_unique")
+      .on(table.appleOfferId)
+      .where(sql`${table.appleOfferId} is not null`),
     uniqueIndex("partners_network_profile_program_unique").on(
       table.networkProfileId,
       table.programId,

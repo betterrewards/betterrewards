@@ -7,6 +7,21 @@ export type PromotionCode = {
   id: string;
 };
 
+export type MobileOffers = {
+  appleOfferId: string | null;
+  googlePlayOfferId: string | null;
+};
+
+export type ApplePromotionalOfferSignature = {
+  keyId: string;
+  offerId: string;
+  productId: string;
+  appAccountToken: string;
+  nonce: string;
+  timestamp: number;
+  signature: string;
+};
+
 export type Referral = {
   partner: { name: string };
   discount: {
@@ -15,6 +30,7 @@ export type Referral = {
     months: number | null;
   } | null;
   promotionCode: PromotionCode | null;
+  mobileOffers?: MobileOffers;
 };
 
 export type StoredAttribution = {

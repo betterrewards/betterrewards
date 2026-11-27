@@ -5,7 +5,13 @@ import {
   readStoredAttribution,
   writeStoredAttribution,
 } from "./storage";
-import type { AttributionModel, BetterRewardsExpoOptions, MobilePlatform, Referral } from "./types";
+import type {
+  ApplePromotionalOfferSignature,
+  AttributionModel,
+  BetterRewardsExpoOptions,
+  MobilePlatform,
+  Referral,
+} from "./types";
 
 const VIA_PARAM = "via";
 const CLICK_PARAM = "br_click";
@@ -76,6 +82,19 @@ export type BetterRewardsClient = {
    * ready for `Product.PurchaseOption.appAccountToken(UUID)` without an extra network roundtrip.
    */
   getAppleAppAccountToken(): Promise<string | null>;
+  /**
+   * Returns the active click id (`clk_...`, 36 chars <= Google Play's 64-char limit) ready for
+   * `BillingFlowParams.Builder.setObfuscatedAccountId(...)` without an extra network roundtrip.
+   */
+  getGooglePlayObfuscatedAccountId(): Promise<string | null>;
+  /**
+   * Requests a server-signed StoreKit 2 Promotional Offer payload from the betterrewards instance
+   * for the active click's program offer (or an explicit `offerId`).
+   */
+  getApplePromotionalOfferSignature(params: {
+    productId: string;
+    offerId?: string;
+  }): Promise<ApplePromotionalOfferSignature | null>;
   /** Fetches the referring partner's display name and discount details for the paywall. */
   getReferral(): Promise<Referral | null>;
   /**
@@ -200,6 +219,45 @@ export function createBetterRewardsClient(
     async getAppleAppAccountToken() {
       const clickId = (await readStoredAttribution(storage, now()))?.clickId;
       return clickId ? clickIdToAppleAppAccountToken(clickId) : null;
+    },
+
+    async getGooglePlayObfuscatedAccountId() {
+      return (await readStoredAttribution(storage, now()))?.clickId ?? null;
+    },
+
+    async getApplePromotionalOfferSignature({ productId, offerId }) {
+      const clickId = (await readStoredAttribution(storage, now()))?.clickId;
+      if (!clickId || !productId.trim()) return null;
+      const data = await request("/api/track/apple-offer-signature", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          clickId,
+          productId: productId.trim(),
+          ...(offerId?.trim() ? { offerId: offerId.trim() } : {}),
+        }),
+      });
+      if (
+        !isRecord(data) ||
+        typeof data.keyId !== "string" ||
+        typeof data.offerId !== "string" ||
+        typeof data.productId !== "string" ||
+        typeof data.appAccountToken !== "string" ||
+        typeof data.nonce !== "string" ||
+        typeof data.timestamp !== "number" ||
+        typeof data.signature !== "string"
+      ) {
+        return null;
+      }
+      return {
+        keyId: data.keyId,
+        offerId: data.offerId,
+        productId: data.productId,
+        appAccountToken: data.appAccountToken,
+        nonce: data.nonce,
+        timestamp: data.timestamp,
+        signature: data.signature,
+      };
     },
 
     async getReferral() {
