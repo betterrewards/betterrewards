@@ -9,7 +9,7 @@ import {
   parseDomainList,
   readReferralCode,
   referralParams,
-} from "../shared";
+} from "@betterrewards/sdk";
 
 /**
  * Browser snippet, served by the instance at /v1/br.js:

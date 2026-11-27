@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["BetterRewardsExpoModule"]
+  },
+  "android": {
+    "modules": ["network.betterrewards.expo.BetterRewardsExpoModule"]
+  }
+}

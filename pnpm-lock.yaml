@@ -108,6 +108,9 @@ importers:
       '@betterrewards/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
+      '@betterrewards/web':
+        specifier: workspace:*
+        version: link:../../plugins/clients/web
       '@cloudflare/vite-plugin':
         specifier: 1.68.0
         version: 1.68.0(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))(workerd@1.20261103.1)(wrangler@4.157.0(@types/node@24.19.2))
@@ -185,6 +188,26 @@ importers:
         version: 4.6.7
 
   packages/sdk:
+    dependencies:
+      '@betterrewards/stripe':
+        specifier: workspace:*
+        version: link:../../plugins/billing/stripe
+
+  plugins/billing/apple-iap: {}
+
+  plugins/billing/google-play: {}
+
+  plugins/billing/revenuecat: {}
+
+  plugins/billing/stripe: {}
+
+  plugins/clients/expo: {}
+
+  plugins/clients/web:
+    dependencies:
+      '@betterrewards/sdk':
+        specifier: workspace:*
+        version: link:../../../packages/sdk
     devDependencies:
       vite:
         specifier: 8.3.8

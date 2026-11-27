@@ -1,4 +1,13 @@
-import { CLICK_COOKIE, CLICK_METADATA_KEY, isClickId } from "./shared";
+/** First-party cookie holding the click id on the SaaS site's registrable domain. */
+export const CLICK_COOKIE = "br_click";
+/** Stripe metadata key, on the customer, PaymentIntent and Checkout Sessions. */
+export const CLICK_METADATA_KEY = "br_click_id";
+
+const CLICK_ID = /^clk_[0-9a-f]{32}$/;
+
+function isClickId(value: unknown): value is string {
+  return typeof value === "string" && CLICK_ID.test(value);
+}
 
 // Server-side helpers for the SaaS that embeds betterrewards. They only shape Stripe
 // parameters (no Stripe dependency): pass the results to your own Stripe client.

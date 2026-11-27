@@ -1,0 +1,209 @@
+import { getNativeModule, type BetterRewardsNativeModule } from "./native";
+import {
+  createMemoryStorage,
+  isClickId,
+  readStoredAttribution,
+  writeStoredAttribution,
+} from "./storage";
+import type { AttributionModel, BetterRewardsExpoOptions, MobilePlatform, Referral } from "./types";
+
+const VIA_PARAM = "via";
+const CLICK_PARAM = "br_click";
+const CLICK_DAYS_PARAM = "br_days";
+const FIRST_CLICK_PARAM = "br_first";
+const DEFAULT_COOKIE_DAYS = 90;
+const MAX_COOKIE_DAYS = 365;
+const DEFAULT_TIMEOUT_MS = 4_000;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const isReferral = (value: unknown): value is Referral =>
+  isRecord(value) && isRecord(value.partner) && typeof value.partner.name === "string";
+
+function clampDays(value: unknown): number {
+  const num = typeof value === "string" ? Number(value) : value;
+  if (typeof num === "number" && Number.isFinite(num) && num >= 1) {
+    return Math.min(Math.round(num), MAX_COOKIE_DAYS);
+  }
+  return DEFAULT_COOKIE_DAYS;
+}
+
+function normalizeParams(extra?: readonly string[]): string[] {
+  const out = [VIA_PARAM];
+  for (const item of extra ?? []) {
+    const clean = item.trim().toLowerCase();
+    if (clean && clean !== VIA_PARAM && clean !== CLICK_PARAM && !out.includes(clean)) {
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+function readReferralCode(params: URLSearchParams, accepted: readonly string[]): string | null {
+  for (const name of accepted) {
+    const raw = params.get(name);
+    const code = raw?.split(/[?&#/]/)[0]?.trim();
+    if (code && code.length <= 64) return code;
+  }
+  return null;
+}
+
+export type BetterRewardsClient = {
+  /** Captures attribution from an incoming Universal Link, App Link, or custom scheme URL. */
+  captureUrl(url: string): Promise<string | null>;
+  /** Captures attribution from an Android Google Play Install Referrer string. */
+  captureInstallReferrer(rawReferrer?: string | null): Promise<string | null>;
+  /** Manually applies a partner referral code (e.g. entered on onboarding or paywall). */
+  applyCode(code: string): Promise<string | null>;
+  /** Returns the currently stored, unexpired click id (if any). */
+  getClickId(): Promise<string | null>;
+  /** Fetches the referring partner's display name and discount details for the paywall. */
+  getReferral(): Promise<Referral | null>;
+  /**
+   * Binds an app-managed account identifier (StoreKit 2 UUID or Google Play obfuscatedAccountId)
+   * to the current click id on the betterrewards instance.
+   */
+  bindExternalAccount(params: {
+    platform: MobilePlatform;
+    externalAccountId: string;
+  }): Promise<boolean>;
+};
+
+export function createBetterRewardsClient(
+  options: BetterRewardsExpoOptions,
+  nativeModule: BetterRewardsNativeModule = getNativeModule(),
+): BetterRewardsClient {
+  const instanceOrigin = options.instanceUrl.replace(/\/+$/, "");
+  const acceptedParams = normalizeParams(options.params);
+  const storage = options.storage ?? createMemoryStorage();
+  const fetchImpl = options.fetch ?? globalThis.fetch;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const now = options.now ?? Date.now;
+
+  async function request(path: string, init?: RequestInit): Promise<unknown> {
+    if (typeof fetchImpl !== "function") return null;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const response = await fetchImpl(`${instanceOrigin}${path}`, {
+        ...init,
+        signal: controller?.signal,
+      });
+      return response.ok ? ((await response.json()) as unknown) : null;
+    } catch {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  async function storeClick(
+    clickId: string,
+    days: number,
+    attribution: AttributionModel,
+  ): Promise<string> {
+    const existing = await readStoredAttribution(storage, now());
+    if (attribution === "first_click" && existing) return existing.clickId;
+    await writeStoredAttribution(storage, {
+      clickId,
+      expiresAt: now() + clampDays(days) * 86_400_000,
+      attribution,
+      accountToken: existing?.clickId === clickId ? existing.accountToken : undefined,
+    });
+    return clickId;
+  }
+
+  async function reportCode(code: string, url?: string): Promise<string | null> {
+    const clean = code.trim();
+    if (!clean || clean.length > 64) return null;
+    const result = await request("/api/track/click", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: clean, url }),
+    });
+    if (isRecord(result) && isClickId(result.clickId)) {
+      const attribution: AttributionModel =
+        result.attribution === "first_click" ? "first_click" : "last_click";
+      return storeClick(result.clickId, clampDays(result.cookieDays), attribution);
+    }
+    const existing = await readStoredAttribution(storage, now());
+    return existing?.clickId ?? null;
+  }
+
+  async function captureSearchParams(
+    params: URLSearchParams,
+    sourceUrl?: string,
+  ): Promise<string | null> {
+    const fromLink = params.get(CLICK_PARAM);
+    if (isClickId(fromLink)) {
+      return storeClick(
+        fromLink,
+        clampDays(params.get(CLICK_DAYS_PARAM)),
+        params.get(FIRST_CLICK_PARAM) === "1" ? "first_click" : "last_click",
+      );
+    }
+    const code = readReferralCode(params, acceptedParams);
+    if (code) return reportCode(code, sourceUrl);
+    const existing = await readStoredAttribution(storage, now());
+    return existing?.clickId ?? null;
+  }
+
+  return {
+    async captureUrl(url: string) {
+      try {
+        const parsed = new URL(url);
+        return await captureSearchParams(parsed.searchParams, url);
+      } catch {
+        return (await readStoredAttribution(storage, now()))?.clickId ?? null;
+      }
+    },
+
+    async captureInstallReferrer(rawReferrer?: string | null) {
+      const referrerString =
+        rawReferrer !== undefined
+          ? rawReferrer
+          : ((await nativeModule.getInstallReferrerAsync())?.installReferrer ?? null);
+      if (!referrerString) {
+        return (await readStoredAttribution(storage, now()))?.clickId ?? null;
+      }
+      const params = new URLSearchParams(referrerString.replace(/^\?/, ""));
+      return captureSearchParams(params);
+    },
+
+    async applyCode(code: string) {
+      return reportCode(code);
+    },
+
+    async getClickId() {
+      return (await readStoredAttribution(storage, now()))?.clickId ?? null;
+    },
+
+    async getReferral() {
+      const clickId = (await readStoredAttribution(storage, now()))?.clickId;
+      if (!clickId) return null;
+      const data = await request(`/api/track/referral?click=${encodeURIComponent(clickId)}`);
+      return isReferral(data) ? data : null;
+    },
+
+    async bindExternalAccount({ platform, externalAccountId }) {
+      const stored = await readStoredAttribution(storage, now());
+      if (!stored || !externalAccountId.trim()) return false;
+      const result = await request("/api/track/mobile-token", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          clickId: stored.clickId,
+          platform,
+          externalAccountId: externalAccountId.trim(),
+        }),
+      });
+      if (!isRecord(result) || result.ok !== true) return false;
+      await writeStoredAttribution(storage, {
+        ...stored,
+        accountToken: externalAccountId.trim(),
+      });
+      return true;
+    },
+  };
+}

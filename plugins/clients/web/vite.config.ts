@@ -7,7 +7,7 @@ export default defineConfig({
     emptyOutDir: true,
     target: "es2019",
     lib: {
-      entry: "src/browser/snippet.ts",
+      entry: "src/snippet.ts",
       formats: ["iife"],
       name: "BetterRewardsSnippet",
       fileName: () => "br.js",

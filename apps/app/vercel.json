@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "corepack enable && pnpm install --frozen-lockfile",
-  "buildCommand": "pnpm --filter @betterrewards/sdk build && pnpm build"
+  "buildCommand": "pnpm --filter @betterrewards/web build && pnpm build"
 }
