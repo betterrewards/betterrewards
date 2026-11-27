@@ -92,6 +92,14 @@ export const envSchema = z
       .enum(["sandbox", "live", ""])
       .optional()
       .transform((v) => (v ? v : undefined)),
+    /** Optional Google Play Billing credentials (override database config when set). */
+    GOOGLE_PLAY_PACKAGE_NAME: optionalString,
+    GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: optionalString,
+    GOOGLE_PLAY_WEBHOOK_TOKEN: optionalString,
+    GOOGLE_PLAY_MODE: z
+      .enum(["sandbox", "live", ""])
+      .optional()
+      .transform((v) => (v ? v : undefined)),
     /** Optional PayPal Payouts API credentials (override database config when set). */
     PAYPAL_CLIENT_ID: optionalString,
     PAYPAL_CLIENT_SECRET: optionalString,

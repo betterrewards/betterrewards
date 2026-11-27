@@ -97,7 +97,13 @@ function AdminLayout() {
               label: t("integrations"),
               icon: Plug,
               badge: counts.networkApplications,
-              includes: ["/admin/apple", "/admin/install", "/admin/webhooks", "/admin/network"],
+              includes: [
+                "/admin/apple",
+                "/admin/google-play",
+                "/admin/install",
+                "/admin/webhooks",
+                "/admin/network",
+              ],
             },
             {
               to: "/admin/settings",

@@ -1,0 +1,60 @@
+name: Google Play billing end-to-end
+
+# Live API regression against Google Play Developer API v3 (androidpublisher.googleapis.com).
+# Runs on demand, weekly on schedule, and whenever Google Play plugin or billing server code
+# changes on main. Skips gracefully with a notice if secrets are unset.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly Monday 03:45 UTC to catch upstream Google Play Developer API changes early.
+    - cron: "45 3 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - "plugins/billing/google-play/**"
+      - "apps/app/src/server/billing/**"
+      - "apps/app/src/routes/api/webhooks/google-play.ts"
+      - "scripts/e2e-google-play/**"
+      - ".github/workflows/e2e-google-play.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: google-play-e2e
+  cancel-in-progress: false
+
+jobs:
+  google-play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GOOGLE_PLAY_PACKAGE_NAME: ${{ secrets.GOOGLE_PLAY_PACKAGE_NAME }}
+      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+      GOOGLE_PLAY_TEST_PURCHASE_TOKEN: ${{ secrets.GOOGLE_PLAY_TEST_PURCHASE_TOKEN }}
+    steps:
+      - name: Check for Google Play credentials
+        id: key
+        run: |
+          if [ -z "$GOOGLE_PLAY_PACKAGE_NAME" ] || [ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice::GOOGLE_PLAY_* secrets are not set; skipping Google Play E2E."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        if: steps.key.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Run Google Play E2E
+        if: steps.key.outputs.present == 'true'
+        run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/google-play-sandbox.ts

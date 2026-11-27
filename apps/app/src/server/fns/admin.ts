@@ -16,6 +16,12 @@ import {
   testAppleIapConnection,
 } from "../billing/apple-config";
 import { listBillingProviderEvents } from "../billing/apple-process";
+import {
+  disconnectGooglePlayConfig,
+  getGooglePlayPublicView,
+  saveGooglePlayConfig,
+  testGooglePlayConnection,
+} from "../billing/google-play-config";
 import { requireOwner, requireStaff } from "../auth/session.server";
 import { getContext, getStripe, invalidateStripe, stripeWebhookUrl } from "../context";
 import { createStripeAccount } from "../stripe/account";
@@ -1029,3 +1035,51 @@ export const testAppleIapConnectionFn = createServerFn({ method: "POST" })
       sendTestNotification: data?.sendTestNotification ?? false,
     });
   });
+
+// --- Google Play Billing (Android) --------------------------------------------------------------
+
+export const getGooglePlaySetupFn = createServerFn({ method: "GET" }).handler(async () => {
+  const viewer = await requireStaff();
+  const ctx = getContext();
+  const canEdit = viewer.role === "owner";
+  const [config, events] = await Promise.all([
+    getGooglePlayPublicView(ctx.db, ctx.env, ctx.env.APP_URL, canEdit),
+    listBillingProviderEvents(ctx.db, "google_play", 50),
+  ]);
+  return {
+    config,
+    events,
+    canEdit,
+  };
+});
+
+export const saveGooglePlayConfigFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      enabled: z.boolean(),
+      mode: z.enum(["sandbox", "live"]),
+      packageName: z.string().trim().max(255).nullable().optional(),
+      serviceAccountJson: z.string().trim().max(16_384).nullable().optional(),
+      webhookToken: z.string().trim().max(256).nullable().optional(),
+      rotateWebhookToken: z.boolean().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    await saveGooglePlayConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    return { ok: true } as const;
+  });
+
+export const disconnectGooglePlayFn = createServerFn({ method: "POST" }).handler(async () => {
+  const owner = await requireOwner();
+  const ctx = getContext();
+  await disconnectGooglePlayConfig(ctx.db, ctx.env, owner.id);
+  return { ok: true } as const;
+});
+
+export const testGooglePlayConnectionFn = createServerFn({ method: "POST" }).handler(async () => {
+  await requireOwner();
+  const ctx = getContext();
+  return testGooglePlayConnection(ctx.db, ctx.env);
+});

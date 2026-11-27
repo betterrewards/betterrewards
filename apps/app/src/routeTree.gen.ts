@@ -19,6 +19,7 @@ import { Route as AdminAppleRouteImport } from './routes/admin/apple'
 import { Route as AdminAuditRouteImport } from './routes/admin/audit'
 import { Route as AdminCommissionsRouteImport } from './routes/admin/commissions'
 import { Route as AdminConversionsRouteImport } from './routes/admin/conversions'
+import { Route as AdminGooglePlayRouteImport } from './routes/admin/google-play'
 import { Route as AdminInstallRouteImport } from './routes/admin/install'
 import { Route as AdminNetworkRouteImport } from './routes/admin/network'
 import { Route as AdminPayoutsRouteImport } from './routes/admin/payouts'
@@ -49,11 +50,13 @@ import { Route as ApiPartnerProofsIdRouteImport } from './routes/api/partner-pro
 import { Route as ApiPortalExportRouteImport } from './routes/api/portal/export'
 import { Route as ApiPortalProofsRouteImport } from './routes/api/portal/proofs'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as ApiTrackAppleOfferSignatureRouteImport } from './routes/api/track/apple-offer-signature'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackMobileTokenRouteImport } from './routes/api/track/mobile-token'
 import { Route as ApiTrackPromotionCodeRouteImport } from './routes/api/track/promotion-code'
 import { Route as ApiTrackReferralRouteImport } from './routes/api/track/referral'
 import { Route as ApiWebhooksAppleRouteImport } from './routes/api/webhooks/apple'
+import { Route as ApiWebhooksGooglePlayRouteImport } from './routes/api/webhooks/google-play'
 import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
 import { Route as ApiWebhooksWiseRouteImport } from './routes/api/webhooks/wise'
 import { Route as ApiAdminCommissionsCsvRouteImport } from './routes/api/admin/commissions/csv'
@@ -113,6 +116,11 @@ const AdminCommissionsRoute = AdminCommissionsRouteImport.update({
 const AdminConversionsRoute = AdminConversionsRouteImport.update({
   id: '/conversions',
   path: '/conversions',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminGooglePlayRoute = AdminGooglePlayRouteImport.update({
+  id: '/google-play',
+  path: '/google-play',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminInstallRoute = AdminInstallRouteImport.update({
@@ -265,6 +273,12 @@ const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   path: '/api/stripe/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTrackAppleOfferSignatureRoute =
+  ApiTrackAppleOfferSignatureRouteImport.update({
+    id: '/api/track/apple-offer-signature',
+    path: '/api/track/apple-offer-signature',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiTrackClickRoute = ApiTrackClickRouteImport.update({
   id: '/api/track/click',
   path: '/api/track/click',
@@ -288,6 +302,11 @@ const ApiTrackReferralRoute = ApiTrackReferralRouteImport.update({
 const ApiWebhooksAppleRoute = ApiWebhooksAppleRouteImport.update({
   id: '/api/webhooks/apple',
   path: '/api/webhooks/apple',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiWebhooksGooglePlayRoute = ApiWebhooksGooglePlayRouteImport.update({
+  id: '/api/webhooks/google-play',
+  path: '/api/webhooks/google-play',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWebhooksPaypalRoute = ApiWebhooksPaypalRouteImport.update({
@@ -355,6 +374,7 @@ export interface FileRoutesByFullPath {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
+  '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
@@ -385,11 +405,13 @@ export interface FileRoutesByFullPath {
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
   '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
+  '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
@@ -410,6 +432,7 @@ export interface FileRoutesByTo {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
+  '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
@@ -440,11 +463,13 @@ export interface FileRoutesByTo {
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
   '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
+  '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners': typeof AdminPartnersIndexRoute
@@ -468,6 +493,7 @@ export interface FileRoutesById {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
+  '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
@@ -498,11 +524,13 @@ export interface FileRoutesById {
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
   '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
+  '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
@@ -527,6 +555,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
+    | '/admin/google-play'
     | '/admin/install'
     | '/admin/network'
     | '/admin/payouts'
@@ -557,11 +586,13 @@ export interface FileRouteTypes {
     | '/api/portal/export'
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
+    | '/api/track/apple-offer-signature'
     | '/api/track/click'
     | '/api/track/mobile-token'
     | '/api/track/promotion-code'
     | '/api/track/referral'
     | '/api/webhooks/apple'
+    | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/wise'
     | '/admin/partners/'
@@ -582,6 +613,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
+    | '/admin/google-play'
     | '/admin/install'
     | '/admin/network'
     | '/admin/payouts'
@@ -612,11 +644,13 @@ export interface FileRouteTypes {
     | '/api/portal/export'
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
+    | '/api/track/apple-offer-signature'
     | '/api/track/click'
     | '/api/track/mobile-token'
     | '/api/track/promotion-code'
     | '/api/track/referral'
     | '/api/webhooks/apple'
+    | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/wise'
     | '/admin/partners'
@@ -639,6 +673,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
+    | '/admin/google-play'
     | '/admin/install'
     | '/admin/network'
     | '/admin/payouts'
@@ -669,11 +704,13 @@ export interface FileRouteTypes {
     | '/api/portal/export'
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
+    | '/api/track/apple-offer-signature'
     | '/api/track/click'
     | '/api/track/mobile-token'
     | '/api/track/promotion-code'
     | '/api/track/referral'
     | '/api/webhooks/apple'
+    | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/wise'
     | '/admin/partners/'
@@ -706,11 +743,13 @@ export interface RootRouteChildren {
   ApiPortalExportRoute: typeof ApiPortalExportRoute
   ApiPortalProofsRoute: typeof ApiPortalProofsRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  ApiTrackAppleOfferSignatureRoute: typeof ApiTrackAppleOfferSignatureRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackMobileTokenRoute: typeof ApiTrackMobileTokenRoute
   ApiTrackPromotionCodeRoute: typeof ApiTrackPromotionCodeRoute
   ApiTrackReferralRoute: typeof ApiTrackReferralRoute
   ApiWebhooksAppleRoute: typeof ApiWebhooksAppleRoute
+  ApiWebhooksGooglePlayRoute: typeof ApiWebhooksGooglePlayRoute
   ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
   ApiWebhooksWiseRoute: typeof ApiWebhooksWiseRoute
   ApiAdminCommissionsCsvRoute: typeof ApiAdminCommissionsCsvRoute
@@ -793,6 +832,13 @@ declare module '@tanstack/react-router' {
       path: '/conversions'
       fullPath: '/admin/conversions'
       preLoaderRoute: typeof AdminConversionsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/google-play': {
+      id: '/admin/google-play'
+      path: '/google-play'
+      fullPath: '/admin/google-play'
+      preLoaderRoute: typeof AdminGooglePlayRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/install': {
@@ -1005,6 +1051,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStripeWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/track/apple-offer-signature': {
+      id: '/api/track/apple-offer-signature'
+      path: '/api/track/apple-offer-signature'
+      fullPath: '/api/track/apple-offer-signature'
+      preLoaderRoute: typeof ApiTrackAppleOfferSignatureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/track/click': {
       id: '/api/track/click'
       path: '/api/track/click'
@@ -1038,6 +1091,13 @@ declare module '@tanstack/react-router' {
       path: '/api/webhooks/apple'
       fullPath: '/api/webhooks/apple'
       preLoaderRoute: typeof ApiWebhooksAppleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/google-play': {
+      id: '/api/webhooks/google-play'
+      path: '/api/webhooks/google-play'
+      fullPath: '/api/webhooks/google-play'
+      preLoaderRoute: typeof ApiWebhooksGooglePlayRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/webhooks/paypal': {
@@ -1119,6 +1179,7 @@ interface AdminRouteRouteChildren {
   AdminAuditRoute: typeof AdminAuditRoute
   AdminCommissionsRoute: typeof AdminCommissionsRoute
   AdminConversionsRoute: typeof AdminConversionsRoute
+  AdminGooglePlayRoute: typeof AdminGooglePlayRoute
   AdminInstallRoute: typeof AdminInstallRoute
   AdminNetworkRoute: typeof AdminNetworkRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
@@ -1137,6 +1198,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminAuditRoute: AdminAuditRoute,
   AdminCommissionsRoute: AdminCommissionsRoute,
   AdminConversionsRoute: AdminConversionsRoute,
+  AdminGooglePlayRoute: AdminGooglePlayRoute,
   AdminInstallRoute: AdminInstallRoute,
   AdminNetworkRoute: AdminNetworkRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,
@@ -1196,11 +1258,13 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPortalExportRoute: ApiPortalExportRoute,
   ApiPortalProofsRoute: ApiPortalProofsRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  ApiTrackAppleOfferSignatureRoute: ApiTrackAppleOfferSignatureRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackMobileTokenRoute: ApiTrackMobileTokenRoute,
   ApiTrackPromotionCodeRoute: ApiTrackPromotionCodeRoute,
   ApiTrackReferralRoute: ApiTrackReferralRoute,
   ApiWebhooksAppleRoute: ApiWebhooksAppleRoute,
+  ApiWebhooksGooglePlayRoute: ApiWebhooksGooglePlayRoute,
   ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,
   ApiWebhooksWiseRoute: ApiWebhooksWiseRoute,
   ApiAdminCommissionsCsvRoute: ApiAdminCommissionsCsvRoute,

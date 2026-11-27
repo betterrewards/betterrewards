@@ -38,6 +38,9 @@ importers:
       '@betterrewards/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@betterrewards/google-play':
+        specifier: workspace:*
+        version: link:../../plugins/billing/google-play
       '@betterrewards/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
