@@ -20,6 +20,9 @@ on:
       - "apps/app/src/server/services/partners.ts"
       - "apps/app/src/server/tracking/**"
       - "packages/core/**"
+      - "packages/sdk/**"
+      - "plugins/billing/stripe/**"
+      - "plugins/clients/web/**"
       - "scripts/e2e-stripe/**"
       - ".github/workflows/e2e-stripe.yml"
 
