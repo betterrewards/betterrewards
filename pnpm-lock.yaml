@@ -32,6 +32,9 @@ importers:
 
   apps/app:
     dependencies:
+      '@betterrewards/apple-iap':
+        specifier: workspace:*
+        version: link:../../plugins/billing/apple-iap
       '@betterrewards/core':
         specifier: workspace:*
         version: link:../../packages/core

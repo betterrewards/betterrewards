@@ -16,6 +16,7 @@ describe("@betterrewards/expo client", () => {
     const id = await client.captureUrl(`https://example.com/open?br_click=${CLK_1}&br_days=30`);
     expect(id).toBe(CLK_1);
     expect(await client.getClickId()).toBe(CLK_1);
+    expect(await client.getAppleAppAccountToken()).toBe("01234567-89ab-cdef-0123-456789abcdef");
   });
 
   it("captures a referral code from Android Play Install Referrer and respects first_click", async () => {

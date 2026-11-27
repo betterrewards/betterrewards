@@ -49,6 +49,19 @@ function readReferralCode(params: URLSearchParams, accepted: readonly string[]):
   return null;
 }
 
+const CLICK_ID_HEX = /^clk_([0-9a-f]{32})$/;
+
+/**
+ * Losslessly converts a betterrewards `clickId` (`clk_<32 hex>`) into a UUID string
+ * ready to pass to StoreKit 2 `Product.PurchaseOption.appAccountToken(UUID)` with zero extra API calls.
+ */
+export function clickIdToAppleAppAccountToken(clickId: string): string | null {
+  const match = CLICK_ID_HEX.exec(clickId.trim());
+  const hex = match?.[1];
+  if (!hex) return null;
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
 export type BetterRewardsClient = {
   /** Captures attribution from an incoming Universal Link, App Link, or custom scheme URL. */
   captureUrl(url: string): Promise<string | null>;
@@ -58,6 +71,11 @@ export type BetterRewardsClient = {
   applyCode(code: string): Promise<string | null>;
   /** Returns the currently stored, unexpired click id (if any). */
   getClickId(): Promise<string | null>;
+  /**
+   * Returns a deterministic StoreKit 2 `appAccountToken` UUID derived from the active click id,
+   * ready for `Product.PurchaseOption.appAccountToken(UUID)` without an extra network roundtrip.
+   */
+  getAppleAppAccountToken(): Promise<string | null>;
   /** Fetches the referring partner's display name and discount details for the paywall. */
   getReferral(): Promise<Referral | null>;
   /**
@@ -177,6 +195,11 @@ export function createBetterRewardsClient(
 
     async getClickId() {
       return (await readStoredAttribution(storage, now()))?.clickId ?? null;
+    },
+
+    async getAppleAppAccountToken() {
+      const clickId = (await readStoredAttribution(storage, now()))?.clickId;
+      return clickId ? clickIdToAppleAppAccountToken(clickId) : null;
     },
 
     async getReferral() {

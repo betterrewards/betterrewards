@@ -99,6 +99,13 @@
       "when": 1796084922061,
       "tag": "0013_payout_providers",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796171322061,
+      "tag": "0014_billing_providers",
+      "breakpoints": true
     }
   ]
 }

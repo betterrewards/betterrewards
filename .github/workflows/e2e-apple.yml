@@ -1,0 +1,64 @@
+name: Apple IAP sandbox end-to-end
+
+# Live API regression against Apple App Store Server API Sandbox
+# (https://api.storekit-sandbox.itunes.apple.com). Runs on demand, weekly on schedule,
+# and whenever Apple IAP plugin or server billing code changes on main. Skips gracefully
+# with a notice if secrets are unset.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly Monday 03:30 UTC to catch upstream Apple StoreKit / Root CA regressions early.
+    - cron: "30 3 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - "plugins/billing/apple-iap/**"
+      - "apps/app/src/server/billing/**"
+      - "apps/app/src/routes/api/webhooks/apple.ts"
+      - "apps/app/src/routes/api/track/mobile-token.ts"
+      - "scripts/e2e-apple/**"
+      - ".github/workflows/e2e-apple.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-iap-sandbox-e2e
+  cancel-in-progress: false
+
+jobs:
+  apple-sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APPLE_IAP_KEY_ID: ${{ secrets.APPLE_IAP_KEY_ID }}
+      APPLE_IAP_ISSUER_ID: ${{ secrets.APPLE_IAP_ISSUER_ID }}
+      APPLE_IAP_BUNDLE_ID: ${{ secrets.APPLE_IAP_BUNDLE_ID }}
+      APPLE_IAP_PRIVATE_KEY: ${{ secrets.APPLE_IAP_PRIVATE_KEY }}
+      APPLE_IAP_TEST_TRANSACTION_ID: ${{ secrets.APPLE_IAP_TEST_TRANSACTION_ID }}
+    steps:
+      - name: Check for Apple IAP sandbox credentials
+        id: key
+        run: |
+          if [ -z "$APPLE_IAP_KEY_ID" ] || [ -z "$APPLE_IAP_ISSUER_ID" ] || [ -z "$APPLE_IAP_BUNDLE_ID" ] || [ -z "$APPLE_IAP_PRIVATE_KEY" ]; then
+            echo "::notice::APPLE_IAP_* sandbox secrets are not set; skipping Apple IAP Sandbox E2E."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies
+        if: steps.key.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Run Apple App Store Sandbox E2E
+        if: steps.key.outputs.present == 'true'
+        run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-apple/apple-sandbox.ts

@@ -1,0 +1,230 @@
+import { sign as cryptoSign } from "node:crypto";
+import type { AppleEnvironment } from "./jws";
+
+export const APPLE_PRODUCTION_API_BASE = "https://api.storekit.itunes.apple.com";
+export const APPLE_SANDBOX_API_BASE = "https://api.storekit-sandbox.itunes.apple.com";
+
+export type AppleApiCredentials = {
+  keyId: string;
+  issuerId: string;
+  bundleId: string;
+  /** PEM-encoded PKCS#8 ES256 private key (.p8 contents). Supports escaped `\n`. */
+  privateKeyPem: string;
+};
+
+export type AppleAppStoreClientOptions = AppleApiCredentials & {
+  environment: AppleEnvironment;
+  fetch?: typeof fetch;
+  now?: () => Date;
+};
+
+export class AppleAppStoreApiError extends Error {
+  readonly status: number;
+  readonly errorCode: number | null;
+  readonly errorMessage: string | null;
+
+  constructor(status: number, errorCode: number | null, errorMessage: string | null) {
+    super(
+      errorMessage
+        ? `Apple App Store API error ${status} (${errorCode ?? "unknown"}): ${errorMessage}`
+        : `Apple App Store API error ${status}`,
+    );
+    this.name = "AppleAppStoreApiError";
+    this.status = status;
+    this.errorCode = errorCode;
+    this.errorMessage = errorMessage;
+  }
+}
+
+/** Normalizes a PEM key string so env vars storing literal `\\n` work cleanly. */
+export function normalizePem(pem: string): string {
+  return pem.replaceAll("\\n", "\n").trim();
+}
+
+/**
+ * Creates a short-lived ES256 JWT for the App Store Server API (`aud: "appstoreconnect-v1"`).
+ * Apple allows tokens valid up to 60 minutes; defaults to 5 minutes.
+ */
+export function createAppleApiJwt(
+  credentials: AppleApiCredentials,
+  options: { nowSeconds?: number; ttlSeconds?: number } = {},
+): string {
+  const now = options.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const ttl = Math.min(Math.max(options.ttlSeconds ?? 300, 30), 3600);
+  const header = Buffer.from(
+    JSON.stringify({ alg: "ES256", kid: credentials.keyId.trim(), typ: "JWT" }),
+  ).toString("base64url");
+  const payload = Buffer.from(
+    JSON.stringify({
+      iss: credentials.issuerId.trim(),
+      iat: now,
+      exp: now + ttl,
+      aud: "appstoreconnect-v1",
+      bid: credentials.bundleId.trim(),
+    }),
+  ).toString("base64url");
+  const signingInput = `${header}.${payload}`;
+  const signature = cryptoSign("sha256", Buffer.from(signingInput, "ascii"), {
+    key: normalizePem(credentials.privateKeyPem),
+    dsaEncoding: "ieee-p1363",
+  });
+  return `${signingInput}.${signature.toString("base64url")}`;
+}
+
+export type AppleTestNotificationResponse = {
+  testNotificationToken: string;
+};
+
+export type AppleTestNotificationStatusResponse = {
+  signedPayload?: string;
+  sendAttempts?: Array<{ attemptDate?: number; sendAttemptResult?: string }>;
+};
+
+export type AppleTransactionInfoResponse = {
+  signedTransactionInfo: string;
+};
+
+export type AppleAuthCheckResult = {
+  authenticated: true;
+  environment: AppleEnvironment;
+  bundleId: string;
+};
+
+export type AppleAppStoreClient = {
+  readonly baseUrl: string;
+  readonly environment: AppleEnvironment;
+  /** Verifies that the .p8 key, Key ID, Issuer ID, and Bundle ID authenticate with Apple. */
+  verifyCredentials(): Promise<AppleAuthCheckResult>;
+  /** Triggers Apple to send a signed TEST notification to the configured Server URL. */
+  requestTestNotification(): Promise<AppleTestNotificationResponse>;
+  /** Checks delivery status of a previously requested TEST notification. */
+  getTestNotificationStatus(token: string): Promise<AppleTestNotificationStatusResponse>;
+  /** Fetches a single signed transaction by Apple transactionId. */
+  getTransactionInfo(transactionId: string): Promise<AppleTransactionInfoResponse>;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+async function parseErrorBody(
+  response: Response,
+): Promise<{ errorCode: number | null; errorMessage: string | null }> {
+  try {
+    const data: unknown = await response.json();
+    if (isRecord(data)) {
+      return {
+        errorCode: typeof data.errorCode === "number" ? data.errorCode : null,
+        errorMessage: typeof data.errorMessage === "string" ? data.errorMessage : null,
+      };
+    }
+  } catch {
+    // Non-JSON error body (e.g. 401 Unauthenticated).
+  }
+  return { errorCode: null, errorMessage: null };
+}
+
+export function createAppleAppStoreClient(
+  options: AppleAppStoreClientOptions,
+): AppleAppStoreClient {
+  const baseUrl =
+    options.environment === "Production" ? APPLE_PRODUCTION_API_BASE : APPLE_SANDBOX_API_BASE;
+  const fetchImpl = options.fetch ?? globalThis.fetch;
+  const now = options.now ?? (() => new Date());
+
+  function authHeader(): string {
+    const token = createAppleApiJwt(options, { nowSeconds: Math.floor(now().getTime() / 1000) });
+    return `Bearer ${token}`;
+  }
+
+  async function requestJson(
+    path: string,
+    init: RequestInit = {},
+  ): Promise<Record<string, unknown>> {
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", authHeader());
+    const response = await fetchImpl(`${baseUrl}${path}`, { ...init, headers });
+    if (!response.ok) {
+      const { errorCode, errorMessage } = await parseErrorBody(response);
+      throw new AppleAppStoreApiError(response.status, errorCode, errorMessage);
+    }
+    const body: unknown = await response.json();
+    if (!isRecord(body)) {
+      throw new AppleAppStoreApiError(response.status, null, "Unexpected non-object JSON response");
+    }
+    return body;
+  }
+
+  return {
+    baseUrl,
+    environment: options.environment,
+
+    async verifyCredentials() {
+      // Querying transaction "0" returns 400 (errorCode 4000006 Invalid transaction id) when
+      // JWT + key + issuer + bundleId are accepted, and 401 when authentication fails.
+      const response = await fetchImpl(`${baseUrl}/inApps/v1/transactions/0`, {
+        headers: { Authorization: authHeader() },
+      });
+      if (response.status === 401 || response.status === 403) {
+        const { errorCode, errorMessage } = await parseErrorBody(response);
+        throw new AppleAppStoreApiError(response.status, errorCode, errorMessage);
+      }
+      if (!response.ok) {
+        const { errorCode, errorMessage } = await parseErrorBody(response);
+        if (response.status === 400 && errorCode === 4000006) {
+          return {
+            authenticated: true,
+            environment: options.environment,
+            bundleId: options.bundleId.trim(),
+          };
+        }
+        if (response.status === 404 && errorCode === 4040010) {
+          return {
+            authenticated: true,
+            environment: options.environment,
+            bundleId: options.bundleId.trim(),
+          };
+        }
+        throw new AppleAppStoreApiError(response.status, errorCode, errorMessage);
+      }
+      return {
+        authenticated: true,
+        environment: options.environment,
+        bundleId: options.bundleId.trim(),
+      };
+    },
+
+    async requestTestNotification() {
+      const body = await requestJson("/inApps/v1/notifications/test", { method: "POST" });
+      if (typeof body.testNotificationToken !== "string") {
+        throw new AppleAppStoreApiError(502, null, "Missing testNotificationToken in response");
+      }
+      return { testNotificationToken: body.testNotificationToken };
+    },
+
+    async getTestNotificationStatus(token: string) {
+      const body = await requestJson(
+        `/inApps/v1/notifications/test/${encodeURIComponent(token.trim())}`,
+      );
+      return {
+        signedPayload: typeof body.signedPayload === "string" ? body.signedPayload : undefined,
+        sendAttempts: Array.isArray(body.sendAttempts)
+          ? body.sendAttempts.filter(isRecord).map((entry) => ({
+              attemptDate: typeof entry.attemptDate === "number" ? entry.attemptDate : undefined,
+              sendAttemptResult:
+                typeof entry.sendAttemptResult === "string" ? entry.sendAttemptResult : undefined,
+            }))
+          : undefined,
+      };
+    },
+
+    async getTransactionInfo(transactionId: string) {
+      const body = await requestJson(
+        `/inApps/v1/transactions/${encodeURIComponent(transactionId.trim())}`,
+      );
+      if (typeof body.signedTransactionInfo !== "string") {
+        throw new AppleAppStoreApiError(502, null, "Missing signedTransactionInfo in response");
+      }
+      return { signedTransactionInfo: body.signedTransactionInfo };
+    },
+  };
+}

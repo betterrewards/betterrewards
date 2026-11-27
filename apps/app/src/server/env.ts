@@ -83,6 +83,15 @@ export const envSchema = z
     STRIPE_API_KEY: optionalString,
     /** Signing secret of the owner's webhook endpoint (whsec_...). */
     STRIPE_WEBHOOK_SECRET: optionalString,
+    /** Optional Apple App Store IAP credentials (override database config when set). */
+    APPLE_IAP_KEY_ID: optionalString,
+    APPLE_IAP_ISSUER_ID: optionalString,
+    APPLE_IAP_BUNDLE_ID: optionalString,
+    APPLE_IAP_PRIVATE_KEY: optionalString,
+    APPLE_IAP_MODE: z
+      .enum(["sandbox", "live", ""])
+      .optional()
+      .transform((v) => (v ? v : undefined)),
     /** Optional PayPal Payouts API credentials (override database config when set). */
     PAYPAL_CLIENT_ID: optionalString,
     PAYPAL_CLIENT_SECRET: optionalString,

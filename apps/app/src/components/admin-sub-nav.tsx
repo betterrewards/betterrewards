@@ -5,6 +5,7 @@ type SubNavItem = {
   to:
     | "/admin/settings"
     | "/admin/stripe"
+    | "/admin/apple"
     | "/admin/install"
     | "/admin/webhooks"
     | "/admin/network"
@@ -42,6 +43,7 @@ export function AdminIntegrationsTabs() {
     <SubNav
       items={[
         { to: "/admin/stripe", label: t("stripe") },
+        { to: "/admin/apple", label: t("appleIap") },
         { to: "/admin/install", label: t("install") },
         { to: "/admin/webhooks", label: t("webhooks") },
         { to: "/admin/network", label: t("network") },

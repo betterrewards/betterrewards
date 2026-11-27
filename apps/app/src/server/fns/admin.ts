@@ -9,6 +9,13 @@ import {
   analyticsReport,
 } from "../services/analytics";
 import { adminChecklist, listAuditEvents, listConversions } from "../services/insights";
+import {
+  disconnectAppleIapConfig,
+  getAppleIapPublicView,
+  saveAppleIapConfig,
+  testAppleIapConnection,
+} from "../billing/apple-config";
+import { listBillingProviderEvents } from "../billing/apple-process";
 import { requireOwner, requireStaff } from "../auth/session.server";
 import { getContext, getStripe, invalidateStripe, stripeWebhookUrl } from "../context";
 import { createStripeAccount } from "../stripe/account";
@@ -969,5 +976,56 @@ export const removeAdminFn = createServerFn({ method: "POST" })
       actorUserId: owner.id,
       subjectType: "user",
       subjectId: data.id,
+    });
+  });
+
+// --- Apple App Store (iOS StoreKit 2) -----------------------------------------------------------
+
+export const getAppleIapSetupFn = createServerFn({ method: "GET" }).handler(async () => {
+  const viewer = await requireStaff();
+  const ctx = getContext();
+  const [config, events] = await Promise.all([
+    getAppleIapPublicView(ctx.db, ctx.env, ctx.env.APP_URL),
+    listBillingProviderEvents(ctx.db, "apple_iap", 50),
+  ]);
+  return {
+    config,
+    events,
+    canEdit: viewer.role === "owner",
+  };
+});
+
+export const saveAppleIapConfigFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      enabled: z.boolean(),
+      mode: z.enum(["sandbox", "live"]),
+      bundleId: z.string().trim().max(255).nullable().optional(),
+      keyId: z.string().trim().max(64).nullable().optional(),
+      issuerId: z.string().trim().max(128).nullable().optional(),
+      privateKeyPem: z.string().trim().max(8192).nullable().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    await saveAppleIapConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    return { ok: true } as const;
+  });
+
+export const disconnectAppleIapFn = createServerFn({ method: "POST" }).handler(async () => {
+  const owner = await requireOwner();
+  const ctx = getContext();
+  await disconnectAppleIapConfig(ctx.db, ctx.env, owner.id);
+  return { ok: true } as const;
+});
+
+export const testAppleIapConnectionFn = createServerFn({ method: "POST" })
+  .validator(z.object({ sendTestNotification: z.boolean().optional() }).optional())
+  .handler(async ({ data }) => {
+    await requireOwner();
+    const ctx = getContext();
+    return testAppleIapConnection(ctx.db, ctx.env, {
+      sendTestNotification: data?.sendTestNotification ?? false,
     });
   });

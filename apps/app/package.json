@@ -29,6 +29,7 @@
     "demo": "tsx scripts/demo.ts"
   },
   "dependencies": {
+    "@betterrewards/apple-iap": "workspace:*",
     "@betterrewards/core": "workspace:*",
     "@betterrewards/protocol": "workspace:*",
     "@tanstack/react-router": "1.170.46",

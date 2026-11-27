@@ -1,0 +1,67 @@
+import { sql } from "drizzle-orm";
+import { boolean, index, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import { createdAt, timestamptz, updatedAt } from "./columns";
+import { clicks } from "./tracking";
+
+/**
+ * Owner-configured billing providers beyond Stripe (Apple App Store IAP, Google Play Billing,
+ * RevenueCat). Secrets are encrypted at rest with AES-256-GCM (HKDF from AUTH_SECRET).
+ * Environment variables take precedence when present.
+ */
+export const billingProviderConfigs = pgTable("billing_provider_configs", {
+  provider: text("provider", { enum: ["apple_iap", "google_play", "revenuecat"] }).primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+  mode: text("mode", { enum: ["sandbox", "live"] })
+    .notNull()
+    .default("sandbox"),
+  /** Non-secret metadata: bundleId, keyId, issuerId, packageName, etc. */
+  config: jsonb("config")
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default(sql`'{}'::jsonb`),
+  /** Encrypted JSON holding private keys / webhook signing secrets. */
+  secretsEncrypted: text("secrets_encrypted"),
+  updatedAt: updatedAt(),
+});
+
+/** Deduplication and audit log of inbound Apple IAP / Google Play / RevenueCat webhook events. */
+export const billingProviderEvents = pgTable(
+  "billing_provider_events",
+  {
+    id: text("id").primaryKey(),
+    provider: text("provider", { enum: ["apple_iap", "google_play", "revenuecat"] }).notNull(),
+    eventType: text("event_type").notNull(),
+    environment: text("environment").notNull().default("Production"),
+    transactionId: text("transaction_id"),
+    originalTransactionId: text("original_transaction_id"),
+    status: text("status", { enum: ["received", "processed", "ignored", "failed"] })
+      .notNull()
+      .default("received"),
+    outcome: jsonb("outcome"),
+    error: text("error"),
+    receivedAt: timestamptz("received_at").notNull().defaultNow(),
+    processedAt: timestamptz("processed_at"),
+  },
+  (table) => [index("billing_provider_events_provider_idx").on(table.provider, table.receivedAt)],
+);
+
+/**
+ * Optional mapping from an app-managed mobile account identifier (StoreKit 2 appAccountToken UUID
+ * or Google Play obfuscatedExternalAccountId) to a tracked BetterRewards click.
+ */
+export const mobileAttributionTokens = pgTable(
+  "mobile_attribution_tokens",
+  {
+    platform: text("platform", { enum: ["ios", "android"] }).notNull(),
+    externalAccountId: text("external_account_id").notNull(),
+    clickId: text("click_id")
+      .notNull()
+      .references(() => clicks.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.platform, table.externalAccountId] }),
+    index("mobile_attribution_tokens_click_idx").on(table.clickId),
+  ],
+);
