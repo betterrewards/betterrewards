@@ -133,7 +133,7 @@ try {
   await owner.click('summary:has-text("Payout schedule & partner terms")');
   await owner.locator('#ob-minimums input[aria-label="Amount"]').first().fill("10");
   await owner.click('button:has-text("Save & continue")');
-  await owner.waitForURL(/step=stripe/);
+  await owner.waitForURL(/step=billing/);
   await owner.click('button:has-text("Import products")');
   await waitFor("catalog import", () =>
     db(`select id from stripe_products where id = '${product.id}'`),
