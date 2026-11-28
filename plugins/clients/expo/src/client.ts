@@ -1,15 +1,17 @@
 import { getNativeModule, type BetterRewardsNativeModule } from "./native";
 import {
-  createMemoryStorage,
   isClickId,
   readStoredAttribution,
+  resolveStorage,
   writeStoredAttribution,
 } from "./storage";
 import type {
   ApplePromotionalOfferSignature,
   AttributionModel,
   BetterRewardsExpoOptions,
+  LinkingLike,
   MobilePlatform,
+  PurchaseAttribution,
   Referral,
 } from "./types";
 
@@ -105,6 +107,22 @@ export type BetterRewardsClient = {
     platform: MobilePlatform;
     externalAccountId: string;
   }): Promise<boolean>;
+  /**
+   * Returns all attribution and discount parameters needed for a native purchase on iOS or Android.
+   * When `platform` is omitted, uses the platform reported by the native Expo module or client options.
+   */
+  getPurchaseAttribution(params?: {
+    platform?: MobilePlatform;
+    productId?: string;
+    offerId?: string;
+  }): Promise<PurchaseAttribution | null>;
+  /**
+   * Captures the initial URL, subscribes to future URL events, and reads Android Play Install
+   * Referrer (no-op on iOS). Returns a cleanup function suitable for `useEffect`.
+   */
+  startAutoCapture(options?: { linking?: LinkingLike; installReferrer?: boolean }): () => void;
+  /** Subscribes to click id changes caused by captureUrl, captureInstallReferrer, or applyCode. */
+  subscribe(listener: (clickId: string | null) => void): () => void;
 };
 
 export function createBetterRewardsClient(
@@ -113,10 +131,22 @@ export function createBetterRewardsClient(
 ): BetterRewardsClient {
   const instanceOrigin = options.instanceUrl.replace(/\/+$/, "");
   const acceptedParams = normalizeParams(options.params);
-  const storage = options.storage ?? createMemoryStorage();
+  const storage = resolveStorage(options.storage);
+  const defaultPlatform = options.platform ?? nativeModule.platform;
   const fetchImpl = options.fetch ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const now = options.now ?? Date.now;
+  const listeners = new Set<(clickId: string | null) => void>();
+
+  function emit(clickId: string | null): void {
+    for (const listener of listeners) {
+      try {
+        listener(clickId);
+      } catch {
+        // Never break attribution updates because of a subscriber error.
+      }
+    }
+  }
 
   async function request(path: string, init?: RequestInit): Promise<unknown> {
     if (typeof fetchImpl !== "function") return null;
@@ -148,6 +178,7 @@ export function createBetterRewardsClient(
       attribution,
       accountToken: existing?.clickId === clickId ? existing.accountToken : undefined,
     });
+    if (existing?.clickId !== clickId) emit(clickId);
     return clickId;
   }
 
@@ -186,7 +217,7 @@ export function createBetterRewardsClient(
     return existing?.clickId ?? null;
   }
 
-  return {
+  const client: BetterRewardsClient = {
     async captureUrl(url: string) {
       try {
         const parsed = new URL(url);
@@ -286,5 +317,80 @@ export function createBetterRewardsClient(
       });
       return true;
     },
+
+    async getPurchaseAttribution(params) {
+      const platform = params?.platform ?? defaultPlatform;
+      if (!platform) return null;
+      const clickId = await client.getClickId();
+      const referral = clickId ? await client.getReferral() : null;
+
+      if (platform === "ios") {
+        const appAccountToken = clickId ? clickIdToAppleAppAccountToken(clickId) : null;
+        const shouldSignOffer = Boolean(
+          clickId && params?.productId && (params.offerId || referral?.mobileOffers?.appleOfferId),
+        );
+        const promotionalOffer =
+          shouldSignOffer && params?.productId
+            ? await client.getApplePromotionalOfferSignature({
+                productId: params.productId,
+                offerId: params.offerId,
+              })
+            : null;
+        return {
+          platform: "ios",
+          clickId,
+          referral,
+          appAccountToken,
+          promotionalOffer,
+        };
+      }
+
+      return {
+        platform: "android",
+        clickId,
+        referral,
+        obfuscatedAccountId: clickId,
+        offerId: params?.offerId ?? referral?.mobileOffers?.googlePlayOfferId ?? null,
+      };
+    },
+
+    startAutoCapture({ linking, installReferrer = true } = {}) {
+      let stopped = false;
+      if (linking) {
+        void Promise.resolve(linking.getInitialURL())
+          .then((url) => {
+            if (!stopped && url) return client.captureUrl(url);
+            return null;
+          })
+          .catch(() => null);
+      }
+      const subscription = linking
+        ? linking.addEventListener("url", ({ url }) => {
+            if (!stopped && url) void client.captureUrl(url);
+          })
+        : null;
+
+      if (installReferrer) {
+        void client.captureInstallReferrer().catch(() => null);
+      }
+
+      return () => {
+        stopped = true;
+        if (typeof subscription === "function") {
+          subscription();
+        } else {
+          subscription?.remove();
+        }
+      };
+    },
+
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
+
+  return client;
 }

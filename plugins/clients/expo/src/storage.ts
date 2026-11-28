@@ -1,9 +1,21 @@
-import type { AttributionStorage, StoredAttribution } from "./types";
+import type { AttributionStorage, SecureStoreLike, StoredAttribution } from "./types";
 
 export const ATTRIBUTION_STORAGE_KEY = "betterrewards.attribution.v1";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
+
+const isSecureStoreLike = (value: AttributionStorage | SecureStoreLike): value is SecureStoreLike =>
+  "getItemAsync" in value && typeof value.getItemAsync === "function";
+
+/** Wraps `expo-secure-store` into an `AttributionStorage` adapter. */
+export function fromSecureStore(store: SecureStoreLike): AttributionStorage {
+  return {
+    getItem: (key) => store.getItemAsync(key),
+    setItem: (key, value) => store.setItemAsync(key, value),
+    removeItem: (key) => store.deleteItemAsync(key),
+  };
+}
 
 /** In-memory fallback storage used in tests or when no persistent adapter is provided. */
 export function createMemoryStorage(): AttributionStorage {
@@ -17,6 +29,45 @@ export function createMemoryStorage(): AttributionStorage {
       map.delete(key);
     },
   };
+}
+
+/**
+ * Resolves the native Expo SecureStore module when present in an Expo build,
+ * otherwise falls back to in-memory storage.
+ */
+export function createDefaultStorage(): AttributionStorage {
+  const root: unknown = globalThis;
+  if (isRecord(root) && isRecord(root.expo) && isRecord(root.expo.modules)) {
+    const secure = root.expo.modules.ExpoSecureStore;
+    if (
+      isRecord(secure) &&
+      typeof secure.getValueWithKeyAsync === "function" &&
+      typeof secure.setValueWithKeyAsync === "function" &&
+      typeof secure.deleteValueWithKeyAsync === "function"
+    ) {
+      const getVal = secure.getValueWithKeyAsync;
+      const setVal = secure.setValueWithKeyAsync;
+      const delVal = secure.deleteValueWithKeyAsync;
+      return {
+        async getItem(key) {
+          const result: unknown = await getVal.call(secure, key, {});
+          return typeof result === "string" ? result : null;
+        },
+        async setItem(key, value) {
+          await setVal.call(secure, value, key, {});
+        },
+        async removeItem(key) {
+          await delVal.call(secure, key, {});
+        },
+      };
+    }
+  }
+  return createMemoryStorage();
+}
+
+export function resolveStorage(storage?: AttributionStorage | SecureStoreLike): AttributionStorage {
+  if (!storage) return createDefaultStorage();
+  return isSecureStoreLike(storage) ? fromSecureStore(storage) : storage;
 }
 
 const CLICK_ID_PATTERN = /^clk_[0-9a-f]{32}$/;

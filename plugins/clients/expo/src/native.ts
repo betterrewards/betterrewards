@@ -1,6 +1,8 @@
-import type { PlayInstallReferrer } from "./types";
+import type { MobilePlatform, PlayInstallReferrer } from "./types";
 
 export type BetterRewardsNativeModule = {
+  /** Native platform reported by the Expo module, when running inside an iOS or Android build. */
+  platform?: MobilePlatform;
   /** Android only: reads the Google Play Install Referrer string once on first launch. */
   getInstallReferrerAsync(): Promise<PlayInstallReferrer | null>;
 };
@@ -17,6 +19,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isPlayInstallReferrer = (value: unknown): value is PlayInstallReferrer =>
   isRecord(value) && typeof value.installReferrer === "string";
 
+const readPlatform = (value: unknown): MobilePlatform | undefined =>
+  value === "ios" || value === "android" ? value : undefined;
+
 /**
  * Resolves the native Expo module when running inside an Expo build, or falls back to a safe
  * no-op implementation in web/Node/test environments.
@@ -32,6 +37,7 @@ export function getNativeModule(): BetterRewardsNativeModule {
   }
   const readReferrer = native.getInstallReferrerAsync;
   return {
+    platform: readPlatform(native.platform),
     async getInstallReferrerAsync() {
       const value: unknown = await readReferrer.call(native);
       return isPlayInstallReferrer(value) ? value : null;

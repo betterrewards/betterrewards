@@ -10,6 +10,8 @@ class BetterRewardsExpoModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("BetterRewardsExpo")
 
+    Constants("platform" to "android")
+
     AsyncFunction("getInstallReferrerAsync") { promise: Promise ->
       val context = appContext.reactContext
       if (context == null) {

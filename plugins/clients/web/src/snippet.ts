@@ -30,6 +30,9 @@ import {
  * With data-outbound, links to those domains get ?br_click=<id> when clicked, so attribution
  * survives a move from the marketing site to an app on another domain.
  *
+ * Stripe Payment Links (buy.stripe.com) and <stripe-pricing-table> elements are automatically
+ * tagged with client_reference_id / client-reference-id unless data-stripe="false" is set.
+ *
  * Exposes window.BetterRewards = { ready, getClickId(), getReferral(), getPromotionCode() }.
  * Never throws.
  */
@@ -75,6 +78,7 @@ const isReferral = (data: unknown): data is Referral =>
   // `via`, plus any legacy parameters the instance accepts for old links (data-params="ref").
   const acceptedParams = referralParams(script?.dataset.params);
   const outbound = parseDomainList(script?.dataset.outbound);
+  const autoStripe = script?.dataset.stripe !== "false";
 
   let instanceOrigin: string | null = null;
   try {
@@ -136,6 +140,7 @@ const isReferral = (data: unknown): data is Referral =>
     const existing = readCookie();
     if (firstClick && existing) return existing;
     writeCookie(clickId, days);
+    decoratePricingTables(clickId);
     return clickId;
   }
 
@@ -214,26 +219,89 @@ const isReferral = (data: unknown): data is Referral =>
     ready = capture();
   });
 
-  // Links to the owner's other domains carry the click id, set just before the browser
-  // follows them (left, middle or right click, keyboard, touch).
+  // Tag Stripe Payment Links and <stripe-pricing-table> embeds with the click id so sites using
+  // Stripe's hosted checkout need zero server code. Existing non-click ids are preserved.
+  function applyPricingTable(el: Element, clickId: string): void {
+    const existing = el.getAttribute("client-reference-id");
+    if (existing && !isClickId(existing)) return;
+    if (existing !== clickId) el.setAttribute("client-reference-id", clickId);
+  }
+
+  function decoratePricingTables(clickId: string | null = readCookie()): void {
+    if (!autoStripe || !clickId || typeof document.querySelectorAll !== "function") return;
+    try {
+      for (const el of document.querySelectorAll("stripe-pricing-table")) {
+        applyPricingTable(el, clickId);
+      }
+    } catch {
+      // Never break the host page.
+    }
+  }
+
+  // Links to the owner's other domains (data-outbound) get ?br_click=<id>, and Stripe Payment
+  // Links (buy.stripe.com) get ?client_reference_id=<id>, just before the browser follows them.
   function decorate(event: Event): void {
     try {
       const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!(anchor instanceof HTMLAnchorElement)) return;
       const url = new URL(anchor.href, location.href);
       if (url.protocol !== "https:" && url.protocol !== "http:") return;
-      if (url.hostname === location.hostname || !matchesDomain(url.hostname, outbound)) return;
       const clickId = readCookie();
-      if (!clickId || url.searchParams.get(CLICK_PARAM) === clickId) return;
+      if (!clickId) return;
+
+      if (autoStripe && url.hostname === "buy.stripe.com") {
+        const existing = url.searchParams.get("client_reference_id");
+        if (existing && !isClickId(existing)) return;
+        if (existing === clickId) return;
+        url.searchParams.set("client_reference_id", clickId);
+        anchor.href = url.toString();
+        return;
+      }
+
+      if (outbound.length === 0 || url.hostname === location.hostname) return;
+      if (!matchesDomain(url.hostname, outbound)) return;
+      if (url.searchParams.get(CLICK_PARAM) === clickId) return;
       url.searchParams.set(CLICK_PARAM, clickId);
       anchor.href = url.toString();
     } catch {
       // Never get in the way of a navigation.
     }
   }
-  if (outbound.length > 0) {
+  if (outbound.length > 0 || autoStripe) {
     for (const type of ["mousedown", "touchstart", "keydown", "click", "auxclick", "contextmenu"]) {
       document.addEventListener(type, decorate, { capture: true, passive: true });
+    }
+  }
+  if (autoStripe) {
+    decoratePricingTables();
+    void ready.then((id) => {
+      if (id) decoratePricingTables(id);
+    });
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => decoratePricingTables(), { once: true });
+    }
+    if (typeof MutationObserver === "function" && document.documentElement) {
+      try {
+        const observer = new MutationObserver((mutations) => {
+          const clickId = readCookie();
+          if (!clickId) return;
+          for (const mutation of mutations) {
+            for (const node of mutation.addedNodes) {
+              if (!(node instanceof Element)) continue;
+              if (node.tagName?.toLowerCase() === "stripe-pricing-table") {
+                applyPricingTable(node, clickId);
+              } else if (typeof node.querySelectorAll === "function") {
+                for (const table of node.querySelectorAll("stripe-pricing-table")) {
+                  applyPricingTable(table, clickId);
+                }
+              }
+            }
+          }
+        });
+        observer.observe(document.documentElement, { childList: true, subtree: true });
+      } catch {
+        // Ignore observer errors on non-standard DOMs.
+      }
     }
   }
 

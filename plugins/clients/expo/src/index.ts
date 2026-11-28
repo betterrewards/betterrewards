@@ -4,16 +4,34 @@ export {
   type BetterRewardsClient,
 } from "./client";
 export { getNativeModule, type BetterRewardsNativeModule } from "./native";
-export { ATTRIBUTION_STORAGE_KEY, createMemoryStorage, isClickId } from "./storage";
+export {
+  BetterRewardsProvider,
+  useBetterRewards,
+  type BetterRewardsContextValue,
+  type BetterRewardsProviderProps,
+} from "./react";
+export {
+  ATTRIBUTION_STORAGE_KEY,
+  createDefaultStorage,
+  createMemoryStorage,
+  fromSecureStore,
+  isClickId,
+  resolveStorage,
+} from "./storage";
 export type {
+  AndroidPurchaseAttribution,
   ApplePromotionalOfferSignature,
   AttributionModel,
   AttributionStorage,
   BetterRewardsExpoOptions,
+  IOSPurchaseAttribution,
+  LinkingLike,
   MobileOffers,
   MobilePlatform,
   PlayInstallReferrer,
   PromotionCode,
+  PurchaseAttribution,
   Referral,
+  SecureStoreLike,
   StoredAttribution,
 } from "./types";

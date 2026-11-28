@@ -1,9 +1,45 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import withBetterRewards from "../plugin/src/index";
-import { createBetterRewardsClient, createMemoryStorage } from "../src/index";
+import {
+  createBetterRewardsClient,
+  createMemoryStorage,
+  type LinkingLike,
+  type SecureStoreLike,
+} from "../src/index";
 
 const CLK_1 = "clk_0123456789abcdef0123456789abcdef";
 const CLK_2 = "clk_fedcba9876543210fedcba9876543210";
+
+const mockMobileAttributionFetch: typeof fetch = async (input) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (url.includes("/api/track/referral")) {
+    return new Response(
+      JSON.stringify({
+        partner: { name: "Ada" },
+        discount: { percentOff: 20, duration: "once", months: null },
+        promotionCode: null,
+        mobileOffers: { appleOfferId: "partner_20_off", googlePlayOfferId: "partner-20-off" },
+      }),
+      { status: 200 },
+    );
+  }
+  return new Response(
+    JSON.stringify({
+      keyId: "HGQ5L79GPT",
+      offerId: "partner_20_off",
+      productId: "com.acme.pro.monthly",
+      appAccountToken: "01234567-89ab-cdef-0123-456789abcdef",
+      nonce: "11111111-2222-4333-8444-555555555555",
+      timestamp: 1_700_000_000_000,
+      signature: "MEUCIQDx...",
+    }),
+    { status: 200 },
+  );
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("@betterrewards/expo client", () => {
   it("captures br_click directly from a Universal Link or App Link", async () => {
@@ -108,5 +144,120 @@ describe("@betterrewards/expo client", () => {
       instanceUrl: "https://rewards.example.com",
       androidInstallReferrer: true,
     });
+  });
+
+  it("accepts expo-secure-store directly as storage without a manual adapter", async () => {
+    const store = new Map<string, string>();
+    const secureStore: SecureStoreLike = {
+      getItemAsync: async (key) => store.get(key) ?? null,
+      setItemAsync: async (key, value) => {
+        store.set(key, value);
+      },
+      deleteItemAsync: async (key) => {
+        store.delete(key);
+      },
+    };
+
+    const client = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage: secureStore,
+      now: () => 1_700_000_000_000,
+    });
+
+    await client.captureUrl(`https://example.com/?br_click=${CLK_1}`);
+    expect(store.size).toBe(1);
+    expect(await client.getClickId()).toBe(CLK_1);
+  });
+
+  it("auto-detects native ExpoSecureStore when storage is omitted", async () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("expo", {
+      modules: {
+        ExpoSecureStore: {
+          getValueWithKeyAsync: async (key: string) => store.get(key) ?? null,
+          setValueWithKeyAsync: async (value: string, key: string) => {
+            store.set(key, value);
+          },
+          deleteValueWithKeyAsync: async (key: string) => {
+            store.delete(key);
+          },
+        },
+      },
+    });
+
+    const client = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      now: () => 1_700_000_000_000,
+    });
+
+    await client.captureUrl(`https://example.com/?br_click=${CLK_1}`);
+    expect(store.size).toBe(1);
+    expect(await client.getClickId()).toBe(CLK_1);
+  });
+
+  it("returns unified purchase attribution for iOS and Android", async () => {
+    const iosClient = createBetterRewardsClient(
+      {
+        instanceUrl: "https://rewards.example.com",
+        storage: createMemoryStorage(),
+        fetch: mockMobileAttributionFetch,
+        now: () => 1_700_000_000_000,
+      },
+      { platform: "ios", getInstallReferrerAsync: async () => null },
+    );
+    await iosClient.captureUrl(`https://example.com/?br_click=${CLK_1}`);
+    const iosAttr = await iosClient.getPurchaseAttribution({ productId: "com.acme.pro.monthly" });
+    expect(iosAttr).toMatchObject({
+      platform: "ios",
+      appAccountToken: "01234567-89ab-cdef-0123-456789abcdef",
+      promotionalOffer: { offerId: "partner_20_off" },
+    });
+
+    const androidAttr = await iosClient.getPurchaseAttribution({
+      platform: "android",
+      productId: "com.acme.pro.monthly",
+    });
+    expect(androidAttr).toMatchObject({
+      platform: "android",
+      obfuscatedAccountId: CLK_1,
+      offerId: "partner-20-off",
+    });
+  });
+
+  it("auto-captures initial URL, live URL events, and notifies subscribers", async () => {
+    const urlListeners: Array<(event: { url: string }) => void> = [];
+    const removed = vi.fn<() => void>();
+    const linking: LinkingLike = {
+      getInitialURL: async () => `https://example.com/?br_click=${CLK_1}`,
+      addEventListener: (_type, listener) => {
+        urlListeners.push(listener);
+        return { remove: removed };
+      },
+    };
+
+    const client = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage: createMemoryStorage(),
+      now: () => 1_700_000_000_000,
+    });
+
+    const seen: Array<string | null> = [];
+    const unsub = client.subscribe((id) => seen.push(id));
+    const stop = client.startAutoCapture({ linking, installReferrer: false });
+
+    await vi.waitFor(() => {
+      expect(seen).toEqual([CLK_1]);
+    });
+
+    for (const listener of urlListeners) {
+      listener({ url: `https://example.com/?br_click=${CLK_2}` });
+    }
+    await vi.waitFor(() => {
+      expect(seen).toEqual([CLK_1, CLK_2]);
+    });
+
+    stop();
+    unsub();
+    expect(removed).toHaveBeenCalledTimes(1);
   });
 });

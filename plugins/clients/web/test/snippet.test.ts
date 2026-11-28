@@ -13,6 +13,20 @@ class FakeScriptElement {
 }
 
 class FakeElement {
+  tagName: string;
+  attributes = new Map<string, string>();
+  constructor(tagName = "DIV") {
+    this.tagName = tagName;
+  }
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null;
+  }
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+  querySelectorAll(): FakeElement[] {
+    return [];
+  }
   closest(selector: string): FakeElement | null {
     return selector === "a[href]" && this instanceof FakeAnchorElement ? this : null;
   }
@@ -21,7 +35,7 @@ class FakeElement {
 class FakeAnchorElement extends FakeElement {
   href: string;
   constructor(href: string) {
-    super();
+    super("A");
     this.href = href;
   }
 }
@@ -36,11 +50,13 @@ type BetterRewardsGlobal = {
 type BrowserHarness = {
   cookies: Map<string, string>;
   cookieWrites: string[];
+  pricingTables: FakeElement[];
   windowObj: {
     BetterRewards?: BetterRewardsGlobal;
     addEventListener: (type: string, listener: (event: Event) => void) => void;
   };
   dispatchDocEvent: (type: string, target: FakeElement) => void;
+  addPricingTable: (el: FakeElement) => void;
 };
 
 function setupBrowser(options: {
@@ -48,6 +64,7 @@ function setupBrowser(options: {
   scriptSrc?: string;
   dataset?: Record<string, string | undefined>;
   initialCookies?: Record<string, string>;
+  pricingTables?: FakeElement[];
   referrer?: string;
   fetchImpl?: typeof fetch;
 }): BrowserHarness {
@@ -55,6 +72,19 @@ function setupBrowser(options: {
   const cookies = new Map<string, string>(Object.entries(options.initialCookies ?? {}));
   const cookieWrites: string[] = [];
   const docListeners = new Map<string, Array<(event: Event) => void>>();
+  const pricingTables = [...(options.pricingTables ?? [])];
+  const observerCallbacks: Array<(mutations: Array<{ addedNodes: FakeElement[] }>) => void> = [];
+
+  class FakeMutationObserver {
+    callback: (mutations: Array<{ addedNodes: FakeElement[] }>) => void;
+    constructor(callback: (mutations: Array<{ addedNodes: FakeElement[] }>) => void) {
+      this.callback = callback;
+    }
+    observe() {
+      observerCallbacks.push(this.callback);
+    }
+    disconnect() {}
+  }
 
   const script = new FakeScriptElement(
     options.scriptSrc ?? "https://rewards.example.com/v1/br.js",
@@ -64,6 +94,8 @@ function setupBrowser(options: {
   const documentObj = {
     currentScript: script,
     referrer: options.referrer ?? "",
+    readyState: "complete",
+    documentElement: new FakeElement("HTML"),
     get cookie(): string {
       return [...cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
     },
@@ -74,6 +106,9 @@ function setupBrowser(options: {
       if (eq > 0) {
         cookies.set(first.slice(0, eq).trim(), first.slice(eq + 1).trim());
       }
+    },
+    querySelectorAll(selector: string): FakeElement[] {
+      return selector === "stripe-pricing-table" ? pricingTables : [];
     },
     addEventListener(type: string, listener: (event: Event) => void) {
       const list = docListeners.get(type) ?? [];
@@ -101,6 +136,7 @@ function setupBrowser(options: {
   vi.stubGlobal("HTMLScriptElement", FakeScriptElement);
   vi.stubGlobal("Element", FakeElement);
   vi.stubGlobal("HTMLAnchorElement", FakeAnchorElement);
+  vi.stubGlobal("MutationObserver", FakeMutationObserver);
   vi.stubGlobal("document", documentObj);
   vi.stubGlobal("window", windowObj);
   vi.stubGlobal("location", locationObj);
@@ -112,10 +148,17 @@ function setupBrowser(options: {
   return {
     cookies,
     cookieWrites,
+    pricingTables,
     windowObj,
     dispatchDocEvent(type: string, target: FakeElement) {
       for (const listener of docListeners.get(type) ?? []) {
         listener({ target } as unknown as Event);
+      }
+    },
+    addPricingTable(el: FakeElement) {
+      pricingTables.push(el);
+      for (const cb of observerCallbacks) {
+        cb([{ addedNodes: [el] }]);
       }
     },
   };
@@ -239,5 +282,75 @@ describe("@betterrewards/web snippet", () => {
 
     expect(matchingLink.href).toBe(`https://eu.app.acme.io/signup?plan=pro&br_click=${clickA}`);
     expect(externalLink.href).toBe("https://other.example.com/docs");
+  });
+
+  it("automatically tags Stripe Payment Links and preserves custom client_reference_id", async () => {
+    const browser = setupBrowser({
+      url: "https://acme.com/pricing",
+      initialCookies: { br_click: clickA },
+    });
+
+    await import("../src/snippet");
+    await browser.windowObj.BetterRewards?.ready;
+
+    const paymentLink = new FakeAnchorElement("https://buy.stripe.com/test_123");
+    const staleLink = new FakeAnchorElement(
+      `https://buy.stripe.com/test_456?client_reference_id=${clickB}`,
+    );
+    const customLink = new FakeAnchorElement(
+      "https://buy.stripe.com/test_789?client_reference_id=user_42",
+    );
+
+    browser.dispatchDocEvent("click", paymentLink);
+    browser.dispatchDocEvent("click", staleLink);
+    browser.dispatchDocEvent("click", customLink);
+
+    expect(paymentLink.href).toBe(`https://buy.stripe.com/test_123?client_reference_id=${clickA}`);
+    expect(staleLink.href).toBe(`https://buy.stripe.com/test_456?client_reference_id=${clickA}`);
+    expect(customLink.href).toBe("https://buy.stripe.com/test_789?client_reference_id=user_42");
+  });
+
+  it("automatically sets client-reference-id on static and dynamically mounted stripe-pricing-table", async () => {
+    const existingTable = new FakeElement("STRIPE-PRICING-TABLE");
+    const customTable = new FakeElement("STRIPE-PRICING-TABLE");
+    customTable.setAttribute("client-reference-id", "user_42");
+
+    const fetchMock: typeof fetch = async () =>
+      new Response(JSON.stringify({ clickId: clickA, cookieDays: 90 }), { status: 200 });
+
+    const browser = setupBrowser({
+      url: "https://acme.com/pricing?via=alice",
+      pricingTables: [existingTable, customTable],
+      fetchImpl: fetchMock,
+    });
+
+    await import("../src/snippet");
+    expect(await browser.windowObj.BetterRewards?.ready).toBe(clickA);
+
+    expect(existingTable.getAttribute("client-reference-id")).toBe(clickA);
+    expect(customTable.getAttribute("client-reference-id")).toBe("user_42");
+
+    const dynamicTable = new FakeElement("STRIPE-PRICING-TABLE");
+    browser.addPricingTable(dynamicTable);
+    expect(dynamicTable.getAttribute("client-reference-id")).toBe(clickA);
+  });
+
+  it('skips automatic Stripe decoration when data-stripe="false"', async () => {
+    const table = new FakeElement("STRIPE-PRICING-TABLE");
+    const browser = setupBrowser({
+      url: "https://acme.com/pricing",
+      dataset: { stripe: "false" },
+      initialCookies: { br_click: clickA },
+      pricingTables: [table],
+    });
+
+    await import("../src/snippet");
+    await browser.windowObj.BetterRewards?.ready;
+
+    const paymentLink = new FakeAnchorElement("https://buy.stripe.com/test_123");
+    browser.dispatchDocEvent("click", paymentLink);
+
+    expect(paymentLink.href).toBe("https://buy.stripe.com/test_123");
+    expect(table.getAttribute("client-reference-id")).toBeNull();
   });
 });

@@ -47,13 +47,52 @@ export type PlayInstallReferrer = {
   installBeginTimestampSeconds?: number;
 };
 
+/** Structural type matching `expo-secure-store` so it can be passed directly as `storage`. */
+export type SecureStoreLike = {
+  getItemAsync(key: string): Promise<string | null>;
+  setItemAsync(key: string, value: string): Promise<void>;
+  deleteItemAsync(key: string): Promise<void>;
+};
+
+/** Structural type matching `react-native`'s `Linking` or `expo-linking`. */
+export type LinkingLike = {
+  getInitialURL(): Promise<string | null>;
+  addEventListener(
+    type: "url",
+    listener: (event: { url: string }) => void,
+  ): { remove(): void } | (() => void);
+};
+
+export type IOSPurchaseAttribution = {
+  platform: "ios";
+  clickId: string | null;
+  referral: Referral | null;
+  appAccountToken: string | null;
+  promotionalOffer: ApplePromotionalOfferSignature | null;
+};
+
+export type AndroidPurchaseAttribution = {
+  platform: "android";
+  clickId: string | null;
+  referral: Referral | null;
+  obfuscatedAccountId: string | null;
+  offerId: string | null;
+};
+
+export type PurchaseAttribution = IOSPurchaseAttribution | AndroidPurchaseAttribution;
+
 export type BetterRewardsExpoOptions = {
   /** Base URL of your self-hosted betterrewards instance, e.g. https://rewards.your-app.com */
   instanceUrl: string;
   /** Query parameters accepted as referral codes; `via` is always checked first. */
   params?: readonly string[];
-  /** Persistent key-value adapter (pass expo-secure-store / AsyncStorage wrapper in React Native). */
-  storage?: AttributionStorage;
+  /**
+   * Persistent storage. Omit to auto-detect Expo SecureStore, pass `expo-secure-store` directly,
+   * or pass a custom `getItem` / `setItem` / `removeItem` adapter (such as AsyncStorage).
+   */
+  storage?: AttributionStorage | SecureStoreLike;
+  /** Default mobile platform when running outside the native Expo module (e.g. tests). */
+  platform?: MobilePlatform;
   /** Custom fetch implementation (useful for testing). */
   fetch?: typeof fetch;
   /** Request timeout in milliseconds (default: 4000). */

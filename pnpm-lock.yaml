@@ -205,7 +205,14 @@ importers:
 
   plugins/billing/stripe: {}
 
-  plugins/clients/expo: {}
+  plugins/clients/expo:
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
 
   plugins/clients/web:
     dependencies:

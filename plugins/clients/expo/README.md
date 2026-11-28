@@ -43,18 +43,36 @@ export default {
 };
 ```
 
-```ts
-import { createBetterRewardsClient } from "@betterrewards/expo";
+```tsx
+// app/_layout.tsx
+import { Linking } from "react-native";
+import * as SecureStore from "expo-secure-store";
+import { BetterRewardsProvider } from "@betterrewards/expo";
 
-const br = createBetterRewardsClient({
-  instanceUrl: "https://rewards.your-app.com",
-});
+export default function RootLayout() {
+  return (
+    <BetterRewardsProvider
+      instanceUrl="https://rewards.your-app.com"
+      linking={Linking}
+      storage={SecureStore}
+    >
+      <Stack />
+    </BetterRewardsProvider>
+  );
+}
+```
 
-// Capture an incoming Universal Link / App Link or manual referral code:
-await br.captureUrl("https://your-app.com/?via=ada");
-await br.applyCode("ADA");
+```tsx
+// components/Paywall.tsx
+import { useBetterRewards } from "@betterrewards/expo";
 
-// Read stored click id or partner/discount info for your paywall:
-const clickId = await br.getClickId();
-const referral = await br.getReferral();
+export function Paywall() {
+  const { referral, applyCode, getPurchaseAttribution } = useBetterRewards();
+
+  async function onBuy(productId: string) {
+    const attr = await getPurchaseAttribution({ productId });
+    // iOS: attr?.platform === "ios" -> attr.appAccountToken, attr.promotionalOffer
+    // Android: attr?.platform === "android" -> attr.obfuscatedAccountId, attr.offerId
+  }
+}
 ```

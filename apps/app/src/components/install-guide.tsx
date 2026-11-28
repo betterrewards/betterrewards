@@ -75,18 +75,16 @@ const clickId = cookies.get("br_click"); // set by the snippet
 
 await stripe.checkout.sessions.create({
   mode: "subscription",
-  customer,
   line_items,
   success_url,
-  client_reference_id: clickId ?? undefined,
-  subscription_data: { metadata: clickId ? { br_click_id: clickId } : {} },
+  ...(clickId ? { metadata: { br_click_id: clickId } } : {}),
 });`;
 
-const SIGNUP_SAMPLE = `// If you create Stripe customers at signup, tag them too,
-// so every later payment is credited without a cookie:
+const SIGNUP_SAMPLE = `// Optional (for long free trials / Safari > 7 days):
+// If you create Stripe customers at signup, tag them once too:
 await stripe.customers.create({
   email,
-  metadata: clickId ? { br_click_id: clickId } : {},
+  ...(clickId ? { metadata: { br_click_id: clickId } } : {}),
 });`;
 
 /**

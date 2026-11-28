@@ -13,5 +13,6 @@ Optional attributes:
 - `data-domain="example.com"` — pin the first-party cookie domain.
 - `data-params="ref,fpr"` — accept legacy referral query parameters alongside `via`.
 - `data-outbound="app.example.io"` — carry `?br_click=<id>` across outbound links to your other domains.
+- `data-stripe="false"` — disable automatic `client_reference_id` decoration on Stripe Payment Links (`buy.stripe.com`) and `<stripe-pricing-table>` elements.
 
 Exposes `window.BetterRewards = { ready, getClickId(), getReferral(), getPromotionCode() }`.

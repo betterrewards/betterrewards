@@ -973,7 +973,7 @@ export const en = {
       "On every page visitors can land on. It is 3 KB and does nothing without a partner link.",
     step2: "2. Pass the click to Stripe",
     step2Hint:
-      "This is what credits a sale to a partner, including renewals. Partners' discount codes work even without it.",
+      "This is what credits a sale to a partner, including renewals. Using Stripe Payment Links or a pricing table? Skip this step — the snippet handles them automatically.",
     step3: "3. Check that it works",
     step3Hint:
       "Open your site with a test link. The snippet reports back here, and no click is recorded.",
@@ -2291,7 +2291,8 @@ export const zh: DeepStrings<Messages> = {
     step1: "1. 把代码片段加到你的网站",
     step1Hint: "放在访客可能落地的每个页面。只有 3 KB，没有推广链接时不做任何事。",
     step2: "2. 把点击信息传给 Stripe",
-    step2Hint: "这一步决定成交（包括续费）归给哪位推广者。即使不做，推广者的折扣码也能归因。",
+    step2Hint:
+      "这一步决定成交（包括续费）归给哪位推广者。如果你用 Stripe Payment Links 或 Pricing Table，可以跳过这一步，代码片段会自动处理。",
     step3: "3. 验证是否生效",
     step3Hint: "用测试链接打开你的网站。代码片段会回报到这里，不会记录为点击。",
     pageLabel: "已安装代码片段的页面",
