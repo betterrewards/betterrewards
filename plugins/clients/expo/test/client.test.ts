@@ -42,14 +42,14 @@ afterEach(() => {
 });
 
 describe("@betterrewards/expo client", () => {
-  it("captures br_click directly from a Universal Link or App Link", async () => {
+  it("captures br_id directly from a Universal Link or App Link", async () => {
     const client = createBetterRewardsClient({
       instanceUrl: "https://rewards.example.com",
       storage: createMemoryStorage(),
       now: () => 1_700_000_000_000,
     });
 
-    const id = await client.captureUrl(`https://example.com/open?br_click=${CLK_1}&br_days=30`);
+    const id = await client.captureUrl(`https://example.com/open?br_id=${CLK_1}&br_days=30`);
     expect(id).toBe(CLK_1);
     expect(await client.getClickId()).toBe(CLK_1);
     expect(await client.getAppleAppAccountToken()).toBe("01234567-89ab-cdef-0123-456789abcdef");
@@ -76,7 +76,7 @@ describe("@betterrewards/expo client", () => {
         ),
     });
 
-    await client.captureUrl(`https://example.com/?br_click=${CLK_1}`);
+    await client.captureUrl(`https://example.com/?br_id=${CLK_1}`);
     const sig = await client.getApplePromotionalOfferSignature({
       productId: "com.hardhackerlabs.murmur.pro.monthly",
     });
@@ -120,7 +120,7 @@ describe("@betterrewards/expo client", () => {
       now: () => currentTime,
     });
 
-    await client.captureUrl(`https://example.com/?br_click=${CLK_1}&br_days=1`);
+    await client.captureUrl(`https://example.com/?br_id=${CLK_1}&br_days=1`);
     expect(await client.getClickId()).toBe(CLK_1);
 
     currentTime += 2 * 86_400_000;
@@ -164,7 +164,7 @@ describe("@betterrewards/expo client", () => {
       now: () => 1_700_000_000_000,
     });
 
-    await client.captureUrl(`https://example.com/?br_click=${CLK_1}`);
+    await client.captureUrl(`https://example.com/?br_id=${CLK_1}`);
     expect(store.size).toBe(1);
     expect(await client.getClickId()).toBe(CLK_1);
   });
@@ -190,7 +190,7 @@ describe("@betterrewards/expo client", () => {
       now: () => 1_700_000_000_000,
     });
 
-    await client.captureUrl(`https://example.com/?br_click=${CLK_1}`);
+    await client.captureUrl(`https://example.com/?br_id=${CLK_1}`);
     expect(store.size).toBe(1);
     expect(await client.getClickId()).toBe(CLK_1);
   });
@@ -205,7 +205,7 @@ describe("@betterrewards/expo client", () => {
       },
       { platform: "ios", getInstallReferrerAsync: async () => null },
     );
-    await iosClient.captureUrl(`https://example.com/?br_click=${CLK_1}`);
+    await iosClient.captureUrl(`https://example.com/?br_id=${CLK_1}`);
     const iosAttr = await iosClient.getPurchaseAttribution({ productId: "com.acme.pro.monthly" });
     expect(iosAttr).toMatchObject({
       platform: "ios",
@@ -228,7 +228,7 @@ describe("@betterrewards/expo client", () => {
     const urlListeners: Array<(event: { url: string }) => void> = [];
     const removed = vi.fn<() => void>();
     const linking: LinkingLike = {
-      getInitialURL: async () => `https://example.com/?br_click=${CLK_1}`,
+      getInitialURL: async () => `https://example.com/?br_id=${CLK_1}`,
       addEventListener: (_type, listener) => {
         urlListeners.push(listener);
         return { remove: removed };
@@ -250,7 +250,7 @@ describe("@betterrewards/expo client", () => {
     });
 
     for (const listener of urlListeners) {
-      listener({ url: `https://example.com/?br_click=${CLK_2}` });
+      listener({ url: `https://example.com/?br_id=${CLK_2}` });
     }
     await vi.waitFor(() => {
       expect(seen).toEqual([CLK_1, CLK_2]);

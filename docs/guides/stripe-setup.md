@@ -47,7 +47,7 @@ Stripe Dashboard → Developers → API keys → **Create restricted key**. Set 
 | Checkout Sessions | Read | line items of one-time payments; attribution of new subscriptions |
 | Invoices | Read | subscription line items; the PaymentIntent behind an invoice (invoice payments) |
 | Charges | Read | disputed charge amounts |
-| Customers | Read | `metadata.br_click_id` written by the SDK at signup |
+| Customers | Read | `metadata.br_id` written by the SDK at signup |
 | Subscriptions | Read | permission check only (status comes from webhooks) |
 | Disputes | Read | permission check only |
 | Products | Read | importing your catalog |

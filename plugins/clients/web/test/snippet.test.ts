@@ -205,11 +205,11 @@ describe("@betterrewards/web snippet", () => {
     expect(browser.cookieWrites[0]).toContain("Domain=acme.com");
   });
 
-  it("stores ?br_click directly and preserves an existing click on first-click programs", async () => {
+  it("stores ?br_id directly and preserves an existing click on first-click programs", async () => {
     const fetchSpy = vi.fn<typeof fetch>();
     const browser = setupBrowser({
-      url: `https://acme.com/?br_click=${clickB}&br_days=30&br_first=1`,
-      initialCookies: { br_click: clickA },
+      url: `https://acme.com/?br_id=${clickB}&br_days=30&br_first=1`,
+      initialCookies: { br_id: clickA },
       fetchImpl: fetchSpy,
     });
 
@@ -268,7 +268,7 @@ describe("@betterrewards/web snippet", () => {
     const browser = setupBrowser({
       url: "https://acme.com/",
       dataset: { outbound: "app.acme.io" },
-      initialCookies: { br_click: clickA },
+      initialCookies: { br_id: clickA },
     });
 
     await import("../src/snippet");
@@ -280,14 +280,14 @@ describe("@betterrewards/web snippet", () => {
     browser.dispatchDocEvent("click", matchingLink);
     browser.dispatchDocEvent("click", externalLink);
 
-    expect(matchingLink.href).toBe(`https://eu.app.acme.io/signup?plan=pro&br_click=${clickA}`);
+    expect(matchingLink.href).toBe(`https://eu.app.acme.io/signup?plan=pro&br_id=${clickA}`);
     expect(externalLink.href).toBe("https://other.example.com/docs");
   });
 
   it("automatically tags Stripe Payment Links and preserves custom client_reference_id", async () => {
     const browser = setupBrowser({
       url: "https://acme.com/pricing",
-      initialCookies: { br_click: clickA },
+      initialCookies: { br_id: clickA },
     });
 
     await import("../src/snippet");
@@ -340,7 +340,7 @@ describe("@betterrewards/web snippet", () => {
     const browser = setupBrowser({
       url: "https://acme.com/pricing",
       dataset: { stripe: "false" },
-      initialCookies: { br_click: clickA },
+      initialCookies: { br_id: clickA },
       pricingTables: [table],
     });
 

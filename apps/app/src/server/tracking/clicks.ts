@@ -230,7 +230,7 @@ export async function referralForClick(
 }
 
 /**
- * The program's destination for a short-link redirect: ?via=<code>&br_click=<id>, plus how long
+ * The program's destination for a short-link redirect: ?via=<code>&br_id=<id>, plus how long
  * the snippet keeps the cookie and whether an earlier click wins.
  */
 export function redirectTarget(code: ActiveCode, clickId: string): string {

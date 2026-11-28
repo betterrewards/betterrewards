@@ -7,7 +7,7 @@ customers, the commission ledger and payouts. It never holds or moves money.
 ```
                  ┌────────────────────── your infrastructure ──────────────────────┐
  visitor ──?via=──▶ your SaaS site ── br.js ──POST /api/track/click──▶  apps/app   │
- visitor ──────────▶ go.your-saas.com/<code> ─────────302 ?br_click=──▶ (same app) │
+ visitor ──────────▶ go.your-saas.com/<code> ─────────302 ?br_id=──▶ (same app) │
                     your backend ── click id ──▶ Stripe (customer metadata,        │
                                                  Checkout client_reference_id)     │
  Stripe ── webhook ─────────────────────────────────────────────────▶  apps/app    │
@@ -53,7 +53,7 @@ Postgres fixed-window counter (an UNLOGGED table, shared by every replica).
 | Path | Host | What happens |
 |---|---|---|
 | `POST /api/track/click` | `APP_URL` | snippet reports `?via=<code>`; one insert into `clicks`; returns the click id |
-| `GET /<code>` | `TRACKING_DOMAIN` | records a click, 302 to the program's landing page with `?via=<code>&br_click=<id>` |
+| `GET /<code>` | `TRACKING_DOMAIN` | records a click, 302 to the program's landing page with `?via=<code>&br_id=<id>` |
 | `GET /api/track/promotion-code?click=` | `APP_URL` | partner's active promotion code, to pre-apply at checkout |
 | `POST /api/stripe/webhook` | `APP_URL` | verifies the signature over the raw body, inserts `stripe_events` (event id is the primary key), enqueues `stripe-event`, returns 200 |
 | `/api/auth/*` | `APP_URL` | better-auth: magic link, Google, session |
@@ -66,8 +66,8 @@ state-changing requests must be same-origin (CSRF middleware).
 1. A click gets a server-issued id (`clk_` + 128 random bits). Its timestamp is recorded by the
    instance, so the attribution window is enforced server-side and cannot be relabeled.
 2. The snippet stores the id in a first-party cookie. The SaaS backend puts it into Stripe:
-   `client_reference_id` and/or `metadata.br_click_id` on the Checkout Session, and
-   `metadata.br_click_id` on the customer at signup (`packages/sdk`).
+   `client_reference_id` and/or `metadata.br_id` on the Checkout Session, and
+   `metadata.br_id` on the customer at signup (`packages/sdk`).
 3. The first attributed checkout or payment creates a **referral**: Stripe customer → partner.
    Every later payment of that customer resolves through the referral. Renewals need no cookie.
 4. Precedence (core `decideAttribution`): existing referral, then a mapped promotion code,

@@ -530,7 +530,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
     });
     expect(clickId).toMatch(/^clk_[0-9a-f]{32}$/);
 
-    // Buyer signs up & pays $100.00 via Stripe with `br_click_id`.
+    // Buyer signs up & pays $100.00 via Stripe with `br_id`.
     gateway.customerMetadata.set("cus_buyer_1", referralMetadata(clickId));
     gateway.invoicePaymentIntents.set("in_buyer_1", "pi_buyer_1");
     const paidAt = new Date(now.getTime() + 60_000);

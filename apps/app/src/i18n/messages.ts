@@ -934,7 +934,7 @@ export const en = {
       "Give partners a link on your own site, such as {example}. You add one redirect rule on your site that sends that path to ?via=CODE; this instance does not serve it, so it costs nothing here.",
     outboundTitle: "Your other domains",
     outboundHint:
-      "If visitors move from this site to another domain of yours (for example the app at app.example.io), list it here. Links to it get the click id (?br_click=) so the referral is not lost. Put the snippet on that domain too, or read br_click on your server there.",
+      "If visitors move from this site to another domain of yours (for example the app at app.example.io), list it here. Links to it get the click id (?br_id=) so the referral is not lost. Put the snippet on that domain too, or read br_id on your server there.",
     outboundLabel: "Domains, separated by commas",
     outboundSaved:
       "Saved. Update the snippet on your site: it now lists these domains in data-outbound.",
@@ -2258,7 +2258,7 @@ export const zh: DeepStrings<Messages> = {
       "给推广者一个你自己网站上的链接，比如 {example}。你在网站上加一条跳转规则，把这个路径跳到 ?via=推广码；跳转不经过本实例，不占用这里的资源。",
     outboundTitle: "你的其他域名",
     outboundHint:
-      "如果访客会从这个网站跳到你的另一个域名（比如 app.example.io 上的应用），把它填在这里。指向它的链接会自动带上点击 ID（?br_click=），推荐关系不会丢。那个域名上也要安装追踪代码，或者在服务端读取 br_click。",
+      "如果访客会从这个网站跳到你的另一个域名（比如 app.example.io 上的应用），把它填在这里。指向它的链接会自动带上点击 ID（?br_id=），推荐关系不会丢。那个域名上也要安装追踪代码，或者在服务端读取 br_id。",
     outboundLabel: "域名，用逗号分隔",
     outboundSaved: "已保存。请更新你网站上的安装代码：新代码的 data-outbound 里已包含这些域名。",
     templateLabel: "短链格式",

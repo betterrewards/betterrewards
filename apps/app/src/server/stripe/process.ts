@@ -346,7 +346,7 @@ async function handleCheckout(
     metadata: session.metadata,
   });
   const signals = async (): Promise<Signals> => {
-    // Fall back to metadata.br_click_id stored on the Stripe Customer at signup when the
+    // Fall back to metadata.br_id stored on the Stripe Customer at signup when the
     // Checkout Session itself does not carry a click id (e.g. cookie expired or cross-device).
     const customerMetadata =
       !sessionClickId && customerId && deps.gateway?.getCustomerMetadata

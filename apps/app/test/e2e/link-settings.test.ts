@@ -263,7 +263,7 @@ describe.skipIf(!hasTestDatabase)("referral link settings", () => {
     const target = new URL(redirectTarget(code!, clickId));
     expect(Object.fromEntries(target.searchParams)).toEqual({
       via: row?.code,
-      br_click: clickId,
+      br_id: clickId,
       br_days: "90",
       br_first: "1",
     });

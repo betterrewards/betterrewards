@@ -139,7 +139,7 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
 
   it("2. signup: the SDK writes the click id onto the Stripe customer", () => {
     gateway.customerMetadata.set("cus_ada_1", referralMetadata(clickId));
-    expect(gateway.customerMetadata.get("cus_ada_1")).toEqual({ br_click_id: clickId });
+    expect(gateway.customerMetadata.get("cus_ada_1")).toEqual({ br_id: clickId });
   });
 
   it("3. invoice.paid attributes the customer and creates a pending commission", async () => {

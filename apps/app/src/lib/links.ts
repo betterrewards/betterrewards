@@ -10,7 +10,7 @@ export const MAX_LEGACY_PARAMS = 5;
 export const CODE_PLACEHOLDER = "{code}";
 
 const PARAM_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-const RESERVED = new Set(["via", "br_click", "br_ch"]);
+const RESERVED = new Set(["via", "br_id", "br_ch"]);
 
 export type LegacyParamError = "format" | "reserved" | "duplicate" | "too_many";
 

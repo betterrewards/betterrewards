@@ -15,7 +15,7 @@ export interface StripeGateway {
   getInvoicePromotionCodeIds(invoiceId: string): Promise<string[]>;
   /** The Checkout Session that created a subscription, for attribution signals. */
   findCheckoutSessionForSubscription(subscriptionId: string): Promise<CheckoutSignals | null>;
-  /** metadata.br_click_id set on the customer by the SDK at signup. */
+  /** metadata.br_id set on the customer by the SDK at signup. */
   getCustomerMetadata(customerId: string): Promise<Record<string, string>>;
   getCharge(chargeId: string): Promise<{
     amount: number;

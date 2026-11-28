@@ -4,7 +4,7 @@ import { readReferralCode, referralParams } from "../src/shared";
 describe("referral parameters", () => {
   it("always reads via first, then valid legacy parameters", () => {
     expect(referralParams(undefined)).toEqual(["via"]);
-    expect(referralParams("ref, FPR,via,br_click,bad name,ref")).toEqual(["via", "ref", "fpr"]);
+    expect(referralParams("ref, FPR,via,br_id,bad name,ref")).toEqual(["via", "ref", "fpr"]);
     expect(referralParams("a,b,c,d,e,f,g")).toHaveLength(6);
   });
 
