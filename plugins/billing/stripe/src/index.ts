@@ -1,7 +1,7 @@
 /** First-party cookie holding the click id on the SaaS site's registrable domain. */
-export const CLICK_COOKIE = "br_id";
+export const CLICK_COOKIE = "betterrewards_referral";
 /** Stripe metadata key, on the customer, PaymentIntent and Checkout Sessions. */
-export const CLICK_METADATA_KEY = "br_id";
+export const CLICK_METADATA_KEY = "betterrewards_referral";
 
 const CLICK_ID = /^clk_[0-9a-f]{32}$/;
 
@@ -42,7 +42,7 @@ type CheckoutParams = {
 
 /**
  * Adds the click id to Checkout Session params: `client_reference_id` (unless you already use
- * it) and `metadata.br_id`, plus the subscription's metadata in subscription mode.
+ * it) and `metadata.betterrewards_referral`, plus the subscription's metadata in subscription mode.
  * Once the customer is attributed, renewals are attributed without the cookie.
  */
 export function withReferral<T extends CheckoutParams>(

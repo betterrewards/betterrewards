@@ -263,7 +263,7 @@ try {
   const customer = await stripe("POST", "/customers", {
     name: `${RUN} click customer`,
     email: `${RUN}-click@example.com`,
-    "metadata[br_id]": click.clickId,
+    "metadata[betterrewards_referral]": click.clickId,
     payment_method: "pm_card_visa",
     "invoice_settings[default_payment_method]": "pm_card_visa",
   });
@@ -352,7 +352,7 @@ try {
   const selfCustomer = await stripe("POST", "/customers", {
     name: `${RUN} self purchase`,
     email: "erin+own-store@example.com",
-    "metadata[br_id]": ownClick.clickId,
+    "metadata[betterrewards_referral]": ownClick.clickId,
     payment_method: "pm_card_visa",
     "invoice_settings[default_payment_method]": "pm_card_visa",
   });
@@ -392,7 +392,7 @@ try {
   const niaCustomer = await stripe("POST", "/customers", {
     name: `${RUN} nia customer`,
     email: `${RUN}-nia@example.com`,
-    "metadata[br_id]": niaClick.clickId,
+    "metadata[betterrewards_referral]": niaClick.clickId,
     payment_method: "pm_card_visa",
     "invoice_settings[default_payment_method]": "pm_card_visa",
   });

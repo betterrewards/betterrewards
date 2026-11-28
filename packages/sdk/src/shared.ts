@@ -1,13 +1,13 @@
 /** First-party cookie holding the click id on the SaaS site's registrable domain. */
-export const CLICK_COOKIE = "br_id";
+export const CLICK_COOKIE = "betterrewards_referral";
 /** Stripe metadata key, on the customer and on Checkout Sessions. */
-export const CLICK_METADATA_KEY = "br_id";
-/** `?via=<code>` on the SaaS site; `?br_id=<id>` is appended by short-link redirects. */
+export const CLICK_METADATA_KEY = "betterrewards_referral";
+/** `?via=<code>` on the SaaS site; `?betterrewards_referral=<id>` is appended by short-link redirects. */
 export const VIA_PARAM = "via";
-export const CLICK_PARAM = "br_id";
-/** Next to br_id: how many days the cookie should last (the program's attribution window). */
+export const CLICK_PARAM = "betterrewards_referral";
+/** Next to betterrewards_referral: how many days the cookie should last (the program's attribution window). */
 export const CLICK_DAYS_PARAM = "br_days";
-/** Next to br_id: the program keeps the first click, so an existing cookie is not replaced. */
+/** Next to betterrewards_referral: the program keeps the first click, so an existing cookie is not replaced. */
 export const FIRST_CLICK_PARAM = "br_first";
 /** Cookie lifetime when nothing says otherwise; the server still enforces each program's window. */
 export const DEFAULT_COOKIE_DAYS = 90;

@@ -16,7 +16,7 @@ import type {
 } from "./types";
 
 const VIA_PARAM = "via";
-const CLICK_PARAM = "br_id";
+const CLICK_PARAM = "betterrewards_referral";
 const CLICK_DAYS_PARAM = "br_days";
 const FIRST_CLICK_PARAM = "br_first";
 const DEFAULT_COOKIE_DAYS = 90;

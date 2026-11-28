@@ -136,7 +136,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
     expect(outcome).toMatchObject({ result: "earned", amount: 1_800, decision: "new_click" });
   });
 
-  it("credits a standalone PaymentIntent with metadata.br_id and reverses on refund", async () => {
+  it("credits a standalone PaymentIntent with metadata.betterrewards_referral and reverses on refund", async () => {
     const outcome = await deliver(
       stripeEvent(
         "payment_intent.succeeded",

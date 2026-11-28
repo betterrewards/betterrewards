@@ -36,7 +36,7 @@ export function programEndedPage(programName: string): Response {
 
 /**
  * Short links on TRACKING_DOMAIN: GET /<code> records a click and 302s to the program's
- * destination with ?via=<code>&br_id=<id>, which the snippet turns into the cookie.
+ * destination with ?via=<code>&betterrewards_referral=<id>, which the snippet turns into the cookie.
  * Returns null for requests that are not for the tracking host.
  */
 export async function handleTrackingHost(

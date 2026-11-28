@@ -71,20 +71,20 @@ const reportedSince = (value: Date | string | null, since: number | null) =>
   since !== null && value !== null && new Date(value).getTime() >= since;
 
 const CHECKOUT_SAMPLE = `// On your server, when you create the Stripe Checkout Session:
-const br_id = cookies.get("br_id"); // set by the snippet
+const referral = cookies.get("betterrewards_referral"); // set by the snippet
 
 await stripe.checkout.sessions.create({
   mode: "subscription",
   line_items,
   success_url,
-  ...(br_id ? { metadata: { br_id } } : {}),
+  ...(referral ? { metadata: { betterrewards_referral: referral } } : {}),
 });`;
 
 const SIGNUP_SAMPLE = `// Optional (for long free trials / Safari > 7 days):
 // If you create Stripe customers at signup, tag them once too:
 await stripe.customers.create({
   email,
-  ...(br_id ? { metadata: { br_id } } : {}),
+  ...(referral ? { metadata: { betterrewards_referral: referral } } : {}),
 });`;
 
 /**

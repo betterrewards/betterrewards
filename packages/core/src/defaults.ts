@@ -13,4 +13,4 @@ export const DEFAULT_PROGRAM_TERMS: ProgramTerms = {
 export const VIA_QUERY_PARAM = "via";
 
 /** Stripe metadata key the SDK writes the click id under (customer and Checkout Session). */
-export const CLICK_METADATA_KEY = "br_id";
+export const CLICK_METADATA_KEY = "betterrewards_referral";

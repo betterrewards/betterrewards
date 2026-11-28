@@ -24,10 +24,10 @@ import {
  * registrable domain, so the signup or checkout page (another subdomain is fine) can read it.
  * The cookie lasts the program's attribution window; with a first-click program an existing
  * click is kept. Short links and links from the owner's other domains arrive with
- * ?br_id=<id> and only need the cookie. Safari limits script-set cookies to 7 days, which is
+ * ?betterrewards_referral=<id> and only need the cookie. Safari limits script-set cookies to 7 days, which is
  * why the click id is written into Stripe at signup/checkout rather than relying on the cookie.
  *
- * With data-outbound, links to those domains get ?br_id=<id> when clicked, so attribution
+ * With data-outbound, links to those domains get ?betterrewards_referral=<id> when clicked, so attribution
  * survives a move from the marketing site to an app on another domain.
  *
  * Stripe Payment Links (buy.stripe.com) and <stripe-pricing-table> elements are automatically
@@ -238,7 +238,7 @@ const isReferral = (data: unknown): data is Referral =>
     }
   }
 
-  // Links to the owner's other domains (data-outbound) get ?br_id=<id>, and Stripe Payment
+  // Links to the owner's other domains (data-outbound) get ?betterrewards_referral=<id>, and Stripe Payment
   // Links (buy.stripe.com) get ?client_reference_id=<id>, just before the browser follows them.
   function decorate(event: Event): void {
     try {

@@ -22,7 +22,7 @@ Every approved partner gets a referral code, for example `adaexample`. Codes are
 1. **`?via=` on your site**: `https://your-saas.com/?via=adaexample` (any page). The snippet
    reports the click and stores the click id.
 2. **Short link** (needs `TRACKING_DOMAIN`): `https://go.example.com/adaexample` records the click
-   and redirects to the program's landing page with `?via=adaexample&br_id=clk_…`. The snippet
+   and redirects to the program's landing page with `?via=adaexample&betterrewards_referral=clk_…`. The snippet
    only stores the id.
 
 3. **Custom short link on your own site** (optional): `https://your-saas.com/r/adaexample`. You
@@ -75,8 +75,8 @@ On every page of your marketing site and app where visitors can land:
 <script async src="https://rewards.example.com/v1/br.js"></script>
 ```
 
-It is about 2.4 KB, never throws, and does nothing without `?via=` or `?br_id=` in the URL.
-It sets the cookie `br_id` on the widest domain the browser accepts (your registrable domain,
+It is about 2.4 KB, never throws, and does nothing without `?via=` or `?betterrewards_referral=` in the URL.
+It sets the cookie `betterrewards_referral` on the widest domain the browser accepts (your registrable domain,
 for example `.example.com`), so `www.example.com` and `app.example.com` share it. To pin the
 domain, add `data-domain="example.com"`. Client-side navigation (`pushState`) is handled.
 
@@ -109,7 +109,7 @@ await stripe.checkout.sessions.create(
 ```
 
 Without the SDK, set `client_reference_id` to the click id or
-`metadata: { br_id: "<click id>" }` yourself. Values that are not click ids are ignored,
+`metadata: { betterrewards_referral: "<click id>" }` yourself. Values that are not click ids are ignored,
 so an existing `client_reference_id` is safe.
 
 ### Check that it works end to end
@@ -121,7 +121,7 @@ needing a partner:
    the step turns green. No click is recorded.
 2. **Checkout.** The test link also stores a test click id in the snippet's cookie. In the same
    browser, sign up or pay on your site. When Stripe sends that payment with the test click id
-   (as `client_reference_id` or `br_id` metadata), the step turns green. The payment is
+   (as `client_reference_id` or `betterrewards_referral` metadata), the step turns green. The payment is
    credited to nobody. With live keys, make a small real purchase and refund it.
 
 The worker must be running, and Stripe must be able to reach your webhook endpoint (locally,
@@ -167,8 +167,8 @@ domains under **Install → Referral links → Your other domains**; the snippet
 ```
 
 When a visitor clicks a link to one of those domains (or a subdomain of it), the snippet adds
-`?br_id=<id>` to it just before the browser follows it. On the other domain, either install
-the snippet too (it stores the id in that domain's cookie) or read `br_id` on your server
+`?betterrewards_referral=<id>` to it just before the browser follows it. On the other domain, either install
+the snippet too (it stores the id in that domain's cookie) or read `betterrewards_referral` on your server
 there and keep it until signup.
 
 ## Channel tags
