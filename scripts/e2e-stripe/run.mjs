@@ -215,7 +215,8 @@ try {
   }
   await partner.waitForURL(/\/portal\/?$/);
   check(true, "existing partner lands in the portal");
-  await partner.goto(`${APP}/portal/account`);
+  await partner.goto(`${APP}/portal/account?tab=payout`);
+  await partner.waitForSelector("#payee-method");
   await partner.selectOption("#payee-method", "wise");
   await partner.fill("#payee-details", "erin@wise.example.com");
   await partner.click('form:has(#payee-method) button[type="submit"]');
