@@ -44,6 +44,7 @@ import {
   DEFAULT_NETWORK_URL,
   disconnectNetwork,
   getPartnerSummaryForNetwork,
+  instanceCapabilitiesSnapshot,
   type NetworkConfig,
   networkConfig,
   reportToNetwork,
@@ -356,6 +357,18 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
     await db
       .update(settings)
       .set({ autoApprovePartners: false, payoutDay: 1, installVerifiedAt: null });
+  });
+
+  it("reports RevenueCat from environment configuration as a billing capability", async () => {
+    const capabilities = await instanceCapabilitiesSnapshot(db, {
+      authSecret: "test-auth-secret",
+      env: { REVENUECAT_WEBHOOK_SECRET: "rc_env_secret", REVENUECAT_MODE: "live" },
+    });
+    expect(capabilities.billing).toContainEqual({
+      provider: "revenuecat",
+      mode: "live",
+      verified: true,
+    });
   });
 
   it("stores applications without email or partner rows, then sends decisions once", async () => {
