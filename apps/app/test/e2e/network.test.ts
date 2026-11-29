@@ -357,7 +357,7 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
           provider: "revenuecat",
           mode: "sandbox",
           verified: true,
-          platforms: ["web", "ios", "android"],
+          platforms: ["ios", "android"],
         },
       ],
       tracking: { webSnippetVerified: true, webAttributionVerified: false },
@@ -384,7 +384,7 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
       provider: "revenuecat",
       mode: "live",
       verified: true,
-      platforms: ["web", "ios", "android"],
+      platforms: ["ios", "android"],
     });
   });
 

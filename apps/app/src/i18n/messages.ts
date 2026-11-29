@@ -871,6 +871,8 @@ export const en = {
   billingPlatforms: {
     title: "Platforms covered",
     hint: "Shown on betterrewards.network. Select every platform this provider sells on.",
+    defaults:
+      "Defaults: Stripe → Web · RevenueCat → iOS + Android · App Store → iOS · Google Play → Android.",
     save: "Save platforms",
     empty: "Choose at least one platform.",
     web: "Web",
@@ -2211,6 +2213,8 @@ export const zh: DeepStrings<Messages> = {
   billingPlatforms: {
     title: "覆盖平台",
     hint: "会在 betterrewards.network 上展示。勾选这个支付通道实际接入的所有平台。",
+    defaults:
+      "默认：Stripe → Web · RevenueCat → iOS + Android · App Store → iOS · Google Play → Android。",
     save: "保存平台",
     empty: "至少选择一个平台。",
     web: "Web",

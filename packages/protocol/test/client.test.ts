@@ -94,7 +94,7 @@ describe("message schemas", () => {
           provider: "revenuecat",
           mode: "live",
           verified: true,
-          platforms: ["web", "ios", "android"],
+          platforms: ["ios", "android"],
         },
       ],
       tracking: { webSnippetVerified: true, webAttributionVerified: true },

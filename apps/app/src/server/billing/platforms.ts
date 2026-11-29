@@ -18,7 +18,7 @@ export const DEFAULT_BILLING_PLATFORMS: Record<BillingProvider, readonly Billing
   stripe: ["web"],
   apple_iap: ["ios"],
   google_play: ["android"],
-  revenuecat: ["web", "ios", "android"],
+  revenuecat: ["ios", "android"],
 };
 
 const PLATFORM_SET = new Set<string>(BILLING_PLATFORMS);

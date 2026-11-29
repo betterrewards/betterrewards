@@ -50,6 +50,7 @@ export function BillingPlatformsPicker({
     <div className="rounded-md border p-3">
       <div className="mb-1 text-sm font-medium">{t("title")}</div>
       <p className="mb-2 text-xs text-muted-foreground">{t("hint")}</p>
+      <p className="mb-2 text-[11px] text-muted-foreground">{t("defaults")}</p>
       <div className="flex flex-wrap gap-x-4 gap-y-2">
         {PLATFORMS.map((platform) => (
           <label key={platform} className="inline-flex items-center gap-2 text-sm">
