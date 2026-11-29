@@ -44,6 +44,7 @@ export function createPostgresAnalyticsStore(db: Database): AnalyticsStore {
         left join ${clicks} c
           on (c.created_at at time zone 'UTC') >= d.day
          and (c.created_at at time zone 'UTC') < d.day + interval '1 day'
+         and c.source <> 'code'
          ${partnerFilter(range, sql`c.partner_id`)}
         group by d.day
         order by d.day`);
@@ -55,6 +56,7 @@ export function createPostgresAnalyticsStore(db: Database): AnalyticsStore {
         select referrer_host as "referrerHost", count(*)::int as visits
         from ${clicks}
         where created_at >= ${range.from} and created_at <= ${range.to} and not is_bot
+          and source <> 'code'
           ${partnerFilter(range, sql`partner_id`)}
         group by referrer_host
         order by visits desc

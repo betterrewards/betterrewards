@@ -86,15 +86,26 @@ describe("@betterrewards/expo client", () => {
     expect(sig?.keyId).toBe("HGQ5L79GPT");
   });
 
-  it("captures a referral code from Android Play Install Referrer and respects first_click", async () => {
-    let calls = 0;
-    const mockFetch: typeof fetch = async () => {
-      calls += 1;
-      const clickId = calls === 1 ? CLK_1 : CLK_2;
-      return new Response(JSON.stringify({ clickId, cookieDays: 60, attribution: "first_click" }), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
+  it("routes Play Install Referrer to /api/track/click, manual applyCode to /api/track/attribution, and respects first_click", async () => {
+    const urls: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      urls.push(url);
+      if (url.endsWith("/api/track/attribution")) {
+        return new Response(
+          JSON.stringify({
+            attributionId: CLK_2,
+            clickId: CLK_2,
+            expiresInDays: 60,
+            attribution: "first_click",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({ clickId: CLK_1, cookieDays: 60, attribution: "first_click" }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
     };
 
     const client = createBetterRewardsClient(
@@ -110,8 +121,12 @@ describe("@betterrewards/expo client", () => {
     );
 
     expect(await client.captureInstallReferrer()).toBe(CLK_1);
-    // Subsequent click under first_click preserves the original click id.
+    // Subsequent manual code entry under first_click calls /api/track/attribution and preserves the original click id.
     expect(await client.applyCode("bob")).toBe(CLK_1);
+    expect(urls).toEqual([
+      "https://rewards.example.com/api/track/click",
+      "https://rewards.example.com/api/track/attribution",
+    ]);
   });
 
   it("expires stored click ids once past the attribution window", async () => {

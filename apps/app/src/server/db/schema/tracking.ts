@@ -3,7 +3,7 @@ import { boolean, index, jsonb, pgEnum, pgTable, text } from "drizzle-orm/pg-cor
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { partners, promotionCodes } from "./partners";
 
-export const clickSource = pgEnum("click_source", ["snippet", "short_link"]);
+export const clickSource = pgEnum("click_source", ["snippet", "short_link", "code"]);
 
 /**
  * One row per tracked click. The id (`clk_...`) is what the SDK writes into Stripe; its

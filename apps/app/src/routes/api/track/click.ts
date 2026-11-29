@@ -1,4 +1,3 @@
-import { clickIdToAppAccountToken } from "@betterrewards/apple-iap";
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
@@ -26,8 +25,9 @@ const bodySchema = z.object({
   referrer: z.string().max(2048).optional(),
 });
 
-// Called by the browser snippet when a visitor lands on the SaaS site with ?via=<code>.
-// Thin: validate, insert one row, return the click id for the first-party cookie.
+// Records a referral link click for conversion funnel analytics (Web snippet ?via=<code>,
+// Universal Links / App Links, and Android Play Install Referrer) and returns the click id.
+// For manual coupon/code redemption without counting a link click, use POST /api/track/attribution.
 export const Route = createFileRoute("/api/track/click")({
   server: {
     handlers: {
@@ -51,12 +51,10 @@ export const Route = createFileRoute("/api/track/click")({
           constantTimeEqual(parsed.data.code.toLowerCase(), installCheckCode(ctx.env.AUTH_SECRET))
         ) {
           await recordInstallCheck(ctx.db, request.headers.get("origin"), new Date());
-          const checkClickId = installCheckClickId(ctx.env.AUTH_SECRET);
           return json(
             {
               installCheck: true,
-              clickId: checkClickId,
-              appAccountToken: clickIdToAppAccountToken(checkClickId),
+              clickId: installCheckClickId(ctx.env.AUTH_SECRET),
               cookieDays: 1,
             },
             { headers: cors },
@@ -79,7 +77,6 @@ export const Route = createFileRoute("/api/track/click")({
         return json(
           {
             clickId,
-            appAccountToken: clickIdToAppAccountToken(clickId),
             cookieDays: code.attributionWindowDays,
             attribution: code.attributionModel,
           },

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { SecretList } from "../crypto";
 import type { Database } from "../db/index";
 import {
@@ -134,7 +134,9 @@ export async function exportAccountData(db: Database, authSecret: SecretList, us
           .from(referralCodes)
           .where(inArray(referralCodes.partnerId, ids))
       : [],
-    ids.length ? db.$count(clicks, inArray(clicks.partnerId, ids)) : 0,
+    ids.length
+      ? db.$count(clicks, and(inArray(clicks.partnerId, ids), ne(clicks.source, "code")))
+      : 0,
     getPayeeDetails(db, authSecret, userId),
     getPartnerProfile(db, userId),
   ]);

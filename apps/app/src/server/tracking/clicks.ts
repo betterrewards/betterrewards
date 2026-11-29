@@ -116,7 +116,7 @@ export async function closedProgramForCode(
   return row.name;
 }
 
-/** Records a click through the AnalyticsStore and returns its id (the attribution reference). */
+/** Records a link click through the AnalyticsStore (counted in conversion funnel metrics). */
 export async function recordClick(
   db: Database,
   input: {
@@ -142,6 +142,37 @@ export async function recordClick(
     channel: input.channel ?? channelFromUrl(input.landingUrl),
     country: input.country && /^[A-Z]{2}$/.test(input.country) ? input.country : null,
     isBot: isLikelyBot(input.userAgent),
+    ipHash: input.ip === "unknown" ? null : hashIp(input.ip, input.authSecret),
+    occurredAt: new Date(),
+  });
+  return id;
+}
+
+/**
+ * Exchanges a partner / coupon code for a server-timestamped attribution id (`source: "code"`).
+ * Stored in `clicks` so attribution windows, mobile account bindings, and offer signing work
+ * identically, while excluded from link click / visit conversion funnel analytics.
+ */
+export async function recordCodeAttribution(
+  db: Database,
+  input: {
+    code: ActiveCode;
+    ip: string;
+    country?: string | null;
+    authSecret: string;
+  },
+): Promise<string> {
+  const id = createClickId();
+  await createPostgresAnalyticsStore(db).recordClick({
+    clickId: id,
+    partnerId: input.code.partnerId,
+    code: input.code.code,
+    source: "code",
+    landingUrl: null,
+    referrer: null,
+    channel: null,
+    country: input.country && /^[A-Z]{2}$/.test(input.country) ? input.country : null,
+    isBot: false,
     ipHash: input.ip === "unknown" ? null : hashIp(input.ip, input.authSecret),
     occurredAt: new Date(),
   });

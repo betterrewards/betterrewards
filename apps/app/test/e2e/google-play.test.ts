@@ -32,10 +32,16 @@ import {
   users,
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
+import { analyticsReport } from "~/server/services/analytics";
 import { approveDue } from "~/server/services/ledger";
 import { createPartner } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
-import { findActiveCode, recordClick } from "~/server/tracking/clicks";
+import {
+  findActiveCode,
+  recordClick,
+  recordCodeAttribution,
+  referralForClick,
+} from "~/server/tracking/clicks";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
 
 const AUTH_SECRET = "g".repeat(32);
@@ -694,5 +700,110 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     expect(await liveRes.json()).toMatchObject({
       outcome: { result: "earned", amount: 1199, currency: "usd" },
     });
+  });
+
+  it("separates coupon/code attribution (source='code') from link click conversion funnel metrics", async () => {
+    const partnerId = await createPartner(
+      db,
+      null,
+      {
+        programId,
+        name: "CodeOnlyPartner",
+        email: "codeonly@example.com",
+        externalId: null,
+        approve: true,
+      },
+      "usr_owner",
+    );
+    const activeCode = await findActiveCode(db, "codeonlypartner");
+    expect(activeCode).not.toBeNull();
+
+    // 1. Exchange coupon code via recordCodeAttribution (POST /api/track/attribution)
+    const attributionId = await recordCodeAttribution(db, {
+      code: activeCode!,
+      ip: "203.0.113.55",
+      authSecret: AUTH_SECRET,
+    });
+    const refMeta = await referralForClick(db, attributionId);
+    expect(refMeta?.partner.name).toBe("CodeOnlyPartner");
+    expect(refMeta?.mobileOffers.googlePlayOfferId).toBe("partner-20-off");
+
+    // 2. Also record 1 real link click (POST /api/track/click)
+    await recordClick(db, {
+      code: activeCode!,
+      source: "snippet",
+      landingUrl: "https://murmur.app/?via=codeonlypartner",
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+      ip: "203.0.113.56",
+      authSecret: AUTH_SECRET,
+    });
+
+    // 3. Purchase attributed to the code attribution earns normally
+    await saveGooglePlayConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      packageName: PACKAGE_NAME,
+      serviceAccountJson,
+      actorUserId: "usr_owner",
+    });
+
+    const now = new Date();
+    const fakeClient: GooglePlayClient = {
+      packageName: PACKAGE_NAME,
+      async verifyCredentials() {
+        return { authenticated: true, packageName: PACKAGE_NAME };
+      },
+      async getOrder() {
+        return {
+          orderId: "GPA.CODE-ATTR-1",
+          total: { currencyCode: "USD", units: "10", nanos: 0 },
+          lineItems: [],
+        };
+      },
+      async getSubscriptionV2() {
+        return {
+          latestOrderId: "GPA.CODE-ATTR-1",
+          subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+          obfuscatedExternalAccountId: attributionId,
+          isTestPurchase: true,
+          lineItems: [
+            {
+              productId: "murmur_pro_monthly",
+              latestSuccessfulOrderId: "GPA.CODE-ATTR-1",
+              expiryTime: new Date(now.getTime() + 30 * 86_400_000).toISOString(),
+            },
+          ],
+        };
+      },
+      async getProductPurchase() {
+        throw new Error("unused");
+      },
+    };
+
+    const res = await reportGooglePlayPurchase({
+      purchaseToken: "gp_tok_code_attr",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: fakeClient,
+      now: () => now,
+    });
+    expect(res).toMatchObject({
+      ok: true,
+      outcome: { result: "earned", amount: 200, currency: "usd" },
+    });
+
+    // 4. Analytics report counts ONLY the 1 real link click (excludes source='code'), while counting the conversion!
+    const report = await analyticsReport(db, {
+      days: 7,
+      now: new Date(Date.now() + 60_000),
+      partnerIds: [partnerId],
+    });
+    expect(report.totals.clicks).toBe(1);
+    expect(report.totals.visits).toBe(1);
+    expect(report.totals.customers).toBe(1);
+    expect(report.totals.conversions).toBe(1);
+    expect(report.daily.reduce((sum, d) => sum + d.clicks, 0)).toBe(1);
   });
 });

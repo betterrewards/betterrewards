@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import type { Database } from "../db/index";
 import { clicks, commissionEntries, partners, programs, referrals } from "../db/schema/index";
@@ -106,7 +106,9 @@ export async function analyticsReport(
         visits: sql<number>`(count(*) filter (where not ${clicks.isBot}))::int`,
       })
       .from(clicks)
-      .where(and(inArray(clicks.partnerId, ids), inRange(clicks.createdAt)))
+      .where(
+        and(inArray(clicks.partnerId, ids), inRange(clicks.createdAt), ne(clicks.source, "code")),
+      )
       .groupBy(clicks.partnerId),
     db
       .select({ partnerId: referrals.partnerId, customers: sql<number>`count(*)::int` })
@@ -144,6 +146,7 @@ export async function analyticsReport(
         and(
           inArray(clicks.partnerId, ids),
           inRange(clicks.createdAt),
+          ne(clicks.source, "code"),
           sql`${clicks.channel} is not null`,
         ),
       )

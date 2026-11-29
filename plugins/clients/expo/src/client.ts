@@ -190,7 +190,7 @@ export function createBetterRewardsClient(
     return clickId;
   }
 
-  async function reportCode(code: string, url?: string): Promise<string | null> {
+  async function reportLinkClick(code: string, url?: string): Promise<string | null> {
     const clean = code.trim();
     if (!clean || clean.length > 64) return null;
     const result = await request("/api/track/click", {
@@ -202,6 +202,34 @@ export function createBetterRewardsClient(
       const attribution: AttributionModel =
         result.attribution === "first_click" ? "first_click" : "last_click";
       return storeClick(result.clickId, clampDays(result.cookieDays), attribution);
+    }
+    const existing = await readStoredAttribution(storage, now());
+    return existing?.clickId ?? null;
+  }
+
+  async function exchangeCodeAttribution(code: string): Promise<string | null> {
+    const clean = code.trim();
+    if (!clean || clean.length > 64) return null;
+    const result = await request("/api/track/attribution", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: clean }),
+    });
+    const issuedId = isRecord(result)
+      ? isClickId(result.attributionId)
+        ? result.attributionId
+        : isClickId(result.clickId)
+          ? result.clickId
+          : null
+      : null;
+    if (isRecord(result) && issuedId) {
+      const attribution: AttributionModel =
+        result.attribution === "first_click" ? "first_click" : "last_click";
+      return storeClick(
+        issuedId,
+        clampDays(result.expiresInDays ?? result.cookieDays),
+        attribution,
+      );
     }
     const existing = await readStoredAttribution(storage, now());
     return existing?.clickId ?? null;
@@ -220,7 +248,7 @@ export function createBetterRewardsClient(
       );
     }
     const code = readReferralCode(params, acceptedParams);
-    if (code) return reportCode(code, sourceUrl);
+    if (code) return reportLinkClick(code, sourceUrl);
     const existing = await readStoredAttribution(storage, now());
     return existing?.clickId ?? null;
   }
@@ -248,7 +276,7 @@ export function createBetterRewardsClient(
     },
 
     async applyCode(code: string) {
-      return reportCode(code);
+      return exchangeCodeAttribution(code);
     },
 
     async getClickId() {

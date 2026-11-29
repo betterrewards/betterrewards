@@ -43,6 +43,7 @@ import {
   gt,
   gte,
   inArray,
+  ne,
   isNotNull,
   isNull,
   lt,
@@ -1148,7 +1149,7 @@ export async function buildReport(
   const [clickCount] = await db
     .select({ n: count() })
     .from(clicks)
-    .where(and(inPeriod(clicks.createdAt), eq(clicks.isBot, false)));
+    .where(and(inPeriod(clicks.createdAt), eq(clicks.isBot, false), ne(clicks.source, "code")));
   const [referralCount] = await db
     .select({ n: count() })
     .from(referrals)

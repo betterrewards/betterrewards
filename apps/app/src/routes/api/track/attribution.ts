@@ -1,0 +1,91 @@
+import { clickIdToAppAccountToken } from "@betterrewards/apple-iap";
+import { createFileRoute } from "@tanstack/react-router";
+import { getRequestIP } from "@tanstack/react-start/server";
+import { z } from "zod";
+import { bindMobileAttributionToken } from "~/server/billing/apple-process";
+import { getContext } from "~/server/context";
+import {
+  clientIp,
+  corsHeaders,
+  errorResponse,
+  json,
+  readJson,
+  tooManyRequests,
+} from "~/server/http";
+import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
+import { findActiveCode, recordCodeAttribution, referralForClick } from "~/server/tracking/clicks";
+
+const bodySchema = z
+  .object({
+    code: z.string().trim().min(1).max(64),
+    /** Optional: bind your own app user UUID / account ID in the same roundtrip. */
+    platform: z.enum(["ios", "android"]).optional(),
+    externalAccountId: z.string().trim().min(1).max(128).optional(),
+  })
+  .refine(
+    (data) => !data.externalAccountId || Boolean(data.platform),
+    "platform is required when externalAccountId is provided",
+  );
+
+/**
+ * Exchanges a manually entered referral or coupon code for a server-issued attribution token
+ * (`attributionId` / `clickId`, iOS `appAccountToken` UUID, Android `obfuscatedAccountId`, and
+ * public referral / offer metadata). Recorded with `source: "code"` so it enforces the program's
+ * attribution window without inflating link click / visit conversion funnel metrics.
+ */
+export const Route = createFileRoute("/api/track/attribution")({
+  server: {
+    handlers: {
+      OPTIONS: ({ request }) => new Response(null, { status: 204, headers: corsHeaders(request) }),
+      POST: async ({ request }) => {
+        const cors = corsHeaders(request);
+        const ctx = getContext();
+        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP(), ctx.env.TRUST_PROXY_HOPS);
+        const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.click, ip);
+        if (!limit.allowed) return tooManyRequests(limit);
+
+        const parsed = bodySchema.safeParse(await readJson(request).catch(() => null));
+        if (!parsed.success) {
+          return errorResponse(
+            400,
+            "invalid_request",
+            "Expected { code, platform?, externalAccountId? } (platform is required when externalAccountId is set)",
+            { headers: cors },
+          );
+        }
+
+        const code = await findActiveCode(ctx.db, parsed.data.code);
+        if (!code) return errorResponse(404, "unknown_code", "Unknown code", { headers: cors });
+
+        const attributionId = await recordCodeAttribution(ctx.db, {
+          code,
+          ip,
+          authSecret: ctx.env.AUTH_SECRET,
+        });
+
+        if (parsed.data.platform && parsed.data.externalAccountId) {
+          await bindMobileAttributionToken(ctx.db, {
+            platform: parsed.data.platform,
+            externalAccountId: parsed.data.externalAccountId,
+            clickId: attributionId,
+          });
+        }
+
+        const referral = await referralForClick(ctx.db, attributionId);
+
+        return json(
+          {
+            attributionId,
+            clickId: attributionId,
+            appAccountToken: clickIdToAppAccountToken(attributionId),
+            obfuscatedAccountId: attributionId,
+            expiresInDays: code.attributionWindowDays,
+            attribution: code.attributionModel,
+            referral,
+          },
+          { headers: cors },
+        );
+      },
+    },
+  },
+});

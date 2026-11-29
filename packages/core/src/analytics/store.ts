@@ -5,9 +5,10 @@
 export type ClickEvent = {
   clickId: string;
   partnerId: string;
-  /** `?via=` code or short-link slug that produced the click. */
+  /** `?via=` code, short-link slug, or manually entered referral/coupon code. */
   code: string;
-  source: "snippet" | "short_link";
+  /** `snippet` / `short_link` count toward click funnel metrics; `code` is attribution-only. */
+  source: "snippet" | "short_link" | "code";
   landingUrl: string | null;
   referrer: string | null;
   /** The partner's own tag from the link. */
