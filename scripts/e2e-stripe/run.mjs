@@ -3,6 +3,7 @@
 // by promotion code (subscription) and a refund after approval (commission unchanged, Q4).
 // Runs against the compose stack, with Stripe webhooks forwarded by the Stripe CLI. Every
 // Stripe object it creates is named `br-e2e-…` and cleaned up at the end. See README.md.
+// The setup wizards are covered once in scripts/e2e-onboarding; this run seeds their result.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 
@@ -110,10 +111,7 @@ try {
   const partner = await (await browser.newContext({ locale: "en-US" })).newPage();
   Object.assign(pages, { owner, partner });
 
-  step("owner: setup wizard (brand, Stripe catalog, first program)");
-  await signIn(owner, "owner@acme.example.com");
-  await owner.waitForURL(/\/admin\/onboarding/);
-  check(true, "a new owner starts in the setup wizard");
+  step("owner: seeded brand, Stripe catalog imported");
   const product = await stripe("POST", "/products", { name: `${RUN} plan` });
   created.products.push(product.id);
   const oneTime = await stripe("POST", "/prices", {
@@ -127,36 +125,23 @@ try {
     unit_amount: 5_000,
     "recurring[interval]": "month",
   });
-  await owner.fill("#ob-name", "Acme");
-  await owner.fill("#ob-website", "https://www.saas.example.com/");
-  // The wizard suggests a $100 minimum payout; this run pays $36.25, so lower it to $10.
-  await owner.click('summary:has-text("Payout schedule & partner terms")');
-  await owner.locator('#ob-minimums input[aria-label="Amount"]').first().fill("10");
-  await owner.click('button:has-text("Save & continue")');
-  await owner.waitForURL(/step=billing/);
-  await owner.click('button:has-text("Import products")');
+  // The onboarding UI is covered by scripts/e2e-onboarding. Seed its result so this run only
+  // exercises the money path.
+  db(
+    `update settings set business_name = 'Acme', website_url = 'https://www.saas.example.com/', payout_minimums = '{"usd":1000}'::jsonb, onboarding_completed_at = now()`,
+  );
+  await signIn(owner, "owner@acme.example.com");
+  await owner.waitForURL(/\/admin\/?$/);
+  check(
+    db("select onboarding_completed_at is not null from settings") === "t",
+    "owner starts in the dashboard",
+  );
+  await owner.goto(`${APP}/admin/stripe`);
+  await owner.getByRole("button", { name: "Import products" }).click();
   await waitFor("catalog import", () =>
     db(`select id from stripe_products where id = '${product.id}'`),
   );
   check(true, "Stripe product imported into the catalog");
-  await owner.locator("button", { hasText: /^(Continue|Skip for now)$/ }).click();
-  await owner.waitForURL(/step=program/);
-  await field(owner, "Name").fill(`${RUN} Starter`);
-  await field(owner, "Landing page URL").fill("https://www.saas.example.com/");
-  await owner.click('button:has-text("Create program & continue")');
-  await owner.waitForURL(/step=install/);
-  await owner.locator("button", { hasText: /^(Continue|Skip for now)$/ }).click();
-  await owner.waitForURL(/step=payouts/);
-  await owner.locator("button", { hasText: /^(Continue|Skip, use manual payouts)$/ }).click();
-  await owner.waitForURL(/step=launch/);
-  await owner
-    .locator("button", { hasText: /^(Enter admin dashboard|Finish later, go to the dashboard)$/ })
-    .click();
-  await owner.waitForURL(/\/admin\/?$/);
-  check(
-    db("select onboarding_completed_at is not null from settings") === "t",
-    "setup wizard finished, owner in the dashboard",
-  );
 
   step("owner: program with a 10% customer discount, partner added");
   await owner.goto(`${APP}/admin/programs`);
@@ -215,37 +200,27 @@ try {
   await mailTo("erin@example.com", started, /Welcome to/);
   check(true, "partner welcomed by email");
 
-  step("partner: setup wizard (profile, payout method)");
+  step("partner: portal account (onboarding is covered by scripts/e2e-onboarding)");
+  // Pre-create the user so sign-in lands in the portal instead of the setup wizard.
+  db(
+    `insert into users (id, email, name, role, onboarding_completed_at) values ('usr_e2e_erin', 'erin@example.com', 'Erin Example', 'partner', now()) on conflict (email) do update set name = excluded.name, role = 'partner', onboarding_completed_at = now()`,
+  );
   await signIn(partner, "erin@example.com");
-  await partner.waitForURL(/\/portal\/onboarding/);
-  check(true, "a new partner starts in the setup wizard");
-  // Manual review is the default, so the profile needs a plan, a channel and proof.
-  await partner.fill("#profile-display-name", "Erin Example");
-  await partner.fill("#profile-bio", "A weekly SaaS newsletter and YouTube reviews for founders.");
-  await partner
-    .locator('input[aria-label="Channel URL"]')
-    .first()
-    .fill("https://news.example.com/erin");
-  await partner.click('button:has-text("Add proof link")');
-  await partner.locator('input[placeholder="e.g. Media kit"]').first().fill("Media kit");
-  await partner
-    .locator('input[placeholder="https://notion.so/your-media-kit"]')
-    .first()
-    .fill("https://news.example.com/media-kit");
-  await partner.click('button:has-text("Save & continue")');
-  await partner.waitForURL(/step=(program|payout)/);
-  if (partner.url().includes("step=program")) {
-    await partner.click('button:has-text("Continue")');
-    await partner.waitForURL(/step=payout/);
+  await partner.waitForURL(/\/(portal|portal\/onboarding)/);
+  if (partner.url().includes("/portal/onboarding")) {
+    // Magic-link sign-in may have created its own user row; mark it complete without walking
+    // the wizard, which scripts/e2e-onboarding owns.
+    db(`update users set onboarding_completed_at = now() where email = 'erin@example.com'`);
+    await partner.goto(`${APP}/portal`);
   }
-  await partner.selectOption("#ob-payee-method", "wise");
-  await partner.fill("#ob-payee-details", "erin@wise.example.com");
-  await partner.click('form button:has-text("Save & continue")');
-  await waitFor("payee saved", () => db("select count(*) from payee_details") !== "0", 15_000);
-  await partner.waitForURL(/step=share/);
-  await partner.click('button:has-text("Enter partner portal")');
   await partner.waitForURL(/\/portal\/?$/);
-  check(true, "setup wizard finished, partner in the portal");
+  check(true, "existing partner lands in the portal");
+  await partner.goto(`${APP}/portal/account`);
+  await partner.selectOption("#payee-method", "wise");
+  await partner.fill("#payee-details", "erin@wise.example.com");
+  await partner.click('form:has(#payee-method) button[type="submit"]');
+  await waitFor("payee saved", () => db("select count(*) from payee_details") !== "0", 15_000);
+  check(true, "payout method saved from the portal");
 
   step("visitor clicks the link; the SDK writes the click id onto the Stripe customer");
   const click = await (
