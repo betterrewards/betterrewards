@@ -5,17 +5,22 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
+import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import type { AppleIapPublicView } from "~/server/billing/apple-config";
 import {
   disconnectAppleIapFn,
   saveAppleIapConfigFn,
+  syncAppleIapHistoryFn,
   testAppleIapConnectionFn,
 } from "~/server/fns/admin";
 
-const STOREKIT_SNIPPET = `// Expo / TypeScript (@betterrewards/expo)
-const token = await br.getAppleAppAccountToken();
-// Pass UUID string into native StoreKit 2 purchase:
-// Product.PurchaseOption.appAccountToken(UUID(uuidString: token)!)`;
+const STOREKIT_SNIPPET = `// 1. Before purchase (@betterrewards/expo):
+const appAccountToken = await br.getAppleAppAccountToken();
+// Pass UUID(uuidString: appAccountToken)! to Product.PurchaseOption.appAccountToken(...)
+
+// 2. Right after purchase / Transaction.updates:
+await br.reportAppleTransaction(String(transaction.id));
+// Server verifies via Apple Get Transaction Info API (zero client trust).`;
 
 export function AppleIapConnect({
   config,
@@ -28,6 +33,7 @@ export function AppleIapConnect({
 }) {
   const tc = useTranslations("common");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const isZh = locale.startsWith("zh");
   const { run, pending } = useAction();
 
@@ -63,29 +69,34 @@ export function AppleIapConnect({
     if (res?.ok) setPrivateKeyPem("");
   }
 
-  async function handleTest(sendTestNotification: boolean) {
+  async function handleTest() {
     setTestResult(null);
-    const res = await run(() => testAppleIapConnectionFn({ data: { sendTestNotification } }));
+    const res = await run(() => testAppleIapConnectionFn());
     if (!res) return;
-    if (res.testNotificationToken) {
+    setTestResult(
+      isZh
+        ? `Apple API 鉴权成功：${res.bundleId}（${res.environment}）`
+        : `Apple App Store API authenticated for ${res.bundleId} (${res.environment})`,
+    );
+  }
+
+  async function handleSyncHistory() {
+    setTestResult(null);
+    const res = await run(() => syncAppleIapHistoryFn());
+    if (!res) return;
+    if (res.skipped) {
       setTestResult(
         isZh
-          ? `Apple API 鉴权成功（${res.environment}），已触发真实 TEST 通知：${res.testNotificationToken}`
-          : `Authenticated (${res.environment}). Triggered TEST notification: ${res.testNotificationToken}`,
+          ? "Apple IAP 尚未启用或凭据不完整，无法同步。"
+          : "Apple IAP is not enabled or missing credentials.",
       );
-    } else if (res.testNotificationError) {
-      setTestResult(
-        isZh
-          ? `Apple API 鉴权成功（${res.environment}），但触发 TEST 通知失败：${res.testNotificationError}`
-          : `Authenticated (${res.environment}), TEST notification error: ${res.testNotificationError}`,
-      );
-    } else {
-      setTestResult(
-        isZh
-          ? `Apple API 鉴权成功：${res.bundleId}（${res.environment}）`
-          : `Apple App Store API authenticated for ${res.bundleId} (${res.environment})`,
-      );
+      return;
     }
+    setTestResult(
+      isZh
+        ? `历史通知同步完成：拉取 ${res.fetched} 条，新处理 ${res.processed} 条，去重 ${res.duplicates} 条${res.failed > 0 ? `，失败 ${res.failed} 条` : ""}。`
+        : `Notification history synced: ${res.fetched} fetched, ${res.processed} processed, ${res.duplicates} duplicate${res.failed > 0 ? `, ${res.failed} failed` : ""}.`,
+    );
   }
 
   async function handleDisconnect() {
@@ -203,7 +214,7 @@ export function AppleIapConnect({
                 size="sm"
                 variant="outline"
                 disabled={pending}
-                onClick={() => void handleTest(false)}
+                onClick={() => void handleTest()}
               >
                 {isZh ? "校验 API 凭据" : "Verify credentials"}
               </Button>
@@ -211,10 +222,10 @@ export function AppleIapConnect({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={pending}
-                onClick={() => void handleTest(true)}
+                disabled={pending || !config.enabled}
+                onClick={() => void handleSyncHistory()}
               >
-                {isZh ? "发送 Apple 测试通知" : "Send Apple TEST webhook"}
+                {isZh ? "立即同步历史通知" : "Sync history now"}
               </Button>
             </>
           ) : null}
@@ -231,6 +242,13 @@ export function AppleIapConnect({
           ) : null}
         </div>
 
+        {config.lastSyncedAt ? (
+          <p className="text-xs text-muted-foreground">
+            {isZh ? "上次历史通知对账：" : "Last history sync: "}
+            {formatDateTime(config.lastSyncedAt, locale, timeZone)}
+          </p>
+        ) : null}
+
         {testResult ? (
           <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs">{testResult}</p>
         ) : null}
@@ -238,23 +256,29 @@ export function AppleIapConnect({
     </>
   );
 
-  const webhookBlock = (
+  const integrationBlock = (
     <div className="grid gap-3 text-sm">
+      <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+        {isZh
+          ? "无需更改 App Store Connect 里主后端的 Server Notification URL。App 购买后上报 transactionId 秒级反查入账，后台每 12 小时自动调用 Apple Get Notification History 对账续费、退款与到期状态。"
+          : "Keep your existing App Store Connect Server Notification URL untouched. Your app reports transactionId right after purchase for instant attribution, while BetterRewards reconciles renewals, refunds, and expirations every 12 hours via Apple's Get Notification History API."}
+      </p>
+
       <div>
         <p className="mb-1.5 text-xs font-medium text-muted-foreground">
           {isZh
-            ? "App Store Connect → App 信息 → App Store 服务器通知（Version 2）"
-            : "App Store Connect → App Information → App Store Server Notifications (Version 2)"}
+            ? "交易反查上报端点（POST { transactionId }，支持首购、续费与退款）"
+            : "Transaction report endpoint (POST { transactionId } — handles purchases, renewals & refunds)"}
         </p>
-        <CopyField value={config.webhookUrl} />
+        <CopyField value={config.reportTransactionUrl} />
       </div>
 
       {!compact ? (
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">
             {isZh
-              ? "iOS StoreKit 2 购买时透传 appAccountToken（无需额外请求服务端）"
-              : "Pass StoreKit 2 appAccountToken at purchase time (zero extra roundtrip)"}
+              ? "iOS StoreKit 2 购买时透传 appAccountToken，成交后上报 transactionId"
+              : "Pass StoreKit 2 appAccountToken on purchase and report transactionId"}
           </p>
           <pre className="overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs">
             {STOREKIT_SNIPPET}
@@ -270,7 +294,7 @@ export function AppleIapConnect({
         <div className="rounded-lg border p-3">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="text-sm font-medium">
-              {isZh ? "1. 配置 Apple 凭据与环境" : "1. Apple credentials & environment"}
+              {isZh ? "1. 配置 Apple .p8 API 凭据" : "1. Apple .p8 API credentials"}
             </div>
             <StatusBadge state={config.enabled ? "active" : "paused"} />
           </div>
@@ -278,11 +302,9 @@ export function AppleIapConnect({
         </div>
         <div className="rounded-lg border p-3">
           <div className="mb-1 text-sm font-medium">
-            {isZh
-              ? "2. 填入 App Store 服务器通知地址"
-              : "2. Set App Store Server Notifications URL"}
+            {isZh ? "2. App 端上报交易（无需改 Webhook）" : "2. Report transactions from your app"}
           </div>
-          {webhookBlock}
+          {integrationBlock}
         </div>
       </div>
     );
@@ -291,14 +313,14 @@ export function AppleIapConnect({
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card
-        title={isZh ? "Apple 凭据与环境" : "Credentials & environment"}
+        title={isZh ? "Apple 凭据与对账" : "Credentials & reconciliation"}
         actions={<StatusBadge state={config.enabled ? "active" : "paused"} />}
       >
         {credentialsForm}
       </Card>
 
-      <Card title={isZh ? "Webhook 地址与 iOS 接入" : "Webhook URL & iOS setup"}>
-        {webhookBlock}
+      <Card title={isZh ? "交易上报接口与 iOS 接入" : "Transaction API & iOS setup"}>
+        {integrationBlock}
       </Card>
     </div>
   );

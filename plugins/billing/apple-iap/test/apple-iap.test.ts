@@ -10,6 +10,7 @@ import {
   appleMilliunitsToMinor,
   applePaymentKey,
   classifyAppleNotification,
+  classifyAppleTransaction,
   clickIdToAppAccountToken,
   createAppleApiJwt,
   createAppleAppStoreClient,
@@ -223,6 +224,22 @@ describe("@betterrewards/apple-iap App Store Server API client", () => {
             status: 200,
           });
         }
+        if (url.includes("/inApps/v1/notifications/history")) {
+          const hasPage = url.includes("paginationToken=page_2");
+          return new Response(
+            JSON.stringify({
+              paginationToken: hasPage ? "" : "page_2",
+              hasMore: !hasPage,
+              notificationHistory: [
+                {
+                  signedPayload: hasPage ? "jws.page2.sig" : "jws.page1.sig",
+                  sendAttempts: [{ attemptDate: 1_795_000_000_000, sendAttemptResult: "SUCCESS" }],
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
         return new Response("Unauthorized", { status: 401 });
       },
     });
@@ -236,10 +253,37 @@ describe("@betterrewards/apple-iap App Store Server API client", () => {
     expect(await client.requestTestNotification()).toEqual({
       testNotificationToken: "tok_test_123",
     });
+    const page1 = await client.getNotificationHistory({
+      startDate: 1_794_000_000_000,
+      endDate: 1_795_000_000_000,
+    });
+    expect(page1).toMatchObject({
+      hasMore: true,
+      paginationToken: "page_2",
+      notificationHistory: [{ signedPayload: "jws.page1.sig" }],
+    });
+    const page2 = await client.getNotificationHistory({
+      startDate: 1_794_000_000_000,
+      endDate: 1_795_000_000_000,
+      paginationToken: "page_2",
+    });
+    expect(page2).toMatchObject({
+      hasMore: false,
+      paginationToken: null,
+      notificationHistory: [{ signedPayload: "jws.page2.sig" }],
+    });
     expect(requested).toEqual([
       `${APPLE_SANDBOX_API_BASE}/inApps/v1/transactions/0`,
       `${APPLE_SANDBOX_API_BASE}/inApps/v1/notifications/test`,
+      `${APPLE_SANDBOX_API_BASE}/inApps/v1/notifications/history`,
+      `${APPLE_SANDBOX_API_BASE}/inApps/v1/notifications/history?paginationToken=page_2`,
     ]);
+
+    expect(classifyAppleTransaction({ inAppOwnershipType: "PURCHASED" })).toBe("earning");
+    expect(classifyAppleTransaction({ inAppOwnershipType: "FAMILY_SHARED" })).toBe("ignore");
+    expect(
+      classifyAppleTransaction({ inAppOwnershipType: "PURCHASED", revocationDate: 1_795_000_000 }),
+    ).toBe("reversal");
 
     const prodClient = createAppleAppStoreClient({
       keyId: "HGQ5L79GPT",

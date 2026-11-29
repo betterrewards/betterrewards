@@ -52,11 +52,11 @@ import { Route as ApiPortalExportRouteImport } from './routes/api/portal/export'
 import { Route as ApiPortalProofsRouteImport } from './routes/api/portal/proofs'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTrackAppleOfferSignatureRouteImport } from './routes/api/track/apple-offer-signature'
+import { Route as ApiTrackAppleTransactionRouteImport } from './routes/api/track/apple-transaction'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackMobileTokenRouteImport } from './routes/api/track/mobile-token'
 import { Route as ApiTrackPromotionCodeRouteImport } from './routes/api/track/promotion-code'
 import { Route as ApiTrackReferralRouteImport } from './routes/api/track/referral'
-import { Route as ApiWebhooksAppleRouteImport } from './routes/api/webhooks/apple'
 import { Route as ApiWebhooksGooglePlayRouteImport } from './routes/api/webhooks/google-play'
 import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
 import { Route as ApiWebhooksRevenuecatRouteImport } from './routes/api/webhooks/revenuecat'
@@ -286,6 +286,12 @@ const ApiTrackAppleOfferSignatureRoute =
     path: '/api/track/apple-offer-signature',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiTrackAppleTransactionRoute =
+  ApiTrackAppleTransactionRouteImport.update({
+    id: '/api/track/apple-transaction',
+    path: '/api/track/apple-transaction',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiTrackClickRoute = ApiTrackClickRouteImport.update({
   id: '/api/track/click',
   path: '/api/track/click',
@@ -304,11 +310,6 @@ const ApiTrackPromotionCodeRoute = ApiTrackPromotionCodeRouteImport.update({
 const ApiTrackReferralRoute = ApiTrackReferralRouteImport.update({
   id: '/api/track/referral',
   path: '/api/track/referral',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWebhooksAppleRoute = ApiWebhooksAppleRouteImport.update({
-  id: '/api/webhooks/apple',
-  path: '/api/webhooks/apple',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWebhooksGooglePlayRoute = ApiWebhooksGooglePlayRouteImport.update({
@@ -419,11 +420,11 @@ export interface FileRoutesByFullPath {
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
+  '/api/track/apple-transaction': typeof ApiTrackAppleTransactionRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
-  '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
@@ -479,11 +480,11 @@ export interface FileRoutesByTo {
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
+  '/api/track/apple-transaction': typeof ApiTrackAppleTransactionRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
-  '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
@@ -542,11 +543,11 @@ export interface FileRoutesById {
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
+  '/api/track/apple-transaction': typeof ApiTrackAppleTransactionRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
-  '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
@@ -606,11 +607,11 @@ export interface FileRouteTypes {
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
     | '/api/track/apple-offer-signature'
+    | '/api/track/apple-transaction'
     | '/api/track/click'
     | '/api/track/mobile-token'
     | '/api/track/promotion-code'
     | '/api/track/referral'
-    | '/api/webhooks/apple'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/revenuecat'
@@ -666,11 +667,11 @@ export interface FileRouteTypes {
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
     | '/api/track/apple-offer-signature'
+    | '/api/track/apple-transaction'
     | '/api/track/click'
     | '/api/track/mobile-token'
     | '/api/track/promotion-code'
     | '/api/track/referral'
-    | '/api/webhooks/apple'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/revenuecat'
@@ -728,11 +729,11 @@ export interface FileRouteTypes {
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
     | '/api/track/apple-offer-signature'
+    | '/api/track/apple-transaction'
     | '/api/track/click'
     | '/api/track/mobile-token'
     | '/api/track/promotion-code'
     | '/api/track/referral'
-    | '/api/webhooks/apple'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/revenuecat'
@@ -768,11 +769,11 @@ export interface RootRouteChildren {
   ApiPortalProofsRoute: typeof ApiPortalProofsRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   ApiTrackAppleOfferSignatureRoute: typeof ApiTrackAppleOfferSignatureRoute
+  ApiTrackAppleTransactionRoute: typeof ApiTrackAppleTransactionRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackMobileTokenRoute: typeof ApiTrackMobileTokenRoute
   ApiTrackPromotionCodeRoute: typeof ApiTrackPromotionCodeRoute
   ApiTrackReferralRoute: typeof ApiTrackReferralRoute
-  ApiWebhooksAppleRoute: typeof ApiWebhooksAppleRoute
   ApiWebhooksGooglePlayRoute: typeof ApiWebhooksGooglePlayRoute
   ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
   ApiWebhooksRevenuecatRoute: typeof ApiWebhooksRevenuecatRoute
@@ -1090,6 +1091,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackAppleOfferSignatureRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/track/apple-transaction': {
+      id: '/api/track/apple-transaction'
+      path: '/api/track/apple-transaction'
+      fullPath: '/api/track/apple-transaction'
+      preLoaderRoute: typeof ApiTrackAppleTransactionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/track/click': {
       id: '/api/track/click'
       path: '/api/track/click'
@@ -1116,13 +1124,6 @@ declare module '@tanstack/react-router' {
       path: '/api/track/referral'
       fullPath: '/api/track/referral'
       preLoaderRoute: typeof ApiTrackReferralRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/webhooks/apple': {
-      id: '/api/webhooks/apple'
-      path: '/api/webhooks/apple'
-      fullPath: '/api/webhooks/apple'
-      preLoaderRoute: typeof ApiWebhooksAppleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/webhooks/google-play': {
@@ -1300,11 +1301,11 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPortalProofsRoute: ApiPortalProofsRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   ApiTrackAppleOfferSignatureRoute: ApiTrackAppleOfferSignatureRoute,
+  ApiTrackAppleTransactionRoute: ApiTrackAppleTransactionRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackMobileTokenRoute: ApiTrackMobileTokenRoute,
   ApiTrackPromotionCodeRoute: ApiTrackPromotionCodeRoute,
   ApiTrackReferralRoute: ApiTrackReferralRoute,
-  ApiWebhooksAppleRoute: ApiWebhooksAppleRoute,
   ApiWebhooksGooglePlayRoute: ApiWebhooksGooglePlayRoute,
   ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,
   ApiWebhooksRevenuecatRoute: ApiWebhooksRevenuecatRoute,

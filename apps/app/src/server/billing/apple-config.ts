@@ -37,6 +37,7 @@ export type AppleIapResolvedConfig = {
   keyId: string | null;
   issuerId: string | null;
   privateKeyPem: string | null;
+  lastSyncedAt: string | null;
 };
 
 export type AppleIapPublicView = {
@@ -49,7 +50,8 @@ export type AppleIapPublicView = {
   keyId: string | null;
   issuerId: string | null;
   hasPrivateKey: boolean;
-  webhookUrl: string;
+  lastSyncedAt: string | null;
+  reportTransactionUrl: string;
 };
 
 function secretsList(env: Pick<AppleIapEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">): SecretList {
@@ -99,26 +101,34 @@ export async function readAppleIapConfig(
   db: Database,
   env: AppleIapEnv,
 ): Promise<AppleIapResolvedConfig> {
-  if (hasEnvAppleConfig(env)) {
-    const mode: BillingMode = env.APPLE_IAP_MODE ?? "sandbox";
-    const bundleId = env.APPLE_IAP_BUNDLE_ID ?? null;
-    return {
-      provider: "apple_iap",
-      enabled: Boolean(bundleId),
-      mode,
-      environment: toAppleEnvironment(mode),
-      source: "environment",
-      bundleId,
-      keyId: env.APPLE_IAP_KEY_ID ?? null,
-      issuerId: env.APPLE_IAP_ISSUER_ID ?? null,
-      privateKeyPem: env.APPLE_IAP_PRIVATE_KEY ? normalizePem(env.APPLE_IAP_PRIVATE_KEY) : null,
-    };
-  }
-
   const [row] = await db
     .select()
     .from(billingProviderConfigs)
     .where(eq(billingProviderConfigs.provider, "apple_iap"));
+  const dbLastSyncedAt = row ? stringField(row.config, "lastSyncedAt") : null;
+
+  if (hasEnvAppleConfig(env)) {
+    const mode: BillingMode = env.APPLE_IAP_MODE ?? "sandbox";
+    const bundleId = env.APPLE_IAP_BUNDLE_ID ?? null;
+    const keyId = env.APPLE_IAP_KEY_ID ?? null;
+    const issuerId = env.APPLE_IAP_ISSUER_ID ?? null;
+    const privateKeyPem = env.APPLE_IAP_PRIVATE_KEY
+      ? normalizePem(env.APPLE_IAP_PRIVATE_KEY)
+      : null;
+    return {
+      provider: "apple_iap",
+      enabled: Boolean(bundleId && keyId && issuerId && privateKeyPem),
+      mode,
+      environment: toAppleEnvironment(mode),
+      source: "environment",
+      bundleId,
+      keyId,
+      issuerId,
+      privateKeyPem,
+      lastSyncedAt: dbLastSyncedAt,
+    };
+  }
+
   if (!row) {
     return {
       provider: "apple_iap",
@@ -130,6 +140,7 @@ export async function readAppleIapConfig(
       keyId: null,
       issuerId: null,
       privateKeyPem: null,
+      lastSyncedAt: null,
     };
   }
 
@@ -142,7 +153,7 @@ export async function readAppleIapConfig(
 
   return {
     provider: "apple_iap",
-    enabled: row.enabled && Boolean(bundleId),
+    enabled: row.enabled && Boolean(bundleId && keyId && issuerId && privateKeyPem),
     mode,
     environment: toAppleEnvironment(mode),
     source: bundleId ? "database" : "none",
@@ -150,6 +161,7 @@ export async function readAppleIapConfig(
     keyId,
     issuerId,
     privateKeyPem,
+    lastSyncedAt: dbLastSyncedAt,
   };
 }
 
@@ -169,7 +181,8 @@ export async function getAppleIapPublicView(
     keyId: cfg.keyId,
     issuerId: cfg.issuerId,
     hasPrivateKey: Boolean(cfg.privateKeyPem),
-    webhookUrl: new URL("/api/webhooks/apple", appUrl).toString(),
+    lastSyncedAt: cfg.lastSyncedAt,
+    reportTransactionUrl: new URL("/api/track/apple-transaction", appUrl).toString(),
   };
 }
 
@@ -206,10 +219,10 @@ export async function saveAppleIapConfig(
         : null
       : existing.privateKeyPem;
 
-  if (input.enabled && !bundleId) {
+  if (input.enabled && (!bundleId || !keyId || !issuerId || !privateKeyPem)) {
     throw new ServiceError(
-      "missing_bundle_id",
-      "Enter your iOS App Bundle ID before enabling Apple App Store IAP.",
+      "missing_apple_credentials",
+      "Enter Bundle ID, Key ID, Issuer ID, and the .p8 Private Key before enabling Apple App Store IAP.",
       400,
     );
   }
@@ -217,13 +230,18 @@ export async function saveAppleIapConfig(
   const secretsEncrypted = privateKeyPem
     ? sealSecret(env.AUTH_SECRET, BILLING_SECRET_PURPOSE, JSON.stringify({ privateKeyPem }))
     : null;
-  const config = { bundleId, keyId, issuerId };
+  const config = {
+    bundleId,
+    keyId,
+    issuerId,
+    ...(existing.lastSyncedAt ? { lastSyncedAt: existing.lastSyncedAt } : {}),
+  };
 
   await db
     .insert(billingProviderConfigs)
     .values({
       provider: "apple_iap",
-      enabled: input.enabled && Boolean(bundleId),
+      enabled: input.enabled && Boolean(bundleId && keyId && issuerId && privateKeyPem),
       mode: input.mode,
       config,
       secretsEncrypted,
@@ -231,7 +249,7 @@ export async function saveAppleIapConfig(
     .onConflictDoUpdate({
       target: billingProviderConfigs.provider,
       set: {
-        enabled: input.enabled && Boolean(bundleId),
+        enabled: input.enabled && Boolean(bundleId && keyId && issuerId && privateKeyPem),
         mode: input.mode,
         config,
         secretsEncrypted,
@@ -274,22 +292,48 @@ export async function disconnectAppleIapConfig(
   });
 }
 
+/** Persists the latest successful Notification History sync timestamp (works for both DB and env configs). */
+export async function touchAppleLastSyncedAt(db: Database, syncedAt: Date): Promise<void> {
+  const iso = syncedAt.toISOString();
+  const [existing] = await db
+    .select()
+    .from(billingProviderConfigs)
+    .where(eq(billingProviderConfigs.provider, "apple_iap"));
+  if (existing) {
+    await db
+      .update(billingProviderConfigs)
+      .set({
+        config: { ...existing.config, lastSyncedAt: iso },
+        updatedAt: syncedAt,
+      })
+      .where(eq(billingProviderConfigs.provider, "apple_iap"));
+    return;
+  }
+  await db
+    .insert(billingProviderConfigs)
+    .values({
+      provider: "apple_iap",
+      enabled: false,
+      mode: "sandbox",
+      config: { lastSyncedAt: iso },
+      secretsEncrypted: null,
+    })
+    .onConflictDoNothing({ target: billingProviderConfigs.provider });
+}
+
 export type AppleConnectionTestResult = {
   authenticated: boolean;
   environment: AppleEnvironment;
   bundleId: string;
-  testNotificationToken: string | null;
-  testNotificationError: string | null;
 };
 
 /**
- * Verifies the configured Apple In-App Purchase API key (.p8) against Apple's App Store Server
- * API and optionally triggers a signed TEST notification to the configured Server URL.
+ * Verifies the configured Apple In-App Purchase API key (.p8) against Apple's App Store Server API.
  */
 export async function testAppleIapConnection(
   db: Database,
   env: AppleIapEnv,
-  options: { sendTestNotification?: boolean; fetch?: typeof fetch } = {},
+  options: { fetch?: typeof fetch } = {},
 ): Promise<AppleConnectionTestResult> {
   const cfg = await readAppleIapConfig(db, env);
   if (!cfg.bundleId || !cfg.keyId || !cfg.issuerId || !cfg.privateKeyPem) {
@@ -321,22 +365,9 @@ export async function testAppleIapConnection(
     throw error;
   }
 
-  let testNotificationToken: string | null = null;
-  let testNotificationError: string | null = null;
-  if (options.sendTestNotification) {
-    try {
-      const res = await client.requestTestNotification();
-      testNotificationToken = res.testNotificationToken;
-    } catch (error) {
-      testNotificationError = error instanceof Error ? error.message : String(error);
-    }
-  }
-
   return {
     authenticated: true,
     environment: cfg.environment,
     bundleId: cfg.bundleId,
-    testNotificationToken,
-    testNotificationError,
   };
 }

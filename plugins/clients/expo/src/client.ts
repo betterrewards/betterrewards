@@ -108,6 +108,15 @@ export type BetterRewardsClient = {
     externalAccountId: string;
   }): Promise<boolean>;
   /**
+   * Reports an Apple StoreKit 2 `transactionId` to the betterrewards instance so it immediately
+   * verifies the transaction with Apple's App Store Server API and books/reverses commissions.
+   */
+  reportAppleTransaction(transactionId: string): Promise<{
+    ok: boolean;
+    result?: string;
+    reason?: string;
+  }>;
+  /**
    * Returns all attribution and discount parameters needed for a native purchase on iOS or Android.
    * When `platform` is omitted, uses the platform reported by the native Expo module or client options.
    */
@@ -316,6 +325,23 @@ export function createBetterRewardsClient(
         accountToken: externalAccountId.trim(),
       });
       return true;
+    },
+
+    async reportAppleTransaction(transactionId: string) {
+      const cleanId = transactionId.trim();
+      if (!/^\d{1,32}$/.test(cleanId)) return { ok: false, reason: "invalid_transaction_id" };
+      const data = await request("/api/track/apple-transaction", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ transactionId: cleanId }),
+      });
+      if (!isRecord(data) || data.ok !== true) return { ok: false };
+      const outcome = isRecord(data.outcome) ? data.outcome : null;
+      return {
+        ok: true,
+        result: typeof outcome?.result === "string" ? outcome.result : undefined,
+        reason: typeof outcome?.reason === "string" ? outcome.reason : undefined,
+      };
     },
 
     async getPurchaseAttribution(params) {

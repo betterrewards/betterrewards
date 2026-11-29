@@ -1,3 +1,5 @@
+import type { AppleDecodedTransaction } from "./jws";
+
 export {
   APPLE_PRODUCTION_API_BASE,
   APPLE_SANDBOX_API_BASE,
@@ -6,6 +8,9 @@ export {
   type AppleAppStoreClient,
   type AppleAppStoreClientOptions,
   type AppleAuthCheckResult,
+  type AppleNotificationHistoryItem,
+  type AppleNotificationHistoryRequest,
+  type AppleNotificationHistoryResponse,
   type ApplePromotionalOfferSignature,
   type ApplePromotionalOfferSignatureInput,
   type AppleTestNotificationResponse,
@@ -139,4 +144,17 @@ export function classifyAppleNotification(notificationType: string): AppleNotifi
     default:
       return "ignore";
   }
+}
+
+/**
+ * Classifies a verified Apple `signedTransactionInfo` (from `Get Transaction Info`) into a
+ * ledger action: Family Sharing copies are ignored, revoked/refunded transactions trigger a
+ * reversal, and purchased/renewed transactions trigger earning/trial attribution.
+ */
+export function classifyAppleTransaction(
+  transaction: Pick<AppleDecodedTransaction, "inAppOwnershipType" | "revocationDate">,
+): "earning" | "reversal" | "ignore" {
+  if (transaction.inAppOwnershipType === "FAMILY_SHARED") return "ignore";
+  if (typeof transaction.revocationDate === "number") return "reversal";
+  return "earning";
 }

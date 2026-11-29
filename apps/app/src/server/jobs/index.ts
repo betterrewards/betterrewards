@@ -6,6 +6,7 @@ import { type JobSender, QUEUES } from "../queue";
 import { pruneRateLimits } from "../rate-limit";
 import { installCheckClickId } from "../services/install";
 import { approveDue } from "../services/ledger";
+import { syncAppleNotificationHistory } from "../billing/apple-process";
 import { syncSubmittedPayouts } from "../payout-providers/service";
 import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
@@ -129,6 +130,28 @@ export async function runPayoutSyncJob(deps: JobDeps) {
   });
 }
 
+/** Reconciles Apple App Store Notification History (renewals, refunds, expirations) twice daily. */
+export async function runAppleIapSyncJob(deps: JobDeps) {
+  return syncAppleNotificationHistory({
+    db: deps.db,
+    env: {
+      AUTH_SECRET: deps.authSecret,
+      PREVIOUS_AUTH_SECRET: undefined,
+      APPLE_IAP_KEY_ID: process.env.APPLE_IAP_KEY_ID || undefined,
+      APPLE_IAP_ISSUER_ID: process.env.APPLE_IAP_ISSUER_ID || undefined,
+      APPLE_IAP_BUNDLE_ID: process.env.APPLE_IAP_BUNDLE_ID || undefined,
+      APPLE_IAP_PRIVATE_KEY: process.env.APPLE_IAP_PRIVATE_KEY || undefined,
+      APPLE_IAP_MODE:
+        process.env.APPLE_IAP_MODE === "live" || process.env.APPLE_IAP_MODE === "sandbox"
+          ? process.env.APPLE_IAP_MODE
+          : undefined,
+    },
+    jobs: deps.jobs,
+    fetch: deps.fetch,
+    now: deps.now,
+  });
+}
+
 /** Delivers due outbound webhooks (e.g. `payout.confirmed` after a payout is marked paid). */
 export async function runWebhookDeliveryJob(deps: JobDeps) {
   return deliverDueWebhooks(deps.db, {
@@ -233,6 +256,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [QUEUES.payoutBatch]: () => runPayoutBatchJob(deps),
     [QUEUES.payoutSchedule]: () => runPayoutScheduleJob(deps),
     [QUEUES.payoutSync]: () => runPayoutSyncJob(deps),
+    [QUEUES.appleIapSync]: () => runAppleIapSyncJob(deps),
     [QUEUES.webhookDelivery]: () => runWebhookDeliveryJob(deps),
     [QUEUES.maintenance]: () => runMaintenanceJob(deps),
     [QUEUES.programSweep]: () => runProgramSweepJob(deps),

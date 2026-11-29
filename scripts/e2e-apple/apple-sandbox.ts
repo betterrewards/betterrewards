@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
   AppleAppStoreApiError,
+  classifyAppleTransaction,
   createAppleAppStoreClient,
   verifyAppleNotificationV2,
   verifyAppleTransactionJws,
@@ -18,7 +19,6 @@ import {
 //     (or APPLE_IAP_PRIVATE_KEY_FILE - path to local .p8 file)
 //
 // Optional env vars:
-//   APPLE_IAP_EXPECT_SERVER_URL=1  - fail if Sandbox Server URL is not configured yet (4040007)
 //   APPLE_IAP_TEST_TRANSACTION_ID  - a real Sandbox transactionId to verify getTransactionInfo()
 
 async function main() {
@@ -50,31 +50,32 @@ async function main() {
   assert.equal(auth.bundleId, bundleId);
   console.info(`[apple-e2e]    Authenticated for ${auth.bundleId} (${auth.environment})`);
 
-  console.info("[apple-e2e] 2. Requesting Apple Sandbox TEST Server Notification V2...");
-  const expectServerUrl = process.env.APPLE_IAP_EXPECT_SERVER_URL === "1";
+  console.info(
+    "[apple-e2e] 2. Querying Apple Sandbox Get Notification History (last 7 days, non-intrusive)...",
+  );
+  const nowMs = Date.now();
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
   try {
-    const { testNotificationToken } = await client.requestTestNotification();
-    assert.ok(testNotificationToken, "Expected testNotificationToken");
-    console.info(`[apple-e2e]    Triggered TEST notification (token=${testNotificationToken})`);
-
-    // Poll briefly so Apple signs and attempts delivery of the real TEST JWS.
-    await new Promise((resolve) => setTimeout(resolve, 2500));
-    const status = await client.getTestNotificationStatus(testNotificationToken);
-    console.info(`[apple-e2e]    Delivery attempts: ${JSON.stringify(status.sendAttempts ?? [])}`);
-    if (status.signedPayload) {
-      const verified = verifyAppleNotificationV2(status.signedPayload, {
+    const history = await client.getNotificationHistory({
+      startDate: nowMs - sevenDaysMs,
+      endDate: nowMs,
+    });
+    console.info(
+      `[apple-e2e]    Notification History returned ${history.notificationHistory.length} items (hasMore=${history.hasMore})`,
+    );
+    for (const item of history.notificationHistory.slice(0, 5)) {
+      const verified = verifyAppleNotificationV2(item.signedPayload, {
         expectedBundleId: bundleId,
         expectedEnvironment: "Sandbox",
       });
-      assert.equal(verified.notification.notificationType, "TEST");
       console.info(
-        `[apple-e2e]    Verified real Apple Root CA x5c JWS! notificationUUID=${verified.notification.notificationUUID}`,
+        `[apple-e2e]    Verified real Apple Root CA JWS: type=${verified.notification.notificationType} uuid=${verified.notification.notificationUUID}`,
       );
     }
   } catch (error) {
-    if (error instanceof AppleAppStoreApiError && error.errorCode === 4040007 && !expectServerUrl) {
+    if (error instanceof AppleAppStoreApiError && error.errorCode === 4040007) {
       console.info(
-        "[apple-e2e]    Sandbox Server Notification URL is not configured in App Store Connect yet (4040007) — skipping TEST delivery check.",
+        "[apple-e2e]    Sandbox Server Notification URL is not configured in App Store Connect yet (4040007).",
       );
     } else {
       throw error;
@@ -89,7 +90,7 @@ async function main() {
     assert.equal(tx.transactionId, txId);
     assert.equal(tx.bundleId, bundleId);
     console.info(
-      `[apple-e2e]    Verified transaction ${tx.transactionId} product=${tx.productId} price=${tx.price ?? 0} ${tx.currency ?? ""}`,
+      `[apple-e2e]    Verified transaction ${tx.transactionId} action=${classifyAppleTransaction(tx)} product=${tx.productId} price=${tx.price ?? 0} ${tx.currency ?? ""}`,
     );
   }
 

@@ -23,6 +23,8 @@ export const QUEUES = {
   payoutSchedule: "payout-schedule",
   /** Poll submitted API payouts (PayPal / Wise) to reconcile async terminal states. */
   payoutSync: "payout-sync",
+  /** Low-frequency reconciliation of Apple App Store Notification History (renewals, refunds, expirations). */
+  appleIapSync: "apple-iap-sync",
   /** Send one notification email. data: services/notifications Notification */
   notification: "notification",
 } as const;

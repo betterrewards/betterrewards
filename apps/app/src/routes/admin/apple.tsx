@@ -32,15 +32,18 @@ function AppleIapPage() {
         title={isZh ? "Apple App Store（iOS StoreKit 2）" : "Apple App Store (iOS StoreKit 2)"}
         description={
           isZh
-            ? "接收 App Store Server Notifications V2，验证 Apple 根证书 JWS 签名，并通过 StoreKit 2 appAccountToken 自动完成 iOS 首购、续费和退款归因。"
-            : "Receive App Store Server Notifications V2, verify Apple Root CA JWS chains, and attribute iOS purchases, renewals, and refunds via StoreKit 2 appAccountToken."
+            ? "主力通过 POST /api/track/apple-transaction 反查 Apple 签名交易实现首购秒级归因，并每 12 小时自动拉取 Apple Get Notification History 对账续费与退款，无需抢占你主后端的 App Store 通知 URL。"
+            : "Verify Apple-signed transactions on demand via POST /api/track/apple-transaction for instant attribution, plus twice-daily Get Notification History reconciliation for renewals and refunds — without touching your existing App Store Server Notification URL."
         }
       />
       <AdminIntegrationsTabs />
 
       <AppleIapConnect config={config} canEdit={canEdit} />
 
-      <Card title={isZh ? "Apple 通知事件日志" : "Apple notification log"} className="mt-4">
+      <Card
+        title={isZh ? "Apple 交易与对账事件日志" : "Apple transaction & sync log"}
+        className="mt-4"
+      >
         {events.length === 0 ? (
           <Empty>{tc("none")}</Empty>
         ) : (

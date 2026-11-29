@@ -32,6 +32,7 @@ export type AppleDecodedTransaction = {
   revocationReason?: number;
   environment?: AppleEnvironment;
   inAppOwnershipType?: string;
+  transactionReason?: string;
   quantity?: number;
 };
 
@@ -271,6 +272,7 @@ export function verifyAppleTransactionJws(
     revocationReason: asNumber(payload.revocationReason),
     environment: asEnvironment(payload.environment),
     inAppOwnershipType: asString(payload.inAppOwnershipType),
+    transactionReason: asString(payload.transactionReason),
     quantity: asNumber(payload.quantity),
   };
 }

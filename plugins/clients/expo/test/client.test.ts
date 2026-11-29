@@ -289,4 +289,36 @@ describe("@betterrewards/expo client", () => {
     unsub();
     expect(removed).toHaveBeenCalledTimes(1);
   });
+
+  it("reports numeric Apple transaction IDs to /api/track/apple-transaction", async () => {
+    const calls: Array<{ url: string; body: string }> = [];
+    const client = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage: createMemoryStorage(),
+      fetch: async (input, init) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        calls.push({ url, body: typeof init?.body === "string" ? init.body : "" });
+        return new Response(
+          JSON.stringify({ ok: true, outcome: { result: "earned", amount: 199 } }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    });
+
+    expect(await client.reportAppleTransaction("not-numeric")).toEqual({
+      ok: false,
+      reason: "invalid_transaction_id",
+    });
+    expect(calls).toHaveLength(0);
+
+    const res = await client.reportAppleTransaction("2000000100000001");
+    expect(res).toEqual({ ok: true, result: "earned", reason: undefined });
+    expect(calls).toEqual([
+      {
+        url: "https://rewards.example.com/api/track/apple-transaction",
+        body: JSON.stringify({ transactionId: "2000000100000001" }),
+      },
+    ]);
+  });
 });

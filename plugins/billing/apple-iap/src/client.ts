@@ -150,6 +150,30 @@ export type AppleTransactionInfoResponse = {
   signedTransactionInfo: string;
 };
 
+export type AppleNotificationHistoryRequest = {
+  /** Start of the query window in epoch milliseconds (inclusive). */
+  startDate: number;
+  /** End of the query window in epoch milliseconds (inclusive, max 180d after startDate). */
+  endDate: number;
+  /** Optional pagination token returned by a previous page. */
+  paginationToken?: string;
+  /** Optional filter for a single notificationType (e.g. "DID_RENEW", "REFUND"). */
+  notificationType?: string;
+  /** If true, returns only notifications that failed to reach the server URL. */
+  onlyFailures?: boolean;
+};
+
+export type AppleNotificationHistoryItem = {
+  signedPayload: string;
+  sendAttempts: Array<{ attemptDate?: number; sendAttemptResult?: string }>;
+};
+
+export type AppleNotificationHistoryResponse = {
+  paginationToken: string | null;
+  hasMore: boolean;
+  notificationHistory: AppleNotificationHistoryItem[];
+};
+
 export type AppleAuthCheckResult = {
   authenticated: true;
   environment: AppleEnvironment;
@@ -167,6 +191,10 @@ export type AppleAppStoreClient = {
   getTestNotificationStatus(token: string): Promise<AppleTestNotificationStatusResponse>;
   /** Fetches a single signed transaction by Apple transactionId. */
   getTransactionInfo(transactionId: string): Promise<AppleTransactionInfoResponse>;
+  /** Fetches historical App Store Server Notifications V2 sent for this app (max 20/page). */
+  getNotificationHistory(
+    input: AppleNotificationHistoryRequest,
+  ): Promise<AppleNotificationHistoryResponse>;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -291,6 +319,50 @@ export function createAppleAppStoreClient(
         throw new AppleAppStoreApiError(502, null, "Missing signedTransactionInfo in response");
       }
       return { signedTransactionInfo: body.signedTransactionInfo };
+    },
+
+    async getNotificationHistory(input: AppleNotificationHistoryRequest) {
+      const qs = input.paginationToken
+        ? `?paginationToken=${encodeURIComponent(input.paginationToken)}`
+        : "";
+      const payload: Record<string, unknown> = {
+        startDate: Math.trunc(input.startDate),
+        endDate: Math.trunc(input.endDate),
+      };
+      if (input.notificationType) payload.notificationType = input.notificationType;
+      if (input.onlyFailures !== undefined) payload.onlyFailures = input.onlyFailures;
+
+      const body = await requestJson(`/inApps/v1/notifications/history${qs}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const rawHistory = Array.isArray(body.notificationHistory) ? body.notificationHistory : [];
+      const notificationHistory: AppleNotificationHistoryItem[] = [];
+      for (const entry of rawHistory) {
+        if (!isRecord(entry) || typeof entry.signedPayload !== "string") continue;
+        const sendAttempts = Array.isArray(entry.sendAttempts)
+          ? entry.sendAttempts.filter(isRecord).map((attempt) => ({
+              attemptDate:
+                typeof attempt.attemptDate === "number" ? attempt.attemptDate : undefined,
+              sendAttemptResult:
+                typeof attempt.sendAttemptResult === "string"
+                  ? attempt.sendAttemptResult
+                  : undefined,
+            }))
+          : [];
+        notificationHistory.push({ signedPayload: entry.signedPayload, sendAttempts });
+      }
+
+      return {
+        paginationToken:
+          typeof body.paginationToken === "string" && body.paginationToken.length > 0
+            ? body.paginationToken
+            : null,
+        hasMore: body.hasMore === true,
+        notificationHistory,
+      };
     },
   };
 }

@@ -15,7 +15,7 @@ import {
   saveAppleIapConfig,
   testAppleIapConnection,
 } from "../billing/apple-config";
-import { listBillingProviderEvents } from "../billing/apple-process";
+import { listBillingProviderEvents, syncAppleNotificationHistory } from "../billing/apple-process";
 import {
   disconnectGooglePlayConfig,
   getGooglePlayPublicView,
@@ -1047,15 +1047,21 @@ export const disconnectAppleIapFn = createServerFn({ method: "POST" }).handler(a
   return { ok: true } as const;
 });
 
-export const testAppleIapConnectionFn = createServerFn({ method: "POST" })
-  .validator(z.object({ sendTestNotification: z.boolean().optional() }).optional())
-  .handler(async ({ data }) => {
-    await requireOwner();
-    const ctx = getContext();
-    return testAppleIapConnection(ctx.db, ctx.env, {
-      sendTestNotification: data?.sendTestNotification ?? false,
-    });
+export const testAppleIapConnectionFn = createServerFn({ method: "POST" }).handler(async () => {
+  await requireOwner();
+  const ctx = getContext();
+  return testAppleIapConnection(ctx.db, ctx.env);
+});
+
+export const syncAppleIapHistoryFn = createServerFn({ method: "POST" }).handler(async () => {
+  await requireOwner();
+  const ctx = getContext();
+  return syncAppleNotificationHistory({
+    db: ctx.db,
+    env: ctx.env,
+    jobs: ctx.jobs,
   });
+});
 
 // --- Google Play Billing (Android) --------------------------------------------------------------
 

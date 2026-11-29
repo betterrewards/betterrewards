@@ -1,4 +1,6 @@
 import {
+  type AppleAppStoreClient,
+  AppleAppStoreApiError,
   AppleJwsVerificationError,
   type AppleDecodedTransaction,
   type ApplePromotionalOfferSignature,
@@ -7,10 +9,13 @@ import {
   appleMilliunitsToMinor,
   applePaymentKey,
   classifyAppleNotification,
+  classifyAppleTransaction,
   clickIdToAppAccountToken,
+  createAppleAppStoreClient,
   signApplePromotionalOffer,
   type VerifiedAppleNotification,
   verifyAppleNotificationV2,
+  verifyAppleTransactionJws,
 } from "@betterrewards/apple-iap";
 import {
   createId,
@@ -31,14 +36,22 @@ import {
   programs,
   referrals,
 } from "../db/schema/index";
-import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
 import { type JobSender, QUEUES } from "../queue";
 import { installCheckClickId, recordAttributionCheck } from "../services/install";
 import { loadAttributionPartners, loadPartnerTerms } from "../services/terms";
-import { type AppleIapEnv, readAppleIapConfig } from "./apple-config";
+import {
+  type AppleIapEnv,
+  type AppleIapResolvedConfig,
+  readAppleIapConfig,
+  touchAppleLastSyncedAt,
+} from "./apple-config";
 
-const MAX_APPLE_WEBHOOK_BYTES = 1024 * 1024;
 const ISO_CURRENCY = /^[a-z]{3}$/;
+const INITIAL_HISTORY_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+const OVERLAP_WINDOW_MS = 10 * 60 * 1000;
+const SANDBOX_MAX_LOOKBACK_MS = 29 * 24 * 60 * 60 * 1000;
+const PRODUCTION_MAX_LOOKBACK_MS = 179 * 24 * 60 * 60 * 1000;
+const MAX_HISTORY_PAGES = 25;
 
 type Outcome = Record<string, unknown> & { result: string };
 
@@ -409,6 +422,9 @@ async function dispatchAppleNotification(input: {
   }
   if (action === "earning") {
     if (!transaction) return { result: "skipped", reason: "missing_transaction" };
+    if (transaction.inAppOwnershipType === "FAMILY_SHARED") {
+      return { result: "ignored", reason: "family_shared" };
+    }
     const outcome = await processAppleEarning(input.db, {
       eventId: input.eventId,
       notificationType: notification.notificationType,
@@ -444,66 +460,244 @@ async function dispatchAppleNotification(input: {
   return { result: "ignored", notificationType: notification.notificationType };
 }
 
+function createConfiguredAppleClient(
+  cfg: AppleIapResolvedConfig,
+  override?: AppleAppStoreClient,
+  fetchImpl?: typeof fetch,
+): AppleAppStoreClient | null {
+  if (override) return override;
+  if (!cfg.bundleId || !cfg.keyId || !cfg.issuerId || !cfg.privateKeyPem) return null;
+  return createAppleAppStoreClient({
+    bundleId: cfg.bundleId,
+    keyId: cfg.keyId,
+    issuerId: cfg.issuerId,
+    privateKeyPem: cfg.privateKeyPem,
+    environment: cfg.environment,
+    fetch: fetchImpl,
+  });
+}
+
+function transactionEventType(transaction: AppleDecodedTransaction): string {
+  if (typeof transaction.revocationDate === "number") return "REFUND";
+  if (transaction.type === "Auto-Renewable Subscription") {
+    return transaction.transactionReason === "RENEWAL" ? "DID_RENEW" : "SUBSCRIBED";
+  }
+  return "ONE_TIME_CHARGE";
+}
+
+export type ReportAppleTransactionResult =
+  | {
+      ok: true;
+      duplicate: boolean;
+      type: string;
+      transactionId: string;
+      outcome: Outcome;
+    }
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      message: string;
+    };
+
 /**
- * Inbound webhook handler for Apple App Store Server Notifications V2 (`POST /api/webhooks/apple`).
- * Verifies the X.509 x5c JWS certificate chain against Apple Root CA, enforces bundleId and
- * environment matching, deduplicates by `notificationUUID`, and applies ledger mutations atomically.
+ * Primary Apple App Store IAP ingestion path (`POST /api/track/apple-transaction`).
+ *
+ * Never trusts client-supplied amounts or states: fetches the Apple-signed `signedTransactionInfo`
+ * JWS directly from Apple's `Get Transaction Info` API using the owner's `.p8` key, verifies the
+ * Apple Root CA `x5c` certificate chain, enforces bundleId + environment isolation, and handles
+ * purchases (paid & $0 trial), renewals, one-time purchases, Family Sharing ignores, and refunds
+ * (`revocationDate`).
  */
-export async function ingestAppleWebhook(input: {
-  request: Request;
+export async function reportAppleTransaction(input: {
+  transactionId: string;
   db: Database;
   env: AppleIapEnv;
   jobs: JobSender;
   now?: () => Date;
+  client?: AppleAppStoreClient;
+  fetch?: typeof fetch;
   /** Test-only override for Apple Root CA SHA-256 fingerprints. */
   trustedRootFingerprints?: readonly string[];
   skipDateCheck?: boolean;
-}): Promise<Response> {
+}): Promise<ReportAppleTransactionResult> {
   const cfg = await readAppleIapConfig(input.db, input.env);
-  if (!cfg.enabled || !cfg.bundleId) {
-    return errorResponse(503, "not_configured", "Apple App Store IAP is not configured");
+  const client = createConfiguredAppleClient(cfg, input.client, input.fetch);
+  if (!cfg.enabled || !cfg.bundleId || !client) {
+    return {
+      ok: false,
+      status: 503,
+      code: "not_configured",
+      message: "Apple App Store IAP is not configured",
+    };
   }
 
-  let rawBody: string;
+  let signedTransactionInfo: string;
   try {
-    rawBody = await readBodyText(input.request, MAX_APPLE_WEBHOOK_BYTES);
+    const response = await client.getTransactionInfo(input.transactionId);
+    signedTransactionInfo = response.signedTransactionInfo;
   } catch (error) {
-    if (error instanceof BodyTooLargeError) {
-      return errorResponse(413, "payload_too_large", "Webhook payload too large");
+    if (error instanceof AppleAppStoreApiError) {
+      if (error.status === 404 || error.errorCode === 4040010 || error.errorCode === 4000006) {
+        return {
+          ok: false,
+          status: 404,
+          code: "transaction_not_found",
+          message: "Apple transaction was not found in the configured environment",
+        };
+      }
+      return {
+        ok: false,
+        status: 502,
+        code: "apple_api_error",
+        message: error.errorMessage ?? `Apple App Store API error (HTTP ${error.status})`,
+      };
     }
     throw error;
   }
 
-  let parsedBody: unknown;
-  try {
-    parsedBody = JSON.parse(rawBody);
-  } catch {
-    return errorResponse(400, "invalid_json", "Expected JSON body with signedPayload");
-  }
-  const signedPayload =
-    isRecord(parsedBody) && typeof parsedBody.signedPayload === "string"
-      ? parsedBody.signedPayload
-      : null;
-  if (!signedPayload) {
-    return errorResponse(400, "missing_signed_payload", "Expected { signedPayload }");
-  }
-
   const now = (input.now ?? (() => new Date()))();
-  let verified: VerifiedAppleNotification;
+  let transaction: AppleDecodedTransaction;
   try {
-    verified = verifyAppleNotificationV2(signedPayload, {
-      expectedBundleId: cfg.bundleId,
-      expectedEnvironment: cfg.environment,
+    transaction = verifyAppleTransactionJws(signedTransactionInfo, {
       trustedRootFingerprints: input.trustedRootFingerprints,
       now,
       skipDateCheck: input.skipDateCheck,
     });
   } catch (error) {
     if (error instanceof AppleJwsVerificationError) {
-      return errorResponse(400, error.code, error.message);
+      return { ok: false, status: 400, code: error.code, message: error.message };
     }
-    return errorResponse(400, "invalid_signature", "Apple JWS verification failed");
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid_signature",
+      message: "Apple transaction JWS verification failed",
+    };
   }
+
+  if (transaction.bundleId !== cfg.bundleId) {
+    return {
+      ok: false,
+      status: 400,
+      code: "bundle_id_mismatch",
+      message: `Transaction bundleId ${transaction.bundleId} does not match configured ${cfg.bundleId}`,
+    };
+  }
+  if (transaction.environment && transaction.environment !== cfg.environment) {
+    return {
+      ok: false,
+      status: 400,
+      code: "environment_mismatch",
+      message: `Transaction environment ${transaction.environment} does not match configured ${cfg.environment}`,
+    };
+  }
+
+  const action = classifyAppleTransaction(transaction);
+  const eventType = transactionEventType(transaction);
+  const eventId =
+    action === "reversal"
+      ? `apple:tx-rev:${transaction.transactionId}`
+      : `apple:tx:${transaction.transactionId}`;
+
+  const inserted = await input.db
+    .insert(billingProviderEvents)
+    .values({
+      id: eventId,
+      provider: "apple_iap",
+      eventType,
+      environment: transaction.environment ?? cfg.environment,
+      transactionId: transaction.transactionId,
+      originalTransactionId: transaction.originalTransactionId,
+      status: "received",
+    })
+    .onConflictDoNothing({ target: billingProviderEvents.id })
+    .returning({ id: billingProviderEvents.id });
+
+  if (inserted.length === 0) {
+    return {
+      ok: true,
+      duplicate: true,
+      type: eventType,
+      transactionId: transaction.transactionId,
+      outcome: { result: "duplicate" },
+    };
+  }
+
+  try {
+    let outcome: Outcome;
+    if (action === "ignore") {
+      outcome = { result: "ignored", reason: "family_shared" };
+    } else if (action === "reversal") {
+      outcome = await processAppleReversal(input.db, {
+        eventId,
+        notificationType: "REFUND",
+        transaction,
+        now,
+      });
+    } else {
+      const occurredAt = transaction.purchaseDate ? new Date(transaction.purchaseDate) : now;
+      outcome = await processAppleEarning(input.db, {
+        eventId,
+        notificationType: eventType,
+        transaction,
+        occurredAt,
+        now,
+        installCheckId: installCheckClickId(input.env.AUTH_SECRET),
+      });
+      if (outcome.result === "earned" && typeof outcome.entryId === "string") {
+        await input.jobs.send(
+          QUEUES.notification,
+          { type: "commission_earned", entryId: outcome.entryId },
+          { singletonKey: `earned:${outcome.entryId}` },
+        );
+      }
+    }
+
+    await input.db
+      .update(billingProviderEvents)
+      .set({
+        status: outcome.result === "ignored" ? "ignored" : "processed",
+        outcome,
+        error: null,
+        processedAt: now,
+      })
+      .where(eq(billingProviderEvents.id, eventId));
+
+    return {
+      ok: true,
+      duplicate: false,
+      type: eventType,
+      transactionId: transaction.transactionId,
+      outcome,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await input.db
+      .update(billingProviderEvents)
+      .set({ status: "failed", error: message })
+      .where(eq(billingProviderEvents.id, eventId));
+    throw error;
+  }
+}
+
+async function processAppleSignedNotification(input: {
+  signedPayload: string;
+  cfg: AppleIapResolvedConfig;
+  db: Database;
+  authSecret: string;
+  jobs: JobSender;
+  now: Date;
+  trustedRootFingerprints?: readonly string[];
+  skipDateCheck?: boolean;
+}): Promise<{ duplicate: boolean; type: string; outcome?: Outcome }> {
+  const verified: VerifiedAppleNotification = verifyAppleNotificationV2(input.signedPayload, {
+    expectedBundleId: input.cfg.bundleId ?? undefined,
+    expectedEnvironment: input.cfg.environment,
+    trustedRootFingerprints: input.trustedRootFingerprints,
+    now: input.now,
+    skipDateCheck: input.skipDateCheck,
+  });
 
   const eventId = `apple:${verified.notification.notificationUUID}`;
   const inserted = await input.db
@@ -512,7 +706,7 @@ export async function ingestAppleWebhook(input: {
       id: eventId,
       provider: "apple_iap",
       eventType: verified.notification.notificationType,
-      environment: verified.environment ?? cfg.environment,
+      environment: verified.environment ?? input.cfg.environment,
       transactionId: verified.transaction?.transactionId ?? null,
       originalTransactionId:
         verified.transaction?.originalTransactionId ??
@@ -524,17 +718,17 @@ export async function ingestAppleWebhook(input: {
     .returning({ id: billingProviderEvents.id });
 
   if (inserted.length === 0) {
-    return json({ received: true, duplicate: true, type: verified.notification.notificationType });
+    return { duplicate: true, type: verified.notification.notificationType };
   }
 
   try {
     const outcome = await dispatchAppleNotification({
       db: input.db,
       jobs: input.jobs,
-      authSecret: input.env.AUTH_SECRET,
+      authSecret: input.authSecret,
       eventId,
       verified,
-      now,
+      now: input.now,
     });
     await input.db
       .update(billingProviderEvents)
@@ -542,15 +736,10 @@ export async function ingestAppleWebhook(input: {
         status: outcome.result === "ignored" ? "ignored" : "processed",
         outcome,
         error: null,
-        processedAt: now,
+        processedAt: input.now,
       })
       .where(eq(billingProviderEvents.id, eventId));
-    return json({
-      received: true,
-      duplicate: false,
-      type: verified.notification.notificationType,
-      outcome,
-    });
+    return { duplicate: false, type: verified.notification.notificationType, outcome };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await input.db
@@ -559,6 +748,112 @@ export async function ingestAppleWebhook(input: {
       .where(eq(billingProviderEvents.id, eventId));
     throw error;
   }
+}
+
+export type SyncAppleHistoryResult = {
+  skipped: boolean;
+  reason?: string;
+  fetched: number;
+  processed: number;
+  duplicates: number;
+  failed: number;
+  syncedAt: string | null;
+};
+
+/**
+ * Low-frequency reconciliation job (default every 12h + manual Admin trigger) that pulls
+ * historical App Store Server Notifications V2 via `POST /inApps/v1/notifications/history`.
+ *
+ * Catches silent renewals (`DID_RENEW`), silent refunds (`REFUND` / `REVOKE`), expirations
+ * (`EXPIRED`), and missed client reports without taking over the owner's App Store Connect
+ * Server Notification URL.
+ */
+export async function syncAppleNotificationHistory(input: {
+  db: Database;
+  env: AppleIapEnv;
+  jobs: JobSender;
+  now?: () => Date;
+  client?: AppleAppStoreClient;
+  fetch?: typeof fetch;
+  /** Override start timestamp (ms); defaults to `lastSyncedAt - 10m` or 24h lookback on first run. */
+  startDateMs?: number;
+  /** Test-only override for Apple Root CA SHA-256 fingerprints. */
+  trustedRootFingerprints?: readonly string[];
+  skipDateCheck?: boolean;
+}): Promise<SyncAppleHistoryResult> {
+  const cfg = await readAppleIapConfig(input.db, input.env);
+  const client = createConfiguredAppleClient(cfg, input.client, input.fetch);
+  if (!cfg.enabled || !cfg.bundleId || !client) {
+    return {
+      skipped: true,
+      reason: "not_configured",
+      fetched: 0,
+      processed: 0,
+      duplicates: 0,
+      failed: 0,
+      syncedAt: cfg.lastSyncedAt,
+    };
+  }
+
+  const now = (input.now ?? (() => new Date()))();
+  const endDate = now.getTime();
+  const maxLookback =
+    cfg.environment === "Production" ? PRODUCTION_MAX_LOOKBACK_MS : SANDBOX_MAX_LOOKBACK_MS;
+  const earliestAllowed = endDate - maxLookback;
+
+  const parsedLastSync = cfg.lastSyncedAt ? Date.parse(cfg.lastSyncedAt) : Number.NaN;
+  const rawStart =
+    input.startDateMs ??
+    (Number.isFinite(parsedLastSync)
+      ? parsedLastSync - OVERLAP_WINDOW_MS
+      : endDate - INITIAL_HISTORY_LOOKBACK_MS);
+  const startDate = Math.max(earliestAllowed, Math.min(rawStart, endDate - 1000));
+
+  let paginationToken: string | undefined;
+  let fetched = 0;
+  let processed = 0;
+  let duplicates = 0;
+  let failed = 0;
+
+  for (let page = 0; page < MAX_HISTORY_PAGES; page++) {
+    const res = await client.getNotificationHistory({
+      startDate,
+      endDate,
+      paginationToken,
+    });
+    for (const item of res.notificationHistory) {
+      fetched += 1;
+      try {
+        const result = await processAppleSignedNotification({
+          signedPayload: item.signedPayload,
+          cfg,
+          db: input.db,
+          authSecret: input.env.AUTH_SECRET,
+          jobs: input.jobs,
+          now,
+          trustedRootFingerprints: input.trustedRootFingerprints,
+          skipDateCheck: input.skipDateCheck,
+        });
+        if (result.duplicate) duplicates += 1;
+        else processed += 1;
+      } catch (error) {
+        failed += 1;
+        console.error("[apple-iap] failed to process historical notification", error);
+      }
+    }
+    if (!res.hasMore || !res.paginationToken) break;
+    paginationToken = res.paginationToken;
+  }
+
+  await touchAppleLastSyncedAt(input.db, now);
+  return {
+    skipped: false,
+    fetched,
+    processed,
+    duplicates,
+    failed,
+    syncedAt: now.toISOString(),
+  };
 }
 
 export type BillingEventSummary = {
