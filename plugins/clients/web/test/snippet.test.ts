@@ -229,7 +229,7 @@ describe("@betterrewards/web snippet", () => {
       if (url.endsWith("/api/track/click")) {
         return new Response(JSON.stringify({ clickId: clickA, cookieDays: 90 }), { status: 200 });
       }
-      if (url.includes("/api/track/referral")) {
+      if (url.includes("/api/track/attribution")) {
         return new Response(
           JSON.stringify({
             partner: { name: "Alice" },
@@ -239,7 +239,7 @@ describe("@betterrewards/web snippet", () => {
           { status: 200 },
         );
       }
-      return new Response(JSON.stringify({ code: "ALICE20", id: "promo_123" }), { status: 200 });
+      return new Response(null, { status: 404 });
     };
 
     const browser = setupBrowser({
@@ -261,7 +261,8 @@ describe("@betterrewards/web snippet", () => {
     });
     expect(referral2).toEqual(referral1);
     expect(await api?.getPromotionCode()).toEqual({ code: "ALICE20", id: "promo_123" });
-    expect(requestedUrls.filter((u) => u.includes("/api/track/referral"))).toHaveLength(1);
+    // Both getReferral() and getPromotionCode() share the single cached GET /api/track/attribution call.
+    expect(requestedUrls.filter((u) => u.includes("/api/track/attribution"))).toHaveLength(1);
   });
 
   it("decorates outbound links matching data-outbound and ignores unrelated domains", async () => {

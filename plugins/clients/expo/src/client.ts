@@ -330,7 +330,7 @@ export function createBetterRewardsClient(
     async getReferral() {
       const clickId = (await readStoredAttribution(storage, now()))?.clickId;
       if (!clickId) return null;
-      const data = await request(`/api/track/referral?click=${encodeURIComponent(clickId)}`);
+      const data = await request(`/api/track/attribution?id=${encodeURIComponent(clickId)}`);
       return isReferral(data) ? data : null;
     },
 

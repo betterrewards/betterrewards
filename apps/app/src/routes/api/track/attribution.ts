@@ -1,4 +1,5 @@
 import { clickIdToAppAccountToken } from "@betterrewards/apple-iap";
+import { parseClickId } from "@betterrewards/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
@@ -28,15 +29,28 @@ const bodySchema = z
   );
 
 /**
- * Exchanges a manually entered referral or coupon code for a server-issued attribution token
- * (`attributionId` / `clickId`, iOS `appAccountToken` UUID, Android `obfuscatedAccountId`, and
- * public referral / offer metadata). Recorded with `source: "code"` so it enforces the program's
- * attribution window without inflating link click / visit conversion funnel metrics.
+ * Attribution resource:
+ * - `GET /api/track/attribution?id=<clk_...>` returns public partner, discount, Stripe promotion
+ *   code, and mobile offer metadata for an active attribution/click id (for banners & paywalls).
+ * - `POST /api/track/attribution` exchanges a manually entered referral or coupon code for a
+ *   server-issued attribution token (`source: "code"`, excluded from link click funnel metrics).
  */
 export const Route = createFileRoute("/api/track/attribution")({
   server: {
     handlers: {
       OPTIONS: ({ request }) => new Response(null, { status: 204, headers: corsHeaders(request) }),
+      GET: async ({ request }) => {
+        const cors = corsHeaders(request);
+        const ctx = getContext();
+        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP(), ctx.env.TRUST_PROXY_HOPS);
+        const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.promotionCode, ip);
+        if (!limit.allowed) return tooManyRequests(limit);
+
+        const params = new URL(request.url).searchParams;
+        const attributionId = parseClickId(params.get("id") ?? params.get("click"));
+        const referral = attributionId ? await referralForClick(ctx.db, attributionId) : null;
+        return json(referral, { headers: cors });
+      },
       POST: async ({ request }) => {
         const cors = corsHeaders(request);
         const ctx = getContext();

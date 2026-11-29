@@ -12,7 +12,7 @@ const CLK_2 = "clk_fedcba9876543210fedcba9876543210";
 
 const mockMobileAttributionFetch: typeof fetch = async (input) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  if (url.includes("/api/track/referral")) {
+  if (url.includes("/api/track/attribution")) {
     return new Response(
       JSON.stringify({
         partner: { name: "Ada" },

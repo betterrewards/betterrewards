@@ -66,7 +66,7 @@ declare global {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 const REQUEST_TIMEOUT_MS = 2000;
-/** The instance's own /api/track/referral response; only its shape is checked. */
+/** The instance's own GET /api/track/attribution response; only its shape is checked. */
 const isReferral = (data: unknown): data is Referral =>
   isRecord(data) && isRecord(data.partner) && typeof data.partner.name === "string";
 
@@ -308,7 +308,7 @@ const isReferral = (data: unknown): data is Referral =>
   let referral: { clickId: string; value: Promise<Referral | null> } | null = null;
 
   async function fetchReferral(clickId: string): Promise<Referral | null> {
-    const data = await request(`/api/track/referral?click=${encodeURIComponent(clickId)}`);
+    const data = await request(`/api/track/attribution?id=${encodeURIComponent(clickId)}`);
     return isReferral(data) ? data : null;
   }
 
@@ -324,9 +324,8 @@ const isReferral = (data: unknown): data is Referral =>
       return referral.value;
     },
     async getPromotionCode() {
-      const clickId = (await ready) ?? readCookie();
-      if (!clickId) return null;
-      const promo = await request(`/api/track/promotion-code?click=${encodeURIComponent(clickId)}`);
+      const info = await window.BetterRewards?.getReferral();
+      const promo = info?.promotionCode;
       return isRecord(promo) && typeof promo.code === "string" && typeof promo.id === "string"
         ? { code: promo.code, id: promo.id }
         : null;

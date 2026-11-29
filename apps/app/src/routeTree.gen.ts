@@ -56,8 +56,6 @@ import { Route as ApiTrackAttributionRouteImport } from './routes/api/track/attr
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackMobilePurchaseRouteImport } from './routes/api/track/mobile-purchase'
 import { Route as ApiTrackMobileTokenRouteImport } from './routes/api/track/mobile-token'
-import { Route as ApiTrackPromotionCodeRouteImport } from './routes/api/track/promotion-code'
-import { Route as ApiTrackReferralRouteImport } from './routes/api/track/referral'
 import { Route as ApiWebhooksGooglePlayRouteImport } from './routes/api/webhooks/google-play'
 import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
 import { Route as ApiWebhooksRevenuecatRouteImport } from './routes/api/webhooks/revenuecat'
@@ -307,16 +305,6 @@ const ApiTrackMobileTokenRoute = ApiTrackMobileTokenRouteImport.update({
   path: '/api/track/mobile-token',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiTrackPromotionCodeRoute = ApiTrackPromotionCodeRouteImport.update({
-  id: '/api/track/promotion-code',
-  path: '/api/track/promotion-code',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiTrackReferralRoute = ApiTrackReferralRouteImport.update({
-  id: '/api/track/referral',
-  path: '/api/track/referral',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiWebhooksGooglePlayRoute = ApiWebhooksGooglePlayRouteImport.update({
   id: '/api/webhooks/google-play',
   path: '/api/webhooks/google-play',
@@ -429,8 +417,6 @@ export interface FileRoutesByFullPath {
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/mobile-purchase': typeof ApiTrackMobilePurchaseRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
-  '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
-  '/api/track/referral': typeof ApiTrackReferralRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
@@ -490,8 +476,6 @@ export interface FileRoutesByTo {
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/mobile-purchase': typeof ApiTrackMobilePurchaseRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
-  '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
-  '/api/track/referral': typeof ApiTrackReferralRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
@@ -554,8 +538,6 @@ export interface FileRoutesById {
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/mobile-purchase': typeof ApiTrackMobilePurchaseRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
-  '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
-  '/api/track/referral': typeof ApiTrackReferralRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
@@ -619,8 +601,6 @@ export interface FileRouteTypes {
     | '/api/track/click'
     | '/api/track/mobile-purchase'
     | '/api/track/mobile-token'
-    | '/api/track/promotion-code'
-    | '/api/track/referral'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/revenuecat'
@@ -680,8 +660,6 @@ export interface FileRouteTypes {
     | '/api/track/click'
     | '/api/track/mobile-purchase'
     | '/api/track/mobile-token'
-    | '/api/track/promotion-code'
-    | '/api/track/referral'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/revenuecat'
@@ -743,8 +721,6 @@ export interface FileRouteTypes {
     | '/api/track/click'
     | '/api/track/mobile-purchase'
     | '/api/track/mobile-token'
-    | '/api/track/promotion-code'
-    | '/api/track/referral'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/revenuecat'
@@ -784,8 +760,6 @@ export interface RootRouteChildren {
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackMobilePurchaseRoute: typeof ApiTrackMobilePurchaseRoute
   ApiTrackMobileTokenRoute: typeof ApiTrackMobileTokenRoute
-  ApiTrackPromotionCodeRoute: typeof ApiTrackPromotionCodeRoute
-  ApiTrackReferralRoute: typeof ApiTrackReferralRoute
   ApiWebhooksGooglePlayRoute: typeof ApiWebhooksGooglePlayRoute
   ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
   ApiWebhooksRevenuecatRoute: typeof ApiWebhooksRevenuecatRoute
@@ -1131,20 +1105,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackMobileTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/track/promotion-code': {
-      id: '/api/track/promotion-code'
-      path: '/api/track/promotion-code'
-      fullPath: '/api/track/promotion-code'
-      preLoaderRoute: typeof ApiTrackPromotionCodeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/track/referral': {
-      id: '/api/track/referral'
-      path: '/api/track/referral'
-      fullPath: '/api/track/referral'
-      preLoaderRoute: typeof ApiTrackReferralRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/webhooks/google-play': {
       id: '/api/webhooks/google-play'
       path: '/api/webhooks/google-play'
@@ -1324,8 +1284,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackMobilePurchaseRoute: ApiTrackMobilePurchaseRoute,
   ApiTrackMobileTokenRoute: ApiTrackMobileTokenRoute,
-  ApiTrackPromotionCodeRoute: ApiTrackPromotionCodeRoute,
-  ApiTrackReferralRoute: ApiTrackReferralRoute,
   ApiWebhooksGooglePlayRoute: ApiWebhooksGooglePlayRoute,
   ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,
   ApiWebhooksRevenuecatRoute: ApiWebhooksRevenuecatRoute,
