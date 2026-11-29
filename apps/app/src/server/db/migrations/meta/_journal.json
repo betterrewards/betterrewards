@@ -120,6 +120,13 @@
       "when": 1796344122061,
       "tag": "0016_network_capabilities_hash",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796430522061,
+      "tag": "0017_canonical_billing_and_gplay_sync",
+      "breakpoints": true
     }
   ]
 }

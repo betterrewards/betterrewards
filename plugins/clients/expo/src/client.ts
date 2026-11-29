@@ -11,6 +11,8 @@ import type {
   BetterRewardsExpoOptions,
   LinkingLike,
   MobilePlatform,
+  MobilePurchaseReportInput,
+  MobilePurchaseReportResult,
   PurchaseAttribution,
   Referral,
 } from "./types";
@@ -108,14 +110,11 @@ export type BetterRewardsClient = {
     externalAccountId: string;
   }): Promise<boolean>;
   /**
-   * Reports an Apple StoreKit 2 `transactionId` to the betterrewards instance so it immediately
-   * verifies the transaction with Apple's App Store Server API and books/reverses commissions.
+   * Reports an Apple StoreKit 2 `transactionId` or Google Play Billing `purchaseToken` to the
+   * betterrewards instance (`POST /api/track/mobile-purchase`) so it immediately verifies the
+   * purchase with Apple / Google Play APIs and books or reverses commissions.
    */
-  reportAppleTransaction(transactionId: string): Promise<{
-    ok: boolean;
-    result?: string;
-    reason?: string;
-  }>;
+  reportPurchase(input: MobilePurchaseReportInput): Promise<MobilePurchaseReportResult>;
   /**
    * Returns all attribution and discount parameters needed for a native purchase on iOS or Android.
    * When `platform` is omitted, uses the platform reported by the native Expo module or client options.
@@ -327,13 +326,30 @@ export function createBetterRewardsClient(
       return true;
     },
 
-    async reportAppleTransaction(transactionId: string) {
-      const cleanId = transactionId.trim();
-      if (!/^\d{1,32}$/.test(cleanId)) return { ok: false, reason: "invalid_transaction_id" };
-      const data = await request("/api/track/apple-transaction", {
+    async reportPurchase(input: MobilePurchaseReportInput) {
+      let payload: Record<string, string>;
+      if ("transactionId" in input) {
+        const cleanId = input.transactionId.trim();
+        if (!/^\d{1,32}$/.test(cleanId)) {
+          return { ok: false, reason: "invalid_transaction_id" };
+        }
+        payload = { platform: "ios", transactionId: cleanId };
+      } else {
+        const cleanToken = input.purchaseToken.trim();
+        if (!cleanToken || cleanToken.length > 512) {
+          return { ok: false, reason: "invalid_purchase_token" };
+        }
+        payload = {
+          platform: "android",
+          purchaseToken: cleanToken,
+          ...(input.productId?.trim() ? { productId: input.productId.trim() } : {}),
+          ...(input.purchaseKind ? { purchaseKind: input.purchaseKind } : {}),
+        };
+      }
+      const data = await request("/api/track/mobile-purchase", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ transactionId: cleanId }),
+        body: JSON.stringify(payload),
       });
       if (!isRecord(data) || data.ok !== true) return { ok: false };
       const outcome = isRecord(data.outcome) ? data.outcome : null;

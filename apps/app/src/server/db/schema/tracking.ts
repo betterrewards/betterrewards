@@ -56,12 +56,23 @@ export const referrals = pgTable(
     }),
     /** Latest known subscription status from customer.subscription.* events (display only). */
     subscriptionStatus: text("subscription_status"),
-    /** Set by customer.subscription.deleted: no further recurring earnings. */
+    /** Set by customer.subscription.deleted / EXPIRED: no further recurring earnings. */
     subscriptionEndedAt: timestamptz("subscription_ended_at"),
+    /** Latest known period end (used for pull-based renewal checks & 60-day token expiry). */
+    subscriptionExpiresAt: timestamptz("subscription_expires_at"),
+    /** Next scheduled pull-based reconciliation timestamp (e.g. Google Play renewal check). */
+    nextSyncAt: timestamptz("next_sync_at"),
+    /** Root referral id along plan upgrade/downgrade chains (e.g. Google Play linkedPurchaseToken). */
+    rootReferralId: text("root_referral_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [index("referrals_partner_created_idx").on(table.partnerId, table.createdAt)],
+  (table) => [
+    index("referrals_partner_created_idx").on(table.partnerId, table.createdAt),
+    index("referrals_next_sync_idx")
+      .on(table.nextSyncAt)
+      .where(sql`${table.nextSyncAt} is not null`),
+  ],
 );
 
 export const stripeEventStatus = pgEnum("stripe_event_status", [

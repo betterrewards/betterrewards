@@ -20,13 +20,16 @@ export type GooglePlayMoney = {
 
 export type GooglePlaySubscriptionLineItem = {
   productId: string;
+  latestSuccessfulOrderId?: string;
   expiryTime?: string;
   basePlanId?: string;
   offerId?: string;
+  autoRenewEnabled?: boolean;
   recurringPrice?: GooglePlayMoney;
 };
 
 export type GooglePlaySubscriptionV2 = {
+  /** Resolved latest successful order id (`lineItems[0].latestSuccessfulOrderId ?? latestOrderId`). */
   latestOrderId: string;
   linkedPurchaseToken?: string;
   subscriptionState?: string;
@@ -35,6 +38,43 @@ export type GooglePlaySubscriptionV2 = {
   obfuscatedExternalAccountId?: string;
   isTestPurchase: boolean;
   lineItems: GooglePlaySubscriptionLineItem[];
+};
+
+export type GooglePlayOrderLineItem = {
+  productId?: string;
+  total?: GooglePlayMoney;
+};
+
+export type GooglePlayOrder = {
+  orderId: string;
+  state?: string;
+  /** Exact buyer-paid total for this order (0 for free trials, discounted price for intro/promo offers). */
+  total?: GooglePlayMoney;
+  lineItems: GooglePlayOrderLineItem[];
+};
+
+export type GooglePlayVoidedPurchase = {
+  orderId: string;
+  purchaseToken: string;
+  voidedTimeMillis?: string;
+  voidedReason?: number;
+  voidedSource?: number;
+};
+
+export type GooglePlayVoidedPurchasesRequest = {
+  /** Inclusive start time in epoch milliseconds (Play retains up to 30 days). */
+  startTime?: number;
+  /** Exclusive end time in epoch milliseconds. */
+  endTime?: number;
+  maxResults?: number;
+  token?: string;
+  /** 0 = one-time purchases only; 1 = both one-time and subscription refunds (default: 1). */
+  type?: 0 | 1;
+};
+
+export type GooglePlayVoidedPurchasesResponse = {
+  voidedPurchases: GooglePlayVoidedPurchase[];
+  nextPageToken: string | null;
 };
 
 export type GooglePlayProductPurchase = {
@@ -141,6 +181,12 @@ export type GooglePlayClient = {
   getSubscriptionV2(purchaseToken: string): Promise<GooglePlaySubscriptionV2>;
   /** Fetches a one-time managed product purchase. */
   getProductPurchase(productId: string, purchaseToken: string): Promise<GooglePlayProductPurchase>;
+  /** Fetches the exact paid order details (real total for $0 trials, intro offers, and one-time orders). */
+  getOrder?(orderId: string): Promise<GooglePlayOrder>;
+  /** Lists refunded/voided purchases (defaults to `type=1` covering both subscriptions and one-time orders). */
+  listVoidedPurchases?(
+    input?: GooglePlayVoidedPurchasesRequest,
+  ): Promise<GooglePlayVoidedPurchasesResponse>;
 };
 
 async function extractApiError(response: Response): Promise<string | null> {
@@ -237,10 +283,6 @@ export function createGooglePlayClient(options: GooglePlayClientOptions): Google
       const body = await requestJson(
         `/applications/${encodeURIComponent(packageName)}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken.trim())}`,
       );
-      const latestOrderId = asString(body.latestOrderId);
-      if (!latestOrderId) {
-        throw new GooglePlayApiError(502, "SubscriptionPurchaseV2 missing latestOrderId");
-      }
       const extIds = isRecord(body.externalAccountIdentifiers)
         ? body.externalAccountIdentifiers
         : undefined;
@@ -253,13 +295,23 @@ export function createGooglePlayClient(options: GooglePlayClientOptions): Google
           const offerDetails = isRecord(item.offerDetails) ? item.offerDetails : undefined;
           return {
             productId,
+            latestSuccessfulOrderId: asString(item.latestSuccessfulOrderId),
             expiryTime: asString(item.expiryTime),
             basePlanId: asString(offerDetails?.basePlanId),
             offerId: asString(offerDetails?.offerId),
+            autoRenewEnabled:
+              typeof autoRenew?.autoRenewEnabled === "boolean"
+                ? autoRenew.autoRenewEnabled
+                : undefined,
             recurringPrice: parseMoney(autoRenew?.recurringPrice),
           };
         })
         .filter((item): item is NonNullable<typeof item> => item !== null);
+
+      const latestOrderId = lineItems[0]?.latestSuccessfulOrderId ?? asString(body.latestOrderId);
+      if (!latestOrderId) {
+        throw new GooglePlayApiError(502, "SubscriptionPurchaseV2 missing latestOrderId");
+      }
 
       return {
         latestOrderId,
@@ -287,6 +339,57 @@ export function createGooglePlayClient(options: GooglePlayClientOptions): Google
         purchaseTimeMillis: asString(body.purchaseTimeMillis),
         obfuscatedExternalAccountId: asString(body.obfuscatedExternalAccountId),
         isTestPurchase: body.purchaseType === 0,
+      };
+    },
+
+    async getOrder(orderId: string) {
+      const body = await requestJson(
+        `/applications/${encodeURIComponent(packageName)}/orders/${encodeURIComponent(orderId.trim())}`,
+      );
+      const rawItems = Array.isArray(body.lineItems) ? body.lineItems.filter(isRecord) : [];
+      return {
+        orderId: asString(body.orderId) ?? orderId.trim(),
+        state: asString(body.state),
+        total: parseMoney(body.total),
+        lineItems: rawItems.map((item) => ({
+          productId: asString(item.productId),
+          total: parseMoney(item.total),
+        })),
+      };
+    },
+
+    async listVoidedPurchases(input: GooglePlayVoidedPurchasesRequest = {}) {
+      const params = new URLSearchParams();
+      params.set("type", String(input.type ?? 1));
+      if (input.startTime !== undefined)
+        params.set("startTime", String(Math.trunc(input.startTime)));
+      if (input.endTime !== undefined) params.set("endTime", String(Math.trunc(input.endTime)));
+      if (input.maxResults !== undefined) params.set("maxResults", String(input.maxResults));
+      if (input.token) params.set("token", input.token);
+
+      const body = await requestJson(
+        `/applications/${encodeURIComponent(packageName)}/purchases/voidedpurchases?${params.toString()}`,
+      );
+      const rawVoided = Array.isArray(body.voidedPurchases)
+        ? body.voidedPurchases.filter(isRecord)
+        : [];
+      const voidedPurchases: GooglePlayVoidedPurchase[] = [];
+      for (const item of rawVoided) {
+        const orderId = asString(item.orderId);
+        const purchaseToken = asString(item.purchaseToken);
+        if (!orderId || !purchaseToken) continue;
+        voidedPurchases.push({
+          orderId,
+          purchaseToken,
+          voidedTimeMillis: asString(item.voidedTimeMillis),
+          voidedReason: asNumber(item.voidedReason),
+          voidedSource: asNumber(item.voidedSource),
+        });
+      }
+      const pagination = isRecord(body.tokenPagination) ? body.tokenPagination : undefined;
+      return {
+        voidedPurchases,
+        nextPageToken: asString(pagination?.nextPageToken) ?? null,
       };
     },
   };

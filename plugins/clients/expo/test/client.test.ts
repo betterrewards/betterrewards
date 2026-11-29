@@ -290,7 +290,7 @@ describe("@betterrewards/expo client", () => {
     expect(removed).toHaveBeenCalledTimes(1);
   });
 
-  it("reports numeric Apple transaction IDs to /api/track/apple-transaction", async () => {
+  it("reports iOS transactionIds and Android purchaseTokens to /api/track/mobile-purchase", async () => {
     const calls: Array<{ url: string; body: string }> = [];
     const client = createBetterRewardsClient({
       instanceUrl: "https://rewards.example.com",
@@ -306,18 +306,39 @@ describe("@betterrewards/expo client", () => {
       },
     });
 
-    expect(await client.reportAppleTransaction("not-numeric")).toEqual({
+    expect(await client.reportPurchase({ transactionId: "not-numeric" })).toEqual({
       ok: false,
       reason: "invalid_transaction_id",
     });
+    expect(await client.reportPurchase({ purchaseToken: "   " })).toEqual({
+      ok: false,
+      reason: "invalid_purchase_token",
+    });
     expect(calls).toHaveLength(0);
 
-    const res = await client.reportAppleTransaction("2000000100000001");
-    expect(res).toEqual({ ok: true, result: "earned", reason: undefined });
+    const iosRes = await client.reportPurchase({ transactionId: "2000000100000001" });
+    expect(iosRes).toEqual({ ok: true, result: "earned", reason: undefined });
+
+    const androidRes = await client.reportPurchase({
+      purchaseToken: "gp_tok_abc123",
+      productId: "pro_monthly",
+      purchaseKind: "subscription",
+    });
+    expect(androidRes).toEqual({ ok: true, result: "earned", reason: undefined });
+
     expect(calls).toEqual([
       {
-        url: "https://rewards.example.com/api/track/apple-transaction",
-        body: JSON.stringify({ transactionId: "2000000100000001" }),
+        url: "https://rewards.example.com/api/track/mobile-purchase",
+        body: JSON.stringify({ platform: "ios", transactionId: "2000000100000001" }),
+      },
+      {
+        url: "https://rewards.example.com/api/track/mobile-purchase",
+        body: JSON.stringify({
+          platform: "android",
+          purchaseToken: "gp_tok_abc123",
+          productId: "pro_monthly",
+          purchaseKind: "subscription",
+        }),
       },
     ]);
   });

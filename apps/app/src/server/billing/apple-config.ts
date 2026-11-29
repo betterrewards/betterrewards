@@ -182,7 +182,7 @@ export async function getAppleIapPublicView(
     issuerId: cfg.issuerId,
     hasPrivateKey: Boolean(cfg.privateKeyPem),
     lastSyncedAt: cfg.lastSyncedAt,
-    reportTransactionUrl: new URL("/api/track/apple-transaction", appUrl).toString(),
+    reportTransactionUrl: new URL("/api/track/mobile-purchase", appUrl).toString(),
   };
 }
 

@@ -32,8 +32,8 @@ function GooglePlayPage() {
         title={isZh ? "Google Play Billing（Android）" : "Google Play Billing (Android)"}
         description={
           isZh
-            ? "通过 Google Cloud Pub/Sub 接收 RTDN 实时通知，调用 Play Developer API v3 核验订阅金额，并通过 obfuscatedAccountId 自动完成 Android 首购、续费与退款归因。"
-            : "Receive Google Play Real-Time Developer Notifications (RTDN) via Cloud Pub/Sub, verify subscription prices with Play Developer API v3, and attribute Android orders via obfuscatedAccountId."
+            ? "主力通过 POST /api/track/mobile-purchase 反查 Google Play Developer API（subscriptionsv2.get + orders.get）核验真实实付金额，后台每 12 小时自动定点对账到期续订与退款，可选接入 Cloud Pub/Sub 实时加速。"
+            : "Verify Android purchases on demand via POST /api/track/mobile-purchase (subscriptionsv2.get + orders.get for exact paid totals) with twice-daily renewal and voided-purchase reconciliation, plus optional Cloud Pub/Sub real-time push."
         }
       />
       <AdminIntegrationsTabs />
@@ -41,7 +41,7 @@ function GooglePlayPage() {
       <GooglePlayConnect config={config} canEdit={canEdit} />
 
       <Card
-        title={isZh ? "Google Play RTDN 事件日志" : "Google Play RTDN event log"}
+        title={isZh ? "Google Play 交易与对账事件日志" : "Google Play transaction & sync log"}
         className="mt-4"
       >
         {events.length === 0 ? (

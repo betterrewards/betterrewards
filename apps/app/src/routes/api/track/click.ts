@@ -1,3 +1,4 @@
+import { clickIdToAppAccountToken } from "@betterrewards/apple-iap";
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
@@ -50,10 +51,12 @@ export const Route = createFileRoute("/api/track/click")({
           constantTimeEqual(parsed.data.code.toLowerCase(), installCheckCode(ctx.env.AUTH_SECRET))
         ) {
           await recordInstallCheck(ctx.db, request.headers.get("origin"), new Date());
+          const checkClickId = installCheckClickId(ctx.env.AUTH_SECRET);
           return json(
             {
               installCheck: true,
-              clickId: installCheckClickId(ctx.env.AUTH_SECRET),
+              clickId: checkClickId,
+              appAccountToken: clickIdToAppAccountToken(checkClickId),
               cookieDays: 1,
             },
             { headers: cors },
@@ -76,6 +79,7 @@ export const Route = createFileRoute("/api/track/click")({
         return json(
           {
             clickId,
+            appAccountToken: clickIdToAppAccountToken(clickId),
             cookieDays: code.attributionWindowDays,
             attribution: code.attributionModel,
           },

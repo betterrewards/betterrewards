@@ -25,6 +25,8 @@ export const QUEUES = {
   payoutSync: "payout-sync",
   /** Low-frequency reconciliation of Apple App Store Notification History (renewals, refunds, expirations). */
   appleIapSync: "apple-iap-sync",
+  /** Low-frequency Google Play reconciliation (voidedpurchases.list + targeted expiry-based renewal polling). */
+  googlePlaySync: "google-play-sync",
   /** Send one notification email. data: services/notifications Notification */
   notification: "notification",
 } as const;

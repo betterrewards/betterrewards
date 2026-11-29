@@ -16,6 +16,7 @@ import {
   testAppleIapConnection,
 } from "../billing/apple-config";
 import { listBillingProviderEvents, syncAppleNotificationHistory } from "../billing/apple-process";
+import { syncGooglePlayReconciliation } from "../billing/google-play-process";
 import {
   disconnectGooglePlayConfig,
   getGooglePlayPublicView,
@@ -1111,6 +1112,16 @@ export const testGooglePlayConnectionFn = createServerFn({ method: "POST" }).han
   await requireOwner();
   const ctx = getContext();
   return testGooglePlayConnection(ctx.db, ctx.env);
+});
+
+export const syncGooglePlayFn = createServerFn({ method: "POST" }).handler(async () => {
+  await requireOwner();
+  const ctx = getContext();
+  return syncGooglePlayReconciliation({
+    db: ctx.db,
+    env: ctx.env,
+    jobs: ctx.jobs,
+  });
 });
 
 // --- RevenueCat (iOS + Android) -----------------------------------------------------------------

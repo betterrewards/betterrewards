@@ -1,7 +1,11 @@
 import {
+  classifyGooglePlayOneTimeNotification,
   classifyGooglePlaySubscriptionNotification,
   createGooglePlayClient,
+  GooglePlayApiError,
   type GooglePlayClient,
+  type GooglePlayMoney,
+  type GooglePlaySubscriptionV2,
   googlePlayCustomerKey,
   googlePlayMoneyToMinor,
   googlePlayPaymentKey,
@@ -10,72 +14,55 @@ import {
   parseGooglePlayPubSubEnvelope,
   verifyGooglePlayWebhookToken,
 } from "@betterrewards/google-play";
-import {
-  createId,
-  decideAttribution,
-  type LedgerEntry,
-  planEarning,
-  planReversal,
-} from "@betterrewards/core";
 import { isClickId } from "@betterrewards/sdk";
-import { and, asc, eq, inArray } from "drizzle-orm";
-import type { Database, Transaction as Tx } from "../db/index";
-import {
-  billingProviderEvents,
-  clicks,
-  commissionEntries,
-  commissionEntryItems,
-  mobileAttributionTokens,
-  referrals,
-} from "../db/schema/index";
+import { and, eq, like, lte } from "drizzle-orm";
+import type { Database } from "../db/index";
+import { mobileAttributionTokens, referrals } from "../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
-import { type JobSender, QUEUES } from "../queue";
-import { installCheckClickId, recordAttributionCheck } from "../services/install";
-import { loadAttributionPartners, loadPartnerTerms } from "../services/terms";
-import { type GooglePlayEnv, readGooglePlayConfig } from "./google-play-config";
+import type { JobSender } from "../queue";
+import {
+  type CanonicalBillingEvent,
+  type CanonicalOutcome,
+  recordAndApplyCanonicalEvent,
+} from "./canonical";
+import {
+  type GooglePlayEnv,
+  type GooglePlayResolvedConfig,
+  readGooglePlayConfig,
+  touchGooglePlayLastSyncedAt,
+} from "./google-play-config";
 
 const MAX_GOOGLE_PLAY_WEBHOOK_BYTES = 1024 * 1024;
-const ISO_CURRENCY = /^[a-z]{3}$/;
+const INITIAL_VOIDED_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
+const VOIDED_OVERLAP_MS = 60 * 60 * 1000;
+const VOIDED_MAX_LOOKBACK_MS = 29 * 24 * 60 * 60 * 1000;
+/** Google Play purchaseTokens become invalid 60 days after subscription expiry. */
+const TOKEN_EXPIRED_CUTOFF_MS = 60 * 24 * 60 * 60 * 1000;
+const RENEWAL_CHECK_BUFFER_MS = 15 * 60 * 1000;
+const MAX_VOIDED_PAGES = 20;
+const MAX_SUBSCRIPTIONS_PER_SYNC = 100;
 
-type Outcome = Record<string, unknown> & { result: string };
-
-function entryColumns(entry: LedgerEntry) {
-  return {
-    id: entry.id,
-    partnerId: entry.partnerId,
-    referralId: entry.referralId,
-    kind: entry.kind,
-    amount: entry.amount,
-    currency: entry.currency,
-    availableAt: entry.availableAt,
-    paymentKey: entry.paymentKey,
-    reversesEntryId: entry.reversesEntryId,
-    createdAt: entry.createdAt,
-  };
-}
-
-function toLedgerEntry(row: typeof commissionEntries.$inferSelect): LedgerEntry {
-  return {
-    id: row.id,
-    partnerId: row.partnerId,
-    referralId: row.referralId,
-    kind: row.kind,
-    amount: row.amount,
-    currency: row.currency,
-    state: row.state,
-    availableAt: row.availableAt,
-    paymentKey: row.paymentKey,
-    reversesEntryId: row.reversesEntryId,
-    createdAt: row.createdAt,
-  };
+function createConfiguredGooglePlayClient(
+  cfg: GooglePlayResolvedConfig,
+  override?: GooglePlayClient,
+  now?: () => Date,
+): GooglePlayClient | null {
+  if (override) return override;
+  if (!cfg.packageName || !cfg.serviceAccount) return null;
+  return createGooglePlayClient({
+    packageName: cfg.packageName,
+    serviceAccount: cfg.serviceAccount,
+    now,
+  });
 }
 
 async function resolveClickIdForAndroidAccount(
-  tx: Tx,
-  obfuscatedAccountId: string,
+  db: Database,
+  obfuscatedAccountId: string | undefined,
 ): Promise<string | null> {
+  if (!obfuscatedAccountId) return null;
   const trimmed = obfuscatedAccountId.trim();
-  const [bound] = await tx
+  const [bound] = await db
     .select({ clickId: mobileAttributionTokens.clickId })
     .from(mobileAttributionTokens)
     .where(
@@ -88,330 +75,573 @@ async function resolveClickIdForAndroidAccount(
   return isClickId(trimmed) ? trimmed : null;
 }
 
-async function resolveGooglePlayReferral(
-  tx: Tx,
-  input: {
-    purchaseToken: string;
-    linkedPurchaseToken?: string;
-    obfuscatedExternalAccountId?: string;
-    occurredAt: Date;
-    installCheckId: string | null;
-  },
-): Promise<{ referral: typeof referrals.$inferSelect | null; decision: string }> {
-  const primaryKey = googlePlayCustomerKey(input.purchaseToken);
-  const candidateKeys = input.linkedPurchaseToken
-    ? [primaryKey, googlePlayCustomerKey(input.linkedPurchaseToken)]
+function parseExpiryDate(expiryTime: string | undefined): Date | null {
+  if (!expiryTime) return null;
+  const ms = Date.parse(expiryTime);
+  return Number.isFinite(ms) ? new Date(ms) : null;
+}
+
+function computeNextSyncAt(sub: GooglePlaySubscriptionV2, now: Date): Date | null {
+  if (
+    sub.subscriptionState === "SUBSCRIPTION_STATE_EXPIRED" ||
+    sub.subscriptionState === "SUBSCRIPTION_STATE_REVOKED"
+  ) {
+    return null;
+  }
+  const expiry = parseExpiryDate(sub.lineItems[0]?.expiryTime);
+  if (!expiry) return new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+  const nowMs = now.getTime();
+  const expiryMs = expiry.getTime();
+  // Stop polling once past Google Play's 60-day token retention window.
+  if (nowMs - expiryMs >= TOKEN_EXPIRED_CUTOFF_MS) return null;
+
+  if (expiryMs > nowMs) {
+    return new Date(expiryMs + RENEWAL_CHECK_BUFFER_MS);
+  }
+  // Grace period / account hold backoff: 1d -> 3d -> 7d after expiry.
+  const pastMs = nowMs - expiryMs;
+  if (pastMs < 24 * 60 * 60 * 1000) return new Date(nowMs + 24 * 60 * 60 * 1000);
+  if (pastMs < 7 * 24 * 60 * 60 * 1000) return new Date(nowMs + 3 * 24 * 60 * 60 * 1000);
+  return new Date(nowMs + 7 * 24 * 60 * 60 * 1000);
+}
+
+/**
+ * Resolves the exact buyer-paid amount for a Google Play order via `orders.get` (so $0 free trials
+ * lock referrals without earning and intro/promo discounts book exact paid totals). Falls back to
+ * `fallbackMoney` (e.g. `recurringPrice`) only when `orders.get` is unavailable or returns 404.
+ */
+async function resolveExactPaidMoney(
+  client: GooglePlayClient,
+  orderId: string,
+  fallbackMoney?: GooglePlayMoney,
+): Promise<{ amountMinor: number; currency: string }> {
+  if (client.getOrder) {
+    try {
+      const order = await client.getOrder(orderId);
+      const money = order.total ?? order.lineItems[0]?.total;
+      if (money) {
+        return {
+          amountMinor: googlePlayMoneyToMinor(money),
+          currency: money.currencyCode.trim().toLowerCase(),
+        };
+      }
+    } catch (error) {
+      // Fall back when Orders API is unavailable (e.g. 404 on test/older order ids).
+      if (
+        !(error instanceof GooglePlayApiError && (error.status === 404 || error.status === 403))
+      ) {
+        throw error;
+      }
+    }
+  }
+  if (!fallbackMoney) return { amountMinor: 0, currency: "" };
+  return {
+    amountMinor: googlePlayMoneyToMinor(fallbackMoney),
+    currency: fallbackMoney.currencyCode.trim().toLowerCase(),
+  };
+}
+
+async function translateSubscriptionSnapshot(input: {
+  db: Database;
+  client: GooglePlayClient;
+  eventId: string;
+  eventType: string;
+  mode: "sandbox" | "live";
+  environment: string;
+  purchaseToken: string;
+  sub: GooglePlaySubscriptionV2;
+  fallbackProductId?: string;
+  occurredAt: Date;
+  now: Date;
+}): Promise<CanonicalBillingEvent> {
+  const { sub, purchaseToken, eventId, eventType, environment } = input;
+  if (input.mode === "live" && sub.isTestPurchase) {
+    return {
+      kind: "ignored",
+      provider: "google_play",
+      eventId,
+      eventType,
+      environment,
+      transactionId: sub.latestOrderId,
+      originalTransactionId: purchaseToken,
+      reason: "test_purchase_in_live_mode",
+    };
+  }
+
+  const primaryKey = googlePlayCustomerKey(purchaseToken);
+  const candidateKeys = sub.linkedPurchaseToken
+    ? [primaryKey, googlePlayCustomerKey(sub.linkedPurchaseToken)]
     : [primaryKey];
 
-  const [existing] = await tx
-    .select()
-    .from(referrals)
-    .where(inArray(referrals.stripeCustomerId, candidateKeys));
-  if (existing) return { referral: existing, decision: "existing" };
-
-  const rawAccount = input.obfuscatedExternalAccountId;
-  const clickId = rawAccount ? await resolveClickIdForAndroidAccount(tx, rawAccount) : null;
-  if (!clickId) return { referral: null, decision: "no_signal" };
-
-  if (input.installCheckId && clickId === input.installCheckId) {
-    await recordAttributionCheck(tx, input.occurredAt);
-    return { referral: null, decision: "install_check" };
-  }
-
-  const [click] = await tx
-    .select({ clickId: clicks.id, partnerId: clicks.partnerId, createdAt: clicks.createdAt })
-    .from(clicks)
-    .where(eq(clicks.id, clickId));
-
-  const partners = await loadAttributionPartners(tx, click ? [click.partnerId] : []);
-  const decision = decideAttribution({
-    existingReferral: null,
-    promotionCodePartnerId: null,
-    click: click ?? null,
-    partners,
-    occurredAt: input.occurredAt,
-  });
-  if (decision.kind !== "new") {
-    return { referral: null, decision: decision.kind === "none" ? decision.reason : decision.kind };
-  }
-
-  await tx
-    .insert(referrals)
-    .values({
-      id: createId("ref"),
-      partnerId: decision.partnerId,
-      stripeCustomerId: primaryKey,
-      source: decision.source,
-      clickId: decision.clickId,
-      promotionCodeId: null,
-      subscriptionStatus: "active",
-    })
-    .onConflictDoNothing({ target: referrals.stripeCustomerId });
-
-  const [created] = await tx
-    .select()
-    .from(referrals)
-    .where(eq(referrals.stripeCustomerId, primaryKey));
-  return { referral: created ?? null, decision: `new_${decision.source}` };
-}
-
-async function applyGooglePlayReversal(
-  db: Database,
-  input: {
-    eventId: string;
-    orderId: string;
-    reason: string;
-    now: Date;
-  },
-): Promise<Outcome> {
-  const paymentKey = googlePlayPaymentKey(input.orderId);
-  return db.transaction(async (tx) => {
-    const [earning] = await tx
-      .select()
-      .from(commissionEntries)
-      .where(
-        and(eq(commissionEntries.kind, "earning"), eq(commissionEntries.paymentKey, paymentKey)),
-      )
-      .for("update");
-    if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
-
-    const reversals = await tx
-      .select()
-      .from(commissionEntries)
-      .where(eq(commissionEntries.reversesEntryId, earning.id));
-
-    const chargeAmount = earning.commissionableRevenue ?? earning.amount;
-    const plan = planReversal({
-      earning: toLedgerEntry(earning),
-      existingReversals: reversals.map(toLedgerEntry),
-      chargeAmount,
-      reversedAmount: chargeAmount,
-      now: input.now,
-    });
-    if (plan.action === "none") {
-      return { result: "skipped", reason: plan.reason, entryId: earning.id };
-    }
-    if (plan.action === "reverse") {
-      await tx.insert(commissionEntries).values({
-        ...entryColumns(plan.entry),
-        programId: earning.programId,
-        stripeEventId: input.eventId,
-      });
-      return { result: "reversed", entryId: plan.entry.id, amount: plan.entry.amount };
-    }
-
-    await tx
-      .update(commissionEntries)
-      .set({ state: "void", voidReason: input.reason })
-      .where(
-        and(inArray(commissionEntries.id, plan.entryIds), eq(commissionEntries.state, "pending")),
-      );
-    return { result: "voided", entryIds: plan.entryIds };
-  });
-}
-
-async function dispatchGooglePlayNotification(input: {
-  db: Database;
-  jobs: JobSender;
-  authSecret: string;
-  eventId: string;
-  mode: "sandbox" | "live";
-  client: GooglePlayClient;
-  parsed: ParsedGooglePlayRtdn;
-  now: Date;
-}): Promise<{
-  outcome: Outcome;
-  transactionId: string | null;
-  originalTransactionId: string | null;
-}> {
-  const { notification } = input.parsed;
-  const occurredAt = notification.eventTimeMillis
-    ? new Date(Number(notification.eventTimeMillis))
-    : input.now;
-
-  if (notification.testNotification) {
+  if (sub.subscriptionState === "SUBSCRIPTION_STATE_REVOKED") {
     return {
-      outcome: { result: "test_received", packageName: notification.packageName },
-      transactionId: null,
-      originalTransactionId: null,
-    };
-  }
-
-  if (notification.voidedPurchaseNotification) {
-    const voided = notification.voidedPurchaseNotification;
-    const outcome = await applyGooglePlayReversal(input.db, {
-      eventId: input.eventId,
-      orderId: voided.orderId,
-      reason: "google_play_voided",
-      now: input.now,
-    });
-    return {
-      outcome,
-      transactionId: voided.orderId,
-      originalTransactionId: voided.purchaseToken,
-    };
-  }
-
-  if (notification.subscriptionNotification) {
-    const subEvent = notification.subscriptionNotification;
-    const action = classifyGooglePlaySubscriptionNotification(subEvent.notificationType);
-    if (action === "ignore") {
-      return {
-        outcome: { result: "ignored", notificationType: subEvent.notificationType },
-        transactionId: null,
-        originalTransactionId: subEvent.purchaseToken,
-      };
-    }
-
-    const sub = await input.client.getSubscriptionV2(subEvent.purchaseToken);
-    if (input.mode === "live" && sub.isTestPurchase) {
-      return {
-        outcome: { result: "ignored", reason: "test_purchase_in_live_mode" },
-        transactionId: sub.latestOrderId,
-        originalTransactionId: subEvent.purchaseToken,
-      };
-    }
-
-    if (action === "reversal") {
-      const outcome = await applyGooglePlayReversal(input.db, {
-        eventId: input.eventId,
-        orderId: sub.latestOrderId,
-        reason: "google_play_revoked",
-        now: input.now,
-      });
-      return {
-        outcome,
-        transactionId: sub.latestOrderId,
-        originalTransactionId: subEvent.purchaseToken,
-      };
-    }
-
-    if (action === "subscription_ended") {
-      const candidateKeys = sub.linkedPurchaseToken
-        ? [
-            googlePlayCustomerKey(subEvent.purchaseToken),
-            googlePlayCustomerKey(sub.linkedPurchaseToken),
-          ]
-        : [googlePlayCustomerKey(subEvent.purchaseToken)];
-      const updated = await input.db
-        .update(referrals)
-        .set({ subscriptionStatus: "expired", subscriptionEndedAt: occurredAt })
-        .where(inArray(referrals.stripeCustomerId, candidateKeys))
-        .returning({ id: referrals.id });
-      return {
-        outcome:
-          updated.length > 0
-            ? { result: "subscription_ended", referralId: updated[0]?.id }
-            : { result: "skipped", reason: "customer_not_referred" },
-        transactionId: sub.latestOrderId,
-        originalTransactionId: subEvent.purchaseToken,
-      };
-    }
-
-    // Earning: PURCHASED / RENEWED / RECOVERED
-    const lineItem = sub.lineItems[0];
-    const outcome = await input.db.transaction(async (tx) => {
-      const { referral, decision } = await resolveGooglePlayReferral(tx, {
-        purchaseToken: subEvent.purchaseToken,
-        linkedPurchaseToken: sub.linkedPurchaseToken,
-        obfuscatedExternalAccountId: sub.obfuscatedExternalAccountId,
-        occurredAt,
-        installCheckId: installCheckClickId(input.authSecret),
-      });
-      if (!referral) return { result: "unattributed", reason: decision };
-
-      const money = lineItem?.recurringPrice;
-      const currency = money?.currencyCode.trim().toLowerCase() ?? "";
-      const amountMinor = money ? googlePlayMoneyToMinor(money) : 0;
-      if (amountMinor <= 0 || !ISO_CURRENCY.test(currency)) {
-        return { result: "skipped", reason: "nothing_paid", referralId: referral.id, decision };
-      }
-
-      const terms = await loadPartnerTerms(tx, referral.partnerId);
-      if (!terms) return { result: "skipped", reason: "partner_missing", referralId: referral.id };
-
-      const [first] = await tx
-        .select({ createdAt: commissionEntries.createdAt })
-        .from(commissionEntries)
-        .where(
-          and(eq(commissionEntries.referralId, referral.id), eq(commissionEntries.kind, "earning")),
-        )
-        .orderBy(asc(commissionEntries.createdAt))
-        .limit(1);
-
-      const productId =
-        lineItem?.productId ?? subEvent.subscriptionId ?? "google_play_subscription";
-      const plan = planEarning({
-        payment: {
-          paymentKey: googlePlayPaymentKey(sub.latestOrderId),
-          currency,
-          occurredAt,
-          lineItems: [{ amount: amountMinor, taxAmount: 0, stripeProductId: productId }],
-        },
-        partnerId: terms.partnerId,
-        partnerStatus: terms.status,
-        referralId: referral.id,
-        firstEarnedAt: first?.createdAt,
-        program: terms.program,
-        override: terms.override,
-        now: input.now,
-      });
-      if (plan.action === "skip") {
-        return { result: "skipped", reason: plan.reason, referralId: referral.id, decision };
-      }
-
-      const inserted = await tx
-        .insert(commissionEntries)
-        .values({
-          ...entryColumns(plan.entry),
-          programId: terms.programId,
-          commissionableRevenue: plan.commissionableRevenue,
-          stripeEventId: input.eventId,
-        })
-        .onConflictDoNothing()
-        .returning({ id: commissionEntries.id });
-      if (inserted.length === 0) {
-        return { result: "skipped", reason: "already_earned", referralId: referral.id, decision };
-      }
-
-      const eligible = new Set(terms.program.eligibleStripeProductIds);
-      await tx.insert(commissionEntryItems).values({
-        entryId: plan.entry.id,
-        position: 0,
-        stripeProductId: productId,
-        amount: amountMinor,
-        eligible: eligible.size === 0 || eligible.has(productId),
-      });
-
-      return {
-        result: "earned",
-        entryId: plan.entry.id,
-        amount: plan.entry.amount,
-        currency: plan.entry.currency,
-        referralId: referral.id,
-        decision,
-      };
-    });
-
-    if (outcome.result === "earned" && typeof outcome.entryId === "string") {
-      await input.jobs.send(
-        QUEUES.notification,
-        { type: "commission_earned", entryId: outcome.entryId },
-        { singletonKey: `earned:${outcome.entryId}` },
-      );
-    }
-
-    return {
-      outcome,
+      kind: "transaction.refunded",
+      provider: "google_play",
+      eventId,
+      eventType,
+      environment,
       transactionId: sub.latestOrderId,
-      originalTransactionId: subEvent.purchaseToken,
+      originalTransactionId: purchaseToken,
+      paymentKey: googlePlayPaymentKey(sub.latestOrderId),
+      reason: "google_play_revoked",
     };
   }
+
+  if (sub.subscriptionState === "SUBSCRIPTION_STATE_EXPIRED") {
+    return {
+      kind: "subscription.expired",
+      provider: "google_play",
+      eventId,
+      eventType,
+      environment,
+      transactionId: sub.latestOrderId,
+      originalTransactionId: purchaseToken,
+      candidateCustomerKeys: candidateKeys,
+      endedAt: parseExpiryDate(sub.lineItems[0]?.expiryTime) ?? input.occurredAt,
+    };
+  }
+
+  const lineItem = sub.lineItems[0];
+  const { amountMinor, currency } = await resolveExactPaidMoney(
+    input.client,
+    sub.latestOrderId,
+    lineItem?.recurringPrice,
+  );
+  const clickId = await resolveClickIdForAndroidAccount(input.db, sub.obfuscatedExternalAccountId);
 
   return {
-    outcome: { result: "ignored", reason: "unsupported_notification" },
-    transactionId: null,
-    originalTransactionId: null,
+    kind: "transaction.succeeded",
+    provider: "google_play",
+    eventId,
+    eventType,
+    environment,
+    transactionId: sub.latestOrderId,
+    originalTransactionId: purchaseToken,
+    customerKey: primaryKey,
+    candidateCustomerKeys: candidateKeys,
+    paymentKey: googlePlayPaymentKey(sub.latestOrderId),
+    productId: lineItem?.productId ?? input.fallbackProductId ?? "google_play_subscription",
+    amountMinor,
+    currency,
+    occurredAt: input.occurredAt,
+    isOneTime: false,
+    subscriptionExpiresAt: parseExpiryDate(lineItem?.expiryTime),
+    nextSyncAt: computeNextSyncAt(sub, input.now),
+    attribution: { clickId },
+  };
+}
+
+export type ReportGooglePlayPurchaseResult =
+  | {
+      ok: true;
+      duplicate: boolean;
+      type: string;
+      orderId: string;
+      outcome: CanonicalOutcome;
+    }
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      message: string;
+    };
+
+/**
+ * Primary zero-Pub/Sub Android ingestion path (`POST /api/track/mobile-purchase` with `platform: "android"`).
+ *
+ * Verifies the `purchaseToken` directly against Google Play Developer API v3 (`subscriptionsv2.get`
+ * or `products.get` + `orders.get` for exact paid totals), never trusting client-supplied amounts
+ * or states. Stores `subscriptionExpiresAt` + `nextSyncAt` so the 12h reconciliation job tracks
+ * renewals automatically even without Cloud Pub/Sub configured.
+ */
+export async function reportGooglePlayPurchase(input: {
+  purchaseToken: string;
+  productId?: string;
+  purchaseKind?: "subscription" | "one_time";
+  db: Database;
+  env: GooglePlayEnv;
+  jobs: JobSender;
+  client?: GooglePlayClient;
+  now?: () => Date;
+}): Promise<ReportGooglePlayPurchaseResult> {
+  const cfg = await readGooglePlayConfig(input.db, input.env);
+  const now = (input.now ?? (() => new Date()))();
+  const client = createConfiguredGooglePlayClient(cfg, input.client, () => now);
+  if (!cfg.enabled || !cfg.packageName || !client) {
+    return {
+      ok: false,
+      status: 503,
+      code: "not_configured",
+      message: "Google Play Billing is not configured",
+    };
+  }
+
+  const environment = cfg.mode === "live" ? "Production" : "Sandbox";
+  const token = input.purchaseToken.trim();
+
+  if (input.purchaseKind === "one_time") {
+    if (!input.productId?.trim()) {
+      return {
+        ok: false,
+        status: 400,
+        code: "missing_product_id",
+        message: "productId is required when purchaseKind is 'one_time'",
+      };
+    }
+    let purchase;
+    try {
+      purchase = await client.getProductPurchase(input.productId.trim(), token);
+    } catch (error) {
+      if (error instanceof GooglePlayApiError) {
+        return {
+          ok: false,
+          status: error.status === 404 || error.status === 400 ? 404 : 502,
+          code:
+            error.status === 404 || error.status === 400
+              ? "purchase_not_found"
+              : "google_play_api_error",
+          message: error.apiMessage ?? `Google Play API error (HTTP ${error.status})`,
+        };
+      }
+      throw error;
+    }
+
+    if (cfg.mode === "live" && purchase.isTestPurchase) {
+      return {
+        ok: true,
+        duplicate: false,
+        type: "ONE_TIME_PURCHASE",
+        orderId: purchase.orderId,
+        outcome: { result: "ignored", reason: "test_purchase_in_live_mode" },
+      };
+    }
+
+    const eventType = purchase.purchaseState === 1 ? "ONE_TIME_CANCELED" : "ONE_TIME_PURCHASE";
+    const eventId =
+      purchase.purchaseState === 1
+        ? `gplay:otp-rev:${purchase.orderId}`
+        : `gplay:otp:${purchase.orderId}`;
+
+    let canonical: CanonicalBillingEvent;
+    if (purchase.purchaseState === 1) {
+      canonical = {
+        kind: "transaction.refunded",
+        provider: "google_play",
+        eventId,
+        eventType,
+        environment,
+        transactionId: purchase.orderId,
+        originalTransactionId: token,
+        paymentKey: googlePlayPaymentKey(purchase.orderId),
+        reason: "google_play_canceled",
+      };
+    } else {
+      const { amountMinor, currency } = await resolveExactPaidMoney(client, purchase.orderId);
+      const clickId = await resolveClickIdForAndroidAccount(
+        input.db,
+        purchase.obfuscatedExternalAccountId,
+      );
+      const customerKey = googlePlayCustomerKey(token);
+      canonical = {
+        kind: "transaction.succeeded",
+        provider: "google_play",
+        eventId,
+        eventType,
+        environment,
+        transactionId: purchase.orderId,
+        originalTransactionId: token,
+        customerKey,
+        candidateCustomerKeys: [customerKey],
+        paymentKey: googlePlayPaymentKey(purchase.orderId),
+        productId: input.productId.trim(),
+        amountMinor,
+        currency,
+        occurredAt: purchase.purchaseTimeMillis
+          ? new Date(Number(purchase.purchaseTimeMillis))
+          : now,
+        isOneTime: true,
+        attribution: { clickId },
+      };
+    }
+
+    const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
+      db: input.db,
+      jobs: input.jobs,
+      authSecret: input.env.AUTH_SECRET,
+      event: canonical,
+      now,
+    });
+    return { ok: true, duplicate, type: eventType, orderId: purchase.orderId, outcome };
+  }
+
+  // Subscription claim (default)
+  let sub: GooglePlaySubscriptionV2;
+  try {
+    sub = await client.getSubscriptionV2(token);
+  } catch (error) {
+    if (error instanceof GooglePlayApiError) {
+      return {
+        ok: false,
+        status: error.status === 404 || error.status === 400 ? 404 : 502,
+        code:
+          error.status === 404 || error.status === 400
+            ? "purchase_not_found"
+            : "google_play_api_error",
+        message: error.apiMessage ?? `Google Play API error (HTTP ${error.status})`,
+      };
+    }
+    throw error;
+  }
+
+  const eventType =
+    sub.subscriptionState === "SUBSCRIPTION_STATE_REVOKED"
+      ? "SUBSCRIPTION_REVOKED"
+      : sub.subscriptionState === "SUBSCRIPTION_STATE_EXPIRED"
+        ? "SUBSCRIPTION_EXPIRED"
+        : "SUBSCRIPTION_CLAIM";
+  const eventId =
+    sub.subscriptionState === "SUBSCRIPTION_STATE_REVOKED"
+      ? `gplay:sub-rev:${sub.latestOrderId}`
+      : sub.subscriptionState === "SUBSCRIPTION_STATE_EXPIRED"
+        ? `gplay:sub-exp:${token}`
+        : `gplay:sub:${sub.latestOrderId}`;
+
+  const canonical = await translateSubscriptionSnapshot({
+    db: input.db,
+    client,
+    eventId,
+    eventType,
+    mode: cfg.mode,
+    environment,
+    purchaseToken: token,
+    sub,
+    fallbackProductId: input.productId?.trim() || undefined,
+    occurredAt: sub.startTime ? new Date(sub.startTime) : now,
+    now,
+  });
+
+  const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
+    db: input.db,
+    jobs: input.jobs,
+    authSecret: input.env.AUTH_SECRET,
+    event: canonical,
+    now,
+  });
+
+  return {
+    ok: true,
+    duplicate,
+    type: eventType,
+    orderId: sub.latestOrderId,
+    outcome,
+  };
+}
+
+export type SyncGooglePlayResult = {
+  skipped: boolean;
+  reason?: string;
+  voidedFetched: number;
+  voidedProcessed: number;
+  subscriptionsChecked: number;
+  subscriptionsUpdated: number;
+  failed: number;
+  syncedAt: string | null;
+};
+
+/**
+ * Low-frequency reconciliation job (default every 12h + manual Admin trigger) for Google Play:
+ * 1. Polls `purchases.voidedpurchases.list?type=1` for both subscription & one-time refunds.
+ * 2. Performs targeted renewal checks via `subscriptionsv2.get` only for `gplay:*` referrals whose
+ *    `nextSyncAt <= now`, stopping automatically once a subscription has been expired > 60 days.
+ */
+export async function syncGooglePlayReconciliation(input: {
+  db: Database;
+  env: GooglePlayEnv;
+  jobs: JobSender;
+  client?: GooglePlayClient;
+  now?: () => Date;
+  startTimeMs?: number;
+}): Promise<SyncGooglePlayResult> {
+  const cfg = await readGooglePlayConfig(input.db, input.env);
+  const now = (input.now ?? (() => new Date()))();
+  const client = createConfiguredGooglePlayClient(cfg, input.client, () => now);
+  if (!cfg.enabled || !cfg.packageName || !client) {
+    return {
+      skipped: true,
+      reason: "not_configured",
+      voidedFetched: 0,
+      voidedProcessed: 0,
+      subscriptionsChecked: 0,
+      subscriptionsUpdated: 0,
+      failed: 0,
+      syncedAt: cfg.lastSyncedAt,
+    };
+  }
+
+  const environment = cfg.mode === "live" ? "Production" : "Sandbox";
+  const endTime = now.getTime();
+  const parsedLastSync = cfg.lastSyncedAt ? Date.parse(cfg.lastSyncedAt) : Number.NaN;
+  const rawStart =
+    input.startTimeMs ??
+    (Number.isFinite(parsedLastSync)
+      ? parsedLastSync - VOIDED_OVERLAP_MS
+      : endTime - INITIAL_VOIDED_LOOKBACK_MS);
+  const startTime = Math.max(endTime - VOIDED_MAX_LOOKBACK_MS, Math.min(rawStart, endTime - 1000));
+
+  let voidedFetched = 0;
+  let voidedProcessed = 0;
+  let subscriptionsChecked = 0;
+  let subscriptionsUpdated = 0;
+  let failed = 0;
+
+  // 1. Reconcile all voided/refunded purchases (subscriptions + one-time via type=1).
+  if (client.listVoidedPurchases) {
+    let token: string | undefined;
+    for (let page = 0; page < MAX_VOIDED_PAGES; page++) {
+      const res = await client.listVoidedPurchases({
+        startTime,
+        endTime,
+        type: 1,
+        token,
+      });
+      for (const item of res.voidedPurchases) {
+        voidedFetched += 1;
+        try {
+          const result = await recordAndApplyCanonicalEvent({
+            db: input.db,
+            jobs: input.jobs,
+            authSecret: input.env.AUTH_SECRET,
+            event: {
+              kind: "transaction.refunded",
+              provider: "google_play",
+              eventId: `gplay:void:${item.orderId}`,
+              eventType: "VOIDED_PURCHASE_SYNC",
+              environment,
+              transactionId: item.orderId,
+              originalTransactionId: item.purchaseToken,
+              paymentKey: googlePlayPaymentKey(item.orderId),
+              reason: "google_play_voided",
+            },
+            now,
+          });
+          if (!result.duplicate) voidedProcessed += 1;
+        } catch (error) {
+          failed += 1;
+          console.error("[google-play] failed to reconcile voided purchase", error);
+        }
+      }
+      if (!res.nextPageToken) break;
+      token = res.nextPageToken;
+    }
+  }
+
+  // 2. Targeted renewal / expiration checks for due Google Play subscriptions.
+  const dueReferrals = await input.db
+    .select()
+    .from(referrals)
+    .where(and(like(referrals.stripeCustomerId, "gplay:%"), lte(referrals.nextSyncAt, now)))
+    .limit(MAX_SUBSCRIPTIONS_PER_SYNC);
+
+  for (const ref of dueReferrals) {
+    const purchaseToken = ref.stripeCustomerId.slice("gplay:".length);
+    if (!purchaseToken) continue;
+
+    // Stop polling once past Google Play's 60-day post-expiry token validity window.
+    if (
+      ref.subscriptionExpiresAt &&
+      now.getTime() - ref.subscriptionExpiresAt.getTime() >= TOKEN_EXPIRED_CUTOFF_MS
+    ) {
+      await input.db
+        .update(referrals)
+        .set({
+          subscriptionStatus: "expired",
+          subscriptionEndedAt: ref.subscriptionEndedAt ?? ref.subscriptionExpiresAt,
+          nextSyncAt: null,
+          updatedAt: now,
+        })
+        .where(eq(referrals.id, ref.id));
+      continue;
+    }
+
+    subscriptionsChecked += 1;
+    try {
+      const sub = await client.getSubscriptionV2(purchaseToken);
+      const isExpired = sub.subscriptionState === "SUBSCRIPTION_STATE_EXPIRED";
+      const isRevoked = sub.subscriptionState === "SUBSCRIPTION_STATE_REVOKED";
+      const eventId = isRevoked
+        ? `gplay:sync-rev:${sub.latestOrderId}`
+        : isExpired
+          ? `gplay:sync-exp:${purchaseToken}`
+          : `gplay:sync:${sub.latestOrderId}`;
+      const eventType = isRevoked
+        ? "SUBSCRIPTION_REVOKED_SYNC"
+        : isExpired
+          ? "SUBSCRIPTION_EXPIRED_SYNC"
+          : "SUBSCRIPTION_RENEWAL_SYNC";
+
+      const canonical = await translateSubscriptionSnapshot({
+        db: input.db,
+        client,
+        eventId,
+        eventType,
+        mode: cfg.mode,
+        environment,
+        purchaseToken,
+        sub,
+        occurredAt: now,
+        now,
+      });
+
+      const result = await recordAndApplyCanonicalEvent({
+        db: input.db,
+        jobs: input.jobs,
+        authSecret: input.env.AUTH_SECRET,
+        event: canonical,
+        now,
+      });
+
+      // Always advance nextSyncAt even if the latest order was already recorded (grace period / unchanged period).
+      if (result.duplicate && !isExpired && !isRevoked) {
+        await input.db
+          .update(referrals)
+          .set({
+            subscriptionExpiresAt: parseExpiryDate(sub.lineItems[0]?.expiryTime),
+            nextSyncAt: computeNextSyncAt(sub, now),
+            updatedAt: now,
+          })
+          .where(eq(referrals.id, ref.id));
+      } else {
+        subscriptionsUpdated += 1;
+      }
+    } catch (error) {
+      if (error instanceof GooglePlayApiError && (error.status === 410 || error.status === 404)) {
+        // Token expired (>60d) or gone — stop polling cleanly.
+        await input.db
+          .update(referrals)
+          .set({
+            subscriptionStatus: "expired",
+            subscriptionEndedAt: ref.subscriptionEndedAt ?? now,
+            nextSyncAt: null,
+            updatedAt: now,
+          })
+          .where(eq(referrals.id, ref.id));
+        continue;
+      }
+      failed += 1;
+      console.error("[google-play] failed to poll subscription", ref.id, error);
+    }
+  }
+
+  await touchGooglePlayLastSyncedAt(input.db, now);
+  return {
+    skipped: false,
+    voidedFetched,
+    voidedProcessed,
+    subscriptionsChecked,
+    subscriptionsUpdated,
+    failed,
+    syncedAt: now.toISOString(),
   };
 }
 
@@ -428,8 +658,204 @@ function eventTypeLabel(parsed: ParsedGooglePlayRtdn): string {
   return "UNKNOWN";
 }
 
+async function translateGooglePlayRtdn(input: {
+  db: Database;
+  eventId: string;
+  eventType: string;
+  mode: "sandbox" | "live";
+  environment: string;
+  client: GooglePlayClient;
+  parsed: ParsedGooglePlayRtdn;
+  now: Date;
+}): Promise<CanonicalBillingEvent> {
+  const { notification } = input.parsed;
+  const occurredAt = notification.eventTimeMillis
+    ? new Date(Number(notification.eventTimeMillis))
+    : input.now;
+
+  if (notification.testNotification) {
+    return {
+      kind: "test",
+      provider: "google_play",
+      eventId: input.eventId,
+      eventType: input.eventType,
+      environment: input.environment,
+      extraOutcome: { packageName: notification.packageName },
+    };
+  }
+
+  if (notification.voidedPurchaseNotification) {
+    const voided = notification.voidedPurchaseNotification;
+    return {
+      kind: "transaction.refunded",
+      provider: "google_play",
+      eventId: input.eventId,
+      eventType: input.eventType,
+      environment: input.environment,
+      transactionId: voided.orderId,
+      originalTransactionId: voided.purchaseToken,
+      paymentKey: googlePlayPaymentKey(voided.orderId),
+      reason: "google_play_voided",
+    };
+  }
+
+  if (notification.oneTimeProductNotification) {
+    const otp = notification.oneTimeProductNotification;
+    const action = classifyGooglePlayOneTimeNotification(otp.notificationType);
+    if (action === "ignore") {
+      return {
+        kind: "ignored",
+        provider: "google_play",
+        eventId: input.eventId,
+        eventType: input.eventType,
+        environment: input.environment,
+        originalTransactionId: otp.purchaseToken,
+      };
+    }
+    const purchase = await input.client.getProductPurchase(otp.sku, otp.purchaseToken);
+    if (input.mode === "live" && purchase.isTestPurchase) {
+      return {
+        kind: "ignored",
+        provider: "google_play",
+        eventId: input.eventId,
+        eventType: input.eventType,
+        environment: input.environment,
+        transactionId: purchase.orderId,
+        originalTransactionId: otp.purchaseToken,
+        reason: "test_purchase_in_live_mode",
+      };
+    }
+    if (action === "reversal") {
+      return {
+        kind: "transaction.refunded",
+        provider: "google_play",
+        eventId: input.eventId,
+        eventType: input.eventType,
+        environment: input.environment,
+        transactionId: purchase.orderId,
+        originalTransactionId: otp.purchaseToken,
+        paymentKey: googlePlayPaymentKey(purchase.orderId),
+        reason: "google_play_canceled",
+      };
+    }
+    const { amountMinor, currency } = await resolveExactPaidMoney(input.client, purchase.orderId);
+    const clickId = await resolveClickIdForAndroidAccount(
+      input.db,
+      purchase.obfuscatedExternalAccountId,
+    );
+    const customerKey = googlePlayCustomerKey(otp.purchaseToken);
+    return {
+      kind: "transaction.succeeded",
+      provider: "google_play",
+      eventId: input.eventId,
+      eventType: input.eventType,
+      environment: input.environment,
+      transactionId: purchase.orderId,
+      originalTransactionId: otp.purchaseToken,
+      customerKey,
+      candidateCustomerKeys: [customerKey],
+      paymentKey: googlePlayPaymentKey(purchase.orderId),
+      productId: otp.sku,
+      amountMinor,
+      currency,
+      occurredAt,
+      isOneTime: true,
+      attribution: { clickId },
+    };
+  }
+
+  if (notification.subscriptionNotification) {
+    const subEvent = notification.subscriptionNotification;
+    const action = classifyGooglePlaySubscriptionNotification(subEvent.notificationType);
+    if (action === "ignore") {
+      return {
+        kind: "ignored",
+        provider: "google_play",
+        eventId: input.eventId,
+        eventType: input.eventType,
+        environment: input.environment,
+        originalTransactionId: subEvent.purchaseToken,
+        extraOutcome: { notificationType: subEvent.notificationType },
+      };
+    }
+
+    const sub = await input.client.getSubscriptionV2(subEvent.purchaseToken);
+    if (input.mode === "live" && sub.isTestPurchase) {
+      return {
+        kind: "ignored",
+        provider: "google_play",
+        eventId: input.eventId,
+        eventType: input.eventType,
+        environment: input.environment,
+        transactionId: sub.latestOrderId,
+        originalTransactionId: subEvent.purchaseToken,
+        reason: "test_purchase_in_live_mode",
+      };
+    }
+
+    if (action === "reversal") {
+      return {
+        kind: "transaction.refunded",
+        provider: "google_play",
+        eventId: input.eventId,
+        eventType: input.eventType,
+        environment: input.environment,
+        transactionId: sub.latestOrderId,
+        originalTransactionId: subEvent.purchaseToken,
+        paymentKey: googlePlayPaymentKey(sub.latestOrderId),
+        reason: "google_play_revoked",
+      };
+    }
+
+    if (action === "subscription_ended") {
+      const candidateKeys = sub.linkedPurchaseToken
+        ? [
+            googlePlayCustomerKey(subEvent.purchaseToken),
+            googlePlayCustomerKey(sub.linkedPurchaseToken),
+          ]
+        : [googlePlayCustomerKey(subEvent.purchaseToken)];
+      return {
+        kind: "subscription.expired",
+        provider: "google_play",
+        eventId: input.eventId,
+        eventType: input.eventType,
+        environment: input.environment,
+        transactionId: sub.latestOrderId,
+        originalTransactionId: subEvent.purchaseToken,
+        candidateCustomerKeys: candidateKeys,
+        endedAt: occurredAt,
+      };
+    }
+
+    return translateSubscriptionSnapshot({
+      db: input.db,
+      client: input.client,
+      eventId: input.eventId,
+      eventType: input.eventType,
+      mode: input.mode,
+      environment: input.environment,
+      purchaseToken: subEvent.purchaseToken,
+      sub,
+      fallbackProductId: subEvent.subscriptionId,
+      occurredAt,
+      now: input.now,
+    });
+  }
+
+  return {
+    kind: "ignored",
+    provider: "google_play",
+    eventId: input.eventId,
+    eventType: input.eventType,
+    environment: input.environment,
+    reason: "unsupported_notification",
+  };
+}
+
 /**
- * Inbound Pub/Sub Push webhook handler for Google Play Real-Time Developer Notifications (RTDN).
+ * Optional real-time Cloud Pub/Sub Push webhook handler for Google Play RTDN
+ * (`POST /api/webhooks/google-play?token=...`). Translates RTDN messages into the same
+ * `CanonicalBillingEvent` pipeline as `reportGooglePlayPurchase` and `syncGooglePlayReconciliation`.
  */
 export async function ingestGooglePlayWebhook(input: {
   request: Request;
@@ -469,63 +895,36 @@ export async function ingestGooglePlayWebhook(input: {
     return errorResponse(400, "invalid_rtdn", "Failed to parse Google Play RTDN payload");
   }
 
+  const now = (input.now ?? (() => new Date()))();
   const eventId = `gplay:${parsed.messageId}`;
   const eventType = eventTypeLabel(parsed);
   const environment = cfg.mode === "live" ? "Production" : "Sandbox";
-  const inserted = await input.db
-    .insert(billingProviderEvents)
-    .values({
-      id: eventId,
-      provider: "google_play",
-      eventType,
-      environment,
-      status: "received",
-    })
-    .onConflictDoNothing({ target: billingProviderEvents.id })
-    .returning({ id: billingProviderEvents.id });
+  const client = createConfiguredGooglePlayClient(cfg, input.client, () => now);
+  if (!client) {
+    return errorResponse(503, "not_configured", "Google Play Billing is not configured");
+  }
 
-  if (inserted.length === 0) {
+  const canonical = await translateGooglePlayRtdn({
+    db: input.db,
+    eventId,
+    eventType,
+    mode: cfg.mode,
+    environment,
+    client,
+    parsed,
+    now,
+  });
+
+  const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
+    db: input.db,
+    jobs: input.jobs,
+    authSecret: input.env.AUTH_SECRET,
+    event: canonical,
+    now,
+  });
+
+  if (duplicate) {
     return json({ received: true, duplicate: true, type: eventType });
   }
-
-  const now = (input.now ?? (() => new Date()))();
-  const client =
-    input.client ??
-    createGooglePlayClient({
-      packageName: cfg.packageName,
-      serviceAccount: cfg.serviceAccount,
-      now: () => now,
-    });
-
-  try {
-    const { outcome, transactionId, originalTransactionId } = await dispatchGooglePlayNotification({
-      db: input.db,
-      jobs: input.jobs,
-      authSecret: input.env.AUTH_SECRET,
-      eventId,
-      mode: cfg.mode,
-      client,
-      parsed,
-      now,
-    });
-    await input.db
-      .update(billingProviderEvents)
-      .set({
-        status: outcome.result === "ignored" ? "ignored" : "processed",
-        transactionId,
-        originalTransactionId,
-        outcome,
-        error: null,
-        processedAt: now,
-      })
-      .where(eq(billingProviderEvents.id, eventId));
-    return json({ received: true, duplicate: false, type: eventType, outcome });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    await input.db
-      .update(billingProviderEvents)
-      .set({ status: "failed", error: message })
-      .where(eq(billingProviderEvents.id, eventId));
-    throw error;
-  }
+  return json({ received: true, duplicate: false, type: eventType, outcome });
 }

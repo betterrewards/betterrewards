@@ -11,7 +11,11 @@ import {
   readGooglePlayConfig,
   saveGooglePlayConfig,
 } from "~/server/billing/google-play-config";
-import { ingestGooglePlayWebhook } from "~/server/billing/google-play-process";
+import {
+  ingestGooglePlayWebhook,
+  reportGooglePlayPurchase,
+  syncGooglePlayReconciliation,
+} from "~/server/billing/google-play-process";
 import {
   bindMobileAttributionToken,
   listBillingProviderEvents,
@@ -333,12 +337,274 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     const [refRow] = await db
       .select()
       .from(referrals)
-      .where(eq(referrals.stripeCustomerId, "gplay:gp_tok_1"));
+      .where(eq(referrals.stripeCustomerId, "gplay:gp_tok_upgraded"));
     expect(refRow?.subscriptionStatus).toBe("expired");
+    expect(refRow?.rootReferralId).toBe(refRow?.id);
     expect(await listBillingProviderEvents(db, "google_play")).toHaveLength(6);
 
     await disconnectGooglePlayConfig(db, BASE_ENV, "usr_owner");
     expect((await readGooglePlayConfig(db, BASE_ENV)).enabled).toBe(false);
+  });
+
+  it("supports zero-Pub/Sub reportGooglePlayPurchase, orders.get ($0 trial & intro promo), multi-hop linkedPurchaseToken, one-time purchase, and 12h reconciliation sync", async () => {
+    const { partnerId, clickId } = await seedPartnerAndClick("gpzero");
+
+    // Zero-Pub/Sub config: no webhookToken required!
+    await saveGooglePlayConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      packageName: PACKAGE_NAME,
+      serviceAccountJson,
+      actorUserId: "usr_owner",
+    });
+
+    const t0 = new Date("2026-11-01T00:00:00Z");
+    const trialEnd = new Date("2026-11-08T00:00:00Z");
+    const renewalEnd = new Date("2026-12-08T00:00:00Z");
+
+    const orders: Record<string, { units: string; nanos: number; currencyCode: string }> = {
+      "GPA.TRIAL-0001": { currencyCode: "USD", units: "0", nanos: 0 },
+      "GPA.PROMO-0002": { currencyCode: "USD", units: "4", nanos: 990_000_000 },
+      "GPA.UPGRADE-0003": { currencyCode: "USD", units: "19", nanos: 990_000_000 },
+      "GPA.UPGRADE-0004": { currencyCode: "USD", units: "29", nanos: 990_000_000 },
+      "GPA.OTP-0001": { currencyCode: "USD", units: "14", nanos: 990_000_000 },
+    };
+
+    let currentSubState: "trial" | "renewed" | "expired_old" = "trial";
+    let voidedList: Array<{ purchaseToken: string; orderId: string }> = [];
+
+    const fakeClient: GooglePlayClient = {
+      packageName: PACKAGE_NAME,
+      async verifyCredentials() {
+        return { authenticated: true, packageName: PACKAGE_NAME };
+      },
+      async getOrder(orderId) {
+        const money = orders[orderId];
+        if (!money) throw new Error(`missing order ${orderId}`);
+        return { orderId, total: money, lineItems: [] };
+      },
+      async listVoidedPurchases() {
+        return { voidedPurchases: voidedList, nextPageToken: null };
+      },
+      async getProductPurchase(_productId, _token) {
+        return {
+          orderId: "GPA.OTP-0001",
+          purchaseState: 0,
+          obfuscatedExternalAccountId: clickId,
+          isTestPurchase: true,
+          purchaseTimeMillis: String(t0.getTime()),
+        };
+      },
+      async getSubscriptionV2(token) {
+        if (token === "gp_chain_a") {
+          if (currentSubState === "trial") {
+            return {
+              latestOrderId: "GPA.TRIAL-0001",
+              subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+              obfuscatedExternalAccountId: clickId,
+              isTestPurchase: true,
+              startTime: t0.toISOString(),
+              lineItems: [
+                {
+                  productId: "murmur_pro_monthly",
+                  latestSuccessfulOrderId: "GPA.TRIAL-0001",
+                  expiryTime: trialEnd.toISOString(),
+                  recurringPrice: { currencyCode: "USD", units: "9", nanos: 990_000_000 },
+                },
+              ],
+            };
+          }
+          if (currentSubState === "renewed") {
+            return {
+              latestOrderId: "GPA.PROMO-0002",
+              subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+              obfuscatedExternalAccountId: clickId,
+              isTestPurchase: true,
+              startTime: t0.toISOString(),
+              lineItems: [
+                {
+                  productId: "murmur_pro_monthly",
+                  latestSuccessfulOrderId: "GPA.PROMO-0002",
+                  expiryTime: renewalEnd.toISOString(),
+                  recurringPrice: { currencyCode: "USD", units: "9", nanos: 990_000_000 },
+                },
+              ],
+            };
+          }
+          return {
+            latestOrderId: "GPA.PROMO-0002",
+            subscriptionState: "SUBSCRIPTION_STATE_ON_HOLD",
+            isTestPurchase: true,
+            lineItems: [
+              {
+                productId: "murmur_pro_monthly",
+                expiryTime: renewalEnd.toISOString(),
+              },
+            ],
+          };
+        }
+        if (token === "gp_chain_b") {
+          return {
+            latestOrderId: "GPA.UPGRADE-0003",
+            linkedPurchaseToken: "gp_chain_a",
+            subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+            isTestPurchase: true,
+            lineItems: [
+              {
+                productId: "murmur_pro_yearly",
+                latestSuccessfulOrderId: "GPA.UPGRADE-0003",
+                expiryTime: renewalEnd.toISOString(),
+                recurringPrice: { currencyCode: "USD", units: "19", nanos: 990_000_000 },
+              },
+            ],
+          };
+        }
+        if (token === "gp_chain_c") {
+          return {
+            latestOrderId: "GPA.UPGRADE-0004",
+            linkedPurchaseToken: "gp_chain_b",
+            subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+            isTestPurchase: true,
+            lineItems: [
+              {
+                productId: "murmur_team_yearly",
+                latestSuccessfulOrderId: "GPA.UPGRADE-0004",
+                expiryTime: renewalEnd.toISOString(),
+                recurringPrice: { currencyCode: "USD", units: "29", nanos: 990_000_000 },
+              },
+            ],
+          };
+        }
+        throw new Error(`unexpected token ${token}`);
+      },
+    };
+
+    // 1. $0 free trial reported via reportGooglePlayPurchase: locks referral without earning!
+    const trialRes = await reportGooglePlayPurchase({
+      purchaseToken: "gp_chain_a",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: fakeClient,
+      now: () => t0,
+    });
+    expect(trialRes).toMatchObject({
+      ok: true,
+      orderId: "GPA.TRIAL-0001",
+      outcome: { result: "skipped", reason: "nothing_paid" },
+    });
+
+    const [trialRef] = await db
+      .select()
+      .from(referrals)
+      .where(eq(referrals.stripeCustomerId, "gplay:gp_chain_a"));
+    expect(trialRef?.partnerId).toBe(partnerId);
+    expect(trialRef?.subscriptionExpiresAt?.toISOString()).toBe(trialEnd.toISOString());
+    expect(trialRef?.nextSyncAt).not.toBeNull();
+
+    // 2. After trial ends, 12h sync polls due subscription and books exact $4.99 intro price (not $9.99)!
+    currentSubState = "renewed";
+    const afterTrial = new Date("2026-11-08T01:00:00Z");
+    const sync1 = await syncGooglePlayReconciliation({
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: fakeClient,
+      now: () => afterTrial,
+    });
+    expect(sync1.skipped).toBe(false);
+    expect(sync1.subscriptionsChecked).toBe(1);
+    expect(sync1.subscriptionsUpdated).toBe(1);
+
+    const [promoEntry] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.paymentKey, "gplay:GPA.PROMO-0002"));
+    expect(promoEntry?.amount).toBe(99); // floor(499 * 20%) = 99 cents, NOT 199!
+
+    // 3. Multi-hop upgrade chain: A -> B -> C preserves rootReferralId and advances stripeCustomerId!
+    const hopB = await reportGooglePlayPurchase({
+      purchaseToken: "gp_chain_b",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: fakeClient,
+      now: () => afterTrial,
+    });
+    expect(hopB).toMatchObject({
+      ok: true,
+      outcome: { result: "earned", amount: 399, decision: "existing" },
+    });
+
+    const hopC = await reportGooglePlayPurchase({
+      purchaseToken: "gp_chain_c",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: fakeClient,
+      now: () => afterTrial,
+    });
+    expect(hopC).toMatchObject({
+      ok: true,
+      outcome: { result: "earned", amount: 599, decision: "existing" },
+    });
+
+    const [upgradedRef] = await db.select().from(referrals).where(eq(referrals.id, trialRef!.id));
+    expect(upgradedRef?.stripeCustomerId).toBe("gplay:gp_chain_c");
+    expect(upgradedRef?.rootReferralId).toBe(trialRef!.id);
+
+    // 4. Reconciliation voidedpurchases.list?type=1 voids pending promoEntry!
+    voidedList = [{ purchaseToken: "gp_chain_a", orderId: "GPA.PROMO-0002" }];
+    const sync2 = await syncGooglePlayReconciliation({
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: fakeClient,
+      now: () => new Date("2026-11-09T00:00:00Z"),
+    });
+    expect(sync2.voidedFetched).toBe(1);
+    expect(sync2.voidedProcessed).toBe(1);
+    const [voidedPromo] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.id, promoEntry!.id));
+    expect(voidedPromo?.state).toBe("void");
+
+    // 5. 60-day token expiry cutoff stops polling locally without calling Google Play API
+    voidedList = [];
+    currentSubState = "expired_old";
+    await db
+      .update(referrals)
+      .set({ stripeCustomerId: "gplay:gp_chain_a", nextSyncAt: new Date("2027-02-10T00:00:00Z") })
+      .where(eq(referrals.id, trialRef!.id));
+    const syncExpired = await syncGooglePlayReconciliation({
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: fakeClient,
+      now: () => new Date("2027-02-15T00:00:00Z"), // > 60 days past 2026-12-08
+    });
+    expect(syncExpired.subscriptionsChecked).toBe(0);
+    const [stoppedRef] = await db.select().from(referrals).where(eq(referrals.id, trialRef!.id));
+    expect(stoppedRef?.subscriptionStatus).toBe("expired");
+    expect(stoppedRef?.nextSyncAt).toBeNull();
+
+    // 6. One-time purchase via reportGooglePlayPurchase + orders.get ($14.99 -> 299 cents)
+    const otpRes = await reportGooglePlayPurchase({
+      purchaseToken: "gp_otp_tok_1",
+      productId: "murmur_lifetime",
+      purchaseKind: "one_time",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: fakeClient,
+      now: () => t0,
+    });
+    expect(otpRes).toMatchObject({
+      ok: true,
+      orderId: "GPA.OTP-0001",
+      outcome: { result: "earned", amount: 299, currency: "usd" },
+    });
   });
 
   it("supports custom Android account binding, rejects invalid tokens, and ignores test purchases in live mode", async () => {

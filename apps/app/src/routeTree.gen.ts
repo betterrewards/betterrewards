@@ -52,8 +52,8 @@ import { Route as ApiPortalExportRouteImport } from './routes/api/portal/export'
 import { Route as ApiPortalProofsRouteImport } from './routes/api/portal/proofs'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTrackAppleOfferSignatureRouteImport } from './routes/api/track/apple-offer-signature'
-import { Route as ApiTrackAppleTransactionRouteImport } from './routes/api/track/apple-transaction'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
+import { Route as ApiTrackMobilePurchaseRouteImport } from './routes/api/track/mobile-purchase'
 import { Route as ApiTrackMobileTokenRouteImport } from './routes/api/track/mobile-token'
 import { Route as ApiTrackPromotionCodeRouteImport } from './routes/api/track/promotion-code'
 import { Route as ApiTrackReferralRouteImport } from './routes/api/track/referral'
@@ -286,15 +286,14 @@ const ApiTrackAppleOfferSignatureRoute =
     path: '/api/track/apple-offer-signature',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiTrackAppleTransactionRoute =
-  ApiTrackAppleTransactionRouteImport.update({
-    id: '/api/track/apple-transaction',
-    path: '/api/track/apple-transaction',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiTrackClickRoute = ApiTrackClickRouteImport.update({
   id: '/api/track/click',
   path: '/api/track/click',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTrackMobilePurchaseRoute = ApiTrackMobilePurchaseRouteImport.update({
+  id: '/api/track/mobile-purchase',
+  path: '/api/track/mobile-purchase',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiTrackMobileTokenRoute = ApiTrackMobileTokenRouteImport.update({
@@ -420,8 +419,8 @@ export interface FileRoutesByFullPath {
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
-  '/api/track/apple-transaction': typeof ApiTrackAppleTransactionRoute
   '/api/track/click': typeof ApiTrackClickRoute
+  '/api/track/mobile-purchase': typeof ApiTrackMobilePurchaseRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
@@ -480,8 +479,8 @@ export interface FileRoutesByTo {
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
-  '/api/track/apple-transaction': typeof ApiTrackAppleTransactionRoute
   '/api/track/click': typeof ApiTrackClickRoute
+  '/api/track/mobile-purchase': typeof ApiTrackMobilePurchaseRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
@@ -543,8 +542,8 @@ export interface FileRoutesById {
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
-  '/api/track/apple-transaction': typeof ApiTrackAppleTransactionRoute
   '/api/track/click': typeof ApiTrackClickRoute
+  '/api/track/mobile-purchase': typeof ApiTrackMobilePurchaseRoute
   '/api/track/mobile-token': typeof ApiTrackMobileTokenRoute
   '/api/track/promotion-code': typeof ApiTrackPromotionCodeRoute
   '/api/track/referral': typeof ApiTrackReferralRoute
@@ -607,8 +606,8 @@ export interface FileRouteTypes {
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
     | '/api/track/apple-offer-signature'
-    | '/api/track/apple-transaction'
     | '/api/track/click'
+    | '/api/track/mobile-purchase'
     | '/api/track/mobile-token'
     | '/api/track/promotion-code'
     | '/api/track/referral'
@@ -667,8 +666,8 @@ export interface FileRouteTypes {
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
     | '/api/track/apple-offer-signature'
-    | '/api/track/apple-transaction'
     | '/api/track/click'
+    | '/api/track/mobile-purchase'
     | '/api/track/mobile-token'
     | '/api/track/promotion-code'
     | '/api/track/referral'
@@ -729,8 +728,8 @@ export interface FileRouteTypes {
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
     | '/api/track/apple-offer-signature'
-    | '/api/track/apple-transaction'
     | '/api/track/click'
+    | '/api/track/mobile-purchase'
     | '/api/track/mobile-token'
     | '/api/track/promotion-code'
     | '/api/track/referral'
@@ -769,8 +768,8 @@ export interface RootRouteChildren {
   ApiPortalProofsRoute: typeof ApiPortalProofsRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   ApiTrackAppleOfferSignatureRoute: typeof ApiTrackAppleOfferSignatureRoute
-  ApiTrackAppleTransactionRoute: typeof ApiTrackAppleTransactionRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
+  ApiTrackMobilePurchaseRoute: typeof ApiTrackMobilePurchaseRoute
   ApiTrackMobileTokenRoute: typeof ApiTrackMobileTokenRoute
   ApiTrackPromotionCodeRoute: typeof ApiTrackPromotionCodeRoute
   ApiTrackReferralRoute: typeof ApiTrackReferralRoute
@@ -1091,18 +1090,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackAppleOfferSignatureRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/track/apple-transaction': {
-      id: '/api/track/apple-transaction'
-      path: '/api/track/apple-transaction'
-      fullPath: '/api/track/apple-transaction'
-      preLoaderRoute: typeof ApiTrackAppleTransactionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/track/click': {
       id: '/api/track/click'
       path: '/api/track/click'
       fullPath: '/api/track/click'
       preLoaderRoute: typeof ApiTrackClickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/track/mobile-purchase': {
+      id: '/api/track/mobile-purchase'
+      path: '/api/track/mobile-purchase'
+      fullPath: '/api/track/mobile-purchase'
+      preLoaderRoute: typeof ApiTrackMobilePurchaseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/track/mobile-token': {
@@ -1301,8 +1300,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPortalProofsRoute: ApiPortalProofsRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   ApiTrackAppleOfferSignatureRoute: ApiTrackAppleOfferSignatureRoute,
-  ApiTrackAppleTransactionRoute: ApiTrackAppleTransactionRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
+  ApiTrackMobilePurchaseRoute: ApiTrackMobilePurchaseRoute,
   ApiTrackMobileTokenRoute: ApiTrackMobileTokenRoute,
   ApiTrackPromotionCodeRoute: ApiTrackPromotionCodeRoute,
   ApiTrackReferralRoute: ApiTrackReferralRoute,

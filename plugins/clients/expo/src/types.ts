@@ -86,6 +86,28 @@ export type AndroidPurchaseAttribution = {
 
 export type PurchaseAttribution = IOSPurchaseAttribution | AndroidPurchaseAttribution;
 
+export type MobilePurchaseReportInput =
+  | {
+      platform?: "ios";
+      /** StoreKit 2 numeric Transaction.id */
+      transactionId: string;
+    }
+  | {
+      platform?: "android";
+      /** Google Play Billing Purchase.purchaseToken */
+      purchaseToken: string;
+      /** Optional product / SKU id (required when purchaseKind === "one_time"). */
+      productId?: string;
+      /** Defaults to "subscription". */
+      purchaseKind?: "subscription" | "one_time";
+    };
+
+export type MobilePurchaseReportResult = {
+  ok: boolean;
+  result?: string;
+  reason?: string;
+};
+
 export type BetterRewardsExpoOptions = {
   /** Base URL of your self-hosted betterrewards instance, e.g. https://rewards.your-app.com */
   instanceUrl: string;

@@ -32,8 +32,8 @@ function AppleIapPage() {
         title={isZh ? "Apple App Store（iOS StoreKit 2）" : "Apple App Store (iOS StoreKit 2)"}
         description={
           isZh
-            ? "主力通过 POST /api/track/apple-transaction 反查 Apple 签名交易实现首购秒级归因，并每 12 小时自动拉取 Apple Get Notification History 对账续费与退款，无需抢占你主后端的 App Store 通知 URL。"
-            : "Verify Apple-signed transactions on demand via POST /api/track/apple-transaction for instant attribution, plus twice-daily Get Notification History reconciliation for renewals and refunds — without touching your existing App Store Server Notification URL."
+            ? "主力通过 POST /api/track/mobile-purchase 反查 Apple 签名交易实现首购秒级归因，并每 12 小时自动拉取 Apple Get Notification History 对账续费与退款，无需抢占你主后端的 App Store 通知 URL。"
+            : "Verify Apple-signed transactions on demand via POST /api/track/mobile-purchase for instant attribution, plus twice-daily Get Notification History reconciliation for renewals and refunds — without touching your existing App Store Server Notification URL."
         }
       />
       <AdminIntegrationsTabs />

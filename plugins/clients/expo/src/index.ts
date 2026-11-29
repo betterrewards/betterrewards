@@ -28,6 +28,8 @@ export type {
   LinkingLike,
   MobileOffers,
   MobilePlatform,
+  MobilePurchaseReportInput,
+  MobilePurchaseReportResult,
   PlayInstallReferrer,
   PromotionCode,
   PurchaseAttribution,

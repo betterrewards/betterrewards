@@ -39,9 +39,16 @@ async function main() {
   assert.equal(auth.authenticated, true);
   console.info(`[gplay-e2e]    Authenticated for ${auth.packageName}`);
 
+  console.info(
+    "[gplay-e2e] 2. Polling purchases.voidedpurchases.list?type=1 (subscriptions + one-time)...",
+  );
+  const voided = await client.listVoidedPurchases?.({ type: 1, maxResults: 5 });
+  assert.ok(voided && Array.isArray(voided.voidedPurchases), "Expected voidedPurchases array");
+  console.info(`[gplay-e2e]    Received ${voided.voidedPurchases.length} voided purchase(s)`);
+
   const testToken = process.env.GOOGLE_PLAY_TEST_PURCHASE_TOKEN?.trim();
   if (testToken) {
-    console.info("[gplay-e2e] 2. Fetching test subscription via Subscriptions v2 API...");
+    console.info("[gplay-e2e] 3. Fetching test subscription via Subscriptions v2 API...");
     const sub = await client.getSubscriptionV2(testToken);
     assert.ok(sub.latestOrderId, "Expected latestOrderId");
     const firstItem = sub.lineItems[0];

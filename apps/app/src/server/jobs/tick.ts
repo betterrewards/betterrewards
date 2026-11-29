@@ -23,6 +23,7 @@ export const TICK_QUEUE_ORDER: readonly QueueName[] = [
   QUEUES.payoutBatch,
   QUEUES.payoutSync,
   QUEUES.appleIapSync,
+  QUEUES.googlePlaySync,
   QUEUES.programSweep,
   QUEUES.maintenance,
   QUEUES.networkSync,

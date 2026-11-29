@@ -150,7 +150,40 @@ describe("@betterrewards/google-play Service Account JWT & API client", () => {
           });
         }
         if (url.includes("/purchases/voidedpurchases")) {
+          if (url.includes("type=1")) {
+            return new Response(
+              JSON.stringify({
+                voidedPurchases: [
+                  {
+                    purchaseToken: "gp_tok_voided",
+                    orderId: "GPA.9999-0000-1111-22222",
+                    voidedTimeMillis: "1795005000000",
+                    voidedReason: 1,
+                  },
+                ],
+              }),
+              { status: 200 },
+            );
+          }
           return new Response(JSON.stringify({ voidedPurchases: [] }), { status: 200 });
+        }
+        if (url.includes("/orders/GPA.3333-4444-5555-66666..1")) {
+          return new Response(
+            JSON.stringify({
+              orderId: "GPA.3333-4444-5555-66666..1",
+              purchaseToken: "gp_tok_123",
+              state: "PROCESSED",
+              total: { currencyCode: "USD", units: "4", nanos: 990_000_000 },
+              tax: { currencyCode: "USD", units: "0", nanos: 0 },
+              lineItems: [
+                {
+                  productId: "pro_monthly",
+                  total: { currencyCode: "USD", units: "4", nanos: 990_000_000 },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
         }
         if (url.includes("/purchases/subscriptionsv2/tokens/gp_tok_123")) {
           return new Response(
@@ -164,8 +197,10 @@ describe("@betterrewards/google-play Service Account JWT & API client", () => {
               lineItems: [
                 {
                   productId: "pro_monthly",
+                  latestSuccessfulOrderId: "GPA.3333-4444-5555-66666..1",
                   offerDetails: { basePlanId: "monthly", offerId: "partner-20-off" },
                   autoRenewingPlan: {
+                    autoRenewEnabled: true,
                     recurringPrice: { currencyCode: "USD", units: "9", nanos: 990_000_000 },
                   },
                 },
@@ -183,12 +218,23 @@ describe("@betterrewards/google-play Service Account JWT & API client", () => {
       packageName: "com.hardhackerlabs.murmur",
     });
     const sub = await client.getSubscriptionV2("gp_tok_123");
-    expect(sub.latestOrderId).toBe("GPA.3333-4444-5555-66666");
+    // Prefers lineItems[0].latestSuccessfulOrderId over deprecated root latestOrderId.
+    expect(sub.latestOrderId).toBe("GPA.3333-4444-5555-66666..1");
     expect(sub.isTestPurchase).toBe(true);
     expect(sub.obfuscatedExternalAccountId).toBe("clk_0123456789abcdef0123456789abcdef");
     expect(sub.lineItems[0]?.offerId).toBe("partner-20-off");
+    expect(sub.lineItems[0]?.autoRenewEnabled).toBe(true);
     expect(googlePlayMoneyToMinor(sub.lineItems[0]!.recurringPrice!)).toBe(999);
-    // Token was cached across both API calls.
+
+    const order = await client.getOrder!("GPA.3333-4444-5555-66666..1");
+    expect(order.orderId).toBe("GPA.3333-4444-5555-66666..1");
+    expect(googlePlayMoneyToMinor(order.total!)).toBe(499);
+
+    const voided = await client.listVoidedPurchases!({ type: 1 });
+    expect(voided.voidedPurchases).toHaveLength(1);
+    expect(voided.voidedPurchases[0]?.orderId).toBe("GPA.9999-0000-1111-22222");
+
+    // Token was cached across all API calls.
     expect(oauthCalls).toBe(1);
   });
 });

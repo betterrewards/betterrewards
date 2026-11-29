@@ -35,6 +35,7 @@ export type GooglePlayResolvedConfig = {
   serviceAccount: GooglePlayServiceAccount | null;
   serviceAccountEmail: string | null;
   webhookToken: string | null;
+  lastSyncedAt: string | null;
 };
 
 export type GooglePlayPublicView = {
@@ -46,6 +47,8 @@ export type GooglePlayPublicView = {
   serviceAccountEmail: string | null;
   hasServiceAccount: boolean;
   hasWebhookToken: boolean;
+  lastSyncedAt: string | null;
+  reportPurchaseUrl: string;
   /** Full push URL including verification token when viewer is owner, else base endpoint URL. */
   webhookUrl: string;
 };
@@ -100,6 +103,12 @@ export async function readGooglePlayConfig(
   db: Database,
   env: GooglePlayEnv,
 ): Promise<GooglePlayResolvedConfig> {
+  const [row] = await db
+    .select()
+    .from(billingProviderConfigs)
+    .where(eq(billingProviderConfigs.provider, "google_play"));
+  const dbLastSyncedAt = row ? stringField(row.config, "lastSyncedAt") : null;
+
   if (hasEnvGooglePlayConfig(env)) {
     const mode: BillingMode = env.GOOGLE_PLAY_MODE ?? "sandbox";
     const packageName = env.GOOGLE_PLAY_PACKAGE_NAME ?? null;
@@ -107,20 +116,18 @@ export async function readGooglePlayConfig(
     const webhookToken = env.GOOGLE_PLAY_WEBHOOK_TOKEN ?? null;
     return {
       provider: "google_play",
-      enabled: Boolean(packageName && serviceAccount && webhookToken),
+      // Zero-Pub/Sub default: packageName + Service Account is enough for /api/track/mobile-purchase + 12h sync.
+      enabled: Boolean(packageName && serviceAccount),
       mode,
       source: "environment",
       packageName,
       serviceAccount,
       serviceAccountEmail: serviceAccount?.clientEmail ?? null,
       webhookToken,
+      lastSyncedAt: dbLastSyncedAt,
     };
   }
 
-  const [row] = await db
-    .select()
-    .from(billingProviderConfigs)
-    .where(eq(billingProviderConfigs.provider, "google_play"));
   if (!row) {
     return {
       provider: "google_play",
@@ -131,6 +138,7 @@ export async function readGooglePlayConfig(
       serviceAccount: null,
       serviceAccountEmail: null,
       webhookToken: null,
+      lastSyncedAt: null,
     };
   }
 
@@ -142,7 +150,7 @@ export async function readGooglePlayConfig(
 
   return {
     provider: "google_play",
-    enabled: row.enabled && Boolean(packageName && serviceAccount && webhookToken),
+    enabled: row.enabled && Boolean(packageName && serviceAccount),
     mode,
     source: packageName ? "database" : "none",
     packageName,
@@ -150,6 +158,7 @@ export async function readGooglePlayConfig(
     serviceAccountEmail:
       serviceAccount?.clientEmail ?? stringField(row.config, "serviceAccountEmail"),
     webhookToken,
+    lastSyncedAt: dbLastSyncedAt,
   };
 }
 
@@ -173,6 +182,8 @@ export async function getGooglePlayPublicView(
     serviceAccountEmail: cfg.serviceAccountEmail,
     hasServiceAccount: Boolean(cfg.serviceAccount),
     hasWebhookToken: Boolean(cfg.webhookToken),
+    lastSyncedAt: cfg.lastSyncedAt,
+    reportPurchaseUrl: new URL("/api/track/mobile-purchase", appUrl).toString(),
     webhookUrl: baseWebhookUrl.toString(),
   };
 }
@@ -255,13 +266,14 @@ export async function saveGooglePlayConfig(
   const config = {
     packageName,
     serviceAccountEmail: serviceAccount?.clientEmail ?? null,
+    ...(existing.lastSyncedAt ? { lastSyncedAt: existing.lastSyncedAt } : {}),
   };
 
   await db
     .insert(billingProviderConfigs)
     .values({
       provider: "google_play",
-      enabled: input.enabled && Boolean(packageName && serviceAccount && webhookToken),
+      enabled: input.enabled && Boolean(packageName && serviceAccount),
       mode: input.mode,
       config,
       secretsEncrypted,
@@ -269,7 +281,7 @@ export async function saveGooglePlayConfig(
     .onConflictDoUpdate({
       target: billingProviderConfigs.provider,
       set: {
-        enabled: input.enabled && Boolean(packageName && serviceAccount && webhookToken),
+        enabled: input.enabled && Boolean(packageName && serviceAccount),
         mode: input.mode,
         config,
         secretsEncrypted,
@@ -283,12 +295,41 @@ export async function saveGooglePlayConfig(
     subjectType: "billing_provider",
     subjectId: "google_play",
     data: {
-      enabled: input.enabled && Boolean(packageName && serviceAccount && webhookToken),
+      enabled: input.enabled && Boolean(packageName && serviceAccount),
       mode: input.mode,
       packageName,
       hasServiceAccount: Boolean(serviceAccount),
     },
   });
+}
+
+/** Persists the latest successful Google Play reconciliation timestamp (works for both DB and env configs). */
+export async function touchGooglePlayLastSyncedAt(db: Database, syncedAt: Date): Promise<void> {
+  const iso = syncedAt.toISOString();
+  const [existing] = await db
+    .select()
+    .from(billingProviderConfigs)
+    .where(eq(billingProviderConfigs.provider, "google_play"));
+  if (existing) {
+    await db
+      .update(billingProviderConfigs)
+      .set({
+        config: { ...existing.config, lastSyncedAt: iso },
+        updatedAt: syncedAt,
+      })
+      .where(eq(billingProviderConfigs.provider, "google_play"));
+    return;
+  }
+  await db
+    .insert(billingProviderConfigs)
+    .values({
+      provider: "google_play",
+      enabled: false,
+      mode: "sandbox",
+      config: { lastSyncedAt: iso },
+      secretsEncrypted: null,
+    })
+    .onConflictDoNothing({ target: billingProviderConfigs.provider });
 }
 
 export async function disconnectGooglePlayConfig(

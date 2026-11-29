@@ -7,6 +7,7 @@ import { pruneRateLimits } from "../rate-limit";
 import { installCheckClickId } from "../services/install";
 import { approveDue } from "../services/ledger";
 import { syncAppleNotificationHistory } from "../billing/apple-process";
+import { syncGooglePlayReconciliation } from "../billing/google-play-process";
 import { syncSubmittedPayouts } from "../payout-providers/service";
 import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
@@ -152,6 +153,26 @@ export async function runAppleIapSyncJob(deps: JobDeps) {
   });
 }
 
+/** Reconciles Google Play voided purchases and due subscription renewals twice daily. */
+export async function runGooglePlaySyncJob(deps: JobDeps) {
+  return syncGooglePlayReconciliation({
+    db: deps.db,
+    env: {
+      AUTH_SECRET: deps.authSecret,
+      PREVIOUS_AUTH_SECRET: undefined,
+      GOOGLE_PLAY_PACKAGE_NAME: process.env.GOOGLE_PLAY_PACKAGE_NAME || undefined,
+      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || undefined,
+      GOOGLE_PLAY_WEBHOOK_TOKEN: process.env.GOOGLE_PLAY_WEBHOOK_TOKEN || undefined,
+      GOOGLE_PLAY_MODE:
+        process.env.GOOGLE_PLAY_MODE === "live" || process.env.GOOGLE_PLAY_MODE === "sandbox"
+          ? process.env.GOOGLE_PLAY_MODE
+          : undefined,
+    },
+    jobs: deps.jobs,
+    now: deps.now,
+  });
+}
+
 /** Delivers due outbound webhooks (e.g. `payout.confirmed` after a payout is marked paid). */
 export async function runWebhookDeliveryJob(deps: JobDeps) {
   return deliverDueWebhooks(deps.db, {
@@ -257,6 +278,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [QUEUES.payoutSchedule]: () => runPayoutScheduleJob(deps),
     [QUEUES.payoutSync]: () => runPayoutSyncJob(deps),
     [QUEUES.appleIapSync]: () => runAppleIapSyncJob(deps),
+    [QUEUES.googlePlaySync]: () => runGooglePlaySyncJob(deps),
     [QUEUES.webhookDelivery]: () => runWebhookDeliveryJob(deps),
     [QUEUES.maintenance]: () => runMaintenanceJob(deps),
     [QUEUES.programSweep]: () => runProgramSweepJob(deps),

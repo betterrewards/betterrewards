@@ -1,0 +1,573 @@
+import {
+  createId,
+  decideAttribution,
+  isSelfReferral,
+  type LedgerEntry,
+  planEarning,
+  planReversal,
+} from "@betterrewards/core";
+import { and, asc, eq, inArray } from "drizzle-orm";
+import type { Database, Transaction as Tx } from "../db/index";
+import {
+  billingProviderEvents,
+  clicks,
+  commissionEntries,
+  commissionEntryItems,
+  partners as partnerTable,
+  referrals,
+  users,
+} from "../db/schema/index";
+import { type JobSender, QUEUES } from "../queue";
+import { recordAudit } from "../services/audit";
+import { installCheckClickId, recordAttributionCheck } from "../services/install";
+import { loadAttributionPartners, loadPartnerTerms } from "../services/terms";
+
+const ISO_CURRENCY = /^[a-z]{3}$/;
+
+export type BillingProviderName = "apple_iap" | "google_play" | "revenuecat";
+
+export type CanonicalOutcome = Record<string, unknown> & { result: string };
+
+export type CanonicalAttributionSignal = {
+  clickId?: string | null;
+  promotionCodePartnerId?: string | null;
+  /** Optional buyer email (e.g. RevenueCat `$email`) for self-referral blocking. */
+  customerEmail?: string | null;
+};
+
+/**
+ * Platform-agnostic canonical billing events (L4).
+ *
+ * Every billing connector (Apple IAP, Google Play, RevenueCat, …) translates its native payload or
+ * API snapshot into one of these events. All attribution, referral inheritance, commission ledger
+ * mutations, Q4 refund/void guards, and notification dispatch happen in one place below.
+ */
+export type CanonicalBillingEvent =
+  | {
+      kind: "test";
+      provider: BillingProviderName;
+      eventId: string;
+      eventType: string;
+      environment: string;
+      extraOutcome?: Record<string, unknown>;
+    }
+  | {
+      kind: "ignored";
+      provider: BillingProviderName;
+      eventId: string;
+      eventType: string;
+      environment: string;
+      transactionId?: string | null;
+      originalTransactionId?: string | null;
+      reason?: string;
+      extraOutcome?: Record<string, unknown>;
+    }
+  | {
+      kind: "transaction.succeeded";
+      provider: BillingProviderName;
+      eventId: string;
+      eventType: string;
+      environment: string;
+      transactionId: string;
+      originalTransactionId: string;
+      /** Primary customer/subscription key stored on `referrals.stripe_customer_id`. */
+      customerKey: string;
+      /** Candidate keys checked when matching an existing referral (primary + linked/aliases). */
+      candidateCustomerKeys: readonly string[];
+      /** Deterministic idempotency key for `commission_entries.payment_key`. */
+      paymentKey: string;
+      productId: string;
+      /** Paid amount in ISO 4217 minor units. 0 locks the referral (e.g. free trial) without earning. */
+      amountMinor: number;
+      currency: string;
+      occurredAt: Date;
+      isOneTime?: boolean;
+      subscriptionExpiresAt?: Date | null;
+      nextSyncAt?: Date | null;
+      attribution?: CanonicalAttributionSignal;
+      extraOutcome?: Record<string, unknown>;
+    }
+  | {
+      kind: "transaction.refunded";
+      provider: BillingProviderName;
+      eventId: string;
+      eventType: string;
+      environment: string;
+      transactionId?: string | null;
+      originalTransactionId?: string | null;
+      paymentKey: string;
+      reason: string;
+      extraOutcome?: Record<string, unknown>;
+    }
+  | {
+      kind: "subscription.product_changed";
+      provider: BillingProviderName;
+      eventId: string;
+      eventType: string;
+      environment: string;
+      transactionId?: string | null;
+      originalTransactionId?: string | null;
+      fromCustomerKeys: readonly string[];
+      toCustomerKey: string;
+      subscriptionExpiresAt?: Date | null;
+      nextSyncAt?: Date | null;
+      extraOutcome?: Record<string, unknown>;
+    }
+  | {
+      kind: "subscription.expired";
+      provider: BillingProviderName;
+      eventId: string;
+      eventType: string;
+      environment: string;
+      transactionId?: string | null;
+      originalTransactionId?: string | null;
+      candidateCustomerKeys: readonly string[];
+      endedAt: Date;
+      extraOutcome?: Record<string, unknown>;
+    };
+
+function entryColumns(entry: LedgerEntry) {
+  return {
+    id: entry.id,
+    partnerId: entry.partnerId,
+    referralId: entry.referralId,
+    kind: entry.kind,
+    amount: entry.amount,
+    currency: entry.currency,
+    availableAt: entry.availableAt,
+    paymentKey: entry.paymentKey,
+    reversesEntryId: entry.reversesEntryId,
+    createdAt: entry.createdAt,
+  };
+}
+
+function toLedgerEntry(row: typeof commissionEntries.$inferSelect): LedgerEntry {
+  return {
+    id: row.id,
+    partnerId: row.partnerId,
+    referralId: row.referralId,
+    kind: row.kind,
+    amount: row.amount,
+    currency: row.currency,
+    state: row.state,
+    availableAt: row.availableAt,
+    paymentKey: row.paymentKey,
+    reversesEntryId: row.reversesEntryId,
+    createdAt: row.createdAt,
+  };
+}
+
+async function resolveOrCreateReferral(
+  tx: Tx,
+  input: {
+    provider: BillingProviderName;
+    customerKey: string;
+    candidateCustomerKeys: readonly string[];
+    isOneTime?: boolean;
+    subscriptionExpiresAt?: Date | null;
+    nextSyncAt?: Date | null;
+    attribution?: CanonicalAttributionSignal;
+    occurredAt: Date;
+    installCheckId: string | null;
+  },
+): Promise<{ referral: typeof referrals.$inferSelect | null; decision: string }> {
+  const uniqueKeys = [...new Set([input.customerKey, ...input.candidateCustomerKeys])].filter(
+    (k) => k.length > 0,
+  );
+  if (uniqueKeys.length > 0) {
+    const [existing] = await tx
+      .select()
+      .from(referrals)
+      .where(inArray(referrals.stripeCustomerId, uniqueKeys));
+    if (existing) {
+      // Follow plan upgrades/token rotations (e.g. Google Play linkedPurchaseToken A -> B -> C)
+      // by advancing stripeCustomerId to the newest key while preserving rootReferralId.
+      const updates: Partial<typeof referrals.$inferInsert> = {};
+      if (existing.stripeCustomerId !== input.customerKey) {
+        updates.stripeCustomerId = input.customerKey;
+        if (!existing.rootReferralId) updates.rootReferralId = existing.id;
+      }
+      if (input.subscriptionExpiresAt !== undefined) {
+        updates.subscriptionExpiresAt = input.subscriptionExpiresAt;
+      }
+      if (input.nextSyncAt !== undefined) {
+        updates.nextSyncAt = input.nextSyncAt;
+      }
+      if (!input.isOneTime && existing.subscriptionStatus === "expired") {
+        updates.subscriptionStatus = "active";
+        updates.subscriptionEndedAt = null;
+      }
+      if (Object.keys(updates).length > 0) {
+        await tx
+          .update(referrals)
+          .set({ ...updates, updatedAt: new Date() })
+          .where(eq(referrals.id, existing.id));
+      }
+      return { referral: { ...existing, ...updates }, decision: "existing" };
+    }
+  }
+
+  const clickId = input.attribution?.clickId ?? null;
+  const promoPartnerId = input.attribution?.promotionCodePartnerId ?? null;
+
+  if (clickId && input.installCheckId && clickId === input.installCheckId) {
+    await recordAttributionCheck(tx, input.occurredAt);
+    return { referral: null, decision: "install_check" };
+  }
+
+  const [click] = clickId
+    ? await tx
+        .select({ clickId: clicks.id, partnerId: clicks.partnerId, createdAt: clicks.createdAt })
+        .from(clicks)
+        .where(eq(clicks.id, clickId))
+    : [];
+
+  if (!click && !promoPartnerId) return { referral: null, decision: "no_signal" };
+
+  const partnerIds = [promoPartnerId, click?.partnerId].filter((id): id is string => Boolean(id));
+  const partners = await loadAttributionPartners(tx, partnerIds);
+  const decision = decideAttribution({
+    existingReferral: null,
+    promotionCodePartnerId: promoPartnerId,
+    click: click ?? null,
+    partners,
+    occurredAt: input.occurredAt,
+  });
+  if (decision.kind !== "new") {
+    return { referral: null, decision: decision.kind === "none" ? decision.reason : decision.kind };
+  }
+
+  const customerEmail = input.attribution?.customerEmail?.trim() || null;
+  if (customerEmail) {
+    const [person] = await tx
+      .select({ email: partnerTable.email, accountEmail: users.email })
+      .from(partnerTable)
+      .leftJoin(users, eq(users.id, partnerTable.userId))
+      .where(eq(partnerTable.id, decision.partnerId));
+    if (
+      person &&
+      isSelfReferral(customerEmail, [
+        person.email,
+        ...(person.accountEmail ? [person.accountEmail] : []),
+      ])
+    ) {
+      await recordAudit(tx, {
+        type: "referral.self_blocked",
+        subjectType: "partner",
+        subjectId: decision.partnerId,
+        data: { source: decision.source, provider: input.provider },
+      });
+      return { referral: null, decision: "self_referral" };
+    }
+  }
+
+  const refId = createId("ref");
+  await tx
+    .insert(referrals)
+    .values({
+      id: refId,
+      rootReferralId: refId,
+      partnerId: decision.partnerId,
+      stripeCustomerId: input.customerKey,
+      source: decision.source,
+      clickId: decision.clickId,
+      promotionCodeId: null,
+      subscriptionStatus: input.isOneTime ? null : "active",
+      subscriptionExpiresAt: input.subscriptionExpiresAt ?? null,
+      nextSyncAt: input.nextSyncAt ?? null,
+    })
+    .onConflictDoNothing({ target: referrals.stripeCustomerId });
+
+  const [created] = await tx
+    .select()
+    .from(referrals)
+    .where(eq(referrals.stripeCustomerId, input.customerKey));
+  return { referral: created ?? null, decision: `new_${decision.source}` };
+}
+
+/**
+ * Projects a single canonical billing event into L5 (`referrals`) and L6 (`commission_entries`).
+ * Completely platform-agnostic: all billing providers share the exact same attribution, hold,
+ * Q4 reversal freeze, and notification rules.
+ */
+export async function applyCanonicalBillingEvent(input: {
+  db: Database;
+  jobs: JobSender;
+  authSecret: string;
+  event: CanonicalBillingEvent;
+  now: Date;
+}): Promise<CanonicalOutcome> {
+  const { event } = input;
+
+  if (event.kind === "test") {
+    return { result: "test_received", ...event.extraOutcome };
+  }
+  if (event.kind === "ignored") {
+    return {
+      result: "ignored",
+      ...(event.reason ? { reason: event.reason } : {}),
+      ...event.extraOutcome,
+    };
+  }
+
+  if (event.kind === "subscription.product_changed") {
+    const uniqueFrom = [...new Set(event.fromCustomerKeys)].filter((k) => k.length > 0);
+    if (uniqueFrom.length === 0) {
+      return { result: "skipped", reason: "customer_not_referred", ...event.extraOutcome };
+    }
+    const [existing] = await input.db
+      .select()
+      .from(referrals)
+      .where(inArray(referrals.stripeCustomerId, uniqueFrom));
+    if (!existing) {
+      return { result: "skipped", reason: "customer_not_referred", ...event.extraOutcome };
+    }
+    await input.db
+      .update(referrals)
+      .set({
+        stripeCustomerId: event.toCustomerKey,
+        rootReferralId: existing.rootReferralId ?? existing.id,
+        ...(event.subscriptionExpiresAt !== undefined
+          ? { subscriptionExpiresAt: event.subscriptionExpiresAt }
+          : {}),
+        ...(event.nextSyncAt !== undefined ? { nextSyncAt: event.nextSyncAt } : {}),
+        updatedAt: input.now,
+      })
+      .where(eq(referrals.id, existing.id));
+    return { result: "product_changed", referralId: existing.id, ...event.extraOutcome };
+  }
+
+  if (event.kind === "subscription.expired") {
+    const keys = [...new Set(event.candidateCustomerKeys)].filter((k) => k.length > 0);
+    if (keys.length === 0) {
+      return { result: "skipped", reason: "customer_not_referred", ...event.extraOutcome };
+    }
+    const updated = await input.db
+      .update(referrals)
+      .set({
+        subscriptionStatus: "expired",
+        subscriptionEndedAt: event.endedAt,
+        nextSyncAt: null,
+        updatedAt: input.now,
+      })
+      .where(inArray(referrals.stripeCustomerId, keys))
+      .returning({ id: referrals.id });
+    return updated.length > 0
+      ? { result: "subscription_ended", referralId: updated[0]?.id, ...event.extraOutcome }
+      : { result: "skipped", reason: "customer_not_referred", ...event.extraOutcome };
+  }
+
+  if (event.kind === "transaction.refunded") {
+    const outcome = await input.db.transaction(async (tx) => {
+      const [earning] = await tx
+        .select()
+        .from(commissionEntries)
+        .where(
+          and(
+            eq(commissionEntries.kind, "earning"),
+            eq(commissionEntries.paymentKey, event.paymentKey),
+          ),
+        )
+        .for("update");
+      if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
+
+      const reversals = await tx
+        .select()
+        .from(commissionEntries)
+        .where(eq(commissionEntries.reversesEntryId, earning.id));
+
+      const chargeAmount = earning.commissionableRevenue ?? earning.amount;
+      const plan = planReversal({
+        earning: toLedgerEntry(earning),
+        existingReversals: reversals.map(toLedgerEntry),
+        chargeAmount,
+        reversedAmount: chargeAmount,
+        now: input.now,
+      });
+      if (plan.action === "none") {
+        return { result: "skipped", reason: plan.reason, entryId: earning.id };
+      }
+      if (plan.action === "reverse") {
+        await tx.insert(commissionEntries).values({
+          ...entryColumns(plan.entry),
+          programId: earning.programId,
+          stripeEventId: event.eventId,
+        });
+        return { result: "reversed", entryId: plan.entry.id, amount: plan.entry.amount };
+      }
+
+      await tx
+        .update(commissionEntries)
+        .set({ state: "void", voidReason: event.reason })
+        .where(
+          and(inArray(commissionEntries.id, plan.entryIds), eq(commissionEntries.state, "pending")),
+        );
+      return { result: "voided", entryIds: plan.entryIds };
+    });
+    return { ...outcome, ...event.extraOutcome };
+  }
+
+  // kind === "transaction.succeeded"
+  const outcome = await input.db.transaction(async (tx) => {
+    const { referral, decision } = await resolveOrCreateReferral(tx, {
+      provider: event.provider,
+      customerKey: event.customerKey,
+      candidateCustomerKeys: event.candidateCustomerKeys,
+      isOneTime: event.isOneTime,
+      subscriptionExpiresAt: event.subscriptionExpiresAt,
+      nextSyncAt: event.nextSyncAt,
+      attribution: event.attribution,
+      occurredAt: event.occurredAt,
+      installCheckId: installCheckClickId(input.authSecret),
+    });
+    if (!referral) return { result: "unattributed", reason: decision };
+
+    const currency = event.currency.trim().toLowerCase();
+    if (event.amountMinor <= 0 || !ISO_CURRENCY.test(currency)) {
+      return {
+        result: "skipped",
+        reason: "nothing_paid",
+        referralId: referral.id,
+        decision,
+      };
+    }
+
+    const terms = await loadPartnerTerms(tx, referral.partnerId);
+    if (!terms) return { result: "skipped", reason: "partner_missing", referralId: referral.id };
+
+    const [first] = await tx
+      .select({ createdAt: commissionEntries.createdAt })
+      .from(commissionEntries)
+      .where(
+        and(eq(commissionEntries.referralId, referral.id), eq(commissionEntries.kind, "earning")),
+      )
+      .orderBy(asc(commissionEntries.createdAt))
+      .limit(1);
+
+    const plan = planEarning({
+      payment: {
+        paymentKey: event.paymentKey,
+        currency,
+        occurredAt: event.occurredAt,
+        lineItems: [
+          {
+            amount: event.amountMinor,
+            taxAmount: 0,
+            stripeProductId: event.productId,
+          },
+        ],
+      },
+      partnerId: terms.partnerId,
+      partnerStatus: terms.status,
+      referralId: referral.id,
+      firstEarnedAt: first?.createdAt,
+      program: terms.program,
+      override: terms.override,
+      now: input.now,
+    });
+    if (plan.action === "skip") {
+      return { result: "skipped", reason: plan.reason, referralId: referral.id, decision };
+    }
+
+    const inserted = await tx
+      .insert(commissionEntries)
+      .values({
+        ...entryColumns(plan.entry),
+        programId: terms.programId,
+        commissionableRevenue: plan.commissionableRevenue,
+        stripeEventId: event.eventId,
+      })
+      .onConflictDoNothing()
+      .returning({ id: commissionEntries.id });
+    if (inserted.length === 0) {
+      return { result: "skipped", reason: "already_earned", referralId: referral.id, decision };
+    }
+
+    const eligible = new Set(terms.program.eligibleStripeProductIds);
+    await tx.insert(commissionEntryItems).values({
+      entryId: plan.entry.id,
+      position: 0,
+      stripeProductId: event.productId,
+      amount: event.amountMinor,
+      eligible: eligible.size === 0 || eligible.has(event.productId),
+    });
+
+    return {
+      result: "earned",
+      entryId: plan.entry.id,
+      amount: plan.entry.amount,
+      currency: plan.entry.currency,
+      referralId: referral.id,
+      decision,
+    };
+  });
+
+  if (outcome.result === "earned" && typeof outcome.entryId === "string") {
+    await input.jobs.send(
+      QUEUES.notification,
+      { type: "commission_earned", entryId: outcome.entryId },
+      { singletonKey: `earned:${outcome.entryId}` },
+    );
+  }
+
+  return { ...outcome, ...event.extraOutcome };
+}
+
+/**
+ * Deduplicates an inbound/pulled canonical event in `billing_provider_events`, applies it through
+ * `applyCanonicalBillingEvent`, and records the final status & outcome.
+ */
+export async function recordAndApplyCanonicalEvent(input: {
+  db: Database;
+  jobs: JobSender;
+  authSecret: string;
+  event: CanonicalBillingEvent;
+  now: Date;
+}): Promise<{ duplicate: boolean; outcome: CanonicalOutcome }> {
+  const { event } = input;
+  const transactionId =
+    "transactionId" in event && event.transactionId ? event.transactionId : null;
+  const originalTransactionId =
+    "originalTransactionId" in event && event.originalTransactionId
+      ? event.originalTransactionId
+      : null;
+
+  const inserted = await input.db
+    .insert(billingProviderEvents)
+    .values({
+      id: event.eventId,
+      provider: event.provider,
+      eventType: event.eventType,
+      environment: event.environment,
+      transactionId,
+      originalTransactionId,
+      status: "received",
+    })
+    .onConflictDoNothing({ target: billingProviderEvents.id })
+    .returning({ id: billingProviderEvents.id });
+
+  if (inserted.length === 0) {
+    return { duplicate: true, outcome: { result: "duplicate" } };
+  }
+
+  try {
+    const outcome = await applyCanonicalBillingEvent(input);
+    await input.db
+      .update(billingProviderEvents)
+      .set({
+        status: outcome.result === "ignored" ? "ignored" : "processed",
+        outcome,
+        error: null,
+        processedAt: input.now,
+      })
+      .where(eq(billingProviderEvents.id, event.eventId));
+    return { duplicate: false, outcome };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await input.db
+      .update(billingProviderEvents)
+      .set({ status: "failed", error: message })
+      .where(eq(billingProviderEvents.id, event.eventId));
+    throw error;
+  }
+}
