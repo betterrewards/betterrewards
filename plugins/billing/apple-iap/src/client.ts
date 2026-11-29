@@ -1,4 +1,4 @@
-import { randomUUID, sign as cryptoSign } from "node:crypto";
+import { sign as cryptoSign } from "node:crypto";
 import type { AppleEnvironment } from "./jws";
 
 export const APPLE_PRODUCTION_API_BASE = "https://api.storekit.itunes.apple.com";
@@ -39,72 +39,6 @@ export class AppleAppStoreApiError extends Error {
 /** Normalizes a PEM key string so env vars storing literal `\\n` work cleanly. */
 export function normalizePem(pem: string): string {
   return pem.replaceAll("\\n", "\n").trim();
-}
-
-export type ApplePromotionalOfferSignatureInput = {
-  bundleId: string;
-  keyId: string;
-  privateKeyPem: string;
-  productId: string;
-  offerId: string;
-  /** StoreKit 2 `appAccountToken` UUID (lowercased) or empty string if unused. */
-  appAccountToken?: string | null;
-  /** Optional lowercase UUID v4 nonce (defaults to randomUUID()). */
-  nonce?: string;
-  /** Optional epoch milliseconds timestamp (defaults to Date.now()). */
-  timestamp?: number;
-};
-
-export type ApplePromotionalOfferSignature = {
-  keyId: string;
-  offerId: string;
-  productId: string;
-  appAccountToken: string;
-  nonce: string;
-  timestamp: number;
-  /** Base64-encoded ASN.1 DER ECDSA-SHA256 signature matching StoreKit 2 PromotionalOffer. */
-  signature: string;
-};
-
-/**
- * Generates an Apple StoreKit 2 Promotional Offer signature matching Apple's official
- * `PromotionalOfferSignatureCreator` specification (`\u2063` separator, ASN.1 DER ECDSA-SHA256).
- */
-export function signApplePromotionalOffer(
-  input: ApplePromotionalOfferSignatureInput,
-): ApplePromotionalOfferSignature {
-  const keyId = input.keyId.trim();
-  const bundleId = input.bundleId.trim();
-  const productId = input.productId.trim();
-  const offerId = input.offerId.trim();
-  const appAccountToken = input.appAccountToken?.trim().toLowerCase() ?? "";
-  const nonce = (input.nonce ?? randomUUID()).trim().toLowerCase();
-  const timestamp = input.timestamp ?? Date.now();
-
-  const payload = [
-    bundleId,
-    keyId,
-    productId,
-    offerId,
-    appAccountToken,
-    nonce,
-    String(timestamp),
-  ].join("\u2063");
-
-  const signature = cryptoSign("sha256", Buffer.from(payload, "utf8"), {
-    key: normalizePem(input.privateKeyPem),
-    dsaEncoding: "der",
-  }).toString("base64");
-
-  return {
-    keyId,
-    offerId,
-    productId,
-    appAccountToken,
-    nonce,
-    timestamp,
-    signature,
-  };
 }
 
 /**

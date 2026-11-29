@@ -12,16 +12,6 @@ export type MobileOffers = {
   googlePlayOfferId: string | null;
 };
 
-export type ApplePromotionalOfferSignature = {
-  keyId: string;
-  offerId: string;
-  productId: string;
-  appAccountToken: string;
-  nonce: string;
-  timestamp: number;
-  signature: string;
-};
-
 export type Referral = {
   partner: { name: string };
   discount: {
@@ -73,7 +63,8 @@ export type IOSPurchaseAttribution = {
   clickId: string | null;
   referral: Referral | null;
   appAccountToken: string | null;
-  promotionalOffer: ApplePromotionalOfferSignature | null;
+  /** Optional referral SKU / Offer ID (`mobileOffers.appleOfferId`) for paywall SKU swap (e.g. Pay Up Front Introductory Offer). */
+  offerId: string | null;
 };
 
 export type AndroidPurchaseAttribution = {

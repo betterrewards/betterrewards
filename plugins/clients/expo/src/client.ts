@@ -6,7 +6,6 @@ import {
   writeStoredAttribution,
 } from "./storage";
 import type {
-  ApplePromotionalOfferSignature,
   AttributionModel,
   BetterRewardsExpoOptions,
   ConversionReportInput,
@@ -91,14 +90,6 @@ export type BetterRewardsClient = {
    * `BillingFlowParams.Builder.setObfuscatedAccountId(...)` without an extra network roundtrip.
    */
   getGooglePlayObfuscatedAccountId(): Promise<string | null>;
-  /**
-   * Requests a server-signed StoreKit 2 Promotional Offer payload from the betterrewards instance
-   * for the active click's program offer (or an explicit `offerId`).
-   */
-  getApplePromotionalOfferSignature(params: {
-    productId: string;
-    offerId?: string;
-  }): Promise<ApplePromotionalOfferSignature | null>;
   /** Fetches the referring partner's display name and discount details for the paywall. */
   getReferral(): Promise<Referral | null>;
   /**
@@ -288,41 +279,6 @@ export function createBetterRewardsClient(
       return (await readStoredAttribution(storage, now()))?.clickId ?? null;
     },
 
-    async getApplePromotionalOfferSignature({ productId, offerId }) {
-      const clickId = (await readStoredAttribution(storage, now()))?.clickId;
-      if (!clickId || !productId.trim()) return null;
-      const data = await request("/api/track/apple-offer-signature", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          clickId,
-          productId: productId.trim(),
-          ...(offerId?.trim() ? { offerId: offerId.trim() } : {}),
-        }),
-      });
-      if (
-        !isRecord(data) ||
-        typeof data.keyId !== "string" ||
-        typeof data.offerId !== "string" ||
-        typeof data.productId !== "string" ||
-        typeof data.appAccountToken !== "string" ||
-        typeof data.nonce !== "string" ||
-        typeof data.timestamp !== "number" ||
-        typeof data.signature !== "string"
-      ) {
-        return null;
-      }
-      return {
-        keyId: data.keyId,
-        offerId: data.offerId,
-        productId: data.productId,
-        appAccountToken: data.appAccountToken,
-        nonce: data.nonce,
-        timestamp: data.timestamp,
-        signature: data.signature,
-      };
-    },
-
     async getReferral() {
       const clickId = (await readStoredAttribution(storage, now()))?.clickId;
       if (!clickId) return null;
@@ -385,22 +341,12 @@ export function createBetterRewardsClient(
 
       if (platform === "ios") {
         const appAccountToken = clickId ? clickIdToAppleAppAccountToken(clickId) : null;
-        const shouldSignOffer = Boolean(
-          clickId && params?.productId && (params.offerId || referral?.mobileOffers?.appleOfferId),
-        );
-        const promotionalOffer =
-          shouldSignOffer && params?.productId
-            ? await client.getApplePromotionalOfferSignature({
-                productId: params.productId,
-                offerId: params.offerId,
-              })
-            : null;
         return {
           platform: "ios",
           clickId,
           referral,
           appAccountToken,
-          promotionalOffer,
+          offerId: params?.offerId ?? referral?.mobileOffers?.appleOfferId ?? null,
         };
       }
 

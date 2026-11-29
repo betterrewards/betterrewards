@@ -20,7 +20,6 @@ export {
 } from "./storage";
 export type {
   AndroidPurchaseAttribution,
-  ApplePromotionalOfferSignature,
   AttributionModel,
   AttributionStorage,
   BetterRewardsExpoOptions,

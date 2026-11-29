@@ -1,4 +1,4 @@
-import { generateKeyPairSync, verify as cryptoVerify } from "node:crypto";
+import { generateKeyPairSync } from "node:crypto";
 import {
   AppleAppStoreApiError,
   type AppleAppStoreClient,
@@ -18,7 +18,6 @@ import {
   bindMobileAttributionToken,
   listBillingProviderEvents,
   reportAppleConversion,
-  signAppleOfferForClick,
   syncAppleNotificationHistory,
 } from "~/server/billing/apple-process";
 import type { Database } from "~/server/db/index";
@@ -585,14 +584,14 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(stored).toHaveLength(0);
   });
 
-  it("exposes program mobileOffers, signs Apple Promotional Offers, and attributes VIP offerIdentifier fallback", async () => {
+  it("exposes program mobileOffers and attributes VIP offerIdentifier fallback", async () => {
     const chain = createTestAppleChain();
-    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
 
     await db
       .update(programs)
-      .set({ appleOfferId: "partner_20_off", googlePlayOfferId: "partner-20-off" })
+      .set({ appleOfferId: "pro_yearly_referral", googlePlayOfferId: "partner-20-off" })
       .where(eq(programs.id, programId));
 
     const { partnerId, clickId } = await seedPartnerAndClick("carol");
@@ -603,7 +602,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
 
     const referralInfo = await referralForClick(db, clickId);
     expect(referralInfo?.mobileOffers).toEqual({
-      appleOfferId: "partner_20_off",
+      appleOfferId: "pro_yearly_referral",
       googlePlayOfferId: "partner-20-off",
     });
 
@@ -615,39 +614,6 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
       APPLE_IAP_PRIVATE_KEY: privateKeyPem,
       APPLE_IAP_MODE: "sandbox",
     };
-
-    const signed = await signAppleOfferForClick(db, envWithKey, {
-      clickId,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      offerId: "partner_20_off",
-    });
-    expect(signed.ok).toBe(true);
-    if (!signed.ok) throw new Error(`Expected signature, got ${signed.code}`);
-    expect(signed.signature.appAccountToken).toBe(clickIdToAppAccountToken(clickId));
-    const payload = [
-      BUNDLE_ID,
-      signed.signature.keyId,
-      signed.signature.productId,
-      signed.signature.offerId,
-      signed.signature.appAccountToken,
-      signed.signature.nonce,
-      String(signed.signature.timestamp),
-    ].join("\u2063");
-    expect(
-      cryptoVerify(
-        "sha256",
-        Buffer.from(payload, "utf8"),
-        { key: publicKey, dsaEncoding: "der" },
-        Buffer.from(signed.signature.signature, "base64"),
-      ),
-    ).toBe(true);
-
-    const forbidden = await signAppleOfferForClick(db, envWithKey, {
-      clickId,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      offerId: "UNAUTHORIZED_99_OFF",
-    });
-    expect(forbidden).toMatchObject({ ok: false, status: 403, code: "offer_mismatch" });
 
     const now = new Date();
     const vipTx = chain.signJws({

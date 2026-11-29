@@ -58,34 +58,6 @@ describe("@betterrewards/expo client", () => {
     expect(await client.getGooglePlayObfuscatedAccountId()).toBe(CLK_1);
   });
 
-  it("requests a StoreKit 2 Promotional Offer signature from the instance", async () => {
-    const client = createBetterRewardsClient({
-      instanceUrl: "https://rewards.example.com",
-      storage: createMemoryStorage(),
-      now: () => 1_700_000_000_000,
-      fetch: async () =>
-        new Response(
-          JSON.stringify({
-            keyId: "HGQ5L79GPT",
-            offerId: "partner_20_off",
-            productId: "com.hardhackerlabs.murmur.pro.monthly",
-            appAccountToken: "01234567-89ab-cdef-0123-456789abcdef",
-            nonce: "11111111-2222-4333-8444-555555555555",
-            timestamp: 1_700_000_000_000,
-            signature: "MEUCIQDx...",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-    });
-
-    await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
-    const sig = await client.getApplePromotionalOfferSignature({
-      productId: "com.hardhackerlabs.murmur.pro.monthly",
-    });
-    expect(sig?.offerId).toBe("partner_20_off");
-    expect(sig?.keyId).toBe("HGQ5L79GPT");
-  });
-
   it("routes Play Install Referrer to /api/track/click, manual applyCode to /api/track/attribution, and respects first_click", async () => {
     const urls: string[] = [];
     const mockFetch: typeof fetch = async (input) => {
@@ -254,7 +226,7 @@ describe("@betterrewards/expo client", () => {
     expect(iosAttr).toMatchObject({
       platform: "ios",
       appAccountToken: "01234567-89ab-cdef-0123-456789abcdef",
-      promotionalOffer: { offerId: "partner_20_off" },
+      offerId: "partner_20_off",
     });
 
     const androidAttr = await iosClient.getPurchaseAttribution({

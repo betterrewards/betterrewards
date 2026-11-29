@@ -67,12 +67,13 @@ export default function RootLayout() {
 import { useBetterRewards } from "@betterrewards/expo";
 
 export function Paywall() {
-  const { referral, applyCode, getPurchaseAttribution } = useBetterRewards();
+  const { referral, applyCode, getPurchaseAttribution, reportConversion } = useBetterRewards();
+  const yearlySku = referral ? (referral.mobileOffers?.appleOfferId ?? "pro_yearly_referral") : "pro_yearly";
 
-  async function onBuy(productId: string) {
-    const attr = await getPurchaseAttribution({ productId });
-    // iOS: attr?.platform === "ios" -> attr.appAccountToken, attr.promotionalOffer
-    // Android: attr?.platform === "android" -> attr.obfuscatedAccountId, attr.offerId
+  async function onBuy() {
+    const attr = await getPurchaseAttribution({ productId: yearlySku });
+    // iOS: attr?.platform === "ios" -> attr.appAccountToken, attr.offerId -> reportConversion({ transactionId })
+    // Android: attr?.platform === "android" -> attr.obfuscatedAccountId, attr.offerId -> reportConversion({ purchaseToken })
   }
 }
 ```

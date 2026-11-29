@@ -15,7 +15,6 @@ import {
   createAppleApiJwt,
   createAppleAppStoreClient,
   isAppAccountToken,
-  signApplePromotionalOffer,
   verifyAppleNotificationV2,
 } from "../src/index";
 import { createTestAppleChain } from "./x509-helper";
@@ -295,43 +294,5 @@ describe("@betterrewards/apple-iap App Store Server API client", () => {
     });
     expect(prodClient.baseUrl).toBe(APPLE_PRODUCTION_API_BASE);
     await expect(prodClient.verifyCredentials()).rejects.toThrowError(AppleAppStoreApiError);
-  });
-
-  it("signs StoreKit 2 Promotional Offers with ASN.1 DER ECDSA-SHA256 and invisible separator", () => {
-    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-    const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-
-    const signed = signApplePromotionalOffer({
-      bundleId: "com.hardhackerlabs.murmur",
-      keyId: "HGQ5L79GPT",
-      privateKeyPem,
-      productId: "com.hardhackerlabs.murmur.pro.monthly",
-      offerId: "partner_20_off",
-      appAccountToken: "01234567-89AB-CDEF-0123-456789ABCDEF",
-      nonce: "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE",
-      timestamp: 1_795_000_000_000,
-    });
-
-    expect(signed.appAccountToken).toBe("01234567-89ab-cdef-0123-456789abcdef");
-    expect(signed.nonce).toBe("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee");
-
-    const expectedPayload = [
-      "com.hardhackerlabs.murmur",
-      "HGQ5L79GPT",
-      "com.hardhackerlabs.murmur.pro.monthly",
-      "partner_20_off",
-      "01234567-89ab-cdef-0123-456789abcdef",
-      "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-      "1795000000000",
-    ].join("\u2063");
-
-    expect(
-      cryptoVerify(
-        "sha256",
-        Buffer.from(expectedPayload, "utf8"),
-        { key: publicKey, dsaEncoding: "der" },
-        Buffer.from(signed.signature, "base64"),
-      ),
-    ).toBe(true);
   });
 });

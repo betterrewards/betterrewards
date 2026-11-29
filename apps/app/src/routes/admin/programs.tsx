@@ -437,12 +437,12 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
 
         <div className="grid gap-3 md:col-span-2 sm:grid-cols-2">
           <Field
-            label="Apple StoreKit 2 Offer ID"
-            hint="Optional shared iOS Promotional Offer / Offer Code ID returned to mobile paywalls"
+            label="Apple Referral Product / Offer ID"
+            hint="Optional referral SKU (e.g. pro_yearly_referral with Pay Up Front Introductory Offer) returned to iOS paywalls"
           >
             <Input
               value={form.appleOfferId}
-              placeholder="partner_20_off"
+              placeholder="pro_yearly_referral"
               onChange={(e) => set({ appleOfferId: e.target.value })}
             />
           </Field>

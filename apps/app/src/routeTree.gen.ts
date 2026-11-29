@@ -51,7 +51,6 @@ import { Route as ApiPartnerProofsIdRouteImport } from './routes/api/partner-pro
 import { Route as ApiPortalExportRouteImport } from './routes/api/portal/export'
 import { Route as ApiPortalProofsRouteImport } from './routes/api/portal/proofs'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
-import { Route as ApiTrackAppleOfferSignatureRouteImport } from './routes/api/track/apple-offer-signature'
 import { Route as ApiTrackAttributionRouteImport } from './routes/api/track/attribution'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackConversionRouteImport } from './routes/api/track/conversion'
@@ -278,12 +277,6 @@ const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   path: '/api/stripe/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiTrackAppleOfferSignatureRoute =
-  ApiTrackAppleOfferSignatureRouteImport.update({
-    id: '/api/track/apple-offer-signature',
-    path: '/api/track/apple-offer-signature',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const ApiTrackAttributionRoute = ApiTrackAttributionRouteImport.update({
   id: '/api/track/attribution',
   path: '/api/track/attribution',
@@ -406,7 +399,6 @@ export interface FileRoutesByFullPath {
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
-  '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
@@ -464,7 +456,6 @@ export interface FileRoutesByTo {
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
-  '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
@@ -525,7 +516,6 @@ export interface FileRoutesById {
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
-  '/api/track/apple-offer-signature': typeof ApiTrackAppleOfferSignatureRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
@@ -587,7 +577,6 @@ export interface FileRouteTypes {
     | '/api/portal/export'
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
-    | '/api/track/apple-offer-signature'
     | '/api/track/attribution'
     | '/api/track/click'
     | '/api/track/conversion'
@@ -645,7 +634,6 @@ export interface FileRouteTypes {
     | '/api/portal/export'
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
-    | '/api/track/apple-offer-signature'
     | '/api/track/attribution'
     | '/api/track/click'
     | '/api/track/conversion'
@@ -705,7 +693,6 @@ export interface FileRouteTypes {
     | '/api/portal/export'
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
-    | '/api/track/apple-offer-signature'
     | '/api/track/attribution'
     | '/api/track/click'
     | '/api/track/conversion'
@@ -743,7 +730,6 @@ export interface RootRouteChildren {
   ApiPortalExportRoute: typeof ApiPortalExportRoute
   ApiPortalProofsRoute: typeof ApiPortalProofsRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
-  ApiTrackAppleOfferSignatureRoute: typeof ApiTrackAppleOfferSignatureRoute
   ApiTrackAttributionRoute: typeof ApiTrackAttributionRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackConversionRoute: typeof ApiTrackConversionRoute
@@ -1057,13 +1043,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStripeWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/track/apple-offer-signature': {
-      id: '/api/track/apple-offer-signature'
-      path: '/api/track/apple-offer-signature'
-      fullPath: '/api/track/apple-offer-signature'
-      preLoaderRoute: typeof ApiTrackAppleOfferSignatureRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/track/attribution': {
       id: '/api/track/attribution'
       path: '/api/track/attribution'
@@ -1259,7 +1238,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPortalExportRoute: ApiPortalExportRoute,
   ApiPortalProofsRoute: ApiPortalProofsRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
-  ApiTrackAppleOfferSignatureRoute: ApiTrackAppleOfferSignatureRoute,
   ApiTrackAttributionRoute: ApiTrackAttributionRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackConversionRoute: ApiTrackConversionRoute,

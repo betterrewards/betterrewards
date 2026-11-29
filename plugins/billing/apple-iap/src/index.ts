@@ -11,15 +11,12 @@ export {
   type AppleNotificationHistoryItem,
   type AppleNotificationHistoryRequest,
   type AppleNotificationHistoryResponse,
-  type ApplePromotionalOfferSignature,
-  type ApplePromotionalOfferSignatureInput,
   type AppleTestNotificationResponse,
   type AppleTestNotificationStatusResponse,
   type AppleTransactionInfoResponse,
   createAppleApiJwt,
   createAppleAppStoreClient,
   normalizePem,
-  signApplePromotionalOffer,
 } from "./client";
 export {
   APPLE_ROOT_CA_FINGERPRINTS,
