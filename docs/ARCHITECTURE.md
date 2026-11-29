@@ -1,162 +1,253 @@
 # Architecture
 
-betterrewards is a single-business, self-hosted service. One instance belongs to one SaaS
-business and reads one Stripe account. It is the source of truth for clicks, attributed
-customers, the commission ledger and payouts. It never holds or moves money.
+betterrewards is a single-business, self-hosted referral service. One instance belongs to one SaaS
+business and can run multiple programs. It is the source of truth for clicks, attributed customers,
+the commission ledger and payouts. It accepts billing events from Stripe, Apple App Store, Google
+Play and RevenueCat, and can pay partners manually, through PayPal Payouts or through Wise. It does
+not hold funds itself.
 
 ```
-                 ┌────────────────────── your infrastructure ──────────────────────┐
- visitor ──?via=──▶ your SaaS site ── br.js ──POST /api/track/click──▶  apps/app   │
- visitor ──────────▶ go.your-saas.com/<code> ─────────302 ?betterrewards_referral=──▶ (same app) │
-                    your backend ── click id ──▶ Stripe (customer metadata,        │
-                                                 Checkout client_reference_id)     │
- Stripe ── webhook ─────────────────────────────────────────────────▶  apps/app    │
-                                         record event ─▶ Postgres ◀─ apps/worker   │
-                                                          (pg-boss)   jobs         │
- owner ── admin UI ─▶ apps/app ◀── partner portal ── partners                     │
- apps/worker ── signed payout.confirmed (after "mark paid") ──▶ your system (optional) │
-                 └──────────────────────────────────────────────────────────────────┘
+ visitor ─?via=─▶ SaaS site ─br.js─ POST /api/track/click ─┐
+ visitor ──────▶ tracking domain/<code> ──302──────────────┤
+ mobile app ── POST /api/track/attribution / conversion ───┤
+ Stripe ────── POST /api/stripe/webhook ───────────────────┤
+ Apple / Google / RevenueCat ─ verified events ───────────┼─▶ apps/app
+ PayPal / Wise ─ verified payout webhooks ────────────────┤        │
+ owner / admin / partner ── UI + API ────────────────────┘        ▼
+                                                        Postgres ◀── apps/worker
+                                                        (pg-boss)       jobs + schedules
+                                                                │
+                                                                └─▶ PayPal / Wise payouts
 ```
 
-## Processes
+## Processes and deployment
 
-One Docker image, three commands:
+One Docker image serves every process:
 
 | Command | Role |
 |---|---|
-| `node worker/index.mjs migrate` | applies SQL migrations, exits (compose runs it first) |
+| `node app/server/index.mjs` | TanStack Start app (Nitro Node server): UI, API, tracking, short links and webhook intake |
+| `node worker/index.mjs migrate` | applies SQL migrations and installs queues, exits (Compose runs it first) |
 | `node worker/index.mjs create-owner <email> [--replace]` | sets the instance owner, exits |
-| `node app/server/index.mjs` | TanStack Start app (Nitro node server): UI, API, Stripe webhook, tracking, short links |
-| `node worker/index.mjs` | pg-boss worker: Stripe event processing, approvals, payout batches, webhook delivery, maintenance |
+| `node worker/index.mjs create-network-key` | prints an Ed25519 key for the optional network connection, exits |
+| `node worker/index.mjs` | pg-boss worker: billing events, approvals, payouts, reconciliation, notifications and maintenance |
 
-Postgres is the only dependency. Queues live in the `pgboss` schema.
+Postgres is the only datastore and queue dependency. Queue state lives in the `pgboss` schema;
+migration state lives in `drizzle.__drizzle_migrations`. Email delivery and external billing/payout
+providers are optional integrations configured in the app or environment.
 
-Vercel and Cloudflare have no `migrate` step to run: the first request after a deploy applies
-pending migrations (bundled into the build, serialized with an advisory lock, recorded in the
-same `drizzle.__drizzle_migrations` table) and creates the queues (`server/db/setup.ts`).
+Vercel and Cloudflare have no long-running worker or Compose migration step. The first request after
+a deploy applies pending bundled migrations under an advisory lock and installs the queues
+(`server/db/setup.ts`). Requests work queued jobs after responding; a cron trigger calls
+`/api/cron/tick` to queue every schedule due since the previous tick and drain the same queues. The
+last tick is stored in `job_ticks`, so late or jittered triggers do not silently miss schedules.
 
-## Packages
+## Workspace and plugin layout
 
-| Package | Rule |
+| Path | Package / responsibility |
 |---|---|
-| `packages/core` | Pure business logic: commission rules, durations, the ledger state machine and reversals, attribution, payout batching, CSV, webhook signing, the `AnalyticsStore` and `PayoutAdapter` interfaces. No Node, database or framework imports; a lint rule and its tsconfig enforce this. |
-| `apps/app/src/server` | Adapters around core: Drizzle schema and queries, Stripe gateway, services, server functions, routes. Route files only call services. |
-| `apps/worker` | Wires pg-boss queues and schedules to the job handlers in `apps/app/src/server/jobs`. |
-| `packages/sdk` | Browser snippet and Stripe parameter helpers for the SaaS that embeds betterrewards. |
-| `packages/protocol` | Versioned (`/v1`) wire types for an optional network connection: Ed25519-signed requests with timestamp and idempotency key, aggregate-only reports. Used by the optional network connection (`apps/app/src/server/services/network.ts`, see [the guide](guides/network.md)); nothing connects unless `NETWORK_PRIVATE_KEY` is set. |
+| `apps/app` | `@betterrewards/app`: React UI, server routes/functions, Drizzle adapters, billing and payout services, job handlers |
+| `apps/worker` | `@betterrewards/worker`: long-running pg-boss process and CLI commands |
+| `packages/core` | Pure business logic: attribution, commission planning, ledger transitions and reversals, payout batching, CSV, analytics interfaces and webhook signing. No Node, database or framework imports. |
+| `packages/protocol` | Versioned `/v1` network wire types and Ed25519-signed client helpers |
+| `packages/sdk` | `@betterrewards/sdk`: shared attribution constants/parsers and backwards-compatible Stripe helper re-exports |
+| `plugins/clients/web` | `@betterrewards/web`: browser snippet (`br.js`), served at `/v1/br.js` |
+| `plugins/clients/expo` | `@betterrewards/expo`: Expo/React Native client, native iOS/Android bridge and Config Plugin |
+| `plugins/billing/stripe` | `@betterrewards/stripe`: dependency-free Checkout, customer and PaymentIntent attribution helpers |
+| `plugins/billing/apple-iap` | `@betterrewards/apple-iap`: App Store Server API client, StoreKit 2 JWS verification and attribution/amount normalization |
+| `plugins/billing/google-play` | `@betterrewards/google-play`: Play Developer API v3 client, RTDN parsing and attribution/amount normalization |
+| `plugins/billing/revenuecat` | `@betterrewards/revenuecat`: webhook authorization/parsing and event normalization |
+
+Each plugin is an independent workspace package. `plugins/clients/` contains frontend SDKs;
+`plugins/billing/` contains provider-specific verification and normalization. Heavy Expo, React
+Native and native SDK dependencies stay out of the server deployment.
 
 ## Request paths
 
-Thin public endpoints (validate, write, return). All are rate limited per client IP with a
-Postgres fixed-window counter (an UNLOGGED table, shared by every replica).
+Public tracking and billing endpoints validate input, apply Postgres-backed fixed-window rate
+limits and return without doing long-running work. Tracking endpoints emit CORS headers; browser
+session and admin mutations use same-origin CSRF protection.
 
 | Path | Host | What happens |
 |---|---|---|
-| `POST /api/track/click` | `APP_URL` | snippet reports `?via=<code>`; one insert into `clicks`; returns the click id |
-| `GET /<code>` | `TRACKING_DOMAIN` | records a click, 302 to the program's landing page with `?via=<code>&betterrewards_referral=<id>` |
-| `GET /api/track/promotion-code?click=` | `APP_URL` | partner's active promotion code, to pre-apply at checkout |
-| `POST /api/stripe/webhook` | `APP_URL` | verifies the signature over the raw body, inserts `stripe_events` (event id is the primary key), enqueues `stripe-event`, returns 200 |
-| `/api/auth/*` | `APP_URL` | better-auth: magic link, Google, session |
-
-Requests for `TRACKING_DOMAIN` are handled by a request middleware before routing. Other
-state-changing requests must be same-origin (CSRF middleware).
+| `POST /api/track/click` | `APP_URL` | Records a snippet, universal-link or install-referrer click; returns `clickId`, `cookieDays` and `attribution` |
+| `GET /<code>` | `TRACKING_DOMAIN` | Records a short-link click and redirects with `via`, `betterrewards_referral`, `br_days` and, for first-click programs, `br_first=1` |
+| `GET /api/track/attribution?id=<clk_...>` | `APP_URL` | Returns public partner, discount, Stripe promotion code and mobile offer metadata for an active click (`click` is accepted as an alias) |
+| `POST /api/track/attribution` | `APP_URL` | Exchanges a manually entered referral/coupon code for an attribution token without counting a link click; optionally binds a mobile account and returns Apple/Play attribution fields |
+| `POST /api/track/conversion` | `APP_URL` | Verifies an iOS `transactionId` or Android `purchaseToken` with the official store API, then applies the canonical billing event |
+| `POST /api/stripe/webhook` | `APP_URL` | Verifies the raw-body signature, records `stripe_events`, enqueues `stripe-event`, returns 200 |
+| `POST /api/webhooks/google-play?token=...` | `APP_URL` | Optional Google Play RTDN Pub/Sub push intake; verifies the token and package, then applies the canonical event |
+| `POST /api/webhooks/revenuecat` | `APP_URL` | Verifies `Authorization: Bearer <secret>`, normalizes the event and applies the canonical pipeline |
+| `POST /api/webhooks/paypal`, `POST /api/webhooks/wise` | `APP_URL` | Verifies payout webhooks and reconciles payout state |
+| `/api/auth/*` | `APP_URL` | better-auth: magic link, Google sign-in and sessions |
+| `POST /api/cron/tick` | serverless | Runs due schedules and queues when authorized with `CRON_SECRET` |
 
 ## Attribution
 
-1. A click gets a server-issued id (`clk_` + 128 random bits). Its timestamp is recorded by the
-   instance, so the attribution window is enforced server-side and cannot be relabeled.
-2. The snippet stores the id in a first-party cookie. The SaaS backend puts it into Stripe:
-   `client_reference_id` and/or `metadata.betterrewards_referral` on the Checkout Session, and
-   `metadata.betterrewards_referral` on the customer at signup (`packages/sdk`).
-3. The first attributed checkout or payment creates a **referral**: Stripe customer → partner.
-   Every later payment of that customer resolves through the referral. Renewals need no cookie.
-4. Precedence (core `decideAttribution`): existing referral, then a mapped promotion code,
-   then a click inside the partner's attribution window. New referrals need an approved
-   partner; suspended partners keep earning on customers they already referred.
+1. A click receives a server-issued id (`clk_` plus 128 random bits). The instance records its time,
+   so the attribution window is enforced server-side and cannot be extended by editing a URL.
+2. The web snippet stores the id in a first-party cookie. The SaaS backend can attach it to Stripe as
+   `client_reference_id`, Checkout/customer/PaymentIntent `metadata.betterrewards_referral`, and
+   subscription metadata (`@betterrewards/stripe` and `@betterrewards/sdk`).
+3. Mobile clients can use the id as StoreKit 2 `appAccountToken` or Play `obfuscatedAccountId`.
+   `POST /api/track/attribution` also returns the converted Apple UUID and supports binding an
+   app-managed account id. `mobile_attribution_tokens` preserves that binding for renewals.
+4. With `data-outbound`, the snippet adds `betterrewards_referral`, `br_days` and `br_first` to links
+   crossing into another configured domain. The receiving snippet therefore keeps the same cookie
+   lifetime and first-/last-click behavior.
+5. The first attributed payment creates a referral. Later payments resolve through the existing
+   referral without another cookie. For non-Stripe providers, the historical
+   `referrals.stripe_customer_id` column stores a provider-prefixed customer key.
+6. Core `decideAttribution` gives precedence to an existing referral, then a mapped promotion code,
+   then an unexpired click. New referrals require an approved partner; suspended partners keep
+   earning on customers they already referred.
 
-## Stripe events
+For first-click programs, a later link is still recorded but does not replace the stored click. For
+last-click programs it replaces both the cookie and the policy carried to outbound links. Browser
+cookie lifetime is only a convenience: the server checks the original click timestamp again when a
+payment arrives.
+
+## Billing providers
+
+Provider credentials can come from the environment or from encrypted database configuration.
+Environment values take precedence. Database secrets are sealed with AES-256-GCM using a key derived
+from `AUTH_SECRET`; `PREVIOUS_AUTH_SECRET` allows rotation without losing access to saved credentials.
+
+### Stripe
+
+`POST /api/stripe/webhook` only verifies, deduplicates and enqueues. The worker processes the stored
+event with retries and clears its payload afterward.
 
 | Event | Effect |
 |---|---|
-| `checkout.session.completed`, `checkout.session.async_payment_succeeded` | attribution; one-time payments are commissioned from the session's line items |
-| `invoice.paid` | commission for subscription payments (first and renewals); attribution fallback via customer metadata, the subscription's Checkout Session and invoice discounts |
-| `charge.refunded` | reversal of a **pending** commission (cumulative, so redeliveries are harmless) |
-| `charge.dispute.created` | same as a refund, for the disputed amount |
-| `customer.subscription.updated` / `.deleted` | subscription status on the referral |
+| `checkout.session.completed`, `checkout.session.async_payment_succeeded` | Attribution and one-time checkout earnings from exact line items |
+| `invoice.paid` | Subscription first/renewal earnings, with customer, Checkout Session and discount attribution fallbacks |
+| `payment_intent.succeeded` | Standalone PaymentIntent earnings (for example Elements/direct API); skipped when a Checkout Session or invoice owns the intent so it is not commissioned twice |
+| `charge.refunded` | Pending reversal/void, cumulative and safe on redelivery |
+| `charge.dispute.created` | Reversal for the disputed amount |
+| `customer.subscription.updated`, `.deleted` | Referral subscription status |
 
-Each payment (PaymentIntent) earns at most once: a partial unique index on
-`commission_entries.payment_key`. Processing runs in the worker with pg-boss retries. After
-processing, the stored Stripe payload is cleared so customer data is not retained.
+### Apple, Google Play and RevenueCat
+
+Apple, Google Play and RevenueCat translate their native payloads or verified API snapshots into
+`CanonicalBillingEvent` values in `server/billing/canonical.ts`. The same code then updates referrals,
+commissions, reversals, subscription state and notifications. Client-supplied amounts, currencies
+and statuses are never trusted.
+
+| Provider | Ingress and attribution | Reconciliation |
+|---|---|---|
+| Apple App Store | `POST /api/track/conversion` verifies a StoreKit transaction through the App Store Server API; attribution uses `appAccountToken`, a bound mobile account or an Apple Offer Code | `APPLE_IAP_SYNC_CRON` pulls signed Notification History for renewals, refunds and expirations |
+| Google Play | `POST /api/track/conversion` verifies purchase tokens through Play Developer API v3; optional RTDN webhooks use `obfuscatedAccountId` and offer signals | `GOOGLE_PLAY_SYNC_CRON` checks voided purchases and due subscription renewals |
+| RevenueCat | `POST /api/webhooks/revenuecat` verifies the bearer secret and reads the `betterrewards_referral` subscriber attribute; supports App Store, Play, Test Store and Stripe Web Billing events | Provider webhooks are the primary ingress; event ids provide deduplication |
+
+`billing_provider_events` records provider event deduplication, processing status and outcome.
+`mobile_attribution_tokens` maps store account identifiers to clicks. Free trials and zero-price
+transactions can lock a referral without creating an earning.
 
 ## Commission ledger
 
-`commission_entries` is append-only. Amount, partner, currency and links never change; `state`
-moves forward only: `pending → approved → paid`, or `pending | approved → void`. A database
-trigger enforces this, refuses deletes and truncation, and logs every transition to
-`commission_entry_events` (itself append-only).
+`commission_entries` is append-only apart from forward-only state changes. Amount, partner, currency
+and links never change. State moves `pending → approved → paid`, or `pending | approved → void`. A
+database trigger enforces this, refuses deletes/truncation and records transitions in
+`commission_entry_events`.
 
-- Earnings are created pending with `available_at = created_at + hold days` (snapshot).
-- A refund or chargeback while pending appends a negative reversal entry with the same
-  `available_at`, or voids the earning when fully refunded.
+- Earnings start pending with `available_at = created_at + hold days` (snapshotted from program or
+  partner terms).
+- Each payment earns at most once through the unique `commission_entries.payment_key` index. Stripe
+  payment ids and provider-prefixed store transaction keys share this invariant.
+- A refund/dispute while pending appends a negative reversal or voids the earning when fully reversed.
 - After approval, refunds are recorded but do not change the ledger (decision Q4).
-- The `approve-due` job approves pending entries whose `available_at` has passed.
+- `approve-due` approves entries whose hold period has elapsed.
 
 ## Payouts
 
-`createPayoutBatch` groups approved entries that are not already in a live payout, per partner
-and currency, nets reversals, and applies per-currency minimums (no FX). Paying is manual:
-download the CSV (formula-injection safe), pay outside betterrewards, then mark each payout
-paid (its entries become paid) or failed (its entries return to the payable pool). Marking paid
-queues a signed `payout.confirmed` notification, keyed by the partner's external id, for the
-owner's webhook endpoints.
+`createPayoutBatch` groups approved entries not already in a live payout, per partner and currency,
+nets reversals and applies per-currency minimums without FX. Partners without a usable payout method
+or external id are held back.
 
-`PayoutAdapter` in core is the extension point for Stripe Connect, PayPal or Wise.
+A payout has one of three execution channels:
+
+- **Manual** (`manual`): download the formula-injection-safe CSV, pay outside betterrewards, then mark
+  the payout paid or failed. Paid entries become paid; failed entries return to the payable pool.
+- **PayPal** (`paypal`): submit eligible payouts through PayPal Payouts and reconcile terminal states
+  through verified webhooks or `payout-sync`.
+- **Wise** (`wise`): submit eligible transfers through Wise Business and reconcile through verified
+  webhooks or `payout-sync`.
+
+API payouts are claimed into `submitted` under a row lock with a deterministic idempotency key before
+any external call. Deterministic rejections return to pending; uncertain network/5xx outcomes stay
+submitted for reconciliation, preventing duplicate transfers. Paid payouts queue a signed
+`payout.confirmed` notification keyed by the partner's external id.
+
+Core defines the `PayoutAdapter` extension point; the app's `payout-providers/` adapters implement
+the concrete PayPal and Wise clients.
 
 ## Outbound webhooks
 
-Built in, no third-party service. Each delivery is a row in `webhook_deliveries`. Headers:
+Built in, with no third-party service. Each delivery is a row in `webhook_deliveries`. Requests carry
 `BetterRewards-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "t.body">` and `Idempotency-Key`.
-Retries back off from 30 s, doubling up to 6 h, for 24 attempts (about 3.5 days). Endpoint
-secrets are derived from `AUTH_SECRET` and the endpoint id, so no secret is stored in the database.
+Retries back off from 30 seconds, doubling up to 6 hours, for 24 attempts (about 3.5 days). Endpoint
+secrets are derived from `AUTH_SECRET` and the endpoint id, so no endpoint secret is stored.
 
-## Analytics
+## Optional betterrewards.network connection
 
-Clicks live in Postgres behind the `AnalyticsStore` interface (core). The default store writes
-the `clicks` table and answers daily clicks and visits (non-bot) and top referrers with SQL.
-Analytics never feed attribution. Raw IPs are not stored, only a keyed hash.
+The network connection is off by default and has two configuration modes:
 
-## Jobs (apps/worker, or serverless)
+- `NETWORK_PRIVATE_KEY` (plus optional `NETWORK_PREVIOUS_PRIVATE_KEY` during rotation), never stored
+  in the database; or
+- one-click OAuth2 with PKCE, which stores the instance's Ed25519 private key and network match key
+  encrypted in `network_connection`.
 
-Jobs are pg-boss queues in Postgres. In Docker the `worker` process runs them and pg-boss fires
-the schedules. On Vercel and Cloudflare there is no long-running process
-(`server/jobs/serverless.ts`): a request's queued jobs are worked off right after it responds
-(`waitUntil`), and a cron trigger (Cloudflare: every minute; Vercel: a Schedule calling
-`/api/cron/tick`, every 15 minutes by default) queues every schedule that fell due since the
-previous tick (the same `*_CRON` settings; the last tick is kept in `job_ticks`, so late or
-jittered triggers miss nothing) and works the queues (`server/jobs/tick.ts`). Handlers
-(`createJobHandlers`) and retries are shared, so any deployment can process jobs another
-queued. On Cloudflare per-request state (database pool, auth, the Stripe lookup) lives in a
-request scope (`server/runtime.ts`); Docker and Vercel keep process-wide singletons. See
-[guides/deploy-vercel.md](guides/deploy-vercel.md) and
-[guides/deploy-cloudflare.md](guides/deploy-cloudflare.md).
+Both modes use the signed `/v1` protocol in `packages/protocol`. Production connects only to the
+official network origin; loopback overrides are restricted to local development/tests. Published
+data includes the company profile, listed program terms, opt-in desensitized partner email hashes,
+application decisions and aggregate reports—never customer PII, Stripe ids or payout details.
 
-| Queue | Schedule (UTC, env) | What it does |
+## Jobs
+
+Jobs are pg-boss queues in Postgres. Docker's worker registers handlers and UTC schedules. Serverless
+deployments use the same handlers, queues and retry policy through short-lived ticks. Any deployment
+can process work queued by another.
+
+| Queue | Schedule (UTC env; default) | What it does |
 |---|---|---|
-| `stripe-event` | on demand | process one recorded Stripe event |
-| `approve-due` | `APPROVE_CRON` (`*/15 * * * *`) | approve commissions after their hold period |
-| `payout-batch` | `PAYOUT_BATCH_CRON` (off) | create a payout batch (paying stays manual) |
-| `webhook-delivery` | `WEBHOOK_DELIVERY_CRON` (every minute, and right after "mark paid") | send due outbound webhooks |
-| `maintenance` | `MAINTENANCE_CRON` (`*/10 * * * *`) | re-enqueue stalled Stripe events, prune rate-limit counters |
-| `program-sweep` | `PROGRAM_SWEEP_CRON` (`*/5 * * * *`) | archive programs past their end date, turn their Stripe promotion codes off, retry failed deactivations |
+| `stripe-event` | on demand | Process one recorded Stripe event |
+| `notification` | on demand | Send one queued notification email |
+| `approve-due` | `APPROVE_CRON` (`*/15 * * * *`) | Approve commissions after their hold period |
+| `payout-batch` | `PAYOUT_BATCH_CRON` (off) | Create a payout batch |
+| `payout-schedule` | `PAYOUT_SCHEDULE_CRON` (`0 6 * * *`) | On the owner's payout day, prepare a batch and queue notices |
+| `payout-sync` | `PAYOUT_SYNC_CRON` (`*/10 * * * *`) | Reconcile submitted PayPal/Wise payouts |
+| `apple-iap-sync` | `APPLE_IAP_SYNC_CRON` (`0 */12 * * *`) | Reconcile Apple Notification History |
+| `google-play-sync` | `GOOGLE_PLAY_SYNC_CRON` (`15 */12 * * *`) | Reconcile Play voided purchases and due renewals |
+| `webhook-delivery` | `WEBHOOK_DELIVERY_CRON` (`* * * * *`) | Send due outbound webhooks |
+| `maintenance` | `MAINTENANCE_CRON` (`*/10 * * * *`) | Requeue stalled Stripe events; prune rate limits and network nonces |
+| `program-sweep` | `PROGRAM_SWEEP_CRON` (`*/5 * * * *`) | Archive ended programs and deactivate their Stripe codes |
+| `network-sync` | `NETWORK_SYNC_CRON` (`*/2 * * * *`) | Sync listings, applications and decisions; no-op when disconnected |
+| `network-report` | `NETWORK_REPORT_CRON` (`20 0 * * *`) | Send the daily aggregate report; no-op when disconnected |
 
 ## Data model (main tables)
 
-`users` (role owner/admin/partner) · `settings` (singleton) · `programs` and
-`program_eligible_products` · `stripe_products`, `stripe_prices` (imported catalog) ·
-`partners`, `partner_overrides`, `referral_codes`, `promotion_codes` · `clicks` · `referrals` ·
-`stripe_events` · `commission_entries`, `commission_entry_events` · `payout_batches`, `payouts`,
-`payout_items` · `webhook_endpoints`, `webhook_deliveries` · `audit_events` ·
-`request_rate_limits`.
+- **Auth:** `users`, `sessions`, `accounts`, `verifications`, `auth_rate_limits`.
+- **Settings and programs:** `settings`, `programs`, `program_eligible_products`, `stripe_products`,
+  `stripe_prices`.
+- **Partners:** `partners`, `partner_overrides`, `referral_codes`, `promotion_codes`, `payee_details`,
+  `partner_profiles`, `partner_proof_files`.
+- **Tracking:** `clicks`, `referrals`, `stripe_events`.
+- **Billing:** `billing_provider_configs`, `billing_provider_events`, `mobile_attribution_tokens`.
+- **Ledger:** `commission_entries`, `commission_entry_items`, `commission_entry_events`.
+- **Payouts and outbound webhooks:** `payout_batches`, `payouts`, `payout_items`,
+  `payout_provider_configs`, `payout_provider_events`, `webhook_endpoints`, `webhook_deliveries`.
+- **Network:** `network_connection`, `network_nonces`, `network_applications`.
+- **System:** `audit_events`, `request_rate_limits`, `job_ticks`.
+- **Infrastructure:** pg-boss tables in `pgboss`; Drizzle migration history in
+  `drizzle.__drizzle_migrations`.
+
+## Analytics and privacy
+
+Clicks live in Postgres behind the `AnalyticsStore` interface. The default store answers daily clicks,
+non-bot visits and top referrers with SQL. Analytics never feed attribution. Raw click IPs are not
+stored, only a keyed hash for deduplication. Provider secrets and partner payout/tax details are
+encrypted at rest; processed Stripe event payloads are cleared.
 
 ## Key decisions
 
