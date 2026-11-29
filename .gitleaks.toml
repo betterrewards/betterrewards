@@ -6,3 +6,7 @@ useDefault = true
 [[allowlists]]
 description = "Fake keys in test fixtures"
 paths = ['''(^|/)test/.*\.test\.ts$''']
+
+[[allowlists]]
+description = "Placeholder Apple .p8 in an earlier onboarding e2e commit"
+regexes = ['''MIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQg''']

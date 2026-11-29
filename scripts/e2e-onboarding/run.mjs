@@ -174,10 +174,7 @@ try {
   await owner.fill("#apple-bundle-id", "com.acme.ios");
   await owner.fill("#apple-key-id", "ABCDE12345");
   await owner.fill("#apple-issuer-id", "00000000-0000-0000-0000-000000000000");
-  await owner.fill(
-    "#apple-p8",
-    "-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQg\n-----END PRIVATE KEY-----",
-  );
+  await owner.fill("#apple-p8", "placeholder-apple-p8-for-onboarding-e2e");
   await owner.locator('form:has(#apple-bundle-id) button[type="submit"]').click();
   await waitFor("Apple IAP configured", () => {
     return (
@@ -200,7 +197,7 @@ try {
     JSON.stringify({
       type: "service_account",
       client_email: "play@acme.iam.gserviceaccount.com",
-      private_key: "-----BEGIN PRIVATE KEY-----\nFAKE\n-----END PRIVATE KEY-----\n",
+      private_key: "placeholder-google-private-key",
     }),
   );
   await owner.locator('form:has(#gplay-package) button[type="submit"]').click();
