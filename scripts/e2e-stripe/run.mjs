@@ -205,6 +205,10 @@ try {
   db(
     `insert into users (id, email, name, role, onboarding_completed_at) values ('usr_e2e_erin', 'erin@example.com', 'Erin Example', 'partner', now()) on conflict (email) do update set name = excluded.name, role = 'partner', onboarding_completed_at = now()`,
   );
+  // The auth hook links new users only; link this existing user to the partner row explicitly.
+  db(
+    `update partners set user_id = (select id from users where email = 'erin@example.com') where lower(email) = 'erin@example.com'`,
+  );
   await signIn(partner, "erin@example.com");
   await partner.waitForURL(/\/(portal|portal\/onboarding)/);
   if (partner.url().includes("/portal/onboarding")) {
