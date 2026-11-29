@@ -178,9 +178,25 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
       appleDone: false,
       googlePlayDone: false,
+      revenueCatDone: false,
       billingDone: false,
       launchReady: false,
     });
+
+    // RevenueCat alone also counts as mobile billing and makes the instance launch-ready.
+    await db.insert(billingProviderConfigs).values({
+      provider: "revenuecat",
+      enabled: true,
+      mode: "sandbox",
+      config: { webhookSecret: "rc_test_secret" },
+    });
+    expect(await getAdminOnboardingStatus(db)).toMatchObject({
+      stripeDone: false,
+      revenueCatDone: true,
+      billingDone: true,
+      launchReady: true,
+    });
+    await db.delete(billingProviderConfigs);
 
     await completeAdminOnboarding(db, "usr_owner");
     const done = await getAdminOnboardingStatus(db);

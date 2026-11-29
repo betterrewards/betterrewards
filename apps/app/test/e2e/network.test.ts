@@ -319,6 +319,12 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
         mode: "sandbox",
         config: { packageName: "com.acme.android" },
       },
+      {
+        provider: "revenuecat",
+        enabled: true,
+        mode: "sandbox",
+        config: { webhookSecret: "rc_test_secret" },
+      },
     ]);
     await db.insert(payoutProviderConfigs).values({
       provider: "wise",
@@ -335,6 +341,7 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
       billing: [
         { provider: "apple_iap", mode: "live", verified: true },
         { provider: "google_play", mode: "sandbox", verified: true },
+        { provider: "revenuecat", mode: "sandbox", verified: true },
       ],
       tracking: { webSnippetVerified: true, webAttributionVerified: false },
       payouts: {

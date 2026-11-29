@@ -107,7 +107,7 @@ export const upsertCompanySchema = z
   .strict();
 export type UpsertCompany = z.infer<typeof upsertCompanySchema>;
 
-export const billingProviderSchema = z.enum(["stripe", "apple_iap", "google_play"]);
+export const billingProviderSchema = z.enum(["stripe", "apple_iap", "google_play", "revenuecat"]);
 export type BillingProvider = z.infer<typeof billingProviderSchema>;
 
 export const billingModeSchema = z.enum(["live", "sandbox"]);

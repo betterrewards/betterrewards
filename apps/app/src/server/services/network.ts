@@ -54,6 +54,7 @@ import {
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { type AppleIapEnv, readAppleIapConfig } from "../billing/apple-config";
 import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/google-play-config";
+import { type RevenueCatEnv, readRevenueCatConfig } from "../billing/revenuecat-config";
 import type { Database } from "../db/index";
 import {
   billingProviderConfigs,
@@ -115,7 +116,7 @@ export type NetworkEnv = {
 };
 
 export type CapabilitiesEnv = Partial<
-  AppleIapEnv & GooglePlayEnv & PayoutProviderEnv & StripeCredentialEnv
+  AppleIapEnv & GooglePlayEnv & PayoutProviderEnv & StripeCredentialEnv & RevenueCatEnv
 >;
 
 export type NetworkDeps = {
@@ -623,6 +624,8 @@ export async function instanceCapabilitiesSnapshot(
         GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: deps.env?.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON,
         GOOGLE_PLAY_WEBHOOK_TOKEN: deps.env?.GOOGLE_PLAY_WEBHOOK_TOKEN,
         GOOGLE_PLAY_MODE: deps.env?.GOOGLE_PLAY_MODE ?? ("sandbox" as const),
+        REVENUECAT_WEBHOOK_SECRET: deps.env?.REVENUECAT_WEBHOOK_SECRET,
+        REVENUECAT_MODE: deps.env?.REVENUECAT_MODE ?? ("sandbox" as const),
         PAYPAL_CLIENT_ID: deps.env?.PAYPAL_CLIENT_ID,
         PAYPAL_CLIENT_SECRET: deps.env?.PAYPAL_CLIENT_SECRET,
         PAYPAL_WEBHOOK_ID: deps.env?.PAYPAL_WEBHOOK_ID,
@@ -663,17 +666,21 @@ export async function instanceCapabilitiesSnapshot(
     });
   }
 
-  // 2. Apple App Store (iOS) & Google Play Billing (Android)
+  // 2. Apple App Store (iOS), Google Play (Android) and RevenueCat (cross-platform)
   if (fullEnv) {
-    const [apple, googlePlay] = await Promise.all([
+    const [apple, googlePlay, revenueCat] = await Promise.all([
       readAppleIapConfig(db, fullEnv),
       readGooglePlayConfig(db, fullEnv),
+      readRevenueCatConfig(db, fullEnv),
     ]);
     if (apple.enabled) {
       billing.push({ provider: "apple_iap", mode: apple.mode, verified: true });
     }
     if (googlePlay.enabled) {
       billing.push({ provider: "google_play", mode: googlePlay.mode, verified: true });
+    }
+    if (revenueCat.enabled) {
+      billing.push({ provider: "revenuecat", mode: revenueCat.mode, verified: true });
     }
   } else {
     const rows = await db
@@ -684,7 +691,6 @@ export async function instanceCapabilitiesSnapshot(
       .from(billingProviderConfigs)
       .where(eq(billingProviderConfigs.enabled, true));
     for (const row of rows) {
-      if (row.provider !== "apple_iap" && row.provider !== "google_play") continue;
       billing.push({
         provider: row.provider,
         mode: row.mode === "live" ? "live" : "sandbox",

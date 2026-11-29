@@ -75,6 +75,7 @@ describe("message schemas", () => {
         { provider: "stripe", mode: "live", verified: true },
         { provider: "apple_iap", mode: "live", verified: true },
         { provider: "google_play", mode: "sandbox", verified: true },
+        { provider: "revenuecat", mode: "live", verified: true },
       ],
       tracking: { webSnippetVerified: true, webAttributionVerified: true },
       payouts: {
