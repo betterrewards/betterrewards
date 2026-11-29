@@ -33,6 +33,7 @@
     "@betterrewards/core": "workspace:*",
     "@betterrewards/google-play": "workspace:*",
     "@betterrewards/protocol": "workspace:*",
+    "@betterrewards/revenuecat": "workspace:*",
     "@tanstack/react-router": "1.170.46",
     "@tanstack/react-start": "1.169.7",
     "@vercel/functions": "3.11.1",

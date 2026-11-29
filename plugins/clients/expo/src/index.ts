@@ -32,6 +32,7 @@ export type {
   PromotionCode,
   PurchaseAttribution,
   Referral,
+  RevenueCatLike,
   SecureStoreLike,
   StoredAttribution,
 } from "./types";

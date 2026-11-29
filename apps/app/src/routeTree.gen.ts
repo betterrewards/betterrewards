@@ -24,6 +24,7 @@ import { Route as AdminInstallRouteImport } from './routes/admin/install'
 import { Route as AdminNetworkRouteImport } from './routes/admin/network'
 import { Route as AdminPayoutsRouteImport } from './routes/admin/payouts'
 import { Route as AdminProgramsRouteImport } from './routes/admin/programs'
+import { Route as AdminRevenuecatRouteImport } from './routes/admin/revenuecat'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminStripeRouteImport } from './routes/admin/stripe'
 import { Route as AdminWebhooksRouteImport } from './routes/admin/webhooks'
@@ -58,6 +59,7 @@ import { Route as ApiTrackReferralRouteImport } from './routes/api/track/referra
 import { Route as ApiWebhooksAppleRouteImport } from './routes/api/webhooks/apple'
 import { Route as ApiWebhooksGooglePlayRouteImport } from './routes/api/webhooks/google-play'
 import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
+import { Route as ApiWebhooksRevenuecatRouteImport } from './routes/api/webhooks/revenuecat'
 import { Route as ApiWebhooksWiseRouteImport } from './routes/api/webhooks/wise'
 import { Route as ApiAdminCommissionsCsvRouteImport } from './routes/api/admin/commissions/csv'
 import { Route as ApiAdminConversionsCsvRouteImport } from './routes/api/admin/conversions/csv'
@@ -141,6 +143,11 @@ const AdminPayoutsRoute = AdminPayoutsRouteImport.update({
 const AdminProgramsRoute = AdminProgramsRouteImport.update({
   id: '/programs',
   path: '/programs',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminRevenuecatRoute = AdminRevenuecatRouteImport.update({
+  id: '/revenuecat',
+  path: '/revenuecat',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminSettingsRoute = AdminSettingsRouteImport.update({
@@ -314,6 +321,11 @@ const ApiWebhooksPaypalRoute = ApiWebhooksPaypalRouteImport.update({
   path: '/api/webhooks/paypal',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksRevenuecatRoute = ApiWebhooksRevenuecatRouteImport.update({
+  id: '/api/webhooks/revenuecat',
+  path: '/api/webhooks/revenuecat',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksWiseRoute = ApiWebhooksWiseRouteImport.update({
   id: '/api/webhooks/wise',
   path: '/api/webhooks/wise',
@@ -379,6 +391,7 @@ export interface FileRoutesByFullPath {
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
+  '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/stripe': typeof AdminStripeRoute
   '/admin/webhooks': typeof AdminWebhooksRoute
@@ -413,6 +426,7 @@ export interface FileRoutesByFullPath {
   '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
+  '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
   '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
@@ -437,6 +451,7 @@ export interface FileRoutesByTo {
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
+  '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/stripe': typeof AdminStripeRoute
   '/admin/webhooks': typeof AdminWebhooksRoute
@@ -471,6 +486,7 @@ export interface FileRoutesByTo {
   '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
+  '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
   '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
@@ -498,6 +514,7 @@ export interface FileRoutesById {
   '/admin/network': typeof AdminNetworkRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/programs': typeof AdminProgramsRoute
+  '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/stripe': typeof AdminStripeRoute
   '/admin/webhooks': typeof AdminWebhooksRoute
@@ -532,6 +549,7 @@ export interface FileRoutesById {
   '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
+  '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
   '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
@@ -560,6 +578,7 @@ export interface FileRouteTypes {
     | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
+    | '/admin/revenuecat'
     | '/admin/settings'
     | '/admin/stripe'
     | '/admin/webhooks'
@@ -594,6 +613,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/apple'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
+    | '/api/webhooks/revenuecat'
     | '/api/webhooks/wise'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
@@ -618,6 +638,7 @@ export interface FileRouteTypes {
     | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
+    | '/admin/revenuecat'
     | '/admin/settings'
     | '/admin/stripe'
     | '/admin/webhooks'
@@ -652,6 +673,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/apple'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
+    | '/api/webhooks/revenuecat'
     | '/api/webhooks/wise'
     | '/admin/partners'
     | '/api/admin/commissions/csv'
@@ -678,6 +700,7 @@ export interface FileRouteTypes {
     | '/admin/network'
     | '/admin/payouts'
     | '/admin/programs'
+    | '/admin/revenuecat'
     | '/admin/settings'
     | '/admin/stripe'
     | '/admin/webhooks'
@@ -712,6 +735,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/apple'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
+    | '/api/webhooks/revenuecat'
     | '/api/webhooks/wise'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
@@ -751,6 +775,7 @@ export interface RootRouteChildren {
   ApiWebhooksAppleRoute: typeof ApiWebhooksAppleRoute
   ApiWebhooksGooglePlayRoute: typeof ApiWebhooksGooglePlayRoute
   ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
+  ApiWebhooksRevenuecatRoute: typeof ApiWebhooksRevenuecatRoute
   ApiWebhooksWiseRoute: typeof ApiWebhooksWiseRoute
   ApiAdminCommissionsCsvRoute: typeof ApiAdminCommissionsCsvRoute
   ApiAdminConversionsCsvRoute: typeof ApiAdminConversionsCsvRoute
@@ -867,6 +892,13 @@ declare module '@tanstack/react-router' {
       path: '/programs'
       fullPath: '/admin/programs'
       preLoaderRoute: typeof AdminProgramsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/revenuecat': {
+      id: '/admin/revenuecat'
+      path: '/revenuecat'
+      fullPath: '/admin/revenuecat'
+      preLoaderRoute: typeof AdminRevenuecatRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/settings': {
@@ -1107,6 +1139,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksPaypalRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/revenuecat': {
+      id: '/api/webhooks/revenuecat'
+      path: '/api/webhooks/revenuecat'
+      fullPath: '/api/webhooks/revenuecat'
+      preLoaderRoute: typeof ApiWebhooksRevenuecatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/wise': {
       id: '/api/webhooks/wise'
       path: '/api/webhooks/wise'
@@ -1184,6 +1223,7 @@ interface AdminRouteRouteChildren {
   AdminNetworkRoute: typeof AdminNetworkRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
   AdminProgramsRoute: typeof AdminProgramsRoute
+  AdminRevenuecatRoute: typeof AdminRevenuecatRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStripeRoute: typeof AdminStripeRoute
   AdminWebhooksRoute: typeof AdminWebhooksRoute
@@ -1203,6 +1243,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminNetworkRoute: AdminNetworkRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,
   AdminProgramsRoute: AdminProgramsRoute,
+  AdminRevenuecatRoute: AdminRevenuecatRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminStripeRoute: AdminStripeRoute,
   AdminWebhooksRoute: AdminWebhooksRoute,
@@ -1266,6 +1307,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWebhooksAppleRoute: ApiWebhooksAppleRoute,
   ApiWebhooksGooglePlayRoute: ApiWebhooksGooglePlayRoute,
   ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,
+  ApiWebhooksRevenuecatRoute: ApiWebhooksRevenuecatRoute,
   ApiWebhooksWiseRoute: ApiWebhooksWiseRoute,
   ApiAdminCommissionsCsvRoute: ApiAdminCommissionsCsvRoute,
   ApiAdminConversionsCsvRoute: ApiAdminConversionsCsvRoute,

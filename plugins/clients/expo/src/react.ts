@@ -15,6 +15,7 @@ import type {
   MobilePlatform,
   PurchaseAttribution,
   Referral,
+  RevenueCatLike,
 } from "./types";
 
 export type BetterRewardsContextValue = {
@@ -46,6 +47,8 @@ export type BetterRewardsProviderProps = {
   client?: BetterRewardsClient;
   /** Pass `Linking` from `react-native` or `expo-linking` to capture Universal Links and App Links automatically. */
   linking?: LinkingLike;
+  /** Pass `Purchases` from `react-native-purchases` to sync `betterrewards_referral` automatically. */
+  revenueCat?: RevenueCatLike;
   /** Capture Android Play Install Referrer on launch (default: true; safe no-op on iOS). */
   captureInstallReferrer?: boolean;
   children?: ReactNode;
@@ -64,6 +67,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     timeoutMs,
     now,
     linking,
+    revenueCat,
     captureInstallReferrer = true,
     children,
   } = props;
@@ -97,10 +101,15 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
         setReferral(null);
         return;
       }
+      if (revenueCat) {
+        void Promise.resolve(
+          revenueCat.setAttributes({ betterrewards_referral: nextClickId }),
+        ).catch(() => {});
+      }
       const nextReferral = await client.getReferral();
       setReferral(nextReferral);
     },
-    [client],
+    [client, revenueCat],
   );
 
   useEffect(() => {

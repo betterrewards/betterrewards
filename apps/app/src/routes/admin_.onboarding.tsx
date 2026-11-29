@@ -17,6 +17,7 @@ import { z } from "zod";
 import { AppleIapConnect } from "~/components/apple-iap-connect";
 import { BrandLogo } from "~/components/brand";
 import { GooglePlayConnect } from "~/components/google-play-connect";
+import { RevenueCatConnect } from "~/components/revenuecat-connect";
 import {
   Card,
   CopyField,
@@ -77,6 +78,7 @@ type StepStatus = {
   stripeDone: boolean;
   appleDone: boolean;
   googlePlayDone: boolean;
+  revenueCatDone: boolean;
   billingDone: boolean;
   programDone: boolean;
   installDone: boolean;
@@ -88,7 +90,8 @@ function defaultStep(status: StepStatus): AdminOnboardingStep {
   if (!status.brandDone) return "brand";
   if (!status.billingDone && !status.programDone) return "billing";
   if (!status.programDone) return "program";
-  const mobileOnly = !status.stripeDone && (status.appleDone || status.googlePlayDone);
+  const mobileOnly =
+    !status.stripeDone && (status.appleDone || status.googlePlayDone || status.revenueCatDone);
   if (!mobileOnly && (!status.installDone || !status.attributionDone)) return "install";
   return "launch";
 }
@@ -236,7 +239,10 @@ function AdminOnboardingPage() {
     setProgramForm((prev) => ({ ...prev, [key]: value }));
 
   // Step 2: Selected optional billing provider tab
-  const [billingProvider, setBillingProvider] = useState<"stripe" | "apple" | "google_play">(() => {
+  const [billingProvider, setBillingProvider] = useState<
+    "stripe" | "revenuecat" | "apple" | "google_play"
+  >(() => {
+    if (!data.status.stripeDone && data.status.revenueCatDone) return "revenuecat";
     if (!data.status.stripeDone && data.status.appleDone) return "apple";
     if (!data.status.stripeDone && data.status.googlePlayDone) return "google_play";
     return "stripe";
@@ -244,7 +250,8 @@ function AdminOnboardingPage() {
 
   // Step 4: Selected tracking platform tab (Web vs Mobile)
   const [installPlatform, setInstallPlatform] = useState<"web" | "mobile">(() =>
-    !data.status.stripeDone && (data.status.appleDone || data.status.googlePlayDone)
+    !data.status.stripeDone &&
+    (data.status.revenueCatDone || data.status.appleDone || data.status.googlePlayDone)
       ? "mobile"
       : "web",
   );
@@ -257,11 +264,13 @@ function AdminOnboardingPage() {
   const keyName = businessName.trim() ? `betterrewards (${businessName.trim()})` : "betterrewards";
   const connectedBillingNames = [
     data.status.stripeDone && "Stripe",
+    data.status.revenueCatDone && "RevenueCat",
     data.status.appleDone && "Apple App Store",
     data.status.googlePlayDone && "Google Play",
   ].filter((name): name is string => Boolean(name));
   const mobileOnlyBilling =
-    !data.status.stripeDone && (data.status.appleDone || data.status.googlePlayDone);
+    !data.status.stripeDone &&
+    (data.status.revenueCatDone || data.status.appleDone || data.status.googlePlayDone);
   const trackingStepDone =
     (data.status.installDone && data.status.attributionDone) || mobileOnlyBilling;
 
@@ -445,6 +454,14 @@ function AdminOnboardingPage() {
     done: data.status.stripeDone,
     docsUrl: DOCS.stripeGuide,
   };
+  const revenueCatCard = {
+    key: "revenuecat" as const,
+    icon: Smartphone,
+    title: t("billing.providers.revenueCat.title"),
+    subtitle: t("billing.providers.revenueCat.subtitle"),
+    done: data.status.revenueCatDone,
+    docsUrl: DOCS.revenueCatGuide,
+  };
   const appleCard = {
     key: "apple" as const,
     icon: Smartphone,
@@ -461,13 +478,15 @@ function AdminOnboardingPage() {
     done: data.status.googlePlayDone,
     docsUrl: DOCS.googlePlayGuide,
   };
-  const billingProviderCards = [stripeCard, appleCard, googlePlayCard] as const;
+  const billingProviderCards = [stripeCard, revenueCatCard, appleCard, googlePlayCard] as const;
   const activeBillingCard =
-    billingProvider === "apple"
-      ? appleCard
-      : billingProvider === "google_play"
-        ? googlePlayCard
-        : stripeCard;
+    billingProvider === "revenuecat"
+      ? revenueCatCard
+      : billingProvider === "apple"
+        ? appleCard
+        : billingProvider === "google_play"
+          ? googlePlayCard
+          : stripeCard;
 
   return (
     <OnboardingFrame
@@ -645,7 +664,7 @@ function AdminOnboardingPage() {
         >
           <p className="mb-4 text-sm text-muted-foreground">{t("billing.description")}</p>
 
-          <div className="mb-4 grid gap-2.5 sm:grid-cols-3">
+          <div className="mb-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {billingProviderCards.map((provider) => {
               const Icon = provider.icon;
               const selected = billingProvider === provider.key;
@@ -777,6 +796,8 @@ function AdminOnboardingPage() {
                 ) : null}
               </div>
             </>
+          ) : billingProvider === "revenuecat" ? (
+            <RevenueCatConnect config={data.revenueCat} canEdit compact />
           ) : billingProvider === "apple" ? (
             <AppleIapConnect config={data.appleIap} canEdit compact />
           ) : (
@@ -1184,7 +1205,7 @@ function AdminOnboardingPage() {
             </>
           ) : (
             <div className="grid gap-3">
-              {data.status.appleDone || data.status.googlePlayDone ? (
+              {data.status.revenueCatDone || data.status.appleDone || data.status.googlePlayDone ? (
                 <p className="flex items-start gap-2 rounded-lg border border-chart-3/40 bg-chart-3/10 p-3 text-xs">
                   <Check className="mt-0.5 size-4 flex-none text-chart-3" aria-hidden />
                   {t("install.mobileReadyHint")}
@@ -1196,27 +1217,25 @@ function AdminOnboardingPage() {
                 <pre className="m-0 overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs leading-relaxed">
                   {`npm install @betterrewards/expo
 
-import { createBetterRewardsClient } from "@betterrewards/expo";
+import Purchases from "react-native-purchases"; // optional if using RevenueCat
+import { BetterRewardsProvider } from "@betterrewards/expo";
 
-export const br = createBetterRewardsClient({
-  endpoint: "${data.appUrl}",
-});
-
-// Capture ?via=<code> on app launch / deep link:
-await br.handleUrl(incomingUrl);`}
+export default function App() {
+  return (
+    <BetterRewardsProvider endpoint="${data.appUrl}" revenueCat={Purchases}>
+      <RootNavigator />
+    </BetterRewardsProvider>
+  );
+}`}
                 </pre>
               </div>
 
               <div className="rounded-lg border p-3">
                 <div className="mb-2 text-sm font-medium">{t("install.mobileStep2")}</div>
                 <pre className="m-0 overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs leading-relaxed">
-                  {`// iOS StoreKit 2 (Apple App Store):
-const appAccountToken = await br.getAppleAppAccountToken();
-// Pass UUID(uuidString: appAccountToken)! to Product.PurchaseOption.appAccountToken(...)
-
-// Android Play Billing v3 (Google Play):
-const obfuscatedAccountId = await br.getGooglePlayObfuscatedAccountId();
-// Pass to BillingFlowParams.Builder.setObfuscatedAccountId(obfuscatedAccountId)`}
+                  {`// RevenueCat: already synced automatically via revenueCat={Purchases} above!
+// Or without RevenueCat (native StoreKit 2 / Play Billing):
+const { appAccountToken, obfuscatedAccountId } = await br.getPurchaseAttribution();`}
                 </pre>
               </div>
 
@@ -1224,6 +1243,12 @@ const obfuscatedAccountId = await br.getGooglePlayObfuscatedAccountId();
                 <Button asChild size="sm" variant="outline">
                   <a href={DOCS.expoGuide} target="_blank" rel="noreferrer">
                     {t("install.mobileDocsCta")}
+                    <ExternalLink className="size-3.5" aria-hidden />
+                  </a>
+                </Button>
+                <Button asChild size="sm" variant="ghost">
+                  <a href={DOCS.revenueCatGuide} target="_blank" rel="noreferrer">
+                    RevenueCat
                     <ExternalLink className="size-3.5" aria-hidden />
                   </a>
                 </Button>

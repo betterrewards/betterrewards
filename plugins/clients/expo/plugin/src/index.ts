@@ -1,10 +1,23 @@
 export type BetterRewardsPluginProps = {
   /** Base URL of your self-hosted betterrewards instance, e.g. https://rewards.your-app.com */
   instanceUrl?: string;
-  /** Domains for iOS Universal Links / Android App Links (e.g. ["applinks:your-app.com"]). */
+  /**
+   * Domains for both iOS Universal Links and Android App Links (e.g. ["your-app.com", "go.your-app.com"]).
+   * Automatically configures iOS `associatedDomains` and Android `intentFilters` (`autoVerify: true`).
+   */
+  domains?: string[];
+  /** Explicit iOS Associated Domains (e.g. ["applinks:your-app.com"]). Merged with `domains`. */
   associatedDomains?: string[];
   /** Enable Google Play Install Referrer integration on Android (default: true). */
   androidInstallReferrer?: boolean;
+};
+
+type AndroidIntentFilter = {
+  action?: string;
+  autoVerify?: boolean;
+  data?: Array<{ scheme?: string; host?: string; pathPrefix?: string }>;
+  category?: string[];
+  [key: string]: unknown;
 };
 
 type ExpoAppConfig = {
@@ -13,30 +26,79 @@ type ExpoAppConfig = {
     [key: string]: unknown;
   };
   android?: {
-    intentFilters?: unknown[];
+    intentFilters?: AndroidIntentFilter[];
     [key: string]: unknown;
   };
   extra?: Record<string, unknown>;
   [key: string]: unknown;
 };
 
+function cleanHost(input: string): string | null {
+  const host = input
+    .trim()
+    .toLowerCase()
+    .replace(/^applinks:/, "")
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "");
+  return host.length > 0 ? host : null;
+}
+
 /**
  * Expo Config Plugin for @betterrewards/expo.
- * Wires iOS Universal Links (associatedDomains) and exposes plugin options in Expo config `extra`.
+ * Wires iOS Universal Links (associatedDomains), Android App Links (intentFilters),
+ * and exposes plugin options in Expo config `extra`.
  * Android Play Install Referrer dependency is automatically linked via `android/build.gradle`.
  */
 export default function withBetterRewards(
   config: ExpoAppConfig,
   props: BetterRewardsPluginProps = {},
 ): ExpoAppConfig {
+  const hosts = [
+    ...new Set(
+      [...(props.domains ?? []), ...(props.associatedDomains ?? [])]
+        .map(cleanHost)
+        .filter((host): host is string => host !== null),
+    ),
+  ];
+
   const existingDomains = config.ios?.associatedDomains ?? [];
-  const nextDomains = [...new Set([...existingDomains, ...(props.associatedDomains ?? [])])];
+  const nextDomains = [
+    ...new Set([
+      ...existingDomains,
+      ...(props.associatedDomains ?? []),
+      ...hosts.map((host) => `applinks:${host}`),
+    ]),
+  ];
+
+  const existingFilters = config.android?.intentFilters ?? [];
+  const existingHosts = new Set(
+    existingFilters.flatMap((filter) =>
+      (filter.data ?? []).map((item) => item.host?.toLowerCase()).filter(Boolean),
+    ),
+  );
+  const newAndroidHosts = hosts.filter((host) => !existingHosts.has(host));
+  const nextIntentFilters: AndroidIntentFilter[] =
+    newAndroidHosts.length > 0
+      ? [
+          ...existingFilters,
+          {
+            action: "VIEW",
+            autoVerify: true,
+            data: newAndroidHosts.map((host) => ({ scheme: "https", host })),
+            category: ["BROWSABLE", "DEFAULT"],
+          },
+        ]
+      : existingFilters;
 
   return {
     ...config,
     ios: {
       ...config.ios,
       ...(nextDomains.length > 0 ? { associatedDomains: nextDomains } : {}),
+    },
+    android: {
+      ...config.android,
+      ...(nextIntentFilters.length > 0 ? { intentFilters: nextIntentFilters } : {}),
     },
     extra: {
       ...config.extra,

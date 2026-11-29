@@ -44,6 +44,9 @@ importers:
       '@betterrewards/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@betterrewards/revenuecat':
+        specifier: workspace:*
+        version: link:../../plugins/billing/revenuecat
       '@tanstack/react-router':
         specifier: 1.170.46
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -202,6 +205,8 @@ importers:
   plugins/billing/apple-iap: {}
 
   plugins/billing/google-play: {}
+
+  plugins/billing/revenuecat: {}
 
   plugins/billing/stripe: {}
 

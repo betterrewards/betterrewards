@@ -99,6 +99,7 @@ export const en = {
     commissions: "Commissions",
     payouts: "Payouts",
     stripe: "Stripe",
+    revenueCat: "RevenueCat",
     appleIap: "Apple IAP",
     googlePlay: "Google Play",
     webhooks: "Outbound webhooks",
@@ -1202,6 +1203,10 @@ export const en = {
             title: "Stripe",
             subtitle: "Web subscriptions & checkout",
           },
+          revenueCat: {
+            title: "RevenueCat",
+            subtitle: "iOS + Android via 1 webhook",
+          },
           apple: {
             title: "Apple App Store",
             subtitle: "iOS StoreKit 2 IAP",
@@ -1212,7 +1217,7 @@ export const en = {
           },
         },
         skipWarning:
-          "No billing provider connected yet — you can still skip for now. Partners can share links, and commissions will record once you connect Stripe, Apple App Store, or Google Play under Integrations.",
+          "No billing provider connected yet — you can still skip for now. Partners can share links, and commissions will record once you connect Stripe, RevenueCat, Apple App Store, or Google Play under Integrations.",
       },
       stripe: {
         title: "Connect Stripe",
@@ -1461,6 +1466,7 @@ export const zh: DeepStrings<Messages> = {
     commissions: "佣金",
     payouts: "打款",
     stripe: "Stripe",
+    revenueCat: "RevenueCat",
     appleIap: "Apple 内购",
     googlePlay: "Google Play",
     webhooks: "对外通知",
@@ -2513,6 +2519,10 @@ export const zh: DeepStrings<Messages> = {
             title: "Stripe",
             subtitle: "Web 订阅与单次结账",
           },
+          revenueCat: {
+            title: "RevenueCat",
+            subtitle: "1 个 Webhook 覆盖 iOS + Android",
+          },
           apple: {
             title: "Apple App Store",
             subtitle: "iOS StoreKit 2 内购",
@@ -2523,7 +2533,7 @@ export const zh: DeepStrings<Messages> = {
           },
         },
         skipWarning:
-          "当前尚未连接任何支付通道，你仍然可以先跳过继续。推广者可先加入并分享链接，后续在后台“集成”页连接 Stripe、Apple App Store 或 Google Play 后即可自动记录佣金。",
+          "当前尚未连接任何支付通道，你仍然可以先跳过继续。推广者可先加入并分享链接，后续在后台“集成”页连接 Stripe、RevenueCat、Apple App Store 或 Google Play 后即可自动记录佣金。",
       },
       stripe: {
         title: "连接 Stripe",

@@ -61,15 +61,18 @@ function Overview() {
   const waitingApplications = data.pendingPartners + data.pendingNetworkApplications;
   const connectedBilling = [
     data.stripeConnected && "Stripe",
+    data.revenueCatConnected && "RevenueCat",
     data.appleConnected && "iOS",
     data.googlePlayConnected && "Android",
   ].filter((name): name is string => Boolean(name));
   const billingLinkTo =
     data.stripeConnected || connectedBilling.length === 0
       ? "/admin/stripe"
-      : data.appleConnected
-        ? "/admin/apple"
-        : "/admin/google-play";
+      : data.revenueCatConnected
+        ? "/admin/revenuecat"
+        : data.appleConnected
+          ? "/admin/apple"
+          : "/admin/google-play";
 
   return (
     <>
@@ -523,6 +526,7 @@ function NotReadyAlert({
     stripeDone: boolean;
     appleDone: boolean;
     googlePlayDone: boolean;
+    revenueCatDone: boolean;
     billingDone: boolean;
     installDone: boolean;
     attributionDone: boolean;
@@ -532,6 +536,7 @@ function NotReadyAlert({
   const tl = useTranslations("onboarding.admin.launch.readiness");
   const connectedNames = [
     readiness.stripeDone && "Stripe",
+    readiness.revenueCatDone && "RevenueCat",
     readiness.appleDone && "Apple App Store",
     readiness.googlePlayDone && "Google Play",
   ].filter((name): name is string => Boolean(name));

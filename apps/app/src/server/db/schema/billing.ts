@@ -9,7 +9,7 @@ import { clicks } from "./tracking";
  * Environment variables take precedence when present.
  */
 export const billingProviderConfigs = pgTable("billing_provider_configs", {
-  provider: text("provider", { enum: ["apple_iap", "google_play"] }).primaryKey(),
+  provider: text("provider", { enum: ["apple_iap", "google_play", "revenuecat"] }).primaryKey(),
   enabled: boolean("enabled").notNull().default(false),
   mode: text("mode", { enum: ["sandbox", "live"] })
     .notNull()
@@ -29,7 +29,7 @@ export const billingProviderEvents = pgTable(
   "billing_provider_events",
   {
     id: text("id").primaryKey(),
-    provider: text("provider", { enum: ["apple_iap", "google_play"] }).notNull(),
+    provider: text("provider", { enum: ["apple_iap", "google_play", "revenuecat"] }).notNull(),
     eventType: text("event_type").notNull(),
     environment: text("environment").notNull().default("Production"),
     transactionId: text("transaction_id"),

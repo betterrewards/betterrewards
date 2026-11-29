@@ -63,6 +63,11 @@ export type LinkingLike = {
   ): { remove(): void } | (() => void);
 };
 
+/** Structural type matching `react-native-purchases` (`Purchases`) for automatic attribute sync. */
+export type RevenueCatLike = {
+  setAttributes(attributes: Record<string, string | null>): Promise<void> | void;
+};
+
 export type IOSPurchaseAttribution = {
   platform: "ios";
   clickId: string | null;

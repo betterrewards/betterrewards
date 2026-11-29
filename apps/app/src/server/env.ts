@@ -100,6 +100,12 @@ export const envSchema = z
       .enum(["sandbox", "live", ""])
       .optional()
       .transform((v) => (v ? v : undefined)),
+    /** Optional RevenueCat webhook credentials (override database config when set). */
+    REVENUECAT_WEBHOOK_SECRET: optionalString,
+    REVENUECAT_MODE: z
+      .enum(["sandbox", "live", ""])
+      .optional()
+      .transform((v) => (v ? v : undefined)),
     /** Optional PayPal Payouts API credentials (override database config when set). */
     PAYPAL_CLIENT_ID: optionalString,
     PAYPAL_CLIENT_SECRET: optionalString,

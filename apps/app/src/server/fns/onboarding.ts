@@ -5,6 +5,7 @@ import { partnerShortLink } from "../../lib/links";
 import { requireOwner, requireStaff, requireUser } from "../auth/session.server";
 import { getAppleIapPublicView } from "../billing/apple-config";
 import { getGooglePlayPublicView } from "../billing/google-play-config";
+import { getRevenueCatPublicView } from "../billing/revenuecat-config";
 import { getContext, getStripe, stripeWebhookUrl } from "../context";
 import { clicks, programs, settings } from "../db/schema/index";
 import { partnerAgreement } from "../services/branding";
@@ -37,6 +38,7 @@ export const getAdminOnboardingStatusFn = createServerFn({ method: "GET" }).hand
       stripeDone: true,
       appleDone: false,
       googlePlayDone: false,
+      revenueCatDone: false,
       billingDone: true,
       programDone: true,
       installDone: true,
@@ -65,17 +67,27 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       });
     }
   }
-  const [status, [config], programRows, catalog, net, payoutProviders, appleIap, googlePlay] =
-    await Promise.all([
-      getAdminOnboardingStatus(ctx.db, ctx.env),
-      ctx.db.select().from(settings),
-      listPrograms(ctx.db),
-      listCatalog(ctx.db),
-      resolveNetworkConfig(ctx.db, ctx.env),
-      getPayoutProvidersView(ctx.db, ctx.env, ctx.env.APP_URL),
-      getAppleIapPublicView(ctx.db, ctx.env, ctx.env.APP_URL),
-      getGooglePlayPublicView(ctx.db, ctx.env, ctx.env.APP_URL, true),
-    ]);
+  const [
+    status,
+    [config],
+    programRows,
+    catalog,
+    net,
+    payoutProviders,
+    appleIap,
+    googlePlay,
+    revenueCat,
+  ] = await Promise.all([
+    getAdminOnboardingStatus(ctx.db, ctx.env),
+    ctx.db.select().from(settings),
+    listPrograms(ctx.db),
+    listCatalog(ctx.db),
+    resolveNetworkConfig(ctx.db, ctx.env),
+    getPayoutProvidersView(ctx.db, ctx.env, ctx.env.APP_URL),
+    getAppleIapPublicView(ctx.db, ctx.env, ctx.env.APP_URL),
+    getGooglePlayPublicView(ctx.db, ctx.env, ctx.env.APP_URL, true),
+    getRevenueCatPublicView(ctx.db, ctx.env, ctx.env.APP_URL, true),
+  ]);
   const activePrograms = programRows.filter((program) => program.status === "active");
   const payoutsDone = payoutProviders.paypal.enabled || payoutProviders.wise.enabled;
   return {
@@ -83,6 +95,7 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
     payoutProviders,
     appleIap,
     googlePlay,
+    revenueCat,
     appUrl: ctx.env.APP_URL,
     settings: config ?? null,
     stripe: {

@@ -148,6 +148,33 @@ describe("@betterrewards/expo client", () => {
     });
   });
 
+  it("configures both iOS associatedDomains and Android App Links when domains is provided", () => {
+    const result = withBetterRewards(
+      { android: { intentFilters: [{ action: "VIEW", data: [{ scheme: "myapp" }] }] } },
+      {
+        instanceUrl: "https://rewards.example.com",
+        domains: ["https://go.example.com", "applinks:app.example.com"],
+      },
+    );
+
+    expect(result.ios?.associatedDomains).toEqual([
+      "applinks:go.example.com",
+      "applinks:app.example.com",
+    ]);
+    expect(result.android?.intentFilters).toEqual([
+      { action: "VIEW", data: [{ scheme: "myapp" }] },
+      {
+        action: "VIEW",
+        autoVerify: true,
+        data: [
+          { scheme: "https", host: "go.example.com" },
+          { scheme: "https", host: "app.example.com" },
+        ],
+        category: ["BROWSABLE", "DEFAULT"],
+      },
+    ]);
+  });
+
   it("accepts expo-secure-store directly as storage without a manual adapter", async () => {
     const store = new Map<string, string>();
     const secureStore: SecureStoreLike = {

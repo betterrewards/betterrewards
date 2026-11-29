@@ -1,0 +1,422 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { listBillingProviderEvents } from "~/server/billing/apple-process";
+import {
+  disconnectRevenueCatConfig,
+  readRevenueCatConfig,
+  type RevenueCatEnv,
+  saveRevenueCatConfig,
+} from "~/server/billing/revenuecat-config";
+import { ingestRevenueCatWebhook } from "~/server/billing/revenuecat-process";
+import type { Database } from "~/server/db/index";
+import {
+  billingProviderConfigs,
+  billingProviderEvents,
+  commissionEntries,
+  commissionEntryItems,
+  referrals,
+  settings,
+  users,
+} from "~/server/db/schema/index";
+import type { JobSender } from "~/server/queue";
+import { approveDue } from "~/server/services/ledger";
+import { createPartner } from "~/server/services/partners";
+import { createProgram } from "~/server/services/programs";
+import { findActiveCode, recordClick } from "~/server/tracking/clicks";
+import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+
+const AUTH_SECRET = "r".repeat(32);
+const WEBHOOK_SECRET = "rc_wh_test_secret_123456";
+
+const BASE_ENV: RevenueCatEnv = {
+  AUTH_SECRET,
+  PREVIOUS_AUTH_SECRET: undefined,
+  REVENUECAT_WEBHOOK_SECRET: undefined,
+  REVENUECAT_MODE: undefined,
+};
+
+function rcRequest(
+  event: Record<string, unknown>,
+  authHeader: string | null = `Bearer ${WEBHOOK_SECRET}`,
+): Request {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (authHeader !== null) headers.authorization = authHeader;
+  return new Request("https://rewards.example.com/api/webhooks/revenuecat", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ api_version: "1.0", event }),
+  });
+}
+
+describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
+  let db: Database;
+  let drop: () => Promise<void>;
+  let programId: string;
+  const sentJobs: Array<{ name: string; data: object }> = [];
+  const jobs: JobSender = {
+    async send(name, data) {
+      sentJobs.push({ name, data });
+    },
+  };
+
+  beforeAll(async () => {
+    const setup = await createTestDatabase();
+    db = setup.db;
+    drop = setup.drop;
+    await db
+      .insert(users)
+      .values({ id: "usr_owner", email: "owner@example.com", name: "Owner", role: "owner" })
+      .onConflictDoNothing();
+    await db.insert(settings).values({ id: 1, businessName: "Murmur" }).onConflictDoNothing();
+    programId = await createProgram(
+      db,
+      null,
+      {
+        name: "Murmur Pro Mobile",
+        destinationUrl: "https://murmur.app/",
+        rate: { type: "percent", bps: 2000 }, // 20%
+        duration: { kind: "lifetime" },
+        holdDays: 14,
+        attributionWindowDays: 90,
+        discount: null,
+        eligibleStripeProductIds: [],
+      },
+      "usr_owner",
+    );
+  });
+
+  afterAll(async () => {
+    await drop();
+  });
+
+  beforeEach(async () => {
+    await db.delete(billingProviderEvents);
+    await db.delete(billingProviderConfigs);
+    sentJobs.length = 0;
+  });
+
+  async function seedPartnerAndClick(code: string) {
+    const partnerId = await createPartner(
+      db,
+      null,
+      {
+        programId,
+        name: code,
+        email: `${code}@example.com`,
+        externalId: null,
+        approve: true,
+      },
+      "usr_owner",
+    );
+    const activeCode = await findActiveCode(db, code);
+    expect(activeCode).not.toBeNull();
+    const clickId = await recordClick(db, {
+      code: activeCode!,
+      source: "snippet",
+      landingUrl: `https://murmur.app/?via=${code}`,
+      userAgent: "Murmur/1.0 iOS",
+      ip: "203.0.113.30",
+      authSecret: AUTH_SECRET,
+    });
+    return { partnerId, clickId };
+  }
+
+  it("handles TEST, INITIAL_PURCHASE, RENEWAL, refund CANCELLATION (void + frozen), UNSUBSCRIBE, and EXPIRATION", async () => {
+    const { partnerId, clickId } = await seedPartnerAndClick("rcalice");
+
+    await saveRevenueCatConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      webhookSecret: WEBHOOK_SECRET,
+      actorUserId: "usr_owner",
+    });
+
+    const loaded = await readRevenueCatConfig(db, BASE_ENV);
+    expect(loaded.enabled).toBe(true);
+    expect(loaded.webhookSecret).toBe(WEBHOOK_SECRET);
+
+    const now = new Date();
+    const opts = { db, env: BASE_ENV, jobs, now: () => now };
+
+    // 1. TEST event
+    const testRes = await ingestRevenueCatWebhook({
+      ...opts,
+      request: rcRequest({
+        id: "evt_test_1",
+        type: "TEST",
+        environment: "SANDBOX",
+        store: "TEST_STORE",
+        app_user_id: "$RCAnonymousID:test",
+      }),
+    });
+    expect(testRes.status).toBe(200);
+    expect(await testRes.json()).toMatchObject({
+      received: true,
+      duplicate: false,
+      type: "TEST",
+      outcome: { result: "test_received" },
+    });
+
+    // Duplicate event id is ignored cleanly
+    const dupRes = await ingestRevenueCatWebhook({
+      ...opts,
+      request: rcRequest({
+        id: "evt_test_1",
+        type: "TEST",
+        environment: "SANDBOX",
+        store: "TEST_STORE",
+      }),
+    });
+    expect(dupRes.status).toBe(200);
+    expect(await dupRes.json()).toMatchObject({ received: true, duplicate: true });
+
+    // 2. INITIAL_PURCHASE ($9.99 USD -> 20% = 199 cents)
+    const initRes = await ingestRevenueCatWebhook({
+      ...opts,
+      request: rcRequest({
+        id: "evt_init_1",
+        type: "INITIAL_PURCHASE",
+        environment: "SANDBOX",
+        store: "TEST_STORE",
+        app_user_id: "user_rc_1",
+        original_app_user_id: "user_rc_1",
+        transaction_id: "txn_rc_001",
+        original_transaction_id: "orig_rc_001",
+        product_id: "murmur_pro_monthly",
+        currency: "USD",
+        price_in_purchased_currency: 9.99,
+        purchased_at_ms: now.getTime(),
+        subscriber_attributes: {
+          betterrewards_referral: { value: clickId, updated_at_ms: now.getTime() },
+        },
+      }),
+    });
+    expect(initRes.status).toBe(200);
+    expect(await initRes.json()).toMatchObject({
+      outcome: { result: "earned", amount: 199, currency: "usd" },
+    });
+    expect(sentJobs).toHaveLength(1);
+
+    const [entry1] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.paymentKey, "rc:txn_rc_001"));
+    expect(entry1?.partnerId).toBe(partnerId);
+    const items = await db
+      .select()
+      .from(commissionEntryItems)
+      .where(eq(commissionEntryItems.entryId, entry1!.id));
+    expect(items[0]?.stripeProductId).toBe("murmur_pro_monthly");
+
+    // 3. RENEWAL matches existing referral even without subscriber_attributes
+    const renewRes = await ingestRevenueCatWebhook({
+      ...opts,
+      request: rcRequest({
+        id: "evt_renew_1",
+        type: "RENEWAL",
+        environment: "SANDBOX",
+        store: "TEST_STORE",
+        app_user_id: "user_rc_1",
+        original_app_user_id: "user_rc_1",
+        transaction_id: "txn_rc_002",
+        original_transaction_id: "orig_rc_001",
+        product_id: "murmur_pro_monthly",
+        currency: "USD",
+        price_in_purchased_currency: 9.99,
+        purchased_at_ms: now.getTime() + 60_000,
+      }),
+    });
+    expect(renewRes.status).toBe(200);
+    expect(await renewRes.json()).toMatchObject({
+      outcome: { result: "earned", amount: 199, decision: "existing" },
+    });
+
+    // 4. Normal auto-renew off (CANCELLATION with UNSUBSCRIBE) does NOT void commission
+    const unsubRes = await ingestRevenueCatWebhook({
+      ...opts,
+      request: rcRequest({
+        id: "evt_unsub_1",
+        type: "CANCELLATION",
+        cancel_reason: "UNSUBSCRIBE",
+        environment: "SANDBOX",
+        store: "TEST_STORE",
+        app_user_id: "user_rc_1",
+        transaction_id: "txn_rc_001",
+        original_transaction_id: "orig_rc_001",
+      }),
+    });
+    expect(unsubRes.status).toBe(200);
+    expect(await unsubRes.json()).toMatchObject({
+      outcome: { result: "ignored" },
+    });
+
+    // 5. Refund CANCELLATION (CUSTOMER_SUPPORT) voids pending entry 1
+    const refundRes = await ingestRevenueCatWebhook({
+      ...opts,
+      request: rcRequest({
+        id: "evt_refund_1",
+        type: "CANCELLATION",
+        cancel_reason: "CUSTOMER_SUPPORT",
+        environment: "SANDBOX",
+        store: "TEST_STORE",
+        app_user_id: "user_rc_1",
+        transaction_id: "txn_rc_001",
+        original_transaction_id: "orig_rc_001",
+        currency: "USD",
+        price_in_purchased_currency: -9.99,
+      }),
+    });
+    expect(refundRes.status).toBe(200);
+    expect(await refundRes.json()).toMatchObject({ outcome: { result: "voided" } });
+    const [voidedEntry] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.id, entry1!.id));
+    expect(voidedEntry?.state).toBe("void");
+    expect(voidedEntry?.voidReason).toBe("revenuecat_refund");
+
+    // 6. After hold period approval, refund respects Q4 freeze
+    const afterHold = new Date(now.getTime() + 15 * 86_400_000);
+    await approveDue(db, afterHold);
+    const lateRefundRes = await ingestRevenueCatWebhook({
+      ...opts,
+      now: () => afterHold,
+      request: rcRequest({
+        id: "evt_refund_2",
+        type: "CANCELLATION",
+        cancel_reason: "CUSTOMER_SUPPORT",
+        environment: "SANDBOX",
+        store: "TEST_STORE",
+        app_user_id: "user_rc_1",
+        transaction_id: "txn_rc_002",
+        original_transaction_id: "orig_rc_001",
+        currency: "USD",
+        price_in_purchased_currency: -9.99,
+      }),
+    });
+    expect(lateRefundRes.status).toBe(200);
+    expect(await lateRefundRes.json()).toMatchObject({
+      outcome: { result: "skipped", reason: "frozen_after_approval" },
+    });
+
+    // 7. EXPIRATION marks referral ended
+    const expRes = await ingestRevenueCatWebhook({
+      ...opts,
+      now: () => afterHold,
+      request: rcRequest({
+        id: "evt_exp_1",
+        type: "EXPIRATION",
+        environment: "SANDBOX",
+        store: "TEST_STORE",
+        app_user_id: "user_rc_1",
+        original_transaction_id: "orig_rc_001",
+      }),
+    });
+    expect(expRes.status).toBe(200);
+    expect(await expRes.json()).toMatchObject({ outcome: { result: "subscription_ended" } });
+
+    const [refRow] = await db
+      .select()
+      .from(referrals)
+      .where(eq(referrals.stripeCustomerId, "rc:orig_rc_001"));
+    expect(refRow?.subscriptionStatus).toBe("expired");
+    expect(await listBillingProviderEvents(db, "revenuecat")).toHaveLength(7);
+
+    await disconnectRevenueCatConfig(db, BASE_ENV, "usr_owner");
+    expect((await readRevenueCatConfig(db, BASE_ENV)).enabled).toBe(false);
+  });
+
+  it("handles $0 free trial attribution, rejects bad auth (401), and ignores sandbox/Test Store in live mode", async () => {
+    const { clickId } = await seedPartnerAndClick("rcbob");
+
+    const liveEnv: RevenueCatEnv = {
+      ...BASE_ENV,
+      REVENUECAT_WEBHOOK_SECRET: WEBHOOK_SECRET,
+      REVENUECAT_MODE: "live",
+    };
+
+    // Wrong Authorization header -> 401
+    const unauthRes = await ingestRevenueCatWebhook({
+      db,
+      env: liveEnv,
+      jobs,
+      request: rcRequest({ id: "evt_unauth", type: "TEST" }, "Bearer wrong_secret"),
+    });
+    expect(unauthRes.status).toBe(401);
+
+    // Sandbox / Test Store purchase while in Live mode -> ignored cleanly
+    const sandboxInLive = await ingestRevenueCatWebhook({
+      db,
+      env: liveEnv,
+      jobs,
+      request: rcRequest({
+        id: "evt_sandbox_in_live",
+        type: "INITIAL_PURCHASE",
+        environment: "SANDBOX",
+        store: "TEST_STORE",
+        app_user_id: "user_rc_2",
+        original_transaction_id: "orig_rc_sandbox",
+        transaction_id: "txn_rc_sandbox",
+        currency: "USD",
+        price_in_purchased_currency: 19.99,
+        subscriber_attributes: {
+          betterrewards_referral: { value: clickId },
+        },
+      }),
+    });
+    expect(sandboxInLive.status).toBe(200);
+    expect(await sandboxInLive.json()).toMatchObject({
+      outcome: { result: "ignored", reason: "sandbox_event_in_live_mode" },
+    });
+
+    // Real Production $0 trial locks referral without earning, then conversion renewal earns!
+    const trialRes = await ingestRevenueCatWebhook({
+      db,
+      env: liveEnv,
+      jobs,
+      request: rcRequest({
+        id: "evt_trial_1",
+        type: "INITIAL_PURCHASE",
+        period_type: "TRIAL",
+        environment: "PRODUCTION",
+        store: "APP_STORE",
+        app_user_id: "user_rc_prod",
+        original_transaction_id: "orig_rc_prod",
+        transaction_id: "txn_rc_trial",
+        product_id: "murmur_pro_yearly",
+        currency: "USD",
+        price_in_purchased_currency: 0,
+        subscriber_attributes: {
+          betterrewards_referral: { value: clickId },
+        },
+      }),
+    });
+    expect(trialRes.status).toBe(200);
+    expect(await trialRes.json()).toMatchObject({
+      outcome: { result: "skipped", reason: "nothing_paid", periodType: "TRIAL" },
+    });
+
+    const paidConversionRes = await ingestRevenueCatWebhook({
+      db,
+      env: liveEnv,
+      jobs,
+      request: rcRequest({
+        id: "evt_conv_1",
+        type: "RENEWAL",
+        period_type: "NORMAL",
+        environment: "PRODUCTION",
+        store: "APP_STORE",
+        app_user_id: "user_rc_prod",
+        original_transaction_id: "orig_rc_prod",
+        transaction_id: "txn_rc_paid_1",
+        product_id: "murmur_pro_yearly",
+        currency: "USD",
+        price_in_purchased_currency: 59.99,
+      }),
+    });
+    expect(paidConversionRes.status).toBe(200);
+    expect(await paidConversionRes.json()).toMatchObject({
+      outcome: { result: "earned", amount: 1199, currency: "usd", decision: "existing" },
+    });
+  });
+});

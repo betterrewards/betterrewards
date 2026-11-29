@@ -683,6 +683,7 @@ export async function instanceCapabilitiesSnapshot(
       .from(billingProviderConfigs)
       .where(eq(billingProviderConfigs.enabled, true));
     for (const row of rows) {
+      if (row.provider !== "apple_iap" && row.provider !== "google_play") continue;
       billing.push({
         provider: row.provider,
         mode: row.mode === "live" ? "live" : "sandbox",

@@ -22,6 +22,11 @@ import {
   saveGooglePlayConfig,
   testGooglePlayConnection,
 } from "../billing/google-play-config";
+import {
+  disconnectRevenueCatConfig,
+  getRevenueCatPublicView,
+  saveRevenueCatConfig,
+} from "../billing/revenuecat-config";
 import { requireOwner, requireStaff } from "../auth/session.server";
 import { getContext, getStripe, invalidateStripe, stripeWebhookUrl } from "../context";
 import { createStripeAccount } from "../stripe/account";
@@ -188,6 +193,7 @@ export const getOverview = createServerFn({ method: "GET" }).handler(async () =>
       stripeDone: readiness.stripeDone,
       appleDone: readiness.appleDone,
       googlePlayDone: readiness.googlePlayDone,
+      revenueCatDone: readiness.revenueCatDone,
       billingDone: readiness.billingDone,
       installDone: readiness.installDone,
       attributionDone: readiness.attributionDone,
@@ -196,6 +202,7 @@ export const getOverview = createServerFn({ method: "GET" }).handler(async () =>
     stripeConnected: account !== null,
     appleConnected: readiness.appleDone,
     googlePlayConnected: readiness.googlePlayDone,
+    revenueCatConnected: readiness.revenueCatDone,
     topPartners: report.byPartner
       .filter((partner) => partner.clicks > 0 || partner.customers > 0)
       .slice(0, 5),
@@ -1098,4 +1105,46 @@ export const testGooglePlayConnectionFn = createServerFn({ method: "POST" }).han
   await requireOwner();
   const ctx = getContext();
   return testGooglePlayConnection(ctx.db, ctx.env);
+});
+
+// --- RevenueCat (iOS + Android) -----------------------------------------------------------------
+
+export const getRevenueCatSetupFn = createServerFn({ method: "GET" }).handler(async () => {
+  const viewer = await requireStaff();
+  const ctx = getContext();
+  const canEdit = viewer.role === "owner";
+  const [config, events] = await Promise.all([
+    getRevenueCatPublicView(ctx.db, ctx.env, ctx.env.APP_URL, canEdit),
+    listBillingProviderEvents(ctx.db, "revenuecat", 50),
+  ]);
+  return {
+    config,
+    events,
+    canEdit,
+  };
+});
+
+export const saveRevenueCatConfigFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      enabled: z.boolean(),
+      mode: z.enum(["sandbox", "live"]),
+      webhookSecret: z.string().trim().max(256).nullable().optional(),
+      rotateWebhookSecret: z.boolean().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    await saveRevenueCatConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    return { ok: true } as const;
+  });
+
+export const disconnectRevenueCatFn = createServerFn({ method: "POST" }).handler(async () => {
+  const owner = await requireOwner();
+  const ctx = getContext();
+  await disconnectRevenueCatConfig(ctx.db, ctx.env, owner.id);
+  await enqueueNetworkSync(ctx.db, ctx.jobs);
+  return { ok: true } as const;
 });

@@ -7,5 +7,6 @@ export const DOCS = {
   stripeGuide: `${BASE}/connect-stripe`,
   appleIapGuide: `${BASE}/connect-apple-iap`,
   googlePlayGuide: `${BASE}/connect-google-play`,
+  revenueCatGuide: `${BASE}/integrate-expo`,
   expoGuide: `${BASE}/integrate-expo`,
 };

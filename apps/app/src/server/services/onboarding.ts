@@ -16,6 +16,7 @@ import {
 import type { SecretList } from "../crypto";
 import { type AppleIapEnv, readAppleIapConfig } from "../billing/apple-config";
 import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/google-play-config";
+import { readRevenueCatConfig, type RevenueCatEnv } from "../billing/revenuecat-config";
 import type { Database } from "../db/index";
 import {
   billingProviderConfigs,
@@ -328,7 +329,7 @@ export function isPartnerProfileComplete(input: {
   return true;
 }
 
-export type BillingStatusEnv = AppleIapEnv & GooglePlayEnv;
+export type BillingStatusEnv = AppleIapEnv & GooglePlayEnv & RevenueCatEnv;
 
 export type AdminOnboardingStatus = {
   needsOnboarding: boolean;
@@ -338,7 +339,9 @@ export type AdminOnboardingStatus = {
   appleDone: boolean;
   /** Optional: Google Play Billing (Android) billing provider is enabled. */
   googlePlayDone: boolean;
-  /** True when at least one billing provider (Stripe, Apple IAP, or Google Play) is ready. */
+  /** Optional: RevenueCat webhook billing provider is enabled. */
+  revenueCatDone: boolean;
+  /** True when at least one billing provider (Stripe, Apple IAP, Google Play, or RevenueCat) is ready. */
   billingDone: boolean;
   programDone: boolean;
   installDone: boolean;
@@ -371,12 +374,15 @@ export async function getAdminOnboardingStatus(
     db.$count(referrals, eq(referrals.source, "click")),
     db.$count(payoutProviderConfigs, eq(payoutProviderConfigs.enabled, true)),
     env
-      ? Promise.all([readAppleIapConfig(db, env), readGooglePlayConfig(db, env)]).then(
-          ([apple, googlePlay]) => ({
-            appleDone: apple.enabled,
-            googlePlayDone: googlePlay.enabled,
-          }),
-        )
+      ? Promise.all([
+          readAppleIapConfig(db, env),
+          readGooglePlayConfig(db, env),
+          readRevenueCatConfig(db, env),
+        ]).then(([apple, googlePlay, revenueCat]) => ({
+          appleDone: apple.enabled,
+          googlePlayDone: googlePlay.enabled,
+          revenueCatDone: revenueCat.enabled,
+        }))
       : db
           .select({ provider: billingProviderConfigs.provider })
           .from(billingProviderConfigs)
@@ -384,6 +390,7 @@ export async function getAdminOnboardingStatus(
           .then((rows) => ({
             appleDone: rows.some((row) => row.provider === "apple_iap"),
             googlePlayDone: rows.some((row) => row.provider === "google_play"),
+            revenueCatDone: rows.some((row) => row.provider === "revenuecat"),
           })),
   ]);
   const brandDone = Boolean(config?.businessName.trim() && config.websiteUrl?.trim());
@@ -392,15 +399,15 @@ export async function getAdminOnboardingStatus(
   const stripeDone =
     config?.stripePermissions?.keyValid === true &&
     (config.stripePermissions.webhookVerified === true || eventCount > 0);
-  const { appleDone, googlePlayDone } = billingStatus;
-  const billingDone = stripeDone || appleDone || googlePlayDone;
+  const { appleDone, googlePlayDone, revenueCatDone } = billingStatus;
+  const billingDone = stripeDone || appleDone || googlePlayDone || revenueCatDone;
   const programDone = activeProgramCount > 0;
   const installDone = Boolean(config?.installVerifiedAt) || clickReferralCount > 0;
   const attributionDone = Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0;
   const payoutsDone = enabledProviderCount > 0;
   const requiredComplete = brandDone && programDone;
   // Web snippet & Stripe checkout attribution are required when Stripe is used; mobile-only
-  // apps (Apple IAP / Google Play) can earn via native SDK tokens without a web snippet.
+  // apps (Apple IAP / Google Play / RevenueCat) can earn via native SDK tokens without a web snippet.
   const webTrackingReady = !stripeDone || (installDone && attributionDone);
   const launchReady = requiredComplete && billingDone && webTrackingReady;
   const completedAt = config?.onboardingCompletedAt ?? null;
@@ -411,6 +418,7 @@ export async function getAdminOnboardingStatus(
     stripeDone,
     appleDone,
     googlePlayDone,
+    revenueCatDone,
     billingDone,
     programDone,
     installDone,

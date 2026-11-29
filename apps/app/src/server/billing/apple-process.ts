@@ -576,7 +576,7 @@ export type BillingEventSummary = {
 
 export async function listBillingProviderEvents(
   db: Database,
-  provider: "apple_iap" | "google_play",
+  provider: "apple_iap" | "google_play" | "revenuecat",
   limit = 50,
 ): Promise<BillingEventSummary[]> {
   const rows = await db

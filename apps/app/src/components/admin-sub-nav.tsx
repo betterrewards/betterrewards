@@ -5,6 +5,7 @@ type SubNavItem = {
   to:
     | "/admin/settings"
     | "/admin/stripe"
+    | "/admin/revenuecat"
     | "/admin/apple"
     | "/admin/google-play"
     | "/admin/install"
@@ -44,6 +45,7 @@ export function AdminIntegrationsTabs() {
     <SubNav
       items={[
         { to: "/admin/stripe", label: t("stripe") },
+        { to: "/admin/revenuecat", label: t("revenueCat") },
         { to: "/admin/apple", label: t("appleIap") },
         { to: "/admin/google-play", label: t("googlePlay") },
         { to: "/admin/install", label: t("install") },
