@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { reportAppleTransaction } from "~/server/billing/apple-process";
-import { reportGooglePlayPurchase } from "~/server/billing/google-play-process";
+import { reportAppleConversion } from "~/server/billing/apple-process";
+import { reportGooglePlayConversion } from "~/server/billing/google-play-process";
 import { getContext } from "~/server/context";
 import {
   clientIp,
@@ -14,12 +14,24 @@ import {
 } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
 
+const optionalAttributionFields = {
+  /** Optional click/attribution id (`clk_...`) paired with `externalAccountId` when the store token field holds your app's own user id. */
+  attributionId: z
+    .string()
+    .trim()
+    .regex(/^clk_[0-9a-f]{32}$/)
+    .optional(),
+  /** Optional app-managed user UUID / account id passed into StoreKit `appAccountToken` or Play `obfuscatedAccountId`; verified against the official store response. */
+  externalAccountId: z.string().trim().min(1).max(128).optional(),
+};
+
 const iosSchema = z.object({
   platform: z.literal("ios"),
   transactionId: z
     .string()
     .trim()
     .regex(/^\d{1,32}$/, "Expected a numeric Apple StoreKit transactionId"),
+  ...optionalAttributionFields,
 });
 
 const androidSchema = z.object({
@@ -27,20 +39,26 @@ const androidSchema = z.object({
   purchaseToken: z.string().trim().min(1).max(512),
   productId: z.string().trim().min(1).max(128).optional(),
   purchaseKind: z.enum(["subscription", "one_time"]).optional(),
+  ...optionalAttributionFields,
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
 /**
- * Unified mobile in-app purchase claim endpoint (iOS App Store + Android Google Play).
+ * Unified mobile in-app conversion endpoint (iOS App Store + Android Google Play).
  *
  * BetterRewards never trusts client-supplied amounts, currencies, or statuses. Instead it verifies
  * the StoreKit 2 `transactionId` against Apple's App Store Server API or the Play Billing
  * `purchaseToken` against Google Play Developer API v3 (`subscriptionsv2.get` / `products.get` +
  * `orders.get`) and routes the verified result through the unified canonical billing engine.
+ *
+ * If the app already uses StoreKit `appAccountToken` or Play `obfuscatedAccountId` for its own
+ * user ID, pass `{ attributionId, externalAccountId }` alongside the purchase — BetterRewards
+ * verifies `externalAccountId` matches the store-signed value and pre-dates the purchase before
+ * binding and attributing.
  */
-export const Route = createFileRoute("/api/track/mobile-purchase")({
+export const Route = createFileRoute("/api/track/conversion")({
   server: {
     handlers: {
       OPTIONS: ({ request }) => new Response(null, { status: 204, headers: corsHeaders(request) }),
@@ -56,7 +74,7 @@ export const Route = createFileRoute("/api/track/mobile-purchase")({
           return errorResponse(
             400,
             "invalid_request",
-            'Expected { platform: "ios", transactionId } or { platform: "android", purchaseToken, productId?, purchaseKind? }',
+            'Expected { platform: "ios", transactionId, attributionId?, externalAccountId? } or { platform: "android", purchaseToken, productId?, purchaseKind?, attributionId?, externalAccountId? }',
             { headers: cors },
           );
         }
@@ -77,13 +95,15 @@ export const Route = createFileRoute("/api/track/mobile-purchase")({
             return errorResponse(
               400,
               "invalid_request",
-              'Expected { platform: "ios", transactionId } with a numeric Apple transaction id',
+              'Expected { platform: "ios", transactionId, attributionId?, externalAccountId? }',
               { headers: cors },
             );
           }
 
-          const result = await reportAppleTransaction({
+          const result = await reportAppleConversion({
             transactionId: parsed.data.transactionId,
+            attributionId: parsed.data.attributionId,
+            externalAccountId: parsed.data.externalAccountId,
             db: ctx.db,
             env: ctx.env,
             jobs: ctx.jobs,
@@ -109,15 +129,17 @@ export const Route = createFileRoute("/api/track/mobile-purchase")({
           return errorResponse(
             400,
             "invalid_request",
-            'Expected { platform: "android", purchaseToken, productId?, purchaseKind? }',
+            'Expected { platform: "android", purchaseToken, productId?, purchaseKind?, attributionId?, externalAccountId? }',
             { headers: cors },
           );
         }
 
-        const result = await reportGooglePlayPurchase({
+        const result = await reportGooglePlayConversion({
           purchaseToken: parsed.data.purchaseToken,
           productId: parsed.data.productId,
           purchaseKind: parsed.data.purchaseKind,
+          attributionId: parsed.data.attributionId,
+          externalAccountId: parsed.data.externalAccountId,
           db: ctx.db,
           env: ctx.env,
           jobs: ctx.jobs,

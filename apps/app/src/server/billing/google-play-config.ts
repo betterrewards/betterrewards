@@ -48,7 +48,7 @@ export type GooglePlayPublicView = {
   hasServiceAccount: boolean;
   hasWebhookToken: boolean;
   lastSyncedAt: string | null;
-  reportPurchaseUrl: string;
+  reportConversionUrl: string;
   /** Full push URL including verification token when viewer is owner, else base endpoint URL. */
   webhookUrl: string;
 };
@@ -116,7 +116,7 @@ export async function readGooglePlayConfig(
     const webhookToken = env.GOOGLE_PLAY_WEBHOOK_TOKEN ?? null;
     return {
       provider: "google_play",
-      // Zero-Pub/Sub default: packageName + Service Account is enough for /api/track/mobile-purchase + 12h sync.
+      // Zero-Pub/Sub default: packageName + Service Account is enough for /api/track/conversion + 12h sync.
       enabled: Boolean(packageName && serviceAccount),
       mode,
       source: "environment",
@@ -183,7 +183,7 @@ export async function getGooglePlayPublicView(
     hasServiceAccount: Boolean(cfg.serviceAccount),
     hasWebhookToken: Boolean(cfg.webhookToken),
     lastSyncedAt: cfg.lastSyncedAt,
-    reportPurchaseUrl: new URL("/api/track/mobile-purchase", appUrl).toString(),
+    reportConversionUrl: new URL("/api/track/conversion", appUrl).toString(),
     webhookUrl: baseWebhookUrl.toString(),
   };
 }

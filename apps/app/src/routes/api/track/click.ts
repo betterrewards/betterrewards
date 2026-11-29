@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { bindMobileAttributionToken } from "~/server/billing/apple-process";
 import { constantTimeEqual } from "~/server/crypto";
 import { getContext } from "~/server/context";
 import {
@@ -19,11 +20,19 @@ import {
 } from "~/server/services/install";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
 
-const bodySchema = z.object({
-  code: z.string().min(1).max(64),
-  url: z.string().max(2048).optional(),
-  referrer: z.string().max(2048).optional(),
-});
+const bodySchema = z
+  .object({
+    code: z.string().min(1).max(64),
+    url: z.string().max(2048).optional(),
+    referrer: z.string().max(2048).optional(),
+    /** Optional: bind your own app user UUID / account id right on link capture. */
+    platform: z.enum(["ios", "android"]).optional(),
+    externalAccountId: z.string().trim().min(1).max(128).optional(),
+  })
+  .refine(
+    (data) => !data.externalAccountId || Boolean(data.platform),
+    "platform is required when externalAccountId is provided",
+  );
 
 // Records a referral link click for conversion funnel analytics (Web snippet ?via=<code>,
 // Universal Links / App Links, and Android Play Install Referrer) and returns the click id.
@@ -72,6 +81,13 @@ export const Route = createFileRoute("/api/track/click")({
           ip,
           authSecret: ctx.env.AUTH_SECRET,
         });
+        if (parsed.data.platform && parsed.data.externalAccountId) {
+          await bindMobileAttributionToken(ctx.db, {
+            platform: parsed.data.platform,
+            externalAccountId: parsed.data.externalAccountId,
+            clickId,
+          });
+        }
         // The cookie lasts the program's attribution window; the server enforces it again when
         // the payment arrives, so a longer-lived cookie never credits a stale click.
         return json(

@@ -13,7 +13,7 @@ import {
 } from "~/server/billing/google-play-config";
 import {
   ingestGooglePlayWebhook,
-  reportGooglePlayPurchase,
+  reportGooglePlayConversion,
   syncGooglePlayReconciliation,
 } from "~/server/billing/google-play-process";
 import {
@@ -352,7 +352,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     expect((await readGooglePlayConfig(db, BASE_ENV)).enabled).toBe(false);
   });
 
-  it("supports zero-Pub/Sub reportGooglePlayPurchase, orders.get ($0 trial & intro promo), multi-hop linkedPurchaseToken, one-time purchase, and 12h reconciliation sync", async () => {
+  it("supports zero-Pub/Sub reportGooglePlayConversion, orders.get ($0 trial & intro promo), multi-hop linkedPurchaseToken, one-time purchase, and 12h reconciliation sync", async () => {
     const { partnerId, clickId } = await seedPartnerAndClick("gpzero");
 
     // Zero-Pub/Sub config: no webhookToken required!
@@ -485,8 +485,8 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       },
     };
 
-    // 1. $0 free trial reported via reportGooglePlayPurchase: locks referral without earning!
-    const trialRes = await reportGooglePlayPurchase({
+    // 1. $0 free trial reported via reportGooglePlayConversion: locks referral without earning!
+    const trialRes = await reportGooglePlayConversion({
       purchaseToken: "gp_chain_a",
       db,
       env: BASE_ENV,
@@ -529,7 +529,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     expect(promoEntry?.amount).toBe(99); // floor(499 * 20%) = 99 cents, NOT 199!
 
     // 3. Multi-hop upgrade chain: A -> B -> C preserves rootReferralId and advances stripeCustomerId!
-    const hopB = await reportGooglePlayPurchase({
+    const hopB = await reportGooglePlayConversion({
       purchaseToken: "gp_chain_b",
       db,
       env: BASE_ENV,
@@ -542,7 +542,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       outcome: { result: "earned", amount: 399, decision: "existing" },
     });
 
-    const hopC = await reportGooglePlayPurchase({
+    const hopC = await reportGooglePlayConversion({
       purchaseToken: "gp_chain_c",
       db,
       env: BASE_ENV,
@@ -595,8 +595,8 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     expect(stoppedRef?.subscriptionStatus).toBe("expired");
     expect(stoppedRef?.nextSyncAt).toBeNull();
 
-    // 6. One-time purchase via reportGooglePlayPurchase + orders.get ($14.99 -> 299 cents)
-    const otpRes = await reportGooglePlayPurchase({
+    // 6. One-time purchase via reportGooglePlayConversion + orders.get ($14.99 -> 299 cents)
+    const otpRes = await reportGooglePlayConversion({
       purchaseToken: "gp_otp_tok_1",
       productId: "murmur_lifetime",
       purchaseKind: "one_time",
@@ -781,7 +781,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       },
     };
 
-    const res = await reportGooglePlayPurchase({
+    const res = await reportGooglePlayConversion({
       purchaseToken: "gp_tok_code_attr",
       db,
       env: BASE_ENV,
@@ -805,5 +805,67 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     expect(report.totals.customers).toBe(1);
     expect(report.totals.conversions).toBe(1);
     expect(report.daily.reduce((sum, d) => sum + d.clicks, 0)).toBe(1);
+
+    // 5. Zero-trust inline externalAccountId + attributionId binding on reportGooglePlayConversion
+    const customUserId = "android_app_user_4242";
+    const inlineClient: GooglePlayClient = {
+      ...fakeClient,
+      async getOrder(orderId) {
+        return {
+          orderId,
+          total: { currencyCode: "USD", units: "15", nanos: 0 },
+          lineItems: [],
+        };
+      },
+      async getSubscriptionV2(token) {
+        return {
+          latestOrderId: token === "gp_inline_bad" ? "GPA.INLINE-BAD" : "GPA.INLINE-OK",
+          subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+          obfuscatedExternalAccountId: customUserId,
+          isTestPurchase: true,
+          startTime: new Date(Date.now() + 10_000).toISOString(),
+          lineItems: [
+            {
+              productId: "murmur_pro_monthly",
+              latestSuccessfulOrderId:
+                token === "gp_inline_bad" ? "GPA.INLINE-BAD" : "GPA.INLINE-OK",
+              expiryTime: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+            },
+          ],
+        };
+      },
+    };
+
+    // Wrong externalAccountId -> ignored (no_signal)
+    const badInline = await reportGooglePlayConversion({
+      purchaseToken: "gp_inline_bad",
+      attributionId,
+      externalAccountId: "wrong_user",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: inlineClient,
+      now: () => new Date(Date.now() + 10_000),
+    });
+    expect(badInline).toMatchObject({
+      ok: true,
+      outcome: { result: "unattributed", reason: "no_signal" },
+    });
+
+    // Matching externalAccountId -> verifies, persists mapping, and earns $15 * 20% = 300 cents!
+    const okInline = await reportGooglePlayConversion({
+      purchaseToken: "gp_inline_ok",
+      attributionId,
+      externalAccountId: customUserId,
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: inlineClient,
+      now: () => new Date(Date.now() + 10_000),
+    });
+    expect(okInline).toMatchObject({
+      ok: true,
+      outcome: { result: "earned", amount: 300, currency: "usd" },
+    });
   });
 });

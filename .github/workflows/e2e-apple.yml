@@ -15,8 +15,7 @@ on:
     paths:
       - "plugins/billing/apple-iap/**"
       - "apps/app/src/server/billing/**"
-      - "apps/app/src/routes/api/track/mobile-purchase.ts"
-      - "apps/app/src/routes/api/track/mobile-token.ts"
+      - "apps/app/src/routes/api/track/conversion.ts"
       - "scripts/e2e-apple/**"
       - ".github/workflows/e2e-apple.yml"
 

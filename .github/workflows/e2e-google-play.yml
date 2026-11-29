@@ -15,7 +15,7 @@ on:
       - "plugins/billing/google-play/**"
       - "apps/app/src/server/billing/**"
       - "apps/app/src/routes/api/webhooks/google-play.ts"
-      - "apps/app/src/routes/api/track/mobile-purchase.ts"
+      - "apps/app/src/routes/api/track/conversion.ts"
       - "scripts/e2e-google-play/**"
       - ".github/workflows/e2e-google-play.yml"
 

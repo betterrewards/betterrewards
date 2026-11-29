@@ -20,6 +20,7 @@ import type { Database } from "../db/index";
 import { mobileAttributionTokens, referrals } from "../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
 import type { JobSender } from "../queue";
+import { verifyAndBindConversionAttribution } from "./apple-process";
 import {
   type CanonicalBillingEvent,
   type CanonicalOutcome,
@@ -59,20 +60,32 @@ function createConfiguredGooglePlayClient(
 async function resolveClickIdForAndroidAccount(
   db: Database,
   obfuscatedAccountId: string | undefined,
+  claim?: { attributionId?: string; externalAccountId?: string; purchasedAt: Date },
 ): Promise<string | null> {
-  if (!obfuscatedAccountId) return null;
-  const trimmed = obfuscatedAccountId.trim();
-  const [bound] = await db
-    .select({ clickId: mobileAttributionTokens.clickId })
-    .from(mobileAttributionTokens)
-    .where(
-      and(
-        eq(mobileAttributionTokens.platform, "android"),
-        eq(mobileAttributionTokens.externalAccountId, trimmed),
-      ),
-    );
-  if (bound?.clickId) return bound.clickId;
-  return isClickId(trimmed) ? trimmed : null;
+  if (obfuscatedAccountId) {
+    const trimmed = obfuscatedAccountId.trim();
+    const [bound] = await db
+      .select({ clickId: mobileAttributionTokens.clickId })
+      .from(mobileAttributionTokens)
+      .where(
+        and(
+          eq(mobileAttributionTokens.platform, "android"),
+          eq(mobileAttributionTokens.externalAccountId, trimmed),
+        ),
+      );
+    if (bound?.clickId) return bound.clickId;
+    if (isClickId(trimmed)) return trimmed;
+  }
+  if (claim) {
+    return verifyAndBindConversionAttribution(db, {
+      platform: "android",
+      verifiedExternalAccountId: obfuscatedAccountId,
+      claimedExternalAccountId: claim.externalAccountId,
+      attributionId: claim.attributionId,
+      purchasedAt: claim.purchasedAt,
+    });
+  }
+  return null;
 }
 
 function parseExpiryDate(expiryTime: string | undefined): Date | null {
@@ -154,6 +167,7 @@ async function translateSubscriptionSnapshot(input: {
   fallbackProductId?: string;
   occurredAt: Date;
   now: Date;
+  claim?: { attributionId?: string; externalAccountId?: string };
 }): Promise<CanonicalBillingEvent> {
   const { sub, purchaseToken, eventId, eventType, environment } = input;
   if (input.mode === "live" && sub.isTestPurchase) {
@@ -208,7 +222,17 @@ async function translateSubscriptionSnapshot(input: {
     sub.latestOrderId,
     lineItem?.recurringPrice,
   );
-  const clickId = await resolveClickIdForAndroidAccount(input.db, sub.obfuscatedExternalAccountId);
+  const clickId = await resolveClickIdForAndroidAccount(
+    input.db,
+    sub.obfuscatedExternalAccountId,
+    input.claim
+      ? {
+          attributionId: input.claim.attributionId,
+          externalAccountId: input.claim.externalAccountId,
+          purchasedAt: input.occurredAt,
+        }
+      : undefined,
+  );
 
   return {
     kind: "transaction.succeeded",
@@ -232,7 +256,7 @@ async function translateSubscriptionSnapshot(input: {
   };
 }
 
-export type ReportGooglePlayPurchaseResult =
+export type ReportGooglePlayConversionResult =
   | {
       ok: true;
       duplicate: boolean;
@@ -248,23 +272,26 @@ export type ReportGooglePlayPurchaseResult =
     };
 
 /**
- * Primary zero-Pub/Sub Android ingestion path (`POST /api/track/mobile-purchase` with `platform: "android"`).
+ * Primary zero-Pub/Sub Android ingestion path (`POST /api/track/conversion` with `platform: "android"`).
  *
  * Verifies the `purchaseToken` directly against Google Play Developer API v3 (`subscriptionsv2.get`
  * or `products.get` + `orders.get` for exact paid totals), never trusting client-supplied amounts
- * or states. Stores `subscriptionExpiresAt` + `nextSyncAt` so the 12h reconciliation job tracks
- * renewals automatically even without Cloud Pub/Sub configured.
+ * or states. Optionally verifies and binds an inline `attributionId + externalAccountId` pair when
+ * `obfuscatedAccountId` holds the app's own user ID. Stores `subscriptionExpiresAt` + `nextSyncAt`
+ * so the 12h reconciliation job tracks renewals automatically even without Cloud Pub/Sub configured.
  */
-export async function reportGooglePlayPurchase(input: {
+export async function reportGooglePlayConversion(input: {
   purchaseToken: string;
   productId?: string;
   purchaseKind?: "subscription" | "one_time";
+  attributionId?: string;
+  externalAccountId?: string;
   db: Database;
   env: GooglePlayEnv;
   jobs: JobSender;
   client?: GooglePlayClient;
   now?: () => Date;
-}): Promise<ReportGooglePlayPurchaseResult> {
+}): Promise<ReportGooglePlayConversionResult> {
   const cfg = await readGooglePlayConfig(input.db, input.env);
   const now = (input.now ?? (() => new Date()))();
   const client = createConfiguredGooglePlayClient(cfg, input.client, () => now);
@@ -338,9 +365,17 @@ export async function reportGooglePlayPurchase(input: {
       };
     } else {
       const { amountMinor, currency } = await resolveExactPaidMoney(client, purchase.orderId);
+      const occurredAt = purchase.purchaseTimeMillis
+        ? new Date(Number(purchase.purchaseTimeMillis))
+        : now;
       const clickId = await resolveClickIdForAndroidAccount(
         input.db,
         purchase.obfuscatedExternalAccountId,
+        {
+          attributionId: input.attributionId,
+          externalAccountId: input.externalAccountId,
+          purchasedAt: occurredAt,
+        },
       );
       const customerKey = googlePlayCustomerKey(token);
       canonical = {
@@ -357,9 +392,7 @@ export async function reportGooglePlayPurchase(input: {
         productId: input.productId.trim(),
         amountMinor,
         currency,
-        occurredAt: purchase.purchaseTimeMillis
-          ? new Date(Number(purchase.purchaseTimeMillis))
-          : now,
+        occurredAt,
         isOneTime: true,
         attribution: { clickId },
       };
@@ -419,6 +452,10 @@ export async function reportGooglePlayPurchase(input: {
     fallbackProductId: input.productId?.trim() || undefined,
     occurredAt: sub.startTime ? new Date(sub.startTime) : now,
     now,
+    claim: {
+      attributionId: input.attributionId,
+      externalAccountId: input.externalAccountId,
+    },
   });
 
   const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
@@ -855,7 +892,7 @@ async function translateGooglePlayRtdn(input: {
 /**
  * Optional real-time Cloud Pub/Sub Push webhook handler for Google Play RTDN
  * (`POST /api/webhooks/google-play?token=...`). Translates RTDN messages into the same
- * `CanonicalBillingEvent` pipeline as `reportGooglePlayPurchase` and `syncGooglePlayReconciliation`.
+ * `CanonicalBillingEvent` pipeline as `reportGooglePlayConversion` and `syncGooglePlayReconciliation`.
  */
 export async function ingestGooglePlayWebhook(input: {
   request: Request;

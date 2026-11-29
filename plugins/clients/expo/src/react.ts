@@ -28,10 +28,8 @@ export type BetterRewardsContextValue = {
   ready: boolean;
   /** Manually apply a partner code (e.g. entered on onboarding or paywall). */
   applyCode: (code: string) => Promise<string | null>;
-  /** Bind your own app user UUID / account ID when you already occupy appAccountToken / obfuscatedAccountId. */
-  bindExternalAccount: BetterRewardsClient["bindExternalAccount"];
   /** Report an iOS StoreKit 2 transactionId or Android Play Billing purchaseToken for server-verified attribution. */
-  reportPurchase: BetterRewardsClient["reportPurchase"];
+  reportConversion: BetterRewardsClient["reportConversion"];
   /** Fetch StoreKit 2 or Google Play Billing attribution + discount offer parameters in one call. */
   getPurchaseAttribution: (params?: {
     platform?: MobilePlatform;
@@ -164,13 +162,8 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     [client, sync],
   );
 
-  const bindExternalAccount = useCallback<BetterRewardsClient["bindExternalAccount"]>(
-    (input) => client.bindExternalAccount(input),
-    [client],
-  );
-
-  const reportPurchase = useCallback<BetterRewardsClient["reportPurchase"]>(
-    (input) => client.reportPurchase(input),
+  const reportConversion = useCallback<BetterRewardsClient["reportConversion"]>(
+    (input) => client.reportConversion(input),
     [client],
   );
 
@@ -190,8 +183,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       referral,
       ready,
       applyCode,
-      bindExternalAccount,
-      reportPurchase,
+      reportConversion,
       getPurchaseAttribution,
       refresh,
     }),
@@ -201,8 +193,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       referral,
       ready,
       applyCode,
-      bindExternalAccount,
-      reportPurchase,
+      reportConversion,
       getPurchaseAttribution,
       refresh,
     ],

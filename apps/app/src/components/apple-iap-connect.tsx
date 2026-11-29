@@ -19,7 +19,7 @@ const appAccountToken = await br.getAppleAppAccountToken();
 // Pass UUID(uuidString: appAccountToken)! to Product.PurchaseOption.appAccountToken(...)
 
 // 2. Right after purchase / Transaction.updates:
-await br.reportPurchase({ transactionId: String(transaction.id) });
+await br.reportConversion({ transactionId: String(transaction.id) });
 // Server verifies via Apple Get Transaction Info API (zero client trust).`;
 
 export function AppleIapConnect({
@@ -267,10 +267,10 @@ export function AppleIapConnect({
       <div>
         <p className="mb-1.5 text-xs font-medium text-muted-foreground">
           {isZh
-            ? '统一移动端交易上报端点（POST { platform: "ios", transactionId }，支持首购、续费与退款）'
-            : 'Unified mobile purchase endpoint (POST { platform: "ios", transactionId } — purchases, renewals & refunds)'}
+            ? '统一移动端转化上报端点（POST { platform: "ios", transactionId }，支持首购、续费与退款）'
+            : 'Unified mobile conversion endpoint (POST { platform: "ios", transactionId } — purchases, renewals & refunds)'}
         </p>
-        <CopyField value={config.reportTransactionUrl} />
+        <CopyField value={config.reportConversionUrl} />
       </div>
 
       {!compact ? (

@@ -86,11 +86,15 @@ export type AndroidPurchaseAttribution = {
 
 export type PurchaseAttribution = IOSPurchaseAttribution | AndroidPurchaseAttribution;
 
-export type MobilePurchaseReportInput =
+export type ConversionReportInput =
   | {
       platform?: "ios";
       /** StoreKit 2 numeric Transaction.id */
       transactionId: string;
+      /** Optional app-managed user UUID passed into StoreKit `appAccountToken` when occupied. */
+      externalAccountId?: string;
+      /** Optional explicit attribution/click id override (auto-read from storage when `externalAccountId` is set). */
+      attributionId?: string;
     }
   | {
       platform?: "android";
@@ -100,9 +104,13 @@ export type MobilePurchaseReportInput =
       productId?: string;
       /** Defaults to "subscription". */
       purchaseKind?: "subscription" | "one_time";
+      /** Optional app-managed user id passed into Play `obfuscatedAccountId` when occupied. */
+      externalAccountId?: string;
+      /** Optional explicit attribution/click id override (auto-read from storage when `externalAccountId` is set). */
+      attributionId?: string;
     };
 
-export type MobilePurchaseReportResult = {
+export type ConversionReportResult = {
   ok: boolean;
   result?: string;
   reason?: string;

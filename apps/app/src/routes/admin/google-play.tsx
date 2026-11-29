@@ -32,8 +32,8 @@ function GooglePlayPage() {
         title={isZh ? "Google Play Billing（Android）" : "Google Play Billing (Android)"}
         description={
           isZh
-            ? "主力通过 POST /api/track/mobile-purchase 反查 Google Play Developer API（subscriptionsv2.get + orders.get）核验真实实付金额，后台每 12 小时自动定点对账到期续订与退款，可选接入 Cloud Pub/Sub 实时加速。"
-            : "Verify Android purchases on demand via POST /api/track/mobile-purchase (subscriptionsv2.get + orders.get for exact paid totals) with twice-daily renewal and voided-purchase reconciliation, plus optional Cloud Pub/Sub real-time push."
+            ? "主力通过 POST /api/track/conversion 反查 Google Play Developer API（subscriptionsv2.get + orders.get）核验真实实付金额，后台每 12 小时自动定点对账到期续订与退款，可选接入 Cloud Pub/Sub 实时加速。"
+            : "Verify Android purchases on demand via POST /api/track/conversion (subscriptionsv2.get + orders.get for exact paid totals) with twice-daily renewal and voided-purchase reconciliation, plus optional Cloud Pub/Sub real-time push."
         }
       />
       <AdminIntegrationsTabs />

@@ -18,6 +18,7 @@ import {
   verifyAppleTransactionJws,
 } from "@betterrewards/apple-iap";
 import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
+import { constantTimeEqual } from "../crypto";
 import type { Database } from "../db/index";
 import {
   billingProviderEvents,
@@ -88,11 +89,64 @@ export async function bindMobileAttributionToken(
   return { ok: true };
 }
 
+/**
+ * Zero-trust inline binding during `POST /api/track/conversion` when the app's StoreKit 2
+ * `appAccountToken` or Google Play `obfuscatedAccountId` is occupied by its own `userId`.
+ *
+ * Accepts a client-supplied `attributionId` ONLY when:
+ * 1. `verifiedExternalAccountId` (from Apple's signed JWS or Google Play API) is non-empty and
+ *    matches `claimedExternalAccountId` in constant time (proves the caller owns the purchase).
+ * 2. `attributionId` exists in `clicks` and was created at or before `purchasedAt` (+5s skew)
+ *    to prevent post-purchase retro-attribution.
+ * 3. Persists `(platform, verifiedExternalAccountId) -> attributionId` (`onConflictDoNothing`)
+ *    so subsequent renewals and 12h reconciliation resolve automatically without re-sending.
+ */
+export async function verifyAndBindConversionAttribution(
+  db: Database,
+  input: {
+    platform: "ios" | "android";
+    verifiedExternalAccountId: string | undefined;
+    claimedExternalAccountId: string | undefined;
+    attributionId: string | undefined;
+    purchasedAt: Date;
+  },
+): Promise<string | null> {
+  const verified = input.verifiedExternalAccountId?.trim();
+  const claimed = input.claimedExternalAccountId?.trim();
+  const attributionId = input.attributionId?.trim();
+  if (!verified || !claimed || !attributionId) return null;
+
+  const normVerified = input.platform === "ios" ? verified.toLowerCase() : verified;
+  const normClaimed = input.platform === "ios" ? claimed.toLowerCase() : claimed;
+  if (!constantTimeEqual(normVerified, normClaimed)) return null;
+
+  const [click] = await db
+    .select({ id: clicks.id, createdAt: clicks.createdAt })
+    .from(clicks)
+    .where(eq(clicks.id, attributionId));
+  if (!click) return null;
+  if (click.createdAt.getTime() > input.purchasedAt.getTime() + 5_000) return null;
+
+  await db
+    .insert(mobileAttributionTokens)
+    .values({
+      platform: input.platform,
+      externalAccountId: normVerified,
+      clickId: click.id,
+    })
+    .onConflictDoNothing({
+      target: [mobileAttributionTokens.platform, mobileAttributionTokens.externalAccountId],
+    });
+  return click.id;
+}
+
 async function resolveAppleAttribution(
   db: Database,
   transaction: AppleDecodedTransaction,
+  claim?: { attributionId?: string; externalAccountId?: string; purchasedAt: Date },
 ): Promise<{ clickId: string | null; promotionCodePartnerId: string | null }> {
   let clickId: string | null = null;
+  let derivedClickId: string | null = null;
   if (transaction.appAccountToken) {
     const normalized = transaction.appAccountToken.trim().toLowerCase();
     const [bound] = await db
@@ -104,10 +158,34 @@ async function resolveAppleAttribution(
           eq(mobileAttributionTokens.externalAccountId, normalized),
         ),
       );
-    clickId = bound?.clickId ?? appAccountTokenToClickId(normalized);
+    if (bound?.clickId) {
+      clickId = bound.clickId;
+    } else {
+      derivedClickId = appAccountTokenToClickId(normalized);
+      if (derivedClickId) {
+        // Every StoreKit 2 UUID converts syntactically to a clk_... string, so verify a real click
+        // exists before treating appAccountToken as a direct click UUID (otherwise an app's own
+        // user UUID would shadow inline externalAccountId binding or VIP offerIdentifier fallback).
+        const [directClick] = await db
+          .select({ id: clicks.id })
+          .from(clicks)
+          .where(eq(clicks.id, derivedClickId));
+        if (directClick) clickId = directClick.id;
+      }
+    }
   }
 
-  // Fallback for VIP external App Store Offer Code links (no appAccountToken): match partner.appleOfferId.
+  if (!clickId && claim) {
+    clickId = await verifyAndBindConversionAttribution(db, {
+      platform: "ios",
+      verifiedExternalAccountId: transaction.appAccountToken,
+      claimedExternalAccountId: claim.externalAccountId,
+      attributionId: claim.attributionId,
+      purchasedAt: claim.purchasedAt,
+    });
+  }
+
+  // Fallback for VIP external App Store Offer Code links (no matching click): match partner.appleOfferId.
   let promotionCodePartnerId: string | null = null;
   const offerIdentifier = transaction.offerIdentifier?.trim();
   if (offerIdentifier && !clickId) {
@@ -116,6 +194,11 @@ async function resolveAppleAttribution(
       .from(partnerTable)
       .where(eq(partnerTable.appleOfferId, offerIdentifier));
     promotionCodePartnerId = offerPartner?.id ?? null;
+  }
+
+  // Preserve derivedClickId as a final fallback so synthetic install-check UUIDs still resolve.
+  if (!clickId && !promotionCodePartnerId && derivedClickId) {
+    clickId = derivedClickId;
   }
 
   return { clickId, promotionCodePartnerId };
@@ -296,7 +379,7 @@ async function translateAppleNotification(input: {
   };
 }
 
-export type ReportAppleTransactionResult =
+export type ReportAppleConversionResult =
   | {
       ok: true;
       duplicate: boolean;
@@ -312,14 +395,17 @@ export type ReportAppleTransactionResult =
     };
 
 /**
- * Primary Apple App Store IAP ingestion path (`POST /api/track/mobile-purchase` with `platform: "ios"`).
+ * Primary Apple App Store IAP ingestion path (`POST /api/track/conversion` with `platform: "ios"`).
  *
  * Fetches the Apple-signed `signedTransactionInfo` JWS directly from Apple's `Get Transaction Info`
- * API, verifies the Apple Root CA `x5c` certificate chain, translates into a `CanonicalBillingEvent`,
- * and projects into L5/L6 via `recordAndApplyCanonicalEvent`.
+ * API, verifies the Apple Root CA `x5c` certificate chain, optionally verifies and binds an inline
+ * `attributionId + externalAccountId` pair when `appAccountToken` holds the app's own user UUID,
+ * translates into a `CanonicalBillingEvent`, and projects into L5/L6 via `recordAndApplyCanonicalEvent`.
  */
-export async function reportAppleTransaction(input: {
+export async function reportAppleConversion(input: {
   transactionId: string;
+  attributionId?: string;
+  externalAccountId?: string;
   db: Database;
   env: AppleIapEnv;
   jobs: JobSender;
@@ -329,7 +415,7 @@ export async function reportAppleTransaction(input: {
   /** Test-only override for Apple Root CA SHA-256 fingerprints. */
   trustedRootFingerprints?: readonly string[];
   skipDateCheck?: boolean;
-}): Promise<ReportAppleTransactionResult> {
+}): Promise<ReportAppleConversionResult> {
   const cfg = await readAppleIapConfig(input.db, input.env);
   const client = createConfiguredAppleClient(cfg, input.client, input.fetch);
   if (!cfg.enabled || !cfg.bundleId || !client) {
@@ -435,7 +521,12 @@ export async function reportAppleTransaction(input: {
       reason: "apple_refund",
     };
   } else {
-    const attribution = await resolveAppleAttribution(input.db, transaction);
+    const purchasedAt = transaction.purchaseDate ? new Date(transaction.purchaseDate) : now;
+    const attribution = await resolveAppleAttribution(input.db, transaction, {
+      attributionId: input.attributionId,
+      externalAccountId: input.externalAccountId,
+      purchasedAt,
+    });
     const { amountMinor, currency } = appleTransactionMoney(transaction);
     const customerKey = appleCustomerKey(transaction.originalTransactionId);
     canonical = {

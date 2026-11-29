@@ -17,7 +17,7 @@ import {
 import {
   bindMobileAttributionToken,
   listBillingProviderEvents,
-  reportAppleTransaction,
+  reportAppleConversion,
   signAppleOfferForClick,
   syncAppleNotificationHistory,
 } from "~/server/billing/apple-process";
@@ -167,7 +167,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     return { partnerId, clickId };
   }
 
-  it("handles reportAppleTransaction (purchase, renewal, refund via revocationDate, Family Sharing) + 12h Get Notification History reconciliation without double-earning", async () => {
+  it("handles reportAppleConversion (purchase, renewal, refund via revocationDate, Family Sharing) + 12h Get Notification History reconciliation without double-earning", async () => {
     const chain = createTestAppleChain();
     const { partnerId, clickId } = await seedPartnerAndClick("alice");
     const appAccountToken = clickIdToAppAccountToken(clickId)!;
@@ -284,7 +284,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     };
 
     // 1. Primary path: App reports tx1 right after purchase -> instant 199 cents commission
-    const purchaseRes = await reportAppleTransaction({
+    const purchaseRes = await reportAppleConversion({
       ...opts,
       transactionId: "2000000100000001",
     });
@@ -308,7 +308,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(items[0]?.stripeProductId).toBe(`${BUNDLE_ID}.pro.monthly`);
 
     // Family Sharing copy is ignored cleanly
-    const familyRes = await reportAppleTransaction({
+    const familyRes = await reportAppleConversion({
       ...opts,
       transactionId: "2000000100000099",
     });
@@ -336,9 +336,9 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     const syncDupRes = await syncAppleNotificationHistory(opts);
     expect(syncDupRes).toMatchObject({ fetched: 2, processed: 0, duplicates: 2, failed: 0 });
 
-    // 3. Refund reported directly via reportAppleTransaction (when Apple marks revocationDate) voids pending tx1
+    // 3. Refund reported directly via reportAppleConversion (when Apple marks revocationDate) voids pending tx1
     txStore["2000000100000001"] = tx1Refunded;
-    const refundRes = await reportAppleTransaction({
+    const refundRes = await reportAppleConversion({
       ...opts,
       transactionId: "2000000100000001",
     });
@@ -466,7 +466,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     });
 
     // Free trial ($0) attributes referral without booking a $0 earning
-    const trialRes = await reportAppleTransaction({
+    const trialRes = await reportAppleConversion({
       db,
       env: envWithApple,
       jobs,
@@ -481,7 +481,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     });
 
     // Paid renewal converts the attributed trial into an earning
-    const paidRes = await reportAppleTransaction({
+    const paidRes = await reportAppleConversion({
       db,
       env: envWithApple,
       jobs,
@@ -535,7 +535,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     });
 
     // Rejects untrusted root when trustedRootFingerprints is not overridden
-    const untrustedRes = await reportAppleTransaction({
+    const untrustedRes = await reportAppleConversion({
       db,
       env: envLive,
       jobs,
@@ -545,7 +545,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(untrustedRes).toMatchObject({ ok: false, status: 400, code: "untrusted_root" });
 
     // Rejects Sandbox transaction when configured for Live (Production)
-    const envMismatchRes = await reportAppleTransaction({
+    const envMismatchRes = await reportAppleConversion({
       db,
       env: envLive,
       jobs,
@@ -556,7 +556,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(envMismatchRes).toMatchObject({ ok: false, status: 400, code: "environment_mismatch" });
 
     // Rejects wrong bundleId
-    const bundleMismatchRes = await reportAppleTransaction({
+    const bundleMismatchRes = await reportAppleConversion({
       db,
       env: envLive,
       jobs,
@@ -567,7 +567,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(bundleMismatchRes).toMatchObject({ ok: false, status: 400, code: "bundle_id_mismatch" });
 
     // Unknown Apple transaction -> 404
-    const notFoundRes = await reportAppleTransaction({
+    const notFoundRes = await reportAppleConversion({
       db,
       env: envLive,
       jobs,
@@ -665,7 +665,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     const client = makeFakeAppleClient({
       transactions: { "2000000300000001": vipTx },
     });
-    const vipRes = await reportAppleTransaction({
+    const vipRes = await reportAppleConversion({
       db,
       env: envWithKey,
       jobs,
@@ -677,6 +677,137 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(vipRes).toMatchObject({
       ok: true,
       outcome: { result: "earned", amount: 159, decision: "new_promotion_code" },
+    });
+  });
+
+  it("verifies and binds inline externalAccountId + attributionId on reportAppleConversion, rejecting mismatches and retro-attributions", async () => {
+    const chain = createTestAppleChain();
+    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    const { clickId } = await seedPartnerAndClick("inlineapple");
+    const envWithKey: AppleIapEnv = {
+      ...BASE_ENV,
+      APPLE_IAP_BUNDLE_ID: BUNDLE_ID,
+      APPLE_IAP_KEY_ID: "HGQ5L79GPT",
+      APPLE_IAP_ISSUER_ID: "11111111-2222-3333-4444-555555555555",
+      APPLE_IAP_PRIVATE_KEY: privateKeyPem,
+      APPLE_IAP_MODE: "sandbox",
+    };
+
+    const now = new Date();
+    const userUuid = "99999999-aaaa-4bbb-8ccc-dddddddddddd";
+
+    const txMismatch = chain.signJws({
+      transactionId: "2000000400000001",
+      originalTransactionId: "2000000400000001",
+      bundleId: BUNDLE_ID,
+      productId: `${BUNDLE_ID}.pro.monthly`,
+      type: "Auto-Renewable Subscription",
+      appAccountToken: userUuid,
+      price: 10000,
+      currency: "USD",
+      environment: "Sandbox",
+      purchaseDate: now.getTime(),
+    });
+    const txRetro = chain.signJws({
+      transactionId: "2000000400000002",
+      originalTransactionId: "2000000400000002",
+      bundleId: BUNDLE_ID,
+      productId: `${BUNDLE_ID}.pro.monthly`,
+      type: "Auto-Renewable Subscription",
+      appAccountToken: userUuid,
+      price: 10000,
+      currency: "USD",
+      environment: "Sandbox",
+      // Purchased 1 hour BEFORE click was created -> must reject retro-attribution!
+      purchaseDate: now.getTime() - 60 * 60 * 1000,
+    });
+    const txValid = chain.signJws({
+      transactionId: "2000000400000003",
+      originalTransactionId: "2000000400000003",
+      bundleId: BUNDLE_ID,
+      productId: `${BUNDLE_ID}.pro.monthly`,
+      type: "Auto-Renewable Subscription",
+      appAccountToken: userUuid,
+      price: 10000, // $10.00 -> 200 cents
+      currency: "USD",
+      environment: "Sandbox",
+      purchaseDate: now.getTime() + 10_000,
+    });
+    const txLater = chain.signJws({
+      transactionId: "2000000400000004",
+      originalTransactionId: "2000000400000004",
+      bundleId: BUNDLE_ID,
+      productId: `${BUNDLE_ID}.pro.yearly`,
+      type: "Auto-Renewable Subscription",
+      appAccountToken: userUuid,
+      price: 20000, // $20.00 -> 400 cents
+      currency: "USD",
+      environment: "Sandbox",
+      purchaseDate: now.getTime() + 20_000,
+    });
+
+    const client = makeFakeAppleClient({
+      transactions: {
+        "2000000400000001": txMismatch,
+        "2000000400000002": txRetro,
+        "2000000400000003": txValid,
+        "2000000400000004": txLater,
+      },
+    });
+    const baseOpts = {
+      db,
+      env: envWithKey,
+      jobs,
+      client,
+      now: () => now,
+      trustedRootFingerprints: [chain.rootFingerprint],
+    };
+
+    // 1. Wrong externalAccountId -> rejected (no_signal, prevents transactionId guessing hijack)
+    const mismatchRes = await reportAppleConversion({
+      ...baseOpts,
+      transactionId: "2000000400000001",
+      attributionId: clickId,
+      externalAccountId: "00000000-0000-4000-8000-000000000000",
+    });
+    expect(mismatchRes).toMatchObject({
+      ok: true,
+      outcome: { result: "unattributed", reason: "no_signal" },
+    });
+
+    // 2. Retro-attribution (purchaseDate < click.createdAt) -> rejected
+    const retroRes = await reportAppleConversion({
+      ...baseOpts,
+      transactionId: "2000000400000002",
+      attributionId: clickId,
+      externalAccountId: userUuid,
+    });
+    expect(retroRes).toMatchObject({
+      ok: true,
+      outcome: { result: "unattributed", reason: "no_signal" },
+    });
+
+    // 3. Matching externalAccountId + pre-purchase click -> succeeds AND persists mapping!
+    const validRes = await reportAppleConversion({
+      ...baseOpts,
+      transactionId: "2000000400000003",
+      attributionId: clickId,
+      externalAccountId: userUuid.toUpperCase(), // case-insensitive UUID match
+    });
+    expect(validRes).toMatchObject({
+      ok: true,
+      outcome: { result: "earned", amount: 200, currency: "usd" },
+    });
+
+    // 4. Subsequent separate subscription for same userUuid resolves automatically without passing attributionId!
+    const laterRes = await reportAppleConversion({
+      ...baseOpts,
+      transactionId: "2000000400000004",
+    });
+    expect(laterRes).toMatchObject({
+      ok: true,
+      outcome: { result: "earned", amount: 400, currency: "usd" },
     });
   });
 });

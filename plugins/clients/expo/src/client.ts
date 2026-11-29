@@ -9,10 +9,10 @@ import type {
   ApplePromotionalOfferSignature,
   AttributionModel,
   BetterRewardsExpoOptions,
+  ConversionReportInput,
+  ConversionReportResult,
   LinkingLike,
   MobilePlatform,
-  MobilePurchaseReportInput,
-  MobilePurchaseReportResult,
   PurchaseAttribution,
   Referral,
 } from "./types";
@@ -102,19 +102,15 @@ export type BetterRewardsClient = {
   /** Fetches the referring partner's display name and discount details for the paywall. */
   getReferral(): Promise<Referral | null>;
   /**
-   * Binds an app-managed account identifier (StoreKit 2 UUID or Google Play obfuscatedAccountId)
-   * to the current click id on the betterrewards instance.
-   */
-  bindExternalAccount(params: {
-    platform: MobilePlatform;
-    externalAccountId: string;
-  }): Promise<boolean>;
-  /**
    * Reports an Apple StoreKit 2 `transactionId` or Google Play Billing `purchaseToken` to the
-   * betterrewards instance (`POST /api/track/mobile-purchase`) so it immediately verifies the
-   * purchase with Apple / Google Play APIs and books or reverses commissions.
+   * betterrewards instance (`POST /api/track/conversion`) so it immediately verifies the purchase
+   * with Apple / Google Play APIs and books or reverses commissions.
+   *
+   * When your app already passes its own user ID into `appAccountToken` / `obfuscatedAccountId`,
+   * pass `externalAccountId` — the SDK automatically attaches the stored `attributionId` so the
+   * server can verify ownership against the store response and persist the mapping inline.
    */
-  reportPurchase(input: MobilePurchaseReportInput): Promise<MobilePurchaseReportResult>;
+  reportConversion(input: ConversionReportInput): Promise<ConversionReportResult>;
   /**
    * Returns all attribution and discount parameters needed for a native purchase on iOS or Android.
    * When `platform` is omitted, uses the platform reported by the native Expo module or client options.
@@ -334,34 +330,25 @@ export function createBetterRewardsClient(
       return isReferral(data) ? data : null;
     },
 
-    async bindExternalAccount({ platform, externalAccountId }) {
-      const stored = await readStoredAttribution(storage, now());
-      if (!stored || !externalAccountId.trim()) return false;
-      const result = await request("/api/track/mobile-token", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          clickId: stored.clickId,
-          platform,
-          externalAccountId: externalAccountId.trim(),
-        }),
-      });
-      if (!isRecord(result) || result.ok !== true) return false;
-      await writeStoredAttribution(storage, {
-        ...stored,
-        accountToken: externalAccountId.trim(),
-      });
-      return true;
-    },
+    async reportConversion(input: ConversionReportInput) {
+      const externalAccountId = input.externalAccountId?.trim() || undefined;
+      let attributionId = input.attributionId?.trim() || undefined;
+      if (!attributionId && externalAccountId) {
+        attributionId = (await readStoredAttribution(storage, now()))?.clickId;
+      }
 
-    async reportPurchase(input: MobilePurchaseReportInput) {
       let payload: Record<string, string>;
       if ("transactionId" in input) {
         const cleanId = input.transactionId.trim();
         if (!/^\d{1,32}$/.test(cleanId)) {
           return { ok: false, reason: "invalid_transaction_id" };
         }
-        payload = { platform: "ios", transactionId: cleanId };
+        payload = {
+          platform: "ios",
+          transactionId: cleanId,
+          ...(externalAccountId ? { externalAccountId } : {}),
+          ...(attributionId ? { attributionId } : {}),
+        };
       } else {
         const cleanToken = input.purchaseToken.trim();
         if (!cleanToken || cleanToken.length > 512) {
@@ -372,9 +359,11 @@ export function createBetterRewardsClient(
           purchaseToken: cleanToken,
           ...(input.productId?.trim() ? { productId: input.productId.trim() } : {}),
           ...(input.purchaseKind ? { purchaseKind: input.purchaseKind } : {}),
+          ...(externalAccountId ? { externalAccountId } : {}),
+          ...(attributionId ? { attributionId } : {}),
         };
       }
-      const data = await request("/api/track/mobile-purchase", {
+      const data = await request("/api/track/conversion", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),

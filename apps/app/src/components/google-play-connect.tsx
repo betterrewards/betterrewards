@@ -19,7 +19,7 @@ const obfuscatedId = await br.getGooglePlayObfuscatedAccountId(); // clk_... (36
 // Pass obfuscatedId to BillingFlowParams.newBuilder().setObfuscatedAccountId(obfuscatedId)
 
 // 2. Right after purchase / onPurchasesUpdated:
-await br.reportPurchase({ purchaseToken: purchase.purchaseToken });
+await br.reportConversion({ purchaseToken: purchase.purchaseToken });
 // Server verifies via Google Play subscriptionsv2.get + orders.get (exact paid total).`;
 
 export function GooglePlayConnect({
@@ -246,10 +246,10 @@ export function GooglePlayConnect({
       <div>
         <p className="mb-1.5 text-xs font-medium text-muted-foreground">
           {isZh
-            ? '统一移动端交易上报端点（POST { platform: "android", purchaseToken }）'
-            : 'Unified mobile purchase endpoint (POST { platform: "android", purchaseToken })'}
+            ? '统一移动端转化上报端点（POST { platform: "android", purchaseToken }）'
+            : 'Unified mobile conversion endpoint (POST { platform: "android", purchaseToken })'}
         </p>
-        <CopyField value={config.reportPurchaseUrl} />
+        <CopyField value={config.reportConversionUrl} />
       </div>
 
       {!compact ? (

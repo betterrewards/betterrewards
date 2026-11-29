@@ -305,11 +305,12 @@ describe("@betterrewards/expo client", () => {
     expect(removed).toHaveBeenCalledTimes(1);
   });
 
-  it("reports iOS transactionIds and Android purchaseTokens to /api/track/mobile-purchase", async () => {
+  it("reports iOS transactionIds and Android purchaseTokens (with optional inline externalAccountId) to /api/track/conversion", async () => {
     const calls: Array<{ url: string; body: string }> = [];
     const client = createBetterRewardsClient({
       instanceUrl: "https://rewards.example.com",
       storage: createMemoryStorage(),
+      now: () => 1_700_000_000_000,
       fetch: async (input, init) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -321,20 +322,25 @@ describe("@betterrewards/expo client", () => {
       },
     });
 
-    expect(await client.reportPurchase({ transactionId: "not-numeric" })).toEqual({
+    await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
+
+    expect(await client.reportConversion({ transactionId: "not-numeric" })).toEqual({
       ok: false,
       reason: "invalid_transaction_id",
     });
-    expect(await client.reportPurchase({ purchaseToken: "   " })).toEqual({
+    expect(await client.reportConversion({ purchaseToken: "   " })).toEqual({
       ok: false,
       reason: "invalid_purchase_token",
     });
     expect(calls).toHaveLength(0);
 
-    const iosRes = await client.reportPurchase({ transactionId: "2000000100000001" });
+    const iosRes = await client.reportConversion({
+      transactionId: "2000000100000001",
+      externalAccountId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+    });
     expect(iosRes).toEqual({ ok: true, result: "earned", reason: undefined });
 
-    const androidRes = await client.reportPurchase({
+    const androidRes = await client.reportConversion({
       purchaseToken: "gp_tok_abc123",
       productId: "pro_monthly",
       purchaseKind: "subscription",
@@ -343,11 +349,16 @@ describe("@betterrewards/expo client", () => {
 
     expect(calls).toEqual([
       {
-        url: "https://rewards.example.com/api/track/mobile-purchase",
-        body: JSON.stringify({ platform: "ios", transactionId: "2000000100000001" }),
+        url: "https://rewards.example.com/api/track/conversion",
+        body: JSON.stringify({
+          platform: "ios",
+          transactionId: "2000000100000001",
+          externalAccountId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+          attributionId: CLK_1,
+        }),
       },
       {
-        url: "https://rewards.example.com/api/track/mobile-purchase",
+        url: "https://rewards.example.com/api/track/conversion",
         body: JSON.stringify({
           platform: "android",
           purchaseToken: "gp_tok_abc123",

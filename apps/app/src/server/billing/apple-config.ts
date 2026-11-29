@@ -51,7 +51,7 @@ export type AppleIapPublicView = {
   issuerId: string | null;
   hasPrivateKey: boolean;
   lastSyncedAt: string | null;
-  reportTransactionUrl: string;
+  reportConversionUrl: string;
 };
 
 function secretsList(env: Pick<AppleIapEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">): SecretList {
@@ -182,7 +182,7 @@ export async function getAppleIapPublicView(
     issuerId: cfg.issuerId,
     hasPrivateKey: Boolean(cfg.privateKeyPem),
     lastSyncedAt: cfg.lastSyncedAt,
-    reportTransactionUrl: new URL("/api/track/mobile-purchase", appUrl).toString(),
+    reportConversionUrl: new URL("/api/track/conversion", appUrl).toString(),
   };
 }
 
