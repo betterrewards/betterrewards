@@ -3,6 +3,7 @@ import {
   CLICK_DAYS_PARAM,
   CLICK_PARAM,
   cookieDays,
+  DEFAULT_COOKIE_DAYS,
   FIRST_CLICK_PARAM,
   isClickId,
   matchesDomain,
@@ -27,8 +28,9 @@ import {
  * ?betterrewards_referral=<id> and only need the cookie. Safari limits script-set cookies to 7 days, which is
  * why the click id is written into Stripe at signup/checkout rather than relying on the cookie.
  *
- * With data-outbound, links to those domains get ?betterrewards_referral=<id> when clicked, so attribution
- * survives a move from the marketing site to an app on another domain.
+ * With data-outbound, links to those domains get ?betterrewards_referral=<id> plus the attribution
+ * window (`br_days`) and first-click policy (`br_first`) when clicked, so attribution survives a move
+ * from the marketing site to an app on another domain without changing those semantics.
  *
  * Stripe Payment Links (buy.stripe.com) and <stripe-pricing-table> elements are automatically
  * tagged with client_reference_id / client-reference-id unless data-stripe="false" is set.
@@ -79,6 +81,7 @@ const isReferral = (data: unknown): data is Referral =>
   const acceptedParams = referralParams(script?.dataset.params);
   const outbound = parseDomainList(script?.dataset.outbound);
   const autoStripe = script?.dataset.stripe !== "false";
+  let clickPolicy: { clickId: string; days: number; firstClick: boolean } | null = null;
 
   let instanceOrigin: string | null = null;
   try {
@@ -138,8 +141,18 @@ const isReferral = (data: unknown): data is Referral =>
   /** Stores a click, unless the program keeps the first click and one is already stored. */
   function store(clickId: string, days: number, firstClick: boolean): string {
     const existing = readCookie();
-    if (firstClick && existing) return existing;
+    if (firstClick && existing) {
+      if (clickPolicy?.clickId !== existing) {
+        clickPolicy = {
+          clickId: existing,
+          days: existing === clickId ? days : DEFAULT_COOKIE_DAYS,
+          firstClick: true,
+        };
+      }
+      return existing;
+    }
     writeCookie(clickId, days);
+    clickPolicy = { clickId, days, firstClick };
     decoratePricingTables(clickId);
     return clickId;
   }
@@ -238,8 +251,8 @@ const isReferral = (data: unknown): data is Referral =>
     }
   }
 
-  // Links to the owner's other domains (data-outbound) get ?betterrewards_referral=<id>, and Stripe Payment
-  // Links (buy.stripe.com) get ?client_reference_id=<id>, just before the browser follows them.
+  // Links to the owner's other domains (data-outbound) get the click id, cookie lifetime and
+  // first-click policy; Stripe Payment Links get ?client_reference_id=<id>, just before navigation.
   function decorate(event: Event): void {
     try {
       const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
@@ -260,8 +273,19 @@ const isReferral = (data: unknown): data is Referral =>
 
       if (outbound.length === 0 || url.hostname === location.hostname) return;
       if (!matchesDomain(url.hostname, outbound)) return;
-      if (url.searchParams.get(CLICK_PARAM) === clickId) return;
+      const policy = clickPolicy?.clickId === clickId ? clickPolicy : null;
+      const days = String(policy?.days ?? DEFAULT_COOKIE_DAYS);
+      const firstClick = policy?.firstClick ? "1" : "0";
+      if (
+        url.searchParams.get(CLICK_PARAM) === clickId &&
+        url.searchParams.get(CLICK_DAYS_PARAM) === days &&
+        url.searchParams.get(FIRST_CLICK_PARAM) === firstClick
+      ) {
+        return;
+      }
       url.searchParams.set(CLICK_PARAM, clickId);
+      url.searchParams.set(CLICK_DAYS_PARAM, days);
+      url.searchParams.set(FIRST_CLICK_PARAM, firstClick);
       anchor.href = url.toString();
     } catch {
       // Never get in the way of a navigation.
