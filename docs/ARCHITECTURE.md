@@ -201,7 +201,8 @@ The network connection is off by default and has two configuration modes:
 Both modes use the signed `/v1` protocol in `packages/protocol`. Production connects only to the
 official network origin; loopback overrides are restricted to local development/tests. Published
 data includes the company profile, listed program terms, opt-in desensitized partner email hashes,
-application decisions and aggregate reports—never customer PII, Stripe ids or payout details.
+application decisions, aggregate reports and verified billing capabilities with the platforms each
+provider covers (Web, iOS, Android)—never customer PII, Stripe ids or payout details.
 
 ## Jobs
 

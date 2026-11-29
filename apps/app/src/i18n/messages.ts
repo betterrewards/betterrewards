@@ -868,6 +868,15 @@ export const en = {
     ended: "This program has ended. Customers you already referred keep earning.",
     endsOn: "Ends {date}",
   },
+  billingPlatforms: {
+    title: "Platforms covered",
+    hint: "Shown on betterrewards.network. Select every platform this provider sells on.",
+    save: "Save platforms",
+    empty: "Choose at least one platform.",
+    web: "Web",
+    ios: "iOS",
+    android: "Android",
+  },
   stripeConnect: {
     stepKey: "1. Create a restricted key in Stripe",
     stepKeyHint:
@@ -2198,6 +2207,15 @@ export const zh: DeepStrings<Messages> = {
     open: "打开",
     ended: "这个计划已结束。你已推荐的客户会继续产生佣金。",
     endsOn: "{date} 结束",
+  },
+  billingPlatforms: {
+    title: "覆盖平台",
+    hint: "会在 betterrewards.network 上展示。勾选这个支付通道实际接入的所有平台。",
+    save: "保存平台",
+    empty: "至少选择一个平台。",
+    web: "Web",
+    ios: "iOS",
+    android: "Android",
   },
   stripeConnect: {
     stepKey: "1. 在 Stripe 里创建受限密钥",

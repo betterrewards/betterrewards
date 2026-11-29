@@ -5,6 +5,7 @@ import { partnerShortLink } from "../../lib/links";
 import { requireOwner, requireStaff, requireUser } from "../auth/session.server";
 import { getAppleIapPublicView } from "../billing/apple-config";
 import { getGooglePlayPublicView } from "../billing/google-play-config";
+import { readBillingPlatformsMap } from "../billing/platforms";
 import { getRevenueCatPublicView } from "../billing/revenuecat-config";
 import { getContext, getStripe, stripeWebhookUrl } from "../context";
 import { clicks, programs, settings } from "../db/schema/index";
@@ -77,6 +78,7 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
     appleIap,
     googlePlay,
     revenueCat,
+    platforms,
   ] = await Promise.all([
     getAdminOnboardingStatus(ctx.db, ctx.env),
     ctx.db.select().from(settings),
@@ -87,6 +89,7 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
     getAppleIapPublicView(ctx.db, ctx.env, ctx.env.APP_URL),
     getGooglePlayPublicView(ctx.db, ctx.env, ctx.env.APP_URL, true),
     getRevenueCatPublicView(ctx.db, ctx.env, ctx.env.APP_URL, true),
+    readBillingPlatformsMap(ctx.db),
   ]);
   const activePrograms = programRows.filter((program) => program.status === "active");
   const payoutsDone = payoutProviders.paypal.enabled || payoutProviders.wise.enabled;
@@ -108,6 +111,7 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       checkedAt: config?.stripePermissionsCheckedAt ?? null,
       catalogCount: catalog.length,
       catalog,
+      platforms: platforms.stripe,
     },
     activePrograms: activePrograms.map((program) => ({
       id: program.id,

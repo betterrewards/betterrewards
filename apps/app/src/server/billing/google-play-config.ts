@@ -5,6 +5,7 @@ import {
   type GooglePlayServiceAccount,
   parseGooglePlayServiceAccountJson,
 } from "@betterrewards/google-play";
+import type { BillingPlatform } from "@betterrewards/protocol";
 import { eq } from "drizzle-orm";
 import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database } from "../db/index";
@@ -13,6 +14,7 @@ import type { Env } from "../env";
 import { recordAudit } from "../services/audit";
 import { ServiceError } from "../services/errors";
 import type { BillingMode } from "./apple-config";
+import { readBillingPlatforms } from "./platforms";
 
 const BILLING_SECRET_PURPOSE = "betterrewards:billing-providers";
 
@@ -51,6 +53,8 @@ export type GooglePlayPublicView = {
   reportConversionUrl: string;
   /** Full push URL including verification token when viewer is owner, else base endpoint URL. */
   webhookUrl: string;
+  /** Platforms this provider is advertised as covering on betterrewards.network. */
+  platforms: BillingPlatform[];
 };
 
 function secretsList(env: Pick<GooglePlayEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">): SecretList {
@@ -168,7 +172,10 @@ export async function getGooglePlayPublicView(
   appUrl: string,
   includeToken: boolean,
 ): Promise<GooglePlayPublicView> {
-  const cfg = await readGooglePlayConfig(db, env);
+  const [cfg, platforms] = await Promise.all([
+    readGooglePlayConfig(db, env),
+    readBillingPlatforms(db, "google_play"),
+  ]);
   const baseWebhookUrl = new URL("/api/webhooks/google-play", appUrl);
   if (includeToken && cfg.webhookToken) {
     baseWebhookUrl.searchParams.set("token", cfg.webhookToken);
@@ -185,6 +192,7 @@ export async function getGooglePlayPublicView(
     lastSyncedAt: cfg.lastSyncedAt,
     reportConversionUrl: new URL("/api/track/conversion", appUrl).toString(),
     webhookUrl: baseWebhookUrl.toString(),
+    platforms,
   };
 }
 

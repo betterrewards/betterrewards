@@ -54,6 +54,7 @@ import {
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { type AppleIapEnv, readAppleIapConfig } from "../billing/apple-config";
 import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/google-play-config";
+import { readBillingPlatformsMap } from "../billing/platforms";
 import { type RevenueCatEnv, readRevenueCatConfig } from "../billing/revenuecat-config";
 import type { Database } from "../db/index";
 import {
@@ -638,10 +639,11 @@ export async function instanceCapabilitiesSnapshot(
       }
     : null;
 
-  const [[config], stripeEventCount, clickReferralCount] = await Promise.all([
+  const [[config], stripeEventCount, clickReferralCount, platforms] = await Promise.all([
     db.select().from(settings).limit(1),
     db.$count(stripeEvents),
     db.$count(referrals, eq(referrals.source, "click")),
+    readBillingPlatformsMap(db),
   ]);
 
   const billing: BillingIntegration[] = [];
@@ -663,6 +665,7 @@ export async function instanceCapabilitiesSnapshot(
       provider: "stripe",
       mode: isTestKey ? "sandbox" : "live",
       verified: stripeVerified,
+      platforms: platforms.stripe,
     });
   }
 
@@ -674,13 +677,28 @@ export async function instanceCapabilitiesSnapshot(
       readRevenueCatConfig(db, fullEnv),
     ]);
     if (apple.enabled) {
-      billing.push({ provider: "apple_iap", mode: apple.mode, verified: true });
+      billing.push({
+        provider: "apple_iap",
+        mode: apple.mode,
+        verified: true,
+        platforms: platforms.apple_iap,
+      });
     }
     if (googlePlay.enabled) {
-      billing.push({ provider: "google_play", mode: googlePlay.mode, verified: true });
+      billing.push({
+        provider: "google_play",
+        mode: googlePlay.mode,
+        verified: true,
+        platforms: platforms.google_play,
+      });
     }
     if (revenueCat.enabled) {
-      billing.push({ provider: "revenuecat", mode: revenueCat.mode, verified: true });
+      billing.push({
+        provider: "revenuecat",
+        mode: revenueCat.mode,
+        verified: true,
+        platforms: platforms.revenuecat,
+      });
     }
   } else {
     const rows = await db
@@ -695,6 +713,7 @@ export async function instanceCapabilitiesSnapshot(
         provider: row.provider,
         mode: row.mode === "live" ? "live" : "sandbox",
         verified: true,
+        platforms: platforms[row.provider],
       });
     }
   }

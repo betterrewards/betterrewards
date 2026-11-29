@@ -24,6 +24,21 @@ export const billingProviderConfigs = pgTable("billing_provider_configs", {
   updatedAt: updatedAt(),
 });
 
+/**
+ * Platforms each connected billing provider covers, chosen by the owner. Kept separate from
+ * provider credentials so it can be edited even when credentials come from the environment.
+ */
+export const billingProviderPlatforms = pgTable("billing_provider_platforms", {
+  provider: text("provider", {
+    enum: ["stripe", "apple_iap", "google_play", "revenuecat"],
+  }).primaryKey(),
+  platforms: text("platforms")
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
+  updatedAt: updatedAt(),
+});
+
 /** Deduplication and audit log of inbound Apple IAP / Google Play webhook events. */
 export const billingProviderEvents = pgTable(
   "billing_provider_events",

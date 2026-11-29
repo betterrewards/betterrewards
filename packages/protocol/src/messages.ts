@@ -110,6 +110,10 @@ export type UpsertCompany = z.infer<typeof upsertCompanySchema>;
 export const billingProviderSchema = z.enum(["stripe", "apple_iap", "google_play", "revenuecat"]);
 export type BillingProvider = z.infer<typeof billingProviderSchema>;
 
+/** Platforms a billing provider actually covers. Add mac/windows here when supported. */
+export const billingPlatformSchema = z.enum(["web", "ios", "android"]);
+export type BillingPlatform = z.infer<typeof billingPlatformSchema>;
+
 export const billingModeSchema = z.enum(["live", "sandbox"]);
 export type BillingMode = z.infer<typeof billingModeSchema>;
 
@@ -124,6 +128,8 @@ export const billingIntegrationSchema = z
     provider: billingProviderSchema,
     mode: billingModeSchema,
     verified: z.boolean(),
+    /** Optional for protocol-v1 compatibility with instances that predate platform reporting. */
+    platforms: z.array(billingPlatformSchema).max(3).optional(),
   })
   .strict();
 export type BillingIntegration = z.infer<typeof billingIntegrationSchema>;

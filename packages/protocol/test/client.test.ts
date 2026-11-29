@@ -72,10 +72,30 @@ describe("message schemas", () => {
 
     const capabilities = {
       billing: [
-        { provider: "stripe", mode: "live", verified: true },
-        { provider: "apple_iap", mode: "live", verified: true },
-        { provider: "google_play", mode: "sandbox", verified: true },
-        { provider: "revenuecat", mode: "live", verified: true },
+        {
+          provider: "stripe",
+          mode: "live",
+          verified: true,
+          platforms: ["web"],
+        },
+        {
+          provider: "apple_iap",
+          mode: "live",
+          verified: true,
+          platforms: ["ios"],
+        },
+        {
+          provider: "google_play",
+          mode: "sandbox",
+          verified: true,
+          platforms: ["android"],
+        },
+        {
+          provider: "revenuecat",
+          mode: "live",
+          verified: true,
+          platforms: ["web", "ios", "android"],
+        },
       ],
       tracking: { webSnippetVerified: true, webAttributionVerified: true },
       payouts: {
@@ -89,6 +109,19 @@ describe("message schemas", () => {
     expect(
       instanceCapabilitiesSchema.safeParse({ ...capabilities, secretKey: "bad" }).success,
     ).toBe(false);
+    expect(
+      instanceCapabilitiesSchema.safeParse({
+        ...capabilities,
+        billing: [{ provider: "stripe", mode: "live", verified: true, platforms: ["desktop"] }],
+      }).success,
+    ).toBe(false);
+    // Protocol v1 compatibility: instances that predate platform reporting still parse.
+    expect(
+      instanceCapabilitiesSchema.safeParse({
+        ...capabilities,
+        billing: [{ provider: "stripe", mode: "live", verified: true }],
+      }).success,
+    ).toBe(true);
   });
 
   it("requires the consent assertion to name the instance, state and expiry", () => {

@@ -4,6 +4,7 @@ import {
   createAppleAppStoreClient,
   normalizePem,
 } from "@betterrewards/apple-iap";
+import type { BillingPlatform } from "@betterrewards/protocol";
 import { eq } from "drizzle-orm";
 import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database } from "../db/index";
@@ -11,6 +12,7 @@ import { billingProviderConfigs } from "../db/schema/index";
 import type { Env } from "../env";
 import { recordAudit } from "../services/audit";
 import { ServiceError } from "../services/errors";
+import { readBillingPlatforms } from "./platforms";
 
 const BILLING_SECRET_PURPOSE = "betterrewards:billing-providers";
 
@@ -52,6 +54,8 @@ export type AppleIapPublicView = {
   hasPrivateKey: boolean;
   lastSyncedAt: string | null;
   reportConversionUrl: string;
+  /** Platforms this provider is advertised as covering on betterrewards.network. */
+  platforms: BillingPlatform[];
 };
 
 function secretsList(env: Pick<AppleIapEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">): SecretList {
@@ -170,7 +174,10 @@ export async function getAppleIapPublicView(
   env: AppleIapEnv,
   appUrl: string,
 ): Promise<AppleIapPublicView> {
-  const cfg = await readAppleIapConfig(db, env);
+  const [cfg, platforms] = await Promise.all([
+    readAppleIapConfig(db, env),
+    readBillingPlatforms(db, "apple_iap"),
+  ]);
   return {
     enabled: cfg.enabled,
     configured: Boolean(cfg.bundleId),
@@ -183,6 +190,7 @@ export async function getAppleIapPublicView(
     hasPrivateKey: Boolean(cfg.privateKeyPem),
     lastSyncedAt: cfg.lastSyncedAt,
     reportConversionUrl: new URL("/api/track/conversion", appUrl).toString(),
+    platforms,
   };
 }
 

@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import type { BillingPlatform } from "@betterrewards/protocol";
 import { eq } from "drizzle-orm";
 import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database } from "../db/index";
@@ -7,6 +8,7 @@ import type { Env } from "../env";
 import { recordAudit } from "../services/audit";
 import { ServiceError } from "../services/errors";
 import type { BillingMode } from "./apple-config";
+import { readBillingPlatforms } from "./platforms";
 
 const BILLING_SECRET_PURPOSE = "betterrewards:billing-providers";
 
@@ -32,6 +34,8 @@ export type RevenueCatPublicView = {
   /** Authorization header value (`Bearer <secret>`) shown only to instance owners. */
   authorizationHeader: string | null;
   webhookUrl: string;
+  /** Platforms this provider is advertised as covering on betterrewards.network. */
+  platforms: BillingPlatform[];
 };
 
 function secretsList(env: Pick<RevenueCatEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">): SecretList {
@@ -111,7 +115,10 @@ export async function getRevenueCatPublicView(
   appUrl: string,
   includeSecret: boolean,
 ): Promise<RevenueCatPublicView> {
-  const cfg = await readRevenueCatConfig(db, env);
+  const [cfg, platforms] = await Promise.all([
+    readRevenueCatConfig(db, env),
+    readBillingPlatforms(db, "revenuecat"),
+  ]);
   const webhookUrl = new URL("/api/webhooks/revenuecat", appUrl).toString();
   return {
     enabled: cfg.enabled,
@@ -121,6 +128,7 @@ export async function getRevenueCatPublicView(
     hasWebhookSecret: Boolean(cfg.webhookSecret),
     authorizationHeader: includeSecret && cfg.webhookSecret ? `Bearer ${cfg.webhookSecret}` : null,
     webhookUrl,
+    platforms,
   };
 }
 

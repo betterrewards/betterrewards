@@ -24,6 +24,7 @@ import {
 } from "@betterrewards/protocol";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readBillingPlatforms, saveBillingPlatforms } from "~/server/billing/platforms";
 import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,
@@ -340,9 +341,24 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
     expect(network.state.capabilityUploads).toBe(2);
     expect(network.state.capabilities).toEqual({
       billing: [
-        { provider: "apple_iap", mode: "live", verified: true },
-        { provider: "google_play", mode: "sandbox", verified: true },
-        { provider: "revenuecat", mode: "sandbox", verified: true },
+        {
+          provider: "apple_iap",
+          mode: "live",
+          verified: true,
+          platforms: ["ios"],
+        },
+        {
+          provider: "google_play",
+          mode: "sandbox",
+          verified: true,
+          platforms: ["android"],
+        },
+        {
+          provider: "revenuecat",
+          mode: "sandbox",
+          verified: true,
+          platforms: ["web", "ios", "android"],
+        },
       ],
       tracking: { webSnippetVerified: true, webAttributionVerified: false },
       payouts: {
@@ -368,7 +384,32 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
       provider: "revenuecat",
       mode: "live",
       verified: true,
+      platforms: ["web", "ios", "android"],
     });
+  });
+
+  it("reports the platforms chosen for each provider", async () => {
+    await saveBillingPlatforms(db, {
+      provider: "revenuecat",
+      platforms: ["ios", "android"],
+      actorUserId: "usr_owner",
+    });
+    await saveBillingPlatforms(db, {
+      provider: "stripe",
+      platforms: ["web"],
+      actorUserId: "usr_owner",
+    });
+    const capabilities = await instanceCapabilitiesSnapshot(db, {
+      authSecret: "test-auth-secret",
+      env: { REVENUECAT_WEBHOOK_SECRET: "rc_env_secret", REVENUECAT_MODE: "live" },
+    });
+    expect(capabilities.billing).toContainEqual({
+      provider: "revenuecat",
+      mode: "live",
+      verified: true,
+      platforms: ["ios", "android"],
+    });
+    expect(await readBillingPlatforms(db, "stripe")).toEqual(["web"]);
   });
 
   it("stores applications without email or partner rows, then sends decisions once", async () => {

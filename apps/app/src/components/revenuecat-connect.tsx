@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
 import { Card, CopyField, StatusBadge, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
@@ -108,10 +109,16 @@ export function RevenueCatConnect({
           </select>
         </div>
 
+        <BillingPlatformsPicker
+          provider="revenuecat"
+          platforms={config.platforms}
+          canEdit={canEdit}
+        />
+
         <p className="text-xs text-muted-foreground">
           {isZh
-            ? "无需 Apple .p8 或 Google Service Account 密钥——点击保存即可生成专属 Webhook 鉴权 Header，同时覆盖 iOS、Android 和 Web 订阅事件。"
-            : "No Apple .p8 key or Google Service Account needed — saving generates a dedicated webhook authorization header covering iOS, Android, and Web events."}
+            ? "无需 Apple .p8 或 Google Service Account 密钥——点击保存即可生成专属 Webhook 鉴权 Header，接收上面勾选平台的订阅事件。"
+            : "No Apple .p8 key or Google Service Account needed — saving generates a dedicated webhook authorization header for the platforms selected above."}
         </p>
 
         <div className="flex flex-wrap gap-2 pt-1">

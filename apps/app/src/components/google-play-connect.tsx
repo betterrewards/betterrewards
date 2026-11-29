@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
 import { Card, CopyField, StatusBadge, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -146,6 +147,12 @@ export function GooglePlayConnect({
             </option>
           </select>
         </div>
+
+        <BillingPlatformsPicker
+          provider="google_play"
+          platforms={config.platforms}
+          canEdit={canEdit}
+        />
 
         <div className="grid gap-1.5">
           <Label htmlFor="gplay-package">Android Package Name</Label>

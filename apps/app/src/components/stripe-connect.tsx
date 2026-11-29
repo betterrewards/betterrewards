@@ -1,6 +1,8 @@
+import type { BillingPlatform } from "@betterrewards/protocol";
 import { AlertTriangle, Check, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
+import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
 import { CopyField, Field, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -13,6 +15,7 @@ export type StripeConnectData = {
   webhookUrl: string;
   appUrl: string;
   requiredEvents: readonly string[];
+  platforms: BillingPlatform[];
 };
 
 function Notice({ tone, children }: { tone: "ok" | "warn"; children: React.ReactNode }) {
@@ -280,6 +283,12 @@ export function StripeConnect({ data, keyName }: { data: StripeConnectData; keyN
           <li>{t("envDocker")}</li>
         </ul>
       </details>
+
+      <BillingPlatformsPicker
+        provider="stripe"
+        platforms={data.platforms}
+        canEdit={connection.canEdit}
+      />
     </div>
   );
 }

@@ -720,6 +720,7 @@ function AdminOnboardingPage() {
                   webhookUrl: data.stripe.webhookUrl,
                   appUrl: data.appUrl,
                   requiredEvents: data.stripe.requiredEvents,
+                  platforms: data.stripe.platforms,
                 }}
                 keyName={keyName}
               />

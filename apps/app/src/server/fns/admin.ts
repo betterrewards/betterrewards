@@ -23,6 +23,7 @@ import {
   saveGooglePlayConfig,
   testGooglePlayConnection,
 } from "../billing/google-play-config";
+import { readBillingPlatforms, saveBillingPlatforms } from "../billing/platforms";
 import {
   disconnectRevenueCatConfig,
   getRevenueCatPublicView,
@@ -719,7 +720,11 @@ export const getStripeSetup = createServerFn({ method: "GET" }).handler(async ()
     }
   }
   const [config] = await ctx.db.select().from(settings);
-  const [events, catalog] = await Promise.all([listStripeEvents(ctx.db, 50), listCatalog(ctx.db)]);
+  const [events, catalog, platforms] = await Promise.all([
+    listStripeEvents(ctx.db, 50),
+    listCatalog(ctx.db),
+    readBillingPlatforms(ctx.db, "stripe"),
+  ]);
   return {
     connection: stripeConnectionView(ctx.env.APP_URL, credentials, viewer.role === "owner"),
     appUrl: ctx.env.APP_URL,
@@ -732,6 +737,7 @@ export const getStripeSetup = createServerFn({ method: "GET" }).handler(async ()
     checkedAt: config?.stripePermissionsCheckedAt ?? null,
     events,
     catalog,
+    platforms,
   };
 });
 
@@ -1165,3 +1171,26 @@ export const disconnectRevenueCatFn = createServerFn({ method: "POST" }).handler
   await enqueueNetworkSync(ctx.db, ctx.jobs);
   return { ok: true } as const;
 });
+
+/** Platform selection is independent of credentials so environment-managed providers can use it. */
+export const saveBillingPlatformsFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      provider: z.enum(["stripe", "apple_iap", "google_play", "revenuecat"]),
+      platforms: z
+        .array(z.enum(["web", "ios", "android"]))
+        .min(1)
+        .max(3),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const ctx = getContext();
+    const platforms = await saveBillingPlatforms(ctx.db, {
+      provider: data.provider,
+      platforms: data.platforms,
+      actorUserId: owner.id,
+    });
+    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    return { ok: true as const, platforms };
+  });
