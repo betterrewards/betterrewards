@@ -1,0 +1,363 @@
+// End-to-end onboarding journeys against a real stack and browser. Drives the owner setup
+// wizard through brand, all four billing tabs (platform defaults/selections), fake-but-valid
+// Apple/Google credentials, RevenueCat's generated webhook secret, the first program, the web
+// install check, manual payouts and launch; then the partner wizard through profile + proof,
+// application, owner approval, payout method, approved links, link tracking and the portal.
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+
+const require = createRequire(`${process.env.PLAYWRIGHT_DIR ?? process.cwd()}/node_modules/`);
+const { chromium } = require("playwright-core");
+
+const APP = process.env.APP_URL ?? "http://localhost:3201";
+const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8226";
+const PG = process.env.POSTGRES_CONTAINER ?? "br-e2e-onboarding-postgres-1";
+const PARTNER_EMAIL = "pat@example.com";
+const LANDING = "https://www.saas.example.com/";
+
+const db = (query) =>
+  execFileSync(
+    "docker",
+    ["exec", PG, "psql", "-U", "betterrewards", "-d", "betterrewards", "-tAc", query],
+    { env: process.env },
+  )
+    .toString()
+    .trim();
+
+const check = (cond, message) => {
+  if (!cond) throw new Error(`FAILED: ${message}`);
+  console.info(`  ok: ${message}`);
+};
+const step = (name) => console.info(`\n== ${name}`);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function waitFor(what, fn, timeoutMs = 120_000) {
+  const start = Date.now();
+  for (;;) {
+    const value = await fn();
+    if (value) return value;
+    if (Date.now() - start > timeoutMs) throw new Error(`Timed out waiting for ${what}`);
+    await sleep(1000);
+  }
+}
+
+async function mailTo(to, after, subject) {
+  return waitFor(`mail to ${to} (${subject})`, async () => {
+    const list = await (
+      await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`)
+    ).json();
+    const message = list.messages?.find(
+      (m) => new Date(m.Created) > after && subject.test(m.Subject),
+    );
+    return message ? (await fetch(`${MAIL}/api/v1/message/${message.ID}`)).json() : null;
+  });
+}
+
+async function signIn(page, email) {
+  const started = new Date();
+  await page.goto(`${APP}/login`);
+  await page.fill("#email", email);
+  await page.click('button[type="submit"]');
+  await page.waitForSelector("text=/Check your inbox/");
+  const mail = await mailTo(email, started, /sign[- ]in/i);
+  await page.goto(mail.Text.match(/https?:\/\/\S+/)[0]);
+  await page.waitForLoadState("networkidle");
+  check(true, `${email} signed in`);
+}
+
+/** The input of a kit `Field`: the first control next to the label with this exact text. */
+const field = (page, label) =>
+  page
+    .locator(
+      `xpath=(//label[normalize-space()="${label}"]/..//*[self::input or self::select or self::textarea])[1]`,
+    )
+    .first();
+
+const SAMPLE_PNG = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+const started = new Date();
+
+try {
+  const owner = await (await browser.newContext({ locale: "en-US" })).newPage();
+  const partner = await (await browser.newContext({ locale: "en-US" })).newPage();
+
+  step("owner: brand step requires the company name and website");
+  await signIn(owner, "owner@acme.example.com");
+  await owner.waitForURL(/\/admin\/onboarding/);
+  check(true, "a new owner starts in the setup wizard");
+  await owner.click('form button[type="submit"]:has-text("Save & continue")');
+  await sleep(300);
+  check(owner.url().includes("/admin/onboarding"), "brand step blocks an empty submit");
+
+  await owner.fill("#ob-name", "Acme Analytics");
+  await owner.fill("#ob-website", LANDING);
+  await owner.fill("#ob-about", "Privacy-first analytics for product teams.");
+  await owner.click('form button[type="submit"]:has-text("Save & continue")');
+  await owner.waitForURL(/step=billing/);
+  const savedBrand = await waitFor(
+    "brand saved",
+    () => db("select business_name from settings"),
+    15_000,
+  );
+  check(savedBrand === "Acme Analytics", `brand saved (${savedBrand})`);
+
+  step("owner: billing tabs, platform defaults and platform selection");
+  const tab = (name) => owner.locator("button[aria-pressed]").filter({ hasText: name }).first();
+  for (const name of ["Stripe", "RevenueCat", "Apple App Store", "Google Play"]) {
+    check(await tab(name).isVisible(), `${name} tab is available`);
+  }
+
+  // Stripe: Web by default. Save a changed selection to exercise the picker even though the
+  // real Stripe connection needs a test key and is covered by scripts/e2e-stripe.
+  await tab("Stripe").click();
+  check(await owner.getByTestId("billing-platform-web").isChecked(), "Stripe defaults to Web");
+  check(!(await owner.getByTestId("billing-platform-ios").isChecked()), "Stripe is not iOS");
+  await owner.getByTestId("billing-platform-ios").check();
+  await owner.getByTestId("billing-platforms-save-stripe").click();
+  await waitFor("Stripe platforms", () => {
+    return (
+      db(
+        "select array_to_string(platforms, ',') from billing_provider_platforms where provider = 'stripe'",
+      ) === "web,ios"
+    );
+  });
+  await owner.getByTestId("billing-platform-ios").uncheck();
+  await owner.getByTestId("billing-platforms-save-stripe").click();
+  await waitFor("Stripe platforms restored", () => {
+    return (
+      db(
+        "select array_to_string(platforms, ',') from billing_provider_platforms where provider = 'stripe'",
+      ) === "web"
+    );
+  });
+
+  // RevenueCat: iOS + Android by default, then the owner changes it to Web + iOS.
+  await tab("RevenueCat").click();
+  check(await owner.getByTestId("billing-platform-ios").isChecked(), "RevenueCat defaults to iOS");
+  check(
+    await owner.getByTestId("billing-platform-android").isChecked(),
+    "RevenueCat defaults to Android",
+  );
+  check(
+    !(await owner.getByTestId("billing-platform-web").isChecked()),
+    "RevenueCat does not default to Web",
+  );
+  await owner.getByTestId("billing-platform-web").check();
+  await owner.getByTestId("billing-platform-android").uncheck();
+  await owner.getByTestId("billing-platforms-save-revenuecat").click();
+  await waitFor("RevenueCat platforms", () => {
+    return (
+      db(
+        "select array_to_string(platforms, ',') from billing_provider_platforms where provider = 'revenuecat'",
+      ) === "web,ios"
+    );
+  });
+  await owner.locator('form:has(#rc-enabled) button[type="submit"]').click();
+  await waitFor("RevenueCat configured", () => {
+    return (
+      db("select enabled::text from billing_provider_configs where provider = 'revenuecat'") ===
+      "true"
+    );
+  });
+  check(true, "RevenueCat enabled with a generated webhook secret");
+
+  // Apple: iOS by default. Placeholder credentials are structurally valid; saving makes no API call.
+  await tab("Apple App Store").click();
+  check(await owner.getByTestId("billing-platform-ios").isChecked(), "App Store defaults to iOS");
+  check(
+    !(await owner.getByTestId("billing-platform-android").isChecked()),
+    "App Store is not Android",
+  );
+  check(!(await owner.getByTestId("billing-platform-web").isChecked()), "App Store is not Web");
+  await owner.fill("#apple-bundle-id", "com.acme.ios");
+  await owner.fill("#apple-key-id", "ABCDE12345");
+  await owner.fill("#apple-issuer-id", "00000000-0000-0000-0000-000000000000");
+  await owner.fill(
+    "#apple-p8",
+    "-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQg\n-----END PRIVATE KEY-----",
+  );
+  await owner.locator('form:has(#apple-bundle-id) button[type="submit"]').click();
+  await waitFor("Apple IAP configured", () => {
+    return (
+      db("select enabled::text from billing_provider_configs where provider = 'apple_iap'") ===
+      "true"
+    );
+  });
+  check(true, "Apple App Store saved");
+
+  // Google Play: Android by default.
+  await tab("Google Play").click();
+  check(
+    await owner.getByTestId("billing-platform-android").isChecked(),
+    "Google Play defaults to Android",
+  );
+  check(!(await owner.getByTestId("billing-platform-ios").isChecked()), "Google Play is not iOS");
+  await owner.fill("#gplay-package", "com.acme.android");
+  await owner.fill(
+    "#gplay-sa",
+    JSON.stringify({
+      type: "service_account",
+      client_email: "play@acme.iam.gserviceaccount.com",
+      private_key: "-----BEGIN PRIVATE KEY-----\nFAKE\n-----END PRIVATE KEY-----\n",
+    }),
+  );
+  await owner.locator('form:has(#gplay-package) button[type="submit"]').click();
+  await waitFor("Google Play configured", () => {
+    return (
+      db("select enabled::text from billing_provider_configs where provider = 'google_play'") ===
+      "true"
+    );
+  });
+  check(true, "Google Play saved");
+  await owner.getByText("3 connected", { exact: true }).waitFor();
+  check(
+    db(
+      "select string_agg(provider, ',' order by provider) from billing_provider_configs where enabled",
+    ) === "apple_iap,google_play,revenuecat",
+    "three non-Stripe providers are connected",
+  );
+
+  step("owner: first program");
+  await owner.getByRole("button", { name: "Continue", exact: true }).click();
+  await owner.waitForURL(/step=program/);
+  await field(owner, "Name").fill("Acme Partner Program");
+  await field(owner, "Landing page URL").fill(LANDING);
+  await field(owner, "Percent").fill("25");
+  await owner.click('button:has-text("Create program & continue")');
+  await owner.waitForURL(/step=install/);
+  const programSlug = db("select slug from programs limit 1");
+  check(Boolean(programSlug), `program created (${programSlug})`);
+
+  step("owner: web install check");
+  await owner.getByRole("button", { name: "Mobile (iOS & Android)", exact: true }).click();
+  check(
+    await owner.getByText("Mobile billing is connected.").isVisible(),
+    "mobile tracking is recognized",
+  );
+  await owner.getByRole("button", { name: "Web (Stripe)", exact: true }).click();
+  const testLink = await owner.locator('a:has-text("Open test page")').getAttribute("href");
+  if (!testLink) throw new Error("install test link is missing");
+  const checkCode = new URL(testLink).searchParams.get("via");
+  if (!checkCode) throw new Error("install test link has no via code");
+  // Serve the snippet page from the app origin: a public test domain would be blocked by
+  // Chromium's private-network rules when it tries to call localhost.
+  await owner.goto(`${APP}/api/health?via=${encodeURIComponent(checkCode)}`);
+  await owner.setContent(`<script async src="/v1/br.js"></script><h1>Install test</h1>`);
+  await waitFor("install check recorded", () => {
+    return db("select (install_verified_at is not null)::text from settings") === "true";
+  });
+  await owner.goto(`${APP}/admin/onboarding?step=install`);
+  await owner.getByRole("button", { name: "Web (Stripe)", exact: true }).click();
+  await waitFor("install status verified", async () => {
+    return /Working: the snippet reported/i.test(
+      (await owner.getByTestId("install-status").textContent()) ?? "",
+    );
+  });
+  check(true, "the web snippet reports its origin");
+  await owner.getByRole("button", { name: "Continue", exact: true }).click();
+
+  step("owner: manual payouts and launch");
+  await owner.waitForURL(/step=payouts/);
+  await owner.getByRole("button", { name: "Skip, use manual payouts" }).click();
+  await owner.waitForURL(/step=launch/);
+  await owner
+    .getByText("Everything is connected. A partner's link will earn commission.", { exact: true })
+    .waitFor();
+  check(true, "mobile-only billing is launch-ready without Stripe");
+  check(
+    await owner.getByText(/Mobile in-app attribution ready/).isVisible(),
+    "launch readiness shows mobile attribution",
+  );
+  await owner.getByRole("button", { name: "Enter admin dashboard" }).click();
+  await owner.waitForURL(/\/admin\/?$/);
+  check(
+    db("select (onboarding_completed_at is not null)::text from settings") === "true",
+    "owner onboarding completed",
+  );
+  check(
+    db("select count(*) from audit_events where type = 'onboarding.admin_completed'") === "1",
+    "owner completion audited",
+  );
+
+  step("partner: profile, proof, program application");
+  await signIn(partner, PARTNER_EMAIL);
+  await partner.waitForURL(/\/portal\/onboarding/);
+  check(true, "a new partner starts in the setup wizard");
+  await partner.fill("#profile-display-name", "Pat Partner");
+  await partner.fill(
+    "#profile-bio",
+    "A weekly newsletter and YouTube channel for SaaS founders and operators.",
+  );
+  await partner
+    .locator('input[aria-label="Channel URL"]')
+    .first()
+    .fill("https://news.example.com/pat");
+  await partner.locator('input[type="file"]').first().setInputFiles({
+    name: "audience.png",
+    mimeType: "image/png",
+    buffer: SAMPLE_PNG,
+  });
+  await waitFor("partner proof uploaded", () => {
+    return db("select count(*) from partner_proof_files") === "1";
+  });
+  check(true, "partner proof file uploaded");
+  await partner.click('form button[type="submit"]:has-text("Save & continue")');
+  await partner.waitForURL(/step=program/);
+  await partner.click('button:has-text("Apply & continue")');
+  await partner.waitForURL(/step=payout/);
+  check(
+    db(`select status from partners where email = '${PARTNER_EMAIL}'`) === "pending",
+    "application submitted for review",
+  );
+
+  step("owner: approves the partner");
+  await owner.goto(`${APP}/admin/partners`);
+  const partnerRow = owner.locator("tr", { hasText: PARTNER_EMAIL });
+  await partnerRow.getByRole("button", { name: "Approve", exact: true }).click();
+  await waitFor("partner approved", () => {
+    return db(`select status from partners where email = '${PARTNER_EMAIL}'`) === "approved";
+  });
+  check(true, "owner approves the application");
+
+  step("partner: payout method, live link and portal");
+  await partner.selectOption("#ob-payee-method", "wise");
+  await partner.fill("#ob-payee-details", "pat@wise.example.com");
+  await partner.locator('form:has(#ob-payee-method) button[type="submit"]').click();
+  await partner.waitForURL(/step=share/);
+  await partner.getByText("You're approved — start sharing!", { exact: true }).waitFor();
+  check(true, "approved partner sees live links");
+  const linkHref = await partner.locator('a:has-text("Open my link")').getAttribute("href");
+  if (!linkHref) throw new Error("approved partner has no referral link");
+  const linkCode = new URL(linkHref).searchParams.get("via");
+  if (!linkCode) throw new Error("referral link has no via code");
+  const testPage = await partner.context().newPage();
+  await testPage.goto(`${APP}/api/health?via=${encodeURIComponent(linkCode)}`);
+  await testPage.setContent(`<script async src="/v1/br.js"></script><h1>Landing page</h1>`);
+  await waitFor("partner link click", () => {
+    return (
+      db(
+        `select count(*) from clicks where partner_id = (select id from partners where email = '${PARTNER_EMAIL}')`,
+      ) !== "0"
+    );
+  });
+  await testPage.close();
+  await partner.reload();
+  await partner.waitForSelector("text=/Tracking works/", { timeout: 30_000 });
+  check(true, "the partner link records a click");
+  await partner.getByRole("button", { name: "Enter partner portal" }).click();
+  await partner.waitForURL(/\/portal\/?$/);
+  check(
+    db(
+      `select (onboarding_completed_at is not null)::text from users where email = '${PARTNER_EMAIL}'`,
+    ) === "true",
+    "partner onboarding completed",
+  );
+  await mailTo(PARTNER_EMAIL, started, /approved|welcome/i);
+  check(true, "partner receives the approval email");
+
+  console.info("\nALL ONBOARDING CHECKS PASSED");
+} finally {
+  await browser.close();
+}

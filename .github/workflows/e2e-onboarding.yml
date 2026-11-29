@@ -1,0 +1,48 @@
+name: Onboarding end-to-end
+
+# The owner and partner setup wizards in a real browser, against a fresh compose stack. No
+# external billing account is needed: provider credentials are placeholders and payouts are manual.
+# Runs on demand, weekly, and when onboarding UI, provider forms or the script changes.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "10 4 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - "apps/app/src/routes/admin_.onboarding.tsx"
+      - "apps/app/src/routes/portal_.onboarding.tsx"
+      - "apps/app/src/server/services/onboarding.ts"
+      - "apps/app/src/components/billing-platforms-picker.tsx"
+      - "apps/app/src/components/apple-iap-connect.tsx"
+      - "apps/app/src/components/google-play-connect.tsx"
+      - "apps/app/src/components/revenuecat-connect.tsx"
+      - "apps/app/src/components/stripe-connect.tsx"
+      - "apps/app/src/components/partner-profile-form.tsx"
+      - "scripts/e2e-onboarding/**"
+      - ".github/workflows/e2e-onboarding.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onboarding-e2e
+  cancel-in-progress: false
+
+jobs:
+  onboarding:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Playwright library (drives the runner's Chrome)
+        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
+      - name: Onboarding end-to-end
+        env:
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
+          CHROMIUM: /usr/bin/google-chrome
+        run: scripts/e2e-onboarding/ci.sh

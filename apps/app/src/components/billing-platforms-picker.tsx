@@ -47,7 +47,7 @@ export function BillingPlatformsPicker({
   }
 
   return (
-    <div className="rounded-md border p-3">
+    <div className="rounded-md border p-3" data-testid={`billing-platforms-${provider}`}>
       <div className="mb-1 text-sm font-medium">{t("title")}</div>
       <p className="mb-2 text-xs text-muted-foreground">{t("hint")}</p>
       <p className="mb-2 text-[11px] text-muted-foreground">{t("defaults")}</p>
@@ -56,6 +56,7 @@ export function BillingPlatformsPicker({
           <label key={platform} className="inline-flex items-center gap-2 text-sm">
             <input
               type="checkbox"
+              data-testid={`billing-platform-${platform}`}
               checked={selected.includes(platform)}
               disabled={!canEdit || pending}
               onChange={() => toggle(platform)}
@@ -70,6 +71,7 @@ export function BillingPlatformsPicker({
           type="button"
           size="sm"
           variant="outline"
+          data-testid={`billing-platforms-save-${provider}`}
           disabled={disabled}
           onClick={() => void handleSave()}
         >
