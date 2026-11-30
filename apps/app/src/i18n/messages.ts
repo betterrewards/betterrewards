@@ -554,7 +554,7 @@ export const en = {
         hint: "List programs in the public directory and receive applications.",
       },
     },
-    businessName: "Business name",
+    businessName: "Product name",
     autoApprove: "Approve new partners automatically",
     payoutMinimums: "Minimum payout",
     payoutMinimumsHint:
@@ -567,7 +567,7 @@ export const en = {
     logoUrl: "Logo URL",
     logoHint:
       "A square PNG or JPG over https, at least 80×80. Used on every page, as the browser tab icon and in emails (most email apps do not show SVG).",
-    about: "About your company",
+    about: "About your product",
     aboutHint: "A few sentences for people deciding whether to promote you.",
     partnerTerms: "Partner agreement",
     partnerTermsHint: "Optional. When set, applicants must accept it, and the date is recorded.",
@@ -1177,7 +1177,7 @@ export const en = {
       skipForNow: "Skip for now",
       continue: "Continue",
       previewTitle: "Partner-facing preview",
-      previewNameFallback: "Your company",
+      previewNameFallback: "Your product",
       previewAboutFallback: "Tell partners why your product is worth recommending.",
       previewAutoApprove: "Auto-approve partners",
       previewManualApprove: "Manual review",
@@ -1193,7 +1193,7 @@ export const en = {
       brand: {
         title: "Set up your brand",
         description:
-          "Partners see these details on your public directory and join pages. Company name and website are required.",
+          "Partners see these details on your public directory and join pages. Product name and website are required.",
         autoApproveHint:
           "On: partners get their link right after applying and don't upload proof. Off: you review each application, and applicants share their channels and proof.",
         advanced: "Payout schedule & partner terms",
@@ -1913,7 +1913,7 @@ export const zh: DeepStrings<Messages> = {
         hint: "把推广计划列入公开目录，并接收申请。",
       },
     },
-    businessName: "公司名称",
+    businessName: "产品名称",
     autoApprove: "自动通过新的推广者申请",
     payoutMinimums: "最低打款金额",
     payoutMinimumsHint: "推广者在某个币种下已确认的余额达到这个金额后才会打款。",
@@ -1925,7 +1925,7 @@ export const zh: DeepStrings<Messages> = {
     logoUrl: "Logo 地址",
     logoHint:
       "https 的正方形 PNG 或 JPG，至少 80×80。用于所有页面、浏览器标签图标和邮件（多数邮件客户端不显示 SVG）。",
-    about: "公司介绍",
+    about: "产品介绍",
     aboutHint: "用几句话告诉推广者为什么值得推荐你。",
     partnerTerms: "推广协议",
     partnerTermsHint: "选填。填写后，申请人必须接受，系统会记录接受时间。",
@@ -2505,7 +2505,7 @@ export const zh: DeepStrings<Messages> = {
       skipForNow: "暂时跳过",
       continue: "继续",
       previewTitle: "推广者视角预览",
-      previewNameFallback: "你的公司名称",
+      previewNameFallback: "你的产品名称",
       previewAboutFallback: "用几句话告诉推广者为什么值得推荐你的产品。",
       previewAutoApprove: "自动通过申请",
       previewManualApprove: "人工审核申请",
@@ -2520,7 +2520,7 @@ export const zh: DeepStrings<Messages> = {
       },
       brand: {
         title: "配置你的品牌信息",
-        description: "这些信息会展示在公开的推广目录页和加入页上。公司名称与官网地址为必填项。",
+        description: "这些信息会展示在公开的推广目录页和加入页上。产品名称与官网地址为必填项。",
         autoApproveHint:
           "开启：推广者申请后立即拿到链接，不需要上传证明材料。关闭：你逐一审核申请，申请人需要提交推广渠道和证明材料。",
         advanced: "打款周期与推广条款",

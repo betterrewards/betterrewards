@@ -544,7 +544,7 @@ function AdminOnboardingPage() {
                   id="ob-name"
                   required
                   maxLength={120}
-                  placeholder="Acme Inc."
+                  placeholder="Acme Analytics"
                   value={businessName}
                   onChange={(event) => setBusinessName(event.target.value)}
                 />
