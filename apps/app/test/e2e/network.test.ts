@@ -16,8 +16,8 @@ import {
   registerInstanceSchema,
   signRequest,
   signToken,
-  upsertCompanySchema,
   upsertListingsSchema,
+  upsertProductSchema,
   upsertPartnersIndexSchema,
   verifyRequest,
   verifyToken,
@@ -29,6 +29,7 @@ import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,
   networkApplications,
+  networkConnection,
   partners,
   payoutProviderConfigs,
   programs,
@@ -48,6 +49,7 @@ import {
   instanceCapabilitiesSnapshot,
   type NetworkConfig,
   networkConfig,
+  networkStatus,
   reportToNetwork,
   resolveNetworkConfig,
   rotateNetworkKey,
@@ -67,6 +69,8 @@ function fakeNetwork(signingKey: Key, publicKeyString: string) {
   const state = {
     instanceKey: null as Key | null,
     instanceId: "ins_fake",
+    product: null as unknown,
+    productUploads: 0,
     capabilities: null as InstanceCapabilities | null,
     capabilityUploads: 0,
     listings: [] as unknown[],
@@ -112,10 +116,21 @@ function fakeNetwork(signingKey: Key, publicKeyString: string) {
     }
     if (path === PATHS.register) {
       state.instanceKey = key;
-      return Response.json({ instanceId: state.instanceId });
+      return Response.json({
+        instanceId: state.instanceId,
+        companyId: "cmp_fake",
+        productId: "prd_fake",
+        productSlug: "example-saas",
+        companyName: "Example Company",
+      });
     }
     if (headers.get(HEADERS.instanceId) !== state.instanceId) {
       return Response.json({ error: { code: "unknown_instance", message: "?" } }, { status: 401 });
+    }
+    if (method === "PUT" && path === PATHS.product) {
+      state.product = upsertProductSchema.parse(JSON.parse(body));
+      state.productUploads++;
+      return Response.json({ ok: true });
     }
     if (method === "PUT" && path === PATHS.self) {
       state.capabilities = instanceCapabilitiesSchema.parse(JSON.parse(body));
@@ -242,6 +257,12 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
     await program("Private");
     secondProgram = await program("Second");
     await db.update(programs).set({ networkListed: true }).where(eq(programs.id, listedProgram));
+    await db.update(settings).set({
+      businessName: "Example SaaS",
+      websiteUrl: "https://www.saas.example.com",
+      logoUrl: "https://www.saas.example.com/logo.png",
+      about: "Tools for independent businesses.",
+    });
   });
 
   afterAll(async () => {
@@ -256,15 +277,32 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
   });
 
   it("connects with a registration code and refuses a second connection", async () => {
-    await connectNetwork(
+    const connected = await connectNetwork(
       db,
       config,
       { code: "brn-aaaa-bbbb-cccc", actorUserId: "usr_owner" },
       deps(),
     );
+    expect(connected).toEqual({
+      instanceId: "ins_fake",
+      companyId: "cmp_fake",
+      productId: "prd_fake",
+      productSlug: "example-saas",
+      companyName: "Example Company",
+    });
     expect(JSON.parse(network.state.bodies[0] ?? "{}")).toMatchObject({
       code: "BRN-AAAA-BBBB-CCCC",
       appUrl: APP_URL,
+      name: "Example SaaS",
+    });
+    const [connection] = await db.select().from(networkConnection);
+    expect(connection).toMatchObject({
+      instanceId: "ins_fake",
+      companyId: "cmp_fake",
+      productId: "prd_fake",
+      productSlug: "example-saas",
+      companyName: "Example Company",
+      productHash: null,
     });
     await expect(
       connectNetwork(db, config, { code: "BRN-AAAA-BBBB-CCCC", actorUserId: "usr_owner" }, deps()),
@@ -287,6 +325,13 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
     );
     const first = await syncNetwork(db, config, deps());
     expect(first).toMatchObject({ published: true, received: 2 });
+    expect(network.state.product).toEqual({
+      name: "Example SaaS",
+      websiteUrl: "https://www.saas.example.com",
+      logoUrl: "https://www.saas.example.com/logo.png",
+      about: "Tools for independent businesses.",
+    });
+    expect(network.state.productUploads).toBe(1);
     expect(network.state.listings).toEqual([
       expect.objectContaining({
         programId: listedProgram,
@@ -306,6 +351,17 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
     expect(second).toMatchObject({ published: false, received: 0 });
     expect(network.state.uploads).toBe(1);
     expect(network.state.capabilityUploads).toBe(1);
+    expect(network.state.productUploads).toBe(1);
+
+    await db
+      .update(settings)
+      .set({ businessName: "Example SaaS Updated", about: "Updated product description." });
+    await syncNetwork(db, config, deps());
+    expect(network.state.productUploads).toBe(2);
+    expect(network.state.product).toMatchObject({
+      name: "Example SaaS Updated",
+      about: "Updated product description.",
+    });
 
     // Enabling billing & payout providers updates the capabilities hash and syncs immediately.
     await db.insert(billingProviderConfigs).values([
@@ -373,6 +429,17 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
     await db
       .update(settings)
       .set({ autoApprovePartners: false, payoutDay: 1, installVerifiedAt: null });
+  });
+
+  it("refuses to sync product settings that violate network limits", async () => {
+    const requests = network.state.bodies.length;
+    await db.update(settings).set({ websiteUrl: "http://www.saas.example.com" });
+    try {
+      await expect(syncNetwork(db, config, deps())).rejects.toThrow("must be https");
+      expect(network.state.bodies).toHaveLength(requests);
+    } finally {
+      await db.update(settings).set({ websiteUrl: "https://www.saas.example.com" });
+    }
   });
 
   it("reports RevenueCat from environment configuration as a billing capability", async () => {
@@ -560,7 +627,7 @@ describe.skipIf(!hasTestDatabase)(
     const now = new Date("2026-07-01T10:00:00.000Z");
 
     const state = {
-      company: null as unknown,
+      product: null as unknown,
       listings: [] as unknown[],
       partnerIndex: [] as unknown[],
       claims: [] as { claimId: string; profileId: string; emailHash: string; createdAt: string }[],
@@ -587,12 +654,14 @@ describe.skipIf(!hasTestDatabase)(
         return Response.json({
           instanceId: "ins_oauth",
           companyId: "cmp_oauth",
-          companySlug: "acme",
+          productId: "prd_oauth",
+          productSlug: "acme",
+          companyName: "Acme Company",
           matchKey,
         });
       }
-      if (method === "PUT" && path === PATHS.company) {
-        state.company = upsertCompanySchema.parse(JSON.parse(body));
+      if (method === "PUT" && path === PATHS.product) {
+        state.product = upsertProductSchema.parse(JSON.parse(body));
         return Response.json({ ok: true });
       }
       if (method === "PUT" && path === PATHS.self) {
@@ -633,6 +702,12 @@ describe.skipIf(!hasTestDatabase)(
         name: "Alice",
         emailVerified: true,
         role: "partner",
+      });
+      await db.update(settings).set({
+        businessName: "Acme SaaS",
+        websiteUrl: "https://acme.example.com",
+        logoUrl: "https://acme.example.com/logo.png",
+        about: "Developer tools for modern teams.",
       });
       programId = await createProgram(
         db,
@@ -678,6 +753,10 @@ describe.skipIf(!hasTestDatabase)(
       const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
       const started = await startOAuthConnect(db, env);
       const authUrl = new URL(started.url);
+      expect(authUrl.searchParams.get("name")).toBe("Acme SaaS");
+      expect(authUrl.searchParams.get("website_url")).toBe("https://acme.example.com");
+      expect(authUrl.searchParams.get("logo_url")).toBe("https://acme.example.com/logo.png");
+      expect(authUrl.searchParams.get("about")).toBe("Developer tools for modern teams.");
       state.expectedChallenge = authUrl.searchParams.get("code_challenge") ?? "";
       const stateParam = authUrl.searchParams.get("state") ?? "";
 
@@ -695,11 +774,38 @@ describe.skipIf(!hasTestDatabase)(
       expect(connected).toEqual({
         instanceId: "ins_oauth",
         companyId: "cmp_oauth",
-        companySlug: "acme",
+        productId: "prd_oauth",
+        productSlug: "acme",
+        companyName: "Acme Company",
+      });
+      expect(state.product).toEqual({
+        name: "Acme SaaS",
+        websiteUrl: "https://acme.example.com",
+        logoUrl: "https://acme.example.com/logo.png",
+        about: "Developer tools for modern teams.",
       });
       expect(state.listings).toHaveLength(1);
       expect(state.partnerIndex).toHaveLength(1);
       expect(JSON.stringify(state.partnerIndex)).not.toContain("alice@creator.example.com");
+
+      const [connection] = await db.select().from(networkConnection);
+      expect(connection).toMatchObject({
+        instanceId: "ins_oauth",
+        companyId: "cmp_oauth",
+        productId: "prd_oauth",
+        productSlug: "acme",
+        companyName: "Acme Company",
+      });
+      const status = await networkStatus(db, env);
+      expect(status).toMatchObject({
+        productName: "Acme SaaS",
+        connection: {
+          productId: "prd_oauth",
+          productSlug: "acme",
+          companyName: "Acme Company",
+          productConsoleUrl: `${NETWORK}/companies/cmp_oauth/products/prd_oauth`,
+        },
+      });
 
       const resolved = await resolveNetworkConfig(db, env);
       expect(resolved).toMatchObject({ networkUrl: NETWORK, matchKey });

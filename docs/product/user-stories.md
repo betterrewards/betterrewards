@@ -96,10 +96,10 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **O29.** As a new owner, I follow a get-started checklist built from the real state.
 - **O30.** As an owner, I install the snippet from the admin and prove it runs on my site.
   *(`network` role E2E, with a real page)*
-- **O31.** As an owner, I set my company's name, logo, about text, partner agreement, minimum and
+- **O31.** As an owner, I set my product's name, logo, about text, partner agreement, minimum and
   payout day; partners see them. *(`journeys.test.ts`)*
-- **O31a.** Once I name my company, partners see it instead of the product: the sign-in page,
-  portal, tab title and icon, and every email (sent under my company's name, with my logo).
+- **O31a.** Once I name my product, partners see it instead of betterrewards: the sign-in page,
+  portal, tab title and icon, and every email (sent under my product's name, with my logo).
   *(`email.test.ts`, `payees-notifications.test.ts`)*
 - **O32.** A partner buying through their own link or code earns nothing. *(`journeys.test.ts`,
   `scripts/e2e-stripe`)*

@@ -62,6 +62,10 @@ function NetworkPage() {
       ) : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={t("connection")}>
+          <div className="mb-4 rounded-lg border bg-secondary/40 p-3">
+            <p className="text-xs text-muted-foreground">{t("currentProduct")}</p>
+            <p className="font-medium">{status.productName}</p>
+          </div>
           {connected && status.connection ? (
             <div className="grid gap-2 text-sm">
               <p>
@@ -71,6 +75,28 @@ function NetworkPage() {
               <p className="text-muted-foreground">
                 {t("instanceId")}: <code className="font-mono">{status.connection.instanceId}</code>
               </p>
+              <p className="text-muted-foreground">
+                {t("productId")}:{" "}
+                <code className="font-mono">{status.connection.productId ?? "—"}</code>
+              </p>
+              <p className="text-muted-foreground">
+                {t("productSlug")}:{" "}
+                <code className="font-mono">{status.connection.productSlug ?? "—"}</code>
+              </p>
+              <p className="text-muted-foreground">
+                {t("company")}: {status.connection.companyName ?? "—"}
+              </p>
+              {status.connection.productConsoleUrl ? (
+                <Button asChild variant="outline" className="w-fit">
+                  <a
+                    href={status.connection.productConsoleUrl}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                  >
+                    {t("productConsole")}
+                  </a>
+                </Button>
+              ) : null}
               {status.connection.lastSyncAt ? (
                 <p className="text-muted-foreground">
                   {t("lastSync", {

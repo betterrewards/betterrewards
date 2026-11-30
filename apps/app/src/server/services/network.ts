@@ -31,7 +31,8 @@ import {
   ProtocolError,
   publicKeyFromPrivateKey,
   signToken,
-  type UpsertCompany,
+  type UpsertProduct,
+  upsertProductSchema,
   verifyRequest,
   verifyToken,
 } from "@betterrewards/protocol";
@@ -91,7 +92,7 @@ import { createPartner } from "./partners";
 
 // Optional connection to betterrewards.network. Configured either via one-click OAuth2
 // (private key encrypted at rest with AUTH_SECRET) or via NETWORK_PRIVATE_KEY.
-// What leaves the instance: company profile, program terms of listed programs, desensitized
+// What leaves the instance: product profile, program terms of listed programs, desensitized
 // partner email hashes (when enabled), application decisions, daily counts, and real-time
 // summaries for already-linked partners. Never customer PII, Stripe ids or payout details.
 
@@ -244,13 +245,17 @@ function clientFor(
 /** Settings → Network. */
 export async function networkStatus(db: Database, env: NetworkEnv) {
   const config = await resolveNetworkConfig(db, env);
-  const connection = await getConnection(db);
+  const [connection, [productConfig]] = await Promise.all([
+    getConnection(db),
+    db.select({ businessName: settings.businessName }).from(settings).limit(1),
+  ]);
   const publicKey = config ? await publicKeyFromPrivateKey(config.privateKey) : null;
   const previousPublicKey = config?.previousPrivateKey
     ? await publicKeyFromPrivateKey(config.previousPrivateKey).catch(() => null)
     : null;
   return {
     networkUrl: config?.networkUrl ?? oauthNetworkOrigin(env),
+    productName: productConfig?.businessName?.trim() || new URL(env.APP_URL).hostname,
     keyConfigured: Boolean(env.NETWORK_PRIVATE_KEY),
     managedByOAuth: Boolean(!env.NETWORK_PRIVATE_KEY && connection?.privateKeyEncrypted),
     enabled: config !== null,
@@ -258,6 +263,17 @@ export async function networkStatus(db: Database, env: NetworkEnv) {
     connection: connection
       ? {
           instanceId: connection.instanceId,
+          companyId: connection.companyId,
+          productId: connection.productId,
+          productSlug: connection.productSlug,
+          companyName: connection.companyName,
+          productConsoleUrl:
+            connection.companyId && connection.productId
+              ? new URL(
+                  `/companies/${connection.companyId}/products/${connection.productId}`,
+                  connection.networkUrl,
+                ).toString()
+              : null,
           networkUrl: connection.networkUrl,
           status: connection.status,
           keyMatches: connection.publicKey === publicKey,
@@ -292,18 +308,17 @@ export async function startOAuthConnect(
   const state = randomBytes(24).toString("base64url");
   const codeVerifier = randomBytes(32).toString("base64url");
   const challenge = await pkceChallenge(codeVerifier);
-  const [configRow] = await db.select().from(settings).limit(1);
+  const product = await productSnapshot(db, env.APP_URL);
   const url = new URL(PATHS.oauthAuthorize, oauthNetworkOrigin(env));
   url.searchParams.set("app_url", new URL(env.APP_URL).origin);
   url.searchParams.set("return_url", new URL(OAUTH_CALLBACK_PATH, env.APP_URL).toString());
   url.searchParams.set("state", state);
   url.searchParams.set("code_challenge", challenge);
   url.searchParams.set("code_challenge_method", "S256");
-  if (configRow?.businessName?.trim()) url.searchParams.set("name", configRow.businessName.trim());
-  if (configRow?.websiteUrl?.trim()) {
-    url.searchParams.set("website_url", configRow.websiteUrl.trim());
-  }
-  if (configRow?.logoUrl?.trim()) url.searchParams.set("logo_url", configRow.logoUrl.trim());
+  url.searchParams.set("name", product.name);
+  if (product.websiteUrl) url.searchParams.set("website_url", product.websiteUrl);
+  if (product.logoUrl) url.searchParams.set("logo_url", product.logoUrl);
+  if (product.about) url.searchParams.set("about", product.about);
   const cookieValue = encryptNetworkSecret(
     env.AUTH_SECRET,
     JSON.stringify({ state, codeVerifier }),
@@ -366,7 +381,7 @@ export async function completeOAuthConnect(
     privateKeyEncrypted = encryptNetworkSecret(env.AUTH_SECRET, privateKey);
   }
 
-  const [configRow] = await db.select({ businessName: settings.businessName }).from(settings);
+  const product = await productSnapshot(db, env.APP_URL);
   const resolved: NetworkConfig = {
     networkUrl,
     privateKey,
@@ -381,7 +396,7 @@ export async function completeOAuthConnect(
       codeVerifier: stored.codeVerifier,
       publicKey,
       appUrl: env.APP_URL,
-      name: configRow?.businessName?.trim() || new URL(env.APP_URL).hostname,
+      name: product.name,
     });
   } catch (error) {
     if (error instanceof ProtocolError) throw new ServiceError(error.code, error.message);
@@ -391,13 +406,17 @@ export async function completeOAuthConnect(
   const values = {
     networkUrl,
     instanceId: exchanged.instanceId,
+    companyId: exchanged.companyId,
+    productId: exchanged.productId,
+    productSlug: exchanged.productSlug,
+    companyName: exchanged.companyName,
     publicKey,
     privateKeyEncrypted,
     matchKeyEncrypted: encryptNetworkSecret(env.AUTH_SECRET, exchanged.matchKey),
     status: "connected" as const,
     applicationsCursor: "0",
     claimsCursor: "0",
-    companyHash: null,
+    productHash: null,
     capabilitiesHash: null,
     listingsHash: null,
     partnersIndexHash: null,
@@ -414,10 +433,18 @@ export async function completeOAuthConnect(
   await recordAudit(db, {
     type: "network.connected",
     actorUserId: input.actorUserId,
-    data: { networkUrl, instanceId: exchanged.instanceId, method: "oauth" },
+    data: {
+      networkUrl,
+      instanceId: exchanged.instanceId,
+      companyId: exchanged.companyId,
+      productId: exchanged.productId,
+      productSlug: exchanged.productSlug,
+      companyName: exchanged.companyName,
+      method: "oauth",
+    },
   });
 
-  // Push company, capabilities, listings and partner index immediately (worker retries on failure).
+  // Push product, capabilities, listings and partner index immediately (worker retries on failure).
   const fullConfig: NetworkConfig = { ...resolved, matchKey: exchanged.matchKey };
   await syncNetwork(db, fullConfig, {
     ...deps,
@@ -427,7 +454,9 @@ export async function completeOAuthConnect(
   return {
     instanceId: exchanged.instanceId,
     companyId: exchanged.companyId,
-    companySlug: exchanged.companySlug,
+    productId: exchanged.productId,
+    productSlug: exchanged.productSlug,
+    companyName: exchanged.companyName,
   };
 }
 
@@ -471,33 +500,38 @@ export async function connectNetwork(
   if (existing?.status === "connected") {
     throw new ServiceError("already_connected", "Already connected; disconnect first");
   }
-  const [config_] = await db.select({ businessName: settings.businessName }).from(settings);
+  const product = await productSnapshot(db, config.appUrl);
   const publicKey = await publicKeyFromPrivateKey(config.privateKey);
   const client = clientFor(config, deps);
-  let instanceId: string;
-  let matchKey: string | undefined;
+  let registered: Awaited<ReturnType<typeof client.register>>;
   try {
-    ({ instanceId, matchKey } = await client.register({
+    registered = await client.register({
       code: input.code.trim().toUpperCase(),
       publicKey,
       appUrl: config.appUrl,
-      name: config_?.businessName || new URL(config.appUrl).hostname,
-    }));
+      name: product.name,
+    });
   } catch (error) {
     if (error instanceof ProtocolError) throw new ServiceError(error.code, error.message);
     throw error;
   }
   const values = {
     networkUrl: config.networkUrl,
-    instanceId,
+    instanceId: registered.instanceId,
+    companyId: registered.companyId,
+    productId: registered.productId,
+    productSlug: registered.productSlug,
+    companyName: registered.companyName,
     publicKey,
     privateKeyEncrypted: null,
     matchKeyEncrypted:
-      matchKey && deps.authSecret ? encryptNetworkSecret(deps.authSecret, matchKey) : null,
+      registered.matchKey && deps.authSecret
+        ? encryptNetworkSecret(deps.authSecret, registered.matchKey)
+        : null,
     status: "connected" as const,
     applicationsCursor: "0",
     claimsCursor: "0",
-    companyHash: null,
+    productHash: null,
     capabilitiesHash: null,
     listingsHash: null,
     partnersIndexHash: null,
@@ -510,9 +544,22 @@ export async function connectNetwork(
   await recordAudit(db, {
     type: "network.connected",
     actorUserId: input.actorUserId,
-    data: { networkUrl: config.networkUrl, instanceId },
+    data: {
+      networkUrl: config.networkUrl,
+      instanceId: registered.instanceId,
+      companyId: registered.companyId,
+      productId: registered.productId,
+      productSlug: registered.productSlug,
+      companyName: registered.companyName,
+    },
   });
-  return { instanceId };
+  return {
+    instanceId: registered.instanceId,
+    companyId: registered.companyId,
+    productId: registered.productId,
+    productSlug: registered.productSlug,
+    companyName: registered.companyName,
+  };
 }
 
 export async function disconnectNetwork(
@@ -591,14 +638,14 @@ function isUnsupportedEndpoint(error: unknown): boolean {
   return error instanceof ProtocolError && error.status === 404 && error.code === "not_found";
 }
 
-async function companySnapshot(db: Database, appUrl: string): Promise<UpsertCompany> {
+async function productSnapshot(db: Database, appUrl: string): Promise<UpsertProduct> {
   const [row] = await db.select().from(settings).limit(1);
-  return {
+  return upsertProductSchema.parse({
     name: row?.businessName?.trim() || new URL(appUrl).hostname,
     websiteUrl: row?.websiteUrl?.trim() || null,
     logoUrl: row?.logoUrl?.trim() || null,
     about: row?.about?.trim() || null,
-  };
+  });
 }
 
 /**
@@ -790,7 +837,7 @@ async function partnersIndexToPublish(
 
 /**
  * One sync round (immediate on changes + periodic worker fallback):
- * 1. Push company snapshot, changed listings and desensitized partner emailHash index.
+ * 1. Push product snapshot, changed listings and desensitized partner emailHash index.
  * 2. Pull new applications and partner claims from the network.
  * 3. Send pending application decisions.
  */
@@ -810,16 +857,12 @@ export async function syncNetwork(
       await signingKey(config, connection.publicKey),
     );
 
-    // 1a. Company profile snapshot
-    const company = await companySnapshot(db, config.appUrl);
-    const companyHash = await sha256(JSON.stringify(company));
-    if (companyHash !== connection.companyHash) {
-      try {
-        await client.upsertCompany(company);
-        await db.update(networkConnection).set({ companyHash }).where(eq(networkConnection.id, 1));
-      } catch (error) {
-        if (!isUnsupportedEndpoint(error)) throw error;
-      }
+    // 1a. Product profile snapshot
+    const product = await productSnapshot(db, config.appUrl);
+    const productHash = await sha256(JSON.stringify(product));
+    if (productHash !== connection.productHash) {
+      await client.upsertProduct(product);
+      await db.update(networkConnection).set({ productHash }).where(eq(networkConnection.id, 1));
     }
 
     // 1b. Instance capabilities snapshot (billing, tracking, payout methods, approval mode)

@@ -25,6 +25,12 @@ export const networkConnection = pgTable(
     id: integer("id").primaryKey().default(1),
     networkUrl: text("network_url").notNull(),
     instanceId: text("instance_id").notNull(),
+    /** The network company and product this instance is bound to. */
+    companyId: text("company_id"),
+    productId: text("product_id"),
+    productSlug: text("product_slug"),
+    /** Company account that owns the product on the network. */
+    companyName: text("company_name"),
     /** Public key registered with the network (to notice a changed NETWORK_PRIVATE_KEY). */
     publicKey: text("public_key").notNull(),
     /** AES-256-GCM encrypted PKCS#8 Ed25519 private key (OAuth2 flow; null when env-managed). */
@@ -36,8 +42,8 @@ export const networkConnection = pgTable(
     applicationsCursor: text("applications_cursor").notNull().default("0"),
     /** Last partner-claim sequence pulled from the network. */
     claimsCursor: text("claims_cursor").notNull().default("0"),
-    /** Hash of the company profile last published, to skip unchanged uploads. */
-    companyHash: text("company_hash"),
+    /** Hash of the product profile last published, to skip unchanged uploads. */
+    productHash: text("product_hash"),
     /** Hash of the instance capabilities last published, to skip unchanged uploads. */
     capabilitiesHash: text("capabilities_hash"),
     /** Hash of the listings last published, to skip unchanged uploads. */

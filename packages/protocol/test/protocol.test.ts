@@ -4,13 +4,16 @@ import {
   aggregateReportSchema,
   canonicalRequest,
   hashEmailForMatch,
+  oauthExchangeResponseSchema,
   partnerIndexEntrySchema,
   partnerSummaryResponseSchema,
   PATHS,
   pkceChallenge,
   PROTOCOL_VERSION,
+  registerInstanceResponseSchema,
   type SignableRequest,
   signRequest,
+  upsertProductSchema,
   verifyRequest,
 } from "../src/index";
 
@@ -37,6 +40,58 @@ describe("aggregate report schema", () => {
       aggregateReportSchema.safeParse({
         ...report,
         commissions: [{ currency: "usd", earned: 1, paid: 0, partnerIban: "DE00" }],
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("product schema and connection identity", () => {
+  const product = {
+    name: "P".repeat(80),
+    websiteUrl: "https://saas.example.com",
+    logoUrl: "https://saas.example.com/logo.png",
+    about: "A".repeat(2000),
+  };
+
+  it("accepts the network product limits and requires HTTPS URLs", () => {
+    expect(upsertProductSchema.parse(product)).toEqual(product);
+    expect(upsertProductSchema.safeParse({ ...product, name: "P".repeat(81) }).success).toBe(false);
+    expect(upsertProductSchema.safeParse({ ...product, about: "A".repeat(2001) }).success).toBe(
+      false,
+    );
+    expect(
+      upsertProductSchema.safeParse({ ...product, websiteUrl: "http://saas.example.com" }).success,
+    ).toBe(false);
+    expect(
+      upsertProductSchema.safeParse({ ...product, logoUrl: "http://saas.example.com/logo.png" })
+        .success,
+    ).toBe(false);
+    expect(
+      upsertProductSchema.safeParse({
+        ...product,
+        logoUrl: `https://saas.example.com/${"a".repeat(2048)}`,
+      }).success,
+    ).toBe(false);
+  });
+
+  it("requires product identity and rejects the old company response", () => {
+    const identity = {
+      instanceId: "ins_1",
+      companyId: "cmp_1",
+      productId: "prd_1",
+      productSlug: "acme",
+      companyName: "Acme Company",
+    };
+    expect(registerInstanceResponseSchema.parse(identity)).toEqual(identity);
+    expect(oauthExchangeResponseSchema.parse({ ...identity, matchKey: "m".repeat(48) })).toEqual({
+      ...identity,
+      matchKey: "m".repeat(48),
+    });
+    expect(
+      registerInstanceResponseSchema.safeParse({
+        ...identity,
+        companyId: "cmp_1",
+        companySlug: "acme",
       }).success,
     ).toBe(false);
   });

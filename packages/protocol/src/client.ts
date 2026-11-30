@@ -17,7 +17,7 @@ import {
   type RegisterInstanceResponse,
   registerInstanceResponseSchema,
   type RotateKey,
-  type UpsertCompany,
+  type UpsertProduct,
   type UpsertListings,
   type UpsertPartnersIndex,
   type WellKnown,
@@ -126,8 +126,8 @@ export function createProtocolClient(options: ProtocolClientOptions) {
       await call("POST", PATHS.rotateKey, input);
     },
 
-    async upsertCompany(input: UpsertCompany): Promise<void> {
-      await call("PUT", PATHS.company, input);
+    async upsertProduct(input: UpsertProduct): Promise<void> {
+      await call("PUT", PATHS.product, input);
     },
 
     async upsertCapabilities(input: InstanceCapabilities): Promise<void> {

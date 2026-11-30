@@ -200,10 +200,13 @@ The network connection is off by default and has two configuration modes:
   encrypted in `network_connection`.
 
 Both modes use the signed `/v1` protocol in `packages/protocol`. Production connects only to the
-official network origin; loopback overrides are restricted to local development/tests. Published
-data includes the company profile, listed program terms, opt-in desensitized partner email hashes,
-application decisions, aggregate reports and verified billing capabilities with the platforms each
-provider covers (Web, iOS, Android)—never customer PII, Stripe ids or payout details.
+official network origin; loopback overrides are restricted to local development/tests. Each
+instance binds to one network product; the product name, website, logo and about text come from
+instance Settings and are published with `PUT /v1/product`. `network_connection` stores the bound
+product id, slug and owning company name. Published data also includes listed program terms,
+opt-in desensitized partner email hashes, application decisions, aggregate reports and verified
+billing capabilities with the platforms each provider covers (Web, iOS, Android)—never customer
+PII, Stripe ids or payout details.
 
 ## Jobs
 

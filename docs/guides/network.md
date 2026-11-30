@@ -1,14 +1,16 @@
 # Connecting to a network (optional)
 
 A betterrewards network is a public directory of affiliate programs. Connecting lets partners
-find your programs and apply there. The connection is off by default and the instance works
-the same without it. Money never flows through a network: commissions and payouts stay on
-your instance.
+find your programs and apply there. One instance connects to one network product; a company can
+own several products, each with its own instance. The connection is off by default and the
+instance works the same without it. Money never flows through a network: commissions and payouts
+stay on your instance.
 
 ## What is shared
 
 | Data | Sent? |
 |---|---|
+| Product name, website, logo and about text from **Settings** | Yes |
 | Programs you tick under **Integrations → Network**: name, commission rate, duration, hold days, customer discount, landing page URL | Yes |
 | Decisions on applications that came from the network (approved / rejected) | Yes |
 | Daily counts: clicks, new referred customers, active partners, commission totals per currency | Yes |
@@ -26,11 +28,12 @@ Connect in one click (recommended):
 
 1. On the last step of the setup wizard, or under **Integrations → Network**, click **Connect to
    betterrewards.network** (the wizard calls it **Connect with OAuth**).
-2. Sign in on the network (or create your account), name your company and click **Authorize**.
-   You come back to your instance, connected. The instance creates its own Ed25519 key, keeps the
-   private half encrypted with `AUTH_SECRET`, and registers the public half with the network.
+2. Sign in on the network (or create your account), choose a company and product, and click
+   **Authorize**. The product form is prefilled from this instance's Settings. You come back to
+   your instance, connected. The instance creates its own Ed25519 key, keeps the private half
+   encrypted with `AUTH_SECRET`, and registers the public half with the network.
 3. Tick the programs to list. They appear in the directory once the network has approved your
-   company and your landing page's domain is verified (on the network, under your company).
+   product and your landing page's domain is verified (on the network, under your company).
 
 Prefer to manage the key yourself, or connect without a browser on the network? Connect with a
 registration code instead:
@@ -42,14 +45,18 @@ registration code instead:
    # NETWORK_PRIVATE_KEY=<printed value>
    ```
 
-2. On the network, create a company, verify your domain and create a registration code.
+2. On the network, create a company if needed, choose the product, verify your domain and create
+   a registration code for it.
 3. Under **Integrations → Network**, choose **Or connect with a registration code**, paste it
    and connect.
 
-The worker syncs every two minutes (`NETWORK_SYNC_CRON`): it publishes changed listings,
-pulls new applications and sends your decisions. A daily report goes out after midnight UTC
-(`NETWORK_REPORT_CRON`). A program that is archived or past its end date leaves the directory
-at the next sync.
+The Network page shows the current product name from Settings, the bound product and company
+identity, and a link to the network console.
+
+The worker syncs every two minutes (`NETWORK_SYNC_CRON`): it publishes changed product details
+and listings, pulls new applications and sends your decisions. A daily report goes out after
+midnight UTC (`NETWORK_REPORT_CRON`). A program that is archived or past its end date leaves the
+directory at the next sync.
 
 ## Partners from the network
 

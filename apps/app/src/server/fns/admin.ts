@@ -1,4 +1,5 @@
 import { createId } from "@betterrewards/core";
+import { upsertProductSchema } from "@betterrewards/protocol";
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -953,18 +954,13 @@ export const getSettingsFn = createServerFn({ method: "GET" }).handler(async () 
   return { ...(await getSettings(getContext().db)), viewerRole: viewer.role };
 });
 
-const httpsUrl = z
-  .url()
-  .refine((value) => value.startsWith("https://"), "must be https")
-  .nullable();
-
 export const updateSettingsFn = createServerFn({ method: "POST" })
   .validator(
     z.object({
-      businessName: z.string().trim().max(120),
-      websiteUrl: httpsUrl,
-      logoUrl: httpsUrl,
-      about: z.string().trim().max(1000).nullable(),
+      businessName: upsertProductSchema.shape.name,
+      websiteUrl: upsertProductSchema.shape.websiteUrl,
+      logoUrl: upsertProductSchema.shape.logoUrl,
+      about: upsertProductSchema.shape.about,
       partnerTerms: z.string().trim().max(20_000).nullable(),
       autoApprovePartners: z.boolean(),
       payoutMinimums: z.record(z.string().regex(/^[a-z]{3}$/), z.number().int().min(0)),

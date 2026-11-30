@@ -4,8 +4,8 @@
 // Rules every message keeps:
 // - Versioned under /v1. Breaking changes get a new version.
 // - Requests are Ed25519-signed by the instance key, with a timestamp and an idempotency key.
-// - Instances report aggregates and their own public program terms only. Never customer PII
-//   (emails, names, Stripe customer ids) and never partner payout details. Schemas are strict.
+// - Instances report aggregates, their own product profile and public program terms only. Never
+//   customer PII (emails, names, Stripe customer ids) or partner payout details. Schemas are strict.
 
 export * from "./client";
 export * from "./keys";

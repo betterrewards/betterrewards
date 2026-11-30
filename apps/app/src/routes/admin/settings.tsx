@@ -60,8 +60,11 @@ function SettingsPage() {
               );
             }}
           >
-            <Field label={t("businessName")}>
+            <Field label={t("businessName")} htmlFor="settings-name">
               <Input
+                id="settings-name"
+                required
+                maxLength={80}
                 disabled={!isOwner}
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
@@ -71,6 +74,7 @@ function SettingsPage() {
               <Input
                 id="settings-website"
                 type="url"
+                maxLength={2048}
                 disabled={!isOwner}
                 placeholder="https://www.example.com"
                 value={websiteUrl}
@@ -81,6 +85,7 @@ function SettingsPage() {
               <Input
                 id="settings-logo"
                 type="url"
+                maxLength={2048}
                 disabled={!isOwner}
                 placeholder="https://www.example.com/logo.png"
                 value={logoUrl}
@@ -91,7 +96,7 @@ function SettingsPage() {
               <Textarea
                 id="settings-about"
                 rows={3}
-                maxLength={1000}
+                maxLength={2000}
                 disabled={!isOwner}
                 value={about}
                 onChange={(e) => setAbout(e.target.value)}

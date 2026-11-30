@@ -9,6 +9,7 @@ import {
   importPublicKey,
   instanceCapabilitiesSchema,
   listingSchema,
+  oauthExchangeResponseSchema,
   PATHS,
   ProtocolError,
   publicKeyFromPrivateKey,
@@ -164,7 +165,15 @@ describe("createProtocolClient", () => {
       });
       if (!ok)
         return Response.json({ error: { code: "bad_signature", message: "no" } }, { status: 401 });
-      if (path === PATHS.register) return Response.json({ instanceId: "ins_42" });
+      if (path === PATHS.register) {
+        return Response.json({
+          instanceId: "ins_42",
+          companyId: "cmp_42",
+          productId: "prd_42",
+          productSlug: "example-saas",
+          companyName: "Example Company",
+        });
+      }
       if (path.startsWith(PATHS.applications))
         return Response.json({ applications: [], cursor: "7" });
       return new Response(null, { status: 204 });
@@ -175,18 +184,36 @@ describe("createProtocolClient", () => {
       privateKey: instance.privateKey,
       fetch: fakeFetch,
     });
-    await client.register({
+    const registered = await client.register({
       code: "REG-12345678",
       publicKey: instance.publicKey,
       appUrl: "https://rewards.example.com",
       name: "Example SaaS",
     });
+    expect(registered).toEqual({
+      instanceId: "ins_42",
+      companyId: "cmp_42",
+      productId: "prd_42",
+      productSlug: "example-saas",
+      companyName: "Example Company",
+    });
     expect(client.instanceId).toBe("ins_42");
     expect(seen[0]?.headers.get(HEADERS.instanceId)).toBeNull();
 
-    await expect(client.pullApplications("0")).resolves.toEqual({ applications: [], cursor: "7" });
-    expect(seen[1]?.path).toBe("/v1/applications?cursor=0");
+    const product = {
+      name: "Example SaaS",
+      websiteUrl: "https://saas.example.com",
+      logoUrl: "https://saas.example.com/logo.png",
+      about: "Tools for independent businesses.",
+    };
+    await client.upsertProduct(product);
+    expect(seen[1]?.path).toBe("/v1/product");
+    expect(seen[1]?.body).toBe(JSON.stringify(product));
     expect(seen[1]?.headers.get(HEADERS.instanceId)).toBe("ins_42");
+
+    await expect(client.pullApplications("0")).resolves.toEqual({ applications: [], cursor: "7" });
+    expect(seen[2]?.path).toBe("/v1/applications?cursor=0");
+    expect(seen[2]?.headers.get(HEADERS.instanceId)).toBe("ins_42");
 
     const wrongKey = await generateKeyPairStrings();
     const forged = createProtocolClient({
@@ -196,5 +223,34 @@ describe("createProtocolClient", () => {
       fetch: fakeFetch,
     });
     await expect(forged.disconnect()).rejects.toBeInstanceOf(ProtocolError);
+  });
+
+  it("binds an OAuth exchange to one network product", async () => {
+    const instance = await generateKeyPairStrings();
+    const response = {
+      instanceId: "ins_oauth",
+      companyId: "cmp_oauth",
+      productId: "prd_oauth",
+      productSlug: "acme",
+      companyName: "Acme Company",
+      matchKey: "m".repeat(48),
+    };
+    const fakeFetch = (async () => Response.json(response)) as typeof fetch;
+    const client = createProtocolClient({
+      baseUrl: "https://network.example.com",
+      privateKey: instance.privateKey,
+      fetch: fakeFetch,
+    });
+
+    await expect(
+      client.exchangeOAuth({
+        code: "oauth_code_1234567890",
+        codeVerifier: "v".repeat(48),
+        publicKey: instance.publicKey,
+        appUrl: "https://rewards.example.com",
+        name: "Acme",
+      }),
+    ).resolves.toEqual(oauthExchangeResponseSchema.parse(response));
+    expect(client.instanceId).toBe("ins_oauth");
   });
 });

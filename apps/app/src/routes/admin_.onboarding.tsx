@@ -543,7 +543,7 @@ function AdminOnboardingPage() {
                 <Input
                   id="ob-name"
                   required
-                  maxLength={120}
+                  maxLength={80}
                   placeholder="Acme Analytics"
                   value={businessName}
                   onChange={(event) => setBusinessName(event.target.value)}
@@ -553,6 +553,7 @@ function AdminOnboardingPage() {
                 <Input
                   id="ob-website"
                   type="url"
+                  maxLength={2048}
                   pattern="https://.+"
                   title={t("brand.httpsOnly")}
                   required
@@ -566,6 +567,7 @@ function AdminOnboardingPage() {
               <Input
                 id="ob-logo"
                 type="url"
+                maxLength={2048}
                 pattern="https://.+"
                 title={t("brand.httpsOnly")}
                 placeholder="https://acme.com/logo.png"
@@ -577,7 +579,7 @@ function AdminOnboardingPage() {
               <Textarea
                 id="ob-about"
                 rows={3}
-                maxLength={1000}
+                maxLength={2000}
                 value={about}
                 onChange={(event) => setAbout(event.target.value)}
               />

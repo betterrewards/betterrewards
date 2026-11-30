@@ -18,7 +18,7 @@ export const PATHS = {
   oauthExchange: "/v1/oauth/exchange",
   rotateKey: "/v1/instances/keys",
   self: "/v1/instances/self",
-  company: "/v1/company",
+  product: "/v1/product",
   listings: "/v1/listings",
   partnersIndex: "/v1/partners/index",
   applications: "/v1/applications",
@@ -51,6 +51,10 @@ const count = z.number().int().nonnegative();
 const publicKey = z.string().regex(/^[A-Za-z0-9_-]{43}$/, "raw Ed25519 key, base64url");
 const emailHash = z.string().regex(/^[0-9a-f]{64}$/, "HMAC-SHA256 hex digest");
 const httpUrl = z.url().refine((url) => /^https?:\/\//.test(url), "must be http(s)");
+const httpsUrl = z
+  .url()
+  .max(2048)
+  .refine((url) => url.startsWith("https://"), "must be https");
 
 // --- Registration & OAuth2 ------------------------------------------------------------------
 
@@ -60,7 +64,7 @@ export const registerInstanceSchema = z
     code: z.string().min(8).max(64),
     publicKey,
     appUrl: httpUrl,
-    name: z.string().min(1).max(120),
+    name: z.string().trim().min(1).max(80),
   })
   .strict();
 export type RegisterInstance = z.infer<typeof registerInstanceSchema>;
@@ -68,6 +72,10 @@ export type RegisterInstance = z.infer<typeof registerInstanceSchema>;
 export const registerInstanceResponseSchema = z
   .object({
     instanceId: id,
+    companyId: id,
+    productId: id,
+    productSlug: z.string().min(1).max(80),
+    companyName: z.string().min(1).max(120),
     /** Optional HMAC key for matching existing partners by email hash. */
     matchKey: z.string().min(32).max(128).optional(),
   })
@@ -81,7 +89,7 @@ export const oauthExchangeSchema = z
     codeVerifier: z.string().min(32).max(128),
     publicKey,
     appUrl: httpUrl,
-    name: z.string().min(1).max(120),
+    name: z.string().trim().min(1).max(80),
   })
   .strict();
 export type OAuthExchange = z.infer<typeof oauthExchangeSchema>;
@@ -90,22 +98,24 @@ export const oauthExchangeResponseSchema = z
   .object({
     instanceId: id,
     companyId: id,
-    companySlug: z.string().min(1).max(80),
+    productId: id,
+    productSlug: z.string().min(1).max(80),
+    companyName: z.string().min(1).max(120),
     matchKey: z.string().min(32).max(128),
   })
   .strict();
 export type OAuthExchangeResponse = z.infer<typeof oauthExchangeResponseSchema>;
 
-/** Company profile snapshot pushed from the instance's settings. */
-export const upsertCompanySchema = z
+/** Product profile snapshot pushed from the instance's settings. */
+export const upsertProductSchema = z
   .object({
-    name: z.string().min(1).max(120),
-    websiteUrl: httpUrl.nullable(),
-    logoUrl: httpUrl.nullable(),
-    about: z.string().max(1000).nullable(),
+    name: z.string().trim().min(1).max(80),
+    websiteUrl: httpsUrl.nullable(),
+    logoUrl: httpsUrl.nullable(),
+    about: z.string().trim().max(2000).nullable(),
   })
   .strict();
-export type UpsertCompany = z.infer<typeof upsertCompanySchema>;
+export type UpsertProduct = z.infer<typeof upsertProductSchema>;
 
 export const billingProviderSchema = z.enum(["stripe", "apple_iap", "google_play", "revenuecat"]);
 export type BillingProvider = z.infer<typeof billingProviderSchema>;

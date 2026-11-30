@@ -4,6 +4,7 @@ import type { Database } from "~/server/db/index";
 import {
   commissionEntries,
   commissionEntryEvents,
+  networkConnection,
   partners,
   programs,
   referrals,
@@ -81,6 +82,41 @@ describe.skipIf(!hasTestDatabase)("database schema", () => {
   it("seeds the settings singleton and keeps it single", async () => {
     expect(await db.select().from(settings)).toHaveLength(1);
     expect(await pgErrorCode(db.insert(settings).values({ id: 2 }))).toBe("23514");
+  });
+
+  it("stores network product identity with the renamed product hash", async () => {
+    await db.insert(networkConnection).values({
+      id: 1,
+      networkUrl: "https://app.betterrewards.network",
+      instanceId: "ins_test",
+      productId: "prd_test",
+      productSlug: "test-product",
+      companyName: "Test Company",
+      publicKey: "test-public-key",
+      status: "disconnected",
+      productHash: "product-hash",
+    });
+    const [connection] = await db.select().from(networkConnection);
+    expect(connection).toMatchObject({
+      productId: "prd_test",
+      productSlug: "test-product",
+      companyName: "Test Company",
+      productHash: "product-hash",
+    });
+    const columns = await db.execute<{ column_name: string }>(
+      sql`select column_name from information_schema.columns where table_name = 'network_connection'`,
+    );
+    const names = columns.rows.map((row) => row.column_name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "company_id",
+        "product_id",
+        "product_slug",
+        "company_name",
+        "product_hash",
+      ]),
+    );
+    expect(names).not.toContain("company_hash");
   });
 
   it("creates the rate-limit table unlogged", async () => {
