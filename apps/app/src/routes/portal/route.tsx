@@ -3,6 +3,7 @@ import { Banknote, BarChart3, Compass, LayoutDashboard, Link2, UserRound } from 
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
 import { getPartnerOnboardingStatusFn } from "~/server/fns/onboarding";
+import { getPartnerNav } from "~/server/fns/portal";
 import { getViewer } from "~/server/fns/session";
 
 export const Route = createFileRoute("/portal")({
@@ -24,12 +25,15 @@ export const Route = createFileRoute("/portal")({
     }
     return { viewer, approved, canDiscover };
   },
+  // Re-run after every action (router.invalidate), so the badges stay current.
+  loader: () => getPartnerNav(),
   component: PortalLayout,
 });
 
 function PortalLayout() {
   const t = useTranslations("nav");
   const { viewer, approved, canDiscover } = Route.useRouteContext();
+  const counts = Route.useLoaderData();
   return (
     <AppShell
       email={viewer.email}
@@ -56,7 +60,12 @@ function PortalLayout() {
             ...(approved
               ? [
                   { to: "/portal/links", label: t("links"), icon: Link2 },
-                  { to: "/portal/payouts", label: t("earnings"), icon: Banknote },
+                  {
+                    to: "/portal/payouts",
+                    label: t("earnings"),
+                    icon: Banknote,
+                    badge: counts.readyPayouts,
+                  },
                   { to: "/portal/analytics", label: t("analytics"), icon: BarChart3 },
                 ]
               : []),
@@ -66,7 +75,14 @@ function PortalLayout() {
           label: t("groups.account"),
           items: [
             ...(canDiscover
-              ? [{ to: "/portal/programs", label: t("programs"), icon: Compass }]
+              ? [
+                  {
+                    to: "/portal/programs",
+                    label: t("programs"),
+                    icon: Compass,
+                    badge: counts.openPrograms,
+                  },
+                ]
               : []),
             { to: "/portal/account", label: t("account"), icon: UserRound },
           ],

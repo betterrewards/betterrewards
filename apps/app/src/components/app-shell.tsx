@@ -77,7 +77,7 @@ export function AppShell(props: {
           to={props.account.to}
           className="hidden items-center gap-3 rounded-2xl border border-sidebar-foreground/20 bg-sidebar-foreground/10 p-2.5 transition-colors hover:bg-sidebar-foreground/15 md:flex"
         >
-          <span className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-[#17183b] font-display text-lg text-[#fcebd2]">
+          <span className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-chart-2 font-display text-lg text-[#17183b]">
             {displayName.charAt(0).toUpperCase()}
           </span>
           <span className="min-w-0">
