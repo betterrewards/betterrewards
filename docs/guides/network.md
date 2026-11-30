@@ -76,6 +76,26 @@ other companies) next to their channels.
    expiry and the instance id, then creates the partner (approved) with the shared email.
 4. The partner signs in with that email and gets their referral link like any other partner.
 
+## Real-time partner summaries
+
+For a linked network profile, the network can request
+`GET /api/network/v1/partners/:profileId/summary`. The signed response contains one entry per
+membership, with the existing `nextPayoutOn` schedule date plus these live fields:
+
+- `stats`: non-bot, non-coupon-code tracked clicks and referred customers for the trailing 30 days
+  (`clicks30d`, `customers30d`) and all time (`clicksTotal`, `customersTotal`).
+- `balances`: ledger totals per currency. Approved, pending and paid retain their ledger meanings.
+- `nextPayout`: payout readiness per currency in integer minor units. `payable` is approved
+  commission less amounts in pending or submitted payouts (never below zero), `minimum` is the
+  configured minimum for that currency, and `ready` is true only when `payable` is above zero and
+  reaches the minimum. This does not change `nextPayoutOn`.
+- `paidByMonth`: sums of payouts whose status is paid, grouped by UTC `paid_at` month and currency,
+  for the current calendar month and the preceding 11 months. `month` uses `YYYY-MM` and `amount`
+  is in integer minor units.
+
+The response exposes no customer PII, payout account details, or memberships that are not linked
+to the requesting network profile.
+
 ## Rotating the key
 
 Connected in one click? Disconnect and connect again: the instance creates a new key. With a key

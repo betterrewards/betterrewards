@@ -23,6 +23,7 @@ import {
   type Listing,
   type PartnerIndexEntry,
   type PartnerLinkTicket,
+  type PartnerSsoAssertion,
   partnerSsoAssertionSchema,
   type PartnerSummaryResponse,
   PATHS,
@@ -68,6 +69,7 @@ import {
   partners,
   payeeDetails,
   payoutProviderConfigs,
+  payouts,
   programs,
   promotionCodes,
   referralCodes,
@@ -88,6 +90,7 @@ import { readStripeCredentials, type StripeCredentialEnv } from "../stripe/crede
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { balances } from "./ledger";
+import { isPayoutReady } from "./partner-nav";
 import { createPartner } from "./partners";
 
 // Optional connection to betterrewards.network. Configured either via one-click OAuth2
@@ -1552,7 +1555,20 @@ export async function getPartnerSummaryForNetwork(
   const userIds = [
     ...new Set(rows.map((row) => row.partner.userId).filter((id): id is string => Boolean(id))),
   ];
-  const [codes, promos, payeeRows, configRows] = await Promise.all([
+  const recentFrom = new Date(now.getTime() - 30 * DAY_MS);
+  const recentUntil = new Date(now.getTime() + 1);
+  const paidHistoryFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+  const paidHistoryUntil = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const [
+    codes,
+    promos,
+    payeeRows,
+    configRows,
+    clickRows,
+    referralRows,
+    processingRows,
+    paidHistoryRows,
+  ] = await Promise.all([
     db
       .select({
         partnerId: referralCodes.partnerId,
@@ -1579,14 +1595,107 @@ export async function getPartnerSummaryForNetwork(
           .limit(1)
       : Promise.resolve([]),
     db
-      .select({ payoutDay: settings.payoutDay, shortLinkTemplate: settings.shortLinkTemplate })
+      .select({
+        payoutDay: settings.payoutDay,
+        payoutMinimums: settings.payoutMinimums,
+        shortLinkTemplate: settings.shortLinkTemplate,
+      })
       .from(settings)
       .limit(1),
+    db
+      .select({
+        partnerId: clicks.partnerId,
+        clicks30d: sql<number>`(count(*) filter (where ${clicks.createdAt} >= ${recentFrom} and ${clicks.createdAt} < ${recentUntil}))::int`,
+        clicksTotal: sql<number>`count(*)::int`,
+      })
+      .from(clicks)
+      .where(
+        and(
+          inArray(clicks.partnerId, partnerIds),
+          eq(clicks.isBot, false),
+          ne(clicks.source, "code"),
+        ),
+      )
+      .groupBy(clicks.partnerId),
+    db
+      .select({
+        partnerId: referrals.partnerId,
+        customers30d: sql<number>`(count(*) filter (where ${referrals.createdAt} >= ${recentFrom} and ${referrals.createdAt} < ${recentUntil}))::int`,
+        customersTotal: sql<number>`count(*)::int`,
+      })
+      .from(referrals)
+      .where(inArray(referrals.partnerId, partnerIds))
+      .groupBy(referrals.partnerId),
+    db
+      .select({
+        partnerId: payouts.partnerId,
+        currency: payouts.currency,
+        amount: sql<number>`coalesce(sum(${payouts.amount}), 0)::int`,
+      })
+      .from(payouts)
+      .where(
+        and(
+          inArray(payouts.partnerId, partnerIds),
+          inArray(payouts.status, ["pending", "submitted"]),
+        ),
+      )
+      .groupBy(payouts.partnerId, payouts.currency),
+    db
+      .select({
+        partnerId: payouts.partnerId,
+        month: sql<string>`to_char(${payouts.paidAt} at time zone 'UTC', 'YYYY-MM')`,
+        currency: payouts.currency,
+        amount: sql<number>`sum(${payouts.amount})::int`,
+      })
+      .from(payouts)
+      .where(
+        and(
+          inArray(payouts.partnerId, partnerIds),
+          eq(payouts.status, "paid"),
+          isNotNull(payouts.paidAt),
+          gte(payouts.paidAt, paidHistoryFrom),
+          lt(payouts.paidAt, paidHistoryUntil),
+        ),
+      )
+      .groupBy(payouts.partnerId, sql`2`, payouts.currency)
+      .orderBy(sql`2`, payouts.currency),
   ]);
 
   const payoutDay = configRows[0]?.payoutDay ?? null;
+  const payoutMinimums = configRows[0]?.payoutMinimums ?? {};
   const shortLinkTemplate = configRows[0]?.shortLinkTemplate ?? null;
   const nextPayoutOn = payoutDay ? nextPayoutDate(payoutDay, now).toISOString().slice(0, 10) : null;
+  const stats = new Map(
+    partnerIds.map((partnerId) => [
+      partnerId,
+      { clicks30d: 0, customers30d: 0, clicksTotal: 0, customersTotal: 0 },
+    ]),
+  );
+  for (const row of clickRows) {
+    const partnerStats = stats.get(row.partnerId);
+    if (partnerStats) {
+      partnerStats.clicks30d = row.clicks30d;
+      partnerStats.clicksTotal = row.clicksTotal;
+    }
+  }
+  for (const row of referralRows) {
+    const partnerStats = stats.get(row.partnerId);
+    if (partnerStats) {
+      partnerStats.customers30d = row.customers30d;
+      partnerStats.customersTotal = row.customersTotal;
+    }
+  }
+  const processing = new Map(
+    processingRows.map((row) => [`${row.partnerId}:${row.currency}`, row.amount]),
+  );
+  type MembershipSummary = PartnerSummaryResponse["memberships"][number];
+  const paidByMonth = new Map<string, MembershipSummary["paidByMonth"]>();
+  for (const row of paidHistoryRows) {
+    const history = paidByMonth.get(row.partnerId) ?? [];
+    history.push({ month: row.month, currency: row.currency, amount: row.amount });
+    paidByMonth.set(row.partnerId, history);
+  }
+
   const memberships: PartnerSummaryResponse["memberships"] = [];
   for (const { partner, program } of rows) {
     const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
@@ -1604,6 +1713,23 @@ export async function getPartnerSummaryForNetwork(
       );
     }
     const partnerBalances = await balances(db, partner.id);
+    const nextPayout = partnerBalances.map((balance) => {
+      const approvedAndProcessing = {
+        currency: balance.currency,
+        approved: balance.approved,
+        processing: processing.get(`${partner.id}:${balance.currency}`) ?? 0,
+      };
+      const payable = Math.max(
+        0,
+        approvedAndProcessing.approved - approvedAndProcessing.processing,
+      );
+      return {
+        currency: balance.currency,
+        payable,
+        minimum: payoutMinimums[balance.currency] ?? 0,
+        ready: isPayoutReady([approvedAndProcessing], payoutMinimums),
+      };
+    });
     memberships.push({
       partnerId: partner.id,
       programId: program.id,
@@ -1619,6 +1745,14 @@ export async function getPartnerSummaryForNetwork(
         approved: b.approved,
         paid: b.paid,
       })),
+      stats: stats.get(partner.id) ?? {
+        clicks30d: 0,
+        customers30d: 0,
+        clicksTotal: 0,
+        customersTotal: 0,
+      },
+      nextPayout,
+      paidByMonth: paidByMonth.get(partner.id) ?? [],
     });
   }
 
@@ -1686,11 +1820,21 @@ export async function completePartnerSso(
   config: NetworkConfig | null,
   input: { assertion: string },
   deps: NetworkDeps = {},
-): Promise<{ userId: string; programId: string | null }> {
+): Promise<{
+  userId: string;
+  programId: string | null;
+  target?: PartnerSsoAssertion["target"];
+}> {
   const connection = await getConnection(db);
   if (!config || connection?.status !== "connected") throw notFound("Network connection");
   const payload = await verifyToken(await networkPublicKey(config, deps), input.assertion);
-  const parsed = partnerSsoAssertionSchema.safeParse(payload);
+  let parsed = partnerSsoAssertionSchema.safeParse(payload);
+  if (!parsed.success && typeof payload === "object" && payload !== null && "target" in payload) {
+    // A newer network may add a navigation target. Ignore only that field; every identity and
+    // protocol field is still checked strictly on the second pass.
+    const { target: _target, ...withoutTarget } = payload;
+    parsed = partnerSsoAssertionSchema.safeParse(withoutTarget);
+  }
   if (!parsed.success) {
     throw new ServiceError("bad_assertion", "Invalid SSO assertion", 400);
   }
@@ -1771,7 +1915,7 @@ export async function completePartnerSso(
     assertion.programId && linked.some((row) => row.programId === assertion.programId)
       ? assertion.programId
       : (linked[0]?.programId ?? null);
-  return { userId, programId };
+  return { userId, programId, ...(assertion.target ? { target: assertion.target } : {}) };
 }
 
 /** Drops network nonce rows older than 24 hours (called by maintenance job). */

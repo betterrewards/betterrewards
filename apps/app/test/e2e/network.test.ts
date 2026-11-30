@@ -916,6 +916,43 @@ describe.skipIf(!hasTestDatabase)(
         ),
       ).rejects.toMatchObject({ code: "replayed", status: 409 });
 
+      const targetedSsoToken = await signToken(networkSigningKey, {
+        v: 1,
+        instanceId: "ins_oauth",
+        profileId: "pro_alice",
+        email: "alice@creator.example.com",
+        jti: "sso_jti_target_0002",
+        target: "payout-method",
+        exp: Math.floor(now.getTime() / 1000) + 60,
+      });
+      await expect(
+        completePartnerSso(
+          db,
+          resolved,
+          { assertion: targetedSsoToken },
+          { fetch: mockFetch, now: () => now },
+        ),
+      ).resolves.toEqual({ userId: "usr_alice", programId, target: "payout-method" });
+
+      // Unknown navigation metadata is forward-compatible and falls back to the portal.
+      const futureTargetSsoToken = await signToken(networkSigningKey, {
+        v: 1,
+        instanceId: "ins_oauth",
+        profileId: "pro_alice",
+        email: "alice@creator.example.com",
+        jti: "sso_jti_future_0003",
+        target: "future-page",
+        exp: Math.floor(now.getTime() / 1000) + 60,
+      });
+      await expect(
+        completePartnerSso(
+          db,
+          resolved,
+          { assertion: futureTargetSsoToken },
+          { fetch: mockFetch, now: () => now },
+        ),
+      ).resolves.toEqual({ userId: "usr_alice", programId });
+
       // Hard rule: owner/admin email is NEVER allowed to SSO
       const ownerPartnerId = await createPartner(
         db,

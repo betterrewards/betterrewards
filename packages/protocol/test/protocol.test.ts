@@ -6,6 +6,7 @@ import {
   hashEmailForMatch,
   oauthExchangeResponseSchema,
   partnerIndexEntrySchema,
+  partnerSsoAssertionSchema,
   partnerSummaryResponseSchema,
   PATHS,
   pkceChallenge,
@@ -26,6 +27,31 @@ const report = {
   activePartners: 3,
   commissions: [{ currency: "usd", earned: 12_000, paid: 8_000 }],
 };
+
+function acceptsSummaryMembershipOverride(value: Record<string, unknown>) {
+  return partnerSummaryResponseSchema.safeParse({
+    profileId: "pro_1",
+    hasPayee: true,
+    nextPayoutOn: null,
+    memberships: [
+      {
+        partnerId: "prt_1",
+        programId: "prg_1",
+        programName: "Acme Pro",
+        status: "approved",
+        programOpen: true,
+        referralUrl: null,
+        shortUrl: null,
+        promotionCode: null,
+        balances: [],
+        stats: { clicks30d: 0, customers30d: 0, clicksTotal: 0, customersTotal: 0 },
+        nextPayout: [{ currency: "usd", payable: 100, minimum: 100, ready: true }],
+        paidByMonth: [{ month: "2026-11", currency: "usd", amount: 100 }],
+        ...value,
+      },
+    ],
+  }).success;
+}
 
 describe("aggregate report schema", () => {
   it("accepts aggregates", () => {
@@ -260,9 +286,65 @@ describe("email match hashing, PKCE and strict partner schemas", () => {
             shortUrl: null,
             promotionCode: "ALICE10",
             balances: [{ currency: "usd", pending: 1000, approved: 5000, paid: 2000 }],
+            stats: { clicks30d: 12, customers30d: 3, clicksTotal: 80, customersTotal: 9 },
+            nextPayout: [{ currency: "usd", payable: 5000, minimum: 5000, ready: true }],
+            paidByMonth: [{ month: "2026-11", currency: "usd", amount: 2000 }],
           },
         ],
       }).success,
     ).toBe(true);
+  });
+
+  it("validates real-time summary amounts, month keys and payout readiness", () => {
+    expect(acceptsSummaryMembershipOverride({})).toBe(true);
+    expect(
+      acceptsSummaryMembershipOverride({
+        stats: { clicks30d: -1, customers30d: 0, clicksTotal: 0, customersTotal: 0 },
+      }),
+    ).toBe(false);
+    expect(
+      acceptsSummaryMembershipOverride({
+        nextPayout: [{ currency: "usd", payable: 0, minimum: 0, ready: true }],
+      }),
+    ).toBe(false);
+    expect(
+      acceptsSummaryMembershipOverride({
+        nextPayout: [{ currency: "usd", payable: 99, minimum: 100, ready: true }],
+      }),
+    ).toBe(false);
+    expect(
+      acceptsSummaryMembershipOverride({
+        paidByMonth: [{ month: "2026-13", currency: "usd", amount: 100 }],
+      }),
+    ).toBe(false);
+    expect(
+      acceptsSummaryMembershipOverride({
+        paidByMonth: [{ month: "2026-11", currency: "usd", amount: -1 }],
+      }),
+    ).toBe(false);
+  });
+
+  it("accepts every SSO destination and rejects an unrecognised assertion target", () => {
+    const assertion = {
+      v: 1,
+      instanceId: "ins_1",
+      profileId: "pro_1",
+      email: "pat@example.com",
+      jti: "sso_nonce_123456",
+      exp: 1_800_000_000,
+    };
+    for (const target of [
+      "home",
+      "payout-method",
+      "links",
+      "earnings",
+      "commissions",
+      "programs",
+    ]) {
+      expect(partnerSsoAssertionSchema.safeParse({ ...assertion, target }).success).toBe(true);
+    }
+    expect(partnerSsoAssertionSchema.safeParse({ ...assertion, target: "admin" }).success).toBe(
+      false,
+    );
   });
 });

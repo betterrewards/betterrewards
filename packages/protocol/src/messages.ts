@@ -342,6 +342,10 @@ export const partnerSsoAssertionSchema = z
     jti: z.string().min(16).max(128),
     /** Optional program id to open directly. */
     programId: id.optional(),
+    /** Optional partner portal destination. */
+    target: z
+      .enum(["home", "payout-method", "links", "earnings", "commissions", "programs"])
+      .optional(),
     /** Unix seconds; short-lived (60s). */
     exp: z.number().int(),
   })
@@ -360,6 +364,35 @@ export const partnerBalanceSchema = z
   .strict();
 export type PartnerBalance = z.infer<typeof partnerBalanceSchema>;
 
+const partnerMembershipStatsSchema = z
+  .object({
+    clicks30d: count,
+    customers30d: count,
+    clicksTotal: count,
+    customersTotal: count,
+  })
+  .strict();
+
+const partnerNextPayoutSchema = z
+  .object({
+    currency,
+    payable: count,
+    minimum: count,
+    ready: z.boolean(),
+  })
+  .strict()
+  .refine((row) => row.ready === (row.payable > 0 && row.payable >= row.minimum), {
+    message: "ready must be true only when payable reaches the minimum and is above zero",
+  });
+
+const partnerPaidByMonthSchema = z
+  .object({
+    month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "YYYY-MM"),
+    currency,
+    amount: count,
+  })
+  .strict();
+
 export const partnerMembershipSummarySchema = z
   .object({
     partnerId: id,
@@ -371,6 +404,9 @@ export const partnerMembershipSummarySchema = z
     shortUrl: httpUrl.nullable(),
     promotionCode: z.string().max(64).nullable(),
     balances: z.array(partnerBalanceSchema).max(20),
+    stats: partnerMembershipStatsSchema,
+    nextPayout: z.array(partnerNextPayoutSchema),
+    paidByMonth: z.array(partnerPaidByMonthSchema),
   })
   .strict();
 export type PartnerMembershipSummary = z.infer<typeof partnerMembershipSummarySchema>;

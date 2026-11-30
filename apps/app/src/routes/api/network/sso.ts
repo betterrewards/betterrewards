@@ -9,6 +9,26 @@ import { completePartnerSso, resolveNetworkConfig } from "~/server/services/netw
 
 const MAX_SSO_BODY_BYTES = 64 * 1024;
 
+const SSO_TARGET_PATHS = new Map([
+  ["home", "/portal"],
+  ["payout-method", "/portal/account?tab=payout"],
+  ["links", "/portal/links"],
+  ["earnings", "/portal/payouts"],
+  ["commissions", "/portal/commissions"],
+  ["programs", "/portal/programs"],
+]);
+
+/** Keep network-selected destinations on this instance's fixed partner portal routes. */
+export function partnerSsoRedirectUrl(
+  appUrl: string,
+  target: string | undefined,
+  programId: string | null,
+): string {
+  const url = new URL((target && SSO_TARGET_PATHS.get(target)) || "/portal", appUrl);
+  if (programId) url.searchParams.set("program", programId);
+  return url.toString();
+}
+
 // One-click partner SSO from betterrewards.network (cross-origin HTML form POST; never in URL).
 // Authenticates via Network Ed25519 signature + single-use jti; strictly blocks owner/admin SSO.
 export const Route = createFileRoute("/api/network/sso")({
@@ -68,14 +88,14 @@ export const Route = createFileRoute("/api/network/sso")({
 
         try {
           const config = await resolveNetworkConfig(ctx.db, ctx.env);
-          const { userId, programId } = await completePartnerSso(ctx.db, config, { assertion });
+          const { userId, programId, target } = await completePartnerSso(ctx.db, config, {
+            assertion,
+          });
           const cookie = await issueSessionCookie(ctx.auth, userId);
-          const target = new URL("/portal", ctx.env.APP_URL);
-          if (programId) target.searchParams.set("program", programId);
           return new Response(null, {
             status: 303,
             headers: {
-              location: target.toString(),
+              location: partnerSsoRedirectUrl(ctx.env.APP_URL, target, programId),
               "set-cookie": cookie,
               "cache-control": "no-store",
             },
