@@ -27,7 +27,6 @@ import {
   commissionEntries,
   commissionEntryItems,
   mobileAttributionTokens,
-  partners,
   programs,
   referrals,
   settings,
@@ -584,7 +583,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(stored).toHaveLength(0);
   });
 
-  it("exposes program mobileOffers and attributes VIP offerIdentifier fallback", async () => {
+  it("exposes program mobileOffers, and an Apple offerIdentifier alone credits nobody", async () => {
     const chain = createTestAppleChain();
     const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -594,11 +593,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
       .set({ appleOfferId: "pro_yearly_referral", googlePlayOfferId: "partner-20-off" })
       .where(eq(programs.id, programId));
 
-    const { partnerId, clickId } = await seedPartnerAndClick("carol");
-    await db
-      .update(partners)
-      .set({ appleOfferId: "VIP_CAROL_20" })
-      .where(eq(partners.id, partnerId));
+    const { clickId } = await seedPartnerAndClick("carol");
 
     const referralInfo = await referralForClick(db, clickId);
     expect(referralInfo?.mobileOffers).toEqual({
@@ -640,10 +635,9 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
       trustedRootFingerprints: [chain.rootFingerprint],
       transactionId: "2000000300000001",
     });
-    expect(vipRes).toMatchObject({
-      ok: true,
-      outcome: { result: "earned", amount: 159, decision: "new_promotion_code" },
-    });
+    // Partner-level Offer Codes are not supported: without a click or code, nobody earns.
+    expect(vipRes).toMatchObject({ ok: true });
+    expect(vipRes.ok && vipRes.outcome?.result).not.toBe("earned");
   });
 
   it("verifies and binds inline externalAccountId + attributionId on reportAppleConversion, rejecting mismatches and retro-attributions", async () => {

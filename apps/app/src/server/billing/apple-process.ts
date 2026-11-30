@@ -17,12 +17,7 @@ import {
 import { and, desc, eq } from "drizzle-orm";
 import { constantTimeEqual } from "../crypto";
 import type { Database } from "../db/index";
-import {
-  billingProviderEvents,
-  clicks,
-  mobileAttributionTokens,
-  partners as partnerTable,
-} from "../db/schema/index";
+import { billingProviderEvents, clicks, mobileAttributionTokens } from "../db/schema/index";
 import type { JobSender } from "../queue";
 import {
   type AppleIapEnv,
@@ -140,7 +135,7 @@ async function resolveAppleAttribution(
   db: Database,
   transaction: AppleDecodedTransaction,
   claim?: { attributionId?: string; externalAccountId?: string; purchasedAt: Date },
-): Promise<{ clickId: string | null; promotionCodePartnerId: string | null }> {
+): Promise<{ clickId: string | null }> {
   let clickId: string | null = null;
   let derivedClickId: string | null = null;
   if (transaction.appAccountToken) {
@@ -161,7 +156,7 @@ async function resolveAppleAttribution(
       if (derivedClickId) {
         // Every StoreKit 2 UUID converts syntactically to a clk_... string, so verify a real click
         // exists before treating appAccountToken as a direct click UUID (otherwise an app's own
-        // user UUID would shadow inline externalAccountId binding or VIP offerIdentifier fallback).
+        // user UUID would shadow inline externalAccountId binding).
         const [directClick] = await db
           .select({ id: clicks.id })
           .from(clicks)
@@ -181,23 +176,12 @@ async function resolveAppleAttribution(
     });
   }
 
-  // Fallback for VIP external App Store Offer Code links (no matching click): match partner.appleOfferId.
-  let promotionCodePartnerId: string | null = null;
-  const offerIdentifier = transaction.offerIdentifier?.trim();
-  if (offerIdentifier && !clickId) {
-    const [offerPartner] = await db
-      .select({ id: partnerTable.id })
-      .from(partnerTable)
-      .where(eq(partnerTable.appleOfferId, offerIdentifier));
-    promotionCodePartnerId = offerPartner?.id ?? null;
-  }
-
   // Preserve derivedClickId as a final fallback so synthetic install-check UUIDs still resolve.
-  if (!clickId && !promotionCodePartnerId && derivedClickId) {
+  if (!clickId && derivedClickId) {
     clickId = derivedClickId;
   }
 
-  return { clickId, promotionCodePartnerId };
+  return { clickId };
 }
 
 function createConfiguredAppleClient(
