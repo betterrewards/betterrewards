@@ -32,8 +32,9 @@ Connect in one click (recommended):
    **Authorize**. The product form is prefilled from this instance's Settings. You come back to
    your instance, connected. The instance creates its own Ed25519 key, keeps the private half
    encrypted with `AUTH_SECRET`, and registers the public half with the network.
-3. Tick the programs to list. They appear in the directory once the network has approved your
-   product and your landing page's domain is verified (on the network, under your company).
+3. Publish the product on the network and tick the programs to list. They appear in the directory
+   once the company is approved and the landing page's domain is verified. New products under an
+   already approved company do not need another review.
 
 Prefer to manage the key yourself, or connect without a browser on the network? Connect with a
 registration code instead:
