@@ -318,7 +318,6 @@ export async function startOAuthConnect(
   url.searchParams.set("name", product.name);
   if (product.websiteUrl) url.searchParams.set("website_url", product.websiteUrl);
   if (product.logoUrl) url.searchParams.set("logo_url", product.logoUrl);
-  if (product.about) url.searchParams.set("about", product.about);
   const cookieValue = encryptNetworkSecret(
     env.AUTH_SECRET,
     JSON.stringify({ state, codeVerifier }),
@@ -638,14 +637,50 @@ function isUnsupportedEndpoint(error: unknown): boolean {
   return error instanceof ProtocolError && error.status === 404 && error.code === "not_found";
 }
 
-async function productSnapshot(db: Database, appUrl: string): Promise<UpsertProduct> {
-  const [row] = await db.select().from(settings).limit(1);
-  return upsertProductSchema.parse({
+const PRODUCT_FIELD_LABELS: Record<string, string> = {
+  name: "Product name",
+  websiteUrl: "Website",
+  logoUrl: "Logo URL",
+  about: "About your product",
+};
+
+/**
+ * The product the network shows for this instance, from Settings. A value the network would
+ * refuse (saved before the current limits) is reported by its Settings label instead of a raw
+ * validation error, so the owner knows what to fix.
+ */
+export function productSnapshotFromSettings(
+  row:
+    | {
+        businessName?: string | null;
+        websiteUrl?: string | null;
+        logoUrl?: string | null;
+        about?: string | null;
+      }
+    | undefined,
+  appUrl: string,
+): UpsertProduct {
+  const parsed = upsertProductSchema.safeParse({
     name: row?.businessName?.trim() || new URL(appUrl).hostname,
     websiteUrl: row?.websiteUrl?.trim() || null,
     logoUrl: row?.logoUrl?.trim() || null,
     about: row?.about?.trim() || null,
   });
+  if (parsed.success) return parsed.data;
+  const fields = [
+    ...new Set(
+      parsed.error.issues.map((issue) => PRODUCT_FIELD_LABELS[String(issue.path[0])] ?? "Product"),
+    ),
+  ];
+  throw new ServiceError(
+    "invalid_product_settings",
+    `Fix ${fields.join(", ")} in Settings before connecting to the network.`,
+  );
+}
+
+async function productSnapshot(db: Database, appUrl: string): Promise<UpsertProduct> {
+  const [row] = await db.select().from(settings).limit(1);
+  return productSnapshotFromSettings(row, appUrl);
 }
 
 /**

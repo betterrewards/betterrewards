@@ -435,7 +435,9 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
     const requests = network.state.bodies.length;
     await db.update(settings).set({ websiteUrl: "http://www.saas.example.com" });
     try {
-      await expect(syncNetwork(db, config, deps())).rejects.toThrow("must be https");
+      await expect(syncNetwork(db, config, deps())).rejects.toThrow(
+        "Fix Website in Settings before connecting to the network.",
+      );
       expect(network.state.bodies).toHaveLength(requests);
     } finally {
       await db.update(settings).set({ websiteUrl: "https://www.saas.example.com" });
@@ -756,7 +758,8 @@ describe.skipIf(!hasTestDatabase)(
       expect(authUrl.searchParams.get("name")).toBe("Acme SaaS");
       expect(authUrl.searchParams.get("website_url")).toBe("https://acme.example.com");
       expect(authUrl.searchParams.get("logo_url")).toBe("https://acme.example.com/logo.png");
-      expect(authUrl.searchParams.get("about")).toBe("Developer tools for modern teams.");
+      // About is synced right after connecting, so it is not carried in the URL.
+      expect(authUrl.searchParams.get("about")).toBeNull();
       state.expectedChallenge = authUrl.searchParams.get("code_challenge") ?? "";
       const stateParam = authUrl.searchParams.get("state") ?? "";
 
