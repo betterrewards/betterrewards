@@ -1,5 +1,8 @@
 export type BetterRewardsPluginProps = {
-  /** Base URL of your self-hosted betterrewards instance, e.g. https://rewards.your-app.com */
+  /**
+   * Base URL of your self-hosted betterrewards instance, e.g. https://rewards.your-app.com.
+   * `BetterRewardsProvider` uses it when it gets no `instanceUrl` prop.
+   */
   instanceUrl?: string;
   /**
    * Domains for both iOS Universal Links and Android App Links (e.g. ["your-app.com", "go.your-app.com"]).
@@ -8,7 +11,10 @@ export type BetterRewardsPluginProps = {
   domains?: string[];
   /** Explicit iOS Associated Domains (e.g. ["applinks:your-app.com"]). Merged with `domains`. */
   associatedDomains?: string[];
-  /** Enable Google Play Install Referrer integration on Android (default: true). */
+  /**
+   * Read the Google Play Install Referrer on Android's first launch (default: true).
+   * `BetterRewardsProvider` follows it unless `captureInstallReferrer` is passed.
+   */
   androidInstallReferrer?: boolean;
 };
 

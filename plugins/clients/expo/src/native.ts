@@ -44,3 +44,66 @@ export function getNativeModule(): BetterRewardsNativeModule {
     },
   };
 }
+
+/** Options the Expo Config Plugin writes to `expo.extra.betterrewards` at build time. */
+export type BetterRewardsPluginConfig = {
+  instanceUrl?: string;
+  androidInstallReferrer?: boolean;
+};
+
+declare const require: ((id: string) => unknown) | undefined;
+
+function loadExpoConstants(): unknown {
+  // Metro treats a require inside try/catch as optional, so apps without expo-constants still bundle.
+  try {
+    return typeof require === "function" ? require("expo-constants") : null;
+  } catch {
+    return null;
+  }
+}
+
+function extraFromManifest(manifest: unknown): unknown {
+  if (typeof manifest === "string") {
+    try {
+      return extraFromManifest(JSON.parse(manifest));
+    } catch {
+      return undefined;
+    }
+  }
+  return isRecord(manifest) ? manifest.extra : undefined;
+}
+
+function extraFromConstants(mod: unknown): unknown {
+  if (!isRecord(mod)) return undefined;
+  const constants = isRecord(mod.default) ? mod.default : mod;
+  if (isRecord(constants.expoConfig)) return constants.expoConfig.extra;
+  return extraFromManifest(constants.manifest);
+}
+
+function extraFromNative(root: unknown): unknown {
+  if (!isRecord(root) || !isRecord(root.expo) || !isRecord(root.expo.modules)) return undefined;
+  const native = root.expo.modules.ExponentConstants;
+  return isRecord(native) ? extraFromManifest(native.manifest) : undefined;
+}
+
+/**
+ * Reads the options written by the Config Plugin, through `expo-constants` when the app has it,
+ * otherwise from the embedded manifest of the native constants module. Returns null when the
+ * plugin is not configured.
+ */
+export function readPluginConfig(
+  load: () => unknown = loadExpoConstants,
+  root: unknown = globalThis,
+): BetterRewardsPluginConfig | null {
+  for (const extra of [extraFromConstants(load()), extraFromNative(root)]) {
+    if (!isRecord(extra) || !isRecord(extra.betterrewards)) continue;
+    const { instanceUrl, androidInstallReferrer } = extra.betterrewards;
+    const config: BetterRewardsPluginConfig = {};
+    if (typeof instanceUrl === "string" && instanceUrl.trim()) config.instanceUrl = instanceUrl;
+    if (typeof androidInstallReferrer === "boolean") {
+      config.androidInstallReferrer = androidInstallReferrer;
+    }
+    if (Object.keys(config).length > 0) return config;
+  }
+  return null;
+}

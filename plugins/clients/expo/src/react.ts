@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { type BetterRewardsClient, createBetterRewardsClient } from "./client";
+import { type BetterRewardsPluginConfig, readPluginConfig } from "./native";
 import type {
   BetterRewardsExpoOptions,
   LinkingLike,
@@ -41,7 +42,10 @@ export type BetterRewardsContextValue = {
 };
 
 export type BetterRewardsProviderProps = {
-  /** Base URL of your self-hosted betterrewards instance, e.g. https://rewards.acme.com */
+  /**
+   * Base URL of your self-hosted betterrewards instance, e.g. https://rewards.acme.com.
+   * Defaults to the Config Plugin's `instanceUrl`.
+   */
   instanceUrl?: string;
   /** Optional pre-configured client (takes precedence over `instanceUrl` and other client options). */
   client?: BetterRewardsClient;
@@ -49,10 +53,24 @@ export type BetterRewardsProviderProps = {
   linking?: LinkingLike;
   /** Pass `Purchases` from `react-native-purchases` to sync `betterrewards_referral` automatically. */
   revenueCat?: RevenueCatLike;
-  /** Capture Android Play Install Referrer on launch (default: true; safe no-op on iOS). */
+  /**
+   * Capture Android Play Install Referrer on launch (safe no-op on iOS). Defaults to the Config
+   * Plugin's `androidInstallReferrer`, or true.
+   */
   captureInstallReferrer?: boolean;
   children?: ReactNode;
 } & Omit<BetterRewardsExpoOptions, "instanceUrl">;
+
+/** Explicit provider props win over the Config Plugin's options. */
+export function resolveProviderOptions(
+  props: { instanceUrl?: string; captureInstallReferrer?: boolean },
+  plugin: BetterRewardsPluginConfig | null,
+): { instanceUrl: string | undefined; captureInstallReferrer: boolean } {
+  return {
+    instanceUrl: props.instanceUrl || plugin?.instanceUrl,
+    captureInstallReferrer: props.captureInstallReferrer ?? plugin?.androidInstallReferrer ?? true,
+  };
+}
 
 const BetterRewardsContext = createContext<BetterRewardsContextValue | null>(null);
 
@@ -68,18 +86,25 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     now,
     linking,
     revenueCat,
-    captureInstallReferrer = true,
     children,
   } = props;
+
+  const pluginConfig = useMemo(() => readPluginConfig(), []);
+  const { instanceUrl: resolvedUrl, captureInstallReferrer } = resolveProviderOptions(
+    { instanceUrl, captureInstallReferrer: props.captureInstallReferrer },
+    pluginConfig,
+  );
 
   const paramsKey = (params ?? []).join(",");
   const client = useMemo(() => {
     if (providedClient) return providedClient;
-    if (!instanceUrl) {
-      throw new Error("BetterRewardsProvider requires either `instanceUrl` or `client`.");
+    if (!resolvedUrl) {
+      throw new Error(
+        "BetterRewardsProvider requires `instanceUrl` (as a prop or in the Config Plugin) or `client`.",
+      );
     }
     return createBetterRewardsClient({
-      instanceUrl,
+      instanceUrl: resolvedUrl,
       params: paramsKey ? paramsKey.split(",") : undefined,
       storage,
       platform,
@@ -87,7 +112,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       timeoutMs,
       now,
     });
-  }, [providedClient, instanceUrl, paramsKey, storage, platform, fetchImpl, timeoutMs, now]);
+  }, [providedClient, resolvedUrl, paramsKey, storage, platform, fetchImpl, timeoutMs, now]);
 
   const [clickId, setClickId] = useState<string | null>(null);
   const [referral, setReferral] = useState<Referral | null>(null);

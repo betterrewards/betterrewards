@@ -22,7 +22,8 @@ plugins/clients/expo/
 │   ├── build.gradle
 │   └── src/main/java/network/betterrewards/expo/BetterRewardsExpoModule.kt
 └── test/
-    └── client.test.ts        # Vitest unit tests
+    ├── client.test.ts        # Vitest unit tests
+    └── config.test.ts        # Config Plugin options reaching the provider
 ```
 
 ## Usage
@@ -55,7 +56,6 @@ import { BetterRewardsProvider } from "@betterrewards/expo";
 export default function RootLayout() {
   return (
     <BetterRewardsProvider
-      instanceUrl="https://rewards.your-app.com"
       linking={Linking}
       revenueCat={Purchases} // syncs betterrewards_referral to RevenueCat whenever it changes
     >
@@ -64,6 +64,10 @@ export default function RootLayout() {
   );
 }
 ```
+
+The provider reads `instanceUrl` and `androidInstallReferrer` from the Config Plugin through
+`expo-constants` (or the native manifest when it is not installed), so they are set once; props
+of the same name (`instanceUrl`, `captureInstallReferrer`) override them.
 
 The provider captures Universal Links / App Links and the Android Play Install Referrer, and keeps
 the click id in `expo-secure-store` when it is installed (or pass `storage`). With RevenueCat,

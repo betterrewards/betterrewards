@@ -3,7 +3,12 @@ export {
   createBetterRewardsClient,
   type BetterRewardsClient,
 } from "./client";
-export { getNativeModule, type BetterRewardsNativeModule } from "./native";
+export {
+  getNativeModule,
+  readPluginConfig,
+  type BetterRewardsNativeModule,
+  type BetterRewardsPluginConfig,
+} from "./native";
 export {
   BetterRewardsProvider,
   useBetterRewards,
