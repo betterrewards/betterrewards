@@ -19,12 +19,14 @@ Plugins are split into two layers:
 
 | Plugin | Package | Provider | Status |
 |---|---|---|---|
-| [Stripe](billing/stripe/README.md) | `@betterrewards/stripe` | Stripe Checkout, Customers, Subscriptions, PaymentIntents | Production |
-| [Apple IAP](billing/apple-iap/README.md) | `@betterrewards/apple-iap` | StoreKit 2 `appAccountToken`, Promotional Offers & Server Notifications V2 | Production |
-| [Google Play](billing/google-play/README.md) | `@betterrewards/google-play` | Play Billing `obfuscatedAccountId`, RTDN Pub/Sub & Play Developer API v3 | Production |
+| [Stripe](billing/stripe/README.md) | `@betterrewards/stripe` | Reference for the Stripe side of web attribution (integrations copy the inline code, no package) | Reference |
+| [Apple IAP](billing/apple-iap/README.md) | `@betterrewards/apple-iap` | StoreKit 2 `appAccountToken`, App Store Server API (Get Transaction Info, 12-hourly Get Notification History) | Production |
+| [Google Play](billing/google-play/README.md) | `@betterrewards/google-play` | Play Billing `obfuscatedAccountId`, Play Developer API v3, 12-hourly reconciliation, optional RTDN Pub/Sub | Production |
+| [RevenueCat](billing/revenuecat/README.md) | `@betterrewards/revenuecat` | One webhook for App Store, Google Play, Test Store and Web Billing; `betterrewards_referral` subscriber attribute | Production |
 
 ## Conventions
 
-- Every plugin is an independent workspace package (`@betterrewards/<name>`).
+- Every plugin is an independent workspace package (`@betterrewards/<name>`). They are not
+  published to npm yet; they are used from this repository.
 - Shared low-level attribution constants live in `packages/sdk` (`@betterrewards/sdk`), which also re-exports `@betterrewards/stripe` for backwards compatibility.
 - Keep heavy platform SDKs (`expo`, `react-native`, native SDKs) out of workspace dependencies so the server monorepo, Docker image, and serverless builds stay lean.

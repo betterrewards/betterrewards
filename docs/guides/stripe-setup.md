@@ -111,7 +111,7 @@ stripe listen --forward-to localhost:3000/api/stripe/webhook   # prints a whsec_
 stripe trigger checkout.session.completed
 ```
 
-Events show up under Admin → Stripe → Event log, with what processing decided (attributed,
+Events show up under Integrations → Stripe → Event log, with what processing decided (attributed,
 earned, skipped and why).
 
 ## What is commissioned

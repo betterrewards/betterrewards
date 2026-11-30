@@ -14,7 +14,7 @@ Each story names the test that covers it. Paths are relative to the repository r
   that email and get full access; anyone else who signs up is a partner account, never an admin.
   *(`apps/app/test/db/owner.test.ts`)*
 - **O2.** As the owner, I connect my own Stripe account with a restricted key and a webhook
-  endpoint, and see which permissions are granted. *(Admin → Stripe; [stripe-setup](../guides/stripe-setup.md))*
+  endpoint, and see which permissions are granted. *(Integrations → Stripe; [stripe-setup](../guides/stripe-setup.md))*
 - **O3.** As the owner, I import my Stripe products so a program can pay only on some of them.
   *(`calculateCommissionableRevenue`, `packages/core/test/rules.test.ts`)*
 - **O4.** As the owner, I add admins to my team and remove them.
@@ -76,6 +76,10 @@ Each story names the test that covers it. Paths are relative to the repository r
   netted, small balances carried over. *(`packages/core/test/payouts.test.ts`, `acceptance.test.ts` step 6)*
 - **O23.** As an admin, I export the batch as CSV, pay partners myself, and mark payouts paid.
   *(`acceptance.test.ts` steps 6 and 7)*
+- **O23a.** As the owner, I connect PayPal Payouts or Wise and pay a batch in one click from my
+  own account; payouts are Submitted, then Paid or Failed when PayPal or Wise confirms, and a
+  retry never pays twice. Partners only see the payout methods my channels can pay.
+  *(`payout-providers.test.ts`)*
 - **O24.** As the owner, my own system receives a signed `payout.confirmed` when a payout is
   marked paid, keyed by the partner's external id, retried until it answers 2xx.
   *(`apps/app/test/e2e/worker-jobs.test.ts`)*
@@ -102,6 +106,25 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **O33.** I invite people by email, and reject applicants with a reason. *(`journeys.test.ts`)*
 - **O34.** Before paying, I see who is ready and who is held back; partners with no payout method
   stay out and are told. I mark a whole batch paid. *(`journeys.test.ts`, `scripts/e2e-stripe`)*
+
+### Mobile apps
+
+- **O35.** As the owner, I connect the App Store (In-App Purchase key), Google Play (service
+  account) or RevenueCat (one webhook), and test with sandbox purchases that never create live
+  commissions. *(`apple-iap.test.ts`,
+  `google-play.test.ts`, `revenuecat.test.ts`)*
+- **O36.** My app reports a StoreKit 2 `transactionId` or Play `purchaseToken` to
+  `POST /api/track/conversion`; the instance verifies it with Apple or Google, never trusting the
+  amount from the device, and books the commission. *(`apple-iap.test.ts`, `google-play.test.ts`)*
+- **O37.** Renewals, refunds and expirations are reconciled every 12 hours without changing my
+  own store notification setup. *(`apple-iap.test.ts`, `google-play.test.ts`)*
+- **O38.** A user who types a partner code in the app (`POST /api/track/attribution`) is
+  attributed without counting as a link click. *(`google-play.test.ts`)*
+- **O39.** If my app already uses its own user id as `appAccountToken` / `obfuscatedAccountId`, I
+  report it as `externalAccountId`; it is checked against the store's signed data before it is
+  bound. *(`apple-iap.test.ts`, `google-play.test.ts`)*
+- **O40.** Referred users see the program's referral SKU or Play offer on the paywall
+  (`mobileOffers`). *(`apple-iap.test.ts`)*
 
 ## Partners
 

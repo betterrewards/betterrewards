@@ -9,8 +9,8 @@
 
 ### The partner program you own.
 
-Self-hosted referral tracking and partner commissions for your SaaS,<br>
-running next to your product and reading payments from **your own Stripe account**.
+Self-hosted referral tracking and partner commissions for your SaaS and mobile app,<br>
+reading payments from **your own** Stripe, App Store, Google Play or RevenueCat.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/betterrewards/betterrewards/ci.yml?branch=main&style=flat&label=CI&labelColor=17183b&color=1c2bb5)](https://github.com/betterrewards/betterrewards/actions/workflows/ci.yml)
 [![Stripe end-to-end](https://img.shields.io/github/actions/workflow/status/betterrewards/betterrewards/e2e-stripe.yml?branch=main&style=flat&label=Stripe%20end-to-end&labelColor=17183b&color=1c2bb5)](https://github.com/betterrewards/betterrewards/actions/workflows/e2e-stripe.yml)
@@ -26,13 +26,15 @@ running next to your product and reading payments from **your own Stripe account
 
 ## Why betterrewards
 
-- **Your Stripe, your money.** Commissions are computed from payments in your own Stripe account.
-  Money never flows through betterrewards or any third party: you pay partners yourself and
-  mark them paid. No platform fee, no revenue share.
+- **Your billing, your money.** Commissions are computed from payments in your own Stripe
+  account, App Store, Google Play or RevenueCat. Money never flows through betterrewards: you pay
+  partners from your own accounts, by hand or in one click through PayPal or Wise. No platform
+  fee, no revenue share.
 - **Your brand.** It runs on your domain with your name and logo on the sign-in page, the
   partner portal, the tab icon and every email.
 - **Your data.** One Postgres database you own. MIT licensed, so anyone can run, change and host it.
-- **Numbers you can trust.** Every commission traces back to a verified Stripe payment, in an
+- **Numbers you can trust.** Every commission traces back to a payment verified with Stripe,
+  Apple or Google, in an
   append-only ledger that the database itself enforces. Refunds and chargebacks during the hold
   period reverse it.
 
@@ -44,12 +46,14 @@ flowchart LR
   B --> C["Click id written into<br/>Stripe at checkout"]
   C --> D["Stripe webhook:<br/>paid, refunded, disputed"]
   D --> E["Ledger: pending → approved<br/>after the hold period"]
-  E --> F["Payout batch and CSV<br/>you pay, mark paid"]
+  E --> F["Payout batch: by hand,<br/>or via PayPal / Wise"]
   F --> G["Signed payout.confirmed<br/>to your systems"]
 ```
 
 Renewals are attributed through Stripe, without cookies, and a partner's Stripe promotion code
-beats a click.
+beats a click. In iOS and Android apps the click id travels in StoreKit's `appAccountToken`, Play
+Billing's `obfuscatedAccountId` or a RevenueCat attribute, and the instance verifies each purchase
+with Apple or Google before crediting it.
 
 ## What's inside
 
@@ -63,8 +67,11 @@ beats a click.
   hold period; end dates and archiving. A program's Stripe coupon applies only to its products.
 - **Recruiting:** a branded join page with full terms, an optional partner agreement, email
   invitations and self-referral blocking.
-- **Payouts:** who is ready, batches per partner and currency on a payout day you choose, CSV
-  export, "mark all paid", statements and a signed `payout.confirmed` webhook.
+- **Billing:** Stripe for the web; App Store (StoreKit 2), Google Play Billing or RevenueCat for
+  iOS and Android, with an Expo SDK. Renewals and refunds are reconciled automatically.
+- **Payouts:** who is ready, batches per partner and currency on a payout day you choose; pay in
+  one click through the PayPal Payouts or Wise API, or by hand with the CSV and "mark all paid";
+  statements and a signed `payout.confirmed` webhook.
 - **Insight:** analytics by time range, program, partner, traffic source and channel;
   conversions with what was sold; an audit log.
 - **Setup:** a setup wizard and a guided tracking install with a live check. Add admins to
@@ -110,12 +117,13 @@ needed. Add your own domain in the dashboard afterwards; no code change.
 | HTTPS | optional Caddy profile | Vercel domains | Cloudflare custom domains |
 | Guide | [Quickstart](#quickstart) below | [Deploy on Vercel](docs/guides/deploy-vercel.md) | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) |
 
-Every option needs a Stripe account and a way to send email (sign-in is by magic link).
+Every option needs a billing provider (Stripe, App Store, Google Play or RevenueCat) and a way
+to send email (sign-in is by magic link).
 
 ## Quickstart
 
 With Docker. You need Docker, a way to send email (SMTP or [Resend](https://resend.com)) and a
-Stripe account.
+billing provider: Stripe for the web, or App Store, Google Play or RevenueCat for apps.
 
 ```sh
 cp .env.example .env
@@ -161,7 +169,9 @@ docker compose --profile https up -d
 |---|---|
 | [Stripe setup](docs/guides/stripe-setup.md) | restricted key permissions and webhook events |
 | [Tracking and domains](docs/guides/tracking-and-domains.md) | the snippet, short links, passing the click id to Stripe, the Safari cookie caveat |
-| [Payouts and webhooks](docs/guides/payouts-and-webhooks.md) | CSV payouts and `payout.confirmed` |
+| [Payouts and webhooks](docs/guides/payouts-and-webhooks.md) | PayPal and Wise API payouts, CSV payouts and `payout.confirmed` |
+| [Web integration](https://betterrewards.network/docs/install-tracking) | the snippet and Stripe Checkout for Next.js, TanStack Start, React Router, Nuxt, SvelteKit, Astro, Express and Hono |
+| [Mobile apps](https://betterrewards.network/docs/integrate-expo) | Expo, App Store, Google Play and RevenueCat |
 | [Deploy on Vercel](docs/guides/deploy-vercel.md) | the button, or by hand; what Hobby and Pro change |
 | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) | the button, or by hand; Hyperdrive and Email Service |
 | [Network](docs/guides/network.md) | the optional listing on betterrewards.network (off by default) |
@@ -186,10 +196,12 @@ pnpm typecheck && pnpm build
 
 | Path | Contents |
 |---|---|
-| `apps/app` | TanStack Start: admin UI, partner portal, API, Stripe webhook and tracking routes; built for Node (Docker), Vercel (`BR_TARGET=vercel`) or as a Cloudflare Worker (`BR_TARGET=cloudflare`) |
+| `apps/app` | TanStack Start: admin UI, partner portal, API, billing and payout webhooks, tracking routes; built for Node (Docker), Vercel (`BR_TARGET=vercel`) or as a Cloudflare Worker (`BR_TARGET=cloudflare`) |
 | `apps/worker` | Background jobs and `migrate` (same Docker image, `node worker/index.mjs`) |
 | `packages/core` | Commission rules, ledger, attribution, payouts: pure TypeScript, no framework imports |
-| `packages/sdk` | Browser snippet (`/v1/br.js`, 2.4 KB) and server-side Stripe helpers |
+| `packages/sdk` | Shared attribution constants: cookie and parameter names, the click id format |
+| `plugins/clients` | The browser snippet (`/v1/br.js`, about 2.5 KB gzipped) and the Expo SDK |
+| `plugins/billing` | Apple IAP, Google Play and RevenueCat: verifying purchases and normalizing events; Stripe: the reference for the customer's side (not published) |
 | `packages/protocol` | Wire types and signing for the optional network connection (off by default) |
 | `docs/` | Architecture, guides, product docs, decisions |
 

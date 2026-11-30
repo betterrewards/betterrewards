@@ -75,7 +75,7 @@ On every page of your marketing site and app where visitors can land:
 <script async src="https://rewards.example.com/v1/br.js"></script>
 ```
 
-It is about 2.4 KB, never throws, and does nothing without `?via=` or `?betterrewards_referral=` in the URL.
+It is about 2.5 KB gzipped, never throws, and does nothing without `?via=` or `?betterrewards_referral=` in the URL.
 It sets the cookie `betterrewards_referral` on the widest domain the browser accepts (your registrable domain,
 for example `.example.com`), so `www.example.com` and `app.example.com` share it. To pin the
 domain, add `data-domain="example.com"`. Client-side navigation (`pushState`) is handled.
@@ -91,26 +91,31 @@ await window.BetterRewards.getPromotionCode(); // { code, id } of the partner's 
 
 ## Pass the click id to Stripe
 
-Attribution happens when Stripe tells the instance about a customer or payment that carries
-the click id. Write it at signup **and** checkout. `@betterrewards/sdk` has helpers (they only
-shape parameters; use your own Stripe client):
+Attribution happens when Stripe tells the instance about a payment or customer that carries
+the click id. No package is needed: read the cookie on your server and put it in Stripe metadata.
 
 ```ts
-import { readClickId, referralMetadata, withReferral } from "@betterrewards/sdk";
+const referral = cookies.get("betterrewards_referral"); // set by the snippet
 
-// Signup: tag the Stripe customer, so every future payment is attributed.
-const clickId = readClickId(request.headers.get("cookie"));
-await stripe.customers.create({ email, metadata: { ...referralMetadata(clickId) } });
+// Checkout: one field covers one-time payments and subscriptions, renewals included.
+await stripe.checkout.sessions.create({
+  mode: "subscription",
+  line_items,
+  success_url,
+  ...(referral ? { metadata: { betterrewards_referral: referral } } : {}),
+});
 
-// Checkout: client_reference_id + metadata (and subscription metadata in subscription mode).
-await stripe.checkout.sessions.create(
-  withReferral({ mode: "subscription", customer, line_items, success_url }, clickId),
-);
+// Optional, at signup (long free trials, Safari's 7-day cookie limit): tag the customer once.
+await stripe.customers.create({
+  email,
+  ...(referral ? { metadata: { betterrewards_referral: referral } } : {}),
+});
 ```
 
-Without the SDK, set `client_reference_id` to the click id or
-`metadata: { betterrewards_referral: "<click id>" }` yourself. Values that are not click ids are ignored,
-so an existing `client_reference_id` is safe.
+The same metadata works on a standalone PaymentIntent. The instance also accepts the click id as
+`client_reference_id`, which is what the snippet sets on Payment Links and pricing tables. Values
+that are not click ids are ignored, so passing the cookie through unchecked is safe. Framework
+examples: <https://betterrewards.network/docs/install-tracking>.
 
 ### Check that it works end to end
 

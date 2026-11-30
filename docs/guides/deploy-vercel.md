@@ -120,7 +120,17 @@ Settings → Environment Variables, for **Production**:
 | `BR_TICK_CRON` | optional, Pro only: `* * * * *` |
 
 Everything else in `.env.example` works the same way (`TRACKING_DOMAIN`, `GOOGLE_CLIENT_ID`,
-`STRIPE_API_KEY`, …). Stripe keys can also be pasted on the setup page after signing in.
+`STRIPE_API_KEY`, …). Billing and payout providers are usually connected in the setup wizard
+after signing in (stored encrypted); their variables override that when set:
+
+| Provider | Variables |
+|---|---|
+| Stripe | `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| App Store | `APPLE_IAP_BUNDLE_ID`, `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID`, `APPLE_IAP_PRIVATE_KEY`, `APPLE_IAP_MODE` |
+| Google Play | `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, `GOOGLE_PLAY_WEBHOOK_TOKEN`, `GOOGLE_PLAY_MODE` |
+| RevenueCat | `REVENUECAT_WEBHOOK_SECRET`, `REVENUECAT_MODE` |
+| PayPal payouts | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `PAYPAL_MODE` |
+| Wise payouts | `WISE_API_TOKEN`, `WISE_PROFILE_ID`, `WISE_SCA_PRIVATE_KEY`, `WISE_SOURCE_CURRENCY`, `WISE_MODE` |
 `TRUST_PROXY` defaults to `vercel` (the client IP comes from `X-Vercel-Forwarded-For`).
 
 Preview deployments get their own schedule too. Leave `CRON_SECRET` unset for Preview (or point

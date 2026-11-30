@@ -1,12 +1,13 @@
 # Payouts and outbound webhooks
 
-betterrewards never holds or sends money. It tells you whom to pay, you pay, and you mark
-the payout paid.
+betterrewards never holds money. It tells you whom to pay, and you pay from your own accounts:
+by hand (CSV and PayPal upload file), or in one click through the PayPal Payouts API or the Wise
+API connected to your own PayPal and Wise Business accounts.
 
 ## Lifecycle of a commission
 
 ```
-payment ─▶ pending ──(hold period ends)──▶ approved ──(payout marked paid)──▶ paid
+payment ─▶ pending ──(hold period ends)──▶ approved ──(payout paid)──▶ paid
               │ refund / chargeback            │ manual void (admin)
               ▼                                ▼
        reversal entry or void                void
@@ -15,11 +16,11 @@ payment ─▶ pending ──(hold period ends)──▶ approved ──(payout 
 - **Pending**: within the program's hold period (default 30 days). Refunds and chargebacks
   append a reversal entry, or void the commission when fully refunded.
 - **Approved**: the hold period has passed. Later refunds do not change it.
-- **Paid**: included in a payout you marked paid.
+- **Paid**: included in a payout that you marked paid, or that PayPal or Wise confirmed.
 
 ## Payout batches
 
-Admin → Payouts previews the next batch: who is ready, how they want to be paid, and who is held
+**Payouts** previews the next batch: who is ready, how they want to be paid, and who is held
 back. **Create payout batch** builds it. To do this on a schedule, pick a **Payout day** in
 Settings: partners see the next date, and that day the worker prepares the batch and emails you
 (`PAYOUT_SCHEDULE_CRON` controls when it checks). `PAYOUT_BATCH_CRON` remains for a custom cron.
@@ -32,7 +33,9 @@ and currency:
   and they are emailed to add a method;
 - never converts currencies.
 
-Paying is always manual:
+### Paying by hand
+
+Always available, whatever else you connect:
 
 1. **Download CSV**: `payout_id, partner_id, partner_external_id, partner_name, partner_email,
    currency, amount, amount_minor, program, payout_method, payout_details, legal_name, tax_id`.
@@ -54,11 +57,43 @@ Paying is always manual:
    endpoints (below), and the partner gets an email and a printable statement.
    **Mark failed** with a reason releases the commissions for the next batch and tells the partner.
 
+### Paying through PayPal or Wise
+
+Connect a channel in the setup wizard (step 5, Payouts) or under **Payouts → Payout channels**.
+Only the owner can edit credentials and send API payouts; owners and admins can prepare batches,
+download files, record manual results and sync. Credentials are stored encrypted (AES-256-GCM);
+environment variables take precedence when set.
+
+| Channel | Partners can choose | Setup |
+|---|---|---|
+| PayPal Payouts API | PayPal (email or 13-character Payer ID) | Client ID and Secret of a PayPal Business app, Sandbox or Live, **Test connection**. Optional Webhook ID with `https://<APP_URL>/api/webhooks/paypal` registered in the PayPal Developer Dashboard |
+| Wise API | Local bank transfer (USD ACH, EUR IBAN, GBP, AUD, CAD, CNY business SWIFT, other SWIFT; no Wise account needed), Wise email, Alipay (CNY) | API token, Sandbox or Live, business profile id (**Test connection** lists them), and an RSA SCA key pair generated in betterrewards whose public key you upload to Wise. Optional `https://<APP_URL>/api/webhooks/wise` for `transfers#state-change` |
+
+Partners only see the methods the enabled channels can pay. With no channel enabled, every
+method is offered and you pay by hand.
+
+1. Create the batch as usual (or let the payout day prepare it).
+2. The owner clicks **Pay via PayPal** or **Pay via Wise**. A confirmation shows Sandbox or Live,
+   the number of payouts and the total per currency.
+3. Each payout is locked and moves to **Submitted** with a deterministic idempotency key, so a
+   double click or a retry never pays twice. Network errors keep it Submitted for reconciliation.
+4. When PayPal or Wise confirms, through the webhook or the payout sync (`PAYOUT_SYNC_CRON`, every
+   10 minutes, or **Sync**), the payout becomes **Paid**: commissions are marked paid, the partner
+   is emailed with a statement and `payout.confirmed` is sent to your endpoints.
+5. A failed or returned transfer becomes **Failed**: its commissions go back to the partner's
+   payable balance for the next batch and the partner is told why.
+
+Environment overrides: `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`,
+`PAYPAL_MODE`, `WISE_API_TOKEN`, `WISE_PROFILE_ID`, `WISE_SCA_PRIVATE_KEY`,
+`WISE_SOURCE_CURRENCY`, `WISE_MODE` (see `.env.example`). PayPal Live payouts need Payouts access
+approved on your PayPal Business account; Wise Live transfers need a funded balance.
+
 ## `payout.confirmed` webhook
 
 Optional. Use it to update your own system when you have paid a partner, for example to show
-"paid" in your SaaS or to keep your books in sync. Add an endpoint under Admin → Webhooks
-(owner only). Each payout marked paid is sent once:
+"paid" in your SaaS or to keep your books in sync. Add an endpoint under **Integrations → Outbound
+webhooks** (owner only). Each payout that becomes paid, by hand or through PayPal or Wise, is sent
+once:
 
 ```http
 POST https://your-system.example.com/hooks/rewards
@@ -84,37 +119,51 @@ Idempotency-Key: evt_…
 ```
 
 `amount` is in minor units (1500 = 15.00 USD). `partner_external_id` is the id you set on the
-partner, so you can match them in your own system.
+partner, so you can match them in your own system. `partner_external_id` and `reference` can be
+`null`.
 
 - Respond **2xx** to acknowledge. The notification does not change the payout: it is already
   paid when the event is sent.
 - Any other response or a timeout (10 s) is retried with backoff: 30 s, doubling, up to 6 h
-  between attempts, 24 attempts (about 3.5 days). Admin → Webhooks shows each delivery.
+  between attempts, 24 attempts (about 3.5 days). Integrations → Outbound webhooks shows each
+  delivery.
 - Deliveries can repeat. Deduplicate on `Idempotency-Key` (or `payout_id`).
 
 ### Verifying the signature
 
-The signing secret is shown under Admin → Webhooks → **Show signing secret**. It is derived from
-`AUTH_SECRET`, so rotating `AUTH_SECRET` rotates it. Verify like this:
+The signing secret is shown under Integrations → Outbound webhooks → **Show signing secret**. It
+is derived from `AUTH_SECRET`, so rotating `AUTH_SECRET` rotates it. Compute
+`HMAC-SHA256(secret, "<t>.<raw body>")` in hex over the exact bytes received, compare it to `v1`
+in constant time, and reject timestamps more than 5 minutes from now:
 
 ```ts
-import { verifyWebhookSignature } from "@betterrewards/core";
-
-const ok = await verifyWebhookSignature({
-  secret: process.env.BETTER_REWARDS_WEBHOOK_SECRET!,
-  body: rawBody, // the exact bytes received, before JSON parsing
-  header: request.headers.get("BetterRewards-Signature") ?? "",
-  now: new Date(),
-});
+export async function verifyBetterRewards(rawBody: string, header: string, secret: string) {
+  const parts = Object.fromEntries(header.split(",").map((part) => part.split("=", 2)));
+  const timestamp = Number(parts.t);
+  if (!parts.v1 || Math.abs(Date.now() / 1000 - timestamp) > 300) return false;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${timestamp}.${rawBody}`));
+  const expected = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (expected.length !== parts.v1.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ parts.v1.charCodeAt(i);
+  return diff === 0;
+}
 ```
 
-Or by hand: compute `HMAC-SHA256(secret, "<t>.<raw body>")` in hex and compare it to `v1` in
-constant time. Reject timestamps more than 5 minutes from now.
+Inside this monorepo, `verifyWebhookSignature` in `@betterrewards/core` does the same.
 
 ## Adding a payout provider
 
-`PayoutAdapter` in `packages/core` is the extension point for paying through Stripe Connect,
-PayPal or Wise. None is built in; paying is manual, so funds never pass through betterrewards.
+PayPal and Wise are built in (`apps/app/src/server/payout-providers`), behind the
+`PayoutAdapter` interface in `packages/core`. Another provider, such as Stripe Connect, implements
+the same interface. Money always moves from the owner's own account, never through betterrewards.
 
 ## Notification emails
 
@@ -123,6 +172,6 @@ The worker sends these (queued, retried; skipped with a warning when the worker 
 
 | To | When |
 |---|---|
-| Owner and admins | someone applies on a join page; new applications arrive from the network |
-| Partner | their membership in a program is approved (link to that program's portal) |
-| Partner | a payout is marked paid |
+| Owner and admins | someone applies on a join page; new applications arrive from the network; the scheduled payout batch is ready |
+| Partner | approved, not approved, or invited to a program; first commission from a new customer; commissions passed the hold period; a payout method is needed |
+| Partner | a payout is paid or failed; the program ended |

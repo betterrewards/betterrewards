@@ -25,7 +25,9 @@ plugins/clients/expo/
     └── client.test.ts        # Vitest unit tests
 ```
 
-## Planned usage
+## Usage
+
+Not published to npm yet; use it from this repository.
 
 ```ts
 // app.config.ts
@@ -35,7 +37,8 @@ export default {
       "@betterrewards/expo",
       {
         instanceUrl: "https://rewards.your-app.com",
-        associatedDomains: ["applinks:your-app.com"],
+        // Universal Links (iOS) and App Links (Android, autoVerify) for these domains.
+        domains: ["your-app.com"],
         androidInstallReferrer: true,
       },
     ],
@@ -46,7 +49,7 @@ export default {
 ```tsx
 // app/_layout.tsx
 import { Linking } from "react-native";
-import * as SecureStore from "expo-secure-store";
+import Purchases from "react-native-purchases"; // only with RevenueCat
 import { BetterRewardsProvider } from "@betterrewards/expo";
 
 export default function RootLayout() {
@@ -54,7 +57,7 @@ export default function RootLayout() {
     <BetterRewardsProvider
       instanceUrl="https://rewards.your-app.com"
       linking={Linking}
-      storage={SecureStore}
+      revenueCat={Purchases} // syncs betterrewards_referral to RevenueCat whenever it changes
     >
       <Stack />
     </BetterRewardsProvider>
@@ -62,18 +65,31 @@ export default function RootLayout() {
 }
 ```
 
+The provider captures Universal Links / App Links and the Android Play Install Referrer, and keeps
+the click id in `expo-secure-store` when it is installed (or pass `storage`). With RevenueCat,
+that is all: purchases are attributed through its webhook.
+
+With StoreKit 2 or Play Billing directly, use the paywall helpers:
+
 ```tsx
 // components/Paywall.tsx
 import { useBetterRewards } from "@betterrewards/expo";
 
 export function Paywall() {
   const { referral, applyCode, getPurchaseAttribution, reportConversion } = useBetterRewards();
-  const yearlySku = referral ? (referral.mobileOffers?.appleOfferId ?? "pro_yearly_referral") : "pro_yearly";
+  // Referred visitors see the referral SKU (Pay Up Front Introductory Offer) when configured.
+  const yearlySku = referral?.mobileOffers?.appleOfferId ?? "pro_yearly";
 
   async function onBuy() {
     const attr = await getPurchaseAttribution({ productId: yearlySku });
-    // iOS: attr?.platform === "ios" -> attr.appAccountToken, attr.offerId -> reportConversion({ transactionId })
-    // Android: attr?.platform === "android" -> attr.obfuscatedAccountId, attr.offerId -> reportConversion({ purchaseToken })
+    // iOS: pass attr.appAccountToken to StoreKit 2, then reportConversion({ transactionId })
+    // Android: pass attr.obfuscatedAccountId and attr.offerId to Play Billing,
+    //          then reportConversion({ purchaseToken })
   }
+  // applyCode(code) handles a "Have a code?" field (POST /api/track/attribution).
 }
 ```
+
+Already using your own user id as `appAccountToken` / `obfuscatedAccountId`? Pass
+`reportConversion({ ..., externalAccountId })`: the SDK adds the stored click id and the instance
+checks it against the store's signed data.

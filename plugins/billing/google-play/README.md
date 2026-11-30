@@ -1,9 +1,21 @@
 # `@betterrewards/google-play`
 
-Attribution helpers and RTDN event classifiers for native Android **Google Play Billing** and **Real-Time Developer Notifications (Cloud Pub/Sub)** backed by a self-hosted [betterrewards](../../../README.md) instance.
+Attribution helpers and Play Developer API types for native Android **Google Play Billing**
+purchases backed by a self-hosted [betterrewards](../../../README.md) instance.
 
 ## How it works
 
-1. On purchase, pass `obfuscatedAccountId` (≤ 64 characters) carrying the `betterrewards_referral` or a bound account token.
-2. Google pushes Real-Time Developer Notifications (RTDN) over Cloud Pub/Sub; the worker fetches the verified purchase/order via the Google Play Developer API (`purchases.subscriptionsv2.get` / `purchases.products.get`).
-3. Renewals increment the Google order id (`GPA.xxx..0`, `..1`) and map to `paymentKey = gplay:<orderId>`; `SUBSCRIPTION_REVOKED` and `voidedpurchases.list` map to ledger reversals.
+1. On purchase, pass `obfuscatedAccountId` (up to 64 characters): the click id as is, or your own
+   user id (then report it as `externalAccountId`, bound to the click id).
+2. Report the purchase to `POST /api/track/conversion` with
+   `{ platform: "android", purchaseToken }` (`productId` and `purchaseKind: "one_time"` for
+   one-time products). The instance verifies it with `purchases.subscriptionsv2.get` or
+   `purchases.products.get`, reads the amount actually paid with `orders.get`, and books the
+   commission (`paymentKey = gplay:<orderId>`).
+3. Every 12 hours (`GOOGLE_PLAY_SYNC_CRON`, or **Sync now**), the instance checks subscriptions due
+   for renewal and `voidedpurchases.list` for refunds. No Cloud Pub/Sub is needed; an optional Push
+   Subscription to `/api/webhooks/google-play?token=…` delivers Real-Time Developer Notifications
+   in seconds.
+
+Partner discounts use a Developer-Determined Offer per program, returned to the paywall as
+`mobileOffers.googlePlayOfferId`. Setup: <https://betterrewards.network/docs/connect-google-play>.

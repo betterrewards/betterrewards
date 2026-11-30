@@ -53,7 +53,7 @@ last tick is stored in `job_ticks`, so late or jittered triggers do not silently
 | `packages/sdk` | `@betterrewards/sdk`: shared attribution constants/parsers and backwards-compatible Stripe helper re-exports |
 | `plugins/clients/web` | `@betterrewards/web`: browser snippet (`br.js`), served at `/v1/br.js` |
 | `plugins/clients/expo` | `@betterrewards/expo`: Expo/React Native client, native iOS/Android bridge and Config Plugin |
-| `plugins/billing/stripe` | `@betterrewards/stripe`: dependency-free Checkout, customer and PaymentIntent attribution helpers |
+| `plugins/billing/stripe` | `@betterrewards/stripe`: reference attribution helpers for the customer's Stripe side, used by tests (not published) |
 | `plugins/billing/apple-iap` | `@betterrewards/apple-iap`: App Store Server API client, StoreKit 2 JWS verification and attribution/amount normalization |
 | `plugins/billing/google-play` | `@betterrewards/google-play`: Play Developer API v3 client, RTDN parsing and attribution/amount normalization |
 | `plugins/billing/revenuecat` | `@betterrewards/revenuecat`: webhook authorization/parsing and event normalization |
@@ -86,9 +86,10 @@ session and admin mutations use same-origin CSRF protection.
 
 1. A click receives a server-issued id (`clk_` plus 128 random bits). The instance records its time,
    so the attribution window is enforced server-side and cannot be extended by editing a URL.
-2. The web snippet stores the id in a first-party cookie. The SaaS backend can attach it to Stripe as
-   `client_reference_id`, Checkout/customer/PaymentIntent `metadata.betterrewards_referral`, and
-   subscription metadata (`@betterrewards/stripe` and `@betterrewards/sdk`).
+2. The web snippet stores the id in a first-party cookie. The SaaS backend copies it into Stripe as
+   Checkout, customer or PaymentIntent `metadata.betterrewards_referral` (inline code, no package);
+   the snippet sets `client_reference_id` on Payment Links and pricing tables. The instance accepts
+   either. `@betterrewards/stripe` is the in-repo reference used by the end-to-end tests.
 3. Mobile clients can use the id as StoreKit 2 `appAccountToken` or Play `obfuscatedAccountId`.
    `POST /api/track/attribution` also returns the converted Apple UUID and supports binding an
    app-managed account id. `mobile_attribution_tokens` preserves that binding for renewals.
@@ -136,7 +137,7 @@ and statuses are never trusted.
 
 | Provider | Ingress and attribution | Reconciliation |
 |---|---|---|
-| Apple App Store | `POST /api/track/conversion` verifies a StoreKit transaction through the App Store Server API; attribution uses `appAccountToken`, a bound mobile account or an Apple Offer Code | `APPLE_IAP_SYNC_CRON` pulls signed Notification History for renewals, refunds and expirations |
+| Apple App Store | `POST /api/track/conversion` verifies a StoreKit transaction through the App Store Server API; attribution uses `appAccountToken` or a bound mobile account | `APPLE_IAP_SYNC_CRON` pulls signed Notification History for renewals, refunds and expirations |
 | Google Play | `POST /api/track/conversion` verifies purchase tokens through Play Developer API v3; optional RTDN webhooks use `obfuscatedAccountId` and offer signals | `GOOGLE_PLAY_SYNC_CRON` checks voided purchases and due subscription renewals |
 | RevenueCat | `POST /api/webhooks/revenuecat` verifies the bearer secret and reads the `betterrewards_referral` subscriber attribute; supports App Store, Play, Test Store and Stripe Web Billing events | Provider webhooks are the primary ingress; event ids provide deduplication |
 

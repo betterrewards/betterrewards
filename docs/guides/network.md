@@ -9,7 +9,7 @@ your instance.
 
 | Data | Sent? |
 |---|---|
-| Programs you tick under **Admin → Network**: name, commission rate, duration, hold days, customer discount, landing page URL | Yes |
+| Programs you tick under **Integrations → Network**: name, commission rate, duration, hold days, customer discount, landing page URL | Yes |
 | Decisions on applications that came from the network (approved / rejected) | Yes |
 | Daily counts: clicks, new referred customers, active partners, commission totals per currency | Yes |
 | For partners who joined through the network and agreed to link their profile: lifetime counts of referred customers, active customers, approved and voided commissions (no amounts) | Yes |
@@ -22,20 +22,29 @@ it with you.
 
 ## Setup
 
-1. Create a key on the server and put it in `.env`:
+Connect in one click (recommended):
+
+1. On the last step of the setup wizard, or under **Integrations → Network**, click **Connect to
+   betterrewards.network** (the wizard calls it **Connect with OAuth**).
+2. Sign in on the network (or create your account), name your company and click **Authorize**.
+   You come back to your instance, connected. The instance creates its own Ed25519 key, keeps the
+   private half encrypted with `AUTH_SECRET`, and registers the public half with the network.
+3. Tick the programs to list. They appear in the directory once the network has approved your
+   company and your landing page's domain is verified (on the network, under your company).
+
+Prefer to manage the key yourself, or connect without a browser on the network? Connect with a
+registration code instead:
+
+1. Create a key and put it in the environment of the app and the worker:
 
    ```sh
    docker compose run --rm worker node worker/index.mjs create-network-key
    # NETWORK_PRIVATE_KEY=<printed value>
    ```
 
-   The private key stays in the environment; the database stores only its public half.
-2. Restart the app and the worker (`docker compose up -d`).
-3. On the network, create a company, verify your domain and create a registration code.
-4. In **Admin → Network**, paste the code and connect. (The Network menu item appears once a
-   key is set or a connection exists; before that, open it from Settings → More.) Tick the programs to list. They appear
-   in the directory once the network approved your company and your landing page's domain is
-   verified.
+2. On the network, create a company, verify your domain and create a registration code.
+3. Under **Integrations → Network**, choose **Or connect with a registration code**, paste it
+   and connect.
 
 The worker syncs every two minutes (`NETWORK_SYNC_CRON`): it publishes changed listings,
 pulls new applications and sends your decisions. A daily report goes out after midnight UTC
@@ -50,7 +59,7 @@ switcher. Applications show the partner's network reputation (level and counts r
 other companies) next to their channels.
 
 
-1. A partner applies on the network. The application shows up under **Admin → Network**.
+1. A partner applies on the network. The application shows up under **Integrations → Network**.
 2. You approve or reject it. The network tells the partner.
 3. An approved partner clicks **Share details** on the network. Their browser comes to
    `/api/network/link` on your instance, goes to the network's consent page, and returns to
@@ -61,14 +70,18 @@ other companies) next to their channels.
 
 ## Rotating the key
 
+Connected in one click? Disconnect and connect again: the instance creates a new key. With a key
+in the environment:
+
 1. `create-network-key` for a new key.
 2. Put the current value of `NETWORK_PRIVATE_KEY` into `NETWORK_PREVIOUS_PRIVATE_KEY` and the
    new key into `NETWORK_PRIVATE_KEY`; restart the app and the worker. Syncing keeps working
    with the previous key.
-3. Admin → Network → **Rotate key** (owner). The network now only accepts the new key.
+3. Integrations → Network → **Rotate key** (owner). The network now only accepts the new key.
 4. Remove `NETWORK_PREVIOUS_PRIVATE_KEY`.
 
 ## Disconnecting
 
-**Admin → Network → Disconnect** removes your listings from the directory. Partners you
-already have keep working.
+**Integrations → Network → Disconnect** removes your listings from the directory and closes
+the partners' live balances and sign-in from the network. Partners you already have keep working
+on your instance. Connecting again restores the listings with a new key.

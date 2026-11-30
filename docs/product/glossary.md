@@ -34,7 +34,11 @@ discount. A redeemed code attributes the checkout to its partner and beats a cli
 
 **Click**: one tracked visit through a partner's link, with an id (`clk_…`) and a timestamp
 recorded by the instance. A *visit* is a click not flagged as a bot. Clicks are analytics; only
-the click id carried into Stripe attributes revenue.
+the click id carried into Stripe or a store purchase attributes revenue.
+
+**Attribution id**: the same `clk_…` id, also issued when someone types a partner code in an app
+(`POST /api/track/attribution`, source *code*); code entries are not counted as link clicks.
+On the web it lives in the `betterrewards_referral` cookie and Stripe metadata key.
 
 **Attribution window**: how long after a click a checkout can still be attributed to it
 (per program, default 90 days). The referral cookie is set to last this long too.
@@ -42,7 +46,8 @@ the click id carried into Stripe attributes revenue.
 **Attribution model**: per program, which click counts when a visitor clicks links from several
 partners: the latest (default) or the first.
 
-**Referral**: an attributed Stripe customer, linked to one partner. Created on the customer's
+**Referral**: an attributed customer (a Stripe customer, an App Store original transaction, a
+Google Play purchase or a RevenueCat app user), linked to one partner. Created on the customer's
 first attributed checkout or payment; every later payment of the customer resolves through it.
 
 **Commissionable revenue**: the eligible line totals of a payment after discounts and minus
@@ -62,5 +67,22 @@ netting reversals and applying per-currency minimums.
 
 **Mark paid**: the owner or an admin confirms a payout was paid outside betterrewards. Its
 entries become paid and a signed `payout.confirmed` notification is sent.
+
+**Payout channel**: PayPal Payouts or Wise, connected with the owner's own credentials. The owner
+pays a batch in one click; payouts are *submitted*, then *paid* or *failed* when the provider
+confirms. Manual payouts are always available.
+
+**Billing provider**: where payments come from: Stripe (web), the App Store (StoreKit 2), Google
+Play Billing or RevenueCat. Each reports which platforms it covers (web, iOS, Android).
+
+**Conversion report**: an app's `POST /api/track/conversion` with a StoreKit 2 `transactionId`
+or a Play `purchaseToken`. The instance verifies it with Apple or Google before booking anything.
+
+**Account token**: the field that carries the attribution id through a store purchase: StoreKit's
+`appAccountToken` (the click id as a UUID) or Play Billing's `obfuscatedAccountId`. An app that
+uses it for its own user id reports that id as `externalAccountId` instead.
+
+**Mobile offers**: a program's referral SKU (App Store, typically with a Pay Up Front
+Introductory Offer) and Play offer id, returned to the paywall for referred users.
 
 **Outbound webhook**: a signed HTTP POST from the instance to an endpoint the owner configures.
