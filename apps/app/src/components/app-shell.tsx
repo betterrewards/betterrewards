@@ -77,7 +77,7 @@ export function AppShell(props: {
           to={props.account.to}
           className="hidden items-center gap-3 rounded-2xl border border-sidebar-foreground/20 bg-sidebar-foreground/10 p-2.5 transition-colors hover:bg-sidebar-foreground/15 md:flex"
         >
-          <span className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-chart-2 font-display text-lg text-[#17183b]">
+          <span className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-[#17183b] font-display text-lg text-[#fcebd2]">
             {displayName.charAt(0).toUpperCase()}
           </span>
           <span className="min-w-0">
@@ -93,7 +93,9 @@ export function AppShell(props: {
               {group.label ? (
                 <span
                   aria-hidden="true"
-                  className="px-2.5 pt-3.5 pb-1.5 text-[11px] font-semibold tracking-[0.18em] text-[#fac28e] uppercase first:pt-0 max-md:hidden"
+                  // Each label is the first child of its own group, so `first:` cannot tell the
+                  // top group apart: space every group but the first from the items above it.
+                  className={`px-2.5 pb-1.5 text-[11px] font-semibold tracking-[0.18em] text-[#fac28e] uppercase max-md:hidden ${index === 0 ? "pt-0" : "pt-6"}`}
                 >
                   {group.label}
                 </span>

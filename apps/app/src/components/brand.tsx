@@ -36,12 +36,24 @@ export function BrandLogo({
     );
   }
   if (!fallbackName?.trim()) return null;
+  return <LetterTile className={className} letter={fallbackName} />;
+}
+
+/**
+ * A black-and-white tile with the company's initial, for when there is no logo. It is filled with
+ * the surrounding text colour (cream on the blue headers, ink on light pages), so it stays apart
+ * from the account avatar and the coloured badges.
+ */
+function LetterTile({ className, letter }: { className: string; letter: string }) {
   return (
     <span
       aria-hidden
-      className={`${className} flex items-center justify-center bg-chart-2 font-display text-sm text-[#17183b]`}
+      className={`${className} isolate flex items-center justify-center bg-current`}
     >
-      {fallbackName.trim().charAt(0).toUpperCase()}
+      {/* White in difference mode reads as the tile's inverse: ink on cream, cream on ink. */}
+      <span className="font-display text-sm text-white mix-blend-difference">
+        {letter.trim().charAt(0).toUpperCase()}
+      </span>
     </span>
   );
 }
@@ -68,12 +80,10 @@ export function BrandMark({
           className={`${logoClassName} flex-none rounded object-contain`}
         />
       ) : (
-        <span
-          aria-hidden
-          className={`${logoClassName} flex flex-none items-center justify-center rounded bg-chart-2 font-display text-sm text-[#17183b]`}
-        >
-          {(brand.name.trim() || t("appName")).charAt(0).toUpperCase()}
-        </span>
+        <LetterTile
+          className={`${logoClassName} flex-none rounded`}
+          letter={brand.name.trim() || t("appName")}
+        />
       )}
       <span className="truncate">{brand.name || t("appName")}</span>
     </span>

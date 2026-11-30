@@ -318,7 +318,7 @@ function AdminOnboardingPage() {
           {logoUrl.startsWith("https://") ? (
             <BrandLogo src={logoUrl} className="size-9 rounded-lg object-contain" />
           ) : (
-            <span className="flex size-9 items-center justify-center rounded-lg bg-chart-2 font-display text-lg text-[#17183b]">
+            <span className="flex size-9 items-center justify-center rounded-lg bg-foreground font-display text-lg text-background">
               {(businessName.trim() || t("previewNameFallback")).charAt(0).toUpperCase()}
             </span>
           )}
