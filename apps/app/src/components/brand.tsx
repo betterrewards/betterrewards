@@ -9,22 +9,40 @@ export function useBrand() {
   return root.useLoaderData().brand;
 }
 
-/** The company's logo; renders nothing when it cannot be loaded. */
-export function BrandLogo({ src, className }: { src: string; className: string }) {
+/** The company's logo; with `fallbackName`, a lettered tile instead of nothing when it is missing. */
+export function BrandLogo({
+  src,
+  className,
+  fallbackName,
+}: {
+  src: string;
+  className: string;
+  fallbackName?: string;
+}) {
   const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  if (!failed) {
+    return (
+      <img
+        src={src}
+        alt=""
+        referrerPolicy="no-referrer"
+        className={className}
+        // A server-rendered image can fail before React attaches onError.
+        ref={(image) => {
+          if (image?.complete && image.naturalWidth === 0) setFailed(true);
+        }}
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  if (!fallbackName?.trim()) return null;
   return (
-    <img
-      src={src}
-      alt=""
-      referrerPolicy="no-referrer"
-      className={className}
-      // A server-rendered image can fail before React attaches onError.
-      ref={(image) => {
-        if (image?.complete && image.naturalWidth === 0) setFailed(true);
-      }}
-      onError={() => setFailed(true)}
-    />
+    <span
+      aria-hidden
+      className={`${className} flex items-center justify-center bg-chart-2 font-display text-sm text-[#17183b]`}
+    >
+      {fallbackName.trim().charAt(0).toUpperCase()}
+    </span>
   );
 }
 
@@ -46,9 +64,17 @@ export function BrandMark({
       {brand.logoUrl ? (
         <BrandLogo
           src={brand.logoUrl}
+          fallbackName={brand.name}
           className={`${logoClassName} flex-none rounded object-contain`}
         />
-      ) : null}
+      ) : (
+        <span
+          aria-hidden
+          className={`${logoClassName} flex flex-none items-center justify-center rounded bg-chart-2 font-display text-sm text-[#17183b]`}
+        >
+          {(brand.name.trim() || t("appName")).charAt(0).toUpperCase()}
+        </span>
+      )}
       <span className="truncate">{brand.name || t("appName")}</span>
     </span>
   );
