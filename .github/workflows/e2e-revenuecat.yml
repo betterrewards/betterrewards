@@ -2,7 +2,8 @@ name: RevenueCat billing end-to-end
 
 # The RevenueCat path against a real RevenueCat project and its Test Store
 # (scripts/e2e-revenuecat): RevenueCat sends real webhooks to the instance through a Cloudflare
-# quick tunnel, from the first purchase through 5 renewals to expiry (about 35 minutes). Runs on
+# quick tunnel, from the first purchase through 5 renewals to expiry (about 35 minutes), and,
+# with REVENUECAT_WEB_PURCHASE_LINK, free trials and refunds on Web Billing in sandbox. Runs on
 # demand, weekly on schedule, and whenever RevenueCat plugin or billing server code changes on
 # main. Needs REVENUECAT_TEST_PUBLIC_API_KEY, REVENUECAT_V2_SECRET_KEY (Integrations read &
 # write) and REVENUECAT_PROJECT_ID; without them the job is skipped with a notice.
@@ -37,6 +38,8 @@ jobs:
       REVENUECAT_TEST_PUBLIC_API_KEY: ${{ secrets.REVENUECAT_TEST_PUBLIC_API_KEY }}
       REVENUECAT_V2_SECRET_KEY: ${{ secrets.REVENUECAT_V2_SECRET_KEY }}
       REVENUECAT_PROJECT_ID: ${{ secrets.REVENUECAT_PROJECT_ID }}
+      # Optional: free trials and refunds on Web Billing in sandbox (see the README).
+      REVENUECAT_WEB_PURCHASE_LINK: ${{ secrets.REVENUECAT_WEB_PURCHASE_LINK }}
     steps:
       - name: Check for the RevenueCat secrets
         id: key

@@ -17,14 +17,37 @@ real webhooks delivered to the instance:
    Test Store delivers the last `RENEWAL` after the `EXPIRATION`; it still earns, but does not
    reopen the subscription. Each buyer ends with one commission per paid period.
 
-Test Store has no refund or cancellation on demand (RevenueCat's refund and cancel endpoints
-cover Web Billing and Play Store only), so a refund (`CANCELLATION`) is covered by
-`apps/app/test/e2e/revenuecat.test.ts`.
+Test Store has no free trials, refunds or cancellations, so those run on RevenueCat **Web
+Billing** in sandbox, while Test Store renews (skipped without `REVENUECAT_WEB_PURCHASE_LINK`):
+
+7. Three buyers, attributed like the others, buy a product with a free trial through the
+   sandbox Web Purchase Link with a Stripe test card. `INITIAL_PURCHASE` ($0, `TRIAL`)
+   attributes each of them and earns nothing.
+8. A trial cancelled through API v2 is never charged: `EXPIRATION` ends it with no `RENEWAL`
+   and no commission.
+9. The other two trials convert after 5 minutes: the first paid `RENEWAL` earns.
+10. A refund through API v2 before approval (`CANCELLATION`, `CUSTOMER_SUPPORT`) voids that
+    payment's commission.
+11. Under a program with no hold the commission is approved within a minute; a refund after
+    that leaves it approved (decision Q4).
+
+### Web Billing setup (once)
+
+In the RevenueCat project:
+
+1. Connect the Stripe **test** account under Web Billing, and add a **Web Billing** app.
+2. Create a monthly product with a **free trial** (any length: sandbox shortens it to 5
+   minutes), attach it to an entitlement, and put it alone in an offering.
+3. Create a **Web Purchase Link** for that offering and copy its **sandbox** URL (without an
+   App User ID) into the `REVENUECAT_WEB_PURCHASE_LINK` secret.
+4. Give the v2 secret key **Customer information: Read & Write** (customers and
+   subscriptions), so the run can cancel and refund through API v2.
 
 ## Run
 
 ```sh
 REVENUECAT_TEST_PUBLIC_API_KEY=test_… REVENUECAT_V2_SECRET_KEY=sk_… REVENUECAT_PROJECT_ID=proj… \
+REVENUECAT_WEB_PURCHASE_LINK=https://pay.rev.cat/sandbox/… \
 PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> CHROMIUM=<chrome binary> \
   scripts/e2e-revenuecat/ci.sh
 # SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running.
@@ -38,4 +61,5 @@ customers. A run takes about 30 minutes, most of it waiting for Test Store's ren
 
 `.github/workflows/e2e-revenuecat.yml` runs it on demand, weekly on schedule and on pushes to
 `main` that touch RevenueCat or attribution code, with the `REVENUECAT_TEST_PUBLIC_API_KEY`,
-`REVENUECAT_V2_SECRET_KEY` and `REVENUECAT_PROJECT_ID` secrets.
+`REVENUECAT_V2_SECRET_KEY` and `REVENUECAT_PROJECT_ID` secrets, plus the optional
+`REVENUECAT_WEB_PURCHASE_LINK`.
