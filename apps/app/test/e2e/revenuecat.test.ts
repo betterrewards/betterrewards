@@ -326,6 +326,83 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
     expect((await readRevenueCatConfig(db, BASE_ENV)).enabled).toBe(false);
   });
 
+  it("keeps a subscription ended when its last RENEWAL arrives after EXPIRATION, and reopens it on a resubscribe", async () => {
+    const { clickId } = await seedPartnerAndClick("rccarol");
+    await saveRevenueCatConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      webhookSecret: WEBHOOK_SECRET,
+      actorUserId: "usr_owner",
+    });
+    const t0 = new Date();
+    const minutes = (n: number) => t0.getTime() + n * 60_000;
+    const opts = { db, env: BASE_ENV, jobs, now: () => new Date(minutes(30)) };
+    const send = async (event: Record<string, unknown>) => {
+      const res = await ingestRevenueCatWebhook({
+        ...opts,
+        request: rcRequest({
+          environment: "SANDBOX",
+          store: "TEST_STORE",
+          app_user_id: "user_rc_late",
+          original_app_user_id: "user_rc_late",
+          original_transaction_id: "orig_rc_late",
+          product_id: "murmur_pro_monthly",
+          currency: "USD",
+          price_in_purchased_currency: 9.99,
+          ...event,
+        }),
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { outcome: Record<string, unknown> }).outcome;
+    };
+    const status = async () =>
+      (
+        await db.select().from(referrals).where(eq(referrals.stripeCustomerId, "rc:orig_rc_late"))
+      )[0];
+
+    expect(
+      await send({
+        id: "evt_late_init",
+        type: "INITIAL_PURCHASE",
+        transaction_id: "txn_late_0",
+        purchased_at_ms: minutes(0),
+        subscriber_attributes: { betterrewards_referral: { value: clickId } },
+      }),
+    ).toMatchObject({ result: "earned" });
+    // Test Store order: the last period's EXPIRATION is delivered before its RENEWAL.
+    expect(
+      await send({
+        id: "evt_late_exp",
+        type: "EXPIRATION",
+        transaction_id: "txn_late_1",
+        purchased_at_ms: minutes(5),
+        expiration_at_ms: minutes(10),
+      }),
+    ).toMatchObject({ result: "subscription_ended" });
+    expect((await status())?.subscriptionEndedAt?.getTime()).toBe(minutes(10));
+    expect(
+      await send({
+        id: "evt_late_renew",
+        type: "RENEWAL",
+        transaction_id: "txn_late_1",
+        purchased_at_ms: minutes(5),
+      }),
+    ).toMatchObject({ result: "earned" });
+    expect((await status())?.subscriptionStatus).toBe("expired");
+
+    // Paying again after the end is a resubscribe.
+    expect(
+      await send({
+        id: "evt_late_again",
+        type: "RENEWAL",
+        transaction_id: "txn_late_2",
+        purchased_at_ms: minutes(20),
+      }),
+    ).toMatchObject({ result: "earned" });
+    expect((await status())?.subscriptionStatus).toBe("active");
+    expect((await status())?.subscriptionEndedAt).toBeNull();
+  });
+
   it("handles $0 free trial attribution, rejects bad auth (401), and ignores sandbox/Test Store in live mode", async () => {
     const { clickId } = await seedPartnerAndClick("rcbob");
 

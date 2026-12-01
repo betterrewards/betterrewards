@@ -5,7 +5,8 @@
 //   subscriber as betterrewards_referral, as the SDK does
 // - Test Store purchases send INITIAL_PURCHASE: each is attributed and earns a commission
 // - Test Store renews monthly subscriptions every 5 minutes: RENEWAL earns again
-// - after 5 renewals Test Store ends the subscription: EXPIRATION ends the referral
+// - after a few renewals Test Store expires the subscription: EXPIRATION ends the referral,
+//   and its last RENEWAL, delivered after the EXPIRATION, does not reopen it
 //
 // Test Store has no refund or cancellation on demand (not in RevenueCat's API for this store),
 // so refunds stay covered by apps/app/test/e2e/revenuecat.test.ts. See README.md.
@@ -270,23 +271,42 @@ try {
     check(true, `${label}: the renewal earns a second commission, without the device`);
   }
 
-  step("after 5 renewals Test Store ends the subscription: EXPIRATION ends the referral");
-  // RevenueCat renews a Test Store subscription five times, then lets it lapse.
+  step("Test Store lets the subscription lapse: EXPIRATION ends the referral");
+  // Test Store renews a few times, then expires the subscription. It delivers the last RENEWAL
+  // after the EXPIRATION, which must still earn but not reopen the subscription.
   const deadline = purchasedAt + 45 * 60_000;
+  const referralOf = (attributionId) =>
+    db(`select id from referrals where click_id = '${attributionId}'`);
+  const eventCount = (referralId, where) =>
+    Number(
+      db(
+        `select count(*) from billing_provider_events where provider = 'revenuecat' and status = 'processed' and outcome->>'referralId' = '${referralId}' and ${where}`,
+      ),
+    );
   for (const { label, buyer } of buyers) {
+    const referralId = referralOf(buyer.attributionId);
     await waitFor(
       `EXPIRATION for the ${label}`,
-      () =>
-        db(
-          `select subscription_status from referrals where click_id = '${buyer.attributionId}'`,
-        ) === "expired",
+      () => eventCount(referralId, "event_type = 'EXPIRATION'") > 0,
       Math.max(60_000, deadline - Date.now()),
     );
+  }
+  await sleep(90_000);
+  for (const { label, buyer } of buyers) {
+    const referralId = referralOf(buyer.attributionId);
     const rows = ledgerFor(buyer.attributionId);
+    const earned = eventCount(referralId, "outcome->>'result' = 'earned'");
+    const renewals = eventCount(referralId, "event_type = 'RENEWAL'");
     check(
-      rows.length === 6 &&
+      db(`select subscription_status from referrals where id = '${referralId}'`) === "expired",
+      `${label}: the referral ends, and the late last RENEWAL does not reopen it`,
+    );
+    check(
+      renewals >= 2 &&
+        rows.length === earned &&
+        rows.length === 1 + renewals &&
         rows.every((row) => row.startsWith("earning ") && row.endsWith(" pending")),
-      `${label}: subscription expired after the first payment and 5 renewals, 6 commissions`,
+      `${label}: one commission for the first payment and each of ${renewals} renewals`,
     );
   }
   check(

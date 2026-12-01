@@ -13,8 +13,9 @@ real webhooks delivered to the instance:
 4. Test Store purchases send `INITIAL_PURCHASE`: each buyer is attributed to the partner and
    earns a pending 30% commission.
 5. Test Store renews monthly subscriptions every 5 minutes: each `RENEWAL` earns again.
-6. After 5 renewals Test Store lets the subscription lapse: `EXPIRATION` ends the referral,
-   with 6 commissions per buyer.
+6. After a few renewals Test Store expires the subscription: `EXPIRATION` ends the referral.
+   Test Store delivers the last `RENEWAL` after the `EXPIRATION`; it still earns, but does not
+   reopen the subscription. Each buyer ends with one commission per paid period.
 
 Test Store has no refund or cancellation on demand (RevenueCat's refund and cancel endpoints
 cover Web Billing and Play Store only), so a refund (`CANCELLATION`) is covered by
@@ -31,7 +32,7 @@ PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> CHROMIUM=<chrome binary> 
 
 The v2 secret key needs **Project configuration → Integrations: Read & Write**. With
 **Customer information → Customers: Read & Write** the run also deletes its Test Store
-customers. A run takes about 35 minutes, most of it waiting for Test Store's renewals.
+customers. A run takes about 30 minutes, most of it waiting for Test Store's renewals.
 
 ## CI
 

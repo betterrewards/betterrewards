@@ -193,7 +193,15 @@ async function resolveOrCreateReferral(
       if (input.nextSyncAt !== undefined) {
         updates.nextSyncAt = input.nextSyncAt;
       }
-      if (!input.isOneTime && existing.subscriptionStatus === "expired") {
+      // A payment after the recorded end means the customer subscribed again. One from before
+      // it is a late delivery: stores do not order webhooks, and RevenueCat sends a Test Store
+      // subscription's last RENEWAL after its EXPIRATION. It still earns, but must not reopen.
+      if (
+        !input.isOneTime &&
+        existing.subscriptionStatus === "expired" &&
+        (!existing.subscriptionEndedAt ||
+          input.occurredAt.getTime() > existing.subscriptionEndedAt.getTime())
+      ) {
         updates.subscriptionStatus = "active";
         updates.subscriptionEndedAt = null;
       }

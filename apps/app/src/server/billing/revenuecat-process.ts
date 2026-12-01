@@ -141,7 +141,13 @@ async function translateRevenueCatEvent(input: {
       transactionId,
       originalTransactionId,
       candidateCustomerKeys: revenueCatCandidateCustomerKeys(event),
-      endedAt: occurredAt,
+      // purchased_at_ms is the start of the last paid period; the subscription ends when it
+      // expires.
+      endedAt: event.expiration_at_ms
+        ? new Date(event.expiration_at_ms)
+        : event.event_timestamp_ms
+          ? new Date(event.event_timestamp_ms)
+          : occurredAt,
     };
   }
 
