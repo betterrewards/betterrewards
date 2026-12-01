@@ -969,6 +969,18 @@ try {
       .innerText({ timeout: 5000 })
       .catch(() => "");
     console.error(`\n-- ${name} page: ${page.url()}\n${text.slice(0, 2500)}`);
+    // Stripe Checkout draws its form in iframes; their text carries validation errors.
+    for (const frame of page.frames().slice(1)) {
+      const frameText = await frame
+        .locator("body")
+        .innerText({ timeout: 3000 })
+        .catch(() => "");
+      if (frameText.trim()) {
+        console.error(
+          `   [frame ${frame.url().slice(0, 60)}] ${frameText.replace(/\s+/g, " ").slice(0, 800)}`,
+        );
+      }
+    }
   }
   try {
     console.error(
