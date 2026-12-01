@@ -913,10 +913,34 @@ try {
     const input = await inAnyFrame(selector);
     if (input) await input.fill(value);
   }
-  await buyer
-    .locator('[data-testid="hosted-payment-submit-button"], button[type="submit"]')
-    .first()
-    .click();
+  const describeFrames = async () => {
+    for (const frame of buyer.frames()) {
+      const inputs = await frame
+        .locator("input, button")
+        .evaluateAll((els) =>
+          els
+            .map(
+              (el) =>
+                `${el.tagName}#${el.id}[name=${el.getAttribute("name")}][type=${el.getAttribute("type")}][testid=${el.getAttribute("data-testid")}]"${(el.textContent ?? "").trim().slice(0, 20)}"`,
+            )
+            .join(" "),
+        )
+        .catch(() => "");
+      console.error(`frame ${frame.url().slice(0, 80)}: ${inputs.slice(0, 1500)}`);
+    }
+  };
+  const submit = await waitFor(
+    "Checkout pay button",
+    () =>
+      inAnyFrame(
+        '[data-testid="hosted-payment-submit-button"], .SubmitButton, button[type="submit"]',
+      ),
+    30_000,
+  ).catch(async (error) => {
+    await describeFrames();
+    throw error;
+  });
+  await submit.click();
   const paid = await waitFor("Checkout Session complete", async () => {
     const current = await stripe("GET", `/checkout/sessions/${session.id}`);
     return current.status === "complete" ? current : null;
