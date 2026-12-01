@@ -8,7 +8,8 @@
 #   REVENUECAT_PROJECT_ID=proj… PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> \
 #   CHROMIUM=<chrome binary> scripts/e2e-revenuecat/ci.sh
 #
-# SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running.
+# SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running. RECORD_FIXTURE=<path> also
+# records a replay fixture of the run (apps/app/test/recorded), which needs `pnpm install`.
 set -euo pipefail
 
 for name in REVENUECAT_TEST_PUBLIC_API_KEY REVENUECAT_V2_SECRET_KEY REVENUECAT_PROJECT_ID; do
@@ -30,6 +31,7 @@ cleanup() {
     [ -f "$WORK/tunnel.log" ] && tail -20 "$WORK/tunnel.log" || true
     echo "::endgroup::"
   fi
+  [ -f "$WORK/proxy.pid" ] && kill "$(cat "$WORK/proxy.pid")" 2>/dev/null || true
   if [ "${KEEP:-0}" != "1" ]; then
     docker rm -f "$TUNNEL" >/dev/null 2>&1 || true
     [ -f "$WORK/tunnel.pid" ] && kill "$(cat "$WORK/tunnel.pid")" 2>/dev/null || true
@@ -71,6 +73,16 @@ done
 curl -fsS -o /dev/null http://localhost:3300/api/health
 "${COMPOSE[@]}" exec -T app node worker/index.mjs create-owner owner@acme.example.com
 
+# With RECORD_FIXTURE, the tunnel reaches the instance through a proxy that records each
+# webhook delivery.
+origin_port=3300
+if [ -n "${RECORD_FIXTURE:-}" ]; then
+  : > "$WORK/events.jsonl"
+  node "$ROOT/scripts/e2e-record/proxy.mjs" 3390 http://localhost:3300 "$WORK/events.jsonl" &
+  echo $! > "$WORK/proxy.pid"
+  origin_port=3390
+fi
+
 echo "== opening a public tunnel for RevenueCat's webhooks"
 # Cloudflare quick tunnels are rate limited from shared CI addresses, so retry them and fall
 # back to localhost.run over SSH.
@@ -79,7 +91,7 @@ for attempt in 1 2 3 4; do
   docker rm -f "$TUNNEL" >/dev/null 2>&1 || true
   # Host network: the app port is published on loopback only (APP_BIND defaults to 127.0.0.1).
   docker run -d --name "$TUNNEL" --network host "$CLOUDFLARED" tunnel --no-autoupdate \
-    --url http://localhost:3300 >/dev/null
+    --url "http://localhost:$origin_port" >/dev/null
   for _ in $(seq 1 20); do
     tunnel_url=$(docker logs "$TUNNEL" 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | head -1 || true)
     [ -n "$tunnel_url" ] && break
@@ -93,7 +105,7 @@ done
 if [ -z "$tunnel_url" ]; then
   docker rm -f "$TUNNEL" >/dev/null 2>&1 || true
   ssh -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=30 \
-    -o ExitOnForwardFailure=yes -R 80:localhost:3300 nokey@localhost.run >"$WORK/tunnel.log" 2>&1 &
+    -o ExitOnForwardFailure=yes -R "80:localhost:$origin_port" nokey@localhost.run >"$WORK/tunnel.log" 2>&1 &
   echo $! >"$WORK/tunnel.pid"
   for _ in $(seq 1 30); do
     tunnel_url=$(grep -oE 'https://[a-z0-9.-]+\.lhr\.life' "$WORK/tunnel.log" | head -1 || true)
@@ -111,4 +123,6 @@ curl -fsS -o /dev/null "$tunnel_url/api/health"
 
 echo "== running the RevenueCat path"
 TUNNEL_URL="$tunnel_url" REVENUECAT_WEBHOOK_SECRET="$webhook_secret" \
+  RECORD_EVENTS="$WORK/events.jsonl" \
+  RECORD_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55442/betterrewards \
   node "$ROOT/scripts/e2e-revenuecat/run.mjs"

@@ -11,6 +11,7 @@
 // Stripe object it creates is named `br-e2e-…` and cleaned up at the end. See README.md.
 // The setup wizards are covered once in scripts/e2e-onboarding; this run seeds their result.
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 const require = createRequire(`${process.env.PLAYWRIGHT_DIR ?? process.cwd()}/node_modules/`);
@@ -170,6 +171,8 @@ const ledgerOf = (customerId) =>
     .filter(Boolean);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const started = new Date();
+/** When the order lifecycle starts: the replay fixture records its deliveries from here. */
+let lifecycleStartedAt = "";
 /** @type {Record<string, import("playwright-core").Page>} */
 const pages = {};
 
@@ -645,6 +648,7 @@ try {
   // ------------------------------------------------------------------- the order lifecycle
   // A 30-day hold keeps these commissions pending, so refunds and disputes reverse them
   // (after approval they are frozen, decision Q4, covered above).
+  lifecycleStartedAt = new Date().toISOString();
   step("programs for each commission duration, with a 30-day hold");
   const lifetimeProgram = await createProgram(owner, {
     name: `${RUN} Lifetime`,
@@ -931,6 +935,31 @@ try {
   );
 
   console.info("\nALL STRIPE CHECKS PASSED");
+
+  // A replay fixture of the order lifecycle, recorded before cleanup removes the Stripe
+  // objects its API reads need (see apps/app/test/recorded).
+  if (process.env.RECORD_FIXTURE) {
+    step("recording a replay fixture of the order lifecycle");
+    const appDir = fileURLToPath(new URL("../../apps/app", import.meta.url));
+    execFileSync("pnpm", ["exec", "tsx", "test/recorded/record.ts"], {
+      cwd: appDir,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        PROVIDER: "stripe",
+        SCENARIO:
+          "Stripe order lifecycle: test clock renewals under each duration, trials, refunds, cancellation, dispute",
+        EVENTS_FILE: process.env.RECORD_EVENTS,
+        WEBHOOK_PATH: "/api/stripe/webhook",
+        SINCE: lifecycleStartedAt,
+        PARTNER_EMAILS: "hal@example.com,fay@example.com,max@example.com",
+        LIVE_DATABASE_URL: process.env.RECORD_DATABASE_URL,
+        TEST_DATABASE_URL: process.env.RECORD_DATABASE_URL,
+        OUT: process.env.RECORD_FIXTURE,
+        STRIPE_API_KEY: KEY,
+      },
+    });
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;
