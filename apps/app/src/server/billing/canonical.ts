@@ -6,7 +6,7 @@ import {
   planEarning,
   planReversal,
 } from "@betterrewards/core";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database, Transaction as Tx } from "../db/index";
 import {
   billingProviderEvents,
@@ -155,6 +155,66 @@ function toLedgerEntry(row: typeof commissionEntries.$inferSelect): LedgerEntry 
     reversesEntryId: row.reversesEntryId,
     createdAt: row.createdAt,
   };
+}
+
+/**
+ * Serializes a payment's earning and its refunds: stores do not order their deliveries, and
+ * without the lock a refund could look for the earning while a concurrent delivery is still
+ * recording it, and both would miss each other.
+ */
+async function lockPayment(tx: Tx, paymentKey: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${paymentKey}, 0))`);
+}
+
+/** Reverses (or voids, while pending) the earning for a refunded payment, if it is recorded. */
+async function reverseEarning(
+  tx: Tx,
+  input: { paymentKey: string; reason: string; eventId: string; now: Date },
+): Promise<CanonicalOutcome | null> {
+  const [earning] = await tx
+    .select()
+    .from(commissionEntries)
+    .where(
+      and(
+        eq(commissionEntries.kind, "earning"),
+        eq(commissionEntries.paymentKey, input.paymentKey),
+      ),
+    )
+    .for("update");
+  if (!earning) return null;
+
+  const reversals = await tx
+    .select()
+    .from(commissionEntries)
+    .where(eq(commissionEntries.reversesEntryId, earning.id));
+
+  const chargeAmount = earning.commissionableRevenue ?? earning.amount;
+  const plan = planReversal({
+    earning: toLedgerEntry(earning),
+    existingReversals: reversals.map(toLedgerEntry),
+    chargeAmount,
+    reversedAmount: chargeAmount,
+    now: input.now,
+  });
+  if (plan.action === "none") {
+    return { result: "skipped", reason: plan.reason, entryId: earning.id };
+  }
+  if (plan.action === "reverse") {
+    await tx.insert(commissionEntries).values({
+      ...entryColumns(plan.entry),
+      programId: earning.programId,
+      stripeEventId: input.eventId,
+    });
+    return { result: "reversed", entryId: plan.entry.id, amount: plan.entry.amount };
+  }
+
+  await tx
+    .update(commissionEntries)
+    .set({ state: "void", voidReason: input.reason })
+    .where(
+      and(inArray(commissionEntries.id, plan.entryIds), eq(commissionEntries.state, "pending")),
+    );
+  return { result: "voided", entryIds: plan.entryIds };
 }
 
 async function resolveOrCreateReferral(
@@ -367,56 +427,23 @@ export async function applyCanonicalBillingEvent(input: {
 
   if (event.kind === "transaction.refunded") {
     const outcome = await input.db.transaction(async (tx) => {
-      const [earning] = await tx
-        .select()
-        .from(commissionEntries)
-        .where(
-          and(
-            eq(commissionEntries.kind, "earning"),
-            eq(commissionEntries.paymentKey, event.paymentKey),
-          ),
-        )
-        .for("update");
-      if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
-
-      const reversals = await tx
-        .select()
-        .from(commissionEntries)
-        .where(eq(commissionEntries.reversesEntryId, earning.id));
-
-      const chargeAmount = earning.commissionableRevenue ?? earning.amount;
-      const plan = planReversal({
-        earning: toLedgerEntry(earning),
-        existingReversals: reversals.map(toLedgerEntry),
-        chargeAmount,
-        reversedAmount: chargeAmount,
-        now: input.now,
-      });
-      if (plan.action === "none") {
-        return { result: "skipped", reason: plan.reason, entryId: earning.id };
-      }
-      if (plan.action === "reverse") {
-        await tx.insert(commissionEntries).values({
-          ...entryColumns(plan.entry),
-          programId: earning.programId,
-          stripeEventId: event.eventId,
-        });
-        return { result: "reversed", entryId: plan.entry.id, amount: plan.entry.amount };
-      }
-
-      await tx
-        .update(commissionEntries)
-        .set({ state: "void", voidReason: event.reason })
-        .where(
-          and(inArray(commissionEntries.id, plan.entryIds), eq(commissionEntries.state, "pending")),
-        );
-      return { result: "voided", entryIds: plan.entryIds };
+      await lockPayment(tx, event.paymentKey);
+      // A refund delivered before its payment stays recorded with the event
+      // (`refunded_payment_key`) and is applied when the payment's earning is.
+      return (
+        (await reverseEarning(tx, {
+          paymentKey: event.paymentKey,
+          reason: event.reason,
+          eventId: event.eventId,
+          now: input.now,
+        })) ?? { result: "skipped", reason: "no_earning_for_payment" }
+      );
     });
     return { ...outcome, ...event.extraOutcome };
   }
 
   // kind === "transaction.succeeded"
-  const outcome = await input.db.transaction(async (tx) => {
+  const outcome = await input.db.transaction(async (tx): Promise<CanonicalOutcome> => {
     const { referral, decision } = await resolveOrCreateReferral(tx, {
       provider: event.provider,
       customerKey: event.customerKey,
@@ -477,6 +504,7 @@ export async function applyCanonicalBillingEvent(input: {
       return { result: "skipped", reason: plan.reason, referralId: referral.id, decision };
     }
 
+    await lockPayment(tx, event.paymentKey);
     const inserted = await tx
       .insert(commissionEntries)
       .values({
@@ -500,6 +528,30 @@ export async function applyCanonicalBillingEvent(input: {
       eligible: eligible.size === 0 || eligible.has(event.productId),
     });
 
+    // The payment's refund may have been delivered first.
+    const [refund] = await tx
+      .select({ id: billingProviderEvents.id, reason: billingProviderEvents.refundReason })
+      .from(billingProviderEvents)
+      .where(
+        and(
+          eq(billingProviderEvents.provider, event.provider),
+          eq(billingProviderEvents.refundedPaymentKey, event.paymentKey),
+        ),
+      )
+      .orderBy(asc(billingProviderEvents.receivedAt))
+      .limit(1);
+    const refunded = refund
+      ? {
+          eventId: refund.id,
+          ...(await reverseEarning(tx, {
+            paymentKey: event.paymentKey,
+            reason: refund.reason ?? "refund",
+            eventId: refund.id,
+            now: input.now,
+          })),
+        }
+      : null;
+
     return {
       result: "earned",
       entryId: plan.entry.id,
@@ -507,10 +559,11 @@ export async function applyCanonicalBillingEvent(input: {
       currency: plan.entry.currency,
       referralId: referral.id,
       decision,
+      ...(refunded ? { refunded } : {}),
     };
   });
 
-  if (outcome.result === "earned" && typeof outcome.entryId === "string") {
+  if (outcome.result === "earned" && !outcome.refunded && typeof outcome.entryId === "string") {
     await input.jobs.send(
       QUEUES.notification,
       { type: "commission_earned", entryId: outcome.entryId },
@@ -550,8 +603,17 @@ export async function recordAndApplyCanonicalEvent(input: {
       transactionId,
       originalTransactionId,
       status: "received",
+      ...(event.kind === "transaction.refunded"
+        ? { refundedPaymentKey: event.paymentKey, refundReason: event.reason }
+        : {}),
     })
-    .onConflictDoNothing({ target: billingProviderEvents.id })
+    // A delivery that failed is processed again when the provider redelivers it; anything
+    // else already recorded is a duplicate.
+    .onConflictDoUpdate({
+      target: billingProviderEvents.id,
+      set: { status: "received", error: null },
+      setWhere: eq(billingProviderEvents.status, "failed"),
+    })
     .returning({ id: billingProviderEvents.id });
 
   if (inserted.length === 0) {
