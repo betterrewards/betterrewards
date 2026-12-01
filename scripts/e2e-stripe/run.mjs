@@ -870,12 +870,49 @@ try {
   const buyer = await (await browser.newContext({ locale: "en-US" })).newPage();
   pages.buyer = buyer;
   await buyer.goto(session.url);
-  await buyer.locator("#cardNumber").fill("4242424242424242");
-  await buyer.locator("#cardExpiry").fill("12 / 34");
-  await buyer.locator("#cardCvc").fill("123");
-  await buyer.locator("#billingName").fill("Checkout Buyer");
-  const postal = buyer.locator("#billingPostalCode");
-  if (await postal.isVisible().catch(() => false)) await postal.fill("10001");
+  // Checkout renders the card form in the page or inside a Stripe iframe, depending on version.
+  const inAnyFrame = async (selector) => {
+    for (const frame of buyer.frames()) {
+      const found = frame.locator(selector).first();
+      if (await found.isVisible().catch(() => false)) return found;
+    }
+    return null;
+  };
+  const cardSelector =
+    '#cardNumber, input[name="cardnumber"], input[name="number"], input[autocomplete="cc-number"]';
+  const cardOption = buyer.locator('[data-testid="card-accordion-item-button"]');
+  const cardNumber = await waitFor(
+    "card form on Stripe Checkout",
+    async () => {
+      if (await cardOption.isVisible().catch(() => false)) await cardOption.click();
+      return inAnyFrame(cardSelector);
+    },
+    60_000,
+  ).catch(async (error) => {
+    for (const frame of buyer.frames()) {
+      const inputs = await frame
+        .locator("input, button")
+        .evaluateAll((els) =>
+          els.map((el) => `${el.tagName}#${el.id}[name=${el.getAttribute("name")}]`).join(" "),
+        )
+        .catch(() => "");
+      console.error(`frame ${frame.url().slice(0, 80)}: ${inputs.slice(0, 600)}`);
+    }
+    throw error;
+  });
+  await cardNumber.fill("4242424242424242");
+  for (const [selector, value] of [
+    [
+      '#cardExpiry, input[name="exp-date"], input[name="expiry"], input[autocomplete="cc-exp"]',
+      "12 / 34",
+    ],
+    ['#cardCvc, input[name="cvc"], input[autocomplete="cc-csc"]', "123"],
+    ['#billingName, input[autocomplete="cc-name"], input[name="name"]', "Checkout Buyer"],
+    ['#billingPostalCode, input[name="postalCode"], input[autocomplete="postal-code"]', "10001"],
+  ]) {
+    const input = await inAnyFrame(selector);
+    if (input) await input.fill(value);
+  }
   await buyer
     .locator('[data-testid="hosted-payment-submit-button"], button[type="submit"]')
     .first()
