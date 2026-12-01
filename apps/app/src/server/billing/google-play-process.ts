@@ -34,8 +34,7 @@ import {
 } from "./google-play-config";
 
 const MAX_GOOGLE_PLAY_WEBHOOK_BYTES = 1024 * 1024;
-const INITIAL_VOIDED_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
-const VOIDED_OVERLAP_MS = 60 * 60 * 1000;
+/** Google keeps voided purchases for 30 days; each run reads all but a margin of them. */
 const VOIDED_MAX_LOOKBACK_MS = 29 * 24 * 60 * 60 * 1000;
 /** Google Play purchaseTokens become invalid 60 days after subscription expiry. */
 const TOKEN_EXPIRED_CUTOFF_MS = 60 * 24 * 60 * 60 * 1000;
@@ -528,12 +527,10 @@ export async function syncGooglePlayReconciliation(input: {
 
   const environment = cfg.mode === "live" ? "Production" : "Sandbox";
   const endTime = now.getTime();
-  const parsedLastSync = cfg.lastSyncedAt ? Date.parse(cfg.lastSyncedAt) : Number.NaN;
-  const rawStart =
-    input.startTimeMs ??
-    (Number.isFinite(parsedLastSync)
-      ? parsedLastSync - VOIDED_OVERLAP_MS
-      : endTime - INITIAL_VOIDED_LOOKBACK_MS);
+  // Voided purchases are listed by when they were voided, and Google can list one hours after
+  // that: a window starting at the previous run would miss it for good. Every run reads all
+  // of them; those already applied are duplicates (one event per order).
+  const rawStart = input.startTimeMs ?? endTime - VOIDED_MAX_LOOKBACK_MS;
   const startTime = Math.max(endTime - VOIDED_MAX_LOOKBACK_MS, Math.min(rawStart, endTime - 1000));
 
   let voidedFetched = 0;

@@ -381,7 +381,8 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     };
 
     let currentSubState: "trial" | "renewed" | "expired_old" = "trial";
-    let voidedList: Array<{ purchaseToken: string; orderId: string }> = [];
+    let voidedList: Array<{ purchaseToken: string; orderId: string; voidedTimeMillis?: string }> =
+      [];
 
     const fakeClient: GooglePlayClient = {
       packageName: PACKAGE_NAME,
@@ -393,8 +394,16 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
         if (!money) throw new Error(`missing order ${orderId}`);
         return { orderId, total: money, tax: taxes[orderId], lineItems: [] };
       },
-      async listVoidedPurchases() {
-        return { voidedPurchases: voidedList, nextPageToken: null };
+      // Like Google, lists by voided time from startTime on.
+      async listVoidedPurchases(input) {
+        return {
+          voidedPurchases: voidedList.filter(
+            (item) =>
+              input?.startTime === undefined ||
+              Number(item.voidedTimeMillis ?? Number.MAX_SAFE_INTEGER) >= input.startTime,
+          ),
+          nextPageToken: null,
+        };
       },
       async getProductPurchase(_productId, _token) {
         return {
@@ -563,8 +572,24 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     expect(upgradedRef?.stripeCustomerId).toBe("gplay:gp_chain_c");
     expect(upgradedRef?.rootReferralId).toBe(trialRef!.id);
 
-    // 4. Reconciliation voidedpurchases.list?type=1 voids pending promoEntry!
-    voidedList = [{ purchaseToken: "gp_chain_a", orderId: "GPA.PROMO-0002" }];
+    // 4. Reconciliation voidedpurchases.list?type=1 voids pending promoEntry, even when Google
+    // lists the refund late, under its own earlier voided time: a run in between finds nothing,
+    // and the next one must still find it although it was voided before the previous run.
+    const syncBetween = await syncGooglePlayReconciliation({
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: fakeClient,
+      now: () => new Date("2026-11-08T13:00:00Z"),
+    });
+    expect(syncBetween.voidedFetched).toBe(0);
+    voidedList = [
+      {
+        purchaseToken: "gp_chain_a",
+        orderId: "GPA.PROMO-0002",
+        voidedTimeMillis: String(Date.parse("2026-11-08T02:00:00Z")),
+      },
+    ];
     const sync2 = await syncGooglePlayReconciliation({
       db,
       env: BASE_ENV,
