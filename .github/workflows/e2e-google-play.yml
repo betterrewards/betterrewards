@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "check: API regression and readiness probe. discover: listen on the RTDN subscription and describe test purchases made meanwhile."
+        description: "check: API regression and readiness probe. discover: listen on the RTDN subscription and describe test purchases made meanwhile. lifecycle: buy two subscriptions on a device while the run takes them through renewal, refund, cancellation and revoke, and record a replay fixture."
         type: choice
-        options: [check, discover]
+        options: [check, discover, lifecycle]
         default: check
       wait_minutes:
-        description: "discover: how long to listen"
+        description: "discover: how long to listen. lifecycle: how long to wait for the purchases"
         default: "15"
   schedule:
     # Weekly Monday 03:45 UTC to catch upstream Google Play Developer API changes early.
@@ -38,7 +38,7 @@ concurrency:
 jobs:
   google-play:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     env:
       GOOGLE_PLAY_PACKAGE_NAME: ${{ secrets.GOOGLE_PLAY_PACKAGE_NAME }}
       GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
@@ -78,3 +78,22 @@ jobs:
         env:
           WAIT_MINUTES: ${{ inputs.wait_minutes }}
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/discover.ts
+      - name: Playwright library (drives the runner's Chrome)
+        if: steps.key.outputs.present == 'true' && env.TASK == 'lifecycle'
+        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
+      - name: Google Play lifecycle with a license tester's purchases
+        if: steps.key.outputs.present == 'true' && env.TASK == 'lifecycle'
+        env:
+          PURCHASE_WAIT_MINUTES: ${{ inputs.wait_minutes }}
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
+          CHROMIUM: /usr/bin/google-chrome
+          RECORD_FIXTURE: ${{ runner.temp }}/fixture/google-play.json.gz
+        run: scripts/e2e-google-play/lifecycle.sh
+      # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
+      - name: Replay fixture of this run
+        if: steps.key.outputs.present == 'true' && env.TASK == 'lifecycle' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: google-play-replay-fixture
+          path: ${{ runner.temp }}/fixture/
+          if-no-files-found: ignore

@@ -1,7 +1,20 @@
+import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { sql } from "drizzle-orm";
+import {
+  createGooglePlayClient,
+  GOOGLE_OAUTH_TOKEN_URL,
+  GOOGLE_PLAY_API_BASE,
+  type GooglePlayClient,
+  parseGooglePlayServiceAccountJson,
+} from "@betterrewards/google-play";
 import { Stripe } from "stripe";
+import type { GooglePlayEnv } from "../../src/server/billing/google-play-config";
+import {
+  ingestGooglePlayWebhook,
+  reportGooglePlayConversion,
+} from "../../src/server/billing/google-play-process";
 import type { RevenueCatEnv } from "../../src/server/billing/revenuecat-config";
 import { ingestRevenueCatWebhook } from "../../src/server/billing/revenuecat-process";
 import type { Database } from "../../src/server/db/index";
@@ -12,16 +25,37 @@ import { createStripeGateway } from "../../src/server/stripe/gateway";
 import { ingestStripeWebhook } from "../../src/server/stripe/ingest";
 import { processStripeEvent } from "../../src/server/stripe/process";
 
-// Replays billing webhooks recorded from a real provider (scripts/e2e-stripe and
-// scripts/e2e-revenuecat record them, see record.ts) through the real intake and processing,
+// Replays billing webhooks recorded from a real provider (scripts/e2e-stripe,
+// scripts/e2e-revenuecat and scripts/e2e-google-play record them, see record.ts) through the
+// real intake and processing,
 // against the setup the live run had, and returns the resulting ledger. The live run's own
 // ledger is the oracle: hand-written events only show the code matches our reading of the
 // provider's docs, recorded ones show it matches what the provider sends.
 
-export type Provider = "stripe" | "revenuecat";
+export type Provider = "stripe" | "revenuecat" | "google_play";
 
-/** One webhook delivery as the live instance received it. */
-export type RecordedEvent = { receivedAt: string; body: string };
+/**
+ * One delivery as the live instance received it. `path` tells Google Play's two intakes apart:
+ * the Pub/Sub push webhook and the app's purchase report (/api/track/conversion).
+ */
+export type RecordedEvent = { receivedAt: string; body: string; path?: string };
+
+export const GOOGLE_PLAY_WEBHOOK_PATH = "/api/webhooks/google-play";
+export const GOOGLE_PLAY_CONVERSION_PATH = "/api/track/conversion";
+
+/**
+ * One Google Play Developer API read, recorded when the notification it answers arrived.
+ * Google Play notifications carry only a purchase token and processing reads the purchase's
+ * current state, which changes as it renews: an answer is only valid for its moment.
+ */
+export type RecordedGoogleCall = {
+  recordedAt: string;
+  method: string;
+  /** Path and query below GOOGLE_PLAY_API_BASE. */
+  path: string;
+  status: number;
+  body: string;
+};
 
 /** One Stripe API read made while processing, as the live API answered it. */
 export type RecordedApiCall = { method: string; url: string; status: number; body: string };
@@ -49,6 +83,9 @@ export type RecordedFixture = {
   setup: Record<string, Record<string, unknown>[]>;
   events: RecordedEvent[];
   stripeApi?: RecordedApiCall[];
+  /** Google Play: the app's package and the API reads, by time. */
+  packageName?: string;
+  googleApi?: RecordedGoogleCall[];
   expected: ReferralState[];
 };
 
@@ -74,6 +111,9 @@ const SECRET_COLUMN = /encrypted|secret|password|token_hash|last4/i;
 export const REPLAY_AUTH_SECRET = "replay-auth-secret-0123456789abcdef";
 const STRIPE_WEBHOOK_SECRET = "whsec_replay_recorded_fixture";
 const REVENUECAT_WEBHOOK_SECRET = "rc_replay_recorded_fixture";
+const GOOGLE_PLAY_WEBHOOK_TOKEN = "gp_replay_recorded_fixture";
+/** A recorded answer still describes a purchase this long after it was read. */
+const GOOGLE_ANSWER_SLACK_MS = 2000;
 
 export function loadFixture(path: string): RecordedFixture {
   const raw = readFileSync(path);
@@ -186,6 +226,160 @@ export function stripeApi(
   });
 }
 
+/** A throwaway service account: replays sign their token requests, which are never sent. */
+let replayServiceAccount: string | null = null;
+function serviceAccountJson(): string {
+  replayServiceAccount ??= JSON.stringify({
+    client_email: "replay@replay.iam.gserviceaccount.com",
+    private_key: generateKeyPairSync("rsa", { modulusLength: 2048 })
+      .privateKey.export({ type: "pkcs8", format: "pem" })
+      .toString(),
+    project_id: "replay",
+  });
+  return replayServiceAccount;
+}
+
+/**
+ * A Google Play client answered from the recorded reads, as of `now`: for each request, the
+ * latest answer recorded by then, or the first one when the replay runs ahead of the recording.
+ * A request that was never recorded fails, so the replay cannot quietly take another path.
+ */
+export function googlePlayReplayClient(
+  fixture: RecordedFixture,
+  now: () => Date,
+): GooglePlayClient {
+  const calls = (fixture.googleApi ?? []).toSorted((a, b) =>
+    a.recordedAt.localeCompare(b.recordedAt),
+  );
+  const fetchFn: typeof fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : (input as Request).url;
+    if (url === GOOGLE_OAUTH_TOKEN_URL) {
+      return Response.json({ access_token: "replay", expires_in: 3600 });
+    }
+    if (!url.startsWith(GOOGLE_PLAY_API_BASE)) throw new Error(`Unexpected Google call ${url}`);
+    const method = (init?.method ?? "GET").toUpperCase();
+    const path = url.slice(GOOGLE_PLAY_API_BASE.length);
+    const answers = calls.filter((call) => call.method === method && call.path === path);
+    const by = now().getTime() + GOOGLE_ANSWER_SLACK_MS;
+    const answer =
+      answers.findLast((call) => new Date(call.recordedAt).getTime() <= by) ?? answers[0];
+    if (!answer) throw new Error(`No recorded Google Play answer for ${method} ${path}`);
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  return createGooglePlayClient({
+    packageName: fixture.packageName ?? "",
+    serviceAccount: parseGooglePlayServiceAccountJson(serviceAccountJson()),
+    fetch: fetchFn,
+    now,
+  });
+}
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+
+/** The order fields processing reads: the buyer's address, tax and history never enter a fixture. */
+function minimalOrder(body: string): string {
+  const order = asRecord(JSON.parse(body));
+  const lineItems = Array.isArray(order.lineItems) ? order.lineItems.map(asRecord) : [];
+  return JSON.stringify({
+    orderId: order.orderId,
+    state: order.state,
+    total: order.total,
+    lineItems: lineItems.map((item) => ({ productId: item.productId, total: item.total })),
+  });
+}
+
+/** Every string inside a JSON value, with `replace` applied. */
+function mapStrings(value: unknown, replace: (text: string) => string): unknown {
+  if (typeof value === "string") return replace(value);
+  if (Array.isArray(value)) return value.map((item) => mapStrings(item, replace));
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, mapStrings(item, replace)]),
+    );
+  }
+  return value;
+}
+
+/**
+ * A Google Play fixture without the run's identifiers: orders keep only the fields processing
+ * reads, and the package, the tester's account ids, the purchase tokens and the Pub/Sub
+ * subscription become placeholders, the same everywhere, so the fixture still replays.
+ */
+export function pseudonymizeGooglePlay(fixture: RecordedFixture): RecordedFixture {
+  const replacements = new Map<string, string>();
+  const add = (real: unknown, fake: (n: number) => string) => {
+    if (typeof real === "string" && real && !replacements.has(real)) {
+      replacements.set(real, fake(replacements.size + 1));
+    }
+  };
+  if (fixture.packageName) replacements.set(fixture.packageName, "com.example.app");
+
+  const events = fixture.events.map((event) => {
+    const body = asRecord(JSON.parse(event.body));
+    if (event.path === GOOGLE_PLAY_CONVERSION_PATH) {
+      add(body.purchaseToken, (n) => `purchase-token-${n}`);
+      add(body.externalAccountId, (n) => `app-user-${n}`);
+      return { event, body };
+    }
+    const message = asRecord(body.message);
+    const data = asRecord(
+      JSON.parse(
+        Buffer.from(typeof message.data === "string" ? message.data : "", "base64").toString(
+          "utf8",
+        ),
+      ),
+    );
+    for (const key of ["subscriptionNotification", "voidedPurchaseNotification"]) {
+      add(asRecord(data[key]).purchaseToken, (n) => `purchase-token-${n}`);
+    }
+    add(body.subscription, () => "projects/example/subscriptions/e2e");
+    return { event, body: { ...body, message: { ...message, data } } };
+  });
+  const googleApi = (fixture.googleApi ?? []).map((call) => {
+    const isOrder = /\/orders\//.test(call.path);
+    const body = asRecord(JSON.parse(isOrder ? minimalOrder(call.body) : call.body));
+    add(body.linkedPurchaseToken, (n) => `purchase-token-${n}`);
+    const ids = asRecord(body.externalAccountIdentifiers);
+    add(ids.obfuscatedExternalAccountId, (n) => `app-user-${n}`);
+    add(ids.obfuscatedExternalProfileId, (n) => `app-profile-${n}`);
+    const token = /\/tokens\/([^/?]+)/.exec(call.path)?.[1];
+    if (token) add(decodeURIComponent(token), (n) => `purchase-token-${n}`);
+    return { call, body };
+  });
+
+  const ordered = [...replacements].toSorted(([a], [b]) => b.length - a.length);
+  const replace = (text: string) =>
+    ordered.reduce((out, [real, fake]) => out.split(real).join(fake), text);
+  const scrub = <T>(value: T): T => mapStrings(value, replace) as T;
+
+  return {
+    ...fixture,
+    packageName: replace(fixture.packageName ?? ""),
+    setup: scrub(fixture.setup),
+    expected: scrub(fixture.expected),
+    events: events.map(({ event, body }) => {
+      const clean = scrub(body);
+      if (event.path === GOOGLE_PLAY_CONVERSION_PATH) {
+        return { ...event, body: JSON.stringify(clean) };
+      }
+      const message = asRecord(clean.message);
+      const data = Buffer.from(JSON.stringify(message.data)).toString("base64");
+      return { ...event, body: JSON.stringify({ ...clean, message: { ...message, data } }) };
+    }),
+    googleApi: googleApi.map(({ call, body }) => ({
+      ...call,
+      path: replace(call.path),
+      body: JSON.stringify(scrub(body)),
+    })),
+  };
+}
+
 export type Delivery = { index: number; receivedAt: Date };
 
 export type ReplayResult = {
@@ -196,7 +390,7 @@ export type ReplayResult = {
 
 /**
  * Delivers the recorded events in the given order through the real intake and processing,
- * retrying failures as the queue (Stripe) or the provider's redelivery (RevenueCat) would, and
+ * retrying failures as the queue (Stripe) or the provider's redelivery (RevenueCat, Pub/Sub) would, and
  * running the approval job at each delivery's time.
  */
 export async function replay(
@@ -216,6 +410,17 @@ export async function replay(
     REVENUECAT_WEBHOOK_SECRET,
     REVENUECAT_MODE: "sandbox",
   };
+  const gpEnv: GooglePlayEnv = {
+    AUTH_SECRET: REPLAY_AUTH_SECRET,
+    PREVIOUS_AUTH_SECRET: undefined,
+    GOOGLE_PLAY_PACKAGE_NAME: fixture.packageName,
+    GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:
+      fixture.provider === "google_play" ? serviceAccountJson() : undefined,
+    GOOGLE_PLAY_WEBHOOK_TOKEN,
+    GOOGLE_PLAY_MODE: "sandbox",
+  };
+  const gpClient =
+    fixture.provider === "google_play" ? googlePlayReplayClient(fixture, () => now) : undefined;
 
   /** Delivers one event; resolves to an error message when it must be retried. */
   const deliver = async (index: number): Promise<string | null> => {
@@ -250,6 +455,36 @@ export async function replay(
           id,
         );
         return null;
+      }
+      if (fixture.provider === "google_play") {
+        if (event.path === GOOGLE_PLAY_CONVERSION_PATH) {
+          const report = JSON.parse(event.body) as Record<string, string | undefined>;
+          const result = await reportGooglePlayConversion({
+            purchaseToken: report.purchaseToken ?? "",
+            productId: report.productId,
+            purchaseKind: report.purchaseKind as "subscription" | "one_time" | undefined,
+            attributionId: report.attributionId,
+            externalAccountId: report.externalAccountId,
+            db,
+            env: gpEnv,
+            jobs,
+            client: gpClient,
+            now: () => now,
+          });
+          return !result.ok && result.status >= 500 ? `conversion ${result.status}` : null;
+        }
+        const response = await ingestGooglePlayWebhook({
+          request: new Request(
+            `https://replay.example.com${GOOGLE_PLAY_WEBHOOK_PATH}?token=${GOOGLE_PLAY_WEBHOOK_TOKEN}`,
+            { method: "POST", headers: { "content-type": "application/json" }, body: event.body },
+          ),
+          db,
+          env: gpEnv,
+          jobs,
+          client: gpClient,
+          now: () => now,
+        });
+        return response.status >= 500 ? `webhook ${response.status}` : null;
       }
       const response = await ingestRevenueCatWebhook({
         request: new Request("https://replay.example.com/api/webhooks/revenuecat", {
@@ -316,7 +551,7 @@ function random(seed: number) {
 
 /**
  * Events a provider sends within `windowMs` of each other may reach the instance in any order
- * (neither Stripe nor RevenueCat orders deliveries). Shuffles within those bursts; when
+ * (no provider orders its deliveries). Shuffles within those bursts; when
  * `duplicate`, every event is also delivered a second time somewhere in its burst.
  */
 export function reordered(

@@ -7,6 +7,7 @@ import {
   inOrder,
   loadFixture,
   type RecordedFixture,
+  type ReferralState,
   replay,
   reordered,
   stripeApi,
@@ -27,6 +28,17 @@ const files = (() => {
 
 /** Seeds of the shuffled orders; a failure names its seed so it can be reproduced. */
 const SEEDS = [1, 2, 3];
+
+/**
+ * The ledger without void reasons. When notifications that each void the same payment arrive
+ * together (Google Play sends SUBSCRIPTION_REVOKED and VOIDED_PURCHASE for one refund within a
+ * second), the first one processed names the reason: the outcome is the same in any order.
+ */
+const withoutVoidReasons = (ledger: ReferralState[]) =>
+  ledger.map((state) => ({
+    ...state,
+    entries: state.entries.map((entry) => entry.replace(/ void \S+ /, " void ")),
+  }));
 
 async function run(fixture: RecordedFixture, deliveries: Delivery[]) {
   const scratch = await createTestDatabase();
@@ -73,7 +85,7 @@ describe.skipIf(!hasTestDatabase || files.length === 0)("recorded provider webho
           async () => {
             const result = await run(fixture, reordered(fixture.events, { seed, duplicate: true }));
             expect(result.failed).toEqual([]);
-            expect(result.ledger).toEqual(fixture.expected);
+            expect(withoutVoidReasons(result.ledger)).toEqual(withoutVoidReasons(fixture.expected));
           },
         );
       }

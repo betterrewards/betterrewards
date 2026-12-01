@@ -10,6 +10,8 @@ import {
   type RecordedApiCall,
   type RecordedEvent,
   type RecordedFixture,
+  type RecordedGoogleCall,
+  pseudonymizeGooglePlay,
   replay,
   snapshotLedger,
   snapshotSetup,
@@ -23,14 +25,19 @@ import {
 // - the live ledger of the partners in scope: the oracle a replay must reach
 // - for Stripe, the API reads processing makes, recorded from the live API while the run's
 //   objects still exist, by replaying the events once in recorded order
+// - for Google Play, the API reads the run recorded as each notification arrived
+//   (GOOGLE_API_FILE): a purchase's state changes as it renews, so they cannot be read later.
+//   The fixture is pseudonymized: orders keep only what processing reads (no buyer address),
+//   and the package, account ids and purchase tokens become placeholders
 //
 // It then checks that this replay reaches the live ledger, and fails when it does not: a
 // fixture that cannot reproduce its own run is not evidence of anything.
 //
-// Env: PROVIDER (stripe | revenuecat), SCENARIO, EVENTS_FILE, WEBHOOK_PATH, SINCE (ISO time;
-// earlier deliveries are left out), PARTNER_EMAILS (comma separated), LIVE_DATABASE_URL,
-// TEST_DATABASE_URL (same server: a throwaway database is created there), OUT (.json or
-// .json.gz), STRIPE_API_KEY (Stripe).
+// Env: PROVIDER (stripe | revenuecat | google_play), SCENARIO, EVENTS_FILE, WEBHOOK_PATH (comma
+// separated), SINCE (ISO time; earlier deliveries are left out), PARTNER_EMAILS (comma
+// separated), LIVE_DATABASE_URL, TEST_DATABASE_URL (same server: a throwaway database is
+// created there), OUT (.json or .json.gz), STRIPE_API_KEY (Stripe), GOOGLE_API_FILE and
+// GOOGLE_PLAY_PACKAGE_NAME (Google Play).
 
 const env = (name: string) => {
   const value = process.env[name]?.trim();
@@ -38,9 +45,13 @@ const env = (name: string) => {
   return value;
 };
 const provider = env("PROVIDER") as Provider;
-if (provider !== "stripe" && provider !== "revenuecat") throw new Error("PROVIDER is invalid");
+if (!["stripe", "revenuecat", "google_play"].includes(provider)) {
+  throw new Error("PROVIDER is invalid");
+}
 const since = new Date(process.env.SINCE?.trim() || 0);
-const webhookPath = env("WEBHOOK_PATH");
+const paths = env("WEBHOOK_PATH")
+  .split(",")
+  .map((path) => path.trim());
 const partnerEmails = env("PARTNER_EMAILS")
   .split(",")
   .map((email) => email.trim());
@@ -50,8 +61,17 @@ const events: RecordedEvent[] = readFileSync(env("EVENTS_FILE"), "utf8")
   .split("\n")
   .filter(Boolean)
   .map((line) => JSON.parse(line) as RecordedEvent & { path: string })
-  .filter((event) => event.path === webhookPath && new Date(event.receivedAt) >= since)
-  .map(({ receivedAt, body }) => ({ receivedAt, body }));
+  .filter((event) => paths.includes(event.path) && new Date(event.receivedAt) >= since)
+  .map(({ receivedAt, body, path }) =>
+    provider === "google_play" ? { receivedAt, body, path } : { receivedAt, body },
+  );
+const googleApi: RecordedGoogleCall[] | undefined =
+  provider === "google_play"
+    ? readFileSync(env("GOOGLE_API_FILE"), "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as RecordedGoogleCall)
+    : undefined;
 
 const live = createDatabase(env("LIVE_DATABASE_URL"), { max: 2 });
 let fixture: RecordedFixture;
@@ -64,11 +84,13 @@ try {
     partnerEmails,
     setup: await snapshotSetup(live),
     events,
+    ...(googleApi ? { packageName: env("GOOGLE_PLAY_PACKAGE_NAME"), googleApi } : {}),
     expected: await snapshotLedger(live, partnerEmails),
   };
 } finally {
   await closeDatabase(live);
 }
+if (provider === "google_play") fixture = pseudonymizeGooglePlay(fixture);
 
 const calls: RecordedApiCall[] = [];
 const scratch = await createTestDatabase();
@@ -89,7 +111,7 @@ mkdirSync(dirname(out), { recursive: true });
 const json = JSON.stringify(fixture);
 writeFileSync(out, out.endsWith(".gz") ? gzipSync(json) : json);
 console.info(
-  `[record] ${events.length} ${provider} deliveries, ${calls.length} API reads, ${fixture.expected.length} referrals in scope -> ${out}`,
+  `[record] ${events.length} ${provider} deliveries, ${calls.length + (googleApi?.length ?? 0)} API reads, ${fixture.expected.length} referrals in scope -> ${out}`,
 );
 
 const problems: string[] = [];
