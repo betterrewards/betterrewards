@@ -50,6 +50,11 @@ export function planReversal(input: {
   chargeAmount: number;
   reversedAmount: number;
   now: Date;
+  /**
+   * When the whole charge is reversed, void the earning (a refund: final). False appends a
+   * reversal for it instead (a dispute: it can still be won, and void entries never come back).
+   */
+  voidWhenFull?: boolean;
 }): ReversalPlan {
   const { earning } = input;
   if (earning.state === "void") return { action: "none", reason: "already_void" };
@@ -62,7 +67,7 @@ export function planReversal(input: {
   const target = Math.round(earning.amount * fraction);
   const liveReversals = input.existingReversals.filter((entry) => entry.state !== "void");
 
-  if (target >= earning.amount) {
+  if (target >= earning.amount && input.voidWhenFull !== false) {
     return { action: "void", entryIds: [earning.id, ...liveReversals.map((entry) => entry.id)] };
   }
 

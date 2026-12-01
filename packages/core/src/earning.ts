@@ -110,6 +110,7 @@ export type StripeEventCategory =
   | "payment_intent_succeeded"
   | "charge_refunded"
   | "dispute_created"
+  | "dispute_closed"
   | "subscription_updated"
   | "subscription_deleted"
   | "ignored";
@@ -121,6 +122,7 @@ const STRIPE_EVENT_CATEGORIES: Record<string, StripeEventCategory> = {
   "payment_intent.succeeded": "payment_intent_succeeded",
   "charge.refunded": "charge_refunded",
   "charge.dispute.created": "dispute_created",
+  "charge.dispute.closed": "dispute_closed",
   "customer.subscription.updated": "subscription_updated",
   "customer.subscription.deleted": "subscription_deleted",
 };

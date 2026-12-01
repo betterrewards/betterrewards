@@ -892,7 +892,7 @@ try {
     "the cancelled subscription bills nothing more",
   );
 
-  step("a dispute before approval voids the commission");
+  step("a dispute before approval reverses the commission, and winning it brings it back");
   const disputeClick = await trackClick(hal.code);
   const disputeCustomer = await stripe("POST", "/customers", {
     name: `${RUN} dispute customer`,
@@ -930,8 +930,19 @@ try {
   });
   await processed("charge.dispute.created", dispute.id);
   check(
-    ledgerOf(disputeCustomer.id).join(",") === "earning 2000 void dispute",
-    "charge.dispute.created voids the pending commission",
+    ledgerOf(disputeCustomer.id).join(",") === "earning 2000 pending,reversal -2000 pending",
+    "charge.dispute.created reverses the pending commission",
+  );
+  // Test mode decides a dispute from its evidence: "winning_evidence" wins it.
+  await stripe("POST", `/disputes/${dispute.id}`, {
+    "evidence[uncategorized_text]": "winning_evidence",
+    submit: "true",
+  });
+  await processed("charge.dispute.closed", dispute.id);
+  check(
+    ledgerOf(disputeCustomer.id).join(",") ===
+      "earning 2000 pending,reversal -2000 void dispute_won",
+    "charge.dispute.closed (won) voids the reversal: the commission is back",
   );
 
   console.info("\nALL STRIPE CHECKS PASSED");

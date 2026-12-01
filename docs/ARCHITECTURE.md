@@ -125,7 +125,8 @@ event with retries and clears its payload afterward.
 | `invoice.paid` | Subscription first/renewal earnings, with customer, Checkout Session and discount attribution fallbacks |
 | `payment_intent.succeeded` | Standalone PaymentIntent earnings (for example Elements/direct API); skipped when a Checkout Session or invoice owns the intent so it is not commissioned twice |
 | `charge.refunded` | Pending reversal/void, cumulative and safe on redelivery |
-| `charge.dispute.created` | Reversal for the disputed amount |
+| `charge.dispute.created` | Reversal for the disputed amount (never a void: the dispute can still be won) |
+| `charge.dispute.closed` | Won (or an inquiry closed without a chargeback): voids the dispute's reversal, pending or approved, and applies the charge's refunds again |
 | `customer.subscription.updated`, `.deleted` | Referral subscription status |
 
 ### Apple, Google Play and RevenueCat

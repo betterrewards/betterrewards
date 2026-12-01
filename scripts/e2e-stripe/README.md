@@ -15,8 +15,8 @@ payment only, 2 months), a 7-day free trial's $0 invoice earns nothing and recor
 while its first paid invoice earns (even under first payment only), a trial cancelled before it
 ends is never charged, a full and a half refund before approval void and partly reverse the
 commission, cancelling the subscription records the end on the referral, and a dispute
-(`pm_card_createDispute`) voids its commission even though Stripe delivers it before the
-payment's `invoice.paid`.
+(`pm_card_createDispute`) reverses its commission even though Stripe delivers it before the
+payment's `invoice.paid`; winning it (test mode's `winning_evidence`) voids the reversal.
 
 Hosted Checkout is not part of this run: Stripe shows an hCaptcha challenge to automated
 browsers. `checkout.session.completed` attribution is covered by `apps/app/test/e2e`.

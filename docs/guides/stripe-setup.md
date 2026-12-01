@@ -84,6 +84,7 @@ Stripe Dashboard → Developers → Webhooks → **Add endpoint**:
   - `invoice.paid`
   - `charge.refunded`
   - `charge.dispute.created`
+  - `charge.dispute.closed`
   - `customer.subscription.updated`
   - `customer.subscription.deleted`
 

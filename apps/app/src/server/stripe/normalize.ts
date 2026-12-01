@@ -100,6 +100,8 @@ export type ChargePayload = {
 export type DisputePayload = {
   id: string;
   amount: number;
+  /** needs_response, under_review, won, lost; warning_* for inquiries. */
+  status?: string;
   charge: IdOrObject;
   payment_intent: IdOrObject;
 };

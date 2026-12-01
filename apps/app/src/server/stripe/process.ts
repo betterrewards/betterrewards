@@ -144,6 +144,8 @@ async function dispatch(deps: ProcessDeps, event: Stripe.Event): Promise<Outcome
         reason: "dispute",
       });
     }
+    case "dispute_closed":
+      return handleDisputeClosed(deps, object as DisputePayload, occurredAt);
     case "subscription_updated":
     case "subscription_deleted":
       return handleSubscription(deps, object as SubscriptionPayload, event.type);
@@ -602,6 +604,8 @@ async function applyReversal(
       chargeAmount: input.chargeAmount,
       reversedAmount: input.reversedAmount,
       now: deps.now(),
+      // A dispute can still be won: it reverses, and a won one voids its reversal.
+      voidWhenFull: input.reason !== "dispute",
     });
 
     if (plan.action === "none")
@@ -621,6 +625,117 @@ async function applyReversal(
         and(inArray(commissionEntries.id, plan.entryIds), eq(commissionEntries.state, "pending")),
       );
     return { result: "voided", entryIds: plan.entryIds };
+  });
+}
+
+/**
+ * A dispute the merchant won (or an inquiry closed without a chargeback) gives the money back, so
+ * the commission comes back too: the reversals the dispute appended are voided, also once
+ * approved (but not once paid out). Refunds of the charge are then applied again, since the
+ * dispute's reversal had covered them.
+ */
+async function handleDisputeClosed(
+  deps: ProcessDeps,
+  dispute: DisputePayload,
+  occurredAt: Date,
+): Promise<Outcome> {
+  if (dispute.status !== "won" && dispute.status !== "warning_closed") {
+    return { result: "skipped", reason: `dispute_${dispute.status ?? "closed"}` };
+  }
+  const chargeId = stripeIdOf(dispute.charge);
+  if (!chargeId) return { result: "skipped", reason: "dispute_without_charge" };
+  const charge = await requireGateway(deps).getCharge(chargeId);
+  const paymentIntentId = stripeIdOf(dispute.payment_intent) ?? charge.paymentIntentId;
+  if (!paymentIntentId) return { result: "skipped", reason: "no_payment_intent" };
+
+  return deps.db.transaction(async (tx) => {
+    const opened = await tx
+      .select({ id: stripeEvents.id, status: stripeEvents.status })
+      .from(stripeEvents)
+      .where(
+        and(eq(stripeEvents.objectId, dispute.id), eq(stripeEvents.type, "charge.dispute.created")),
+      );
+    if (!opened.some((event) => event.status === "processed")) {
+      // Stripe does not order events: wait for the dispute's opening to be processed first.
+      const age = deps.now().getTime() - occurredAt.getTime();
+      if (age < RETRY_UNMATCHED_MS) {
+        throw new Error("The dispute's opening is not processed yet; retrying");
+      }
+      return { result: "skipped", reason: "dispute_not_recorded" };
+    }
+    const [earning] = await tx
+      .select()
+      .from(commissionEntries)
+      .where(
+        and(
+          eq(commissionEntries.kind, "earning"),
+          eq(commissionEntries.paymentKey, paymentIntentId),
+        ),
+      )
+      .for("update");
+    if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
+
+    const openedIds = new Set(opened.map((event) => event.id));
+    const disputeReversals = (
+      await tx
+        .select()
+        .from(commissionEntries)
+        .where(eq(commissionEntries.reversesEntryId, earning.id))
+    ).filter(
+      (entry) =>
+        (entry.state === "pending" || entry.state === "approved") &&
+        entry.stripeEventId !== null &&
+        openedIds.has(entry.stripeEventId),
+    );
+    if (disputeReversals.length === 0) {
+      return { result: "skipped", reason: "nothing_to_restore", entryId: earning.id };
+    }
+    const ids = disputeReversals.map((entry) => entry.id);
+    await tx
+      .update(commissionEntries)
+      .set({ state: "void", voidReason: "dispute_won" })
+      .where(
+        and(
+          inArray(commissionEntries.id, ids),
+          inArray(commissionEntries.state, ["pending", "approved"]),
+        ),
+      );
+
+    // Refunds stand: apply what the charge has refunded so far (while the earning is pending).
+    const liveReversals = await tx
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.reversesEntryId, earning.id));
+    const refunds = planReversal({
+      earning: toLedgerEntry(earning),
+      existingReversals: liveReversals.map(toLedgerEntry),
+      chargeAmount: charge.amount,
+      reversedAmount: charge.amountRefunded,
+      now: deps.now(),
+    });
+    if (refunds.action === "reverse") {
+      await tx.insert(commissionEntries).values({
+        ...entryColumns(refunds.entry),
+        programId: earning.programId,
+        stripeEventId: null,
+      });
+    } else if (refunds.action === "void") {
+      await tx
+        .update(commissionEntries)
+        .set({ state: "void", voidReason: "refund" })
+        .where(
+          and(
+            inArray(commissionEntries.id, refunds.entryIds),
+            eq(commissionEntries.state, "pending"),
+          ),
+        );
+    }
+    return {
+      result: "restored",
+      entryId: earning.id,
+      voidedReversals: ids,
+      refunds: refunds.action,
+    };
   });
 }
 

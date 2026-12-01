@@ -149,6 +149,7 @@ describe("classifyStripeEventType", () => {
     expect(classifyStripeEventType("payment_intent.succeeded")).toBe("payment_intent_succeeded");
     expect(classifyStripeEventType("charge.refunded")).toBe("charge_refunded");
     expect(classifyStripeEventType("charge.dispute.created")).toBe("dispute_created");
+    expect(classifyStripeEventType("charge.dispute.closed")).toBe("dispute_closed");
     expect(classifyStripeEventType("customer.subscription.updated")).toBe("subscription_updated");
     expect(classifyStripeEventType("customer.subscription.deleted")).toBe("subscription_deleted");
   });
