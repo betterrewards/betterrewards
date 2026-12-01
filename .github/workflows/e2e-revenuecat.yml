@@ -1,8 +1,11 @@
 name: RevenueCat billing end-to-end
 
-# Live API regression against RevenueCat Test Store (https://api.revenuecat.com/v1).
-# Runs on demand, weekly on schedule, and whenever RevenueCat plugin or billing server code
-# changes on main. Skips gracefully with a notice if secrets are unset.
+# The RevenueCat path against a real RevenueCat project and its Test Store
+# (scripts/e2e-revenuecat): RevenueCat sends real webhooks to the instance through a Cloudflare
+# quick tunnel, from the first purchase through 5 renewals to expiry (about 35 minutes). Runs on
+# demand, weekly on schedule, and whenever RevenueCat plugin or billing server code changes on
+# main. Needs REVENUECAT_TEST_PUBLIC_API_KEY, REVENUECAT_V2_SECRET_KEY (Integrations read &
+# write) and REVENUECAT_PROJECT_ID; without them the job is skipped with a notice.
 
 on:
   workflow_dispatch:
@@ -15,6 +18,7 @@ on:
       - "plugins/billing/revenuecat/**"
       - "apps/app/src/server/billing/**"
       - "apps/app/src/routes/api/webhooks/revenuecat.ts"
+      - "apps/app/src/routes/api/track/**"
       - "scripts/e2e-revenuecat/**"
       - ".github/workflows/e2e-revenuecat.yml"
 
@@ -28,31 +32,33 @@ concurrency:
 jobs:
   revenuecat:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     env:
       REVENUECAT_TEST_PUBLIC_API_KEY: ${{ secrets.REVENUECAT_TEST_PUBLIC_API_KEY }}
+      REVENUECAT_V2_SECRET_KEY: ${{ secrets.REVENUECAT_V2_SECRET_KEY }}
+      REVENUECAT_PROJECT_ID: ${{ secrets.REVENUECAT_PROJECT_ID }}
     steps:
-      - name: Check for RevenueCat Test Store key
+      - name: Check for the RevenueCat secrets
         id: key
         run: |
-          if [ -z "$REVENUECAT_TEST_PUBLIC_API_KEY" ]; then
-            echo "::notice::REVENUECAT_TEST_PUBLIC_API_KEY secret is not set; skipping RevenueCat E2E."
+          if [ -z "$REVENUECAT_TEST_PUBLIC_API_KEY" ] || [ -z "$REVENUECAT_V2_SECRET_KEY" ] || [ -z "$REVENUECAT_PROJECT_ID" ]; then
+            echo "::notice::REVENUECAT_* secrets are not set; skipping the RevenueCat end-to-end run."
             echo "present=false" >> "$GITHUB_OUTPUT"
           else
             echo "present=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@v4
         if: steps.key.outputs.present == 'true'
-      - uses: pnpm/action-setup@v4
-        if: steps.key.outputs.present == 'true'
       - uses: actions/setup-node@v4
         if: steps.key.outputs.present == 'true'
         with:
           node-version-file: .node-version
-          cache: pnpm
-      - name: Install dependencies
+      - name: Playwright library (drives the runner's Chrome)
         if: steps.key.outputs.present == 'true'
-        run: pnpm install --frozen-lockfile
-      - name: Run RevenueCat Test Store E2E
+        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
+      - name: RevenueCat end-to-end
         if: steps.key.outputs.present == 'true'
-        run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-revenuecat/revenuecat-sandbox.ts
+        env:
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
+          CHROMIUM: /usr/bin/google-chrome
+        run: scripts/e2e-revenuecat/ci.sh
