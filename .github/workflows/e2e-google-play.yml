@@ -6,6 +6,15 @@ name: Google Play billing end-to-end
 
 on:
   workflow_dispatch:
+    inputs:
+      task:
+        description: "check: API regression and readiness probe. discover: listen on the RTDN subscription and describe test purchases made meanwhile."
+        type: choice
+        options: [check, discover]
+        default: check
+      wait_minutes:
+        description: "discover: how long to listen"
+        default: "15"
   schedule:
     # Weekly Monday 03:45 UTC to catch upstream Google Play Developer API changes early.
     - cron: "45 3 * * 1"
@@ -29,11 +38,13 @@ concurrency:
 jobs:
   google-play:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     env:
       GOOGLE_PLAY_PACKAGE_NAME: ${{ secrets.GOOGLE_PLAY_PACKAGE_NAME }}
       GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
       GOOGLE_PLAY_TEST_PURCHASE_TOKEN: ${{ secrets.GOOGLE_PLAY_TEST_PURCHASE_TOKEN }}
+      GOOGLE_PLAY_RTDN_SUBSCRIPTION: ${{ secrets.GOOGLE_PLAY_RTDN_SUBSCRIPTION }}
+      TASK: ${{ inputs.task || 'check' }}
     steps:
       - name: Check for Google Play credentials
         id: key
@@ -57,8 +68,13 @@ jobs:
         if: steps.key.outputs.present == 'true'
         run: pnpm install --frozen-lockfile
       - name: Run Google Play E2E
-        if: steps.key.outputs.present == 'true'
+        if: steps.key.outputs.present == 'true' && env.TASK == 'check'
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/google-play-sandbox.ts
       - name: Readiness probe for the lifecycle run (read-only)
-        if: steps.key.outputs.present == 'true'
+        if: steps.key.outputs.present == 'true' && env.TASK == 'check'
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/probe.ts
+      - name: Discover test purchases on the RTDN subscription
+        if: steps.key.outputs.present == 'true' && env.TASK == 'discover'
+        env:
+          WAIT_MINUTES: ${{ inputs.wait_minutes }}
+        run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/discover.ts
