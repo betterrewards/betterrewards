@@ -322,6 +322,28 @@ describe("email match hashing, PKCE and strict partner schemas", () => {
         paidByMonth: [{ month: "2026-11", currency: "usd", amount: -1 }],
       }),
     ).toBe(false);
+    const payout = { currency: "usd", payable: 0, minimum: 0, ready: false };
+    expect(
+      acceptsSummaryMembershipOverride({
+        nextPayout: Array.from({ length: 20 }, () => ({ ...payout })),
+      }),
+    ).toBe(true);
+    expect(
+      acceptsSummaryMembershipOverride({
+        nextPayout: Array.from({ length: 21 }, () => ({ ...payout })),
+      }),
+    ).toBe(false);
+    const month = { month: "2026-11", currency: "usd", amount: 0 };
+    expect(
+      acceptsSummaryMembershipOverride({
+        paidByMonth: Array.from({ length: 240 }, () => ({ ...month })),
+      }),
+    ).toBe(true);
+    expect(
+      acceptsSummaryMembershipOverride({
+        paidByMonth: Array.from({ length: 241 }, () => ({ ...month })),
+      }),
+    ).toBe(false);
   });
 
   it("accepts every SSO destination and rejects an unrecognised assertion target", () => {

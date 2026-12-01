@@ -12,7 +12,11 @@ import { clicks, programs, settings } from "../db/schema/index";
 import { partnerAgreement } from "../services/branding";
 import { checkStripe } from "../services/catalog";
 import { installCheckCode } from "../services/install";
-import { oauthNetworkOrigin, resolveNetworkConfig } from "../services/network";
+import {
+  oauthNetworkOrigin,
+  partnerNetworkLinkAvailable,
+  resolveNetworkConfig,
+} from "../services/network";
 import { stripeConnectionView } from "../services/stripe-setup";
 import {
   completeAdminOnboarding,
@@ -328,7 +332,7 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
     payee,
     availablePayeeMethods,
     share,
-    canLinkNetwork: Boolean(net?.matchKey && !isLinked),
+    canLinkNetwork: !isLinked && (await partnerNetworkLinkAvailable(ctx.db, net)),
   };
 });
 

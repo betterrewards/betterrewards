@@ -16,7 +16,11 @@ import { notFound } from "@tanstack/react-router";
 import { ServiceError } from "../services/errors";
 import { portalChecklist } from "../services/insights";
 import { partnerNavCounts } from "../services/partner-nav";
-import { enqueueNetworkSync, resolveNetworkConfig } from "../services/network";
+import {
+  enqueueNetworkSync,
+  partnerNetworkLinkAvailable,
+  resolveNetworkConfig,
+} from "../services/network";
 import { getPartnerProfile, isPartnerReviewRequired } from "../services/onboarding";
 import { applyToProgram } from "../services/partners";
 import { getPayeeDetails, payeeInputSchema, savePayeeDetails } from "../services/payees";
@@ -53,7 +57,7 @@ export const getPortal = createServerFn({ method: "GET" })
     const isLinked = memberships.some((row) => row.partner.networkProfileId);
     const networkProgramsUrl =
       net && isLinked ? new URL("/programs", net.networkUrl).toString() : null;
-    const canLinkNetwork = Boolean(net?.matchKey && !isLinked);
+    const canLinkNetwork = !isLinked && (await partnerNetworkLinkAvailable(ctx.db, net));
     const switcher = memberships.map((row) => ({
       programId: row.program.id,
       name: row.program.name,
@@ -232,7 +236,7 @@ export const getPortalPrograms = createServerFn({ method: "GET" }).handler(async
     // Partners who came from the network can get back to its full directory.
     networkProgramsUrl: net && isLinked ? new URL("/programs", net.networkUrl).toString() : null,
     // Existing direct partners can link their membership to betterrewards.network.
-    canLinkNetwork: Boolean(net?.matchKey && !isLinked),
+    canLinkNetwork: !isLinked && (await partnerNetworkLinkAvailable(ctx.db, net)),
     programs: rows
       .filter(
         (program) =>

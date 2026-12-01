@@ -230,6 +230,19 @@ async function getConnection(db: Database) {
   return row ?? null;
 }
 
+/**
+ * Whether a partner may be offered "Connect to the network": linking needs a live connection
+ * (not just NETWORK_* env settings) and the match key the network issued when it connected.
+ */
+export async function partnerNetworkLinkAvailable(
+  db: Database,
+  config: NetworkConfig | null,
+): Promise<boolean> {
+  if (!config?.matchKey) return false;
+  const connection = await getConnection(db);
+  return connection?.status === "connected";
+}
+
 function clientFor(
   config: NetworkConfig,
   deps: NetworkDeps,

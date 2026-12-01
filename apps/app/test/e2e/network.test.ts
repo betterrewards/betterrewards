@@ -45,6 +45,7 @@ import {
   decideNetworkApplication,
   DEFAULT_NETWORK_URL,
   disconnectNetwork,
+  partnerNetworkLinkAvailable,
   getPartnerSummaryForNetwork,
   instanceCapabilitiesSnapshot,
   type NetworkConfig,
@@ -611,6 +612,8 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
     await disconnectNetwork(db, config, "usr_owner", deps());
     expect(network.state.disconnected).toBe(true);
     expect(await syncNetwork(db, config, deps())).toEqual({ skipped: true });
+    // Env settings alone must not offer partners a link that can only fail.
+    expect(await partnerNetworkLinkAvailable(db, { ...config, matchKey: "match-key" })).toBe(false);
   });
 });
 
@@ -874,6 +877,11 @@ describe.skipIf(!hasTestDatabase)(
     it("signs partner link tickets and enforces partner-only single-use SSO", async () => {
       const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
       const resolved = await resolveNetworkConfig(db, env);
+      expect(await partnerNetworkLinkAvailable(db, resolved)).toBe(true);
+      expect(
+        await partnerNetworkLinkAvailable(db, resolved && { ...resolved, matchKey: null }),
+      ).toBe(false);
+      expect(await partnerNetworkLinkAvailable(db, null)).toBe(false);
       const linkUrl = await createPartnerLinkRedirect(
         db,
         resolved,

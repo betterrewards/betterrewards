@@ -405,8 +405,10 @@ export const partnerMembershipSummarySchema = z
     promotionCode: z.string().max(64).nullable(),
     balances: z.array(partnerBalanceSchema).max(20),
     stats: partnerMembershipStatsSchema,
-    nextPayout: z.array(partnerNextPayoutSchema),
-    paidByMonth: z.array(partnerPaidByMonthSchema),
+    /** One row per currency, like `balances`. */
+    nextPayout: z.array(partnerNextPayoutSchema).max(20),
+    /** 12 months by up to 20 currencies. */
+    paidByMonth: z.array(partnerPaidByMonthSchema).max(240),
   })
   .strict();
 export type PartnerMembershipSummary = z.infer<typeof partnerMembershipSummarySchema>;
