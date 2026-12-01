@@ -27,7 +27,7 @@ import {
 //   objects still exist, by replaying the events once in recorded order
 // - for Google Play, the API reads the run recorded as each notification arrived
 //   (GOOGLE_API_FILE): a purchase's state changes as it renews, so they cannot be read later.
-//   The fixture is pseudonymized: orders keep only what processing reads (no buyer address),
+//   The fixture is pseudonymized: orders keep only what processing reads (no buyer address or history),
 //   and the package, account ids and purchase tokens become placeholders
 //
 // It then checks that this replay reaches the live ledger, and fails when it does not: a

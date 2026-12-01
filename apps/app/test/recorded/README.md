@@ -42,7 +42,9 @@ a fixture, download the artifact and commit the file here. Re-record the Stripe 
 Locally: `RECORD_FIXTURE=<path>.json.gz scripts/e2e-stripe/ci.sh` (or `scripts/e2e-revenuecat/ci.sh`).
 
 Google Play needs purchases made on a device: run the Google Play workflow with the
-`lifecycle` task, and while it waits, buy two monthly subscriptions in the app as a license
-tester. The run relays the app's RTDN notifications from an end-to-end Pub/Sub pull subscription
-(`GOOGLE_PLAY_RTDN_SUBSCRIPTION`) and takes the purchases through renewal, refund, cancellation
-and revoke; the fixture is the `google-play-replay-fixture` artifact.
+`lifecycle` task (RTDN) or the `reconcile` task (no Pub/Sub: the app's report and the
+reconciliation job), and while it waits, buy a monthly subscription in the app as a license
+tester (for `lifecycle`, then upgrade it). The run learns the purchase from the app's RTDN
+notifications on an end-to-end Pub/Sub pull subscription (`GOOGLE_PLAY_RTDN_SUBSCRIPTION`) and
+takes it through renewal and a refund with revoke; the fixture is the
+`google-play-replay-fixture` artifact.

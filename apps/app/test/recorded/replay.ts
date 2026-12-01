@@ -296,7 +296,7 @@ const asRecord = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
-/** The order fields processing reads: the buyer's address, tax and history never enter a fixture. */
+/** The order fields processing reads: the buyer's address and history never enter a fixture. */
 function minimalOrder(body: string): string {
   const order = asRecord(JSON.parse(body));
   const lineItems = Array.isArray(order.lineItems) ? order.lineItems.map(asRecord) : [];
@@ -304,7 +304,12 @@ function minimalOrder(body: string): string {
     orderId: order.orderId,
     state: order.state,
     total: order.total,
-    lineItems: lineItems.map((item) => ({ productId: item.productId, total: item.total })),
+    tax: order.tax,
+    lineItems: lineItems.map((item) => ({
+      productId: item.productId,
+      total: item.total,
+      tax: item.tax,
+    })),
   });
 }
 
