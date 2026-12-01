@@ -32,6 +32,10 @@ import {
 // renewal through subscriptionsv2 and the refund through Google's voided purchases, and reads the
 // revoked subscription as expired, which ends the referral.
 //
+// LIFECYCLE_MODE=observe measures what reconciliation depends on: the purchase is refunded
+// without revoke, and the run reports when Google lists it in voided purchases and whether a
+// VOIDED_PURCHASE notification comes (for up to OBSERVE_MINUTES), then syncs once it is listed.
+//
 // Notifications that are not this run's test purchases (production users, older purchases) are
 // acknowledged and dropped unread. With RECORD_EVENTS and RECORD_GOOGLE_API, every forwarded
 // delivery and the Play Developer API reads made for it (at that moment: a purchase's state
@@ -77,7 +81,11 @@ const RECORD_EVENTS = process.env.RECORD_EVENTS ?? "";
 const RECORD_GOOGLE_API = process.env.RECORD_GOOGLE_API ?? "";
 const API_BASE = "https://androidpublisher.googleapis.com/androidpublisher/v3";
 const RUN = `br-e2e-${Date.now().toString(36)}`;
+const OBSERVE = process.env.LIFECYCLE_MODE === "observe";
 const RECONCILE = process.env.LIFECYCLE_MODE === "reconcile";
+/** Runs where notifications only tell the run the purchase token, and are not forwarded. */
+const RELAY_ONLY = RECONCILE || OBSERVE;
+const OBSERVE_MS = Number(process.env.OBSERVE_MINUTES ?? "300") * 60_000;
 const SYNC_PATH = "job:google-play-sync";
 if (!WEBHOOK_TOKEN) throw new Error("GOOGLE_PLAY_WEBHOOK_TOKEN is required");
 if (!/^projects\/[^/]+\/subscriptions\/[^/]+$/.test(SUBSCRIPTION)) {
@@ -277,6 +285,8 @@ const latest = (): Purchase => {
 };
 /** Relayed notifications as "<purchase index> <type>". */
 const notifications: string[] = [];
+/** When each notification first arrived. */
+const notifiedAt = new Map<string, number>();
 const runStart = Date.now();
 const relaying = { on: true };
 let dropped = 0;
@@ -325,8 +335,9 @@ async function relayOnce() {
       continue;
     }
 
-    if (RECONCILE && type !== "PURCHASED") {
+    if (RELAY_ONLY && type !== "PURCHASED") {
       notifications.push(`${index} ${type}`);
+      notifiedAt.set(`${index} ${type}`, Date.now());
       console.info(`  purchase ${index}: ${type} (not forwarded: an app without Pub/Sub)`);
       ack.push(ackId);
       continue;
@@ -352,7 +363,7 @@ async function relayOnce() {
       );
       console.info(`  purchase ${index}: the app reported it (${report.status})`);
     }
-    if (RECONCILE) {
+    if (RELAY_ONLY) {
       notifications.push(`${index} ${type}`);
       ack.push(ackId);
       continue;
@@ -453,7 +464,7 @@ try {
   buyer.partner = gail.email;
 
   step(
-    RECONCILE
+    RELAY_ONLY
       ? "a license tester buys a subscription in an app that reports purchases without Pub/Sub"
       : "a license tester buys a subscription in the app, then upgrades it",
   );
@@ -461,7 +472,7 @@ try {
   await api.seek(SUBSCRIPTION, new Date());
   buyer.clickId = gail.clickId;
   console.info(
-    RECONCILE
+    RELAY_ONLY
       ? `  NOW: on a device signed in as a license tester, buy a monthly subscription in ${env.packageName} (for example standard) with a test card that always approves. Waiting ${PURCHASE_WAIT_MS / 60_000} minutes.`
       : `  NOW: on a device signed in as a license tester, buy a monthly subscription in ${env.packageName} (for example standard) with a test card that always approves, then upgrade it to another tier (for example pro). Waiting ${PURCHASE_WAIT_MS / 60_000} minutes.`,
   );
@@ -475,7 +486,65 @@ try {
     db(`select id from referrals where click_id = '${buyer.clickId}'`),
   );
   check(true, "the purchase is attributed to the partner's click");
-  if (RECONCILE) {
+  if (OBSERVE) {
+    const purchase = latest();
+    step("a refund without revoke: when does Google report it?");
+    const order = latestOrderOf((await api.subscription(purchase.token)) ?? {});
+    const refund = await api.call("POST", `${api.play}/orders/${encodeURIComponent(order)}:refund`);
+    check(
+      refund.status < 300,
+      `order refunded without revoke (${refund.status} ${refund.message})`,
+    );
+    const refundedAt = Date.now();
+    const after = (time: number) => `${((time - refundedAt) / 60_000).toFixed(1)} min`;
+    let listedAt: number | null = null;
+    let lastReport = refundedAt;
+    const notified = () => notifiedAt.get("0 VOIDED_PURCHASE") ?? null;
+    // Once listed, the notification gets 30 more minutes.
+    const waiting = () =>
+      listedAt === null || (notified() === null && Date.now() - listedAt < 30 * 60_000);
+    while (Date.now() - refundedAt < OBSERVE_MS && waiting()) {
+      if (listedAt === null && (await voidedPurchases(false)).includes(order)) {
+        listedAt = Date.now();
+        console.info(`  voided purchases lists the refund after ${after(listedAt)}`);
+      }
+      if (Date.now() - lastReport > 15 * 60_000) {
+        lastReport = Date.now();
+        console.info(
+          `  still waiting after ${after(lastReport)}: listed ${listedAt !== null}, notified ${notified() !== null}`,
+        );
+      }
+      await sleep(60_000);
+    }
+    const notifiedTime = notified();
+    const findings = [
+      listedAt !== null
+        ? `Voided purchases listed the refund ${after(listedAt)} after it.`
+        : `Voided purchases did not list the refund within ${OBSERVE_MS / 60_000} minutes.`,
+      notifiedTime !== null
+        ? `A VOIDED_PURCHASE notification came ${after(notifiedTime)} after it.`
+        : `No VOIDED_PURCHASE notification came within ${OBSERVE_MS / 60_000} minutes.`,
+    ];
+    for (const finding of findings) console.info(`  observed: ${finding}`);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      appendFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `## Google Play: a refund without revoke\n\n${findings.join("\n\n")}\n`,
+      );
+    }
+    if (listedAt !== null) {
+      await syncNow(owner);
+      await waitFor(
+        "the refunded order's commission to be void",
+        () =>
+          db(
+            `select state || ' ' || coalesce(void_reason, '') from commission_entries where payment_key = 'gplay:${order}'`,
+          ) === "void google_play_voided",
+        60_000,
+      );
+      check(true, "once listed, the reconciliation job voids the refunded order's commission");
+    }
+  } else if (RECONCILE) {
     const purchase = latest();
     const firstOrder = latestOrderOf((await api.subscription(purchase.token)) ?? {});
     step("the reconciliation job finds the renewal the notification would have announced");
@@ -621,7 +690,7 @@ try {
   if (purchase && !cancelled) await api.call("POST", cancelPath(purchase));
 }
 
-if (!failed && process.env.RECORD_FIXTURE) {
+if (!failed && !OBSERVE && process.env.RECORD_FIXTURE) {
   console.info("\n== recording a replay fixture of the run");
   execFileSync("pnpm", ["exec", "tsx", "test/recorded/record.ts"], {
     stdio: "inherit",
