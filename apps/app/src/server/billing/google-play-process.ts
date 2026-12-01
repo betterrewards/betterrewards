@@ -121,21 +121,25 @@ function computeNextSyncAt(sub: GooglePlaySubscriptionV2, now: Date): Date | nul
 
 /**
  * Resolves the exact buyer-paid amount for a Google Play order via `orders.get` (so $0 free trials
- * lock referrals without earning and intro/promo discounts book exact paid totals). Falls back to
- * `fallbackMoney` (e.g. `recurringPrice`) only when `orders.get` is unavailable or returns 404.
+ * lock referrals without earning and intro/promo discounts book exact paid totals), with the tax
+ * it includes, which commissions leave out. Falls back to `fallbackMoney` (e.g. `recurringPrice`,
+ * with no tax known) only when `orders.get` is unavailable or returns 404.
  */
 async function resolveExactPaidMoney(
   client: GooglePlayClient,
   orderId: string,
   fallbackMoney?: GooglePlayMoney,
-): Promise<{ amountMinor: number; currency: string }> {
+): Promise<{ amountMinor: number; taxMinor: number; currency: string }> {
   if (client.getOrder) {
     try {
       const order = await client.getOrder(orderId);
-      const money = order.total ?? order.lineItems[0]?.total;
+      const line = order.lineItems[0];
+      const money = order.total ?? line?.total;
       if (money) {
+        const tax = order.total ? order.tax : line?.tax;
         return {
           amountMinor: googlePlayMoneyToMinor(money),
+          taxMinor: tax ? googlePlayMoneyToMinor(tax) : 0,
           currency: money.currencyCode.trim().toLowerCase(),
         };
       }
@@ -148,9 +152,10 @@ async function resolveExactPaidMoney(
       }
     }
   }
-  if (!fallbackMoney) return { amountMinor: 0, currency: "" };
+  if (!fallbackMoney) return { amountMinor: 0, taxMinor: 0, currency: "" };
   return {
     amountMinor: googlePlayMoneyToMinor(fallbackMoney),
+    taxMinor: 0,
     currency: fallbackMoney.currencyCode.trim().toLowerCase(),
   };
 }
@@ -217,7 +222,7 @@ async function translateSubscriptionSnapshot(input: {
   }
 
   const lineItem = sub.lineItems[0];
-  const { amountMinor, currency } = await resolveExactPaidMoney(
+  const { amountMinor, taxMinor, currency } = await resolveExactPaidMoney(
     input.client,
     sub.latestOrderId,
     lineItem?.recurringPrice,
@@ -247,6 +252,7 @@ async function translateSubscriptionSnapshot(input: {
     paymentKey: googlePlayPaymentKey(sub.latestOrderId),
     productId: lineItem?.productId ?? input.fallbackProductId ?? "google_play_subscription",
     amountMinor,
+    taxMinor,
     currency,
     occurredAt: input.occurredAt,
     isOneTime: false,
@@ -364,7 +370,10 @@ export async function reportGooglePlayConversion(input: {
         reason: "google_play_canceled",
       };
     } else {
-      const { amountMinor, currency } = await resolveExactPaidMoney(client, purchase.orderId);
+      const { amountMinor, taxMinor, currency } = await resolveExactPaidMoney(
+        client,
+        purchase.orderId,
+      );
       const occurredAt = purchase.purchaseTimeMillis
         ? new Date(Number(purchase.purchaseTimeMillis))
         : now;
@@ -391,6 +400,7 @@ export async function reportGooglePlayConversion(input: {
         paymentKey: googlePlayPaymentKey(purchase.orderId),
         productId: input.productId.trim(),
         amountMinor,
+        taxMinor,
         currency,
         occurredAt,
         isOneTime: true,
@@ -775,7 +785,10 @@ async function translateGooglePlayRtdn(input: {
         reason: "google_play_canceled",
       };
     }
-    const { amountMinor, currency } = await resolveExactPaidMoney(input.client, purchase.orderId);
+    const { amountMinor, taxMinor, currency } = await resolveExactPaidMoney(
+      input.client,
+      purchase.orderId,
+    );
     const clickId = await resolveClickIdForAndroidAccount(
       input.db,
       purchase.obfuscatedExternalAccountId,
@@ -794,6 +807,7 @@ async function translateGooglePlayRtdn(input: {
       paymentKey: googlePlayPaymentKey(purchase.orderId),
       productId: otp.sku,
       amountMinor,
+      taxMinor,
       currency,
       occurredAt,
       isOneTime: true,

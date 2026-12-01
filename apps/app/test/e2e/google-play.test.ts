@@ -375,6 +375,10 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       "GPA.UPGRADE-0004": { currencyCode: "USD", units: "29", nanos: 990_000_000 },
       "GPA.OTP-0001": { currencyCode: "USD", units: "14", nanos: 990_000_000 },
     };
+    // Tax included in an order's total: commissions leave it out.
+    const taxes: Record<string, { units: string; nanos: number; currencyCode: string }> = {
+      "GPA.OTP-0001": { currencyCode: "USD", units: "1", nanos: 360_000_000 },
+    };
 
     let currentSubState: "trial" | "renewed" | "expired_old" = "trial";
     let voidedList: Array<{ purchaseToken: string; orderId: string }> = [];
@@ -387,7 +391,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       async getOrder(orderId) {
         const money = orders[orderId];
         if (!money) throw new Error(`missing order ${orderId}`);
-        return { orderId, total: money, lineItems: [] };
+        return { orderId, total: money, tax: taxes[orderId], lineItems: [] };
       },
       async listVoidedPurchases() {
         return { voidedPurchases: voidedList, nextPageToken: null };
@@ -609,7 +613,8 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     expect(otpRes).toMatchObject({
       ok: true,
       orderId: "GPA.OTP-0001",
-      outcome: { result: "earned", amount: 299, currency: "usd" },
+      // 20% of $14.99 less its $1.36 tax
+      outcome: { result: "earned", amount: 272, currency: "usd" },
     });
   });
 

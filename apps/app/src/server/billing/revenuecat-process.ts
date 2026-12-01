@@ -164,6 +164,10 @@ async function translateRevenueCatEvent(input: {
     ? (event.price_in_purchased_currency ?? 0)
     : (event.price ?? 0);
   const amountMinor = rawAmount > 0 ? revenueCatAmountToMinor(rawAmount, currency) : 0;
+  // RevenueCat reports prices with tax and the share that is tax: commissions leave the tax out
+  // (store fees stay in).
+  const taxShare = Math.min(Math.max(event.tax_percentage ?? 0, 0), 1);
+  const taxMinor = Math.round(amountMinor * taxShare);
 
   return {
     kind: "transaction.succeeded",
@@ -178,6 +182,7 @@ async function translateRevenueCatEvent(input: {
     paymentKey: revenueCatPaymentKey(event),
     productId: event.product_id ?? "revenuecat_product",
     amountMinor,
+    taxMinor,
     currency,
     occurredAt,
     isOneTime: event.type === "NON_RENEWING_PURCHASE",

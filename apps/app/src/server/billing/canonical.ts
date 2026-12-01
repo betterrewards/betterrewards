@@ -79,6 +79,11 @@ export type CanonicalBillingEvent =
       productId: string;
       /** Paid amount in ISO 4217 minor units. 0 locks the referral (e.g. free trial) without earning. */
       amountMinor: number;
+      /**
+       * The tax included in `amountMinor`, in minor units. Commissions are on the price without
+       * tax, like Stripe's; store fees are not deducted, so the owner's rate means what it says.
+       */
+      taxMinor?: number;
       currency: string;
       occurredAt: Date;
       isOneTime?: boolean;
@@ -487,7 +492,7 @@ export async function applyCanonicalBillingEvent(input: {
         lineItems: [
           {
             amount: event.amountMinor,
-            taxAmount: 0,
+            taxAmount: Math.min(Math.max(0, event.taxMinor ?? 0), event.amountMinor),
             stripeProductId: event.productId,
           },
         ],

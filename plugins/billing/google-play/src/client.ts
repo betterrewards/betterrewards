@@ -43,6 +43,7 @@ export type GooglePlaySubscriptionV2 = {
 export type GooglePlayOrderLineItem = {
   productId?: string;
   total?: GooglePlayMoney;
+  tax?: GooglePlayMoney;
 };
 
 export type GooglePlayOrder = {
@@ -50,6 +51,8 @@ export type GooglePlayOrder = {
   state?: string;
   /** Exact buyer-paid total for this order (0 for free trials, discounted price for intro/promo offers). */
   total?: GooglePlayMoney;
+  /** The tax included in `total`. */
+  tax?: GooglePlayMoney;
   lineItems: GooglePlayOrderLineItem[];
 };
 
@@ -351,9 +354,11 @@ export function createGooglePlayClient(options: GooglePlayClientOptions): Google
         orderId: asString(body.orderId) ?? orderId.trim(),
         state: asString(body.state),
         total: parseMoney(body.total),
+        tax: parseMoney(body.tax),
         lineItems: rawItems.map((item) => ({
           productId: asString(item.productId),
           total: parseMoney(item.total),
+          tax: parseMoney(item.tax),
         })),
       };
     },

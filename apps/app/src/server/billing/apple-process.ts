@@ -209,6 +209,11 @@ function transactionEventType(transaction: AppleDecodedTransaction): string {
   return "ONE_TIME_CHARGE";
 }
 
+/**
+ * The transaction's price. Apple reports no tax for a transaction, so unlike the other providers
+ * its commissions cannot leave tax out: in storefronts whose prices include tax, they are on the
+ * price with tax.
+ */
 function appleTransactionMoney(transaction: AppleDecodedTransaction): {
   amountMinor: number;
   currency: string;

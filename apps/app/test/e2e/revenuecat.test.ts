@@ -625,11 +625,15 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
         product_id: "murmur_pro_yearly",
         currency: "USD",
         price_in_purchased_currency: 59.99,
+        // RevenueCat's estimates: the tax is left out of the commission, the store's fee is not.
+        tax_percentage: 0.1,
+        commission_percentage: 0.15,
       }),
     });
     expect(paidConversionRes.status).toBe(200);
     expect(await paidConversionRes.json()).toMatchObject({
-      outcome: { result: "earned", amount: 1199, currency: "usd", decision: "existing" },
+      // 20% of $59.99 less 10% tax ($6.00)
+      outcome: { result: "earned", amount: 1079, currency: "usd", decision: "existing" },
     });
   });
 });
