@@ -15,7 +15,8 @@ if (!port || !target || !out) {
 
 const HOP_BY_HOP = new Set(["connection", "keep-alive", "transfer-encoding", "host"]);
 
-createServer(async (request, response) => {
+/** Records a delivery and forwards it to the instance. */
+async function handle(request, response) {
   const chunks = [];
   for await (const chunk of request) chunks.push(chunk);
   const body = Buffer.concat(chunks);
@@ -47,6 +48,14 @@ createServer(async (request, response) => {
     response.writeHead(502, { "content-type": "text/plain" });
     response.end(`proxy: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+createServer((request, response) => {
+  handle(request, response).catch((error) => {
+    console.error("[proxy]", error);
+    if (!response.headersSent) response.writeHead(500);
+    response.end();
+  });
 }).listen(Number(port), "127.0.0.1", () => {
   console.info(`[proxy] :${port} -> ${target}, recording to ${out}`);
 });
