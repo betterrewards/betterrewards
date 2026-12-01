@@ -539,6 +539,70 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
     expect(await deliver()).toMatchObject({ duplicate: true });
   });
 
+  it("keeps a product change on the same referral, earning on the new product's price", async () => {
+    const { clickId } = await seedPartnerAndClick("rcfrank");
+    await saveRevenueCatConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      webhookSecret: WEBHOOK_SECRET,
+      actorUserId: "usr_owner",
+    });
+    const now = new Date();
+    const send = async (event: Record<string, unknown>) => {
+      const res = await ingestRevenueCatWebhook({
+        db,
+        env: BASE_ENV,
+        jobs,
+        now: () => now,
+        request: rcRequest({
+          environment: "SANDBOX",
+          store: "APP_STORE",
+          app_user_id: "user_rc_change",
+          original_app_user_id: "user_rc_change",
+          original_transaction_id: "orig_rc_change",
+          currency: "USD",
+          ...event,
+        }),
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { outcome: Record<string, unknown> }).outcome;
+    };
+
+    expect(
+      await send({
+        id: "evt_change_init",
+        type: "INITIAL_PURCHASE",
+        transaction_id: "txn_change_0",
+        product_id: "murmur_pro_monthly",
+        price_in_purchased_currency: 9.99,
+        purchased_at_ms: now.getTime(),
+        subscriber_attributes: { betterrewards_referral: { value: clickId } },
+      }),
+    ).toMatchObject({ result: "earned", amount: 199, decision: "new_click" });
+    // RevenueCat's notice of the change is informational: the payment comes as its own event.
+    expect(
+      await send({
+        id: "evt_change_notice",
+        type: "PRODUCT_CHANGE",
+        transaction_id: "txn_change_0",
+        product_id: "murmur_pro_monthly",
+        new_product_id: "murmur_pro_yearly",
+        price_in_purchased_currency: 9.99,
+      }),
+    ).toMatchObject({ result: "ignored" });
+    expect(
+      await send({
+        id: "evt_change_paid",
+        type: "RENEWAL",
+        transaction_id: "txn_change_1",
+        product_id: "murmur_pro_yearly",
+        price_in_purchased_currency: 59.99,
+        purchased_at_ms: now.getTime() + 60_000,
+      }),
+    ).toMatchObject({ result: "earned", amount: 1199, decision: "existing" });
+    expect(await db.select().from(referrals).where(eq(referrals.clickId, clickId))).toHaveLength(1);
+  });
+
   it("handles $0 free trial attribution, rejects bad auth (401), and ignores sandbox/Test Store in live mode", async () => {
     const { clickId } = await seedPartnerAndClick("rcbob");
 
