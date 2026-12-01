@@ -468,8 +468,12 @@ try {
         12 * 60_000,
       );
       const [row] = ledgerFor(buyer.attributionId);
+      // Ivy's program has no hold: the approval job may approve her commission at once.
       check(
-        /^earning [1-9]\d* pending$/.test(row),
+        (label === "approved"
+          ? /^earning [1-9]\d* (pending|approved)$/
+          : /^earning [1-9]\d* pending$/
+        ).test(row),
         `${label}: the first paid period earns 30% (${row})`,
       );
     }
