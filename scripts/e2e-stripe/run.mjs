@@ -1,6 +1,9 @@
 // End-to-end money path against a real Stripe test account: click → customer → payment →
 // commission → approval → payout batch (CSV) → marked paid → partner emailed. Plus attribution
-// by promotion code (subscription) and a refund after approval (commission unchanged, Q4).
+// by promotion code (subscription) and a refund after approval (commission unchanged, Q4), and
+// the rest of the order lifecycle: renewals on a Stripe test clock under each commission
+// duration, full and partial refunds before approval, cancellation, a dispute and a hosted
+// Checkout payment attributed by client_reference_id.
 // Runs against the compose stack, with Stripe webhooks forwarded by the Stripe CLI. Every
 // Stripe object it creates is named `br-e2e-…` and cleaned up at the end. See README.md.
 // The setup wizards are covered once in scripts/e2e-onboarding; this run seeds their result.
@@ -100,7 +103,68 @@ const created = {
   /** @type {string[]} */ subscriptions: [],
   /** @type {string[]} */ coupons: [],
   /** @type {string[]} */ promotionCodes: [],
+  /** Deleting a test clock also deletes its customers and subscriptions. */
+  /** @type {string[]} */ testClocks: [],
 };
+
+/** Records a click for a referral code, as the tracking snippet does, and returns its id. */
+async function trackClick(code) {
+  const response = await fetch(`${APP}/api/track/click`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: "https://www.saas.example.com" },
+    body: JSON.stringify({ code, url: `https://www.saas.example.com/?via=${code}` }),
+  });
+  const { clickId } = await response.json();
+  if (!String(clickId ?? "").startsWith("clk_")) throw new Error(`no click for ${code}`);
+  return clickId;
+}
+
+/** Creates a program from the admin form. */
+async function createProgram(page, { name, percent, paysOn, months, holdDays }) {
+  await page.goto(`${APP}/admin/programs`);
+  await page.click('button:has-text("New program")');
+  await field(page, "Name").fill(name);
+  await field(page, "Landing page URL").fill("https://www.saas.example.com/");
+  await field(page, "Percent").fill(String(percent));
+  await field(page, "Pays on").selectOption(paysOn);
+  if (months) await field(page, "Months").fill(String(months));
+  await page.click('summary:has-text("Advanced terms")');
+  await field(page, "Hold period (days)").fill(String(holdDays));
+  await page.locator('form button[type="submit"]').first().click();
+  return waitFor(`program ${name}`, () => db(`select id from programs where name = '${name}'`));
+}
+
+/** Adds an approved partner to a program from the admin form; returns its id and link code. */
+async function addPartner(page, name, email, programId) {
+  await page.goto(`${APP}/admin/partners`);
+  await page.click('button:has-text("Add partner")');
+  await page.fill("#p-name", name);
+  await page.fill("#p-email", email);
+  await page.selectOption("#p-program", programId);
+  await page.locator('form button[type="submit"]').first().click();
+  const id = await waitFor(`partner ${name}`, () =>
+    db(
+      `select id from partners where email = '${email}' and program_id = '${programId}' and status = 'approved'`,
+    ),
+  );
+  return { id, code: db(`select code from referral_codes where partner_id = '${id}' limit 1`) };
+}
+
+/** Waits until the app has processed this Stripe event for the object; returns its outcome. */
+const processed = (type, objectId) =>
+  waitFor(`${type} for ${objectId}`, () =>
+    db(
+      `select coalesce(outcome::text, '{}') from stripe_events where type = '${type}' and object_id = '${objectId}' and status = 'processed' limit 1`,
+    ),
+  );
+
+/** The ledger rows of a Stripe customer's referral: "kind amount state reason", oldest first. */
+const ledgerOf = (customerId) =>
+  db(
+    `select e.kind || ' ' || e.amount || ' ' || e.state || coalesce(' ' || e.void_reason, '') from commission_entries e join referrals r on r.id = e.referral_id where r.stripe_customer_id = '${customerId}' order by e.created_at, e.id`,
+  )
+    .split("\n")
+    .filter(Boolean);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 const started = new Date();
 /** @type {Record<string, import("playwright-core").Page>} */
@@ -575,6 +639,264 @@ try {
   );
   check(refused, "Stripe refuses the code at checkout");
 
+  // ------------------------------------------------------------------- the order lifecycle
+  // A 30-day hold keeps these commissions pending, so refunds and disputes reverse them
+  // (after approval they are frozen, decision Q4, covered above).
+  step("programs for each commission duration, with a 30-day hold");
+  const lifetimeProgram = await createProgram(owner, {
+    name: `${RUN} Lifetime`,
+    percent: 20,
+    paysOn: "lifetime",
+    holdDays: 30,
+  });
+  const firstProgram = await createProgram(owner, {
+    name: `${RUN} First`,
+    percent: 20,
+    paysOn: "first_payment",
+    holdDays: 30,
+  });
+  const monthsProgram = await createProgram(owner, {
+    name: `${RUN} Months`,
+    percent: 20,
+    paysOn: "fixed_months",
+    months: 3,
+    holdDays: 30,
+  });
+  const hal = await addPartner(owner, "Hal Lifetime", "hal@example.com", lifetimeProgram);
+  const fay = await addPartner(owner, "Fay First", "fay@example.com", firstProgram);
+  const max = await addPartner(owner, "Max Months", "max@example.com", monthsProgram);
+  check(true, "lifetime, first-payment-only and 3-month programs, one partner each");
+
+  step("subscriptions on a Stripe test clock earn their first commission");
+  const clockStart = Math.floor(Date.now() / 1000);
+  const clock = await stripe("POST", "/test_helpers/test_clocks", {
+    frozen_time: clockStart,
+    name: RUN,
+  });
+  created.testClocks.push(clock.id);
+  const subscribe = async (label, member) => {
+    const clickId = await trackClick(member.code);
+    const buyer = await stripe("POST", "/customers", {
+      name: `${RUN} ${label}`,
+      email: `${RUN}-${label}@example.com`,
+      test_clock: clock.id,
+      "metadata[betterrewards_referral]": clickId,
+      payment_method: "pm_card_visa",
+      "invoice_settings[default_payment_method]": "pm_card_visa",
+    });
+    const sub = await stripe("POST", "/subscriptions", {
+      customer: buyer.id,
+      "items[0][price]": monthly.id,
+    });
+    return { customer: buyer.id, subscription: sub.id };
+  };
+  const halSub = await subscribe("lifetime", hal);
+  const faySub = await subscribe("first", fay);
+  const maxSub = await subscribe("months", max);
+  for (const sub of [halSub, faySub, maxSub]) {
+    await waitFor(
+      `first commission for ${sub.customer}`,
+      () => ledgerOf(sub.customer).length === 1,
+    );
+    check(
+      ledgerOf(sub.customer)[0] === "earning 1000 pending",
+      `first payment: 20% of $50.00 = $10.00, pending (${sub.customer})`,
+    );
+  }
+
+  /** Moves the clock and waits until Stripe has billed and settled what fell due. */
+  const advanceClock = async (days) => {
+    await stripe("POST", `/test_helpers/test_clocks/${clock.id}/advance`, {
+      frozen_time: clockStart + days * 86_400,
+    });
+    await waitFor(
+      `test clock at +${days} days`,
+      async () => (await stripe("GET", `/test_helpers/test_clocks/${clock.id}`)).status === "ready",
+      300_000,
+    );
+  };
+  /** The subscription's paid renewal invoices, oldest first. */
+  const renewals = async (subscriptionId) =>
+    (await stripe("GET", `/invoices?subscription=${subscriptionId}&limit=20`)).data
+      .filter((inv) => inv.billing_reason === "subscription_cycle" && inv.status === "paid")
+      .toSorted((a, b) => a.created - b.created);
+
+  step("first renewal: lifetime and 3-month programs earn, first-payment-only does not");
+  await advanceClock(32);
+  const halRenewal = await waitFor(
+    "Hal's renewal",
+    async () => (await renewals(halSub.subscription))[0],
+  );
+  const fayRenewal = await waitFor(
+    "Fay's renewal",
+    async () => (await renewals(faySub.subscription))[0],
+  );
+  const maxRenewal = await waitFor(
+    "Max's renewal",
+    async () => (await renewals(maxSub.subscription))[0],
+  );
+  await processed("invoice.paid", halRenewal.id);
+  check(
+    ledgerOf(halSub.customer).join(",") === "earning 1000 pending,earning 1000 pending",
+    "lifetime: the renewal earns again, attributed without a cookie",
+  );
+  const fayOutcome = await processed("invoice.paid", fayRenewal.id);
+  check(
+    ledgerOf(faySub.customer).length === 1 && fayOutcome.includes("first_payment_only"),
+    "first payment only: the renewal earns nothing",
+  );
+  await processed("invoice.paid", maxRenewal.id);
+  check(ledgerOf(maxSub.customer).length === 2, "3 months: a renewal inside the window earns");
+  await waitFor(
+    "subscription status from customer.subscription.updated",
+    () =>
+      db(
+        `select subscription_status from referrals where stripe_customer_id = '${halSub.customer}'`,
+      ) === "active",
+  );
+  check(true, "customer.subscription.updated keeps the referral's subscription status");
+
+  step("refunds before approval reverse the commission");
+  const halCharges = (await stripe("GET", `/charges?customer=${halSub.customer}&limit=10`)).data
+    .filter((charge) => charge.paid)
+    .toSorted((a, b) => a.created - b.created);
+  check(halCharges.length === 2, "Stripe has the first payment and the renewal");
+  await stripe("POST", "/refunds", { charge: halCharges[1].id });
+  await processed("charge.refunded", halCharges[1].id);
+  check(
+    ledgerOf(halSub.customer)[1] === "earning 1000 void refund",
+    "full refund of the renewal voids its pending commission",
+  );
+  await stripe("POST", "/refunds", { charge: halCharges[0].id, amount: 2500 });
+  await processed("charge.refunded", halCharges[0].id);
+  check(
+    ledgerOf(halSub.customer).join(",") ===
+      "earning 1000 pending,earning 1000 void refund,reversal -500 pending",
+    "half refund of the first payment adds a pending -$5.00 reversal",
+  );
+
+  step("cancelling a subscription ends the referral and stops renewals");
+  await stripe("DELETE", `/subscriptions/${halSub.subscription}`);
+  await waitFor(
+    "subscription ended",
+    () =>
+      db(
+        `select subscription_status || '|' || (subscription_ended_at is not null) from referrals where stripe_customer_id = '${halSub.customer}'`,
+      ) === "canceled|true",
+  );
+  check(true, "customer.subscription.deleted records the cancellation on the referral");
+
+  step("second renewal: the 3-month window has elapsed");
+  // The window is anchored on the first commission. Move that commission four months back so
+  // the next real renewal falls outside it, without waiting months of test-clock time.
+  db(
+    `update commission_entries set created_at = created_at - interval '4 months' where id = (select e.id from commission_entries e join referrals r on r.id = e.referral_id where r.stripe_customer_id = '${maxSub.customer}' and e.kind = 'earning' order by e.created_at limit 1)`,
+  );
+  await advanceClock(63);
+  const maxSecond = await waitFor(
+    "Max's second renewal",
+    async () => (await renewals(maxSub.subscription))[1],
+  );
+  const maxOutcome = await processed("invoice.paid", maxSecond.id);
+  check(
+    ledgerOf(maxSub.customer).length === 2 && maxOutcome.includes("fixed_duration_elapsed"),
+    "3 months: a renewal after the window earns nothing",
+  );
+  const faySecond = await waitFor(
+    "Fay's second renewal",
+    async () => (await renewals(faySub.subscription))[1],
+  );
+  await processed("invoice.paid", faySecond.id);
+  check(ledgerOf(faySub.customer).length === 1, "first payment only: still one commission");
+  check(
+    (await renewals(halSub.subscription)).length === 1 && ledgerOf(halSub.customer).length === 3,
+    "the cancelled subscription bills nothing more",
+  );
+
+  step("a dispute before approval voids the commission");
+  const disputeClick = await trackClick(hal.code);
+  const disputeCustomer = await stripe("POST", "/customers", {
+    name: `${RUN} dispute customer`,
+    email: `${RUN}-dispute@example.com`,
+    "metadata[betterrewards_referral]": disputeClick,
+    payment_method: "pm_card_createDispute",
+    "invoice_settings[default_payment_method]": "pm_card_createDispute",
+  });
+  created.customers.push(disputeCustomer.id);
+  await stripe("POST", "/invoiceitems", { customer: disputeCustomer.id, price: oneTime.id }).catch(
+    () =>
+      stripe("POST", "/invoiceitems", {
+        customer: disputeCustomer.id,
+        "pricing[price]": oneTime.id,
+      }),
+  );
+  let disputed = await stripe("POST", "/invoices", {
+    customer: disputeCustomer.id,
+    collection_method: "charge_automatically",
+    pending_invoice_items_behavior: "include",
+    auto_advance: "false",
+  });
+  disputed = await stripe("POST", `/invoices/${disputed.id}/finalize`);
+  disputed = await stripe("POST", `/invoices/${disputed.id}/pay`);
+  await processed("invoice.paid", disputed.id);
+  check(
+    ledgerOf(disputeCustomer.id).join(",") === "earning 2000 pending",
+    "the $100.00 payment earns $20.00, pending",
+  );
+  const dispute = await waitFor("dispute opened", async () => {
+    const list = await stripe("GET", `/disputes?limit=10`);
+    const disputedCharges = await stripe("GET", `/charges?customer=${disputeCustomer.id}`);
+    const chargeId = disputedCharges.data[0]?.id;
+    return list.data.find((item) => item.charge === chargeId);
+  });
+  await processed("charge.dispute.created", dispute.id);
+  check(
+    ledgerOf(disputeCustomer.id).join(",") === "earning 2000 void dispute",
+    "charge.dispute.created voids the pending commission",
+  );
+
+  step("Stripe Checkout: client_reference_id attributes a hosted payment");
+  const checkoutClick = await trackClick(hal.code);
+  const session = await stripe("POST", "/checkout/sessions", {
+    mode: "payment",
+    "line_items[0][price]": oneTime.id,
+    "line_items[0][quantity]": 1,
+    client_reference_id: checkoutClick,
+    customer_creation: "always",
+    customer_email: `${RUN}-checkout@example.com`,
+    "payment_method_types[0]": "card",
+    success_url: "https://www.saas.example.com/thanks",
+  });
+  const buyer = await (await browser.newContext({ locale: "en-US" })).newPage();
+  pages.buyer = buyer;
+  await buyer.goto(session.url);
+  await buyer.locator("#cardNumber").fill("4242424242424242");
+  await buyer.locator("#cardExpiry").fill("12 / 34");
+  await buyer.locator("#cardCvc").fill("123");
+  await buyer.locator("#billingName").fill("Checkout Buyer");
+  const postal = buyer.locator("#billingPostalCode");
+  if (await postal.isVisible().catch(() => false)) await postal.fill("10001");
+  await buyer
+    .locator('[data-testid="hosted-payment-submit-button"], button[type="submit"]')
+    .first()
+    .click();
+  const paid = await waitFor("Checkout Session complete", async () => {
+    const current = await stripe("GET", `/checkout/sessions/${session.id}`);
+    return current.status === "complete" ? current : null;
+  });
+  created.customers.push(paid.customer);
+  await processed("checkout.session.completed", session.id);
+  check(
+    db(
+      `select source || '|' || click_id from referrals where stripe_customer_id = '${paid.customer}'`,
+    ) === `click|${checkoutClick}`,
+    "checkout.session.completed attributes the customer to the click",
+  );
+  check(
+    ledgerOf(paid.customer).join(",") === "earning 2000 pending",
+    "the hosted payment earns $20.00, pending",
+  );
+
   console.info("\nALL STRIPE CHECKS PASSED");
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
@@ -602,6 +924,8 @@ try {
   // Clean up what this run created in Stripe.
   for (const id of created.subscriptions)
     await stripe("DELETE", `/subscriptions/${id}`).catch(() => {});
+  for (const id of created.testClocks)
+    await stripe("DELETE", `/test_helpers/test_clocks/${id}`).catch(() => {});
   for (const id of created.customers) await stripe("DELETE", `/customers/${id}`).catch(() => {});
   for (const id of created.promotionCodes)
     await stripe("POST", `/promotion_codes/${id}`, { active: "false" }).catch(() => {});
