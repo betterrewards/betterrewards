@@ -26,6 +26,12 @@ import {
 //   SUBSCRIPTION_REVOKED and VOIDED_PURCHASE: its commission is void, whichever comes first
 // - then SUBSCRIPTION_EXPIRED: the referral ends
 //
+// With LIFECYCLE_MODE=reconcile the run takes the path of an app without Pub/Sub instead: the
+// notifications only tell the run (standing in for the app) the purchase token, and are not
+// forwarded. The app reports the purchase; the reconciliation job ("Sync now") then finds the
+// renewal through subscriptionsv2 and the refund through Google's voided purchases, and reads the
+// revoked subscription as expired, which ends the referral.
+//
 // Notifications that are not this run's test purchases (production users, older purchases) are
 // acknowledged and dropped unread. With RECORD_EVENTS and RECORD_GOOGLE_API, every forwarded
 // delivery and the Play Developer API reads made for it (at that moment: a purchase's state
@@ -71,6 +77,8 @@ const RECORD_EVENTS = process.env.RECORD_EVENTS ?? "";
 const RECORD_GOOGLE_API = process.env.RECORD_GOOGLE_API ?? "";
 const API_BASE = "https://androidpublisher.googleapis.com/androidpublisher/v3";
 const RUN = `br-e2e-${Date.now().toString(36)}`;
+const RECONCILE = process.env.LIFECYCLE_MODE === "reconcile";
+const SYNC_PATH = "job:google-play-sync";
 if (!WEBHOOK_TOKEN) throw new Error("GOOGLE_PLAY_WEBHOOK_TOKEN is required");
 if (!/^projects\/[^/]+\/subscriptions\/[^/]+$/.test(SUBSCRIPTION)) {
   throw new Error("GOOGLE_PLAY_RTDN_SUBSCRIPTION must be projects/<project>/subscriptions/<id>");
@@ -317,6 +325,12 @@ async function relayOnce() {
       continue;
     }
 
+    if (RECONCILE && type !== "PURCHASED") {
+      notifications.push(`${index} ${type}`);
+      console.info(`  purchase ${index}: ${type} (not forwarded: an app without Pub/Sub)`);
+      ack.push(ackId);
+      continue;
+    }
     const current = await readPurchase(token);
     if (type === "PURCHASED") {
       // The app reports each purchase right after it, with the attribution id it holds and its
@@ -337,6 +351,11 @@ async function relayOnce() {
         }),
       );
       console.info(`  purchase ${index}: the app reported it (${report.status})`);
+    }
+    if (RECONCILE) {
+      notifications.push(`${index} ${type}`);
+      ack.push(ackId);
+      continue;
     }
     const response = await deliver("/api/webhooks/google-play", JSON.stringify(envelope));
     notifications.push(`${index} ${type}`);
@@ -366,6 +385,58 @@ const ledger = () => ledgerFor(buyer.clickId);
 const cancelPath = (purchase: Purchase) =>
   `${api.play}/purchases/subscriptions/${encodeURIComponent(purchase.productId)}/tokens/${encodeURIComponent(purchase.token)}:cancel`;
 
+// ---- The reconciliation job -----------------------------------------------------------------
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const isThisRun = (item: Record<string, unknown>) =>
+  buyer.purchases.some((purchase) => purchase.token === text(item.purchaseToken));
+
+/** Google's voided purchases of the last week that are this run's, recorded when `keep`. */
+async function voidedPurchases(keep: boolean) {
+  const now = Date.now();
+  const path = `/applications/${pkg}/purchases/voidedpurchases?type=1&startTime=${now - 7 * DAY_MS}&endTime=${now}`;
+  const result = await api.call("GET", `${API_BASE}${path}`);
+  // Other users' refunds are never recorded.
+  const ours = records(result.json.voidedPurchases).filter(isThisRun);
+  if (keep) {
+    record(RECORD_GOOGLE_API, {
+      recordedAt: new Date(now).toISOString(),
+      method: "GET",
+      path,
+      status: result.status,
+      body: JSON.stringify({ voidedPurchases: ours }),
+    });
+  }
+  return ours.map((item) => text(item.orderId));
+}
+
+const lastSynced = () =>
+  db(
+    "select coalesce(config->>'lastSyncedAt', '') from billing_provider_configs where provider = 'google_play'",
+  );
+
+/**
+ * Runs the reconciliation job from the admin page, as the owner's "Sync now" does, after making
+ * the subscription due (standing in for the hours between scheduled runs). The reads the job
+ * makes are recorded first.
+ */
+async function syncNow(owner: Page) {
+  db(
+    "update referrals set next_sync_at = now() where stripe_customer_id like 'gplay:%' and next_sync_at is not null",
+  );
+  await voidedPurchases(true);
+  await readPurchase(latest().token);
+  record(RECORD_EVENTS, {
+    receivedAt: new Date().toISOString(),
+    path: SYNC_PATH,
+    body: JSON.stringify({ dueAll: true }),
+  });
+  const before = lastSynced();
+  await owner.goto(`${APP}/admin/google-play`);
+  await owner.click('button:has-text("Sync now")');
+  await waitFor("the reconciliation job", () => lastSynced() !== before, 60_000);
+}
+
 // ---- The run --------------------------------------------------------------------------------
 
 const browser = await playwright.chromium.launch({ executablePath: process.env.CHROMIUM });
@@ -381,12 +452,18 @@ try {
   const gail = await programWithPartner(owner, "App", 30, "Gail Play");
   buyer.partner = gail.email;
 
-  step("a license tester buys a subscription in the app, then upgrades it");
+  step(
+    RECONCILE
+      ? "a license tester buys a subscription in an app that reports purchases without Pub/Sub"
+      : "a license tester buys a subscription in the app, then upgrades it",
+  );
   // Seek drops what the subscription held from before the run.
   await api.seek(SUBSCRIPTION, new Date());
   buyer.clickId = gail.clickId;
   console.info(
-    `  NOW: on a device signed in as a license tester, buy a monthly subscription in ${env.packageName} (for example standard) with a test card that always approves, then upgrade it to another tier (for example pro). Waiting ${PURCHASE_WAIT_MS / 60_000} minutes.`,
+    RECONCILE
+      ? `  NOW: on a device signed in as a license tester, buy a monthly subscription in ${env.packageName} (for example standard) with a test card that always approves. Waiting ${PURCHASE_WAIT_MS / 60_000} minutes.`
+      : `  NOW: on a device signed in as a license tester, buy a monthly subscription in ${env.packageName} (for example standard) with a test card that always approves, then upgrade it to another tier (for example pro). Waiting ${PURCHASE_WAIT_MS / 60_000} minutes.`,
   );
   await waitFor("the purchase", () => buyer.purchases.length > 0, PURCHASE_WAIT_MS);
   check(true, `purchase of ${latest().productId} received through RTDN`);
@@ -398,75 +475,128 @@ try {
     db(`select id from referrals where click_id = '${buyer.clickId}'`),
   );
   check(true, "the purchase is attributed to the partner's click");
-  await waitFor("an upgrade", () => buyer.purchases.length > 1, 5 * 60_000).catch(() => null);
-  if (buyer.purchases.length > 1) {
-    const upgrade = latest();
-    check(true, `upgrade to ${upgrade.productId}: a new purchase token linked to the first`);
+  if (RECONCILE) {
+    const purchase = latest();
+    const firstOrder = latestOrderOf((await api.subscription(purchase.token)) ?? {});
+    step("the reconciliation job finds the renewal the notification would have announced");
     await waitFor(
-      "the upgrade's report",
-      () =>
-        db(`select stripe_customer_id from referrals where click_id = '${buyer.clickId}'`) ===
-        `gplay:${upgrade.token}`,
+      "the subscription to renew",
+      async () => latestOrderOf((await api.subscription(purchase.token)) ?? {}) !== firstOrder,
+      10 * 60_000,
+    );
+    const before = ledger().length;
+    await syncNow(owner);
+    await waitFor("the renewal's commission", () => ledger().length > before, 60_000);
+    const rows = ledger();
+    check(
+      rows.every((row) => /^earning [1-9]\d* pending$/.test(row)),
+      `the renewal earns through the reconciliation job (${rows.join(", ")})`,
+    );
+
+    step("the reconciliation job finds a refund in Google's voided purchases");
+    const refundOrder = latestOrderOf((await api.subscription(purchase.token)) ?? {});
+    const refund = await api.call(
+      "POST",
+      `${api.play}/orders/${encodeURIComponent(refundOrder)}:refund?revoke=true`,
+    );
+    cancelled = refund.status < 300;
+    check(cancelled, `order refunded and revoked (${refund.status} ${refund.message})`);
+    const listedAfter = Date.now();
+    await waitFor(
+      "the refund in Google's voided purchases",
+      async () => (await voidedPurchases(false)).includes(refundOrder),
+      20 * 60_000,
+    );
+    check(
+      true,
+      `the refund is listed in voided purchases after ${Math.round((Date.now() - listedAfter) / 1000)} s`,
+    );
+    await syncNow(owner);
+    await waitFor(
+      "the voided order's commission to be void",
+      () => ledger().some((row) => row.endsWith(" void google_play_voided")),
       60_000,
     );
+    const afterRefund = ledger();
     check(
-      db(`select count(*) from referrals where click_id = '${buyer.clickId}'`) === "1",
-      "the upgrade stays on the same referral, which now follows the new token",
+      afterRefund.filter((row) => row.includes(" void ")).length === 1,
+      `the refunded order's commission is void, the others stay (${afterRefund.join(", ")})`,
     );
-    await waitFor("the replaced purchase's EXPIRED", () => seen(0, "EXPIRED"), 6 * 60_000);
-    await sleep(5000);
     check(
-      referralStatus(buyer.clickId) === "active false",
-      `the replaced purchase's SUBSCRIPTION_EXPIRED does not end the referral (${referralStatus(buyer.clickId)})`,
+      referralStatus(buyer.clickId).endsWith(" true"),
+      `the job reads the revoked subscription as expired: the referral ends (${referralStatus(buyer.clickId)})`,
     );
   } else {
-    console.info("  (no upgrade within 5 minutes: continuing with the one purchase)");
+    await waitFor("an upgrade", () => buyer.purchases.length > 1, 5 * 60_000).catch(() => null);
+    if (buyer.purchases.length > 1) {
+      const upgrade = latest();
+      check(true, `upgrade to ${upgrade.productId}: a new purchase token linked to the first`);
+      await waitFor(
+        "the upgrade's report",
+        () =>
+          db(`select stripe_customer_id from referrals where click_id = '${buyer.clickId}'`) ===
+          `gplay:${upgrade.token}`,
+        60_000,
+      );
+      check(
+        db(`select count(*) from referrals where click_id = '${buyer.clickId}'`) === "1",
+        "the upgrade stays on the same referral, which now follows the new token",
+      );
+      await waitFor("the replaced purchase's EXPIRED", () => seen(0, "EXPIRED"), 6 * 60_000);
+      await sleep(5000);
+      check(
+        referralStatus(buyer.clickId) === "active false",
+        `the replaced purchase's SUBSCRIPTION_EXPIRED does not end the referral (${referralStatus(buyer.clickId)})`,
+      );
+    } else {
+      console.info("  (no upgrade within 5 minutes: continuing with the one purchase)");
+    }
+
+    step("each paid period earns 30%; test subscriptions renew every 5 minutes");
+    // A first order inside a free trial pays nothing; the converted trial and renewals pay.
+    await waitFor("two paid periods", () => ledger().length >= 2, 20 * 60_000);
+    const rows = ledger();
+    check(
+      rows.every((row) => /^earning [1-9]\d* pending$/.test(row)),
+      `each paid period earns a pending commission (${rows.join(", ")})`,
+    );
+
+    // A refund without revoke sent no notification within 10 minutes in a live run; with revoke,
+    // Google sends SUBSCRIPTION_REVOKED, VOIDED_PURCHASE and SUBSCRIPTION_EXPIRED within seconds.
+    step("a refund with revoke of the latest order before approval voids its commission");
+    const purchase = latest();
+    const index = buyer.purchases.length - 1;
+    const refundOrder = latestOrderOf((await api.subscription(purchase.token)) ?? {});
+    const refund = await api.call(
+      "POST",
+      `${api.play}/orders/${encodeURIComponent(refundOrder)}:refund?revoke=true`,
+    );
+    cancelled = refund.status < 300;
+    check(
+      cancelled,
+      `order refunded and revoked through the API (${refund.status} ${refund.message})`,
+    );
+    await waitFor("SUBSCRIPTION_REVOKED", () => seen(index, "REVOKED"), 10 * 60_000);
+    await waitFor(
+      "the revoked order's commission to be void",
+      () => ledger().some((row) => row.includes(" void ")),
+      60_000,
+    );
+    const afterRefund = ledger();
+    check(
+      afterRefund.filter((row) => row.includes(" void ")).length === 1,
+      `the revoked order's commission is void, the others stay (${afterRefund.join(", ")})`,
+    );
+
+    step("the revoked subscription ends: Google follows SUBSCRIPTION_REVOKED with EXPIRED");
+    await waitFor("SUBSCRIPTION_EXPIRED", () => seen(index, "EXPIRED"), 6 * 60_000);
+    await waitFor(
+      "the referral to end",
+      () => referralStatus(buyer.clickId).endsWith(" true"),
+      60_000,
+    );
+    check(true, `the referral ends (${referralStatus(buyer.clickId)})`);
   }
-
-  step("each paid period earns 30%; test subscriptions renew every 5 minutes");
-  // A first order inside a free trial pays nothing; the converted trial and renewals pay.
-  await waitFor("two paid periods", () => ledger().length >= 2, 20 * 60_000);
-  const rows = ledger();
-  check(
-    rows.every((row) => /^earning [1-9]\d* pending$/.test(row)),
-    `each paid period earns a pending commission (${rows.join(", ")})`,
-  );
-
-  // A refund without revoke sent no notification within 10 minutes in a live run; with revoke,
-  // Google sends SUBSCRIPTION_REVOKED, VOIDED_PURCHASE and SUBSCRIPTION_EXPIRED within seconds.
-  step("a refund with revoke of the latest order before approval voids its commission");
-  const purchase = latest();
-  const index = buyer.purchases.length - 1;
-  const refundOrder = latestOrderOf((await api.subscription(purchase.token)) ?? {});
-  const refund = await api.call(
-    "POST",
-    `${api.play}/orders/${encodeURIComponent(refundOrder)}:refund?revoke=true`,
-  );
-  cancelled = refund.status < 300;
-  check(
-    cancelled,
-    `order refunded and revoked through the API (${refund.status} ${refund.message})`,
-  );
-  await waitFor("SUBSCRIPTION_REVOKED", () => seen(index, "REVOKED"), 10 * 60_000);
-  await waitFor(
-    "the revoked order's commission to be void",
-    () => ledger().some((row) => row.includes(" void ")),
-    60_000,
-  );
-  const afterRefund = ledger();
-  check(
-    afterRefund.filter((row) => row.includes(" void ")).length === 1,
-    `the revoked order's commission is void, the others stay (${afterRefund.join(", ")})`,
-  );
-
-  step("the revoked subscription ends: Google follows SUBSCRIPTION_REVOKED with EXPIRED");
-  await waitFor("SUBSCRIPTION_EXPIRED", () => seen(index, "EXPIRED"), 6 * 60_000);
-  await waitFor(
-    "the referral to end",
-    () => referralStatus(buyer.clickId).endsWith(" true"),
-    60_000,
-  );
-  check(true, `the referral ends (${referralStatus(buyer.clickId)})`);
   check(
     db(
       "select count(*) from billing_provider_events where provider = 'google_play' and status = 'failed'",
@@ -498,11 +628,12 @@ if (!failed && process.env.RECORD_FIXTURE) {
     env: {
       ...process.env,
       PROVIDER: "google_play",
-      SCENARIO:
-        "Google Play test subscription bought on a device: app report, upgrade, renewals, a refund with revoke before approval",
+      SCENARIO: RECONCILE
+        ? "Google Play without Pub/Sub: app report, then the reconciliation job finds a renewal, a refund with revoke in voided purchases, and the subscription's end"
+        : "Google Play test subscription bought on a device: app report, upgrade, renewals, a refund with revoke before approval",
       EVENTS_FILE: RECORD_EVENTS,
       GOOGLE_API_FILE: RECORD_GOOGLE_API,
-      WEBHOOK_PATH: "/api/webhooks/google-play,/api/track/conversion",
+      WEBHOOK_PATH: `/api/webhooks/google-play,/api/track/conversion,${SYNC_PATH}`,
       PARTNER_EMAILS: buyer.partner,
       LIVE_DATABASE_URL: process.env.RECORD_DATABASE_URL,
       TEST_DATABASE_URL: process.env.RECORD_DATABASE_URL,

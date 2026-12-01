@@ -14,6 +14,7 @@ import type { GooglePlayEnv } from "../../src/server/billing/google-play-config"
 import {
   ingestGooglePlayWebhook,
   reportGooglePlayConversion,
+  syncGooglePlayReconciliation,
 } from "../../src/server/billing/google-play-process";
 import type { RevenueCatEnv } from "../../src/server/billing/revenuecat-config";
 import { ingestRevenueCatWebhook } from "../../src/server/billing/revenuecat-process";
@@ -42,6 +43,12 @@ export type RecordedEvent = { receivedAt: string; body: string; path?: string };
 
 export const GOOGLE_PLAY_WEBHOOK_PATH = "/api/webhooks/google-play";
 export const GOOGLE_PLAY_CONVERSION_PATH = "/api/track/conversion";
+/**
+ * A run of the Google Play reconciliation job, as the owner's "Sync now" starts it. With
+ * `dueAll`, every tracked subscription was made due first (the live run stands in for the hours
+ * between scheduled runs).
+ */
+export const GOOGLE_PLAY_SYNC_PATH = "job:google-play-sync";
 
 /**
  * One Google Play Developer API read, recorded when the notification it answers arrived.
@@ -259,7 +266,14 @@ export function googlePlayReplayClient(
     if (!url.startsWith(GOOGLE_PLAY_API_BASE)) throw new Error(`Unexpected Google call ${url}`);
     const method = (init?.method ?? "GET").toUpperCase();
     const path = url.slice(GOOGLE_PLAY_API_BASE.length);
-    const answers = calls.filter((call) => call.method === method && call.path === path);
+    // A list's query holds the job's time window, which moves with the clock: match its path.
+    const exact = calls.filter((call) => call.method === method && call.path === path);
+    const answers =
+      exact.length > 0
+        ? exact
+        : calls.filter(
+            (call) => call.method === method && call.path.split("?")[0] === path.split("?")[0],
+          );
     const by = now().getTime() + GOOGLE_ANSWER_SLACK_MS;
     const answer =
       answers.findLast((call) => new Date(call.recordedAt).getTime() <= by) ?? answers[0];
@@ -322,6 +336,7 @@ export function pseudonymizeGooglePlay(fixture: RecordedFixture): RecordedFixtur
 
   const events = fixture.events.map((event) => {
     const body = asRecord(JSON.parse(event.body));
+    if (event.path === GOOGLE_PLAY_SYNC_PATH) return { event, body };
     if (event.path === GOOGLE_PLAY_CONVERSION_PATH) {
       add(body.purchaseToken, (n) => `purchase-token-${n}`);
       add(body.externalAccountId, (n) => `app-user-${n}`);
@@ -365,7 +380,7 @@ export function pseudonymizeGooglePlay(fixture: RecordedFixture): RecordedFixtur
     expected: scrub(fixture.expected),
     events: events.map(({ event, body }) => {
       const clean = scrub(body);
-      if (event.path === GOOGLE_PLAY_CONVERSION_PATH) {
+      if (event.path === GOOGLE_PLAY_CONVERSION_PATH || event.path === GOOGLE_PLAY_SYNC_PATH) {
         return { ...event, body: JSON.stringify(clean) };
       }
       const message = asRecord(clean.message);
@@ -457,6 +472,22 @@ export async function replay(
         return null;
       }
       if (fixture.provider === "google_play") {
+        if (event.path === GOOGLE_PLAY_SYNC_PATH) {
+          const job = JSON.parse(event.body) as { dueAll?: boolean };
+          if (job.dueAll) {
+            await db.execute(
+              sql`update referrals set next_sync_at = ${now} where stripe_customer_id like 'gplay:%' and next_sync_at is not null`,
+            );
+          }
+          const sync = await syncGooglePlayReconciliation({
+            db,
+            env: gpEnv,
+            jobs,
+            client: gpClient,
+            now: () => now,
+          });
+          return sync.failed > 0 ? `sync failed ${sync.failed}` : null;
+        }
         if (event.path === GOOGLE_PLAY_CONVERSION_PATH) {
           const report = JSON.parse(event.body) as Record<string, string | undefined>;
           const result = await reportGooglePlayConversion({
