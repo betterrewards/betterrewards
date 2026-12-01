@@ -59,3 +59,6 @@ jobs:
       - name: Run Google Play E2E
         if: steps.key.outputs.present == 'true'
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/google-play-sandbox.ts
+      - name: Readiness probe for the lifecycle run (read-only)
+        if: steps.key.outputs.present == 'true'
+        run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/probe.ts
