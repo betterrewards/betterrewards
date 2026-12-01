@@ -168,7 +168,30 @@ function toLedgerEntry(row: typeof commissionEntries.$inferSelect): LedgerEntry 
  * recording it, and both would miss each other.
  */
 async function lockPayment(tx: Tx, paymentKey: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${paymentKey}, 0))`);
+  const key = storePaymentId(paymentKey) ?? paymentKey;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+}
+
+/** The store's own order or transaction id inside a payment key, for keys that carry one. */
+function storePaymentId(paymentKey: string): string | null {
+  const separator = paymentKey.indexOf(":");
+  const prefix = paymentKey.slice(0, separator);
+  const id = paymentKey.slice(separator + 1);
+  return separator > 0 && id && ["rc", "gplay", "apple"].includes(prefix) ? `store:${id}` : null;
+}
+
+/**
+ * The keys one store payment can have: RevenueCat reports a Google Play or App Store purchase
+ * under the store's own order or transaction id, so with both integrations connected the same
+ * payment arrives as rc:<id> and as gplay:<id> or apple:<id>. It earns once, under whichever
+ * arrives first, and a refund through either reverses it.
+ */
+export function samePaymentKeys(paymentKey: string): string[] {
+  const id = storePaymentId(paymentKey)?.slice("store:".length);
+  if (!id) return [paymentKey];
+  return paymentKey.startsWith("rc:")
+    ? [paymentKey, `gplay:${id}`, `apple:${id}`]
+    : [paymentKey, `rc:${id}`];
 }
 
 /** Reverses (or voids, while pending) the earning for a refunded payment, if it is recorded. */
@@ -182,7 +205,7 @@ async function reverseEarning(
     .where(
       and(
         eq(commissionEntries.kind, "earning"),
-        eq(commissionEntries.paymentKey, input.paymentKey),
+        inArray(commissionEntries.paymentKey, samePaymentKeys(input.paymentKey)),
       ),
     )
     .for("update");
@@ -510,6 +533,28 @@ export async function applyCanonicalBillingEvent(input: {
     }
 
     await lockPayment(tx, event.paymentKey);
+    const [other] = await tx
+      .select({ id: commissionEntries.id, paymentKey: commissionEntries.paymentKey })
+      .from(commissionEntries)
+      .where(
+        and(
+          eq(commissionEntries.kind, "earning"),
+          inArray(
+            commissionEntries.paymentKey,
+            samePaymentKeys(event.paymentKey).filter((key) => key !== event.paymentKey),
+          ),
+        ),
+      );
+    if (other) {
+      return {
+        result: "skipped",
+        reason: "earned_through_another_integration",
+        entryId: other.id,
+        paymentKey: other.paymentKey,
+        referralId: referral.id,
+        decision,
+      };
+    }
     const inserted = await tx
       .insert(commissionEntries)
       .values({
@@ -538,10 +583,7 @@ export async function applyCanonicalBillingEvent(input: {
       .select({ id: billingProviderEvents.id, reason: billingProviderEvents.refundReason })
       .from(billingProviderEvents)
       .where(
-        and(
-          eq(billingProviderEvents.provider, event.provider),
-          eq(billingProviderEvents.refundedPaymentKey, event.paymentKey),
-        ),
+        and(inArray(billingProviderEvents.refundedPaymentKey, samePaymentKeys(event.paymentKey))),
       )
       .orderBy(asc(billingProviderEvents.receivedAt))
       .limit(1);
