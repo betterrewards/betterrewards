@@ -659,13 +659,13 @@ try {
     name: `${RUN} Months`,
     percent: 20,
     paysOn: "fixed_months",
-    months: 3,
+    months: 2,
     holdDays: 30,
   });
   const hal = await addPartner(owner, "Hal Lifetime", "hal@example.com", lifetimeProgram);
   const fay = await addPartner(owner, "Fay First", "fay@example.com", firstProgram);
   const max = await addPartner(owner, "Max Months", "max@example.com", monthsProgram);
-  check(true, "lifetime, first-payment-only and 3-month programs, one partner each");
+  check(true, "lifetime, first-payment-only and 2-month programs, one partner each");
 
   step("subscriptions on a Stripe test clock earn their first commission");
   const clockStart = Math.floor(Date.now() / 1000);
@@ -721,7 +721,7 @@ try {
       .filter((inv) => inv.billing_reason === "subscription_cycle" && inv.status === "paid")
       .toSorted((a, b) => a.created - b.created);
 
-  step("first renewal: lifetime and 3-month programs earn, first-payment-only does not");
+  step("first renewal: lifetime and 2-month programs earn, first-payment-only does not");
   await advanceClock(32);
   const halRenewal = await waitFor(
     "Hal's renewal",
@@ -746,7 +746,7 @@ try {
     "first payment only: the renewal earns nothing",
   );
   await processed("invoice.paid", maxRenewal.id);
-  check(ledgerOf(maxSub.customer).length === 2, "3 months: a renewal inside the window earns");
+  check(ledgerOf(maxSub.customer).length === 2, "2 months: a renewal inside the window earns");
   await waitFor(
     "subscription status from customer.subscription.updated",
     () =>
@@ -786,21 +786,21 @@ try {
   );
   check(true, "customer.subscription.deleted records the cancellation on the referral");
 
-  step("second renewal: the 3-month window has elapsed");
-  // The window is anchored on the first commission. Move that commission four months back so
-  // the next real renewal falls outside it, without waiting months of test-clock time.
-  db(
-    `update commission_entries set created_at = created_at - interval '4 months' where id = (select e.id from commission_entries e join referrals r on r.id = e.referral_id where r.stripe_customer_id = '${maxSub.customer}' and e.kind = 'earning' order by e.created_at limit 1)`,
-  );
+  step("second renewal: the 2-month window has elapsed");
+  // The window is anchored on the first commission and measured to the payment's Stripe event
+  // time, which a test clock moves: the renewal two months on is just past the window.
   await advanceClock(63);
   const maxSecond = await waitFor(
     "Max's second renewal",
     async () => (await renewals(maxSub.subscription))[1],
   );
   const maxOutcome = await processed("invoice.paid", maxSecond.id);
+  console.info(
+    `  first commission ${db(`select min(e.created_at) from commission_entries e join referrals r on r.id = e.referral_id where r.stripe_customer_id = '${maxSub.customer}'`)}, second renewal event ${db(`select stripe_created_at from stripe_events where type = 'invoice.paid' and object_id = '${maxSecond.id}'`)}`,
+  );
   check(
     ledgerOf(maxSub.customer).length === 2 && maxOutcome.includes("fixed_duration_elapsed"),
-    "3 months: a renewal after the window earns nothing",
+    "2 months: a renewal after the window earns nothing",
   );
   const faySecond = await waitFor(
     "Fay's second renewal",
