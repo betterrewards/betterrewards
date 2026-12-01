@@ -292,18 +292,20 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
     const [failed] = await db.select().from(stripeEvents).where(eq(stripeEvents.id, early.id));
     expect(failed?.status).toBe("failed");
 
+    // A customer with no referral yet may be one whose first payment is still on its way
+    // (Stripe does not order events), so a fresh refund waits a little before it is skipped.
+    const strangerRefund = chargeRefunded({
+      id: "ch_stranger",
+      paymentIntent: "pi_stranger",
+      amount: 5_000,
+      refunded: 5_000,
+      customer: "cus_not_referred",
+    });
+    await expect(deliver(stripeEvent("charge.refunded", strangerRefund, clock))).rejects.toThrow(
+      /retrying/,
+    );
     const stranger = await deliver(
-      stripeEvent(
-        "charge.refunded",
-        chargeRefunded({
-          id: "ch_stranger",
-          paymentIntent: "pi_stranger",
-          amount: 5_000,
-          refunded: 5_000,
-          customer: "cus_not_referred",
-        }),
-        clock,
-      ),
+      stripeEvent("charge.refunded", strangerRefund, new Date(clock.getTime() - 20 * 60 * 1000)),
     );
     expect(stranger).toMatchObject({ result: "skipped", reason: "no_earning_for_payment" });
   });

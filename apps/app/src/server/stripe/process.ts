@@ -55,6 +55,14 @@ class NotConfiguredError extends Error {}
 /** How long a refund/dispute for a referred customer waits for its payment to be recorded. */
 const RETRY_UNMATCHED_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * How long a refund/dispute for a customer with no referral yet waits. Stripe does not order
+ * events, so a dispute or refund can arrive before the first payment's event that creates the
+ * referral (a real test-mode dispute beats its invoice.paid by a second). Past this window the
+ * customer is taken as not referred.
+ */
+const RETRY_UNREFERRED_MS = 15 * 60 * 1000;
+
 function requireGateway(deps: ProcessDeps): StripeGateway {
   if (!deps.gateway) throw new NotConfiguredError("STRIPE_API_KEY is not configured");
   return deps.gateway;
@@ -575,9 +583,11 @@ async function applyReversal(
             .from(referrals)
             .where(eq(referrals.stripeCustomerId, input.customerId))
         : [];
-      if (referral && deps.now().getTime() - input.occurredAt.getTime() < RETRY_UNMATCHED_MS) {
-        throw new Error("No commission recorded for this payment yet; retrying");
-      }
+      const age = deps.now().getTime() - input.occurredAt.getTime();
+      const waiting = referral
+        ? age < RETRY_UNMATCHED_MS
+        : input.customerId !== null && age < RETRY_UNREFERRED_MS;
+      if (waiting) throw new Error("No commission recorded for this payment yet; retrying");
       return { result: "skipped", reason: "no_earning_for_payment" };
     }
 
