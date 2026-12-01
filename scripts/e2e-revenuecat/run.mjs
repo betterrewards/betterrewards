@@ -8,8 +8,17 @@
 // - after a few renewals Test Store expires the subscription: EXPIRATION ends the referral,
 //   and its last RENEWAL, delivered after the EXPIRATION, does not reopen it
 //
-// Test Store has no refund or cancellation on demand (not in RevenueCat's API for this store),
-// so refunds stay covered by apps/app/test/e2e/revenuecat.test.ts. See README.md.
+// Test Store has no free trials, refunds or cancellations, so those run on RevenueCat Web Billing
+// in sandbox (REVENUECAT_WEB_PURCHASE_LINK, a product with a free trial), while Test Store renews:
+//
+// - a sandbox purchase through the Web Purchase Link starts a 5-minute free trial:
+//   INITIAL_PURCHASE ($0, TRIAL) attributes the buyer but earns nothing
+// - the trial converts: the first paid RENEWAL earns
+// - a refund through API v2 before approval (CANCELLATION, CUSTOMER_SUPPORT) voids it
+// - a refund after approval (a program with no hold) leaves the approved commission unchanged (Q4)
+// - a trial cancelled through API v2 is never charged: EXPIRATION ends it without a commission
+//
+// Without REVENUECAT_WEB_PURCHASE_LINK the Web Billing steps are skipped. See README.md.
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
@@ -26,6 +35,8 @@ const SECRET_KEY = process.env.REVENUECAT_V2_SECRET_KEY ?? "";
 const PROJECT = process.env.REVENUECAT_PROJECT_ID ?? "";
 const WEBHOOK_SECRET = process.env.REVENUECAT_WEBHOOK_SECRET ?? "";
 const PRODUCT = process.env.REVENUECAT_TEST_PRODUCT_ID ?? "monthly";
+/** Sandbox Web Purchase Link of a Web Billing offering whose product has a free trial. */
+const WEB_LINK = (process.env.REVENUECAT_WEB_PURCHASE_LINK ?? "").replace(/\/+$/, "");
 const RUN = `br-e2e-${Date.now().toString(36)}`;
 for (const [name, value] of Object.entries({
   TUNNEL,
@@ -155,13 +166,96 @@ async function subscribe(label, attributionId) {
   return { appUserId, attributionId };
 }
 
-/** Commission rows of the referral created from this attribution id: "kind amount state". */
+/** Commission rows of the referral created from this attribution id: "kind amount state [reason]". */
 const ledgerFor = (attributionId) =>
   db(
-    `select e.kind || ' ' || e.amount || ' ' || e.state from commission_entries e join referrals r on r.id = e.referral_id where r.click_id = '${attributionId}' order by e.created_at, e.id`,
+    `select e.kind || ' ' || e.amount || ' ' || e.state || coalesce(' ' || e.void_reason, '') from commission_entries e join referrals r on r.id = e.referral_id where r.click_id = '${attributionId}' order by e.created_at, e.id`,
   )
     .split("\n")
     .filter(Boolean);
+
+const referralOf = (attributionId) =>
+  db(`select id from referrals where click_id = '${attributionId}'`);
+/** Processed RevenueCat events of a referral matching a SQL condition. */
+const eventCount = (referralId, where) =>
+  Number(
+    db(
+      `select count(*) from billing_provider_events where provider = 'revenuecat' and status = 'processed' and outcome->>'referralId' = '${referralId}' and ${where}`,
+    ),
+  );
+/** Event types RevenueCat sent for the subscription that started with this referral's purchase. */
+const subscriptionEvents = (referralId) =>
+  db(
+    `select string_agg(event_type, ',' order by received_at) from billing_provider_events where provider = 'revenuecat' and original_transaction_id in (select original_transaction_id from billing_provider_events where provider = 'revenuecat' and outcome->>'referralId' = '${referralId}')`,
+  ).split(",");
+
+/** Pages the Web Billing purchases ran in, printed when a run fails. */
+const webPages = [];
+
+/**
+ * Buys the Web Billing product through the sandbox Web Purchase Link, as a customer would: email,
+ * then a Stripe test card in Stripe's payment form. The attribution id is set on the customer
+ * first, as the SDK does.
+ */
+async function buyOnWeb(label, attributionId) {
+  const appUserId = `${RUN}-web-${label}`;
+  subscribers.push(appUserId);
+  await rcV1("GET", `/subscribers/${encodeURIComponent(appUserId)}`);
+  await rcV1("POST", `/subscribers/${encodeURIComponent(appUserId)}/attributes`, {
+    attributes: { betterrewards_referral: { value: attributionId } },
+  });
+  const email = `${appUserId}@example.com`;
+  const page = await (await browser.newContext({ locale: "en-US" })).newPage();
+  webPages.push({ label, page });
+  await page.goto(
+    `${WEB_LINK}/${encodeURIComponent(appUserId)}?email=${encodeURIComponent(email)}`,
+  );
+  await page.waitForLoadState("networkidle");
+
+  // Offerings with several packages show a choice first; this one has a single product.
+  const emailInput = page.locator('input[type="email"], input[name="email"]').first();
+  if (await emailInput.isVisible().catch(() => false)) {
+    if (!(await emailInput.inputValue())) await emailInput.fill(email);
+    const next = page.getByRole("button", { name: /continue|next/i }).first();
+    if (await next.isVisible().catch(() => false)) await next.click();
+  }
+
+  // Stripe draws the card form in an iframe.
+  const cardFrame = await waitFor(
+    "Stripe's card form",
+    async () => {
+      for (const frame of page.frames()) {
+        const number = frame.locator('input[name="number"], input[autocomplete="cc-number"]');
+        if (await number.count().catch(() => 0)) return frame;
+      }
+      return null;
+    },
+    60_000,
+  );
+  const fill = async (selector, value) => {
+    const input = cardFrame.locator(selector).first();
+    if (await input.count()) await input.fill(value);
+  };
+  await fill('input[name="number"], input[autocomplete="cc-number"]', "4242424242424242");
+  await fill('input[name="expiry"], input[autocomplete="cc-exp"]', "12 / 34");
+  await fill('input[name="cvc"], input[autocomplete="cc-csc"]', "123");
+  const country = cardFrame.locator('select[name="country"]').first();
+  if (await country.count()) await country.selectOption("US").catch(() => {});
+  await fill('input[name="postalCode"], input[autocomplete="postal-code"]', "94107");
+  await page
+    .getByRole("button", { name: /start|trial|pay|subscribe|purchase|confirm/i })
+    .last()
+    .click();
+  return { appUserId, attributionId, page };
+}
+
+/** The customer's Web Billing subscription id, through API v2. */
+async function webSubscriptionId(appUserId) {
+  const list = await rcV2("GET", `/customers/${encodeURIComponent(appUserId)}/subscriptions`);
+  const sub = (list.items ?? []).find((item) => item.store === "rc_billing") ?? list.items?.[0];
+  if (!sub?.id) throw new Error(`no Web Billing subscription for ${appUserId}`);
+  return sub.id;
+}
 
 try {
   owner = await (await browser.newContext({ locale: "en-US" })).newPage();
@@ -196,6 +290,37 @@ try {
   );
   const code = db(`select code from referral_codes where partner_id = '${partnerId}' limit 1`);
   check(Boolean(code), `partner Remy with code ${code}`);
+
+  // Commissions under a program with no hold are approved by the next scheduled run (every
+  // minute here), for the refund after approval.
+  let ivyCode = "";
+  if (WEB_LINK) {
+    await owner.goto(`${APP}/admin/programs`);
+    await owner.click('button:has-text("New program")');
+    await field(owner, "Name").fill(`${RUN} App instant`);
+    await field(owner, "Landing page URL").fill("https://www.saas.example.com/");
+    await field(owner, "Percent").fill("30");
+    await field(owner, "Pays on").selectOption("lifetime");
+    await owner.click('summary:has-text("Advanced terms")');
+    await field(owner, "Hold period (days)").fill("0");
+    await owner.locator('form button[type="submit"]').first().click();
+    const instantId = await waitFor("program with no hold", () =>
+      db(`select id from programs where name = '${RUN} App instant'`),
+    );
+    await owner.goto(`${APP}/admin/partners`);
+    await owner.click('button:has-text("Add partner")');
+    await owner.fill("#p-name", "Ivy Instant");
+    await owner.fill("#p-email", "ivy@example.com");
+    await owner.selectOption("#p-program", instantId);
+    await owner.locator('form button[type="submit"]').first().click();
+    const ivyId = await waitFor("partner Ivy", () =>
+      db(
+        `select id from partners where email = 'ivy@example.com' and program_id = '${instantId}' and status = 'approved'`,
+      ),
+    );
+    ivyCode = db(`select code from referral_codes where partner_id = '${ivyId}' limit 1`);
+    check(Boolean(ivyCode), `partner Ivy with code ${ivyCode}, in a program with no hold`);
+  }
 
   step("RevenueCat: a webhook integration to this instance");
   const webhook = await rcV2("POST", "/integrations/webhooks", {
@@ -261,6 +386,58 @@ try {
     "two referrals for Remy, one per buyer",
   );
 
+  /** Clicks a partner's link, as the visitor does before buying on the web. */
+  const clickFor = async (partnerCode) => {
+    const response = await fetch(`${APP}/api/track/click`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://www.saas.example.com" },
+      body: JSON.stringify({
+        code: partnerCode,
+        url: `https://www.saas.example.com/?via=${partnerCode}`,
+      }),
+    });
+    const { clickId } = await response.json();
+    if (!String(clickId ?? "").startsWith("clk_")) throw new Error(`no click for ${partnerCode}`);
+    return clickId;
+  };
+  /** Web Billing buyers, bought while Test Store renews. */
+  const web = {};
+  if (WEB_LINK) {
+    step("Web Billing sandbox: a free trial starts with a $0 INITIAL_PURCHASE");
+    web.refunded = await buyOnWeb("refund", await clickFor(code));
+    web.cancelled = await buyOnWeb("cancel", await clickFor(code));
+    web.approved = await buyOnWeb("approved", await clickFor(ivyCode));
+    for (const [label, buyer] of Object.entries(web)) {
+      const referralId = await waitFor(
+        `INITIAL_PURCHASE for the ${label} buyer`,
+        () => {
+          const id = referralOf(buyer.attributionId);
+          return id && eventCount(id, "event_type = 'INITIAL_PURCHASE'") > 0 ? id : "";
+        },
+        240_000,
+      );
+      buyer.referralId = referralId;
+      check(
+        eventCount(
+          referralId,
+          "outcome->>'reason' = 'nothing_paid' and outcome->>'periodType' = 'TRIAL'",
+        ) === 1 && ledgerFor(buyer.attributionId).length === 0,
+        `${label}: the trial is attributed but earns nothing`,
+      );
+    }
+
+    step("Web Billing: a trial cancelled through API v2 is not charged");
+    await rcV2(
+      "POST",
+      `/subscriptions/${await webSubscriptionId(web.cancelled.appUserId)}/actions/cancel`,
+    );
+    check(true, "trial cancelled through API v2");
+  } else {
+    console.info(
+      "\n== Web Billing steps skipped: REVENUECAT_WEB_PURCHASE_LINK is not set (trials and refunds)",
+    );
+  }
+
   step("Test Store renews every 5 minutes: RENEWAL earns again");
   for (const { label, buyer } of buyers) {
     await waitFor(
@@ -271,18 +448,82 @@ try {
     check(true, `${label}: the renewal earns a second commission, without the device`);
   }
 
+  if (WEB_LINK) {
+    step("Web Billing: the trial converts, and the first paid RENEWAL earns");
+    for (const label of ["refunded", "approved"]) {
+      const buyer = web[label];
+      await waitFor(
+        `the ${label} buyer's trial to convert`,
+        () => ledgerFor(buyer.attributionId).length > 0,
+        12 * 60_000,
+      );
+      const [row] = ledgerFor(buyer.attributionId);
+      check(
+        /^earning [1-9]\d* pending$/.test(row),
+        `${label}: the first paid period earns 30% (${row})`,
+      );
+    }
+
+    step("Web Billing: a refund before approval voids the commission");
+    await rcV2(
+      "POST",
+      `/subscriptions/${await webSubscriptionId(web.refunded.appUserId)}/actions/refund`,
+    );
+    await waitFor(
+      "the refund's CANCELLATION",
+      () => ledgerFor(web.refunded.attributionId).at(-1)?.endsWith(" void revenuecat_refund"),
+      10 * 60_000,
+    );
+    const refundedRows = ledgerFor(web.refunded.attributionId);
+    check(
+      refundedRows.slice(0, -1).every((row) => row.endsWith(" pending")),
+      `the refunded payment's commission is void, earlier ones stay (${refundedRows.join(", ")})`,
+    );
+
+    step("Web Billing: a refund after approval leaves the commission (decision Q4)");
+    await waitFor(
+      "Ivy's commission approved",
+      () => ledgerFor(web.approved.attributionId)[0]?.endsWith(" approved"),
+      5 * 60_000,
+    );
+    const approvedBefore = ledgerFor(web.approved.attributionId);
+    await rcV2(
+      "POST",
+      `/subscriptions/${await webSubscriptionId(web.approved.appUserId)}/actions/refund`,
+    );
+    await waitFor(
+      "the refund's CANCELLATION",
+      () => subscriptionEvents(web.approved.referralId).includes("CANCELLATION"),
+      10 * 60_000,
+    );
+    await sleep(15_000);
+    const approvedAfter = ledgerFor(web.approved.attributionId);
+    check(
+      approvedAfter.length === approvedBefore.length &&
+        approvedAfter.every((row) => !row.startsWith("reversal") && !row.includes(" void")),
+      `the approved commission is unchanged (${approvedAfter.join(", ")})`,
+    );
+
+    step("Web Billing: the cancelled trial ends without a payment");
+    await waitFor(
+      "EXPIRATION of the cancelled trial",
+      () => eventCount(web.cancelled.referralId, "event_type = 'EXPIRATION'") > 0,
+      10 * 60_000,
+    );
+    const cancelledEvents = subscriptionEvents(web.cancelled.referralId);
+    check(
+      db(`select subscription_status from referrals where id = '${web.cancelled.referralId}'`) ===
+        "expired" &&
+        ledgerFor(web.cancelled.attributionId).length === 0 &&
+        !cancelledEvents.includes("RENEWAL"),
+      `no RENEWAL and no commission; the referral ends (${cancelledEvents.join(", ")})`,
+    );
+  }
+
   step("Test Store lets the subscription lapse: EXPIRATION ends the referral");
   // Test Store renews a few times, then expires the subscription. It delivers the last RENEWAL
   // after the EXPIRATION, which must still earn but not reopen the subscription.
   const deadline = purchasedAt + 45 * 60_000;
-  const referralOf = (attributionId) =>
-    db(`select id from referrals where click_id = '${attributionId}'`);
-  const eventCount = (referralId, where) =>
-    Number(
-      db(
-        `select count(*) from billing_provider_events where provider = 'revenuecat' and status = 'processed' and outcome->>'referralId' = '${referralId}' and ${where}`,
-      ),
-    );
   for (const { label, buyer } of buyers) {
     const referralId = referralOf(buyer.attributionId);
     await waitFor(
@@ -326,6 +567,25 @@ try {
       .innerText({ timeout: 5000 })
       .catch(() => "");
     console.error(`\n-- owner page: ${owner.url()}\n${text.slice(0, 1500)}`);
+  }
+  // What each Web Billing purchase page showed, Stripe's iframes included.
+  for (const { label, page } of webPages) {
+    const text = await page
+      .locator("body")
+      .innerText({ timeout: 5000 })
+      .catch(() => "");
+    console.error(`\n-- Web Billing ${label} page: ${page.url()}\n${text.slice(0, 1500)}`);
+    for (const frame of page.frames().slice(1)) {
+      const frameText = await frame
+        .locator("body")
+        .innerText({ timeout: 3000 })
+        .catch(() => "");
+      if (frameText.trim()) {
+        console.error(
+          `   [frame ${frame.url().slice(0, 60)}] ${frameText.replace(/\s+/g, " ").slice(0, 600)}`,
+        );
+      }
+    }
   }
   try {
     console.error(
