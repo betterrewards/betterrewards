@@ -139,7 +139,8 @@ async function subscribe(label, attributionId) {
   await rcV1("POST", `/subscribers/${encodeURIComponent(appUserId)}/attributes`, {
     attributes: { betterrewards_referral: { value: attributionId } },
   });
-  const fetchToken = `${RUN}-${label}-${randomBytes(4).toString("hex")}`;
+  // Test Store only accepts tokens shaped like the SDK's ("test_…").
+  const fetchToken = `test_br_${label}_${randomBytes(8).toString("hex")}`;
   const receipt = await rcV1("POST", "/receipts", {
     app_user_id: appUserId,
     fetch_token: fetchToken,
