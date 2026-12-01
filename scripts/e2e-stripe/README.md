@@ -9,6 +9,16 @@ both commissions; a refund after approval leaves them unchanged; the owner creat
 batch, the CSV carries the payout method, marking it paid settles the commissions and emails
 the partner.
 
+It then runs the rest of the order lifecycle under a 30-day hold, so commissions stay pending:
+subscriptions on a Stripe test clock renew under each commission duration (every payment, first
+payment only, 2 months), a full and a half refund before approval void and partly reverse the
+commission, cancelling the subscription records the end on the referral, and a dispute
+(`pm_card_createDispute`) voids its commission even though Stripe delivers it before the
+payment's `invoice.paid`.
+
+Hosted Checkout is not part of this run: Stripe shows an hCaptcha challenge to automated
+browsers. `checkout.session.completed` attribution is covered by `apps/app/test/e2e`.
+
 Every Stripe object it creates is named `br-e2e-<run>` and removed or deactivated at the end
 (invoices, charges and refunds cannot be deleted in Stripe and stay in test data). The Stripe
 account's other webhook endpoints also receive the run's events.

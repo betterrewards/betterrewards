@@ -2,8 +2,9 @@
 // commission → approval → payout batch (CSV) → marked paid → partner emailed. Plus attribution
 // by promotion code (subscription) and a refund after approval (commission unchanged, Q4), and
 // the rest of the order lifecycle: renewals on a Stripe test clock under each commission
-// duration, full and partial refunds before approval, cancellation, a dispute and a hosted
-// Checkout payment attributed by client_reference_id.
+// duration, full and partial refunds before approval, cancellation and a dispute. Hosted
+// Checkout is not driven here: it shows an hCaptcha challenge to automated browsers, so
+// checkout.session.completed attribution is covered by apps/app/test instead.
 // Runs against the compose stack, with Stripe webhooks forwarded by the Stripe CLI. Every
 // Stripe object it creates is named `br-e2e-…` and cleaned up at the end. See README.md.
 // The setup wizards are covered once in scripts/e2e-onboarding; this run seeds their result.
@@ -853,109 +854,6 @@ try {
   check(
     ledgerOf(disputeCustomer.id).join(",") === "earning 2000 void dispute",
     "charge.dispute.created voids the pending commission",
-  );
-
-  step("Stripe Checkout: client_reference_id attributes a hosted payment");
-  const checkoutClick = await trackClick(hal.code);
-  const session = await stripe("POST", "/checkout/sessions", {
-    mode: "payment",
-    "line_items[0][price]": oneTime.id,
-    "line_items[0][quantity]": 1,
-    client_reference_id: checkoutClick,
-    customer_creation: "always",
-    customer_email: `${RUN}-checkout@example.com`,
-    "payment_method_types[0]": "card",
-    success_url: "https://www.saas.example.com/thanks",
-  });
-  const buyer = await (await browser.newContext({ locale: "en-US" })).newPage();
-  pages.buyer = buyer;
-  await buyer.goto(session.url);
-  // Checkout renders the card form in the page or inside a Stripe iframe, depending on version.
-  const inAnyFrame = async (selector) => {
-    for (const frame of buyer.frames()) {
-      const found = frame.locator(selector).first();
-      if (await found.isVisible().catch(() => false)) return found;
-    }
-    return null;
-  };
-  const cardSelector =
-    '#cardNumber, input[name="cardnumber"], input[name="number"], input[autocomplete="cc-number"]';
-  const cardOption = buyer.locator('[data-testid="card-accordion-item-button"]');
-  const cardNumber = await waitFor(
-    "card form on Stripe Checkout",
-    async () => {
-      if (await cardOption.isVisible().catch(() => false)) await cardOption.click();
-      return inAnyFrame(cardSelector);
-    },
-    60_000,
-  ).catch(async (error) => {
-    for (const frame of buyer.frames()) {
-      const inputs = await frame
-        .locator("input, button")
-        .evaluateAll((els) =>
-          els.map((el) => `${el.tagName}#${el.id}[name=${el.getAttribute("name")}]`).join(" "),
-        )
-        .catch(() => "");
-      console.error(`frame ${frame.url().slice(0, 80)}: ${inputs.slice(0, 600)}`);
-    }
-    throw error;
-  });
-  await cardNumber.fill("4242424242424242");
-  for (const [selector, value] of [
-    [
-      '#cardExpiry, input[name="exp-date"], input[name="expiry"], input[autocomplete="cc-exp"]',
-      "12 / 34",
-    ],
-    ['#cardCvc, input[name="cvc"], input[autocomplete="cc-csc"]', "123"],
-    ['#billingName, input[autocomplete="cc-name"], input[name="name"]', "Checkout Buyer"],
-    ['#billingPostalCode, input[name="postalCode"], input[autocomplete="postal-code"]', "10001"],
-  ]) {
-    const input = await inAnyFrame(selector);
-    if (input) await input.fill(value);
-  }
-  const describeFrames = async () => {
-    for (const frame of buyer.frames()) {
-      const inputs = await frame
-        .locator("input, button")
-        .evaluateAll((els) =>
-          els
-            .map(
-              (el) =>
-                `${el.tagName}#${el.id}[name=${el.getAttribute("name")}][type=${el.getAttribute("type")}][testid=${el.getAttribute("data-testid")}]"${(el.textContent ?? "").trim().slice(0, 20)}"`,
-            )
-            .join(" "),
-        )
-        .catch(() => "");
-      console.error(`frame ${frame.url().slice(0, 80)}: ${inputs.slice(0, 1500)}`);
-    }
-  };
-  const submit = await waitFor(
-    "Checkout pay button",
-    () =>
-      inAnyFrame(
-        '[data-testid="hosted-payment-submit-button"], .SubmitButton, button[type="submit"]',
-      ),
-    30_000,
-  ).catch(async (error) => {
-    await describeFrames();
-    throw error;
-  });
-  await submit.click();
-  const paid = await waitFor("Checkout Session complete", async () => {
-    const current = await stripe("GET", `/checkout/sessions/${session.id}`);
-    return current.status === "complete" ? current : null;
-  });
-  created.customers.push(paid.customer);
-  await processed("checkout.session.completed", session.id);
-  check(
-    db(
-      `select source || '|' || click_id from referrals where stripe_customer_id = '${paid.customer}'`,
-    ) === `click|${checkoutClick}`,
-    "checkout.session.completed attributes the customer to the click",
-  );
-  check(
-    ledgerOf(paid.customer).join(",") === "earning 2000 pending",
-    "the hosted payment earns $20.00, pending",
   );
 
   console.info("\nALL STRIPE CHECKS PASSED");
