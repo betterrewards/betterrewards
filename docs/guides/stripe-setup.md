@@ -121,8 +121,12 @@ earned, skipped and why).
 - Subscriptions: every paid invoice (first and renewals), subject to the program's duration
   (first payment, N months or lifetime).
 - Commissionable revenue is the line total after discounts, minus inclusive tax, for eligible
-  products. Exclusive tax is never part of it.
+  products. Exclusive tax is never part of it. Credit lines count against the charge: an
+  upgrade mid-period earns on what its proration invoice charges.
 - Each PaymentIntent earns at most once, even if both a Checkout Session and an invoice
   reference it.
 - Refunds and chargebacks reduce a commission only while it is pending (its hold period). After
   approval they are logged and do not change the commission.
+- A chargeback reverses the commission it disputes. If you win the dispute (or an inquiry closes
+  without a chargeback), the reversal is voided and the commission is back, also when the hold
+  has ended meanwhile; refunds of the charge still count.

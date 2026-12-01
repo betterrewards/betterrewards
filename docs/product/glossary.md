@@ -50,11 +50,17 @@ partners: the latest (default) or the first.
 Google Play purchase or a RevenueCat app user), linked to one partner. Created on the customer's
 first attributed checkout or payment; every later payment of the customer resolves through it.
 
-**Commissionable revenue**: the eligible line totals of a payment after discounts and minus
-inclusive tax. Exclusive tax and ineligible products are not included.
+**Commissionable revenue**: what the customer paid, without tax and with the store's fee still
+in, so a rate means the same on every platform. For Stripe, the eligible line totals of a
+payment after discounts and credits (a proration's unused time counts against the charge) and
+minus inclusive tax; exclusive tax and ineligible products are not included. For Google Play,
+the order total minus the tax Google reports for it; for RevenueCat, the price minus its
+estimated tax share. Apple reports no tax, so App Store commissions are on the price, which
+includes tax in storefronts whose prices do. App Store and Google Play fees are never deducted.
 
 **Commission entry**: one row in the append-only ledger. *Earnings* are positive; *reversals*
-(from refunds and chargebacks while pending) are negative.
+(from refunds and chargebacks while pending) are negative. A chargeback always reverses rather
+than voids, so a dispute the merchant wins can void its reversal and restore the commission.
 
 **Hold period**: days a new earning stays *pending* before it is *approved*. Refunds and
 chargebacks during the hold period reduce or void it; after approval they do not.
