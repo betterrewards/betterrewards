@@ -27,10 +27,12 @@ cleanup() {
     echo "::group::stack logs"
     "${COMPOSE[@]}" logs --no-color --tail 200 || true
     docker logs --tail 50 "$TUNNEL" 2>&1 || true
+    [ -f "$WORK/tunnel.log" ] && tail -20 "$WORK/tunnel.log" || true
     echo "::endgroup::"
   fi
   if [ "${KEEP:-0}" != "1" ]; then
     docker rm -f "$TUNNEL" >/dev/null 2>&1 || true
+    [ -f "$WORK/tunnel.pid" ] && kill "$(cat "$WORK/tunnel.pid")" 2>/dev/null || true
     "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
   fi
   rm -rf "$WORK"
@@ -70,17 +72,37 @@ curl -fsS -o /dev/null http://localhost:3300/api/health
 "${COMPOSE[@]}" exec -T app node worker/index.mjs create-owner owner@acme.example.com
 
 echo "== opening a public tunnel for RevenueCat's webhooks"
-docker rm -f "$TUNNEL" >/dev/null 2>&1 || true
-# Host network: the app port is published on loopback only (APP_BIND defaults to 127.0.0.1).
-docker run -d --name "$TUNNEL" --network host "$CLOUDFLARED" tunnel --no-autoupdate \
-  --url http://localhost:3300 >/dev/null
+# Cloudflare quick tunnels are rate limited from shared CI addresses, so retry them and fall
+# back to localhost.run over SSH.
 tunnel_url=""
-for _ in $(seq 1 60); do
-  tunnel_url=$(docker logs "$TUNNEL" 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | head -1 || true)
+for attempt in 1 2 3 4; do
+  docker rm -f "$TUNNEL" >/dev/null 2>&1 || true
+  # Host network: the app port is published on loopback only (APP_BIND defaults to 127.0.0.1).
+  docker run -d --name "$TUNNEL" --network host "$CLOUDFLARED" tunnel --no-autoupdate \
+    --url http://localhost:3300 >/dev/null
+  for _ in $(seq 1 20); do
+    tunnel_url=$(docker logs "$TUNNEL" 2>&1 | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | head -1 || true)
+    [ -n "$tunnel_url" ] && break
+    docker logs "$TUNNEL" 2>&1 | grep -q "failed to" && break
+    sleep 2
+  done
   [ -n "$tunnel_url" ] && break
-  sleep 2
+  echo "cloudflared attempt $attempt: no tunnel" >&2
+  sleep $((attempt * 10))
 done
-if [ -z "$tunnel_url" ]; then echo "no tunnel URL from cloudflared" >&2; exit 1; fi
+if [ -z "$tunnel_url" ]; then
+  docker rm -f "$TUNNEL" >/dev/null 2>&1 || true
+  ssh -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=30 \
+    -o ExitOnForwardFailure=yes -R 80:localhost:3300 nokey@localhost.run >"$WORK/tunnel.log" 2>&1 &
+  echo $! >"$WORK/tunnel.pid"
+  for _ in $(seq 1 30); do
+    tunnel_url=$(grep -oE 'https://[a-z0-9.-]+\.lhr\.life' "$WORK/tunnel.log" | head -1 || true)
+    [ -n "$tunnel_url" ] && break
+    sleep 2
+  done
+fi
+if [ -z "$tunnel_url" ]; then echo "no public tunnel" >&2; exit 1; fi
+echo "tunnel ready"
 for _ in $(seq 1 60); do
   curl -fsS -o /dev/null "$tunnel_url/api/health" && break
   sleep 3
