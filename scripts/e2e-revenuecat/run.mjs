@@ -213,7 +213,16 @@ async function buyOnWeb(label, attributionId) {
   );
   await page.waitForLoadState("networkidle");
 
-  // Offerings with several packages show a choice first; this one has a single product.
+  // The link opens on its package selection page, even for an offering with a single package:
+  // each package is a button ("E2E Monthly subscription ($9.99)") that opens the checkout.
+  const pkg = page.getByRole("button", { name: /subscription/i }).first();
+  if (await pkg.isVisible().catch(() => false)) {
+    await pkg.click();
+    await page.waitForURL(/\/checkout/, { timeout: 30_000 });
+    await page.waitForLoadState("networkidle");
+  }
+
+  // The email comes from the link; ask for it only if the checkout still does.
   const emailInput = page.locator('input[type="email"], input[name="email"]').first();
   if (await emailInput.isVisible().catch(() => false)) {
     if (!(await emailInput.inputValue())) await emailInput.fill(email);
