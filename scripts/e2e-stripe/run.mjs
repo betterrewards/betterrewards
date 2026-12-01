@@ -2,7 +2,9 @@
 // commission → approval → payout batch (CSV) → marked paid → partner emailed. Plus attribution
 // by promotion code (subscription) and a refund after approval (commission unchanged, Q4), and
 // the rest of the order lifecycle: renewals on a Stripe test clock under each commission
-// duration, full and partial refunds before approval, cancellation and a dispute. Hosted
+// duration, free trials (the $0 trial invoice earns nothing, the first paid invoice does, a
+// trial cancelled in time is never charged), full and partial refunds before approval,
+// cancellation and a dispute. Hosted
 // Checkout is not driven here: it shows an hCaptcha challenge to automated browsers, so
 // checkout.session.completed attribution is covered by apps/app/test instead.
 // Runs against the compose stack, with Stripe webhooks forwarded by the Stripe CLI. Every
@@ -675,12 +677,19 @@ try {
     name: RUN,
   });
   created.testClocks.push(clock.id);
-  const subscribe = async (label, member) => {
+  // A test clock holds at most three customers: the trials run on a second clock, moved with
+  // the first.
+  const trialClock = await stripe("POST", "/test_helpers/test_clocks", {
+    frozen_time: clockStart,
+    name: `${RUN} trials`,
+  });
+  created.testClocks.push(trialClock.id);
+  const subscribe = async (label, member, { onClock = clock, trialDays = 0 } = {}) => {
     const clickId = await trackClick(member.code);
     const buyer = await stripe("POST", "/customers", {
       name: `${RUN} ${label}`,
       email: `${RUN}-${label}@example.com`,
-      test_clock: clock.id,
+      test_clock: onClock.id,
       "metadata[betterrewards_referral]": clickId,
       payment_method: "pm_card_visa",
       "invoice_settings[default_payment_method]": "pm_card_visa",
@@ -688,8 +697,9 @@ try {
     const sub = await stripe("POST", "/subscriptions", {
       customer: buyer.id,
       "items[0][price]": monthly.id,
+      ...(trialDays ? { trial_period_days: trialDays } : {}),
     });
-    return { customer: buyer.id, subscription: sub.id };
+    return { customer: buyer.id, subscription: sub.id, firstInvoice: sub.latest_invoice };
   };
   const halSub = await subscribe("lifetime", hal);
   const faySub = await subscribe("first", fay);
@@ -705,16 +715,40 @@ try {
     );
   }
 
-  /** Moves the clock and waits until Stripe has billed and settled what fell due. */
-  const advanceClock = async (days) => {
-    await stripe("POST", `/test_helpers/test_clocks/${clock.id}/advance`, {
-      frozen_time: clockStart + days * 86_400,
-    });
-    await waitFor(
-      `test clock at +${days} days`,
-      async () => (await stripe("GET", `/test_helpers/test_clocks/${clock.id}`)).status === "ready",
-      300_000,
+  step("free trials: the $0 trial invoice earns nothing and records no referral");
+  // Fay's program pays on the first payment only: the trial must not use up that payment.
+  const fayTrial = await subscribe("first-trial", fay, { onClock: trialClock, trialDays: 7 });
+  // Hal's buyer cancels during the trial, so the trial ends without a payment.
+  const halTrial = await subscribe("lifetime-trial", hal, { onClock: trialClock, trialDays: 7 });
+  await stripe("POST", `/subscriptions/${halTrial.subscription}`, {
+    cancel_at_period_end: "true",
+  });
+  for (const trial of [fayTrial, halTrial]) {
+    const outcome = await processed("invoice.paid", trial.firstInvoice);
+    check(
+      outcome.includes("nothing_paid") && ledgerOf(trial.customer).length === 0,
+      `the trial's $0 invoice is skipped as nothing paid (${trial.customer})`,
     );
+    check(
+      db(`select count(*) from referrals where stripe_customer_id = '${trial.customer}'`) === "0",
+      `no referral before the first payment (${trial.customer})`,
+    );
+  }
+
+  /** Moves both clocks and waits until Stripe has billed and settled what fell due. */
+  const advanceClock = async (days) => {
+    for (const id of [clock.id, trialClock.id]) {
+      await stripe("POST", `/test_helpers/test_clocks/${id}/advance`, {
+        frozen_time: clockStart + days * 86_400,
+      });
+    }
+    for (const id of [clock.id, trialClock.id]) {
+      await waitFor(
+        `test clock ${id} at +${days} days`,
+        async () => (await stripe("GET", `/test_helpers/test_clocks/${id}`)).status === "ready",
+        300_000,
+      );
+    }
   };
   /** The subscription's paid renewal invoices, oldest first. */
   const renewals = async (subscriptionId) =>
@@ -756,6 +790,37 @@ try {
       ) === "active",
   );
   check(true, "customer.subscription.updated keeps the referral's subscription status");
+
+  step("the trial converts: its first paid invoice earns, a trial cancelled in time does not");
+  const fayTrialPaid = await waitFor(
+    "the first paid invoice after Fay's buyer's trial",
+    async () => (await renewals(fayTrial.subscription))[0],
+  );
+  await processed("invoice.paid", fayTrialPaid.id);
+  check(
+    fayTrialPaid.amount_paid === 5_000 &&
+      ledgerOf(fayTrial.customer).join(",") === "earning 1000 pending",
+    "first payment only: the payment after the trial is the first payment and earns $10.00",
+  );
+  check(
+    db(
+      `select r.click_id is not null from referrals r where r.stripe_customer_id = '${fayTrial.customer}'`,
+    ) === "t",
+    "the converted trial is attributed to the click from before the trial",
+  );
+  await waitFor(
+    "the cancelled trial ended",
+    async () =>
+      (await stripe("GET", `/subscriptions/${halTrial.subscription}`)).status === "canceled",
+  );
+  await processed("customer.subscription.deleted", halTrial.subscription);
+  check(
+    (await renewals(halTrial.subscription)).length === 0 &&
+      ledgerOf(halTrial.customer).length === 0 &&
+      db(`select count(*) from referrals where stripe_customer_id = '${halTrial.customer}'`) ===
+        "0",
+    "a trial cancelled before it ends is never charged and earns nothing",
+  );
 
   step("refunds before approval reverse the commission");
   const halCharges = (await stripe("GET", `/charges?customer=${halSub.customer}&limit=10`)).data
@@ -809,6 +874,15 @@ try {
   );
   await processed("invoice.paid", faySecond.id);
   check(ledgerOf(faySub.customer).length === 1, "first payment only: still one commission");
+  const fayTrialSecond = await waitFor(
+    "the renewal after the trial's first payment",
+    async () => (await renewals(fayTrial.subscription))[1],
+  );
+  const fayTrialOutcome = await processed("invoice.paid", fayTrialSecond.id);
+  check(
+    ledgerOf(fayTrial.customer).length === 1 && fayTrialOutcome.includes("first_payment_only"),
+    "first payment only, after a trial: the next renewal earns nothing",
+  );
   check(
     (await renewals(halSub.subscription)).length === 1 && ledgerOf(halSub.customer).length === 3,
     "the cancelled subscription bills nothing more",

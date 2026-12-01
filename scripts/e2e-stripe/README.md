@@ -11,7 +11,9 @@ the partner.
 
 It then runs the rest of the order lifecycle under a 30-day hold, so commissions stay pending:
 subscriptions on a Stripe test clock renew under each commission duration (every payment, first
-payment only, 2 months), a full and a half refund before approval void and partly reverse the
+payment only, 2 months), a 7-day free trial's $0 invoice earns nothing and records no referral
+while its first paid invoice earns (even under first payment only), a trial cancelled before it
+ends is never charged, a full and a half refund before approval void and partly reverse the
 commission, cancelling the subscription records the end on the referral, and a dispute
 (`pm_card_createDispute`) voids its commission even though Stripe delivers it before the
 payment's `invoice.paid`.
