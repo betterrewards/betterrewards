@@ -71,6 +71,39 @@ describe("calculateCommissionableRevenue", () => {
     ).toBe(9_200);
   });
 
+  it("nets credit lines against charges: a proration earns on what it charges", () => {
+    // Upgrade mid-period from $50 to $100: $25.00 back for unused time, $50.00 for the rest.
+    expect(
+      calculateCommissionableRevenue(
+        [
+          { amount: -2_500, taxAmount: 0, stripeProductId: "prod_pro" },
+          { amount: 5_000, taxAmount: 0, stripeProductId: "prod_pro" },
+        ],
+        [],
+      ),
+    ).toBe(2_500);
+    // A downgrade's credit is larger than its charge: nothing to earn on.
+    expect(
+      calculateCommissionableRevenue(
+        [
+          { amount: -5_000, taxAmount: 0, stripeProductId: "prod_pro" },
+          { amount: 2_500, taxAmount: 0, stripeProductId: "prod_basic" },
+        ],
+        [],
+      ),
+    ).toBe(0);
+    // A credit for a product the program does not cover does not reduce what it does.
+    expect(
+      calculateCommissionableRevenue(
+        [
+          { amount: -2_500, taxAmount: 0, stripeProductId: "prod_other" },
+          { amount: 5_000, taxAmount: 0, stripeProductId: "prod_pro" },
+        ],
+        ["prod_pro"],
+      ),
+    ).toBe(5_000);
+  });
+
   it("only counts the program's eligible Stripe products when a filter is set", () => {
     expect(
       calculateCommissionableRevenue(

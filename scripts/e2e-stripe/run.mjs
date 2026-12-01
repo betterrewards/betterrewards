@@ -708,7 +708,10 @@ try {
   const halSub = await subscribe("lifetime", hal);
   const faySub = await subscribe("first", fay);
   const maxSub = await subscribe("months", max);
-  for (const sub of [halSub, faySub, maxSub]) {
+  // Upgraded mid-period below. A test clock takes 3 customers: this one shares the trial clock,
+  // which advances with the main one.
+  const upSub = await subscribe("upgrade", hal, { onClock: trialClock });
+  for (const sub of [halSub, faySub, maxSub, upSub]) {
     await waitFor(
       `first commission for ${sub.customer}`,
       () => ledgerOf(sub.customer).length === 1,
@@ -794,6 +797,36 @@ try {
       ) === "active",
   );
   check(true, "customer.subscription.updated keeps the referral's subscription status");
+
+  step("an upgrade mid-period earns on what its proration invoice charges");
+  const upRenewal = await waitFor(
+    "the renewal before the upgrade",
+    async () => (await renewals(upSub.subscription))[0],
+  );
+  await processed("invoice.paid", upRenewal.id);
+  const premium = await stripe("POST", "/prices", {
+    product: monthly.product,
+    currency: "usd",
+    unit_amount: 10_000,
+    "recurring[interval]": "month",
+  });
+  const upItem = (await stripe("GET", `/subscriptions/${upSub.subscription}`)).items.data[0];
+  const upgraded = await stripe("POST", `/subscriptions/${upSub.subscription}`, {
+    "items[0][id]": upItem.id,
+    "items[0][price]": premium.id,
+    proration_behavior: "always_invoice",
+  });
+  const proration = await stripe("GET", `/invoices/${upgraded.latest_invoice}`);
+  const prorationLines = proration.lines.data.map((line) => line.amount);
+  await processed("invoice.paid", proration.id);
+  const upLedger = ledgerOf(upSub.customer);
+  check(
+    prorationLines.some((amount) => amount < 0) &&
+      proration.amount_paid > 0 &&
+      upLedger.length === 3 &&
+      upLedger[2] === `earning ${Math.floor(proration.amount_paid * 0.2)} pending`,
+    `the proration invoice (lines ${prorationLines.join(" ")}, paid ${proration.amount_paid}) earns 20% of what it charged (${upLedger[2]})`,
+  );
 
   step("the trial converts: its first paid invoice earns, a trial cancelled in time does not");
   const fayTrialPaid = await waitFor(
@@ -890,6 +923,15 @@ try {
   check(
     (await renewals(halSub.subscription)).length === 1 && ledgerOf(halSub.customer).length === 3,
     "the cancelled subscription bills nothing more",
+  );
+  const upSecond = await waitFor(
+    "the renewal after the upgrade",
+    async () => (await renewals(upSub.subscription))[1],
+  );
+  await processed("invoice.paid", upSecond.id);
+  check(
+    ledgerOf(upSub.customer).at(-1) === "earning 2000 pending",
+    "after the upgrade, a renewal earns 20% of the new $100.00 price",
   );
 
   step("a dispute before approval reverses the commission, and winning it brings it back");

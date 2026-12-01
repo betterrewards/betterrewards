@@ -28,9 +28,11 @@ export function calculateCommissionableRevenue(
   let total = 0;
   for (const line of lineItems) {
     if (filter && line.stripeProductId != null && !filter.has(line.stripeProductId)) continue;
-    total += Math.max(0, line.amount - line.taxAmount);
+    // Credit lines (a proration's unused time, a credit note) count against the charge, so an
+    // upgrade earns on what it charges rather than on the new plan's full line.
+    total += line.amount - line.taxAmount;
   }
-  return total;
+  return Math.max(0, total);
 }
 
 /** Percent rates are floored to whole minor units. Flat rates never convert currencies. */
