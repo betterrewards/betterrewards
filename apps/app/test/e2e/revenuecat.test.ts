@@ -403,6 +403,142 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
     expect((await status())?.subscriptionEndedAt).toBeNull();
   });
 
+  it("applies a refund delivered before its payment once the payment is recorded", async () => {
+    const { clickId } = await seedPartnerAndClick("rcdave");
+    await saveRevenueCatConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      webhookSecret: WEBHOOK_SECRET,
+      actorUserId: "usr_owner",
+    });
+    const now = new Date();
+    const send = async (event: Record<string, unknown>) => {
+      const res = await ingestRevenueCatWebhook({
+        db,
+        env: BASE_ENV,
+        jobs,
+        now: () => now,
+        request: rcRequest({
+          environment: "SANDBOX",
+          store: "TEST_STORE",
+          app_user_id: "user_rc_early",
+          original_app_user_id: "user_rc_early",
+          original_transaction_id: "orig_rc_early",
+          product_id: "murmur_pro_monthly",
+          currency: "USD",
+          ...event,
+        }),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { duplicate: boolean; outcome?: Record<string, unknown> };
+    };
+    const refund = {
+      id: "evt_early_refund",
+      type: "CANCELLATION",
+      cancel_reason: "CUSTOMER_SUPPORT",
+      transaction_id: "txn_early_0",
+      price_in_purchased_currency: -9.99,
+    };
+
+    expect((await send(refund)).outcome).toMatchObject({
+      result: "skipped",
+      reason: "no_earning_for_payment",
+    });
+    expect(
+      (
+        await send({
+          id: "evt_early_init",
+          type: "INITIAL_PURCHASE",
+          transaction_id: "txn_early_0",
+          price_in_purchased_currency: 9.99,
+          purchased_at_ms: now.getTime(),
+          subscriber_attributes: { betterrewards_referral: { value: clickId } },
+        })
+      ).outcome,
+    ).toMatchObject({
+      result: "earned",
+      refunded: { eventId: "rc:evt_early_refund", result: "voided" },
+    });
+    const [earning] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.paymentKey, "rc:txn_early_0"));
+    expect(earning?.state).toBe("void");
+    expect(earning?.voidReason).toBe("revenuecat_refund");
+    // No "commission earned" notification for a payment that is already refunded.
+    expect(sentJobs).toHaveLength(0);
+
+    expect(await send(refund)).toMatchObject({ duplicate: true });
+    // The refund names one payment: the next one earns.
+    expect(
+      (
+        await send({
+          id: "evt_early_renew",
+          type: "RENEWAL",
+          transaction_id: "txn_early_1",
+          price_in_purchased_currency: 9.99,
+          purchased_at_ms: now.getTime() + 60_000,
+        })
+      ).outcome,
+    ).toMatchObject({ result: "earned" });
+    const [renewal] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.paymentKey, "rc:txn_early_1"));
+    expect(renewal?.state).toBe("pending");
+  });
+
+  it("processes a redelivered event whose first delivery failed", async () => {
+    const { clickId } = await seedPartnerAndClick("rcerin");
+    await saveRevenueCatConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      webhookSecret: WEBHOOK_SECRET,
+      actorUserId: "usr_owner",
+    });
+    // The first delivery was recorded, then processing threw (the webhook answered 500).
+    await db.insert(billingProviderEvents).values({
+      id: "rc:evt_retry_init",
+      provider: "revenuecat",
+      eventType: "INITIAL_PURCHASE",
+      environment: "Test Store",
+      status: "failed",
+      error: "connection reset",
+    });
+    const deliver = async () => {
+      const res = await ingestRevenueCatWebhook({
+        db,
+        env: BASE_ENV,
+        jobs,
+        request: rcRequest({
+          id: "evt_retry_init",
+          type: "INITIAL_PURCHASE",
+          environment: "SANDBOX",
+          store: "TEST_STORE",
+          app_user_id: "user_rc_retry",
+          original_app_user_id: "user_rc_retry",
+          original_transaction_id: "orig_rc_retry",
+          transaction_id: "txn_retry_0",
+          product_id: "murmur_pro_monthly",
+          currency: "USD",
+          price_in_purchased_currency: 9.99,
+          subscriber_attributes: { betterrewards_referral: { value: clickId } },
+        }),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { duplicate: boolean; outcome?: Record<string, unknown> };
+    };
+
+    expect(await deliver()).toMatchObject({ duplicate: false, outcome: { result: "earned" } });
+    const [row] = await db
+      .select()
+      .from(billingProviderEvents)
+      .where(eq(billingProviderEvents.id, "rc:evt_retry_init"));
+    expect(row).toMatchObject({ status: "processed", error: null });
+    // Once processed, a further delivery is a duplicate.
+    expect(await deliver()).toMatchObject({ duplicate: true });
+  });
+
   it("handles $0 free trial attribution, rejects bad auth (401), and ignores sandbox/Test Store in live mode", async () => {
     const { clickId } = await seedPartnerAndClick("rcbob");
 

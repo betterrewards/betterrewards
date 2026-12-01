@@ -56,8 +56,19 @@ export const billingProviderEvents = pgTable(
     error: text("error"),
     receivedAt: timestamptz("received_at").notNull().defaultNow(),
     processedAt: timestamptz("processed_at"),
+    /**
+     * For a refund: the payment it refunds. Stores do not order their deliveries, so a refund can
+     * arrive before its payment; the payment's earning is reversed when it is recorded.
+     */
+    refundedPaymentKey: text("refunded_payment_key"),
+    refundReason: text("refund_reason"),
   },
-  (table) => [index("billing_provider_events_provider_idx").on(table.provider, table.receivedAt)],
+  (table) => [
+    index("billing_provider_events_provider_idx").on(table.provider, table.receivedAt),
+    index("billing_provider_events_refunded_payment_idx")
+      .on(table.refundedPaymentKey)
+      .where(sql`${table.refundedPaymentKey} is not null`),
+  ],
 );
 
 /**
