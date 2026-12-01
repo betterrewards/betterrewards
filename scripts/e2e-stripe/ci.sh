@@ -6,7 +6,8 @@
 #   STRIPE_API_KEY=rk_test_… PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> \
 #     CHROMIUM=<chrome binary> scripts/e2e-stripe/ci.sh
 #
-# SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running.
+# SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running. RECORD_FIXTURE=<path> also
+# records a replay fixture of the run (apps/app/test/recorded), which needs `pnpm install`.
 set -euo pipefail
 
 case "${STRIPE_API_KEY:-}" in
@@ -28,6 +29,7 @@ cleanup() {
     docker logs --tail 100 "$LISTENER" 2>&1 | grep -v whsec_ || true
     echo "::endgroup::"
   fi
+  [ -f "$WORK/proxy.pid" ] && kill "$(cat "$WORK/proxy.pid")" 2>/dev/null || true
   if [ "${KEEP:-0}" != "1" ]; then
     docker rm -f "$LISTENER" >/dev/null 2>&1 || true
     "${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
@@ -71,10 +73,19 @@ done
 curl -fsS -o /dev/null http://localhost:3200/api/health
 "${COMPOSE[@]}" exec -T app node worker/index.mjs create-owner owner@acme.example.com
 
+# With RECORD_FIXTURE, webhooks go through a proxy that records each delivery.
+forward_to=http://localhost:3200
+if [ -n "${RECORD_FIXTURE:-}" ]; then
+  : > "$WORK/events.jsonl"
+  node "$ROOT/scripts/e2e-record/proxy.mjs" 3290 http://localhost:3200 "$WORK/events.jsonl" &
+  echo $! > "$WORK/proxy.pid"
+  forward_to=http://localhost:3290
+fi
+
 docker rm -f "$LISTENER" >/dev/null 2>&1 || true
 # Host network: the app port is published on loopback only (APP_BIND defaults to 127.0.0.1).
 docker run -d --name "$LISTENER" --network host -e STRIPE_API_KEY "$STRIPE_CLI" listen \
-  --forward-to http://localhost:3200/api/stripe/webhook \
+  --forward-to "$forward_to/api/stripe/webhook" \
   --events checkout.session.completed,checkout.session.async_payment_succeeded,invoice.paid,charge.refunded,charge.dispute.created,customer.subscription.updated,customer.subscription.deleted \
   >/dev/null
 for _ in $(seq 1 30); do
@@ -83,4 +94,6 @@ for _ in $(seq 1 30); do
 done
 
 echo "== running the money path"
-node "$ROOT/scripts/e2e-stripe/run.mjs"
+RECORD_EVENTS="$WORK/events.jsonl" \
+  RECORD_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55441/betterrewards \
+  node "$ROOT/scripts/e2e-stripe/run.mjs"

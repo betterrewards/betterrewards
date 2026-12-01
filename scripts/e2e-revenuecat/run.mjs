@@ -22,6 +22,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(`${process.env.PLAYWRIGHT_DIR ?? process.cwd()}/node_modules/`);
 const { chromium } = require("playwright-core");
@@ -558,6 +559,28 @@ try {
   );
 
   console.info("\nALL REVENUECAT CHECKS PASSED");
+
+  // A replay fixture of this run's webhooks (see apps/app/test/recorded).
+  if (process.env.RECORD_FIXTURE) {
+    step("recording a replay fixture of the run");
+    execFileSync("pnpm", ["exec", "tsx", "test/recorded/record.ts"], {
+      cwd: fileURLToPath(new URL("../../apps/app", import.meta.url)),
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        PROVIDER: "revenuecat",
+        SCENARIO: WEB_LINK
+          ? "RevenueCat Test Store renewals to expiry, Web Billing trials, refunds and a cancelled trial"
+          : "RevenueCat Test Store renewals to expiry",
+        EVENTS_FILE: process.env.RECORD_EVENTS,
+        WEBHOOK_PATH: "/api/webhooks/revenuecat",
+        PARTNER_EMAILS: "remy@example.com,ivy@example.com",
+        LIVE_DATABASE_URL: process.env.RECORD_DATABASE_URL,
+        TEST_DATABASE_URL: process.env.RECORD_DATABASE_URL,
+        OUT: process.env.RECORD_FIXTURE,
+      },
+    });
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;

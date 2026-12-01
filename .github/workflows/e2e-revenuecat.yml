@@ -52,10 +52,16 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.key.outputs.present == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.key.outputs.present == 'true'
       - uses: actions/setup-node@v4
         if: steps.key.outputs.present == 'true'
         with:
           node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies (the replay fixture recorder)
+        if: steps.key.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
       - name: Playwright library (drives the runner's Chrome)
         if: steps.key.outputs.present == 'true'
         run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
@@ -64,4 +70,13 @@ jobs:
         env:
           PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
           CHROMIUM: /usr/bin/google-chrome
+          RECORD_FIXTURE: ${{ runner.temp }}/fixture/revenuecat.json.gz
         run: scripts/e2e-revenuecat/ci.sh
+      # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
+      - name: Replay fixture of this run
+        if: steps.key.outputs.present == 'true' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: revenuecat-replay-fixture
+          path: ${{ runner.temp }}/fixture/
+          if-no-files-found: ignore
