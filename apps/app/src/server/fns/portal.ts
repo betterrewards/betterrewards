@@ -49,6 +49,11 @@ export const getPortal = createServerFn({ method: "GET" })
     const membership = memberships.find((row) => row.program.id === data.program) ?? memberships[0];
     if (!membership) throw new HttpError(404, "No partner profile for this account");
     const { partner, program } = membership;
+    const net = await resolveNetworkConfig(ctx.db, ctx.env);
+    const isLinked = memberships.some((row) => row.partner.networkProfileId);
+    const networkProgramsUrl =
+      net && isLinked ? new URL("/programs", net.networkUrl).toString() : null;
+    const canLinkNetwork = Boolean(net?.matchKey && !isLinked);
     const switcher = memberships.map((row) => ({
       programId: row.program.id,
       name: row.program.name,
@@ -84,6 +89,8 @@ export const getPortal = createServerFn({ method: "GET" })
         checklist,
         programOpen,
         hasOtherOpenPrograms,
+        canLinkNetwork,
+        networkProgramsUrl,
         program: { id: program.id, slug: program.slug, name: program.name },
         nextPayoutOn: null,
         upcoming: null,
@@ -130,6 +137,8 @@ export const getPortal = createServerFn({ method: "GET" })
       checklist,
       programOpen,
       hasOtherOpenPrograms,
+      canLinkNetwork,
+      networkProgramsUrl,
       program: {
         id: program.id,
         name: program.name,

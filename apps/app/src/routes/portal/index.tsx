@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
+  ArrowUpRight,
   BadgeCheck,
   Check,
   Copy,
@@ -353,6 +354,29 @@ function PortalOverview() {
         </p>
       ) : null}
       <SetupChecklist steps={data.checklist} scope="portal" />
+      {data.canLinkNetwork ? (
+        <a
+          href="/api/network/link-account"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-secondary px-4 py-3 hover:opacity-85"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">{t("linkNetworkTitle")}</span>
+            <span className="block text-xs text-muted-foreground">{t("linkNetworkBody")}</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-sm font-medium">
+            {t("linkNetworkCta")}
+            <ArrowUpRight className="size-4" aria-hidden />
+          </span>
+        </a>
+      ) : data.networkProgramsUrl ? (
+        <a
+          href={data.networkProgramsUrl}
+          className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
+        >
+          {t("networkPrograms")}
+          <ArrowUpRight className="size-4 flex-none" aria-hidden />
+        </a>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={t("clicks")}

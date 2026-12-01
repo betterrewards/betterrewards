@@ -589,6 +589,11 @@ export const en = {
   portal: {
     title: "My referrals",
     linksTitle: "Links & codes",
+    linkNetworkTitle: "One home for all your programs",
+    linkNetworkBody:
+      "Link this account to betterrewards.network to see every company's links, balances and payouts in one place.",
+    linkNetworkCta: "Connect to the network",
+    networkPrograms: "Browse programs from other companies on the network",
     greeting: {
       morning: "Good morning, {name}.",
       afternoon: "Good afternoon, {name}.",
@@ -1952,6 +1957,11 @@ export const zh: DeepStrings<Messages> = {
   portal: {
     title: "我的推广",
     linksTitle: "链接与优惠码",
+    linkNetworkTitle: "一个主页，管理所有推广计划",
+    linkNetworkBody:
+      "把这个账号关联到 betterrewards.network，即可在一个主页查看各公司的链接、余额和打款。",
+    linkNetworkCta: "连接网络",
+    networkPrograms: "在网络上浏览其他公司的推广计划",
     greeting: {
       morning: "早上好，{name}。",
       afternoon: "下午好，{name}。",
