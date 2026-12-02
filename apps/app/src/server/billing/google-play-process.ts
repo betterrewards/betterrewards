@@ -15,9 +15,9 @@ import {
   verifyGooglePlayWebhookToken,
 } from "@betterrewards/google-play";
 import { isClickId } from "@betterrewards/sdk";
-import { and, eq, like, lte } from "drizzle-orm";
+import { and, asc, eq, like, lte } from "drizzle-orm";
 import type { Database } from "../db/index";
-import { mobileAttributionTokens, referrals } from "../db/schema/index";
+import { commissionEntries, mobileAttributionTokens, referrals } from "../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
 import type { JobSender } from "../queue";
 import { verifyAndBindConversionAttribution } from "./apple-process";
@@ -41,6 +41,7 @@ const TOKEN_EXPIRED_CUTOFF_MS = 60 * 24 * 60 * 60 * 1000;
 const RENEWAL_CHECK_BUFFER_MS = 15 * 60 * 1000;
 const MAX_VOIDED_PAGES = 20;
 const MAX_SUBSCRIPTIONS_PER_SYNC = 100;
+const MAX_ORDERS_PER_SYNC = 500;
 
 function createConfiguredGooglePlayClient(
   cfg: GooglePlayResolvedConfig,
@@ -491,6 +492,9 @@ export type SyncGooglePlayResult = {
   voidedProcessed: number;
   subscriptionsChecked: number;
   subscriptionsUpdated: number;
+  /** Orders of pending commissions read, and those found refunded. */
+  ordersChecked?: number;
+  ordersRefunded?: number;
   failed: number;
   syncedAt: string | null;
 };
@@ -677,6 +681,58 @@ export async function syncGooglePlayReconciliation(input: {
     }
   }
 
+  // 3. A refund without revoke shows only on the order: orders.get says REFUNDED at once, while
+  // in live runs voided purchases had not listed one hours later and no notification came. The
+  // orders of pending commissions are read, those maturing first; approved ones stay (Q4).
+  let ordersChecked = 0;
+  let ordersRefunded = 0;
+  if (client.getOrder) {
+    const pending = await input.db
+      .select({ paymentKey: commissionEntries.paymentKey })
+      .from(commissionEntries)
+      .where(
+        and(
+          eq(commissionEntries.kind, "earning"),
+          eq(commissionEntries.state, "pending"),
+          like(commissionEntries.paymentKey, "gplay:%"),
+        ),
+      )
+      .orderBy(asc(commissionEntries.availableAt))
+      .limit(MAX_ORDERS_PER_SYNC);
+    for (const { paymentKey } of pending) {
+      const orderId = paymentKey?.slice("gplay:".length);
+      if (!orderId) continue;
+      ordersChecked += 1;
+      try {
+        const order = await client.getOrder(orderId);
+        if (order.state !== "REFUNDED") continue;
+        const result = await recordAndApplyCanonicalEvent({
+          db: input.db,
+          jobs: input.jobs,
+          authSecret: input.env.AUTH_SECRET,
+          event: {
+            kind: "transaction.refunded",
+            provider: "google_play",
+            eventId: `gplay:order-refund:${orderId}`,
+            eventType: "ORDER_REFUNDED_SYNC",
+            environment,
+            transactionId: orderId,
+            paymentKey: googlePlayPaymentKey(orderId),
+            reason: "google_play_refunded",
+          },
+          now,
+        });
+        if (!result.duplicate) ordersRefunded += 1;
+      } catch (error) {
+        if (error instanceof GooglePlayApiError && (error.status === 404 || error.status === 403)) {
+          continue;
+        }
+        failed += 1;
+        console.error("[google-play] failed to check an order", orderId, error);
+      }
+    }
+  }
+
   await touchGooglePlayLastSyncedAt(input.db, now);
   return {
     skipped: false,
@@ -684,6 +740,8 @@ export async function syncGooglePlayReconciliation(input: {
     voidedProcessed,
     subscriptionsChecked,
     subscriptionsUpdated,
+    ordersChecked,
+    ordersRefunded,
     failed,
     syncedAt: now.toISOString(),
   };

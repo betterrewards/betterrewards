@@ -643,6 +643,151 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     });
   });
 
+  it("voids a pending commission when its order says refunded, which is all a refund without revoke shows", async () => {
+    const { clickId } = await seedPartnerAndClick("gpplain");
+    await saveGooglePlayConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      packageName: PACKAGE_NAME,
+      serviceAccountJson,
+      actorUserId: "usr_owner",
+    });
+    const t0 = new Date("2026-12-01T00:00:00Z");
+    const states: Record<string, string> = { "GPA.PLAIN-0001": "PROCESSED" };
+    const client: GooglePlayClient = {
+      packageName: PACKAGE_NAME,
+      async verifyCredentials() {
+        return { authenticated: true, packageName: PACKAGE_NAME };
+      },
+      async getOrder(orderId) {
+        return {
+          orderId,
+          state: states[orderId] ?? "PROCESSED",
+          total: { currencyCode: "USD", units: "9", nanos: 990_000_000 },
+          lineItems: [],
+        };
+      },
+      // Neither voided purchases nor a notification report a refund without revoke.
+      async listVoidedPurchases() {
+        return { voidedPurchases: [], nextPageToken: null };
+      },
+      async getProductPurchase() {
+        throw new Error("not a one-time purchase");
+      },
+      async getSubscriptionV2() {
+        return {
+          latestOrderId: "GPA.PLAIN-0001",
+          subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+          obfuscatedExternalAccountId: clickId,
+          isTestPurchase: true,
+          startTime: t0.toISOString(),
+          lineItems: [
+            {
+              productId: "murmur_pro_monthly",
+              latestSuccessfulOrderId: "GPA.PLAIN-0001",
+              expiryTime: new Date("2026-12-31T00:00:00Z").toISOString(),
+            },
+          ],
+        };
+      },
+    };
+    const sync = (at: string) =>
+      syncGooglePlayReconciliation({ db, env: BASE_ENV, jobs, client, now: () => new Date(at) });
+    const earning = async () =>
+      (
+        await db
+          .select()
+          .from(commissionEntries)
+          .where(eq(commissionEntries.paymentKey, "gplay:GPA.PLAIN-0001"))
+      )[0];
+
+    expect(
+      await reportGooglePlayConversion({
+        purchaseToken: "gp_plain_tok",
+        db,
+        env: BASE_ENV,
+        jobs,
+        client,
+        now: () => t0,
+      }),
+    ).toMatchObject({ ok: true, outcome: { result: "earned", amount: 199 } });
+
+    expect(await sync("2026-12-01T12:00:00Z")).toMatchObject({ ordersRefunded: 0, failed: 0 });
+    expect((await earning())?.state).toBe("pending");
+
+    states["GPA.PLAIN-0001"] = "REFUNDED";
+    expect(await sync("2026-12-02T00:00:00Z")).toMatchObject({ ordersRefunded: 1, failed: 0 });
+    expect(await earning()).toMatchObject({ state: "void", voidReason: "google_play_refunded" });
+    // A void commission is no longer pending: later runs do not read its order again.
+    expect((await sync("2026-12-02T12:00:00Z")).ordersRefunded).toBe(0);
+  });
+
+  it("leaves an approved commission whose order is refunded later (decision Q4)", async () => {
+    const { clickId } = await seedPartnerAndClick("gpplainlate");
+    await saveGooglePlayConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      packageName: PACKAGE_NAME,
+      serviceAccountJson,
+      actorUserId: "usr_owner",
+    });
+    const t0 = new Date("2026-12-01T00:00:00Z");
+    let state = "PROCESSED";
+    const client: GooglePlayClient = {
+      packageName: PACKAGE_NAME,
+      async verifyCredentials() {
+        return { authenticated: true, packageName: PACKAGE_NAME };
+      },
+      async getOrder(orderId) {
+        return {
+          orderId,
+          state: orderId === "GPA.LATE-0001" ? state : "PROCESSED",
+          total: { currencyCode: "USD", units: "9", nanos: 990_000_000 },
+          lineItems: [],
+        };
+      },
+      async listVoidedPurchases() {
+        return { voidedPurchases: [], nextPageToken: null };
+      },
+      async getProductPurchase() {
+        throw new Error("not a one-time purchase");
+      },
+      async getSubscriptionV2() {
+        return {
+          latestOrderId: "GPA.LATE-0001",
+          subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+          obfuscatedExternalAccountId: clickId,
+          isTestPurchase: true,
+          startTime: t0.toISOString(),
+          lineItems: [
+            {
+              productId: "murmur_pro_monthly",
+              latestSuccessfulOrderId: "GPA.LATE-0001",
+              expiryTime: new Date("2027-01-31T00:00:00Z").toISOString(),
+            },
+          ],
+        };
+      },
+    };
+    await reportGooglePlayConversion({
+      purchaseToken: "gp_plain_late_tok",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client,
+      now: () => t0,
+    });
+    const afterHold = new Date("2026-12-20T00:00:00Z");
+    await approveDue(db, afterHold);
+    state = "REFUNDED";
+    await syncGooglePlayReconciliation({ db, env: BASE_ENV, jobs, client, now: () => afterHold });
+    const [entry] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.paymentKey, "gplay:GPA.LATE-0001"));
+    expect(entry?.state).toBe("approved");
+  });
+
   it("supports custom Android account binding, rejects invalid tokens, and ignores test purchases in live mode", async () => {
     const { clickId } = await seedPartnerAndClick("gpbob");
     await bindMobileAttributionToken(db, {
