@@ -310,6 +310,20 @@ function minimalOrder(body: string): string {
       total: item.total,
       tax: item.tax,
     })),
+    orderHistory: {
+      partialRefundEvents: (Array.isArray(asRecord(order.orderHistory).partialRefundEvents)
+        ? (asRecord(order.orderHistory).partialRefundEvents as unknown[])
+        : []
+      )
+        .map(asRecord)
+        .map((event) => ({
+          state: event.state,
+          refundDetails: {
+            total: asRecord(event.refundDetails).total,
+            tax: asRecord(event.refundDetails).tax,
+          },
+        })),
+    },
   });
 }
 

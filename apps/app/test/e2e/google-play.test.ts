@@ -48,6 +48,9 @@ const AUTH_SECRET = "g".repeat(32);
 const PACKAGE_NAME = "com.hardhackerlabs.murmur";
 const WEBHOOK_TOKEN = "gplay_secret_token_123";
 
+/** Google's Money: whole units and nanos. */
+const usd = (units: string, nanos = 0) => ({ currencyCode: "USD", units, nanos });
+
 const BASE_ENV: GooglePlayEnv = {
   AUTH_SECRET,
   PREVIOUS_AUTH_SECRET: undefined,
@@ -720,6 +723,112 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     expect(await earning()).toMatchObject({ state: "void", voidReason: "google_play_refunded" });
     // A void commission is no longer pending: later runs do not read its order again.
     expect((await sync("2026-12-02T12:00:00Z")).ordersRefunded).toBe(0);
+  });
+
+  it("reverses a pending commission's share for each partial refund on its order", async () => {
+    const { clickId } = await seedPartnerAndClick("gppartial");
+    await saveGooglePlayConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      packageName: PACKAGE_NAME,
+      serviceAccountJson,
+      actorUserId: "usr_owner",
+    });
+    const t0 = new Date("2026-12-01T00:00:00Z");
+    let state = "PROCESSED";
+    let partialRefunds: {
+      state: string;
+      total: ReturnType<typeof usd>;
+      tax: ReturnType<typeof usd>;
+    }[] = [];
+    const client: GooglePlayClient = {
+      packageName: PACKAGE_NAME,
+      async verifyCredentials() {
+        return { authenticated: true, packageName: PACKAGE_NAME };
+      },
+      async getOrder(orderId) {
+        return orderId === "GPA.PART-0001"
+          ? {
+              orderId,
+              state,
+              total: usd("10", 990_000_000),
+              tax: usd("1"),
+              partialRefunds,
+              lineItems: [],
+            }
+          : { orderId, state: "PROCESSED", total: usd("9", 990_000_000), lineItems: [] };
+      },
+      async listVoidedPurchases() {
+        return { voidedPurchases: [], nextPageToken: null };
+      },
+      async getProductPurchase() {
+        throw new Error("not a one-time purchase");
+      },
+      async getSubscriptionV2() {
+        return {
+          latestOrderId: "GPA.PART-0001",
+          subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+          obfuscatedExternalAccountId: clickId,
+          isTestPurchase: true,
+          startTime: t0.toISOString(),
+          lineItems: [
+            {
+              productId: "murmur_pro_monthly",
+              latestSuccessfulOrderId: "GPA.PART-0001",
+              expiryTime: new Date("2026-12-31T00:00:00Z").toISOString(),
+            },
+          ],
+        };
+      },
+    };
+    const sync = (at: string) =>
+      syncGooglePlayReconciliation({ db, env: BASE_ENV, jobs, client, now: () => new Date(at) });
+    const ledger = async () => {
+      const rows = await db.select().from(commissionEntries);
+      const earning = rows.find((row) => row.paymentKey === "gplay:GPA.PART-0001");
+      return [
+        earning,
+        ...rows
+          .filter((row) => earning && row.reversesEntryId === earning.id)
+          .toSorted((a, b) => b.amount - a.amount),
+      ].map((row) => `${row?.kind} ${row?.amount} ${row?.state}`);
+    };
+
+    // $10.99 with $1.00 tax: 20% of $9.99 without tax.
+    expect(
+      await reportGooglePlayConversion({
+        purchaseToken: "gp_partial_tok",
+        db,
+        env: BASE_ENV,
+        jobs,
+        client,
+        now: () => t0,
+      }),
+    ).toMatchObject({ ok: true, outcome: { result: "earned", amount: 199 } });
+
+    // $5.50 back, $0.50 of it tax: $5.00 of $9.99, so half the commission.
+    state = "PARTIALLY_REFUNDED";
+    partialRefunds = [
+      { state: "PROCESSED_SUCCESSFULLY", total: usd("5", 500_000_000), tax: usd("0", 500_000_000) },
+    ];
+    expect(await sync("2026-12-01T12:00:00Z")).toMatchObject({ ordersRefunded: 1, failed: 0 });
+    expect(await ledger()).toEqual(["earning 199 pending", "reversal -100 pending"]);
+    // The same refunds again change nothing; one still being processed does not count.
+    partialRefunds.push({ state: "PENDING", total: usd("2"), tax: usd("0") });
+    expect((await sync("2026-12-01T18:00:00Z")).ordersRefunded).toBe(0);
+    expect(await ledger()).toEqual(["earning 199 pending", "reversal -100 pending"]);
+    // Processed: $7.00 of $9.99 in all, so 139 of the commission; only the difference is added.
+    partialRefunds[1] = { state: "PROCESSED_SUCCESSFULLY", total: usd("2"), tax: usd("0") };
+    expect((await sync("2026-12-02T00:00:00Z")).ordersRefunded).toBe(1);
+    expect(await ledger()).toEqual([
+      "earning 199 pending",
+      "reversal -39 pending",
+      "reversal -100 pending",
+    ]);
+    // Refunded in full in the end: the commission is void.
+    state = "REFUNDED";
+    await sync("2026-12-02T12:00:00Z");
+    expect(await ledger()).toEqual(["earning 199 void", "reversal -39 void", "reversal -100 void"]);
   });
 
   it("leaves an approved commission whose order is refunded later (decision Q4)", async () => {

@@ -485,6 +485,26 @@ export async function reportGooglePlayConversion(input: {
   };
 }
 
+/** An amount without its tax, in minor units. */
+const withoutTax = (total?: GooglePlayMoney, tax?: GooglePlayMoney) =>
+  (total ? googlePlayMoneyToMinor(total) : 0) - (tax ? googlePlayMoneyToMinor(tax) : 0);
+
+/**
+ * What an order says was refunded: all of it, or the share its processed partial refunds (made
+ * in Play Console) add up to, without tax like the commission's base; null when nothing is.
+ */
+function refundedShare(
+  order: Awaited<ReturnType<NonNullable<GooglePlayClient["getOrder"]>>>,
+): "all" | { amountMinor: number; ofMinor: number } | null {
+  if (order.state === "REFUNDED") return "all";
+  if (order.state !== "PARTIALLY_REFUNDED") return null;
+  const ofMinor = withoutTax(order.total, order.tax);
+  const amountMinor = (order.partialRefunds ?? [])
+    .filter((refund) => refund.state === "PROCESSED_SUCCESSFULLY")
+    .reduce((sum, refund) => sum + withoutTax(refund.total, refund.tax), 0);
+  return ofMinor > 0 && amountMinor > 0 ? { amountMinor, ofMinor } : null;
+}
+
 export type SyncGooglePlayResult = {
   skipped: boolean;
   reason?: string;
@@ -705,7 +725,8 @@ export async function syncGooglePlayReconciliation(input: {
       ordersChecked += 1;
       try {
         const order = await client.getOrder(orderId);
-        if (order.state !== "REFUNDED") continue;
+        const refunded = refundedShare(order);
+        if (!refunded) continue;
         const result = await recordAndApplyCanonicalEvent({
           db: input.db,
           jobs: input.jobs,
@@ -713,12 +734,17 @@ export async function syncGooglePlayReconciliation(input: {
           event: {
             kind: "transaction.refunded",
             provider: "google_play",
-            eventId: `gplay:order-refund:${orderId}`,
-            eventType: "ORDER_REFUNDED_SYNC",
+            // A partial refund's event names its cumulative amount: each further one is new.
+            eventId:
+              refunded === "all"
+                ? `gplay:order-refund:${orderId}`
+                : `gplay:order-refund:${orderId}:${refunded.amountMinor}`,
+            eventType: refunded === "all" ? "ORDER_REFUNDED_SYNC" : "ORDER_PARTIALLY_REFUNDED_SYNC",
             environment,
             transactionId: orderId,
             paymentKey: googlePlayPaymentKey(orderId),
             reason: "google_play_refunded",
+            ...(refunded === "all" ? {} : { refunded }),
           },
           now,
         });

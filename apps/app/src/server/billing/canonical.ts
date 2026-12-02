@@ -102,6 +102,11 @@ export type CanonicalBillingEvent =
       originalTransactionId?: string | null;
       paymentKey: string;
       reason: string;
+      /**
+       * A partial refund: what the payment has had refunded so far, of what it charged, both
+       * without tax (the commission's base). Absent, the whole payment is refunded.
+       */
+      refunded?: { amountMinor: number; ofMinor: number };
       extraOutcome?: Record<string, unknown>;
     }
   | {
@@ -197,7 +202,13 @@ export function samePaymentKeys(paymentKey: string): string[] {
 /** Reverses (or voids, while pending) the earning for a refunded payment, if it is recorded. */
 async function reverseEarning(
   tx: Tx,
-  input: { paymentKey: string; reason: string; eventId: string; now: Date },
+  input: {
+    paymentKey: string;
+    reason: string;
+    eventId: string;
+    now: Date;
+    refunded?: { amountMinor: number; ofMinor: number };
+  },
 ): Promise<CanonicalOutcome | null> {
   const [earning] = await tx
     .select()
@@ -216,12 +227,14 @@ async function reverseEarning(
     .from(commissionEntries)
     .where(eq(commissionEntries.reversesEntryId, earning.id));
 
-  const chargeAmount = earning.commissionableRevenue ?? earning.amount;
+  // A partial refund reverses its share of the commission; amounts are cumulative, so a later
+  // or redelivered one appends only what is missing.
+  const chargeAmount = input.refunded?.ofMinor ?? earning.commissionableRevenue ?? earning.amount;
   const plan = planReversal({
     earning: toLedgerEntry(earning),
     existingReversals: reversals.map(toLedgerEntry),
     chargeAmount,
-    reversedAmount: chargeAmount,
+    reversedAmount: input.refunded?.amountMinor ?? chargeAmount,
     now: input.now,
   });
   if (plan.action === "none") {
@@ -464,6 +477,7 @@ export async function applyCanonicalBillingEvent(input: {
           reason: event.reason,
           eventId: event.eventId,
           now: input.now,
+          refunded: event.refunded,
         })) ?? { result: "skipped", reason: "no_earning_for_payment" }
       );
     });
@@ -650,7 +664,9 @@ export async function recordAndApplyCanonicalEvent(input: {
       transactionId,
       originalTransactionId,
       status: "received",
-      ...(event.kind === "transaction.refunded"
+      // Kept for a payment recorded later: a whole refund only, since a partial one's share
+      // depends on the payment.
+      ...(event.kind === "transaction.refunded" && !event.refunded
         ? { refundedPaymentKey: event.paymentKey, refundReason: event.reason }
         : {}),
     })

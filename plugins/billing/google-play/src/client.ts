@@ -54,6 +54,8 @@ export type GooglePlayOrder = {
   /** The tax included in `total`. */
   tax?: GooglePlayMoney;
   lineItems: GooglePlayOrderLineItem[];
+  /** Partial refunds (Play Console only), each with the amount refunded with tax and its tax. */
+  partialRefunds?: { state?: string; total?: GooglePlayMoney; tax?: GooglePlayMoney }[];
 };
 
 export type GooglePlayVoidedPurchase = {
@@ -355,6 +357,18 @@ export function createGooglePlayClient(options: GooglePlayClientOptions): Google
         state: asString(body.state),
         total: parseMoney(body.total),
         tax: parseMoney(body.tax),
+        partialRefunds: (isRecord(body.orderHistory) &&
+        Array.isArray(body.orderHistory.partialRefundEvents)
+          ? body.orderHistory.partialRefundEvents.filter(isRecord)
+          : []
+        ).map((event) => {
+          const details = isRecord(event.refundDetails) ? event.refundDetails : {};
+          return {
+            state: asString(event.state),
+            total: parseMoney(details.total),
+            tax: parseMoney(details.tax),
+          };
+        }),
         lineItems: rawItems.map((item) => ({
           productId: asString(item.productId),
           total: parseMoney(item.total),
