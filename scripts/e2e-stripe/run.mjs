@@ -1031,7 +1031,13 @@ try {
     const refund = await stripe("GET", `/refunds/${failingRefund.id}`);
     return refund.status === "failed";
   });
-  await processed("charge.refund.updated", failingRefund.id);
+  // Stripe sends more than one charge.refund.updated for the refund; wait for the one that
+  // reports it failed.
+  await waitFor("the failed refund's charge.refund.updated", () =>
+    db(
+      `select 1 from stripe_events where type = 'charge.refund.updated' and object_id = '${failingRefund.id}' and status = 'processed' and outcome->>'result' = 'restored' limit 1`,
+    ),
+  );
   const failedCharge = await stripe("GET", `/charges/${refundFailCharge.id}`);
   console.info(
     `  the charge after the failed refund: amount_refunded ${failedCharge.amount_refunded}, refunded ${failedCharge.refunded}`,
