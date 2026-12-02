@@ -139,7 +139,7 @@ and statuses are never trusted.
 | Provider | Ingress and attribution | Reconciliation |
 |---|---|---|
 | Apple App Store | `POST /api/track/conversion` verifies a StoreKit transaction through the App Store Server API; attribution uses `appAccountToken` or a bound mobile account | `APPLE_IAP_SYNC_CRON` pulls signed Notification History for renewals, refunds and expirations |
-| Google Play | `POST /api/track/conversion` verifies purchase tokens through Play Developer API v3; optional RTDN webhooks use `obfuscatedAccountId` and offer signals | `GOOGLE_PLAY_SYNC_CRON` checks voided purchases and due subscription renewals |
+| Google Play | `POST /api/track/conversion` verifies purchase tokens through Play Developer API v3; optional RTDN webhooks use `obfuscatedAccountId` and offer signals | `GOOGLE_PLAY_SYNC_CRON` reads the 29 days of voided purchases Google keeps, due subscription renewals, and the orders of pending commissions: a refund without revoke shows only there (`orders.get` says `REFUNDED`), never in voided purchases or RTDN |
 | RevenueCat | `POST /api/webhooks/revenuecat` verifies the bearer secret and reads the `betterrewards_referral` subscriber attribute; supports App Store, Play, Test Store and Stripe Web Billing events | Provider webhooks are the primary ingress; event ids provide deduplication |
 
 `billing_provider_events` records provider event deduplication, processing status and outcome.
