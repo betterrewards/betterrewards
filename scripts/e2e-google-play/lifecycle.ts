@@ -500,10 +500,29 @@ try {
     let listedAt: number | null = null;
     let lastReport = refundedAt;
     const notified = () => notifiedAt.get("0 VOIDED_PURCHASE") ?? null;
-    // Once listed, the notification gets 30 more minutes.
+    // orders.get: does the order itself say it was refunded, and when?
+    const orderState = async () => {
+      const result = await api.call("GET", `${api.play}/orders/${encodeURIComponent(order)}`);
+      return result.status === 200 ? text(result.json.state) || "?" : `HTTP ${result.status}`;
+    };
+    const states: string[] = [];
+    let state = await orderState();
+    states.push(`${state} at ${after(Date.now())}`);
+    console.info(`  the order's state: ${state}`);
+    let refundedStateAt: number | null = state === "REFUNDED" ? Date.now() : null;
+    // Once the order says refunded, the list and the notification get an hour more.
     const waiting = () =>
-      listedAt === null || (notified() === null && Date.now() - listedAt < 30 * 60_000);
+      refundedStateAt === null ||
+      ((listedAt === null || notified() === null) && Date.now() - refundedStateAt < 60 * 60_000);
     while (Date.now() - refundedAt < OBSERVE_MS && waiting()) {
+      await sleep(60_000);
+      const next = await orderState();
+      if (next !== state) {
+        state = next;
+        states.push(`${state} at ${after(Date.now())}`);
+        console.info(`  the order's state: ${state} after ${after(Date.now())}`);
+      }
+      if (refundedStateAt === null && state === "REFUNDED") refundedStateAt = Date.now();
       if (listedAt === null && (await voidedPurchases(false)).includes(order)) {
         listedAt = Date.now();
         console.info(`  voided purchases lists the refund after ${after(listedAt)}`);
@@ -511,13 +530,13 @@ try {
       if (Date.now() - lastReport > 15 * 60_000) {
         lastReport = Date.now();
         console.info(
-          `  still waiting after ${after(lastReport)}: listed ${listedAt !== null}, notified ${notified() !== null}`,
+          `  still waiting after ${after(lastReport)}: state ${state}, listed ${listedAt !== null}, notified ${notified() !== null}`,
         );
       }
-      await sleep(60_000);
     }
     const notifiedTime = notified();
     const findings = [
+      `The order's state (orders.get): ${states.join(", then ")}.`,
       listedAt !== null
         ? `Voided purchases listed the refund ${after(listedAt)} after it.`
         : `Voided purchases did not list the refund within ${OBSERVE_MS / 60_000} minutes.`,
