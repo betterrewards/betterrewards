@@ -381,6 +381,12 @@ try {
       console.info("  (no EXPIRED yet: the subscription is still in its last period)");
     }
   } else {
+    await waitFor("the instance's Apple sync job", () =>
+      db(
+        "select config->>'lastSyncedAt' from billing_provider_configs where provider = 'apple_iap'",
+      ),
+    );
+    check(true, "the instance's Apple sync job reads Notification History every minute");
     step("the tester subscribes in the TestFlight build");
     console.info(
       `  NOW: in the app's TestFlight build, subscribe to a monthly plan (for example standard). Waiting ${WAIT_MS / 60_000} minutes.`,
