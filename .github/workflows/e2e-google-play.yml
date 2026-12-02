@@ -10,8 +10,11 @@ on:
       task:
         description: "check: API regression and readiness probe. discover: listen on the RTDN subscription and describe test purchases made meanwhile. lifecycle: buy a subscription on a device and upgrade it while the run takes it through renewal and a refund with revoke over RTDN, and record a replay fixture. reconcile: the same without Pub/Sub, through the app's report and the reconciliation job. observe: buy a subscription, then measure for up to 5 hours when Google reports a refund without revoke."
         type: choice
-        options: [check, discover, lifecycle, reconcile, observe, voided]
+        options: [check, discover, lifecycle, reconcile, observe, voided, order]
         default: check
+      order_id:
+        description: "order: a GPA.… order id to read with orders.get"
+        default: ""
       since:
         description: "voided: list voided purchases since this ISO time, and those bought before until"
         default: ""
@@ -111,3 +114,8 @@ jobs:
           SINCE: ${{ inputs.since }}
           UNTIL: ${{ inputs.until }}
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/voided.ts
+      - name: One order (read-only)
+        if: steps.key.outputs.present == 'true' && env.TASK == 'order'
+        env:
+          ORDER_ID: ${{ inputs.order_id }}
+        run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/order.ts
