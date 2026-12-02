@@ -5,6 +5,13 @@ import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 
 /**
+ * An earning that is not reversed in full. Refunds and disputes append reversals rather than
+ * voiding (they can still be undone), so a sale they reverse in full stops counting as revenue
+ * and as a conversion this way, as a voided one does.
+ */
+export const notFullyReversed = sql`(${commissionEntries.amount} + coalesce((select sum(r.amount) from ${commissionEntries} r where r.reverses_entry_id = ${commissionEntries.id} and r.state <> 'void'), 0)) > 0`;
+
+/**
  * Approves pending entries whose hold period has elapsed (core's selectDueForApproval rule,
  * as one set-based UPDATE). Reversals share their earning's availableAt, so both are approved
  * together. The database trigger stamps approved_at and logs each transition.

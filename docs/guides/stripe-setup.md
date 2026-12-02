@@ -82,6 +82,7 @@ Stripe Dashboard → Developers → Webhooks → **Add endpoint**:
   - `checkout.session.async_payment_succeeded`
   - `invoice.paid`
   - `charge.refunded`
+  - `charge.refund.updated`
   - `charge.dispute.created`
   - `charge.dispute.closed`
   - `customer.subscription.updated`

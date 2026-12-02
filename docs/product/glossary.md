@@ -59,14 +59,15 @@ estimated tax share. Apple reports no tax, so App Store commissions are on the p
 includes tax in storefronts whose prices do. App Store and Google Play fees are never deducted.
 
 **Commission entry**: one row in the append-only ledger. *Earnings* are positive; *reversals*
-(from refunds and chargebacks while pending) are negative. A chargeback always reverses rather
-than voids, so a dispute the merchant wins can void its reversal and restore the commission.
+(from refunds and chargebacks while pending) are negative. A chargeback or a Stripe refund always
+reverses rather than voids, so a dispute the merchant wins, or a refund that fails, can void its
+reversal and restore the commission.
 
 **Hold period**: days a new earning stays *pending* before it is *approved*. Refunds and
 chargebacks during the hold period reduce or void it; after approval they do not.
 
-**Entry states**: *pending* → *approved* → *paid*, or *void* (fully refunded or disputed while
-pending, or voided by an admin).
+**Entry states**: *pending* → *approved* → *paid*, or *void* (fully refunded through a store
+while pending, voided by an admin, or a reversal undone by a won dispute or a failed refund).
 
 **Commission currency**: the currency the customer paid in (a flat rate: the rate's currency).
 Entries, refunds and payouts keep it; PayPal or Wise converts when a partner is paid.

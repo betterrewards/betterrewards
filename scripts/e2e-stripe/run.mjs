@@ -4,7 +4,7 @@
 // the rest of the order lifecycle: renewals on a Stripe test clock under each commission
 // duration, free trials (the $0 trial invoice earns nothing, the first paid invoice does, a
 // trial cancelled in time is never charged), full and partial refunds before approval,
-// cancellation and a dispute. Hosted
+// cancellation, a dispute and a refund that fails. Hosted
 // Checkout is not driven here: it shows an hCaptcha challenge to automated browsers, so
 // checkout.session.completed attribution is covered by apps/app/test instead.
 // Runs against the compose stack, with Stripe webhooks forwarded by the Stripe CLI. Every
@@ -867,14 +867,15 @@ try {
   await stripe("POST", "/refunds", { charge: halCharges[1].id });
   await processed("charge.refunded", halCharges[1].id);
   check(
-    ledgerOf(halSub.customer)[1] === "earning 1000 void refund",
-    "full refund of the renewal voids its pending commission",
+    ledgerOf(halSub.customer).join(",") ===
+      "earning 1000 pending,earning 1000 pending,reversal -1000 pending",
+    "full refund of the renewal reverses its pending commission in full",
   );
   await stripe("POST", "/refunds", { charge: halCharges[0].id, amount: 2500 });
   await processed("charge.refunded", halCharges[0].id);
   check(
     ledgerOf(halSub.customer).join(",") ===
-      "earning 1000 pending,earning 1000 void refund,reversal -500 pending",
+      "earning 1000 pending,earning 1000 pending,reversal -1000 pending,reversal -500 pending",
     "half refund of the first payment adds a pending -$5.00 reversal",
   );
 
@@ -921,7 +922,7 @@ try {
     "first payment only, after a trial: the next renewal earns nothing",
   );
   check(
-    (await renewals(halSub.subscription)).length === 1 && ledgerOf(halSub.customer).length === 3,
+    (await renewals(halSub.subscription)).length === 1 && ledgerOf(halSub.customer).length === 4,
     "the cancelled subscription bills nothing more",
   );
   const upSecond = await waitFor(
@@ -986,6 +987,59 @@ try {
     ledgerOf(disputeCustomer.id).join(",") ===
       "earning 2000 pending,reversal -2000 void dispute_won",
     "charge.dispute.closed (won) voids the reversal: the commission is back",
+  );
+
+  step("a refund that fails gives the commission back");
+  const refundFailClick = await trackClick(hal.code);
+  const refundFailCustomer = await stripe("POST", "/customers", {
+    name: `${RUN} refund-fail customer`,
+    email: `${RUN}-refund-fail@example.com`,
+    "metadata[betterrewards_referral]": refundFailClick,
+    payment_method: "pm_card_refundFail",
+    "invoice_settings[default_payment_method]": "pm_card_refundFail",
+  });
+  created.customers.push(refundFailCustomer.id);
+  await stripe("POST", "/invoiceitems", {
+    customer: refundFailCustomer.id,
+    price: oneTime.id,
+  }).catch(() =>
+    stripe("POST", "/invoiceitems", {
+      customer: refundFailCustomer.id,
+      "pricing[price]": oneTime.id,
+    }),
+  );
+  let refundFailInvoice = await stripe("POST", "/invoices", {
+    customer: refundFailCustomer.id,
+    collection_method: "charge_automatically",
+    pending_invoice_items_behavior: "include",
+    auto_advance: "false",
+  });
+  refundFailInvoice = await stripe("POST", `/invoices/${refundFailInvoice.id}/finalize`);
+  refundFailInvoice = await stripe("POST", `/invoices/${refundFailInvoice.id}/pay`);
+  await processed("invoice.paid", refundFailInvoice.id);
+  const [refundFailCharge] = (
+    await stripe("GET", `/charges?customer=${refundFailCustomer.id}&limit=1`)
+  ).data;
+  // The test card's refund succeeds first, then fails a little later.
+  const failingRefund = await stripe("POST", "/refunds", { charge: refundFailCharge.id });
+  await processed("charge.refunded", refundFailCharge.id);
+  check(
+    ledgerOf(refundFailCustomer.id).join(",") === "earning 2000 pending,reversal -2000 pending",
+    "the refund reverses the commission in full",
+  );
+  await waitFor("the refund to fail", async () => {
+    const refund = await stripe("GET", `/refunds/${failingRefund.id}`);
+    return refund.status === "failed";
+  });
+  await processed("charge.refund.updated", failingRefund.id);
+  const failedCharge = await stripe("GET", `/charges/${refundFailCharge.id}`);
+  console.info(
+    `  the charge after the failed refund: amount_refunded ${failedCharge.amount_refunded}, refunded ${failedCharge.refunded}`,
+  );
+  check(
+    ledgerOf(refundFailCustomer.id).join(",") ===
+      "earning 2000 pending,reversal -2000 void refund_failed",
+    "charge.refund.updated (failed) voids the reversal: the commission is back",
   );
 
   console.info("\nALL STRIPE CHECKS PASSED");

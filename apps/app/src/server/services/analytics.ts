@@ -8,6 +8,7 @@ import {
   readReportCurrency,
   reportCurrencyLabel,
 } from "./exchange-rates";
+import { notFullyReversed } from "./ledger";
 
 // Analytics for a time range, for the whole instance (admin) or one account (portal).
 
@@ -143,8 +144,8 @@ export async function analyticsReport(
       .select({
         partnerId: commissionEntries.partnerId,
         currency: commissionEntries.currency,
-        conversions: sql<number>`(count(*) filter (where ${commissionEntries.kind} = 'earning'))::int`,
-        revenue: sql<number>`coalesce(sum(${commissionEntries.commissionableRevenue}) filter (where ${commissionEntries.kind} = 'earning'), 0)::int`,
+        conversions: sql<number>`(count(*) filter (where ${commissionEntries.kind} = 'earning' and ${notFullyReversed}))::int`,
+        revenue: sql<number>`coalesce(sum(${commissionEntries.commissionableRevenue}) filter (where ${commissionEntries.kind} = 'earning' and ${notFullyReversed}), 0)::int`,
         commission: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::int`,
       })
       .from(commissionEntries)

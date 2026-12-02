@@ -124,7 +124,8 @@ event with retries and clears its payload afterward.
 | `checkout.session.completed`, `checkout.session.async_payment_succeeded` | Attribution and one-time checkout earnings from exact line items |
 | `invoice.paid` | Subscription first/renewal earnings, with customer, Checkout Session and discount attribution fallbacks |
 | `payment_intent.succeeded` | Standalone PaymentIntent earnings (for example Elements/direct API); skipped when a Checkout Session or invoice owns the intent so it is not commissioned twice |
-| `charge.refunded` | Pending reversal/void, cumulative and safe on redelivery |
+| `charge.refunded` | Reversal of the refunded share while pending (never a void: the refund can still fail), cumulative and safe on redelivery |
+| `charge.refund.updated` | A refund that failed or was cancelled: voids its reversal, pending or approved (not paid), and the commission is back |
 | `charge.dispute.created` | Reversal for the disputed amount (never a void: the dispute can still be won) |
 | `charge.dispute.closed` | Won (or an inquiry closed without a chargeback): voids the dispute's reversal, pending or approved, and applies the charge's refunds again |
 | `customer.subscription.updated`, `.deleted` | Referral subscription status |
@@ -167,7 +168,10 @@ database trigger enforces this, refuses deletes/truncation and records transitio
   partner terms).
 - Each payment earns at most once through the unique `commission_entries.payment_key` index. Stripe
   payment ids and provider-prefixed store transaction keys share this invariant.
-- A refund/dispute while pending appends a negative reversal or voids the earning when fully reversed.
+- A refund/dispute while pending appends a negative reversal. Stripe refunds and disputes, and
+  Apple refunds, never void the earning, because a failed refund, a won dispute or Apple's
+  `REFUND_REVERSED` can still undo them; other stores void it when fully refunded. A sale reversed
+  in full stops counting as revenue and as a conversion in reports, as a voided one does.
 - After approval, refunds are recorded but do not change the ledger (decision Q4).
 - `approve-due` approves entries whose hold period has elapsed.
 

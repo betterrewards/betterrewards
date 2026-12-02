@@ -42,9 +42,10 @@ const dispute = (
  * A dispute appends a reversal for the disputed amount to the pending commission of the payment.
  * When the merchant wins it (or an inquiry closes without a chargeback) the money comes back, and
  * so does the commission: the reversal is voided, and any refund of the charge applied again. A
- * dispute opened after approval changes nothing (Q4).
+ * dispute opened after approval changes nothing (Q4). A refund that fails or is cancelled gives
+ * its share back the same way.
  */
-describe.skipIf(!hasTestDatabase)("Stripe disputes", () => {
+describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let clock = T0;
@@ -278,6 +279,122 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes", () => {
     expect(await ledgerOf(pay.paymentIntent)).toEqual([
       "earning 1000 approved",
       "reversal -1000 void dispute_won",
+    ]);
+  });
+
+  const refundCharge = (pay: { charge: string; paymentIntent: string }, refunded: number) => {
+    gateway.charges.get(pay.charge)!.amountRefunded = refunded;
+    return deliver(
+      stripeEvent(
+        "charge.refunded",
+        chargeRefunded({
+          id: pay.charge,
+          paymentIntent: pay.paymentIntent,
+          amount: 5_000,
+          refunded,
+          customer: gateway.charges.get(pay.charge)?.customerId ?? "",
+        }),
+        clock,
+      ),
+    );
+  };
+  /** Stripe reports the refund failed; the charge no longer counts it. */
+  const refundUpdated = (
+    id: string,
+    pay: { charge: string; paymentIntent: string },
+    amount: number,
+    status: string,
+    stillRefunded: number,
+  ) => {
+    gateway.charges.get(pay.charge)!.amountRefunded = stillRefunded;
+    return deliver(
+      stripeEvent(
+        "charge.refund.updated",
+        {
+          id,
+          object: "refund",
+          amount,
+          status,
+          charge: pay.charge,
+          payment_intent: pay.paymentIntent,
+        },
+        clock,
+      ),
+    );
+  };
+
+  it("a full refund reverses the commission, and its failure brings it back", async () => {
+    const pay = await payment();
+    expect(await refundCharge(pay, 5_000)).toMatchObject({ result: "reversed", amount: -1_000 });
+    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+      "earning 1000 pending",
+      "reversal -1000 pending",
+    ]);
+    // Still pending at Stripe: nothing changes.
+    expect(await refundUpdated("re_full", pay, 5_000, "pending", 5_000)).toMatchObject({
+      result: "skipped",
+      reason: "refund_pending",
+    });
+    expect(await refundUpdated("re_full_failed", pay, 5_000, "failed", 0)).toMatchObject({
+      result: "restored",
+    });
+    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+      "earning 1000 pending",
+      "reversal -1000 void refund_failed",
+    ]);
+  });
+
+  it("of two partial refunds, only the one that failed comes back", async () => {
+    const pay = await payment();
+    await refundCharge(pay, 1_000);
+    await refundCharge(pay, 2_500);
+    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+      "earning 1000 pending",
+      "reversal -200 pending",
+      "reversal -300 pending",
+    ]);
+    // The second refund ($15.00) is cancelled; the first ($10.00) stands.
+    expect(await refundUpdated("re_second", pay, 1_500, "canceled", 1_000)).toMatchObject({
+      result: "restored",
+    });
+    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+      "earning 1000 pending",
+      "reversal -200 pending",
+      "reversal -300 void refund_canceled",
+    ]);
+    // Redelivered, it changes nothing more.
+    expect(await refundUpdated("re_second", pay, 1_500, "canceled", 1_000)).toMatchObject({
+      result: "skipped",
+      reason: "nothing_to_restore",
+    });
+  });
+
+  it("a refund that fails after approval voids its approved reversal", async () => {
+    const pay = await payment();
+    await refundCharge(pay, 5_000);
+    clock = new Date(clock.getTime() + 31 * DAY);
+    await approveDueEntries(db, clock);
+    await refundUpdated("re_late", pay, 5_000, "failed", 0);
+    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+      "earning 1000 approved",
+      "reversal -1000 void refund_failed",
+    ]);
+  });
+
+  it("a refund that fails during a dispute leaves the dispute's reversal alone", async () => {
+    const pay = await payment();
+    await refundCharge(pay, 1_000);
+    await open("dp_refund_fail", pay, 4_000);
+    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+      "earning 1000 pending",
+      "reversal -200 pending",
+      "reversal -800 pending",
+    ]);
+    await refundUpdated("re_disputed", pay, 1_000, "failed", 0);
+    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+      "earning 1000 pending",
+      "reversal -200 void refund_failed",
+      "reversal -800 pending",
     ]);
   });
 

@@ -34,6 +34,7 @@ import {
   type InvoicePayload,
   invoiceLineToRevenue,
   type PaymentIntentPayload,
+  type RefundPayload,
   type SubscriptionPayload,
   stripeIdOf,
 } from "./normalize";
@@ -128,6 +129,8 @@ async function dispatch(deps: ProcessDeps, event: Stripe.Event): Promise<Outcome
         reason: "refund",
       });
     }
+    case "refund_updated":
+      return handleRefundUpdated(deps, object as RefundPayload);
     case "dispute_created": {
       const dispute = object as DisputePayload;
       const chargeId = stripeIdOf(dispute.charge);
@@ -578,8 +581,9 @@ async function applyReversal(
       chargeAmount: input.chargeAmount,
       reversedAmount: input.reversedAmount,
       now: deps.now(),
-      // A dispute can still be won: it reverses, and a won one voids its reversal.
-      voidWhenFull: input.reason !== "dispute",
+      // Never void: a dispute can still be won and a refund can still fail, and a void entry
+      // never comes back. A won dispute or a failed refund voids its reversal instead.
+      voidWhenFull: false,
     });
 
     if (plan.action === "none")
@@ -686,6 +690,7 @@ async function handleDisputeClosed(
       chargeAmount: charge.amount,
       reversedAmount: charge.amountRefunded,
       now: deps.now(),
+      voidWhenFull: false,
     });
     if (refunds.action === "reverse") {
       await tx.insert(commissionEntries).values({
@@ -709,6 +714,128 @@ async function handleDisputeClosed(
       entryId: earning.id,
       voidedReversals: ids,
       refunds: refunds.action,
+    };
+  });
+}
+
+/**
+ * A refund that failed (the money could not reach the customer) or was cancelled gives the money
+ * back, so the commission comes back too: the refund reversals no longer covered by what the
+ * charge still has refunded are voided (the one matching this refund's share first, then the
+ * newest), also once approved (but not once paid
+ * out). While the earning is pending, any remaining difference is reversed again.
+ */
+async function handleRefundUpdated(deps: ProcessDeps, refund: RefundPayload): Promise<Outcome> {
+  if (refund.status !== "failed" && refund.status !== "canceled") {
+    return { result: "skipped", reason: `refund_${refund.status ?? "updated"}` };
+  }
+  const chargeId = stripeIdOf(refund.charge);
+  if (!chargeId) return { result: "skipped", reason: "refund_without_charge" };
+  const charge = await requireGateway(deps).getCharge(chargeId);
+  const paymentIntentId = stripeIdOf(refund.payment_intent) ?? charge.paymentIntentId;
+  if (!paymentIntentId) return { result: "skipped", reason: "no_payment_intent" };
+
+  return deps.db.transaction(async (tx) => {
+    const [earning] = await tx
+      .select()
+      .from(commissionEntries)
+      .where(
+        and(
+          eq(commissionEntries.kind, "earning"),
+          eq(commissionEntries.paymentKey, paymentIntentId),
+        ),
+      )
+      .for("update");
+    if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
+    if (earning.state === "void") {
+      return { result: "skipped", reason: "already_void", entryId: earning.id };
+    }
+
+    const reversals = await tx
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.reversesEntryId, earning.id));
+    const sourceIds = reversals.flatMap((entry) =>
+      entry.stripeEventId ? [entry.stripeEventId] : [],
+    );
+    const disputeEventIds = new Set(
+      sourceIds.length === 0
+        ? []
+        : (
+            await tx
+              .select({ id: stripeEvents.id })
+              .from(stripeEvents)
+              .where(
+                and(
+                  inArray(stripeEvents.id, sourceIds),
+                  eq(stripeEvents.type, "charge.dispute.created"),
+                ),
+              )
+          ).map((event) => event.id),
+    );
+    const share =
+      charge.amount > 0 ? Math.round((earning.amount * refund.amount) / charge.amount) : 0;
+    // Refund reversals still counted (a dispute's own reversals are left to the dispute).
+    const refundReversals = reversals
+      .filter(
+        (entry) =>
+          (entry.state === "pending" || entry.state === "approved") &&
+          !(entry.stripeEventId && disputeEventIds.has(entry.stripeEventId)),
+      )
+      // The reversal of this refund's own share first, then the newest.
+      .toSorted(
+        (a, b) =>
+          Number(-a.amount !== share) - Number(-b.amount !== share) ||
+          b.createdAt.getTime() - a.createdAt.getTime(),
+      );
+    const fraction =
+      charge.amount > 0 ? Math.min(1, Math.max(0, charge.amountRefunded / charge.amount)) : 1;
+    const target = Math.round(earning.amount * fraction);
+    let reversed = refundReversals.reduce((sum, entry) => sum - entry.amount, 0);
+    const voided: string[] = [];
+    for (const entry of refundReversals) {
+      if (reversed + entry.amount < target) continue;
+      voided.push(entry.id);
+      reversed += entry.amount;
+    }
+    if (voided.length === 0) {
+      return { result: "skipped", reason: "nothing_to_restore", entryId: earning.id };
+    }
+    await tx
+      .update(commissionEntries)
+      .set({ state: "void", voidReason: `refund_${refund.status}` })
+      .where(
+        and(
+          inArray(commissionEntries.id, voided),
+          inArray(commissionEntries.state, ["pending", "approved"]),
+        ),
+      );
+
+    // What the charge still has refunded, if more than the reversals left (pending only).
+    const live = await tx
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.reversesEntryId, earning.id));
+    const again = planReversal({
+      earning: toLedgerEntry(earning),
+      existingReversals: live.map(toLedgerEntry),
+      chargeAmount: charge.amount,
+      reversedAmount: charge.amountRefunded,
+      now: deps.now(),
+      voidWhenFull: false,
+    });
+    if (again.action === "reverse") {
+      await tx.insert(commissionEntries).values({
+        ...entryColumns(again.entry),
+        programId: earning.programId,
+        stripeEventId: null,
+      });
+    }
+    return {
+      result: "restored",
+      entryId: earning.id,
+      voidedReversals: voided,
+      refunds: again.action,
     };
   });
 }

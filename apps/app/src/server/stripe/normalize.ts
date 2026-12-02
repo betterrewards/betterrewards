@@ -97,6 +97,15 @@ export type ChargePayload = {
   customer: IdOrObject;
 };
 
+export type RefundPayload = {
+  id: string;
+  amount: number;
+  /** pending, requires_action, succeeded, failed or canceled. */
+  status?: string | null;
+  charge: IdOrObject;
+  payment_intent: IdOrObject;
+};
+
 export type DisputePayload = {
   id: string;
   amount: number;

@@ -215,7 +215,8 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
         T0,
       ),
     );
-    expect(refund).toMatchObject({ result: "voided" });
+    // A full refund reverses all of it (a refund can still fail and give it back).
+    expect(refund).toMatchObject({ result: "reversed", amount: -800 });
   });
 
   it("attributes a standalone PaymentIntent via Customer metadata fallback and credits repeat purchases", async () => {

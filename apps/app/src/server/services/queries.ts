@@ -31,7 +31,7 @@ import {
   reportCurrencyLabel,
   toReportCurrency,
 } from "./exchange-rates";
-import { balances } from "./ledger";
+import { balances, notFullyReversed } from "./ledger";
 import { overrideFromRow } from "./terms";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -51,7 +51,7 @@ async function dailyLedger(db: Database, range: { from: Date; to?: Date }, partn
       day: sql<string>`to_char(date_trunc('day', ${commissionEntries.createdAt} at time zone 'UTC'), 'YYYY-MM-DD')`,
       currency: commissionEntries.currency,
       earnings: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::int`,
-      revenue: sql<number>`coalesce(sum(${commissionEntries.commissionableRevenue}) filter (where ${commissionEntries.kind} = 'earning'), 0)::int`,
+      revenue: sql<number>`coalesce(sum(${commissionEntries.commissionableRevenue}) filter (where ${commissionEntries.kind} = 'earning' and ${notFullyReversed}), 0)::int`,
     })
     .from(commissionEntries)
     .where(
@@ -223,6 +223,7 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
         eq(commissionEntries.kind, "earning"),
         gte(commissionEntries.createdAt, since),
         sql`${commissionEntries.state} <> 'void'`,
+        notFullyReversed,
       ),
     ),
     countPendingNetworkApplications(db),

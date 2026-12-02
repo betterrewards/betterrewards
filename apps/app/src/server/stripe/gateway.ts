@@ -17,6 +17,7 @@ export interface StripeGateway {
   findCheckoutSessionForSubscription(subscriptionId: string): Promise<CheckoutSignals | null>;
   /** metadata.betterrewards_referral set on the customer by the SDK at signup. */
   getCustomerMetadata(customerId: string): Promise<Record<string, string>>;
+  /** `amountRefunded` leaves out refunds that failed or were cancelled. */
   getCharge(chargeId: string): Promise<{
     amount: number;
     amountRefunded: number;
@@ -125,10 +126,27 @@ export function createStripeGateway(stripe: Stripe): StripeGateway {
     },
 
     async getCharge(chargeId) {
-      const charge = await stripe.charges.retrieve(chargeId);
+      // The charge's refunds say which ones failed or were cancelled; a key without Refunds
+      // read access still gets the charge, with Stripe's own amount_refunded.
+      const charge = await stripe.charges
+        .retrieve(chargeId, { expand: ["refunds"] })
+        .catch((error: unknown) => {
+          if (error instanceof Stripe.errors.StripePermissionError) {
+            return stripe.charges.retrieve(chargeId);
+          }
+          throw error;
+        });
+      const refunds = charge.refunds?.data;
+      const standing =
+        refunds && !charge.refunds?.has_more
+          ? refunds
+              .filter((refund) => refund.status !== "failed" && refund.status !== "canceled")
+              .reduce((sum, refund) => sum + refund.amount, 0)
+          : null;
       return {
         amount: charge.amount,
-        amountRefunded: charge.amount_refunded,
+        amountRefunded:
+          standing === null ? charge.amount_refunded : Math.min(standing, charge.amount_refunded),
         paymentIntentId: idOf(charge.payment_intent),
         customerId: idOf(charge.customer),
       };
