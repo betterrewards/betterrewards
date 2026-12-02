@@ -54,6 +54,7 @@ import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhoo
 import { Route as ApiTrackAttributionRouteImport } from './routes/api/track/attribution'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackConversionRouteImport } from './routes/api/track/conversion'
+import { Route as ApiWebhooksAppleRouteImport } from './routes/api/webhooks/apple'
 import { Route as ApiWebhooksGooglePlayRouteImport } from './routes/api/webhooks/google-play'
 import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
 import { Route as ApiWebhooksRevenuecatRouteImport } from './routes/api/webhooks/revenuecat'
@@ -292,6 +293,11 @@ const ApiTrackConversionRoute = ApiTrackConversionRouteImport.update({
   path: '/api/track/conversion',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWebhooksAppleRoute = ApiWebhooksAppleRouteImport.update({
+  id: '/api/webhooks/apple',
+  path: '/api/webhooks/apple',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiWebhooksGooglePlayRoute = ApiWebhooksGooglePlayRouteImport.update({
   id: '/api/webhooks/google-play',
   path: '/api/webhooks/google-play',
@@ -402,6 +408,7 @@ export interface FileRoutesByFullPath {
   '/api/track/attribution': typeof ApiTrackAttributionRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
+  '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
@@ -459,6 +466,7 @@ export interface FileRoutesByTo {
   '/api/track/attribution': typeof ApiTrackAttributionRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
+  '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
@@ -519,6 +527,7 @@ export interface FileRoutesById {
   '/api/track/attribution': typeof ApiTrackAttributionRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
+  '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
   '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
   '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
   '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
@@ -580,6 +589,7 @@ export interface FileRouteTypes {
     | '/api/track/attribution'
     | '/api/track/click'
     | '/api/track/conversion'
+    | '/api/webhooks/apple'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/revenuecat'
@@ -637,6 +647,7 @@ export interface FileRouteTypes {
     | '/api/track/attribution'
     | '/api/track/click'
     | '/api/track/conversion'
+    | '/api/webhooks/apple'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/revenuecat'
@@ -696,6 +707,7 @@ export interface FileRouteTypes {
     | '/api/track/attribution'
     | '/api/track/click'
     | '/api/track/conversion'
+    | '/api/webhooks/apple'
     | '/api/webhooks/google-play'
     | '/api/webhooks/paypal'
     | '/api/webhooks/revenuecat'
@@ -733,6 +745,7 @@ export interface RootRouteChildren {
   ApiTrackAttributionRoute: typeof ApiTrackAttributionRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackConversionRoute: typeof ApiTrackConversionRoute
+  ApiWebhooksAppleRoute: typeof ApiWebhooksAppleRoute
   ApiWebhooksGooglePlayRoute: typeof ApiWebhooksGooglePlayRoute
   ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
   ApiWebhooksRevenuecatRoute: typeof ApiWebhooksRevenuecatRoute
@@ -1064,6 +1077,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackConversionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/webhooks/apple': {
+      id: '/api/webhooks/apple'
+      path: '/api/webhooks/apple'
+      fullPath: '/api/webhooks/apple'
+      preLoaderRoute: typeof ApiWebhooksAppleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/webhooks/google-play': {
       id: '/api/webhooks/google-play'
       path: '/api/webhooks/google-play'
@@ -1241,6 +1261,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTrackAttributionRoute: ApiTrackAttributionRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackConversionRoute: ApiTrackConversionRoute,
+  ApiWebhooksAppleRoute: ApiWebhooksAppleRoute,
   ApiWebhooksGooglePlayRoute: ApiWebhooksGooglePlayRoute,
   ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,
   ApiWebhooksRevenuecatRoute: ApiWebhooksRevenuecatRoute,

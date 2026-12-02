@@ -46,7 +46,7 @@ describe("@betterrewards/revenuecat", () => {
           aliases: ["user_42", "$RCAnonymousID:abc"],
           product_id: "pro_monthly",
           environment: "SANDBOX",
-          store: "TEST_STORE",
+          store: "APP_STORE",
           currency: "USD",
           price: 9.99,
           price_in_purchased_currency: 9.99,
@@ -69,6 +69,7 @@ describe("@betterrewards/revenuecat", () => {
     expect(revenueCatCustomerKey(parsed.event)).toBe("rc:orig_1001");
     expect(revenueCatCandidateCustomerKeys(parsed.event)).toEqual([
       "rc:orig_1001",
+      "apple:orig_1001",
       "rc_user:$RCAnonymousID:abc",
       "rc_user:user_42",
     ]);
@@ -113,7 +114,15 @@ describe("@betterrewards/revenuecat", () => {
       }),
     );
 
+    const refundReversed = parseRevenueCatWebhook(
+      JSON.stringify({
+        api_version: "1.0",
+        event: { id: "evt_rev_rev", type: "REFUND_REVERSED", transaction_id: "txn_1001" },
+      }),
+    );
+
     expect(classifyRevenueCatEvent(refund.event)).toBe("reversal");
+    expect(classifyRevenueCatEvent(refundReversed.event)).toBe("refund_reversed");
     expect(classifyRevenueCatEvent(unsub.event)).toBe("ignore");
     expect(classifyRevenueCatEvent(expired.event)).toBe("subscription_ended");
     expect(classifyRevenueCatEvent(testEvent.event)).toBe("test");

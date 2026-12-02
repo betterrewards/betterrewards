@@ -136,6 +136,7 @@ async function translateRevenueCatEvent(input: {
     // A refund carries its own amount as a negative price; a partial one reverses its share.
     // Without an amount, the whole payment is refunded.
     const refundedMinor = refundMinor(event);
+    const isAppStore = event.store === "APP_STORE";
     return {
       kind: "transaction.refunded",
       provider: "revenuecat",
@@ -145,8 +146,22 @@ async function translateRevenueCatEvent(input: {
       transactionId,
       originalTransactionId,
       paymentKey: revenueCatPaymentKey(event),
-      reason: "revenuecat_refund",
+      reason: isAppStore ? "revenuecat_app_store_refund" : "revenuecat_refund",
+      ...(isAppStore ? { reversible: true } : {}),
       ...(refundedMinor > 0 ? { refunded: { amountMinor: refundedMinor, incremental: true } } : {}),
+    };
+  }
+
+  if (action === "refund_reversed") {
+    return {
+      kind: "transaction.refund_reversed",
+      provider: "revenuecat",
+      eventId,
+      eventType: event.type,
+      environment,
+      transactionId,
+      originalTransactionId,
+      paymentKey: revenueCatPaymentKey(event),
     };
   }
 
@@ -205,6 +220,7 @@ async function translateRevenueCatEvent(input: {
     currency,
     occurredAt,
     isOneTime: event.type === "NON_RENEWING_PURCHASE",
+    subscriptionExpiresAt: event.expiration_at_ms ? new Date(event.expiration_at_ms) : null,
     attribution: { clickId, customerEmail },
     extraOutcome: {
       store: event.store ?? null,

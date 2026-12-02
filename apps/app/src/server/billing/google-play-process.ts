@@ -123,7 +123,8 @@ function computeNextSyncAt(sub: GooglePlaySubscriptionV2, now: Date): Date | nul
  * Resolves the exact buyer-paid amount for a Google Play order via `orders.get` (so $0 free trials
  * lock referrals without earning and intro/promo discounts book exact paid totals), with the tax
  * it includes, which commissions leave out. Falls back to `fallbackMoney` (e.g. `recurringPrice`,
- * with no tax known) only when `orders.get` is unavailable or returns 404.
+ * with no tax known) only when `orders.get` is unavailable or returns 404. Permission errors (403)
+ * propagate rather than guessing `recurringPrice` on a potential $0 trial.
  */
 async function resolveExactPaidMoney(
   client: GooglePlayClient,
@@ -144,10 +145,8 @@ async function resolveExactPaidMoney(
         };
       }
     } catch (error) {
-      // Fall back when Orders API is unavailable (e.g. 404 on test/older order ids).
-      if (
-        !(error instanceof GooglePlayApiError && (error.status === 404 || error.status === 403))
-      ) {
+      // Fall back only when Orders API is unavailable (404 on test/older order ids).
+      if (!(error instanceof GooglePlayApiError && error.status === 404)) {
         throw error;
       }
     }
@@ -341,11 +340,20 @@ export async function reportGooglePlayConversion(input: {
       };
     }
 
-    const eventType = purchase.purchaseState === 1 ? "ONE_TIME_CANCELED" : "ONE_TIME_PURCHASE";
+    const eventType =
+      purchase.purchaseState === 1
+        ? "ONE_TIME_CANCELED"
+        : purchase.purchaseState === 0
+          ? "ONE_TIME_PURCHASE"
+          : purchase.purchaseState === 2
+            ? "ONE_TIME_PENDING"
+            : "ONE_TIME_UNKNOWN";
     const eventId =
       purchase.purchaseState === 1
         ? `gplay:otp-rev:${purchase.orderId}`
-        : `gplay:otp:${purchase.orderId}`;
+        : purchase.purchaseState === 0
+          ? `gplay:otp:${purchase.orderId}`
+          : `gplay:otp-pending:${purchase.orderId}`;
 
     let canonical: CanonicalBillingEvent;
     if (purchase.purchaseState === 1) {
@@ -360,11 +368,33 @@ export async function reportGooglePlayConversion(input: {
         paymentKey: googlePlayPaymentKey(purchase.orderId),
         reason: "google_play_canceled",
       };
+    } else if (purchase.purchaseState !== 0) {
+      canonical = {
+        kind: "ignored",
+        provider: "google_play",
+        eventId,
+        eventType,
+        environment,
+        transactionId: purchase.orderId,
+        originalTransactionId: token,
+        reason: purchase.purchaseState === 2 ? "purchase_pending" : "unsupported_purchase_state",
+      };
     } else {
-      const { amountMinor, taxMinor, currency } = await resolveExactPaidMoney(
-        client,
-        purchase.orderId,
-      );
+      let exact: { amountMinor: number; taxMinor: number; currency: string };
+      try {
+        exact = await resolveExactPaidMoney(client, purchase.orderId);
+      } catch (error) {
+        if (error instanceof GooglePlayApiError) {
+          return {
+            ok: false,
+            status: 502,
+            code: "google_play_api_error",
+            message: error.apiMessage ?? `Google Play API error (HTTP ${error.status})`,
+          };
+        }
+        throw error;
+      }
+      const { amountMinor, taxMinor, currency } = exact;
       const occurredAt = purchase.purchaseTimeMillis
         ? new Date(Number(purchase.purchaseTimeMillis))
         : now;
@@ -438,26 +468,43 @@ export async function reportGooglePlayConversion(input: {
     sub.subscriptionState === "SUBSCRIPTION_STATE_REVOKED"
       ? `gplay:sub-rev:${sub.latestOrderId}`
       : sub.subscriptionState === "SUBSCRIPTION_STATE_EXPIRED"
-        ? `gplay:sub-exp:${token}`
+        ? `gplay:sub-exp:${token}:${sub.latestOrderId}`
         : `gplay:sub:${sub.latestOrderId}`;
 
-  const canonical = await translateSubscriptionSnapshot({
-    db: input.db,
-    client,
-    eventId,
-    eventType,
-    mode: cfg.mode,
-    environment,
-    purchaseToken: token,
-    sub,
-    fallbackProductId: input.productId?.trim() || undefined,
-    occurredAt: sub.startTime ? new Date(sub.startTime) : now,
-    now,
-    claim: {
-      attributionId: input.attributionId,
-      externalAccountId: input.externalAccountId,
-    },
-  });
+  let canonical: CanonicalBillingEvent;
+  try {
+    canonical = await translateSubscriptionSnapshot({
+      db: input.db,
+      client,
+      eventId,
+      eventType,
+      mode: cfg.mode,
+      environment,
+      purchaseToken: token,
+      sub,
+      fallbackProductId: input.productId?.trim() || undefined,
+      occurredAt: sub.latestOrderId.includes("..")
+        ? now
+        : sub.startTime
+          ? new Date(sub.startTime)
+          : now,
+      now,
+      claim: {
+        attributionId: input.attributionId,
+        externalAccountId: input.externalAccountId,
+      },
+    });
+  } catch (error) {
+    if (error instanceof GooglePlayApiError) {
+      return {
+        ok: false,
+        status: 502,
+        code: "google_play_api_error",
+        message: error.apiMessage ?? `Google Play API error (HTTP ${error.status})`,
+      };
+    }
+    throw error;
+  }
 
   const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
     db: input.db,
@@ -600,6 +647,7 @@ export async function syncGooglePlayReconciliation(input: {
     .select()
     .from(referrals)
     .where(and(like(referrals.stripeCustomerId, "gplay:%"), lte(referrals.nextSyncAt, now)))
+    .orderBy(asc(referrals.nextSyncAt))
     .limit(MAX_SUBSCRIPTIONS_PER_SYNC);
 
   for (const ref of dueReferrals) {
@@ -631,7 +679,7 @@ export async function syncGooglePlayReconciliation(input: {
       const eventId = isRevoked
         ? `gplay:sync-rev:${sub.latestOrderId}`
         : isExpired
-          ? `gplay:sync-exp:${purchaseToken}`
+          ? `gplay:sync-exp:${purchaseToken}:${sub.latestOrderId}`
           : `gplay:sync:${sub.latestOrderId}`;
       const eventType = isRevoked
         ? "SUBSCRIPTION_REVOKED_SYNC"

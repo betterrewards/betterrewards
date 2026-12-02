@@ -1,3 +1,4 @@
+import { referralMetadata } from "@betterrewards/sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -6,11 +7,22 @@ import {
   recordAndApplyCanonicalEvent,
 } from "~/server/billing/canonical";
 import type { Database } from "~/server/db/index";
-import { commissionEntries, referralCodes, users } from "~/server/db/schema/index";
+import { commissionEntries, referralCodes, referrals, users } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { createPartner } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
+import { ingestStripeWebhook } from "~/server/stripe/ingest";
+import { processStripeEvent } from "~/server/stripe/process";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
+import {
+  chargeRefunded,
+  FakeStripeGateway,
+  paymentIntentSucceeded,
+  signedRequest,
+  stripe,
+  stripeEvent,
+  TEST_WEBHOOK_SECRET,
+} from "../fixtures/stripe";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
 
 const NOW = new Date("2026-06-01T12:00:00.000Z");
@@ -34,6 +46,10 @@ describe.skipIf(!hasTestDatabase)("one store payment through two integrations", 
     provider: BillingProviderName,
     paymentKey: string,
     customerKey: string,
+    extra: {
+      candidateCustomerKeys?: readonly string[];
+      attribution?: { clickId?: string | null };
+    } = {},
   ): CanonicalBillingEvent => ({
     kind: "transaction.succeeded",
     provider,
@@ -43,13 +59,13 @@ describe.skipIf(!hasTestDatabase)("one store payment through two integrations", 
     transactionId: paymentKey,
     originalTransactionId: customerKey,
     customerKey,
-    candidateCustomerKeys: [customerKey],
+    candidateCustomerKeys: extra.candidateCustomerKeys ?? [customerKey],
     paymentKey,
     productId: "pro_monthly",
     amountMinor: 1_000,
     currency: "usd",
     occurredAt: NOW,
-    attribution: { clickId },
+    attribution: extra.attribution ?? { clickId },
   });
 
   const refunded = (provider: BillingProviderName, paymentKey: string): CanonicalBillingEvent => ({
@@ -166,5 +182,108 @@ describe.skipIf(!hasTestDatabase)("one store payment through two integrations", 
     expect(await apply(paid("revenuecat", "rc:txRcb_web_0001", "rc:orig_f"))).toMatchObject({
       outcome: { result: "earned" },
     });
+  });
+
+  it("Stripe first vs RevenueCat STRIPE store (rc:pi_*) earns once, and RevenueCat first blocks Stripe duplicate while honoring Stripe refund", async () => {
+    const gateway = new FakeStripeGateway();
+    const sent: string[] = [];
+    const stripeJobs: JobSender = {
+      send: async (_name, data) => {
+        sent.push((data as { eventId: string }).eventId);
+        return "job";
+      },
+    };
+    const deliverStripe = async (event: ReturnType<typeof stripeEvent>) => {
+      const res = await ingestStripeWebhook({
+        request: signedRequest(event),
+        stripe,
+        webhookSecret: TEST_WEBHOOK_SECRET,
+        db,
+        jobs: stripeJobs,
+      });
+      expect(res.status).toBe(200);
+      return processStripeEvent({ db, gateway, now: () => NOW }, sent.at(-1)!);
+    };
+
+    // 1. Stripe earns pi_twin_1 -> RevenueCat rc:pi_twin_1 skips
+    expect(
+      await deliverStripe(
+        stripeEvent(
+          "payment_intent.succeeded",
+          paymentIntentSucceeded({
+            id: "pi_twin_1",
+            amount: 1_000,
+            customer: "cus_twin_1",
+            metadata: referralMetadata(clickId),
+            createdAt: NOW,
+          }),
+          NOW,
+        ),
+      ),
+    ).toMatchObject({ result: "earned", amount: 300 });
+    expect(await apply(paid("revenuecat", "rc:pi_twin_1", "rc:orig_twin_1"))).toMatchObject({
+      outcome: { result: "skipped", reason: "earned_through_another_integration" },
+    });
+
+    // 2. RevenueCat earns rc:pi_twin_2 -> Stripe pi_twin_2 skips, and Stripe refund reverses rc:pi_twin_2
+    expect(await apply(paid("revenuecat", "rc:pi_twin_2", "rc:orig_twin_2"))).toMatchObject({
+      outcome: { result: "earned", amount: 300 },
+    });
+    expect(
+      await deliverStripe(
+        stripeEvent(
+          "payment_intent.succeeded",
+          paymentIntentSucceeded({
+            id: "pi_twin_2",
+            amount: 1_000,
+            customer: "cus_twin_2",
+            metadata: referralMetadata(clickId),
+            createdAt: NOW,
+          }),
+          NOW,
+        ),
+      ),
+    ).toMatchObject({ result: "skipped", reason: "earned_through_another_integration" });
+    expect(
+      await deliverStripe(
+        stripeEvent(
+          "charge.refunded",
+          chargeRefunded({
+            id: "ch_twin_2",
+            paymentIntent: "pi_twin_2",
+            amount: 1_000,
+            refunded: 1_000,
+            customer: "cus_twin_2",
+          }),
+          NOW,
+        ),
+      ),
+    ).toMatchObject({ result: "reversed", amount: -300 });
+  });
+
+  it("Apple IAP and RevenueCat APP_STORE share the same referral across initial purchase and renewal", async () => {
+    expect(
+      await apply(
+        paid("apple_iap", "apple:2000000888000001", "apple:2000000888000001", {
+          candidateCustomerKeys: ["apple:2000000888000001", "rc:2000000888000001"],
+        }),
+      ),
+    ).toMatchObject({ outcome: { result: "earned", amount: 300, decision: "new_click" } });
+
+    // Renewal arrives via RevenueCat without attribution signal -> resolves existing Apple referral!
+    expect(
+      await apply(
+        paid("revenuecat", "rc:2000000888000002", "rc:2000000888000001", {
+          candidateCustomerKeys: ["rc:2000000888000001", "apple:2000000888000001"],
+          attribution: {},
+        }),
+      ),
+    ).toMatchObject({ outcome: { result: "earned", amount: 300, decision: "existing" } });
+
+    const matching = await db
+      .select()
+      .from(referrals)
+      .where(eq(referrals.stripeCustomerId, "apple:2000000888000001"));
+    expect(matching).toHaveLength(1);
   });
 });
