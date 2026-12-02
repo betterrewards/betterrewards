@@ -40,6 +40,17 @@ import { createPartner } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
 import { findActiveCode, recordClick, referralForClick } from "~/server/tracking/clicks";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import {
+  APPLE_CONVERSION_PATH,
+  APPLE_SYNC_PATH,
+  APPLE_WEBHOOK_PATH,
+  inOrder,
+  type RecordedFixture,
+  replay,
+  reordered,
+  resetReplayDatabase,
+  snapshotSetup,
+} from "../recorded/replay";
 
 const AUTH_SECRET = "a".repeat(32);
 const BUNDLE_ID = "com.hardhackerlabs.murmur";
@@ -1015,5 +1026,181 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     await db
       .delete(programEligibleProducts)
       .where(eq(programEligibleProducts.programId, programId));
+  });
+
+  it("replays recorded apple_iap conversion, sync, and webhook deliveries identically across orders", async () => {
+    const { clickId } = await seedPartnerAndClick("replayapple");
+    const partnerEmail = "replayapple@example.com";
+    const now = new Date();
+    const t0 = now.toISOString();
+    const t1 = new Date(now.getTime() + 1_000).toISOString();
+    const t2 = new Date(now.getTime() + 10_000).toISOString();
+    const t3 = new Date(now.getTime() + 20_000).toISOString();
+    const appUserUuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+    const txInit = chain.signJws({
+      transactionId: "tx_rep_1",
+      originalTransactionId: "orig_rep_1",
+      bundleId: BUNDLE_ID,
+      productId: "pro_monthly",
+      type: "Auto-Renewable Subscription",
+      inAppOwnershipType: "PURCHASED",
+      appAccountToken: appUserUuid,
+      price: 10000,
+      currency: "USD",
+      purchaseDate: now.getTime(),
+      expiresDate: now.getTime() + 86_400_000,
+      environment: "Sandbox",
+    });
+    const notifSub = chain.signJws({
+      notificationType: "SUBSCRIBED",
+      subtype: "INITIAL_BUY",
+      notificationUUID: "00000000-0000-0000-0000-000000000601",
+      version: "2.0",
+      signedDate: now.getTime(),
+      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: txInit },
+    });
+    const txUpgrade = chain.signJws({
+      transactionId: "tx_rep_2",
+      originalTransactionId: "orig_rep_1",
+      bundleId: BUNDLE_ID,
+      productId: "pro_yearly",
+      type: "Auto-Renewable Subscription",
+      inAppOwnershipType: "PURCHASED",
+      appAccountToken: appUserUuid,
+      price: 50000,
+      currency: "USD",
+      purchaseDate: now.getTime() + 10_000,
+      expiresDate: now.getTime() + 365 * 86_400_000,
+      environment: "Sandbox",
+    });
+    const notifUpgrade = chain.signJws({
+      notificationType: "DID_CHANGE_RENEWAL_PREF",
+      subtype: "UPGRADE",
+      notificationUUID: "00000000-0000-0000-0000-000000000602",
+      version: "2.0",
+      signedDate: now.getTime() + 10_000,
+      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: txUpgrade },
+    });
+    const renewalExpired = chain.signJws({
+      originalTransactionId: "orig_rep_1",
+      productId: "pro_yearly",
+      autoRenewStatus: 0,
+      expirationIntent: 1,
+      environment: "Sandbox",
+    });
+    const notifExpired = chain.signJws({
+      notificationType: "EXPIRED",
+      subtype: "VOLUNTARY",
+      notificationUUID: "00000000-0000-0000-0000-000000000603",
+      version: "2.0",
+      signedDate: now.getTime() + 20_000,
+      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedRenewalInfo: renewalExpired },
+    });
+
+    const fixture: RecordedFixture = {
+      version: 1,
+      provider: "apple_iap",
+      scenario: "synthetic apple_iap replay verification",
+      endedAt: t3,
+      partnerEmails: [partnerEmail],
+      setup: await snapshotSetup(db),
+      appleBundleId: BUNDLE_ID,
+      appleApi: [
+        {
+          recordedAt: t0,
+          method: "GET",
+          path: "/inApps/v1/transactions/tx_rep_1",
+          status: 200,
+          body: JSON.stringify({ signedTransactionInfo: txInit }),
+        },
+        {
+          recordedAt: t0,
+          method: "POST",
+          path: "/inApps/v1/notifications/history",
+          status: 200,
+          body: JSON.stringify({ signedPayload: notifSub, sendAttempts: [] }),
+        },
+        {
+          recordedAt: t2,
+          method: "POST",
+          path: "/inApps/v1/notifications/history",
+          status: 200,
+          body: JSON.stringify({ signedPayload: notifUpgrade, sendAttempts: [] }),
+        },
+      ],
+      events: [
+        {
+          receivedAt: t0,
+          path: APPLE_CONVERSION_PATH,
+          body: JSON.stringify({
+            platform: "ios",
+            transactionId: "tx_rep_1",
+            attributionId: clickId,
+            externalAccountId: appUserUuid,
+          }),
+        },
+        {
+          receivedAt: t1,
+          path: APPLE_SYNC_PATH,
+          body: JSON.stringify({ startDateMs: now.getTime() - 60_000 }),
+        },
+        {
+          receivedAt: t2,
+          path: APPLE_SYNC_PATH,
+          body: JSON.stringify({ startDateMs: now.getTime() - 60_000 }),
+        },
+        {
+          receivedAt: t3,
+          path: APPLE_WEBHOOK_PATH,
+          body: JSON.stringify({ signedPayload: notifExpired }),
+        },
+      ],
+      expected: [
+        {
+          customerKey: "apple:orig_rep_1",
+          partnerEmail,
+          clickId,
+          subscriptionStatus: "expired",
+          ended: true,
+          entries: [
+            "earning 1000 usd pending apple:tx_rep_2",
+            "earning 200 usd pending apple:tx_rep_1",
+          ],
+        },
+      ],
+    };
+
+    const replayOpts = {
+      skipSetup: true,
+      trustedRootFingerprints: [chain.rootFingerprint],
+    };
+
+    const scratch = await createTestDatabase();
+    try {
+      await resetReplayDatabase(scratch.db, fixture);
+      const resOrdered = await replay(
+        scratch.db,
+        fixture,
+        inOrder(fixture.events),
+        null,
+        replayOpts,
+      );
+      expect(resOrdered.failed).toEqual([]);
+      expect(resOrdered.ledger).toEqual(fixture.expected);
+
+      await resetReplayDatabase(scratch.db, fixture, { skipStaticSetup: true });
+      const resShuffled = await replay(
+        scratch.db,
+        fixture,
+        reordered(fixture.events, { seed: 1, duplicate: true }),
+        null,
+        replayOpts,
+      );
+      expect(resShuffled.failed).toEqual([]);
+      expect(resShuffled.ledger).toEqual(fixture.expected);
+    } finally {
+      await scratch.drop();
+    }
   });
 });

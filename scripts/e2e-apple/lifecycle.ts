@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import {
   type AppleDecodedTransaction,
@@ -70,7 +71,29 @@ const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8435";
 const PG = process.env.POSTGRES_CONTAINER ?? "br-e2e-ios-postgres-1";
 const WAIT_MS = Number(process.env.WAIT_MINUTES ?? "15") * 60_000;
 const FOLLOWUP = process.env.LIFECYCLE_MODE === "followup";
+const RECORD_EVENTS = process.env.RECORD_EVENTS ?? "";
+const RECORD_APPLE_API = process.env.RECORD_APPLE_API ?? "";
+const CONVERSION_PATH = "/api/track/conversion";
+const SYNC_PATH = "job:apple-sync";
 const RUN = `br-e2e-${Date.now().toString(36)}`;
+
+function recordEvent(path: string, payload: string, receivedAt = new Date().toISOString()) {
+  if (!RECORD_EVENTS) return;
+  appendFileSync(RECORD_EVENTS, `${JSON.stringify({ receivedAt, path, body: payload })}\n`);
+}
+
+function recordAppleCall(
+  method: string,
+  path: string,
+  payload: unknown,
+  recordedAt = new Date().toISOString(),
+) {
+  if (!RECORD_APPLE_API) return;
+  appendFileSync(
+    RECORD_APPLE_API,
+    `${JSON.stringify({ recordedAt, method, path, status: 200, body: JSON.stringify(payload) })}\n`,
+  );
+}
 
 const bundleId = process.env.APPLE_IAP_BUNDLE_ID?.trim() ?? "";
 const apple = createAppleAppStoreClient({
@@ -274,6 +297,15 @@ async function readHistory(): Promise<Seen[]> {
       };
       tester.notifications.push(seen);
       fresh.push(seen);
+      const recordedAt = new Date().toISOString();
+      recordAppleCall("POST", "/inApps/v1/notifications/history", item, recordedAt);
+      if (!FOLLOWUP) {
+        recordEvent(
+          SYNC_PATH,
+          JSON.stringify({ startDateMs: historyFrom }),
+          new Date(Date.now() + 1500).toISOString(),
+        );
+      }
       console.info(
         `  +${((seen.at - runStart) / 60_000).toFixed(1)} min: ${describe(seen)}${tx?.appAccountToken ? " (with appAccountToken)" : ""}`,
       );
@@ -303,15 +335,25 @@ const notified = (type: string, subtype?: string) =>
 
 /** Reports a purchase as the app does after StoreKit returns it. */
 async function reportAsTheApp(transaction: AppleDecodedTransaction, clickId: string) {
+  if (RECORD_APPLE_API) {
+    const info = await apple.getTransactionInfo(transaction.transactionId);
+    recordAppleCall(
+      "GET",
+      `/inApps/v1/transactions/${encodeURIComponent(transaction.transactionId)}`,
+      info,
+    );
+  }
+  const payload = JSON.stringify({
+    platform: "ios",
+    transactionId: transaction.transactionId,
+    attributionId: clickId,
+    ...(transaction.appAccountToken ? { externalAccountId: transaction.appAccountToken } : {}),
+  });
+  recordEvent(CONVERSION_PATH, payload);
   const response = await fetch(`${APP}/api/track/conversion`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      platform: "ios",
-      transactionId: transaction.transactionId,
-      attributionId: clickId,
-      ...(transaction.appAccountToken ? { externalAccountId: transaction.appAccountToken } : {}),
-    }),
+    body: payload,
   });
   const json = await body(response);
   console.info(`  the app reported transaction ${transaction.transactionId}: ${response.status}`);
@@ -358,6 +400,7 @@ try {
     await owner.click('button:has-text("Sync history now")');
     await owner.waitForSelector("text=/Notification history synced/");
     await readHistory();
+    recordEvent(SYNC_PATH, JSON.stringify({ startDateMs: historyFrom }));
     const paid = tester.notifications.filter(
       (seen) =>
         (seen.type === "SUBSCRIBED" ||
@@ -494,5 +537,26 @@ try {
   following.on = false;
   await follow;
   await browser.close();
+}
+
+if (!failed && process.env.RECORD_FIXTURE && RECORD_EVENTS && RECORD_APPLE_API) {
+  console.info("\n== recording a replay fixture of the run");
+  execFileSync("pnpm", ["exec", "tsx", "test/recorded/record.ts"], {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      PROVIDER: "apple_iap",
+      SCENARIO: FOLLOWUP
+        ? "Apple App Store followup: prior purchase, then renewals and expiry synced from Notification History"
+        : "Apple App Store TestFlight subscription: subscribe, upgrade, downgrade, and turn off auto-renew",
+      EVENTS_FILE: RECORD_EVENTS,
+      APPLE_API_FILE: RECORD_APPLE_API,
+      WEBHOOK_PATH: `${CONVERSION_PATH},${SYNC_PATH}`,
+      PARTNER_EMAILS: "ian@example.com",
+      LIVE_DATABASE_URL: process.env.RECORD_DATABASE_URL,
+      TEST_DATABASE_URL: process.env.RECORD_DATABASE_URL,
+      OUT: process.env.RECORD_FIXTURE,
+    },
+  });
 }
 if (failed) process.exit(1);

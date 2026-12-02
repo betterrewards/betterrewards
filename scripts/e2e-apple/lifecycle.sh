@@ -73,5 +73,9 @@ curl -fsS -o /dev/null http://localhost:3500/api/health
 "${COMPOSE[@]}" exec -T app node worker/index.mjs create-owner owner@acme.example.com
 
 echo "== running the App Store lifecycle"
+: > "$WORK/events.jsonl"
+: > "$WORK/apple-api.jsonl"
 cd "$ROOT/apps/app"
-pnpm exec tsx ../../scripts/e2e-apple/lifecycle.ts
+RECORD_EVENTS="$WORK/events.jsonl" RECORD_APPLE_API="$WORK/apple-api.jsonl" \
+  RECORD_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55453/betterrewards \
+  pnpm exec tsx ../../scripts/e2e-apple/lifecycle.ts

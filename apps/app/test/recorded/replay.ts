@@ -3,6 +3,12 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { sql } from "drizzle-orm";
 import {
+  APPLE_SANDBOX_API_BASE,
+  type AppleAppStoreClient,
+  type AppleNotificationHistoryItem,
+  createAppleAppStoreClient,
+} from "@betterrewards/apple-iap";
+import {
   createGooglePlayClient,
   GOOGLE_OAUTH_TOKEN_URL,
   GOOGLE_PLAY_API_BASE,
@@ -10,6 +16,12 @@ import {
   parseGooglePlayServiceAccountJson,
 } from "@betterrewards/google-play";
 import { Stripe } from "stripe";
+import type { AppleIapEnv } from "../../src/server/billing/apple-config";
+import {
+  ingestAppleWebhook,
+  reportAppleConversion,
+  syncAppleNotificationHistory,
+} from "../../src/server/billing/apple-process";
 import type { GooglePlayEnv } from "../../src/server/billing/google-play-config";
 import {
   ingestGooglePlayWebhook,
@@ -27,17 +39,17 @@ import { ingestStripeWebhook } from "../../src/server/stripe/ingest";
 import { processStripeEvent } from "../../src/server/stripe/process";
 
 // Replays billing webhooks recorded from a real provider (scripts/e2e-stripe,
-// scripts/e2e-revenuecat and scripts/e2e-google-play record them, see record.ts) through the
-// real intake and processing,
-// against the setup the live run had, and returns the resulting ledger. The live run's own
-// ledger is the oracle: hand-written events only show the code matches our reading of the
-// provider's docs, recorded ones show it matches what the provider sends.
+// scripts/e2e-revenuecat, scripts/e2e-google-play and scripts/e2e-apple record them, see
+// record.ts) through the real intake and processing, against the setup the live run had, and
+// returns the resulting ledger. The live run's own ledger is the oracle: hand-written events only
+// show the code matches our reading of the provider's docs, recorded ones show it matches what the
+// provider sends.
 
-export type Provider = "stripe" | "revenuecat" | "google_play";
+export type Provider = "stripe" | "revenuecat" | "google_play" | "apple_iap";
 
 /**
- * One delivery as the live instance received it. `path` tells Google Play's two intakes apart:
- * the Pub/Sub push webhook and the app's purchase report (/api/track/conversion).
+ * One delivery as the live instance received it. `path` tells multi-intake providers apart:
+ * webhooks vs the app's purchase report (/api/track/conversion) vs reconciliation sync jobs.
  */
 export type RecordedEvent = { receivedAt: string; body: string; path?: string };
 
@@ -49,6 +61,21 @@ export const GOOGLE_PLAY_CONVERSION_PATH = "/api/track/conversion";
  * between scheduled runs).
  */
 export const GOOGLE_PLAY_SYNC_PATH = "job:google-play-sync";
+
+export const APPLE_WEBHOOK_PATH = "/api/webhooks/apple";
+export const APPLE_CONVERSION_PATH = "/api/track/conversion";
+/** A run of Apple Notification History sync during replay. */
+export const APPLE_SYNC_PATH = "job:apple-sync";
+
+/** One App Store Server API read recorded during a live Apple IAP run. */
+export type RecordedAppleCall = {
+  recordedAt: string;
+  method: string;
+  /** Path and query below APPLE_SANDBOX_API_BASE. */
+  path: string;
+  status: number;
+  body: string;
+};
 
 /**
  * One Google Play Developer API read, recorded when the notification it answers arrived.
@@ -93,6 +120,9 @@ export type RecordedFixture = {
   /** Google Play: the app's package and the API reads, by time. */
   packageName?: string;
   googleApi?: RecordedGoogleCall[];
+  /** Apple IAP: the app's bundleId and recorded App Store Server API answers. */
+  appleBundleId?: string;
+  appleApi?: RecordedAppleCall[];
   expected: ReferralState[];
 };
 
@@ -119,8 +149,10 @@ export const REPLAY_AUTH_SECRET = "replay-auth-secret-0123456789abcdef";
 const STRIPE_WEBHOOK_SECRET = "whsec_replay_recorded_fixture";
 const REVENUECAT_WEBHOOK_SECRET = "rc_replay_recorded_fixture";
 const GOOGLE_PLAY_WEBHOOK_TOKEN = "gp_replay_recorded_fixture";
-/** A recorded answer still describes a purchase this long after it was read. */
+/** A recorded Google Play answer still describes a purchase this long after it was read. */
 const GOOGLE_ANSWER_SLACK_MS = 2000;
+/** Tolerance when replaying recorded Apple notifications around sync timestamps. */
+const APPLE_ANSWER_SLACK_MS = 5000;
 
 export function loadFixture(path: string): RecordedFixture {
   const raw = readFileSync(path);
@@ -359,6 +391,86 @@ export function googlePlayReplayClient(
   });
 }
 
+let replayAppleKey: string | null = null;
+function appleReplayKeyPem(): string {
+  replayAppleKey ??= generateKeyPairSync("ec", { namedCurve: "P-256" })
+    .privateKey.export({ type: "pkcs8", format: "pem" })
+    .toString();
+  return replayAppleKey;
+}
+
+/**
+ * An Apple App Store Server API client answered from recorded answers as of `now`.
+ * Transaction reads return the recorded signedTransactionInfo; notification history returns
+ * all recorded notifications seen up to `now + APPLE_ANSWER_SLACK_MS`.
+ */
+export function appleReplayClient(fixture: RecordedFixture, now: () => Date): AppleAppStoreClient {
+  const calls = (fixture.appleApi ?? []).toSorted((a, b) =>
+    a.recordedAt.localeCompare(b.recordedAt),
+  );
+  const fetchFn: typeof fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : (input as Request).url;
+    if (!url.startsWith(APPLE_SANDBOX_API_BASE)) throw new Error(`Unexpected Apple call ${url}`);
+    const method = (init?.method ?? "GET").toUpperCase();
+    const path = url.slice(APPLE_SANDBOX_API_BASE.length);
+    const basePath = path.split("?")[0];
+    const by = now().getTime() + APPLE_ANSWER_SLACK_MS;
+
+    if (method === "POST" && basePath === "/inApps/v1/notifications/history") {
+      const seenPayloads = new Set<string>();
+      const notificationHistory: AppleNotificationHistoryItem[] = [];
+      for (const call of calls) {
+        if (call.method !== "POST" || call.path.split("?")[0] !== basePath) continue;
+        if (new Date(call.recordedAt).getTime() > by) continue;
+        if (call.status >= 400) {
+          return new Response(call.body, {
+            status: call.status,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        const parsed = JSON.parse(call.body) as
+          | AppleNotificationHistoryItem
+          | { notificationHistory?: AppleNotificationHistoryItem[] };
+        const items =
+          "notificationHistory" in parsed && Array.isArray(parsed.notificationHistory)
+            ? parsed.notificationHistory
+            : [parsed as AppleNotificationHistoryItem];
+        for (const item of items) {
+          if (!item?.signedPayload || seenPayloads.has(item.signedPayload)) continue;
+          seenPayloads.add(item.signedPayload);
+          notificationHistory.push({
+            signedPayload: item.signedPayload,
+            sendAttempts: item.sendAttempts ?? [],
+          });
+        }
+      }
+      return Response.json({ paginationToken: null, hasMore: false, notificationHistory });
+    }
+
+    const exact = calls.filter((call) => call.method === method && call.path === path);
+    const answers =
+      exact.length > 0
+        ? exact
+        : calls.filter((call) => call.method === method && call.path.split("?")[0] === basePath);
+    const answer =
+      answers.findLast((call) => new Date(call.recordedAt).getTime() <= by) ?? answers[0];
+    if (!answer) throw new Error(`No recorded Apple API answer for ${method} ${path}`);
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  return createAppleAppStoreClient({
+    bundleId: fixture.appleBundleId ?? "",
+    keyId: "replay",
+    issuerId: "replay",
+    privateKeyPem: appleReplayKeyPem(),
+    environment: "Sandbox",
+    fetch: fetchFn,
+    now,
+  });
+}
+
 const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -500,7 +612,11 @@ export async function replay(
   fixture: RecordedFixture,
   deliveries: readonly Delivery[],
   stripe: Stripe | null,
-  options: { skipSetup?: boolean } = {},
+  options: {
+    skipSetup?: boolean;
+    trustedRootFingerprints?: readonly string[];
+    skipDateCheck?: boolean;
+  } = {},
 ): Promise<ReplayResult> {
   if (!options.skipSetup) await loadSetup(db, fixture.setup);
   const jobs: JobSender = { send: async () => {} };
@@ -526,6 +642,17 @@ export async function replay(
   };
   const gpClient =
     fixture.provider === "google_play" ? googlePlayReplayClient(fixture, () => now) : undefined;
+  const appleEnv: AppleIapEnv = {
+    AUTH_SECRET: REPLAY_AUTH_SECRET,
+    PREVIOUS_AUTH_SECRET: undefined,
+    APPLE_IAP_BUNDLE_ID: fixture.appleBundleId,
+    APPLE_IAP_KEY_ID: fixture.provider === "apple_iap" ? "replay" : undefined,
+    APPLE_IAP_ISSUER_ID: fixture.provider === "apple_iap" ? "replay" : undefined,
+    APPLE_IAP_PRIVATE_KEY: fixture.provider === "apple_iap" ? appleReplayKeyPem() : undefined,
+    APPLE_IAP_MODE: "sandbox",
+  };
+  const appleClient =
+    fixture.provider === "apple_iap" ? appleReplayClient(fixture, () => now) : undefined;
 
   /** Delivers one event; resolves to an error message when it must be retried. */
   const deliver = async (index: number): Promise<string | null> => {
@@ -604,6 +731,52 @@ export async function replay(
           jobs,
           client: gpClient,
           now: () => now,
+        });
+        return response.status >= 500 ? `webhook ${response.status}` : null;
+      }
+      if (fixture.provider === "apple_iap") {
+        if (event.path === APPLE_SYNC_PATH) {
+          const job = event.body ? (JSON.parse(event.body) as { startDateMs?: number }) : {};
+          const sync = await syncAppleNotificationHistory({
+            db,
+            env: appleEnv,
+            jobs,
+            client: appleClient,
+            now: () => now,
+            startDateMs: job.startDateMs,
+            trustedRootFingerprints: options.trustedRootFingerprints,
+            skipDateCheck: options.skipDateCheck,
+          });
+          return sync.failed > 0 ? `sync failed ${sync.failed}` : null;
+        }
+        if (event.path === APPLE_CONVERSION_PATH) {
+          const report = JSON.parse(event.body) as Record<string, string | undefined>;
+          const result = await reportAppleConversion({
+            transactionId: report.transactionId ?? "",
+            attributionId: report.attributionId,
+            externalAccountId: report.externalAccountId,
+            db,
+            env: appleEnv,
+            jobs,
+            client: appleClient,
+            now: () => now,
+            trustedRootFingerprints: options.trustedRootFingerprints,
+            skipDateCheck: options.skipDateCheck,
+          });
+          return !result.ok && result.status >= 500 ? `conversion ${result.status}` : null;
+        }
+        const response = await ingestAppleWebhook({
+          request: new Request(`https://replay.example.com${APPLE_WEBHOOK_PATH}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: event.body,
+          }),
+          db,
+          env: appleEnv,
+          jobs,
+          now: () => now,
+          trustedRootFingerprints: options.trustedRootFingerprints,
+          skipDateCheck: options.skipDateCheck,
         });
         return response.status >= 500 ? `webhook ${response.status}` : null;
       }

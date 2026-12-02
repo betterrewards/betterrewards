@@ -48,3 +48,8 @@ tester (for `lifecycle`, then upgrade it). The run learns the purchase from the 
 notifications on an end-to-end Pub/Sub pull subscription (`GOOGLE_PLAY_RTDN_SUBSCRIPTION`) and
 takes it through renewal and a refund with revoke; the fixture is the
 `google-play-replay-fixture` artifact.
+
+Apple App Store IAP also records real TestFlight purchases on a device: run the Apple IAP workflow
+with the `lifecycle` task (or `followup` later), subscribe in TestFlight, then upgrade, downgrade,
+and turn off auto-renew while the run follows Notification History; the fixture is uploaded as the
+`apple-replay-fixture` artifact.

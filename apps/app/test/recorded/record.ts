@@ -8,6 +8,7 @@ import {
   inOrder,
   type Provider,
   type RecordedApiCall,
+  type RecordedAppleCall,
   type RecordedEvent,
   type RecordedFixture,
   type RecordedGoogleCall,
@@ -33,11 +34,11 @@ import {
 // It then checks that this replay reaches the live ledger, and fails when it does not: a
 // fixture that cannot reproduce its own run is not evidence of anything.
 //
-// Env: PROVIDER (stripe | revenuecat | google_play), SCENARIO, EVENTS_FILE, WEBHOOK_PATH (comma
+// Env: PROVIDER (stripe | revenuecat | google_play | apple_iap), SCENARIO, EVENTS_FILE, WEBHOOK_PATH (comma
 // separated), SINCE (ISO time; earlier deliveries are left out), PARTNER_EMAILS (comma
 // separated), LIVE_DATABASE_URL, TEST_DATABASE_URL (same server: a throwaway database is
 // created there), OUT (.json or .json.gz), STRIPE_API_KEY (Stripe), GOOGLE_API_FILE and
-// GOOGLE_PLAY_PACKAGE_NAME (Google Play).
+// GOOGLE_PLAY_PACKAGE_NAME (Google Play), APPLE_API_FILE and APPLE_IAP_BUNDLE_ID (Apple IAP).
 
 const env = (name: string) => {
   const value = process.env[name]?.trim();
@@ -45,7 +46,7 @@ const env = (name: string) => {
   return value;
 };
 const provider = env("PROVIDER") as Provider;
-if (!["stripe", "revenuecat", "google_play"].includes(provider)) {
+if (!["stripe", "revenuecat", "google_play", "apple_iap"].includes(provider)) {
   throw new Error("PROVIDER is invalid");
 }
 const since = new Date(process.env.SINCE?.trim() || 0);
@@ -57,13 +58,14 @@ const partnerEmails = env("PARTNER_EMAILS")
   .map((email) => email.trim());
 const out = env("OUT");
 
+const keepPath = provider === "google_play" || provider === "apple_iap";
 const events: RecordedEvent[] = readFileSync(env("EVENTS_FILE"), "utf8")
   .split("\n")
   .filter(Boolean)
   .map((line) => JSON.parse(line) as RecordedEvent & { path: string })
   .filter((event) => paths.includes(event.path) && new Date(event.receivedAt) >= since)
   .map(({ receivedAt, body, path }) =>
-    provider === "google_play" ? { receivedAt, body, path } : { receivedAt, body },
+    keepPath ? { receivedAt, body, path } : { receivedAt, body },
   );
 const googleApi: RecordedGoogleCall[] | undefined =
   provider === "google_play"
@@ -71,6 +73,13 @@ const googleApi: RecordedGoogleCall[] | undefined =
         .split("\n")
         .filter(Boolean)
         .map((line) => JSON.parse(line) as RecordedGoogleCall)
+    : undefined;
+const appleApi: RecordedAppleCall[] | undefined =
+  provider === "apple_iap"
+    ? readFileSync(env("APPLE_API_FILE"), "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as RecordedAppleCall)
     : undefined;
 
 const live = createDatabase(env("LIVE_DATABASE_URL"), { max: 2 });
@@ -85,6 +94,7 @@ try {
     setup: await snapshotSetup(live),
     events,
     ...(googleApi ? { packageName: env("GOOGLE_PLAY_PACKAGE_NAME"), googleApi } : {}),
+    ...(appleApi ? { appleBundleId: env("APPLE_IAP_BUNDLE_ID"), appleApi } : {}),
     expected: await snapshotLedger(live, partnerEmails),
   };
 } finally {
@@ -111,7 +121,7 @@ mkdirSync(dirname(out), { recursive: true });
 const json = JSON.stringify(fixture);
 writeFileSync(out, out.endsWith(".gz") ? gzipSync(json) : json);
 console.info(
-  `[record] ${events.length} ${provider} deliveries, ${calls.length + (googleApi?.length ?? 0)} API reads, ${fixture.expected.length} referrals in scope -> ${out}`,
+  `[record] ${events.length} ${provider} deliveries, ${calls.length + (googleApi?.length ?? 0) + (appleApi?.length ?? 0)} API reads, ${fixture.expected.length} referrals in scope -> ${out}`,
 );
 
 const problems: string[] = [];
