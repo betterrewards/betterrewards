@@ -18,6 +18,7 @@ export * from "./rules/program";
 export * from "./rules/self-referral";
 export * from "./rules/types";
 export * from "./shared/currency";
+export * from "./shared/fx";
 export * from "./shared/ids";
 export * from "./shared/time";
 export * from "./webhooks/outbound";

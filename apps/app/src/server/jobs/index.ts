@@ -5,6 +5,7 @@ import { settings, stripeEvents } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
 import { pruneRateLimits } from "../rate-limit";
 import { installCheckClickId } from "../services/install";
+import { refreshExchangeRates } from "../services/exchange-rates";
 import { approveDue } from "../services/ledger";
 import { syncAppleNotificationHistory } from "../billing/apple-process";
 import { syncGooglePlayReconciliation } from "../billing/google-play-process";
@@ -153,6 +154,13 @@ export async function runAppleIapSyncJob(deps: JobDeps) {
   });
 }
 
+/** Refreshes the display currency's reference rates daily; nothing is fetched until one is chosen. */
+export async function runExchangeRatesJob(deps: JobDeps) {
+  const [row] = await deps.db.select({ currency: settings.displayCurrency }).from(settings);
+  if (!row?.currency) return { skipped: true, reason: "no_display_currency" };
+  return refreshExchangeRates(deps.db, deps.fetch);
+}
+
 /** Reconciles Google Play voided purchases and due subscription renewals twice daily. */
 export async function runGooglePlaySyncJob(deps: JobDeps) {
   return syncGooglePlayReconciliation({
@@ -279,6 +287,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [QUEUES.payoutSync]: () => runPayoutSyncJob(deps),
     [QUEUES.appleIapSync]: () => runAppleIapSyncJob(deps),
     [QUEUES.googlePlaySync]: () => runGooglePlaySyncJob(deps),
+    [QUEUES.exchangeRates]: () => runExchangeRatesJob(deps),
     [QUEUES.webhookDelivery]: () => runWebhookDeliveryJob(deps),
     [QUEUES.maintenance]: () => runMaintenanceJob(deps),
     [QUEUES.programSweep]: () => runProgramSweepJob(deps),

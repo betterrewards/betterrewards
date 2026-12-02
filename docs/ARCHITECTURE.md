@@ -225,6 +225,7 @@ can process work queued by another.
 | `payout-sync` | `PAYOUT_SYNC_CRON` (`*/10 * * * *`) | Reconcile submitted PayPal/Wise payouts |
 | `apple-iap-sync` | `APPLE_IAP_SYNC_CRON` (`0 */12 * * *`) | Reconcile Apple Notification History |
 | `google-play-sync` | `GOOGLE_PLAY_SYNC_CRON` (`15 */12 * * *`) | Reconcile Play voided purchases and due renewals |
+| `exchange-rates` | `EXCHANGE_RATES_CRON` (`30 15 * * *`) | Fetch the ECB's daily reference rates for the display currency, once one is chosen |
 | `webhook-delivery` | `WEBHOOK_DELIVERY_CRON` (`* * * * *`) | Send due outbound webhooks |
 | `maintenance` | `MAINTENANCE_CRON` (`*/10 * * * *`) | Requeue stalled Stripe events; prune rate limits and network nonces |
 | `program-sweep` | `PROGRAM_SWEEP_CRON` (`*/5 * * * *`) | Archive ended programs and deactivate their Stripe codes |

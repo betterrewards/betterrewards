@@ -34,6 +34,11 @@ export const settings = pgTable(
     attributionVerifiedAt: timestamptz("attribution_verified_at"),
     /** New partner sign-ups are approved without owner review. */
     autoApprovePartners: boolean("auto_approve_partners").notNull().default(false),
+    /**
+     * The owner's display currency (lowercase ISO 4217): reports and totals are converted into
+     * it at reference rates; commissions and payouts keep their own currency. Null until chosen.
+     */
+    displayCurrency: text("display_currency"),
     /** Minimum payout per lowercase currency, minor units: { "usd": 5000 }. */
     payoutMinimums: jsonb("payout_minimums")
       .$type<Record<string, number>>()

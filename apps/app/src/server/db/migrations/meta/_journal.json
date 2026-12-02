@@ -169,6 +169,13 @@
       "when": 1796948922061,
       "tag": "0023_billing_refund_amount",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797035322061,
+      "tag": "0024_display_currency",
+      "breakpoints": true
     }
   ]
 }

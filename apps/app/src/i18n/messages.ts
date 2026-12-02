@@ -561,6 +561,10 @@ export const en = {
       },
     },
     businessName: "Product name",
+    displayCurrency: "Display currency",
+    displayCurrencyHint:
+      "Reports and totals are shown in this currency, at the European Central Bank's daily rates. Each commission keeps the currency it was paid in, and payouts are made in it through PayPal or Wise.",
+    displayCurrencyNone: "Not chosen: totals are shown per currency",
     autoApprove: "Approve new partners automatically",
     payoutMinimums: "Minimum payout",
     payoutMinimumsHint:
@@ -1930,6 +1934,10 @@ export const zh: DeepStrings<Messages> = {
       },
     },
     businessName: "产品名称",
+    displayCurrency: "显示货币",
+    displayCurrencyHint:
+      "报表和合计按欧洲央行的每日汇率换算成这个货币显示。每笔佣金保留付款时的原始货币，打款时也按原始货币通过 PayPal 或 Wise 支付。",
+    displayCurrencyNone: "未选择：合计按各币种分别显示",
     autoApprove: "自动通过新的推广者申请",
     payoutMinimums: "最低打款金额",
     payoutMinimumsHint: "推广者在某个币种下已确认的余额达到这个金额后才会打款。",

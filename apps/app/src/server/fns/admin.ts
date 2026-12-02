@@ -1,4 +1,4 @@
-import { createId } from "@betterrewards/core";
+import { createId, DISPLAY_CURRENCIES } from "@betterrewards/core";
 import { upsertProductSchema } from "@betterrewards/protocol";
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq } from "drizzle-orm";
@@ -56,6 +56,7 @@ import {
   setProgramArchived,
 } from "../services/program-lifecycle";
 import { recordAudit } from "../services/audit";
+import { readDisplayCurrency } from "../services/exchange-rates";
 import { getPayeeDetails, payeeDetailsByUser } from "../services/payees";
 import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
 import { checkStripe, importCatalog } from "../services/catalog";
@@ -965,12 +966,16 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
       autoApprovePartners: z.boolean(),
       payoutMinimums: z.record(z.string().regex(/^[a-z]{3}$/), z.number().int().min(0)),
       payoutDay: z.number().int().min(1).max(28).nullable(),
+      /** Left out, it stays as it is. */
+      displayCurrency: z.enum(DISPLAY_CURRENCIES).nullable().optional(),
     }),
   )
   .handler(async ({ data }) => {
     const user = await requireOwner();
     const ctx = getContext();
     await ctx.db.update(settings).set(data);
+    // The first rates come now rather than with the next daily run.
+    if (data.displayCurrency) await readDisplayCurrency(ctx.db);
     await recordAudit(ctx.db, { type: "settings.updated", actorUserId: user.id });
     await enqueueNetworkSync(ctx.db, ctx.jobs);
     return { ok: true } as const;

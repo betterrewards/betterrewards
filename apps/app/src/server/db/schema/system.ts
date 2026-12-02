@@ -1,6 +1,14 @@
-import { index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import {
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+} from "drizzle-orm/pg-core";
 import { users } from "./auth";
-import { createdAt, timestamptz } from "./columns";
+import { createdAt, timestamptz, updatedAt } from "./columns";
 
 /** Who did what: owner/admin actions and notable system decisions. */
 export const auditEvents = pgTable(
@@ -46,4 +54,16 @@ export const requestRateLimits = pgTable(
 export const jobTicks = pgTable("job_ticks", {
   id: text("id").primaryKey(),
   lastTickAt: timestamptz("last_tick_at").notNull(),
+});
+
+/**
+ * Reference exchange rates for display (the European Central Bank's daily rates), as units of
+ * each currency per euro. Fetched only once the owner has chosen a display currency.
+ */
+export const exchangeRates = pgTable("exchange_rates", {
+  currency: text("currency").primaryKey(),
+  perEur: doublePrecision("per_eur").notNull(),
+  /** The day the rate is for (YYYY-MM-DD). */
+  rateDate: text("rate_date").notNull(),
+  updatedAt: updatedAt(),
 });

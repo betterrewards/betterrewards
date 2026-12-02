@@ -29,6 +29,8 @@ export const scheduleEnvShape = {
   APPLE_IAP_SYNC_CRON: cron("0 */12 * * *"),
   /** Twice-daily Google Play reconciliation (voided purchases + targeted subscription renewal polling). */
   GOOGLE_PLAY_SYNC_CRON: cron("15 */12 * * *"),
+  /** Daily reference exchange rates (published by the ECB around 16:00 CET). */
+  EXCHANGE_RATES_CRON: cron("30 15 * * *"),
   /** Network sync (listings, applications, decisions) and the daily report. */
   NETWORK_SYNC_CRON: cron("*/2 * * * *"),
   NETWORK_REPORT_CRON: cron("20 0 * * *"),
@@ -58,6 +60,7 @@ export function jobSchedules(
     { queue: QUEUES.payoutSync, cron: env.PAYOUT_SYNC_CRON },
     { queue: QUEUES.appleIapSync, cron: env.APPLE_IAP_SYNC_CRON },
     { queue: QUEUES.googlePlaySync, cron: env.GOOGLE_PLAY_SYNC_CRON },
+    { queue: QUEUES.exchangeRates, cron: env.EXCHANGE_RATES_CRON },
     { queue: QUEUES.networkSync, cron: network ? env.NETWORK_SYNC_CRON : "" },
     { queue: QUEUES.networkReport, cron: network ? env.NETWORK_REPORT_CRON : "" },
   ];

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { DISPLAY_CURRENCIES } from "@betterrewards/core";
 import { useTranslations } from "use-intl";
 import { AdminSettingsTabs } from "~/components/admin-sub-nav";
 import { Card, Field, nativeSelectClass, PageHeader, useAction } from "~/components/kit";
@@ -31,6 +32,7 @@ function SettingsPage() {
   const [about, setAbout] = useState(data.settings?.about ?? "");
   const [partnerTerms, setPartnerTerms] = useState(data.settings?.partnerTerms ?? "");
   const [payoutDay, setPayoutDay] = useState(String(data.settings?.payoutDay ?? ""));
+  const [displayCurrency, setDisplayCurrency] = useState(data.settings?.displayCurrency ?? "");
 
   return (
     <>
@@ -54,6 +56,8 @@ function SettingsPage() {
                       autoApprovePartners: autoApprove,
                       payoutMinimums: minimums,
                       payoutDay: payoutDay ? Number(payoutDay) : null,
+                      displayCurrency:
+                        DISPLAY_CURRENCIES.find((code) => code === displayCurrency) ?? null,
                     },
                   }),
                 tc("saved"),
@@ -111,6 +115,26 @@ function SettingsPage() {
                 value={partnerTerms}
                 onChange={(e) => setPartnerTerms(e.target.value)}
               />
+            </Field>
+            <Field
+              label={t("displayCurrency")}
+              hint={t("displayCurrencyHint")}
+              htmlFor="settings-display-currency"
+            >
+              <select
+                id="settings-display-currency"
+                className={nativeSelectClass}
+                disabled={!isOwner}
+                value={displayCurrency}
+                onChange={(e) => setDisplayCurrency(e.target.value)}
+              >
+                <option value="">{t("displayCurrencyNone")}</option>
+                {DISPLAY_CURRENCIES.map((code) => (
+                  <option key={code} value={code}>
+                    {code.toUpperCase()}
+                  </option>
+                ))}
+              </select>
             </Field>
             <label className="flex items-center gap-2 text-sm">
               <input

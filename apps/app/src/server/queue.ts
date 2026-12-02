@@ -27,6 +27,8 @@ export const QUEUES = {
   appleIapSync: "apple-iap-sync",
   /** Low-frequency Google Play reconciliation (voidedpurchases.list + targeted expiry-based renewal polling). */
   googlePlaySync: "google-play-sync",
+  /** Daily reference exchange rates for the display currency (only once one is chosen). */
+  exchangeRates: "exchange-rates",
   /** Send one notification email. data: services/notifications Notification */
   notification: "notification",
 } as const;
