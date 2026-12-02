@@ -10,7 +10,8 @@ on:
       task:
         description: "check: API regression and readiness probe. discover: listen on the RTDN subscription and describe test purchases made meanwhile. lifecycle: buy a subscription on a device and upgrade it while the run takes it through renewal and a refund with revoke over RTDN, and record a replay fixture. reconcile: the same without Pub/Sub, through the app's report and the reconciliation job. partial: buy a subscription, then refund part of it in Play Console. chargeback: buy with the test card that approves then charges back, and observe for up to 2 hours. observe: buy a subscription, then measure for up to 5 hours when Google reports a refund without revoke."
         type: choice
-        options: [check, discover, lifecycle, reconcile, partial, chargeback, observe, voided, order]
+        options:
+          [check, discover, lifecycle, reconcile, partial, chargeback, observe, voided, order]
         default: check
       order_id:
         description: "order: a GPA.… order id to read with orders.get"
