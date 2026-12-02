@@ -125,8 +125,11 @@ export function appleMilliunitsToMinor(priceMilliunits: number, currency = "usd"
   return Math.round(priceMilliunits / 10);
 }
 
-/** Maps an App Store Server Notification V2 type into a ledger action. */
-export function classifyAppleNotification(notificationType: string): AppleNotificationAction {
+/** Maps an App Store Server Notification V2 type (and subtype) into a ledger action. */
+export function classifyAppleNotification(
+  notificationType: string,
+  subtype?: string,
+): AppleNotificationAction {
   switch (notificationType) {
     case "TEST":
       return "test";
@@ -142,6 +145,11 @@ export function classifyAppleNotification(notificationType: string): AppleNotifi
       return "refund_reversed";
     case "EXPIRED":
       return "subscription_ended";
+    // An upgrade takes effect at once: a new billing period, paid by the transaction it carries
+    // (the unused part of the old one is refunded to the customer by Apple, prorated). A
+    // downgrade waits for the next renewal, which DID_RENEW reports.
+    case "DID_CHANGE_RENEWAL_PREF":
+      return subtype === "UPGRADE" ? "earning" : "ignore";
     default:
       return "ignore";
   }

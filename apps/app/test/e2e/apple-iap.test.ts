@@ -517,6 +517,101 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     });
   });
 
+  it("an upgrade earns on its new transaction from the notification alone; a downgrade waits for the renewal", async () => {
+    const chain = createTestAppleChain();
+    const { partnerId, clickId } = await seedPartnerAndClick("uma");
+    const appAccountToken = clickIdToAppAccountToken(clickId)!;
+    await saveAppleIapConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      bundleId: BUNDLE_ID,
+      keyId: "HGQ5L79GPT",
+      issuerId: "2721d40f-17b2-4792-8b93-8cde24d66872",
+      privateKeyPem: DUMMY_KEY_PEM,
+      actorUserId: "usr_owner",
+    });
+    const now = new Date();
+    const tx = (id: string, product: string, price: number, at: number) =>
+      chain.signJws({
+        transactionId: id,
+        originalTransactionId: "2000000300000001",
+        bundleId: BUNDLE_ID,
+        productId: `${BUNDLE_ID}.${product}`,
+        type: "Auto-Renewable Subscription",
+        transactionReason: "PURCHASE",
+        inAppOwnershipType: "PURCHASED",
+        appAccountToken,
+        price,
+        currency: "USD",
+        environment: "Sandbox",
+        purchaseDate: now.getTime() + at,
+      });
+    const standard = tx("2000000300000001", "standard.monthly", 4990, 0);
+    const pro = tx("2000000300000002", "pro.monthly", 9990, 60_000);
+    const notify = (uuid: string, type: string, subtype: string, signedTransactionInfo: string) =>
+      chain.signJws({
+        notificationType: type,
+        subtype,
+        notificationUUID: uuid,
+        version: "2.0",
+        signedDate: now.getTime() + 60_000,
+        data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo },
+      });
+    const client = makeFakeAppleClient({
+      transactions: { "2000000300000001": standard, "2000000300000002": pro },
+      historyPages: [
+        [
+          {
+            signedPayload: notify(
+              "00000000-0000-0000-0000-000000000301",
+              "SUBSCRIBED",
+              "INITIAL_BUY",
+              standard,
+            ),
+            sendAttempts: [],
+          },
+          {
+            signedPayload: notify(
+              "00000000-0000-0000-0000-000000000302",
+              "DID_CHANGE_RENEWAL_PREF",
+              "UPGRADE",
+              pro,
+            ),
+            sendAttempts: [],
+          },
+          {
+            // Back to standard: it takes effect at the next renewal, which earns then.
+            signedPayload: notify(
+              "00000000-0000-0000-0000-000000000303",
+              "DID_CHANGE_RENEWAL_PREF",
+              "DOWNGRADE",
+              pro,
+            ),
+            sendAttempts: [],
+          },
+        ],
+      ],
+    });
+    const sync = await syncAppleNotificationHistory({
+      db,
+      env: BASE_ENV,
+      jobs,
+      client,
+      now: () => now,
+      trustedRootFingerprints: [chain.rootFingerprint],
+    });
+    expect(sync).toMatchObject({ fetched: 3, processed: 3, failed: 0 });
+    const earnings = (await db.select().from(commissionEntries))
+      .filter((row) => row.partnerId === partnerId)
+      .map((row) => `${row.paymentKey} ${row.amount} ${row.state}`)
+      .toSorted();
+    // 20% of $4.99 and of $9.99, on one referral.
+    expect(earnings).toEqual([
+      "apple:2000000300000001 99 pending",
+      "apple:2000000300000002 199 pending",
+    ]);
+  });
+
   it("rejects untrusted signatures, environment mismatch, bundleId mismatch, and missing transactions", async () => {
     const chain = createTestAppleChain();
     const envLive: AppleIapEnv = {

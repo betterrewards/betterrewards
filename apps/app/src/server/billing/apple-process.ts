@@ -232,7 +232,7 @@ async function translateAppleNotification(input: {
   now: Date;
 }): Promise<CanonicalBillingEvent> {
   const { notification, transaction, renewalInfo } = input.verified;
-  const action = classifyAppleNotification(notification.notificationType);
+  const action = classifyAppleNotification(notification.notificationType, notification.subtype);
   const occurredAt = transaction?.purchaseDate
     ? new Date(transaction.purchaseDate)
     : notification.signedDate

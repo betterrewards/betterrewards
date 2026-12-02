@@ -49,6 +49,9 @@ describe("@betterrewards/apple-iap helpers", () => {
     expect(classifyAppleNotification("REVOKE")).toBe("reversal");
     expect(classifyAppleNotification("EXPIRED")).toBe("subscription_ended");
     expect(classifyAppleNotification("PRICE_INCREASE")).toBe("ignore");
+    expect(classifyAppleNotification("DID_CHANGE_RENEWAL_PREF", "UPGRADE")).toBe("earning");
+    expect(classifyAppleNotification("DID_CHANGE_RENEWAL_PREF", "DOWNGRADE")).toBe("ignore");
+    expect(classifyAppleNotification("DID_CHANGE_RENEWAL_PREF")).toBe("ignore");
   });
 });
 
