@@ -17,7 +17,7 @@ import {
 // LIFECYCLE_MODE=live (default), with the tester at the device:
 // - the tester subscribes; the run reports the purchase as the app does (POST
 //   /api/track/conversion with the attribution id and the app's appAccountToken): it is
-//   attributed to the partner's click and earns 30%
+//   attributed to the partner's click and earns 30% (a free trial: nothing until it converts)
 // - the tester upgrades: DID_CHANGE_RENEWAL_PREF (UPGRADE) carries the new transaction, and the
 //   sync job earns on it without the app reporting it
 // - the tester downgrades (effective at the next renewal: nothing earns now), then turns off
@@ -411,10 +411,15 @@ try {
     );
     await waitFor("a referral", () => db(`select id from referrals where click_id = '${clickId}'`));
     check(true, "the purchase is attributed to the partner's click");
-    check(
-      ledgerFor(clickId).some((row) => row.includes(`apple:${bought.transactionId}`)),
-      `it earns 30%: ${ledgerFor(clickId).join(", ")}`,
-    );
+    if ((bought.price ?? 0) > 0) {
+      check(
+        ledgerFor(clickId).some((row) => row.includes(`apple:${bought.transactionId}`)),
+        `it earns 30%: ${ledgerFor(clickId).join(", ")}`,
+      );
+    } else {
+      // A free trial pays nothing: the referral waits for the first paid period (followup).
+      check(ledgerFor(clickId).length === 0, "a free trial earns nothing yet");
+    }
 
     step("the tester upgrades: the sync job earns on the new transaction");
     console.info(
@@ -430,12 +435,20 @@ try {
       upgraded && upgraded.transactionId !== bought.transactionId,
       `DID_CHANGE_RENEWAL_PREF/UPGRADE carries a new transaction (${upgraded?.productId}, ${upgraded?.transactionReason})`,
     );
-    await waitFor(
-      "the upgrade's commission",
-      () => ledgerFor(clickId).some((row) => row.includes(`apple:${upgraded?.transactionId}`)),
-      240_000,
-    );
-    check(true, `the sync job earns on it: ${ledgerFor(clickId).join(", ")}`);
+    if ((upgraded?.price ?? 0) > 0) {
+      await waitFor(
+        "the upgrade's commission",
+        () => ledgerFor(clickId).some((row) => row.includes(`apple:${upgraded?.transactionId}`)),
+        240_000,
+      );
+      check(true, `the sync job earns on it: ${ledgerFor(clickId).join(", ")}`);
+    } else {
+      await sleep(120_000);
+      check(
+        !ledgerFor(clickId).some((row) => row.includes(`apple:${upgraded?.transactionId}`)),
+        "an upgrade still in the free trial pays nothing, and earns nothing",
+      );
+    }
 
     step("the tester downgrades: it waits for the next renewal");
     console.info(
