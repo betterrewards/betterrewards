@@ -334,7 +334,8 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     const syncDupRes = await syncAppleNotificationHistory(opts);
     expect(syncDupRes).toMatchObject({ fetched: 2, processed: 0, duplicates: 2, failed: 0 });
 
-    // 3. Refund reported directly via reportAppleConversion (when Apple marks revocationDate) voids pending tx1
+    // 3. Refund reported directly via reportAppleConversion (when Apple marks revocationDate)
+    // reverses pending tx1: Apple can take a refund back, so the commission is not voided
     txStore["2000000100000001"] = tx1Refunded;
     const refundRes = await reportAppleConversion({
       ...opts,
@@ -343,14 +344,35 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(refundRes).toMatchObject({
       ok: true,
       type: "REFUND",
-      outcome: { result: "voided" },
+      outcome: { result: "reversed", amount: -entry1!.amount },
     });
-    const [voidedEntry] = await db
+    const reversalsOfTx1 = () =>
+      db.select().from(commissionEntries).where(eq(commissionEntries.reversesEntryId, entry1!.id));
+    expect((await reversalsOfTx1()).map((entry) => entry.state)).toEqual(["pending"]);
+
+    // 3b. Apple takes the refund back (REFUND_REVERSED): the reversal is voided, the commission back
+    const refundReversedPayload = chain.signJws({
+      notificationType: "REFUND_REVERSED",
+      notificationUUID: "00000000-0000-0000-0000-000000000007",
+      version: "2.0",
+      signedDate: now.getTime(),
+      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: tx1 },
+    });
+    const reversedSync = await syncAppleNotificationHistory({
+      ...opts,
+      client: makeFakeAppleClient({
+        historyPages: [[{ signedPayload: refundReversedPayload, sendAttempts: [] }]],
+      }),
+      skipDateCheck: true,
+    });
+    expect(reversedSync).toMatchObject({ processed: 1, failed: 0 });
+    const [restoredReversal] = await reversalsOfTx1();
+    expect(restoredReversal).toMatchObject({ state: "void", voidReason: "refund_reversed" });
+    const [restoredEntry] = await db
       .select()
       .from(commissionEntries)
       .where(eq(commissionEntries.id, entry1!.id));
-    expect(voidedEntry?.state).toBe("void");
-    expect(voidedEntry?.voidReason).toBe("apple_refund");
+    expect(restoredEntry?.state).toBe("pending");
 
     // 4. After hold period approval, REVOKE + EXPIRED via history sync respect Q4 freeze & mark expired
     const afterHold = new Date(now.getTime() + 15 * 86_400_000);
@@ -402,7 +424,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
 
     // Event log tracks all processed transaction reports + history notifications
     const events = await listBillingProviderEvents(db, "apple_iap");
-    expect(events).toHaveLength(7);
+    expect(events).toHaveLength(8);
 
     await disconnectAppleIapConfig(db, BASE_ENV, "usr_owner");
     expect((await readAppleIapConfig(db, BASE_ENV)).enabled).toBe(false);

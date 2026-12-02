@@ -107,6 +107,22 @@ export type CanonicalBillingEvent =
        * without tax (the commission's base). Absent, the whole payment is refunded.
        */
       refunded?: { amountMinor: number; ofMinor: number };
+      /**
+       * The provider can take the refund back (Apple's REFUND_REVERSED): a reversal is appended
+       * rather than the commission voided, since void entries never come back.
+       */
+      reversible?: boolean;
+      extraOutcome?: Record<string, unknown>;
+    }
+  | {
+      kind: "transaction.refund_reversed";
+      provider: BillingProviderName;
+      eventId: string;
+      eventType: string;
+      environment: string;
+      transactionId?: string | null;
+      originalTransactionId?: string | null;
+      paymentKey: string;
       extraOutcome?: Record<string, unknown>;
     }
   | {
@@ -208,6 +224,7 @@ async function reverseEarning(
     eventId: string;
     now: Date;
     refunded?: { amountMinor: number; ofMinor: number };
+    reversible?: boolean;
   },
 ): Promise<CanonicalOutcome | null> {
   const [earning] = await tx
@@ -236,6 +253,7 @@ async function reverseEarning(
     chargeAmount,
     reversedAmount: input.refunded?.amountMinor ?? chargeAmount,
     now: input.now,
+    voidWhenFull: !input.reversible,
   });
   if (plan.action === "none") {
     return { result: "skipped", reason: plan.reason, entryId: earning.id };
@@ -466,6 +484,53 @@ export async function applyCanonicalBillingEvent(input: {
       : { result: "skipped", reason: "customer_not_referred", ...event.extraOutcome };
   }
 
+  if (event.kind === "transaction.refund_reversed") {
+    const outcome = await input.db.transaction(async (tx): Promise<CanonicalOutcome> => {
+      await lockPayment(tx, event.paymentKey);
+      const keys = samePaymentKeys(event.paymentKey);
+      const [earning] = await tx
+        .select()
+        .from(commissionEntries)
+        .where(
+          and(eq(commissionEntries.kind, "earning"), inArray(commissionEntries.paymentKey, keys)),
+        )
+        .for("update");
+      if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
+      // The reversals the payment's refunds appended, unless paid out already.
+      const refunds = await tx
+        .select({ id: billingProviderEvents.id })
+        .from(billingProviderEvents)
+        .where(inArray(billingProviderEvents.refundedPaymentKey, keys));
+      const refundIds = new Set(refunds.map((row) => row.id));
+      const reversals = (
+        await tx
+          .select()
+          .from(commissionEntries)
+          .where(eq(commissionEntries.reversesEntryId, earning.id))
+      ).filter(
+        (entry) =>
+          (entry.state === "pending" || entry.state === "approved") &&
+          entry.stripeEventId !== null &&
+          refundIds.has(entry.stripeEventId),
+      );
+      if (reversals.length === 0) {
+        return { result: "skipped", reason: "nothing_to_restore", entryId: earning.id };
+      }
+      const ids = reversals.map((entry) => entry.id);
+      await tx
+        .update(commissionEntries)
+        .set({ state: "void", voidReason: "refund_reversed" })
+        .where(
+          and(
+            inArray(commissionEntries.id, ids),
+            inArray(commissionEntries.state, ["pending", "approved"]),
+          ),
+        );
+      return { result: "restored", entryId: earning.id, voidedReversals: ids };
+    });
+    return { ...outcome, ...event.extraOutcome };
+  }
+
   if (event.kind === "transaction.refunded") {
     const outcome = await input.db.transaction(async (tx) => {
       await lockPayment(tx, event.paymentKey);
@@ -478,6 +543,7 @@ export async function applyCanonicalBillingEvent(input: {
           eventId: event.eventId,
           now: input.now,
           refunded: event.refunded,
+          reversible: event.reversible,
         })) ?? { result: "skipped", reason: "no_earning_for_payment" }
       );
     });
@@ -594,7 +660,11 @@ export async function applyCanonicalBillingEvent(input: {
 
     // The payment's refund may have been delivered first.
     const [refund] = await tx
-      .select({ id: billingProviderEvents.id, reason: billingProviderEvents.refundReason })
+      .select({
+        id: billingProviderEvents.id,
+        reason: billingProviderEvents.refundReason,
+        provider: billingProviderEvents.provider,
+      })
       .from(billingProviderEvents)
       .where(
         and(inArray(billingProviderEvents.refundedPaymentKey, samePaymentKeys(event.paymentKey))),
@@ -609,6 +679,7 @@ export async function applyCanonicalBillingEvent(input: {
             reason: refund.reason ?? "refund",
             eventId: refund.id,
             now: input.now,
+            reversible: refund.provider === "apple_iap",
           })),
         }
       : null;

@@ -74,6 +74,7 @@ export type AppleNotificationAction =
   | "test"
   | "earning"
   | "reversal"
+  | "refund_reversed"
   | "subscription_ended"
   | "ignore";
 
@@ -136,6 +137,9 @@ export function classifyAppleNotification(notificationType: string): AppleNotifi
     case "REFUND":
     case "REVOKE":
       return "reversal";
+    // Apple took a refund back after the customer disputed it: the money is the developer's again.
+    case "REFUND_REVERSED":
+      return "refund_reversed";
     case "EXPIRED":
       return "subscription_ended";
     default:

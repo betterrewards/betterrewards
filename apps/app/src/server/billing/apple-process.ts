@@ -325,6 +325,31 @@ async function translateAppleNotification(input: {
       originalTransactionId,
       paymentKey: applePaymentKey(transaction.transactionId),
       reason: notification.notificationType === "REVOKE" ? "apple_revoke" : "apple_refund",
+      // Apple can take a refund back (REFUND_REVERSED): reverse rather than void.
+      reversible: true,
+    };
+  }
+
+  if (action === "refund_reversed") {
+    if (!transaction) {
+      return {
+        kind: "ignored",
+        provider: "apple_iap",
+        eventId: input.eventId,
+        eventType: notification.notificationType,
+        environment: input.environment,
+        reason: "missing_transaction",
+      };
+    }
+    return {
+      kind: "transaction.refund_reversed",
+      provider: "apple_iap",
+      eventId: input.eventId,
+      eventType: notification.notificationType,
+      environment: input.environment,
+      transactionId,
+      originalTransactionId,
+      paymentKey: applePaymentKey(transaction.transactionId),
     };
   }
 
@@ -504,6 +529,7 @@ export async function reportAppleConversion(input: {
       originalTransactionId: transaction.originalTransactionId,
       paymentKey: applePaymentKey(transaction.transactionId),
       reason: "apple_refund",
+      reversible: true,
     };
   } else {
     const purchasedAt = transaction.purchaseDate ? new Date(transaction.purchaseDate) : now;
