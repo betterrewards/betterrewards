@@ -51,7 +51,7 @@ describe("@betterrewards/google-play helpers", () => {
     ).toBe("earning");
     expect(
       classifyGooglePlaySubscriptionNotification(GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.REVOKED),
-    ).toBe("reversal");
+    ).toBe("subscription_ended");
     expect(
       classifyGooglePlaySubscriptionNotification(GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.EXPIRED),
     ).toBe("subscription_ended");

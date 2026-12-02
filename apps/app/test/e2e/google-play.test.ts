@@ -309,7 +309,8 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     expect(voidedEntry?.state).toBe("void");
     expect(voidedEntry?.voidReason).toBe("google_play_voided");
 
-    // 5. After hold period approval, REVOKED respects Q4 (frozen_after_approval)
+    // 5. REVOKED ends the subscription; it names no order, so it reverses nothing (the refund
+    // comes with its order through VOIDED_PURCHASE, voided purchases or the order's state)
     const afterHold = new Date(now.getTime() + 15 * 86_400_000);
     await approveDue(db, afterHold);
     const revokeRes = await ingestGooglePlayWebhook({
@@ -324,9 +325,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       }),
     });
     expect(revokeRes.status).toBe(200);
-    expect(await revokeRes.json()).toMatchObject({
-      outcome: { result: "skipped", reason: "frozen_after_approval" },
-    });
+    expect(await revokeRes.json()).toMatchObject({ outcome: { result: "subscription_ended" } });
 
     // 6. EXPIRED marks referral ended
     const expRes = await ingestGooglePlayWebhook({

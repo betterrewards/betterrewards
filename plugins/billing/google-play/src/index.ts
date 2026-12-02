@@ -125,7 +125,11 @@ export function googlePlayMoneyToMinor(money: GooglePlayMoney): number {
   return Math.round(units * 100 + nanos / 10_000_000);
 }
 
-/** Maps a Google Play RTDN subscription notification code into a ledger action. */
+/**
+ * Maps a Google Play RTDN subscription notification code into a ledger action. REVOKED ends the
+ * subscription: it names no order, and the refund that comes with it is reported, with its order,
+ * by VOIDED_PURCHASE, voided purchases and the order's state.
+ */
 export function classifyGooglePlaySubscriptionNotification(
   notificationType: number,
 ): "earning" | "reversal" | "subscription_ended" | "ignore" {
@@ -135,7 +139,6 @@ export function classifyGooglePlaySubscriptionNotification(
     case GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.RECOVERED:
       return "earning";
     case GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.REVOKED:
-      return "reversal";
     case GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.EXPIRED:
       return "subscription_ended";
     default:

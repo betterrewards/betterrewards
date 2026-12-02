@@ -193,21 +193,12 @@ async function translateSubscriptionSnapshot(input: {
     ? [primaryKey, googlePlayCustomerKey(sub.linkedPurchaseToken)]
     : [primaryKey];
 
-  if (sub.subscriptionState === "SUBSCRIPTION_STATE_REVOKED") {
-    return {
-      kind: "transaction.refunded",
-      provider: "google_play",
-      eventId,
-      eventType,
-      environment,
-      transactionId: sub.latestOrderId,
-      originalTransactionId: purchaseToken,
-      paymentKey: googlePlayPaymentKey(sub.latestOrderId),
-      reason: "google_play_revoked",
-    };
-  }
-
-  if (sub.subscriptionState === "SUBSCRIPTION_STATE_EXPIRED") {
+  // A revoked subscription has ended; which order was refunded is told by the order itself
+  // (voided purchases and orders.get), not by the subscription's latest order.
+  if (
+    sub.subscriptionState === "SUBSCRIPTION_STATE_EXPIRED" ||
+    sub.subscriptionState === "SUBSCRIPTION_STATE_REVOKED"
+  ) {
     return {
       kind: "subscription.expired",
       provider: "google_play",
