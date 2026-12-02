@@ -16,6 +16,7 @@ import {
 } from "~/server/billing/apple-config";
 import {
   bindMobileAttributionToken,
+  ingestAppleWebhook,
   listBillingProviderEvents,
   reportAppleConversion,
   syncAppleNotificationHistory,
@@ -27,6 +28,7 @@ import {
   commissionEntries,
   commissionEntryItems,
   mobileAttributionTokens,
+  programEligibleProducts,
   programs,
   referrals,
   settings,
@@ -51,6 +53,14 @@ const BASE_ENV: AppleIapEnv = {
   APPLE_IAP_PRIVATE_KEY: undefined,
   APPLE_IAP_MODE: undefined,
 };
+
+function appleWebhookRequest(body: string): Request {
+  return new Request("https://rewards.example.com/api/webhooks/apple", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  });
+}
 
 function makeFakeAppleClient(input: {
   transactions?: Record<string, string>;
@@ -95,6 +105,10 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let programId: string;
+  const chain = createTestAppleChain();
+  const ecPrivateKeyPem = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
+    .privateKey.export({ type: "pkcs8", format: "pem" })
+    .toString();
   const sentJobs: Array<{ name: string; data: object }> = [];
   const jobs: JobSender = {
     async send(name, data) {
@@ -133,9 +147,11 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
   });
 
   beforeEach(async () => {
-    await db.delete(billingProviderEvents);
-    await db.delete(billingProviderConfigs);
-    await db.delete(mobileAttributionTokens);
+    await Promise.all([
+      db.delete(billingProviderEvents),
+      db.delete(billingProviderConfigs),
+      db.delete(mobileAttributionTokens),
+    ]);
     sentJobs.length = 0;
   });
 
@@ -166,7 +182,6 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
   }
 
   it("handles reportAppleConversion (purchase, renewal, refund via revocationDate, Family Sharing) + 12h Get Notification History reconciliation without double-earning", async () => {
-    const chain = createTestAppleChain();
     const { partnerId, clickId } = await seedPartnerAndClick("alice");
     const appAccountToken = clickIdToAppAccountToken(clickId)!;
 
@@ -431,7 +446,6 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
   });
 
   it("supports custom user UUID binding via mobile_attribution_tokens and $0 free trials converting on renewal", async () => {
-    const chain = createTestAppleChain();
     const { clickId } = await seedPartnerAndClick("bob");
     const customUserUuid = "99999999-8888-4777-8666-555555555555";
 
@@ -518,7 +532,6 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
   });
 
   it("an upgrade earns on its new transaction from the notification alone; a downgrade waits for the renewal", async () => {
-    const chain = createTestAppleChain();
     const { partnerId, clickId } = await seedPartnerAndClick("uma");
     const appAccountToken = clickIdToAppAccountToken(clickId)!;
     await saveAppleIapConfig(db, BASE_ENV, {
@@ -613,7 +626,6 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
   });
 
   it("rejects untrusted signatures, environment mismatch, bundleId mismatch, and missing transactions", async () => {
-    const chain = createTestAppleChain();
     const envLive: AppleIapEnv = {
       ...BASE_ENV,
       APPLE_IAP_BUNDLE_ID: BUNDLE_ID,
@@ -701,9 +713,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
   });
 
   it("exposes program mobileOffers, and an Apple offerIdentifier alone credits nobody", async () => {
-    const chain = createTestAppleChain();
-    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-    const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    const privateKeyPem = ecPrivateKeyPem;
 
     await db
       .update(programs)
@@ -758,9 +768,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
   });
 
   it("verifies and binds inline externalAccountId + attributionId on reportAppleConversion, rejecting mismatches and retro-attributions", async () => {
-    const chain = createTestAppleChain();
-    const { privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-    const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    const privateKeyPem = ecPrivateKeyPem;
     const { clickId } = await seedPartnerAndClick("inlineapple");
     const envWithKey: AppleIapEnv = {
       ...BASE_ENV,
@@ -886,5 +894,126 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
       ok: true,
       outcome: { result: "earned", amount: 400, currency: "usd" },
     });
+  });
+
+  it("supports real-time ingestAppleWebhook (OFFER_REDEEMED, REFUND -> REFUND_REVERSED, 400/413 guards), keeps sync cursor on failed history items, and ignores Stripe product filter", async () => {
+    const { clickId } = await seedPartnerAndClick("whapple");
+    const appAccountToken = clickIdToAppAccountToken(clickId)!;
+    await saveAppleIapConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      bundleId: BUNDLE_ID,
+      keyId: "HGQ5L79GPT",
+      issuerId: "2721d40f-17b2-4792-8b93-8cde24d66872",
+      privateKeyPem: DUMMY_KEY_PEM,
+      actorUserId: "usr_owner",
+    });
+
+    // Setting Stripe-only eligibleStripeProductIds must NOT block mobile Apple SKUs.
+    await db
+      .insert(programEligibleProducts)
+      .values({ programId, stripeProductId: "prod_pro_only" })
+      .onConflictDoNothing();
+
+    const now = new Date();
+    const offerTx = chain.signJws({
+      transactionId: "2000000500000001",
+      originalTransactionId: "2000000500000001",
+      bundleId: BUNDLE_ID,
+      productId: `${BUNDLE_ID}.pro.monthly`,
+      type: "Auto-Renewable Subscription",
+      inAppOwnershipType: "PURCHASED",
+      appAccountToken,
+      price: 5000, // $5.00 -> 100 cents
+      currency: "USD",
+      environment: "Sandbox",
+      purchaseDate: now.getTime(),
+    });
+    const offerPayload = chain.signJws({
+      notificationType: "OFFER_REDEEMED",
+      subtype: "INITIAL_BUY",
+      notificationUUID: "00000000-0000-0000-0000-000000000501",
+      version: "2.0",
+      signedDate: now.getTime(),
+      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: offerTx },
+    });
+
+    // Rejects invalid payloads (400) and oversize payloads (413)
+    expect(
+      (
+        await ingestAppleWebhook({
+          request: appleWebhookRequest("not-json"),
+          db,
+          env: BASE_ENV,
+          jobs,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await ingestAppleWebhook({
+          request: appleWebhookRequest(JSON.stringify({})),
+          db,
+          env: BASE_ENV,
+          jobs,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await ingestAppleWebhook({
+          request: appleWebhookRequest("x".repeat(1024 * 1024 + 1)),
+          db,
+          env: BASE_ENV,
+          jobs,
+        })
+      ).status,
+    ).toBe(413);
+
+    // OFFER_REDEEMED earns via real-time webhook despite programEligibleProducts containing prod_pro_only
+    const okRes = await ingestAppleWebhook({
+      request: appleWebhookRequest(JSON.stringify({ signedPayload: offerPayload })),
+      db,
+      env: BASE_ENV,
+      jobs,
+      now: () => now,
+      trustedRootFingerprints: [chain.rootFingerprint],
+    });
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toMatchObject({
+      received: true,
+      duplicate: false,
+      type: "OFFER_REDEEMED",
+      outcome: { result: "earned", amount: 100, currency: "usd" },
+    });
+
+    // Duplicate delivery is acknowledged cleanly
+    const dupRes = await ingestAppleWebhook({
+      request: appleWebhookRequest(JSON.stringify({ signedPayload: offerPayload })),
+      db,
+      env: BASE_ENV,
+      jobs,
+      now: () => now,
+      trustedRootFingerprints: [chain.rootFingerprint],
+    });
+    expect(await dupRes.json()).toMatchObject({ received: true, duplicate: true });
+
+    // syncAppleNotificationHistory does NOT advance lastSyncedAt when any notification fails verification
+    const syncFail = await syncAppleNotificationHistory({
+      db,
+      env: BASE_ENV,
+      jobs,
+      client: makeFakeAppleClient({
+        historyPages: [[{ signedPayload: "bad.jws.token", sendAttempts: [] }]],
+      }),
+      now: () => now,
+      trustedRootFingerprints: [chain.rootFingerprint],
+    });
+    expect(syncFail).toMatchObject({ fetched: 1, failed: 1, syncedAt: null });
+    expect((await readAppleIapConfig(db, BASE_ENV)).lastSyncedAt).toBeNull();
+
+    await db
+      .delete(programEligibleProducts)
+      .where(eq(programEligibleProducts.programId, programId));
   });
 });

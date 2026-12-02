@@ -152,18 +152,86 @@ export async function snapshotSetup(db: Database): Promise<RecordedFixture["setu
   return setup;
 }
 
+/** Tables mutated during replay; cleared between runs on a reused test database. */
+const RUNTIME_TABLES = [
+  "commission_entry_events",
+  "commission_entry_items",
+  "commission_entries",
+  "referrals",
+  "billing_provider_events",
+  "billing_provider_configs",
+  "stripe_events",
+  "audit_events",
+  "payout_items",
+  "payouts",
+  "payout_batches",
+  "webhook_deliveries",
+  "request_rate_limits",
+] as const;
+
+/** Setup tables that replay itself can write (`settings.attributionVerifiedAt`, inline token bindings). */
+const MUTABLE_SETUP_TABLES = ["settings", "mobile_attribution_tokens"] as const;
+
+const REPLAY_STRIPE_VERIFIER = new Stripe("sk_test_replay_recorded_fixture");
+
+async function insertSetupTables(
+  tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
+  setup: RecordedFixture["setup"],
+  tables: readonly string[],
+) {
+  await tx.execute(sql`set local session_replication_role = replica`);
+  for (const table of tables) {
+    const tableRows = setup[table] ?? [];
+    if (tableRows.length === 0) continue;
+    await tx.execute(
+      sql`insert into ${sql.identifier(table)} select * from json_populate_recordset(null::${sql.identifier(table)}, ${JSON.stringify(tableRows)}::json)`,
+    );
+  }
+}
+
 async function loadSetup(db: Database, setup: RecordedFixture["setup"]) {
   await db.transaction(async (tx) => {
-    // Rows are inserted table by table; foreign keys hold in the source, so skip their checks.
     await tx.execute(sql`set local session_replication_role = replica`);
     for (const table of SETUP_TABLES) {
       const tableRows = setup[table] ?? [];
-      if (tableRows.length === 0) continue;
       await tx.execute(sql`delete from ${sql.identifier(table)}`);
+      if (tableRows.length === 0) continue;
       await tx.execute(
         sql`insert into ${sql.identifier(table)} select * from json_populate_recordset(null::${sql.identifier(table)}, ${JSON.stringify(tableRows)}::json)`,
       );
     }
+  });
+}
+
+/**
+ * Resets a throwaway replay database in one transaction using TRUNCATE (temporarily suspending the
+ * ledger's truncate guard, then re-enabling it before replay runs). When `skipStaticSetup` is true
+ * (reusing the same fixture on this database), static tables like `programs`, `partners`, and
+ * `clicks` are preserved intact.
+ */
+export async function resetReplayDatabase(
+  db: Database,
+  fixture: RecordedFixture,
+  options: { skipStaticSetup?: boolean } = {},
+): Promise<void> {
+  const tablesToReset = options.skipStaticSetup
+    ? [...RUNTIME_TABLES, ...MUTABLE_SETUP_TABLES]
+    : [...RUNTIME_TABLES, ...SETUP_TABLES];
+  const tablesToInsert = options.skipStaticSetup ? MUTABLE_SETUP_TABLES : SETUP_TABLES;
+  const truncateList = sql.join(
+    tablesToReset.map((table) => sql.identifier(table)),
+    sql`, `,
+  );
+
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql.raw("alter table commission_entries disable trigger commission_entries_no_truncate"),
+    );
+    await tx.execute(sql`truncate table ${truncateList} restart identity cascade`);
+    await tx.execute(
+      sql.raw("alter table commission_entries enable trigger commission_entries_no_truncate"),
+    );
+    await insertSetupTables(tx, fixture.setup, tablesToInsert);
   });
 }
 
@@ -432,12 +500,15 @@ export async function replay(
   fixture: RecordedFixture,
   deliveries: readonly Delivery[],
   stripe: Stripe | null,
+  options: { skipSetup?: boolean } = {},
 ): Promise<ReplayResult> {
-  await loadSetup(db, fixture.setup);
+  if (!options.skipSetup) await loadSetup(db, fixture.setup);
   const jobs: JobSender = { send: async () => {} };
   let now = new Date(0);
+  let lastApprovedAtMs = -1;
+  let deliveredAny = false;
   const gateway = stripe ? createStripeGateway(stripe) : null;
-  const verifier = new Stripe("sk_test_replay_recorded_fixture");
+  const verifier = REPLAY_STRIPE_VERIFIER;
   const rcEnv: RevenueCatEnv = {
     AUTH_SECRET: REPLAY_AUTH_SECRET,
     PREVIOUS_AUTH_SECRET: undefined,
@@ -567,8 +638,12 @@ export async function replay(
   };
   for (const delivery of deliveries) {
     if (delivery.receivedAt > now) now = delivery.receivedAt;
-    await approveDue(db, now);
+    if (deliveredAny && now.getTime() > lastApprovedAtMs) {
+      await approveDue(db, now);
+      lastApprovedAtMs = now.getTime();
+    }
     const error = await deliver(delivery.index);
+    deliveredAny = true;
     if (error) pending.set(delivery.index, error);
     else if (pending.size > 0) await retryPending();
   }

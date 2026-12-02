@@ -45,6 +45,7 @@ describe("@betterrewards/apple-iap helpers", () => {
     expect(classifyAppleNotification("SUBSCRIBED")).toBe("earning");
     expect(classifyAppleNotification("DID_RENEW")).toBe("earning");
     expect(classifyAppleNotification("ONE_TIME_CHARGE")).toBe("earning");
+    expect(classifyAppleNotification("OFFER_REDEEMED")).toBe("earning");
     expect(classifyAppleNotification("REFUND")).toBe("reversal");
     expect(classifyAppleNotification("REVOKE")).toBe("reversal");
     expect(classifyAppleNotification("EXPIRED")).toBe("subscription_ended");

@@ -90,8 +90,7 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
   });
 
   beforeEach(async () => {
-    await db.delete(billingProviderEvents);
-    await db.delete(billingProviderConfigs);
+    await Promise.all([db.delete(billingProviderEvents), db.delete(billingProviderConfigs)]);
     sentJobs.length = 0;
   });
 
@@ -793,5 +792,220 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
       // 20% of $59.99 less 10% tax ($6.00)
       outcome: { result: "earned", amount: 1079, currency: "usd", decision: "existing" },
     });
+  });
+
+  it("applies multiple out-of-order partial refunds before payment, supports APP_STORE REFUND_REVERSED, and handles first_payment after voided first purchase", async () => {
+    const { clickId } = await seedPartnerAndClick("rcedge");
+    await saveRevenueCatConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      webhookSecret: WEBHOOK_SECRET,
+      actorUserId: "usr_owner",
+    });
+
+    const t0 = new Date("2026-07-01T00:00:00Z");
+    const min = (m: number) => t0.getTime() + m * 60_000;
+    const send = async (event: Record<string, unknown>) => {
+      const res = await ingestRevenueCatWebhook({
+        db,
+        env: BASE_ENV,
+        jobs,
+        now: () => t0,
+        request: rcRequest({
+          environment: "SANDBOX",
+          store: "APP_STORE",
+          app_user_id: "user_rc_edge",
+          original_app_user_id: "user_rc_edge",
+          original_transaction_id: "orig_rc_edge",
+          product_id: "murmur_pro_monthly",
+          currency: "USD",
+          ...event,
+        }),
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { outcome: Record<string, unknown> }).outcome;
+    };
+
+    // 1. TWO partial refunds arrive BEFORE the payment
+    expect(
+      await send({
+        id: "evt_multi_r1",
+        type: "CANCELLATION",
+        cancel_reason: "CUSTOMER_SUPPORT",
+        transaction_id: "txn_multi_0",
+        price_in_purchased_currency: -4.99,
+      }),
+    ).toMatchObject({ result: "skipped", reason: "no_earning_for_payment" });
+    expect(
+      await send({
+        id: "evt_multi_r2",
+        type: "CANCELLATION",
+        cancel_reason: "CUSTOMER_SUPPORT",
+        transaction_id: "txn_multi_0",
+        price_in_purchased_currency: -2.0,
+      }),
+    ).toMatchObject({ result: "skipped", reason: "no_earning_for_payment" });
+
+    // Payment arrives -> BOTH partial refunds are applied (-99 and -40)!
+    expect(
+      await send({
+        id: "evt_multi_init",
+        type: "INITIAL_PURCHASE",
+        transaction_id: "txn_multi_0",
+        price_in_purchased_currency: 9.99,
+        purchased_at_ms: min(0),
+        expiration_at_ms: min(10),
+        subscriber_attributes: { betterrewards_referral: { value: clickId } },
+      }),
+    ).toMatchObject({ result: "earned", amount: 199 });
+
+    const [multiEarning] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.paymentKey, "rc:txn_multi_0"));
+    const multiReversals = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.reversesEntryId, multiEarning!.id));
+    expect(multiReversals.map((r) => r.amount).toSorted((a, b) => a - b)).toEqual([-99, -40]);
+
+    // 2. APP_STORE full refund creates a reversible reversal, and REFUND_REVERSED restores it
+    expect(
+      await send({
+        id: "evt_app_r1",
+        type: "RENEWAL",
+        transaction_id: "txn_app_rev",
+        price_in_purchased_currency: 10.0,
+        purchased_at_ms: min(10),
+        expiration_at_ms: min(20),
+      }),
+    ).toMatchObject({ result: "earned", amount: 200 });
+    expect(
+      await send({
+        id: "evt_app_refund",
+        type: "CANCELLATION",
+        cancel_reason: "CUSTOMER_SUPPORT",
+        transaction_id: "txn_app_rev",
+        price_in_purchased_currency: -10.0,
+      }),
+    ).toMatchObject({ result: "reversed", amount: -200 });
+    expect(
+      await send({
+        id: "evt_app_refund_reversed",
+        type: "REFUND_REVERSED",
+        transaction_id: "txn_app_rev",
+      }),
+    ).toMatchObject({ result: "restored" });
+
+    // 3. first_payment program: if first payment is voided by a full refund, next payment still earns
+    const firstProgramId = await createProgram(
+      db,
+      null,
+      {
+        name: "First Payment RC",
+        destinationUrl: "https://murmur.app/",
+        rate: { type: "percent", bps: 2000 },
+        duration: { kind: "first_payment" },
+        holdDays: 14,
+        attributionWindowDays: 90,
+        discount: null,
+        eligibleStripeProductIds: [],
+      },
+      "usr_owner",
+    );
+    const fpPartnerId = await createPartner(
+      db,
+      null,
+      {
+        programId: firstProgramId,
+        name: "FPRefund",
+        email: "fprefund@example.com",
+        externalId: null,
+        approve: true,
+      },
+      "usr_owner",
+    );
+    const fpCode = await findActiveCode(db, "fprefund");
+    const fpClickId = await recordClick(db, {
+      code: fpCode!,
+      source: "snippet",
+      landingUrl: "https://murmur.app/?via=fprefund",
+      userAgent: "Murmur/1.0",
+      ip: "203.0.113.88",
+      authSecret: AUTH_SECRET,
+    });
+    expect(fpPartnerId).toBeTruthy();
+
+    const sendFp = async (event: Record<string, unknown>) => {
+      const res = await ingestRevenueCatWebhook({
+        db,
+        env: BASE_ENV,
+        jobs,
+        now: () => t0,
+        request: rcRequest({
+          environment: "SANDBOX",
+          store: "RC_BILLING",
+          app_user_id: "user_rc_fp",
+          original_app_user_id: "user_rc_fp",
+          original_transaction_id: "orig_rc_fp",
+          product_id: "murmur_pro_monthly",
+          currency: "USD",
+          ...event,
+        }),
+      });
+      return ((await res.json()) as { outcome: Record<string, unknown> }).outcome;
+    };
+
+    expect(
+      await sendFp({
+        id: "evt_fp_1",
+        type: "INITIAL_PURCHASE",
+        transaction_id: "txn_fp_1",
+        price_in_purchased_currency: 10.0,
+        purchased_at_ms: min(0),
+        subscriber_attributes: { betterrewards_referral: { value: fpClickId } },
+      }),
+    ).toMatchObject({ result: "earned", amount: 200 });
+    expect(
+      await sendFp({
+        id: "evt_fp_void",
+        type: "CANCELLATION",
+        cancel_reason: "CUSTOMER_SUPPORT",
+        transaction_id: "txn_fp_1",
+        price_in_purchased_currency: -10.0,
+      }),
+    ).toMatchObject({ result: "voided" });
+    expect(
+      await sendFp({
+        id: "evt_fp_2",
+        type: "RENEWAL",
+        transaction_id: "txn_fp_2",
+        price_in_purchased_currency: 10.0,
+        purchased_at_ms: min(10),
+      }),
+    ).toMatchObject({ result: "earned", amount: 200 });
+    // And a third payment after a non-void earning is skipped by first_payment_only
+    expect(
+      await sendFp({
+        id: "evt_fp_3",
+        type: "RENEWAL",
+        transaction_id: "txn_fp_3",
+        price_in_purchased_currency: 10.0,
+        purchased_at_ms: min(20),
+      }),
+    ).toMatchObject({ result: "skipped", reason: "first_payment_only" });
+
+    // Oversize webhook returns 413
+    const tooBig = await ingestRevenueCatWebhook({
+      db,
+      env: BASE_ENV,
+      jobs,
+      request: new Request("https://rewards.example.com/api/webhooks/revenuecat", {
+        method: "POST",
+        headers: { authorization: `Bearer ${WEBHOOK_SECRET}` },
+        body: "x".repeat(1024 * 1024 + 1),
+      }),
+    });
+    expect(tooBig.status).toBe(413);
   });
 });

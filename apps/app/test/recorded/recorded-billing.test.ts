@@ -1,6 +1,8 @@
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import type { Stripe } from "stripe";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Database } from "~/server/db/index";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
 import {
   type Delivery,
@@ -10,6 +12,7 @@ import {
   type ReferralState,
   replay,
   reordered,
+  resetReplayDatabase,
   stripeApi,
 } from "./replay";
 
@@ -40,38 +43,87 @@ const withoutVoidReasons = (ledger: ReferralState[]) =>
     entries: state.entries.map((entry) => entry.replace(/ void \S+ /, " void ")),
   }));
 
-async function run(fixture: RecordedFixture, deliveries: Delivery[]) {
-  const scratch = await createTestDatabase();
-  try {
-    return await replay(
-      scratch.db,
-      fixture,
-      deliveries,
-      fixture.provider === "stripe" ? stripeApi({ replay: fixture.stripeApi ?? [] }) : null,
-    );
-  } finally {
-    await scratch.drop();
-  }
-}
+type DbSlot = {
+  db: Database;
+  drop: () => Promise<void>;
+  loadedSetup: RecordedFixture["setup"] | null;
+};
 
 describe.skipIf(!hasTestDatabase || files.length === 0)("recorded provider webhooks", () => {
+  const poolSize = Math.min(5, Math.max(1, files.length));
+  const idle: DbSlot[] = [];
+  const waiters: Array<(slot: DbSlot) => void> = [];
+  let allSlots: DbSlot[] = [];
+
+  beforeAll(async () => {
+    allSlots = await Promise.all(
+      Array.from({ length: poolSize }, async () => {
+        const { db, drop } = await createTestDatabase();
+        return { db, drop, loadedSetup: null };
+      }),
+    );
+    idle.push(...allSlots);
+  });
+
+  afterAll(async () => {
+    await Promise.all(allSlots.map((slot) => slot.drop()));
+  });
+
+  async function acquireSlot(): Promise<DbSlot> {
+    const slot = idle.pop();
+    if (slot) return slot;
+    return new Promise((resolve) => waiters.push(resolve));
+  }
+
+  function releaseSlot(slot: DbSlot): void {
+    const next = waiters.shift();
+    if (next) next(slot);
+    else idle.push(slot);
+  }
+
+  async function run(
+    fixture: RecordedFixture,
+    deliveries: Delivery[],
+    stripeClient: Stripe | null,
+  ) {
+    const slot = await acquireSlot();
+    try {
+      const skipStaticSetup = slot.loadedSetup === fixture.setup;
+      await resetReplayDatabase(slot.db, fixture, { skipStaticSetup });
+      slot.loadedSetup = fixture.setup;
+      return await replay(slot.db, fixture, deliveries, stripeClient, { skipSetup: true });
+    } catch (error) {
+      slot.loadedSetup = null;
+      throw error;
+    } finally {
+      releaseSlot(slot);
+    }
+  }
+
   for (const file of files) {
     const fixture = loadFixture(`${FIXTURES}${file}`);
+    const stripeClient =
+      fixture.provider === "stripe" ? stripeApi({ replay: fixture.stripeApi ?? [] }) : null;
 
     describe(`${file}: ${fixture.scenario}`, () => {
-      it("in the recorded order, reaches the live ledger", { timeout: 120_000 }, async () => {
-        const result = await run(fixture, inOrder(fixture.events));
-        expect(result.failed).toEqual([]);
-        expect(result.ledger).toEqual(fixture.expected);
-      });
+      it.concurrent(
+        "in the recorded order, reaches the live ledger",
+        { timeout: 120_000 },
+        async () => {
+          const result = await run(fixture, inOrder(fixture.events), stripeClient);
+          expect(result.failed).toEqual([]);
+          expect(result.ledger).toEqual(fixture.expected);
+        },
+      );
 
-      it(
+      it.concurrent(
         "with every event delivered twice, reaches the same ledger",
         { timeout: 120_000 },
         async () => {
           const result = await run(
             fixture,
             reordered(fixture.events, { seed: 1, duplicate: true, shuffle: false }),
+            stripeClient,
           );
           expect(result.failed).toEqual([]);
           expect(result.ledger).toEqual(fixture.expected);
@@ -79,11 +131,15 @@ describe.skipIf(!hasTestDatabase || files.length === 0)("recorded provider webho
       );
 
       for (const seed of SEEDS) {
-        it(
+        it.concurrent(
           `shuffled within delivery bursts (seed ${seed}), reaches the same ledger`,
           { timeout: 120_000 },
           async () => {
-            const result = await run(fixture, reordered(fixture.events, { seed, duplicate: true }));
+            const result = await run(
+              fixture,
+              reordered(fixture.events, { seed, duplicate: true }),
+              stripeClient,
+            );
             expect(result.failed).toEqual([]);
             expect(withoutVoidReasons(result.ledger)).toEqual(withoutVoidReasons(fixture.expected));
           },

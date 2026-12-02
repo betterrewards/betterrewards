@@ -455,4 +455,105 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
     const [cfg] = await db.select().from(settings);
     expect(cfg?.attributionVerifiedAt).toBeInstanceOf(Date);
   });
+
+  it("retries fresh out-of-order guest refunds, caps invoice commission at amount_paid, and supports legacy price.product fallback", async () => {
+    // 1. Out-of-order guest refund (customer: null) retries while fresh, then skips once stale
+    await expect(
+      deliver(
+        stripeEvent(
+          "charge.refunded",
+          chargeRefunded({
+            id: "ch_guest_early",
+            paymentIntent: "pi_guest_early",
+            amount: 4_000,
+            refunded: 4_000,
+          }),
+          T0,
+        ),
+      ),
+    ).rejects.toThrow(/retrying/);
+    expect(
+      await deliver(
+        stripeEvent(
+          "charge.refunded",
+          chargeRefunded({
+            id: "ch_guest_stale",
+            paymentIntent: "pi_guest_stale",
+            amount: 4_000,
+            refunded: 4_000,
+          }),
+          new Date(T0.getTime() - 20 * 60 * 1000),
+        ),
+      ),
+    ).toMatchObject({ result: "skipped", reason: "no_earning_for_payment" });
+
+    // 2. Invoice with customer credit balance (amount_paid 2000 < net line total 5000) scales to amount_paid
+    gateway.customerMetadata.set("cus_credit_bal", referralMetadata(clickId));
+    gateway.invoicePaymentIntents.set("in_credit_bal", "pi_credit_bal");
+    const creditOutcome = await deliver(
+      stripeEvent(
+        "invoice.paid",
+        {
+          ...invoicePaid({
+            id: "in_credit_bal",
+            customer: "cus_credit_bal",
+            subscription: "sub_credit_bal",
+            amount: 2_000,
+            product: "prod_pro",
+            paidAt: T0,
+            billingReason: "subscription_cycle",
+          }),
+          lines: {
+            has_more: false,
+            data: [
+              {
+                amount: 5_000,
+                discount_amounts: [],
+                taxes: [],
+                pricing: { price_details: { product: "prod_pro" } },
+              },
+            ],
+          },
+        },
+        T0,
+      ),
+    );
+    expect(creditOutcome).toMatchObject({ result: "earned", amount: 400 }); // 20% of 2_000 paid
+
+    // 3. Legacy Stripe API line.price.product fallback respects eligibleStripeProductIds
+    gateway.customerMetadata.set("cus_legacy_line", referralMetadata(clickId));
+    gateway.invoicePaymentIntents.set("in_legacy_line", "pi_legacy_line");
+    const legacyIneligible = await deliver(
+      stripeEvent(
+        "invoice.paid",
+        {
+          ...invoicePaid({
+            id: "in_legacy_line",
+            customer: "cus_legacy_line",
+            subscription: "sub_legacy_line",
+            amount: 5_000,
+            product: "prod_other",
+            paidAt: T0,
+            billingReason: "subscription_create",
+          }),
+          lines: {
+            has_more: false,
+            data: [
+              {
+                amount: 5_000,
+                discount_amounts: [],
+                taxes: [],
+                price: { product: "prod_other" },
+              } as never,
+            ],
+          },
+        },
+        T0,
+      ),
+    );
+    expect(legacyIneligible).toMatchObject({
+      result: "skipped",
+      reason: "no_commissionable_revenue",
+    });
+  });
 });

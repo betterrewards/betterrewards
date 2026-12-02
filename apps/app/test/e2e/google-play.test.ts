@@ -1,6 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import {
   GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION,
+  GooglePlayApiError,
   type GooglePlayClient,
 } from "@betterrewards/google-play";
 import { eq } from "drizzle-orm";
@@ -134,9 +135,11 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
   });
 
   beforeEach(async () => {
-    await db.delete(billingProviderEvents);
-    await db.delete(billingProviderConfigs);
-    await db.delete(mobileAttributionTokens);
+    await Promise.all([
+      db.delete(billingProviderEvents),
+      db.delete(billingProviderConfigs),
+      db.delete(mobileAttributionTokens),
+    ]);
     sentJobs.length = 0;
   });
 
@@ -1150,5 +1153,201 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       ok: true,
       outcome: { result: "earned", amount: 300, currency: "usd" },
     });
+  });
+
+  it("ignores Pending (purchaseState=2) one-time purchases, refuses 403 orders.get fallback on $0 trials, enforces fixed_months on renewal conversion reports, and ignores Stripe product filter", async () => {
+    await saveGooglePlayConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      packageName: PACKAGE_NAME,
+      serviceAccountJson,
+      webhookToken: WEBHOOK_TOKEN,
+      actorUserId: "usr_owner",
+    });
+
+    const fixedProgramId = await createProgram(
+      db,
+      null,
+      {
+        name: "Fixed 1 Month Android",
+        destinationUrl: "https://murmur.app/",
+        rate: { type: "percent", bps: 2000 },
+        duration: { kind: "fixed_months", months: 1 },
+        holdDays: 14,
+        attributionWindowDays: 90,
+        discount: null,
+        eligibleStripeProductIds: ["prod_stripe_only"],
+      },
+      "usr_owner",
+    );
+    const fixedPartnerId = await createPartner(
+      db,
+      null,
+      {
+        programId: fixedProgramId,
+        name: "FixedPartner",
+        email: "fixedgp@example.com",
+        externalId: null,
+        approve: true,
+      },
+      "usr_owner",
+    );
+    const activeCode = await findActiveCode(db, "fixedpartner");
+    const clickId = await recordClick(db, {
+      code: activeCode!,
+      source: "snippet",
+      landingUrl: "https://murmur.app/?via=fixedpartner",
+      userAgent: "Murmur/1.0 Android",
+      ip: "203.0.113.70",
+      authSecret: AUTH_SECRET,
+    });
+    expect(fixedPartnerId).toBeTruthy();
+
+    const t0 = new Date("2026-01-01T00:00:00Z");
+    const t2MonthsLater = new Date("2026-03-05T00:00:00Z");
+    let fixedRenewed = false;
+
+    const client: GooglePlayClient = {
+      packageName: PACKAGE_NAME,
+      async verifyCredentials() {
+        return { authenticated: true, packageName: PACKAGE_NAME };
+      },
+      async getProductPurchase() {
+        return {
+          orderId: "GPA.PENDING-0001",
+          purchaseState: 2, // Pending delayed payment (must NOT earn!)
+          obfuscatedExternalAccountId: clickId,
+          isTestPurchase: true,
+          purchaseTimeMillis: String(t0.getTime()),
+        };
+      },
+      async getOrder(orderId) {
+        if (orderId === "GPA.FORBIDDEN-0001") {
+          throw new GooglePlayApiError(403, "Caller does not have permission to view orders");
+        }
+        return {
+          orderId,
+          total: usd("10"),
+          lineItems: [],
+        };
+      },
+      async getSubscriptionV2(token) {
+        if (token === "gp_tok_403") {
+          return {
+            latestOrderId: "GPA.FORBIDDEN-0001",
+            subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+            obfuscatedExternalAccountId: clickId,
+            isTestPurchase: true,
+            startTime: t0.toISOString(),
+            lineItems: [
+              {
+                productId: "murmur_pro_monthly",
+                recurringPrice: usd("9", 990_000_000),
+              },
+            ],
+          };
+        }
+        if (fixedRenewed) {
+          return {
+            latestOrderId: "GPA.FIXED-0001..1",
+            subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+            obfuscatedExternalAccountId: clickId,
+            isTestPurchase: true,
+            startTime: t0.toISOString(),
+            lineItems: [
+              {
+                productId: "murmur_pro_monthly",
+                latestSuccessfulOrderId: "GPA.FIXED-0001..1",
+                expiryTime: new Date("2026-04-05T00:00:00Z").toISOString(),
+              },
+            ],
+          };
+        }
+        return {
+          latestOrderId: "GPA.FIXED-0001",
+          subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+          obfuscatedExternalAccountId: clickId,
+          isTestPurchase: true,
+          startTime: t0.toISOString(),
+          lineItems: [
+            {
+              productId: "murmur_pro_monthly",
+              latestSuccessfulOrderId: "GPA.FIXED-0001",
+              expiryTime: new Date("2026-02-01T00:00:00Z").toISOString(),
+            },
+          ],
+        };
+      },
+    };
+
+    // 1. Pending one-time purchase (purchaseState === 2) is ignored and earns nothing
+    const pendingRes = await reportGooglePlayConversion({
+      purchaseToken: "gp_otp_pending",
+      productId: "murmur_coins",
+      purchaseKind: "one_time",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client,
+      now: () => t0,
+    });
+    expect(pendingRes).toMatchObject({
+      ok: true,
+      type: "ONE_TIME_PENDING",
+      outcome: { result: "ignored", reason: "purchase_pending" },
+    });
+
+    // 2. orders.get 403 returns 502 instead of silently falling back to recurringPrice
+    const forbiddenRes = await reportGooglePlayConversion({
+      purchaseToken: "gp_tok_403",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client,
+      now: () => t0,
+    });
+    expect(forbiddenRes).toMatchObject({ ok: false, status: 502, code: "google_play_api_error" });
+
+    // 3. Initial purchase earns even when eligibleStripeProductIds has prod_stripe_only
+    const firstRes = await reportGooglePlayConversion({
+      purchaseToken: "gp_tok_fixed_init",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client,
+      now: () => t0,
+    });
+    expect(firstRes).toMatchObject({
+      ok: true,
+      outcome: { result: "earned", amount: 200, currency: "usd" },
+    });
+
+    // 4. Renewal reported 2+ months later via reportGooglePlayConversion uses `now` (not sub.startTime)
+    //    so fixed_months=1 enforces fixed_duration_elapsed!
+    fixedRenewed = true;
+    const renewRes = await reportGooglePlayConversion({
+      purchaseToken: "gp_tok_fixed_init",
+      db,
+      env: BASE_ENV,
+      jobs,
+      client,
+      now: () => t2MonthsLater,
+    });
+    expect(renewRes).toMatchObject({
+      ok: true,
+      outcome: { result: "skipped", reason: "fixed_duration_elapsed" },
+    });
+
+    // Also verify oversize RTDN payload returns 413
+    const tooBig = await ingestGooglePlayWebhook({
+      db,
+      env: BASE_ENV,
+      jobs,
+      request: new Request(
+        `https://rewards.example.com/api/webhooks/google-play?token=${WEBHOOK_TOKEN}`,
+        { method: "POST", body: "x".repeat(1024 * 1024 + 1) },
+      ),
+    });
+    expect(tooBig.status).toBe(413);
   });
 });
