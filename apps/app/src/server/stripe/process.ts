@@ -7,7 +7,6 @@ import {
   type NormalizedPayment,
   planEarning,
   planReversal,
-  settlePayment,
 } from "@betterrewards/core";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
@@ -377,13 +376,10 @@ async function handleCheckout(
   const isPaidOneTime =
     session.mode === "payment" && session.payment_status === "paid" && paymentIntentId !== null;
   const gateway = isPaidOneTime ? requireGateway(deps) : null;
-  const [lineItems, settlement] =
+  const lineItems =
     isPaidOneTime && gateway && paymentIntentId
-      ? await Promise.all([
-          gateway.listCheckoutLineItems(session.id),
-          gateway.getPaymentSettlement?.(paymentIntentId) ?? Promise.resolve(null),
-        ])
-      : [null, null];
+      ? await gateway.listCheckoutLineItems(session.id)
+      : null;
 
   return deps.db.transaction(async (tx) => {
     const { referral, decision } = await resolveReferral(tx, {
@@ -399,15 +395,7 @@ async function handleCheckout(
     const earning = await recordEarning(deps, tx, {
       referral,
       eventId,
-      payment: settlePayment(
-        {
-          paymentKey: paymentIntentId,
-          currency: session.currency,
-          occurredAt,
-          lineItems,
-        },
-        settlement,
-      ),
+      payment: { paymentKey: paymentIntentId, currency: session.currency, occurredAt, lineItems },
     });
     return { ...earning, referralId: referral.id, decision };
   });
@@ -430,9 +418,6 @@ async function handleInvoicePaid(
     : invoice.lines.data.map(invoiceLineToRevenue);
   const paymentIntentId = await gateway.getInvoicePaymentIntentId(invoice.id);
   const paymentKey = paymentIntentId ?? `invoice:${invoice.id}`;
-  const settlement = paymentIntentId
-    ? ((await gateway.getPaymentSettlement?.(paymentIntentId)) ?? null)
-    : null;
   const paidAt = invoice.status_transitions?.paid_at;
 
   // Attribution signals are only fetched when the customer has no referral yet: the customer's
@@ -462,15 +447,13 @@ async function handleInvoicePaid(
     const earning = await recordEarning(deps, tx, {
       referral,
       eventId,
-      payment: settlePayment(
-        {
-          paymentKey,
-          currency: invoice.currency,
-          occurredAt: paidAt ? new Date(paidAt * 1000) : occurredAt,
-          lineItems,
-        },
-        settlement,
-      ),
+      // Kept in the currency the customer paid in; reports convert for display only.
+      payment: {
+        paymentKey,
+        currency: invoice.currency,
+        occurredAt: paidAt ? new Date(paidAt * 1000) : occurredAt,
+        lineItems,
+      },
     });
     return { ...earning, referralId: referral.id, decision };
   });
@@ -500,7 +483,6 @@ async function handlePaymentIntentSucceeded(
   if (fromCheckout) return { result: "skipped", reason: "handled_by_checkout" };
   if (fromInvoice) return { result: "skipped", reason: "handled_by_invoice" };
 
-  const settlement = (await gateway.getPaymentSettlement?.(pi.id)) ?? null;
   const customerId = stripeIdOf(pi.customer);
   const customerKey = customerId ?? `guest:${pi.id}`;
   const piClickId = clickIdFromSignals({ metadata: pi.metadata });
@@ -534,15 +516,7 @@ async function handlePaymentIntentSucceeded(
     const earning = await recordEarning(deps, tx, {
       referral,
       eventId,
-      payment: settlePayment(
-        {
-          paymentKey: pi.id,
-          currency: pi.currency,
-          occurredAt,
-          lineItems,
-        },
-        settlement,
-      ),
+      payment: { paymentKey: pi.id, currency: pi.currency, occurredAt, lineItems },
     });
     return { ...earning, referralId: referral.id, decision };
   });

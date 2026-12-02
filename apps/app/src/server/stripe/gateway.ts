@@ -1,4 +1,4 @@
-import type { PaymentSettlement, RevenueLineItem } from "@betterrewards/core";
+import type { RevenueLineItem } from "@betterrewards/core";
 import { Stripe } from "stripe";
 import { checkoutLineItemToRevenue, invoiceLineToRevenue } from "./normalize";
 
@@ -23,11 +23,6 @@ export interface StripeGateway {
     paymentIntentId: string | null;
     customerId: string | null;
   }>;
-  /**
-   * Reads the Charge's BalanceTransaction to determine Stripe's settlement currency & gross
-   * settled amount. Requires `Charges: Read` and `Balance Transactions: Read`.
-   */
-  getPaymentSettlement?(paymentIntentId: string): Promise<PaymentSettlement | null>;
   /** Whether a Checkout Session owns this PaymentIntent (handled via checkout.session.completed). */
   hasCheckoutSessionForPaymentIntent?(paymentIntentId: string): Promise<boolean>;
   /** Whether a Stripe Invoice owns this PaymentIntent (handled via invoice.paid). */
@@ -136,25 +131,6 @@ export function createStripeGateway(stripe: Stripe): StripeGateway {
         amountRefunded: charge.amount_refunded,
         paymentIntentId: idOf(charge.payment_intent),
         customerId: idOf(charge.customer),
-      };
-    },
-
-    async getPaymentSettlement(paymentIntentId) {
-      const charges = await stripe.charges.list({
-        payment_intent: paymentIntentId,
-        limit: 1,
-        expand: ["data.balance_transaction"],
-      });
-      const charge = charges.data[0];
-      if (!charge) return null;
-      const bt = charge.balance_transaction;
-      if (!bt || typeof bt === "string") return null;
-      return {
-        chargeAmount: charge.amount,
-        chargeCurrency: charge.currency,
-        settledAmount: bt.amount,
-        settledCurrency: bt.currency,
-        exchangeRate: bt.exchange_rate,
       };
     },
 

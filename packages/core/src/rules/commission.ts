@@ -12,9 +12,14 @@ export const MAX_BPS = 10_000;
 export const MAX_HOLD_DAYS = 365;
 export const MAX_DURATION_MONTHS = 120;
 
-export type CommissionSkipReason = "no_commissionable_revenue" | "currency_mismatch";
+export type CommissionSkipReason = "no_commissionable_revenue";
 
-export type CommissionAmount = { amount: number; skipReason?: CommissionSkipReason };
+/** A commission in minor units of `currency`: the payment's for a percent rate, its own for a flat one. */
+export type CommissionAmount = {
+  amount: number;
+  currency: string;
+  skipReason?: CommissionSkipReason;
+};
 
 /**
  * Revenue a commission is computed from: eligible line items, net of tax, never negative.
@@ -35,20 +40,23 @@ export function calculateCommissionableRevenue(
   return Math.max(0, total);
 }
 
-/** Percent rates are floored to whole minor units. Flat rates never convert currencies. */
+/**
+ * Percent rates are floored to whole minor units of the payment's currency. A flat rate is paid
+ * as set, in its own currency, whatever the payment's (nothing is ever converted).
+ */
 export function calculateCommission(
   rate: CommissionRate,
   commissionableRevenue: number,
   paymentCurrency: string,
 ): CommissionAmount {
-  if (commissionableRevenue <= 0) return { amount: 0, skipReason: "no_commissionable_revenue" };
+  const currency = normalizeCurrency(rate.type === "flat" ? rate.currency : paymentCurrency);
+  if (commissionableRevenue <= 0) {
+    return { amount: 0, currency, skipReason: "no_commissionable_revenue" };
+  }
   if (rate.type === "percent") {
-    return { amount: Math.floor((commissionableRevenue * rate.bps) / MAX_BPS) };
+    return { amount: Math.floor((commissionableRevenue * rate.bps) / MAX_BPS), currency };
   }
-  if (normalizeCurrency(rate.currency) !== normalizeCurrency(paymentCurrency)) {
-    return { amount: 0, skipReason: "currency_mismatch" };
-  }
-  return { amount: rate.amount };
+  return { amount: rate.amount, currency };
 }
 
 export function resolveCommissionRule(

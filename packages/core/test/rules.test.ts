@@ -18,19 +18,19 @@ const program: ProgramTerms = {
 
 describe("calculateCommission (percent)", () => {
   it("floors percentage commissions in basis points", () => {
-    expect(calculateCommission({ type: "percent", bps: 2500 }, 10_000, "usd")).toEqual({
+    expect(calculateCommission({ type: "percent", bps: 2500 }, 10_000, "usd")).toMatchObject({
       amount: 2500,
     });
   });
 
   it("floors fractional minor units", () => {
-    expect(calculateCommission({ type: "percent", bps: 3333 }, 999, "usd")).toEqual({
+    expect(calculateCommission({ type: "percent", bps: 3333 }, 999, "usd")).toMatchObject({
       amount: 332,
     });
   });
 
   it("returns zero with a reason for non-positive revenue", () => {
-    expect(calculateCommission({ type: "percent", bps: 3000 }, 0, "usd")).toEqual({
+    expect(calculateCommission({ type: "percent", bps: 3000 }, 0, "usd")).toMatchObject({
       amount: 0,
       skipReason: "no_commissionable_revenue",
     });
@@ -41,17 +41,19 @@ describe("calculateCommission (flat)", () => {
   it("pays the flat amount once per payment in the same currency", () => {
     expect(
       calculateCommission({ type: "flat", amount: 1500, currency: "usd" }, 10_000, "USD"),
-    ).toEqual({ amount: 1500 });
+    ).toMatchObject({ amount: 1500 });
   });
 
-  it("does not convert currencies: a different payment currency earns nothing", () => {
+  it("pays a flat amount in its own currency, whatever the payment's (nothing is converted)", () => {
     expect(
       calculateCommission({ type: "flat", amount: 1500, currency: "usd" }, 10_000, "eur"),
-    ).toEqual({ amount: 0, skipReason: "currency_mismatch" });
+    ).toMatchObject({ amount: 1500, currency: "usd" });
   });
 
   it("earns nothing when there is no commissionable revenue", () => {
-    expect(calculateCommission({ type: "flat", amount: 1500, currency: "usd" }, 0, "usd")).toEqual({
+    expect(
+      calculateCommission({ type: "flat", amount: 1500, currency: "usd" }, 0, "usd"),
+    ).toMatchObject({
       amount: 0,
       skipReason: "no_commissionable_revenue",
     });

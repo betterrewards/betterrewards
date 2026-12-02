@@ -8,11 +8,6 @@ import {
 } from "./rules/commission";
 import { evaluateCommissionDuration } from "./rules/duration";
 import type { PartnerOverride, ProgramTerms, RevenueLineItem } from "./rules/types";
-import {
-  convertToSettlementCurrency,
-  normalizeCurrency,
-  type PaymentSettlement,
-} from "./shared/currency";
 
 /** A successful payment, normalized from a Stripe invoice, Checkout Session, or PaymentIntent. */
 export type NormalizedPayment = {
@@ -23,34 +18,11 @@ export type NormalizedPayment = {
   lineItems: readonly RevenueLineItem[];
 };
 
-/**
- * Re-expresses a payment and its line items in Stripe's settlement currency so multi-currency
- * checkouts (JPY, EUR, GBP, etc.) settle cleanly into the merchant's home currency.
- */
-export function settlePayment(
-  payment: NormalizedPayment,
-  settlement: PaymentSettlement | null,
-): NormalizedPayment {
-  if (!settlement) return payment;
-  const targetCurrency = normalizeCurrency(settlement.settledCurrency);
-  if (normalizeCurrency(payment.currency) === targetCurrency) return payment;
-  return {
-    ...payment,
-    currency: targetCurrency,
-    lineItems: payment.lineItems.map((line) => ({
-      ...line,
-      amount: convertToSettlementCurrency(line.amount, settlement),
-      taxAmount: convertToSettlementCurrency(line.taxAmount, settlement),
-    })),
-  };
-}
-
 export type EarningSkipReason =
   | "partner_cannot_earn"
   | "first_payment_only"
   | "fixed_duration_elapsed"
   | "no_commissionable_revenue"
-  | "currency_mismatch"
   | "zero_commission";
 
 export type EarningPlan =
@@ -96,7 +68,7 @@ export function planEarning(input: {
       partnerId: input.partnerId,
       referralId: input.referralId,
       amount: commission.amount,
-      currency: input.payment.currency,
+      currency: commission.currency,
       paymentKey: input.payment.paymentKey,
       holdDays: rule.holdDays,
       now: input.now,

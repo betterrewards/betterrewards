@@ -414,14 +414,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
     );
     expect(eligible).toMatchObject({ result: "earned", amount: 1_000 });
 
-    // Multi-currency settlement conversion (EUR -> USD)
-    gateway.paymentSettlements.set("pi_eur", {
-      chargeAmount: 10_000,
-      chargeCurrency: "eur",
-      settledAmount: 11_000,
-      settledCurrency: "usd",
-      exchangeRate: 1.1,
-    });
+    // A payment in another currency earns in that currency: nothing is converted
     const eur = await deliver(
       stripeEvent(
         "payment_intent.succeeded",
@@ -436,12 +429,12 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
         T0,
       ),
     );
-    expect(eur).toMatchObject({ result: "earned", amount: 2_200 });
+    expect(eur).toMatchObject({ result: "earned", amount: 2_000 });
     const [eurEntry] = await db
       .select()
       .from(commissionEntries)
       .where(eq(commissionEntries.paymentKey, "pi_eur"));
-    expect(eurEntry?.currency).toBe("usd");
+    expect(eurEntry?.currency).toBe("eur");
 
     // Owner install check via PaymentIntent
     const check = await deliver(

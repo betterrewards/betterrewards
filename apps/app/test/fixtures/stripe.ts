@@ -1,4 +1,4 @@
-import type { PaymentSettlement, RevenueLineItem } from "@betterrewards/core";
+import type { RevenueLineItem } from "@betterrewards/core";
 import type { StripeGateway } from "~/server/stripe/gateway";
 import { createStripeClient } from "~/server/stripe/gateway";
 
@@ -170,7 +170,6 @@ export class FakeStripeGateway implements StripeGateway {
   checkoutPaymentIntents = new Set<string>();
   invoiceManagedPaymentIntents = new Set<string>();
   checkoutLineItems = new Map<string, RevenueLineItem[]>();
-  paymentSettlements = new Map<string, PaymentSettlement>();
   charges = new Map<
     string,
     {
@@ -206,9 +205,6 @@ export class FakeStripeGateway implements StripeGateway {
     const charge = this.charges.get(chargeId);
     if (!charge) throw new Error(`unknown charge ${chargeId}`);
     return charge;
-  }
-  async getPaymentSettlement(paymentIntentId: string) {
-    return this.paymentSettlements.get(paymentIntentId) ?? null;
   }
   async hasCheckoutSessionForPaymentIntent(paymentIntentId: string) {
     return this.checkoutPaymentIntents.has(paymentIntentId);
