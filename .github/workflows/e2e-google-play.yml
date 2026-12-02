@@ -10,8 +10,14 @@ on:
       task:
         description: "check: API regression and readiness probe. discover: listen on the RTDN subscription and describe test purchases made meanwhile. lifecycle: buy a subscription on a device and upgrade it while the run takes it through renewal and a refund with revoke over RTDN, and record a replay fixture. reconcile: the same without Pub/Sub, through the app's report and the reconciliation job. observe: buy a subscription, then measure for up to 5 hours when Google reports a refund without revoke."
         type: choice
-        options: [check, discover, lifecycle, reconcile, observe]
+        options: [check, discover, lifecycle, reconcile, observe, voided]
         default: check
+      since:
+        description: "voided: list voided purchases since this ISO time, and those bought before until"
+        default: ""
+      until:
+        description: "voided: the end of the purchase window (ISO time, default now)"
+        default: ""
       wait_minutes:
         description: "discover: how long to listen. lifecycle, reconcile: how long to wait for the purchases"
         default: "15"
@@ -99,3 +105,9 @@ jobs:
           name: google-play-replay-fixture
           path: ${{ runner.temp }}/fixture/
           if-no-files-found: ignore
+      - name: Voided purchases since a time (read-only)
+        if: steps.key.outputs.present == 'true' && env.TASK == 'voided'
+        env:
+          SINCE: ${{ inputs.since }}
+          UNTIL: ${{ inputs.until }}
+        run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/voided.ts

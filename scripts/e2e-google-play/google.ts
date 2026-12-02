@@ -40,36 +40,45 @@ export function readGoogleEnv(): GoogleEnv {
 export type ApiResult = { status: number; json: Record<string, unknown>; message: string };
 
 export async function createGoogleApi(env: GoogleEnv) {
-  const now = Math.floor(Date.now() / 1000);
-  const input = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({
-    iss: env.clientEmail,
-    scope:
-      "https://www.googleapis.com/auth/androidpublisher https://www.googleapis.com/auth/pubsub",
-    aud: "https://oauth2.googleapis.com/token",
-    iat: now,
-    exp: now + 3600,
-  })}`;
-  const signature = createSign("RSA-SHA256").update(input).sign(env.privateKey, "base64url");
-  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: `${input}.${signature}`,
-    }),
-  });
-  const tokenBody: unknown = await tokenResponse.json();
-  const tokenJson = isRecord(tokenBody) ? tokenBody : {};
-  const accessToken = text(tokenJson.access_token);
-  if (!accessToken) {
-    throw new Error(`Google token: ${text(tokenJson.error_description) || tokenResponse.status}`);
+  /** Google's access tokens last an hour: long runs get a new one before it expires. */
+  let accessToken = "";
+  let expiresAt = 0;
+  async function token(): Promise<string> {
+    if (accessToken && Date.now() < expiresAt - 5 * 60_000) return accessToken;
+    const now = Math.floor(Date.now() / 1000);
+    const input = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({
+      iss: env.clientEmail,
+      scope:
+        "https://www.googleapis.com/auth/androidpublisher https://www.googleapis.com/auth/pubsub",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: now,
+      exp: now + 3600,
+    })}`;
+    const signature = createSign("RSA-SHA256").update(input).sign(env.privateKey, "base64url");
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion: `${input}.${signature}`,
+      }),
+    });
+    const tokenBody: unknown = await tokenResponse.json();
+    const tokenJson = isRecord(tokenBody) ? tokenBody : {};
+    accessToken = text(tokenJson.access_token);
+    if (!accessToken) {
+      throw new Error(`Google token: ${text(tokenJson.error_description) || tokenResponse.status}`);
+    }
+    expiresAt = Date.now() + Number(tokenJson.expires_in ?? 3600) * 1000;
+    return accessToken;
   }
+  await token();
 
   async function call(method: string, url: string, body?: object): Promise<ApiResult> {
     const response = await fetch(url, {
       method,
       headers: {
-        authorization: `Bearer ${accessToken}`,
+        authorization: `Bearer ${await token()}`,
         ...(body ? { "content-type": "application/json" } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
