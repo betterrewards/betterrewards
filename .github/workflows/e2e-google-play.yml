@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: "check: API regression and readiness probe. discover: listen on the RTDN subscription and describe test purchases made meanwhile. lifecycle: buy a subscription on a device and upgrade it while the run takes it through renewal and a refund with revoke over RTDN, and record a replay fixture. reconcile: the same without Pub/Sub, through the app's report and the reconciliation job. partial: buy a subscription, then refund part of it in Play Console. observe: buy a subscription, then measure for up to 5 hours when Google reports a refund without revoke."
+        description: "check: API regression and readiness probe. discover: listen on the RTDN subscription and describe test purchases made meanwhile. lifecycle: buy a subscription on a device and upgrade it while the run takes it through renewal and a refund with revoke over RTDN, and record a replay fixture. reconcile: the same without Pub/Sub, through the app's report and the reconciliation job. partial: buy a subscription, then refund part of it in Play Console. chargeback: buy with the test card that approves then charges back, and observe for up to 2 hours. observe: buy a subscription, then measure for up to 5 hours when Google reports a refund without revoke."
         type: choice
-        options: [check, discover, lifecycle, reconcile, partial, observe, voided, order]
+        options: [check, discover, lifecycle, reconcile, partial, chargeback, observe, voided, order]
         default: check
       order_id:
         description: "order: a GPA.… order id to read with orders.get"
@@ -48,7 +48,7 @@ jobs:
   google-play:
     runs-on: ubuntu-latest
     # observe waits up to 5 hours for Google to report a refund.
-    timeout-minutes: ${{ inputs.task == 'observe' && 340 || 75 }}
+    timeout-minutes: ${{ inputs.task == 'observe' && 340 || inputs.task == 'chargeback' && 160 || 75 }}
     env:
       GOOGLE_PLAY_PACKAGE_NAME: ${{ secrets.GOOGLE_PLAY_PACKAGE_NAME }}
       GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
@@ -89,10 +89,10 @@ jobs:
           WAIT_MINUTES: ${{ inputs.wait_minutes }}
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/discover.ts
       - name: Playwright library (drives the runner's Chrome)
-        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'observe')
+        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'chargeback' || env.TASK == 'observe')
         run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
       - name: Google Play lifecycle with a license tester's purchases
-        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'observe')
+        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'chargeback' || env.TASK == 'observe')
         env:
           PURCHASE_WAIT_MINUTES: ${{ inputs.wait_minutes }}
           PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
@@ -102,7 +102,7 @@ jobs:
         run: scripts/e2e-google-play/lifecycle.sh
       # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
       - name: Replay fixture of this run
-        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'observe') && always()
+        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'chargeback' || env.TASK == 'observe') && always()
         uses: actions/upload-artifact@v4
         with:
           name: google-play-replay-fixture

@@ -36,6 +36,11 @@ import {
 // (the API refunds whole orders only); the reconciliation job must reverse that share of the
 // commission, which only the order shows (PARTIALLY_REFUNDED, with its partial refund events).
 //
+// LIFECYCLE_MODE=chargeback: the purchase is paid with the license tester's "Test card, approves
+// then charges back"; the run reports for up to CHARGEBACK_MINUTES every notification Google sends
+// (PendingRefundReviewNotification included), the order's state and whether voided purchases
+// list it, then syncs once the order says refunded.
+//
 // LIFECYCLE_MODE=observe measures what reconciliation depends on: the purchase is refunded
 // without revoke, and the run reports when Google lists it in voided purchases and whether a
 // VOIDED_PURCHASE notification comes (for up to OBSERVE_MINUTES), then syncs once it is listed.
@@ -89,7 +94,9 @@ const OBSERVE = process.env.LIFECYCLE_MODE === "observe";
 const RECONCILE = process.env.LIFECYCLE_MODE === "reconcile";
 /** Runs where notifications only tell the run the purchase token, and are not forwarded. */
 const PARTIAL = process.env.LIFECYCLE_MODE === "partial";
-const RELAY_ONLY = RECONCILE || OBSERVE || PARTIAL;
+const CHARGEBACK = process.env.LIFECYCLE_MODE === "chargeback";
+const RELAY_ONLY = RECONCILE || OBSERVE || PARTIAL || CHARGEBACK;
+const CHARGEBACK_MS = Number(process.env.CHARGEBACK_MINUTES ?? "120") * 60_000;
 const PARTIAL_WAIT_MS = Number(process.env.PARTIAL_WAIT_MINUTES ?? "30") * 60_000;
 const OBSERVE_MS = Number(process.env.OBSERVE_MINUTES ?? "300") * 60_000;
 const SYNC_PATH = "job:google-play-sync";
@@ -256,7 +263,10 @@ async function readPurchase(token: string) {
   const sub = await read(subscriptionPath(token));
   if (sub.status === 200) {
     const orderId = latestOrderOf(sub.json);
-    if (orderId) await read(orderPath(orderId));
+    if (orderId) {
+      runOrders.add(orderId);
+      await read(orderPath(orderId));
+    }
   }
   return sub;
 }
@@ -293,6 +303,8 @@ const latest = (): Purchase => {
 const notifications: string[] = [];
 /** When each notification first arrived. */
 const notifiedAt = new Map<string, number>();
+/** The orders of this run's purchases. */
+const runOrders = new Set<string>();
 const runStart = Date.now();
 const relaying = { on: true };
 let dropped = 0;
@@ -308,6 +320,29 @@ async function relayOnce() {
     }
     if (isRecord(data.testNotification)) {
       console.info("  (Play Console test notification received)");
+      ack.push(ackId);
+      continue;
+    }
+    // Notifications of other kinds (a chargeback's PendingRefundReviewNotification) name an order.
+    const known = [
+      "subscriptionNotification",
+      "voidedPurchaseNotification",
+      "oneTimeProductNotification",
+      "testNotification",
+    ];
+    const other = Object.keys(data).find(
+      (key) => key.endsWith("Notification") && !known.includes(key),
+    );
+    if (other) {
+      const detail = isRecord(data[other]) ? data[other] : {};
+      const ours = runOrders.has(text(detail.orderId));
+      if (ours) {
+        notifications.push(`other ${other}`);
+        notifiedAt.set(`other ${other}`, Date.now());
+      }
+      console.info(
+        `  ${other} for ${ours ? "this run's order" : "another order"}: fields ${Object.keys(detail).join(", ")}; refundReason ${text(detail.refundReason) || "-"}`,
+      );
       ack.push(ackId);
       continue;
     }
@@ -486,9 +521,11 @@ try {
   await api.seek(SUBSCRIPTION, new Date());
   buyer.clickId = gail.clickId;
   console.info(
-    RELAY_ONLY
-      ? `  NOW: on a device signed in as a license tester, buy a monthly subscription in ${env.packageName} (for example standard) with a test card that always approves. Waiting ${PURCHASE_WAIT_MS / 60_000} minutes.`
-      : `  NOW: on a device signed in as a license tester, buy a monthly subscription in ${env.packageName} (for example standard) with a test card that always approves, then upgrade it to another tier (for example pro). Waiting ${PURCHASE_WAIT_MS / 60_000} minutes.`,
+    CHARGEBACK
+      ? `  NOW: on a device signed in as a license tester, buy a monthly subscription in ${env.packageName} (for example standard) with "Test card, approves then charges back". Waiting ${PURCHASE_WAIT_MS / 60_000} minutes.`
+      : RELAY_ONLY
+        ? `  NOW: on a device signed in as a license tester, buy a monthly subscription in ${env.packageName} (for example standard) with a test card that always approves. Waiting ${PURCHASE_WAIT_MS / 60_000} minutes.`
+        : `  NOW: on a device signed in as a license tester, buy a monthly subscription in ${env.packageName} (for example standard) with a test card that always approves, then upgrade it to another tier (for example pro). Waiting ${PURCHASE_WAIT_MS / 60_000} minutes.`,
   );
   await waitFor("the purchase", () => buyer.purchases.length > 0, PURCHASE_WAIT_MS);
   check(true, `purchase of ${latest().productId} received through RTDN`);
@@ -500,7 +537,66 @@ try {
     db(`select id from referrals where click_id = '${buyer.clickId}'`),
   );
   check(true, "the purchase is attributed to the partner's click");
-  if (PARTIAL) {
+  if (CHARGEBACK) {
+    const purchase = latest();
+    step("a chargeback: what does Google report, and when?");
+    const order = latestOrderOf((await api.subscription(purchase.token)) ?? {});
+    runOrders.add(order);
+    const startedAt = Date.now();
+    const after = (time: number) => `${((time - startedAt) / 60_000).toFixed(1)} min`;
+    const orderState = async () => {
+      const result = await api.call("GET", `${api.play}/orders/${encodeURIComponent(order)}`);
+      return result.status === 200 ? text(result.json.state) || "?" : `HTTP ${result.status}`;
+    };
+    let state = await orderState();
+    const timeline = [`order ${state} at ${after(Date.now())}`];
+    let refundedAt: number | null = state === "REFUNDED" ? Date.now() : null;
+    let listedAt: number | null = null;
+    let logged = 0;
+    while (
+      Date.now() - startedAt < CHARGEBACK_MS &&
+      (refundedAt === null || Date.now() - refundedAt < 30 * 60_000)
+    ) {
+      await sleep(60_000);
+      const next = await orderState();
+      if (next !== state) {
+        state = next;
+        timeline.push(`order ${state} at ${after(Date.now())}`);
+        console.info(`  the order's state: ${state} after ${after(Date.now())}`);
+        if (state === "REFUNDED" && refundedAt === null) refundedAt = Date.now();
+      }
+      if (listedAt === null && (await voidedPurchases(false)).includes(order)) {
+        listedAt = Date.now();
+        timeline.push(`voided purchases list it at ${after(listedAt)}`);
+        console.info(`  voided purchases list the order after ${after(listedAt)}`);
+      }
+      for (const name of notifications.slice(logged)) {
+        timeline.push(`notification ${name} at ${after(notifiedAt.get(name) ?? Date.now())}`);
+      }
+      logged = notifications.length;
+    }
+    const findings = [`Timeline: ${timeline.join("; ")}.`];
+    for (const finding of findings) console.info(`  observed: ${finding}`);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      appendFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `## Google Play: a chargeback\n\n${findings.join("\n\n")}\n`,
+      );
+    }
+    if (state === "REFUNDED") {
+      await syncNow(owner);
+      await waitFor(
+        "the charged-back order's commission to be void",
+        () =>
+          db(`select state from commission_entries where payment_key = 'gplay:${order}'`) ===
+          "void",
+        60_000,
+      );
+      check(true, "once the order says refunded, the reconciliation job voids its commission");
+    }
+    const cancel = await api.call("POST", cancelPath(purchase));
+    cancelled = cancel.status < 300;
+  } else if (PARTIAL) {
     const purchase = latest();
     step("a partial refund in Play Console: the reconciliation job reverses its share");
     const order = latestOrderOf((await api.subscription(purchase.token)) ?? {});
@@ -792,7 +888,7 @@ try {
   if (purchase && !cancelled) await api.call("POST", cancelPath(purchase));
 }
 
-if (!failed && !OBSERVE && process.env.RECORD_FIXTURE) {
+if (!failed && !OBSERVE && !CHARGEBACK && process.env.RECORD_FIXTURE) {
   console.info("\n== recording a replay fixture of the run");
   execFileSync("pnpm", ["exec", "tsx", "test/recorded/record.ts"], {
     stdio: "inherit",
