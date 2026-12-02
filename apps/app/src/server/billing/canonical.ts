@@ -28,6 +28,9 @@ export type BillingProviderName = "apple_iap" | "google_play" | "revenuecat";
 
 export type CanonicalOutcome = Record<string, unknown> & { result: string };
 
+/** How much of a payment a refund returns; see `transaction.refunded`. */
+export type Refunded = { amountMinor: number; ofMinor?: number; incremental?: boolean };
+
 export type CanonicalAttributionSignal = {
   clickId?: string | null;
   promotionCodePartnerId?: string | null;
@@ -103,10 +106,12 @@ export type CanonicalBillingEvent =
       paymentKey: string;
       reason: string;
       /**
-       * A partial refund: what the payment has had refunded so far, of what it charged, both
-       * without tax (the commission's base). Absent, the whole payment is refunded.
+       * A partial refund, without tax (the commission's base): what the payment has had
+       * refunded so far of what it charged (Google Play), or with `incremental`, this refund's
+       * own amount (RevenueCat), of the commission's revenue unless `ofMinor` says. Absent, the
+       * whole payment is refunded.
        */
-      refunded?: { amountMinor: number; ofMinor: number };
+      refunded?: Refunded;
       /**
        * The provider can take the refund back (Apple's REFUND_REVERSED): a reversal is appended
        * rather than the commission voided, since void entries never come back.
@@ -223,7 +228,7 @@ async function reverseEarning(
     reason: string;
     eventId: string;
     now: Date;
-    refunded?: { amountMinor: number; ofMinor: number };
+    refunded?: Refunded;
     reversible?: boolean;
   },
 ): Promise<CanonicalOutcome | null> {
@@ -244,14 +249,25 @@ async function reverseEarning(
     .from(commissionEntries)
     .where(eq(commissionEntries.reversesEntryId, earning.id));
 
-  // A partial refund reverses its share of the commission; amounts are cumulative, so a later
-  // or redelivered one appends only what is missing.
-  const chargeAmount = input.refunded?.ofMinor ?? earning.commissionableRevenue ?? earning.amount;
+  // A partial refund reverses its share of the commission. Cumulative amounts append only what
+  // is missing; an incremental one adds its own share to what is already reversed (its event is
+  // applied once). Refunds that add up to the payment void it (or reverse it all, if reversible).
+  const revenue = input.refunded?.ofMinor ?? earning.commissionableRevenue ?? earning.amount;
+  const alreadyReversed = reversals
+    .filter((entry) => entry.state !== "void")
+    .reduce((sum, entry) => sum - entry.amount, 0);
+  const share = input.refunded?.incremental
+    ? {
+        chargeAmount: earning.amount,
+        reversedAmount:
+          alreadyReversed +
+          (revenue > 0 ? Math.round((earning.amount * input.refunded.amountMinor) / revenue) : 0),
+      }
+    : { chargeAmount: revenue, reversedAmount: input.refunded?.amountMinor ?? revenue };
   const plan = planReversal({
     earning: toLedgerEntry(earning),
     existingReversals: reversals.map(toLedgerEntry),
-    chargeAmount,
-    reversedAmount: input.refunded?.amountMinor ?? chargeAmount,
+    ...share,
     now: input.now,
     voidWhenFull: !input.reversible,
   });
@@ -664,6 +680,7 @@ export async function applyCanonicalBillingEvent(input: {
         id: billingProviderEvents.id,
         reason: billingProviderEvents.refundReason,
         provider: billingProviderEvents.provider,
+        amountMinor: billingProviderEvents.refundAmountMinor,
       })
       .from(billingProviderEvents)
       .where(
@@ -680,6 +697,10 @@ export async function applyCanonicalBillingEvent(input: {
             eventId: refund.id,
             now: input.now,
             reversible: refund.provider === "apple_iap",
+            refunded:
+              refund.amountMinor === null
+                ? undefined
+                : { amountMinor: refund.amountMinor, incremental: true },
           })),
         }
       : null;
@@ -735,10 +756,14 @@ export async function recordAndApplyCanonicalEvent(input: {
       transactionId,
       originalTransactionId,
       status: "received",
-      // Kept for a payment recorded later: a whole refund only, since a partial one's share
-      // depends on the payment.
-      ...(event.kind === "transaction.refunded" && !event.refunded
-        ? { refundedPaymentKey: event.paymentKey, refundReason: event.reason }
+      // Kept for a payment recorded later: a whole refund, or an incremental one with its amount
+      // (a cumulative share is read again from the order).
+      ...(event.kind === "transaction.refunded" && (!event.refunded || event.refunded.incremental)
+        ? {
+            refundedPaymentKey: event.paymentKey,
+            refundReason: event.reason,
+            refundAmountMinor: event.refunded?.amountMinor ?? null,
+          }
         : {}),
     })
     // A delivery that failed is processed again when the provider redelivers it; anything

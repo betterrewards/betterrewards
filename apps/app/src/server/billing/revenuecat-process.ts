@@ -48,6 +48,21 @@ async function resolveClickIdFromBoundUserIds(
   return bound?.clickId ?? null;
 }
 
+/** A refund event's amount without tax, in minor units of the purchase's currency; 0 if none. */
+function refundMinor(event: RevenueCatEvent): number {
+  const inPurchased =
+    typeof event.price_in_purchased_currency === "number" &&
+    Boolean(event.currency && ISO_CURRENCY.test(event.currency));
+  const raw = Math.abs(inPurchased ? (event.price_in_purchased_currency ?? 0) : (event.price ?? 0));
+  if (raw <= 0) return 0;
+  const minor = revenueCatAmountToMinor(
+    raw,
+    inPurchased && event.currency ? event.currency : "usd",
+  );
+  const taxShare = Math.min(Math.max(event.tax_percentage ?? 0, 0), 1);
+  return minor - Math.round(minor * taxShare);
+}
+
 async function translateRevenueCatEvent(input: {
   db: Database;
   eventId: string;
@@ -118,6 +133,9 @@ async function translateRevenueCatEvent(input: {
       : input.now;
 
   if (action === "reversal") {
+    // A refund carries its own amount as a negative price; a partial one reverses its share.
+    // Without an amount, the whole payment is refunded.
+    const refundedMinor = refundMinor(event);
     return {
       kind: "transaction.refunded",
       provider: "revenuecat",
@@ -128,6 +146,7 @@ async function translateRevenueCatEvent(input: {
       originalTransactionId,
       paymentKey: revenueCatPaymentKey(event),
       reason: "revenuecat_refund",
+      ...(refundedMinor > 0 ? { refunded: { amountMinor: refundedMinor, incremental: true } } : {}),
     };
   }
 

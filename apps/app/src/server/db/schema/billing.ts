@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { clicks } from "./tracking";
 
@@ -62,6 +62,8 @@ export const billingProviderEvents = pgTable(
      */
     refundedPaymentKey: text("refunded_payment_key"),
     refundReason: text("refund_reason"),
+    /** A partial refund's own amount, without tax; null for a whole refund. */
+    refundAmountMinor: integer("refund_amount_minor"),
   },
   (table) => [
     index("billing_provider_events_provider_idx").on(table.provider, table.receivedAt),

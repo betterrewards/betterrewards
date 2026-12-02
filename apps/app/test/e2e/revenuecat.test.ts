@@ -539,6 +539,100 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
     expect(await deliver()).toMatchObject({ duplicate: true });
   });
 
+  it("reverses each partial refund's share, and keeps a partial refund delivered before its payment", async () => {
+    const { clickId } = await seedPartnerAndClick("rcgrace");
+    await saveRevenueCatConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      webhookSecret: WEBHOOK_SECRET,
+      actorUserId: "usr_owner",
+    });
+    const now = new Date();
+    const send = async (event: Record<string, unknown>) => {
+      const res = await ingestRevenueCatWebhook({
+        db,
+        env: BASE_ENV,
+        jobs,
+        now: () => now,
+        request: rcRequest({
+          environment: "SANDBOX",
+          store: "RC_BILLING",
+          app_user_id: "user_rc_partial",
+          original_app_user_id: "user_rc_partial",
+          original_transaction_id: "orig_rc_partial",
+          product_id: "murmur_pro_monthly",
+          currency: "USD",
+          ...event,
+        }),
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { outcome: Record<string, unknown> }).outcome;
+    };
+    const refund = (id: string, transactionId: string, amount: number) =>
+      send({
+        id,
+        type: "CANCELLATION",
+        cancel_reason: "CUSTOMER_SUPPORT",
+        transaction_id: transactionId,
+        price_in_purchased_currency: -amount,
+      });
+    const ledgerOf = async (paymentKey: string) => {
+      const rows = await db.select().from(commissionEntries);
+      const earning = rows.find((row) => row.paymentKey === paymentKey);
+      return [
+        earning,
+        ...rows
+          .filter((row) => earning && row.reversesEntryId === earning.id)
+          .toSorted((a, b) => b.amount - a.amount),
+      ].map((row) => `${row?.kind} ${row?.amount} ${row?.state}`);
+    };
+
+    // 20% of $9.99.
+    await send({
+      id: "evt_partial_init",
+      type: "INITIAL_PURCHASE",
+      transaction_id: "txn_partial_0",
+      price_in_purchased_currency: 9.99,
+      purchased_at_ms: now.getTime(),
+      subscriber_attributes: { betterrewards_referral: { value: clickId } },
+    });
+    // $4.99 back: 99 of 199. Then $2.00: 40 more. Then the last $3.00: it is all refunded.
+    expect(await refund("evt_partial_r1", "txn_partial_0", 4.99)).toMatchObject({
+      result: "reversed",
+      amount: -99,
+    });
+    expect(await refund("evt_partial_r2", "txn_partial_0", 2)).toMatchObject({
+      result: "reversed",
+      amount: -40,
+    });
+    expect(await ledgerOf("rc:txn_partial_0")).toEqual([
+      "earning 199 pending",
+      "reversal -40 pending",
+      "reversal -99 pending",
+    ]);
+    expect(await refund("evt_partial_r3", "txn_partial_0", 3)).toMatchObject({ result: "voided" });
+    expect(await ledgerOf("rc:txn_partial_0")).toEqual([
+      "earning 199 void",
+      "reversal -40 void",
+      "reversal -99 void",
+    ]);
+
+    // A partial refund delivered before its payment is kept with its amount.
+    expect(await refund("evt_partial_early", "txn_partial_1", 4.99)).toMatchObject({
+      result: "skipped",
+      reason: "no_earning_for_payment",
+    });
+    expect(
+      await send({
+        id: "evt_partial_renew",
+        type: "RENEWAL",
+        transaction_id: "txn_partial_1",
+        price_in_purchased_currency: 9.99,
+        purchased_at_ms: now.getTime() + 60_000,
+      }),
+    ).toMatchObject({ result: "earned", refunded: { result: "reversed", amount: -99 } });
+  });
+
   it("keeps a product change on the same referral, earning on the new product's price", async () => {
     const { clickId } = await seedPartnerAndClick("rcfrank");
     await saveRevenueCatConfig(db, BASE_ENV, {
