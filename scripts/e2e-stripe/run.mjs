@@ -960,8 +960,9 @@ try {
   disputed = await stripe("POST", `/invoices/${disputed.id}/finalize`);
   disputed = await stripe("POST", `/invoices/${disputed.id}/pay`);
   await processed("invoice.paid", disputed.id);
+  // The test card opens its dispute within seconds, so its reversal may already follow.
   check(
-    ledgerOf(disputeCustomer.id).join(",") === "earning 2000 pending",
+    ledgerOf(disputeCustomer.id)[0] === "earning 2000 pending",
     "the $100.00 payment earns $20.00, pending",
   );
   const dispute = await waitFor("dispute opened", async () => {
