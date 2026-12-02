@@ -32,6 +32,10 @@ import {
 // renewal through subscriptionsv2 and a refund without revoke on the order itself (orders.get),
 // and reads the cancelled subscription as expired at the period's end, which ends the referral.
 //
+// LIFECYCLE_MODE=partial: after the purchase the owner refunds part of the order in Play Console
+// (the API refunds whole orders only); the reconciliation job must reverse that share of the
+// commission, which only the order shows (PARTIALLY_REFUNDED, with its partial refund events).
+//
 // LIFECYCLE_MODE=observe measures what reconciliation depends on: the purchase is refunded
 // without revoke, and the run reports when Google lists it in voided purchases and whether a
 // VOIDED_PURCHASE notification comes (for up to OBSERVE_MINUTES), then syncs once it is listed.
@@ -84,7 +88,9 @@ const RUN = `br-e2e-${Date.now().toString(36)}`;
 const OBSERVE = process.env.LIFECYCLE_MODE === "observe";
 const RECONCILE = process.env.LIFECYCLE_MODE === "reconcile";
 /** Runs where notifications only tell the run the purchase token, and are not forwarded. */
-const RELAY_ONLY = RECONCILE || OBSERVE;
+const PARTIAL = process.env.LIFECYCLE_MODE === "partial";
+const RELAY_ONLY = RECONCILE || OBSERVE || PARTIAL;
+const PARTIAL_WAIT_MS = Number(process.env.PARTIAL_WAIT_MINUTES ?? "30") * 60_000;
 const OBSERVE_MS = Number(process.env.OBSERVE_MINUTES ?? "300") * 60_000;
 const SYNC_PATH = "job:google-play-sync";
 if (!WEBHOOK_TOKEN) throw new Error("GOOGLE_PLAY_WEBHOOK_TOKEN is required");
@@ -494,7 +500,54 @@ try {
     db(`select id from referrals where click_id = '${buyer.clickId}'`),
   );
   check(true, "the purchase is attributed to the partner's click");
-  if (OBSERVE) {
+  if (PARTIAL) {
+    const purchase = latest();
+    step("a partial refund in Play Console: the reconciliation job reverses its share");
+    const order = latestOrderOf((await api.subscription(purchase.token)) ?? {});
+    console.info(
+      `  NOW: in Play Console, Order management, refund part of the order just bought (not all of it, without removing the entitlement). Waiting ${PARTIAL_WAIT_MS / 60_000} minutes.`,
+    );
+    const partial = await waitFor(
+      "the order to say partially refunded",
+      async () => {
+        const result = await api.call("GET", `${api.play}/orders/${encodeURIComponent(order)}`);
+        return text(result.json.state) === "PARTIALLY_REFUNDED" ? result.json : null;
+      },
+      PARTIAL_WAIT_MS,
+    );
+    const history = isRecord(partial.orderHistory) ? partial.orderHistory : {};
+    const events = records(history.partialRefundEvents).map((event) => text(event.state));
+    check(true, `the order says partially refunded (partial refunds: ${events.join(", ")})`);
+    await waitFor(
+      "the partial refund to be processed",
+      async () => {
+        const result = await api.call("GET", `${api.play}/orders/${encodeURIComponent(order)}`);
+        const done = isRecord(result.json.orderHistory) ? result.json.orderHistory : {};
+        return records(done.partialRefundEvents).some(
+          (event) => text(event.state) === "PROCESSED_SUCCESSFULLY",
+        );
+      },
+      PARTIAL_WAIT_MS,
+    );
+    const before = ledger();
+    await syncNow(owner);
+    await waitFor(
+      "the partial refund's reversal",
+      () => ledger().some((row) => row.startsWith("reversal ")),
+      60_000,
+    );
+    const rows = ledger();
+    const earned = Number(/^earning (\d+)/.exec(before[0] ?? "")?.[1] ?? 0);
+    const reversed = rows
+      .filter((row) => row.startsWith("reversal "))
+      .reduce((sum, row) => sum - Number(row.split(" ")[1]), 0);
+    check(
+      reversed > 0 && reversed < earned && rows[0]?.endsWith(" pending"),
+      `the commission keeps what was not refunded (${rows.join(", ")})`,
+    );
+    const cancel = await api.call("POST", cancelPath(purchase));
+    cancelled = cancel.status < 300;
+  } else if (OBSERVE) {
     const purchase = latest();
     step("a refund without revoke: when does Google report it?");
     const order = latestOrderOf((await api.subscription(purchase.token)) ?? {});
@@ -746,9 +799,11 @@ if (!failed && !OBSERVE && process.env.RECORD_FIXTURE) {
     env: {
       ...process.env,
       PROVIDER: "google_play",
-      SCENARIO: RECONCILE
-        ? "Google Play without Pub/Sub: app report, then the reconciliation job finds a renewal, a refund without revoke on the order, and a cancelled subscription's end"
-        : "Google Play test subscription bought on a device: app report, upgrade, renewals, a refund with revoke before approval",
+      SCENARIO: PARTIAL
+        ? "Google Play without Pub/Sub: app report, then a partial refund in Play Console, which the reconciliation job reverses the share of"
+        : RECONCILE
+          ? "Google Play without Pub/Sub: app report, then the reconciliation job finds a renewal, a refund without revoke on the order, and a cancelled subscription's end"
+          : "Google Play test subscription bought on a device: app report, upgrade, renewals, a refund with revoke before approval",
       EVENTS_FILE: RECORD_EVENTS,
       GOOGLE_API_FILE: RECORD_GOOGLE_API,
       WEBHOOK_PATH: `/api/webhooks/google-play,/api/track/conversion,${SYNC_PATH}`,
