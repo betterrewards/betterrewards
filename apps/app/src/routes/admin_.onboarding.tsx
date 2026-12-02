@@ -1250,6 +1250,18 @@ const { appAccountToken, obfuscatedAccountId } = await br.getPurchaseAttribution
                   </a>
                 </Button>
                 <Button asChild size="sm" variant="ghost">
+                  <a href={DOCS.iosGuide} target="_blank" rel="noreferrer">
+                    iOS (Swift)
+                    <ExternalLink className="size-3.5" aria-hidden />
+                  </a>
+                </Button>
+                <Button asChild size="sm" variant="ghost">
+                  <a href={DOCS.androidGuide} target="_blank" rel="noreferrer">
+                    Android (Kotlin)
+                    <ExternalLink className="size-3.5" aria-hidden />
+                  </a>
+                </Button>
+                <Button asChild size="sm" variant="ghost">
                   <a href={DOCS.revenueCatGuide} target="_blank" rel="noreferrer">
                     RevenueCat
                     <ExternalLink className="size-3.5" aria-hidden />

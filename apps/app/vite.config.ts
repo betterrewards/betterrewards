@@ -23,8 +23,8 @@ if (target !== "node" && target !== "vercel" && target !== "cloudflare") {
 
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-/** Every 15 minutes works on every Vercel plan (Hobby allows no more often); Pro: "* * * * *". */
-const tickCron = process.env.BR_TICK_CRON || "*/15 * * * *";
+/** Daily works on every Vercel plan (Hobby allows once per day); Pro: "* * * * *". */
+const tickCron = process.env.BR_TICK_CRON || "0 6 * * *";
 
 async function platformPlugins(): Promise<PluginOption[]> {
   if (target === "cloudflare") {

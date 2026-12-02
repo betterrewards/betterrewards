@@ -20,14 +20,11 @@ The code is the same on both plans. The differences:
 | | Hobby (free) | Pro |
 |---|---|---|
 | Use | personal and non-commercial only ([Vercel's fair use guidelines](https://vercel.com/docs/limits/fair-use-guidelines)). Running a company's partner program is commercial use, so Hobby suits trying betterrewards out. | commercial use |
-| Schedule (`BR_TICK_CRON`) | at most every 15 minutes, with up to 15 minutes of jitter | down to every minute |
+| Schedule (`BR_TICK_CRON`) | once per day (`0 6 * * *` default, may fire anywhere within the hour) | down to every minute |
 | Function time | up to 300 seconds | up to 800 seconds |
 | Usage | 4 hours of active CPU and 1 million invocations a month included; above that, usage is paused, not billed | billed on demand |
 
-With a 15-minute schedule (the default, which works on both plans) nothing on the money path
-waits: sign-in emails, clicks, attribution, Stripe payments and the "you earned" email all
-happen within the request, or right after it. What can run up to about 30 minutes late on
-Hobby:
+With the daily default (`0 6 * * *`, which works on both plans without failing Hobby deploys) nothing on the money path waits: sign-in emails, clicks, attribution, billing events and the "you earned" email all happen within the request, or right after it. What can wait up to roughly a day on Hobby:
 
 - approving commissions after their hold period (counted in days, so it does not matter);
 - preparing the batch on the payout day (paying stays manual);
@@ -36,7 +33,7 @@ Hobby:
   earning at the end date right away; only the customer discount lingers;
 - betterrewards.network sync, if you use it.
 
-On Pro, set `BR_TICK_CRON` to `* * * * *` to run them every minute, as Docker does.
+On Pro, set `BR_TICK_CRON` to `* * * * *` (and redeploy) to run them every minute, as Docker does.
 
 ## One click
 
