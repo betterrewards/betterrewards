@@ -550,6 +550,15 @@ export const en = {
     approve: "Approve",
     reject: "Reject",
   },
+  reportCurrency: {
+    converted:
+      "Totals in {currency} at the European Central Bank's rates of {date}. Each commission keeps the currency it was paid in.",
+    noRates:
+      "Totals in {currency}. Exchange rates are not available yet, so other currencies are listed apart.",
+    notChosen:
+      "Totals in {currency}; other currencies are listed apart. Choose a display currency to add them up.",
+    chooseLink: "Choose in Settings",
+  },
   settings: {
     title: "Settings",
     more: "More",
@@ -1922,6 +1931,12 @@ export const zh: DeepStrings<Messages> = {
     awaitingConsent: "等待推广者共享资料",
     approve: "批准",
     reject: "拒绝",
+  },
+  reportCurrency: {
+    converted: "合计按欧洲央行 {date} 的汇率换算为 {currency}。每笔佣金仍保留付款时的原始货币。",
+    noRates: "合计以 {currency} 显示。汇率暂不可用，其他货币单独列出。",
+    notChosen: "合计以 {currency} 显示，其他货币单独列出。选择一个显示货币即可把它们合并换算。",
+    chooseLink: "去设置里选择",
   },
   settings: {
     title: "设置",

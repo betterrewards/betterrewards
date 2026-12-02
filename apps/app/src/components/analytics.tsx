@@ -1,5 +1,14 @@
 import { useLocale, useTranslations } from "use-intl";
-import { Card, ClicksChart, Empty, nativeSelectClass, Stat } from "~/components/kit";
+import {
+  Card,
+  ClicksChart,
+  Empty,
+  MoneyTotal,
+  nativeSelectClass,
+  ReportCurrencyNote,
+  Stat,
+  unconvertedText,
+} from "~/components/kit";
 import {
   Table,
   TableBody,
@@ -11,16 +20,25 @@ import {
 import { formatDate, formatMoney } from "~/lib/format";
 
 type Money = { currency: string; revenue: number; commission: number };
+type Total = {
+  currency: string;
+  amount: number;
+  unconverted: { currency: string; amount: number }[];
+};
 type Counters = {
   clicks: number;
   visits: number;
   customers: number;
   conversions: number;
+  /** Per currency, as paid. */
   money: Money[];
+  /** In the report currency. */
+  total: { revenue: Total; commission: Total };
 };
 type Report = {
   from: Date | string;
   to: Date | string;
+  reportCurrency: { currency: string; chosen: boolean; rateDate: string | null };
   totals: Counters;
   daily: { day: string; clicks: number; visits: number }[];
   byProgram: (Counters & { id: string; name: string })[];
@@ -80,9 +98,18 @@ export function AnalyticsFilters(props: {
   );
 }
 
-function moneyText(rows: Money[], field: "revenue" | "commission", locale: string) {
-  if (rows.length === 0) return "—";
-  return rows.map((row) => formatMoney(row[field], row.currency, locale)).join(" · ");
+/** The report-currency total, then whatever it could not convert. */
+function moneyText(row: Counters, field: "revenue" | "commission", locale: string) {
+  if (row.money.length === 0) return "—";
+  const total = row.total[field];
+  return [formatMoney(total.amount, total.currency, locale), unconvertedText(total, locale)]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** The amounts as paid, in their own currencies (shown on hover). */
+function paidText(row: Counters, field: "revenue" | "commission", locale: string) {
+  return row.money.map((money) => formatMoney(money[field], money.currency, locale)).join(" · ");
 }
 
 function rate(part: number, whole: number) {
@@ -125,11 +152,17 @@ function Breakdown(props: {
                 <TableCell className="text-right tabular-nums">
                   {rate(row.customers, row.visits)}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {moneyText(row.money, "revenue", locale)}
+                <TableCell
+                  className="text-right tabular-nums"
+                  title={paidText(row, "revenue", locale)}
+                >
+                  {moneyText(row, "revenue", locale)}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {moneyText(row.money, "commission", locale)}
+                <TableCell
+                  className="text-right tabular-nums"
+                  title={paidText(row, "commission", locale)}
+                >
+                  {moneyText(row, "commission", locale)}
                 </TableCell>
               </TableRow>
             ))}
@@ -159,6 +192,11 @@ export function AnalyticsReport({
           to: formatDate(report.to, locale, "UTC"),
         })}
       </p>
+      <ReportCurrencyNote
+        report={report.reportCurrency}
+        audience={showPartners ? "admin" : "partner"}
+        className="-mt-3 mb-4"
+      />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={t("clicks")}
@@ -170,11 +208,11 @@ export function AnalyticsReport({
           value={totals.customers}
           hint={t("conversionHint", { rate: rate(totals.customers, totals.visits) })}
         />
-        <Stat label={t("revenue")} value={moneyText(totals.money, "revenue", locale)} />
+        <Stat label={t("revenue")} value={<MoneyTotal total={totals.total.revenue} />} />
         <Stat
           highlight
           label={t("commission")}
-          value={moneyText(totals.money, "commission", locale)}
+          value={<MoneyTotal total={totals.total.commission} />}
           hint={t("conversions", { count: totals.conversions })}
         />
       </div>

@@ -52,7 +52,6 @@ Stripe Dashboard → Developers → API keys → **Create restricted key**. Set 
 | Disputes | Read | permission check only |
 | Products | Read | importing your catalog |
 | Prices | Read | importing your catalog |
-| Balance Transaction Sources | Read | the settled amount and currency of a payment (after fees and conversion); also grants Balance: Read |
 | Webhook Endpoints, Event Destinations | **Write** | *optional*: lets the setup page create and verify its own endpoint (Read is enough to verify only) |
 | Coupons | **Write** | *optional*: the program discount coupon |
 | Promotion codes | **Write** | *optional*: one promotion code per approved partner |

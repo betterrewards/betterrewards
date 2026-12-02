@@ -2,6 +2,12 @@ import { and, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import type { Database } from "../db/index";
 import { clicks, commissionEntries, partners, programs, referrals } from "../db/schema/index";
+import {
+  inReportCurrency,
+  type ReportCurrency,
+  readReportCurrency,
+  reportCurrencyLabel,
+} from "./exchange-rates";
 
 // Analytics for a time range, for the whole instance (admin) or one account (portal).
 
@@ -61,9 +67,26 @@ export async function analyticsReport(
     now: Date;
     partnerIds?: readonly string[];
     programId?: string;
+    /** Read from the settings when left out. */
+    report?: ReportCurrency;
   },
 ) {
   const from = new Date(input.now.getTime() - (input.days - 1) * DAY);
+  const report = input.report ?? (await readReportCurrency(db, { now: input.now }));
+  /** Revenue and commission in the report currency, beside the per-currency rows. */
+  const withTotal = <T extends Counters>(row: T) => ({
+    ...row,
+    total: {
+      revenue: inReportCurrency(
+        report,
+        row.money.map((money) => ({ currency: money.currency, amount: money.revenue })),
+      ),
+      commission: inReportCurrency(
+        report,
+        row.money.map((money) => ({ currency: money.currency, amount: money.commission })),
+      ),
+    },
+  });
   const members = await db
     .select({
       id: partners.id,
@@ -87,7 +110,8 @@ export async function analyticsReport(
       from,
       to: input.now,
       days: input.days,
-      totals: emptyCounters(),
+      reportCurrency: reportCurrencyLabel(report),
+      totals: withTotal(emptyCounters()),
       daily: await analytics.dailyClicks(range),
       byProgram: [],
       byPartner: [],
@@ -197,10 +221,11 @@ export async function analyticsReport(
     from,
     to: input.now,
     days: input.days,
-    totals,
+    reportCurrency: reportCurrencyLabel(report),
+    totals: withTotal(totals),
     daily,
-    byProgram: byBusiness([...programsById.values()]),
-    byPartner: byBusiness(byPartner).slice(0, 50),
+    byProgram: byBusiness([...programsById.values()]).map(withTotal),
+    byPartner: byBusiness(byPartner).slice(0, 50).map(withTotal),
     referrers,
     channels,
   };

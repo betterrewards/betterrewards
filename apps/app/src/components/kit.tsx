@@ -1,4 +1,4 @@
-import { useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { Check, Copy, type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -14,7 +14,7 @@ import {
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { Textarea } from "~/components/ui/textarea";
-import { errorMessage, formatMoney, isValidationError } from "~/lib/format";
+import { errorMessage, formatDate, formatMoney, isValidationError } from "~/lib/format";
 import { type Tone, toneClassName } from "~/lib/tone";
 import { cn } from "~/lib/utils";
 
@@ -340,6 +340,68 @@ export function Money(props: { amount: number; currency: string; className?: str
     <span className={cn("tabular-nums", props.amount < 0 && "text-destructive", props.className)}>
       {formatMoney(props.amount, props.currency, locale)}
     </span>
+  );
+}
+
+type CurrencyTotal = {
+  currency: string;
+  amount: number;
+  unconverted: { currency: string; amount: number }[];
+};
+
+/** Amounts that could not be converted, as "+ ¥1,500 + A$9.99". */
+export function unconvertedText(total: CurrencyTotal, locale: string): string {
+  return total.unconverted
+    .map((item) => `+ ${formatMoney(item.amount, item.currency, locale)}`)
+    .join(" ");
+}
+
+/** A total in the report currency, followed by any amounts it could not convert. */
+export function MoneyTotal(props: { total: CurrencyTotal; className?: string }) {
+  const locale = useLocale();
+  const { total } = props;
+  const rest = unconvertedText(total, locale);
+  return (
+    <span className={cn("tabular-nums", props.className)}>
+      <span className={cn(total.amount < 0 && "text-destructive")}>
+        {formatMoney(total.amount, total.currency, locale)}
+      </span>
+      {rest ? <span className="ml-1.5 font-sans text-[0.5em] opacity-75">{rest}</span> : null}
+    </span>
+  );
+}
+
+/** Which currency the totals on a page are in, and at which rates. */
+export function ReportCurrencyNote(props: {
+  report: { currency: string; chosen: boolean; rateDate: string | null };
+  /** Owners are pointed to the setting; partners only see the note once a currency is chosen. */
+  audience: "admin" | "partner";
+  className?: string;
+}) {
+  const t = useTranslations("reportCurrency");
+  const locale = useLocale();
+  const { report } = props;
+  if (!report.chosen && props.audience === "partner") return null;
+  const currency = report.currency.toUpperCase();
+  return (
+    <p className={cn("text-xs text-muted-foreground", props.className)}>
+      {report.chosen && report.rateDate
+        ? t("converted", {
+            currency,
+            date: formatDate(`${report.rateDate}T00:00:00Z`, locale, "UTC"),
+          })
+        : report.chosen
+          ? t("noRates", { currency })
+          : t("notChosen", { currency })}
+      {!report.chosen ? (
+        <>
+          {" "}
+          <Link to="/admin/settings" className="underline underline-offset-2">
+            {t("chooseLink")}
+          </Link>
+        </>
+      ) : null}
+    </p>
   );
 }
 

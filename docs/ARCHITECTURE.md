@@ -146,6 +146,16 @@ and statuses are never trusted.
 `mobile_attribution_tokens` maps store account identifiers to clicks. Free trials and zero-price
 transactions can lock a referral without creating an earning.
 
+## Currencies
+
+A commission is recorded in the currency the customer paid in, or for a flat rate in the rate's
+currency, on every billing platform. Nothing converts a commission, a refund or a payout: payouts
+are per currency, and PayPal or Wise handles the exchange. The owner's *display currency*
+(`settings.display_currency`, unset until chosen) only changes how reports total: dashboard,
+analytics and portal totals are converted with the ECB rates in `exchange_rates` (units per euro,
+refreshed daily by the `exchange-rates` job and when stale), and amounts without a rate are listed
+apart. See `services/exchange-rates.ts` and `packages/core/src/shared/fx.ts`.
+
 ## Commission ledger
 
 `commission_entries` is append-only apart from forward-only state changes. Amount, partner, currency

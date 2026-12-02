@@ -78,7 +78,6 @@ export const PERMISSIONS = [
   { key: "prices", label: "Prices", access: "read", required: true },
   { key: "coupons", label: "Coupons", access: "write", required: false },
   { key: "promotion_codes", label: "Promotion codes", access: "write", required: false },
-  { key: "balance_transactions", label: "Balance Transactions", access: "read", required: true },
   { key: "webhook_endpoints", label: "Webhook Endpoints", access: "read", required: false },
 ] as const;
 
@@ -122,7 +121,6 @@ export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeA
         prices: () => stripe.prices.list({ limit: 1 }),
         coupons: () => stripe.coupons.list({ limit: 1 }),
         promotion_codes: () => stripe.promotionCodes.list({ limit: 1 }),
-        balance_transactions: () => stripe.balanceTransactions.list({ limit: 1 }),
         webhook_endpoints: () => stripe.webhookEndpoints.list({ limit: 100 }),
       };
       const permissions = {} as Record<PermissionKey, boolean>;

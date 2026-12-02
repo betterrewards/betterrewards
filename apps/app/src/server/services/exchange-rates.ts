@@ -1,7 +1,13 @@
-import { type ExchangeRates, type DisplayTotal, totalInCurrency } from "@betterrewards/core";
-import { eq, sql } from "drizzle-orm";
+import {
+  type CurrencyAmount,
+  convertMinorUnits,
+  type DisplayTotal,
+  type ExchangeRates,
+  totalInCurrency,
+} from "@betterrewards/core";
+import { desc, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/index";
-import { exchangeRates, settings } from "../db/schema/index";
+import { commissionEntries, exchangeRates, settings } from "../db/schema/index";
 
 // Reference rates for showing reports in the owner's display currency. Nothing is converted for
 // commissions or payouts: those stay in the currency they were paid in.
@@ -31,7 +37,7 @@ export async function refreshExchangeRates(
   db: Database,
   fetchFn: typeof fetch = fetch,
 ): Promise<{ date: string; currencies: number }> {
-  const response = await fetchFn(ECB_DAILY_RATES_URL);
+  const response = await fetchFn(ECB_DAILY_RATES_URL, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error(`ECB rates: HTTP ${response.status}`);
   const { date, rates } = parseEcbDailyRates(await response.text());
   await db
@@ -88,14 +94,57 @@ export async function readDisplayCurrency(
   };
 }
 
-/** A per-currency total shown in the display currency, with its rate date; null if none set. */
-export function displayTotal(
-  display: DisplayCurrency,
-  amounts: readonly { currency: string; amount: number }[],
-): (DisplayTotal & { rateDate: string | null }) | null {
-  if (!display.currency) return null;
-  return {
-    ...totalInCurrency(amounts, display.currency, display.rates),
-    rateDate: display.rateDate,
-  };
+/**
+ * The currency reports total in: the owner's display currency, converted at the stored rates.
+ * Until one is chosen, the currency most commissions are in, with nothing converted: amounts in
+ * other currencies are listed apart instead of being added up.
+ */
+export type ReportCurrency = {
+  currency: string;
+  /** True for a chosen display currency. */
+  chosen: boolean;
+  /** The day of the rates used; null when nothing is converted. */
+  rateDate: string | null;
+  rates: ExchangeRates;
+};
+
+/** What the pages show about the report currency (the rates stay on the server). */
+export type ReportCurrencyLabel = Pick<ReportCurrency, "currency" | "chosen" | "rateDate">;
+
+export async function readReportCurrency(
+  db: Database,
+  options: { fetch?: typeof fetch; now?: Date } = {},
+): Promise<ReportCurrency> {
+  const display = await readDisplayCurrency(db, options);
+  if (display.currency) {
+    return {
+      currency: display.currency,
+      chosen: true,
+      rateDate: display.rateDate,
+      rates: display.rates,
+    };
+  }
+  const [common] = await db
+    .select({ currency: commissionEntries.currency })
+    .from(commissionEntries)
+    .groupBy(commissionEntries.currency)
+    .orderBy(desc(sql`count(*)`), commissionEntries.currency)
+    .limit(1);
+  return { currency: common?.currency ?? "usd", chosen: false, rateDate: null, rates: new Map() };
 }
+
+export const reportCurrencyLabel = (report: ReportCurrency): ReportCurrencyLabel => ({
+  currency: report.currency,
+  chosen: report.chosen,
+  rateDate: report.rateDate,
+});
+
+/** Amounts in several currencies as one total in the report currency. */
+export const inReportCurrency = (
+  report: ReportCurrency,
+  amounts: readonly CurrencyAmount[],
+): DisplayTotal => totalInCurrency(amounts, report.currency, report.rates);
+
+/** One amount in the report currency; null without a rate. */
+export const toReportCurrency = (report: ReportCurrency, amount: number, currency: string) =>
+  convertMinorUnits(amount, currency, report.currency, report.rates);

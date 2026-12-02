@@ -21,7 +21,9 @@ import {
   CopyField,
   Empty,
   Money,
+  MoneyTotal,
   PageHeader,
+  ReportCurrencyNote,
   Stat,
   StatusBadge,
 } from "~/components/kit";
@@ -319,7 +321,9 @@ function PortalOverview() {
     series[0] ?? { day: "", value: 0 },
   );
   const show = (value: number) =>
-    metric === "earnings" ? formatMoney(value, primaryCurrency, locale) : String(value);
+    metric === "earnings"
+      ? formatMoney(value, overview.reportCurrency.currency, locale)
+      : String(value);
   const activePromo = overview.promotionCodes.find((promo) => promo.active)?.code ?? null;
 
   return (
@@ -337,6 +341,11 @@ function PortalOverview() {
               to: formatDate(overview.periodTo, locale, "UTC"),
             })}
           </p>
+          <ReportCurrencyNote
+            report={overview.reportCurrency}
+            audience="partner"
+            className="mt-1"
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <ProgramSwitcher data={data} to="/portal" />
@@ -397,9 +406,9 @@ function PortalOverview() {
           highlight
           label={t("earned30")}
           icon={TrendingUp}
-          value={<Money amount={overview.earned30} currency={primaryCurrency} />}
+          value={<MoneyTotal total={overview.earned30} />}
           trend={{
-            change: percentChange(overview.earned30, overview.earnedPrevious),
+            change: percentChange(overview.earned30.amount, overview.earnedPrevious.amount),
             label: t("vsPrevious"),
           }}
         />
@@ -644,10 +653,7 @@ function PortalOverview() {
               [
                 [t("clicks30Short"), overview.clicks],
                 [t("customers30Short"), overview.referrals30],
-                [
-                  t("earned30Short"),
-                  <Money key="earned" amount={overview.earned30} currency={primaryCurrency} />,
-                ],
+                [t("earned30Short"), <MoneyTotal key="earned" total={overview.earned30} />],
               ] as const
             ).map(([label, value]) => (
               <div key={label}>

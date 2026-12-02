@@ -68,6 +68,14 @@ chargebacks during the hold period reduce or void it; after approval they do not
 **Entry states**: *pending* → *approved* → *paid*, or *void* (fully refunded or disputed while
 pending, or voided by an admin).
 
+**Commission currency**: the currency the customer paid in (a flat rate: the rate's currency).
+Entries, refunds and payouts keep it; PayPal or Wise converts when a partner is paid.
+
+**Display currency**: the one currency the owner picks in Settings for reports and totals. Totals
+are converted at the European Central Bank's latest daily rates; amounts in a currency it does
+not publish are listed apart. Until one is picked, totals use the most common commission
+currency and list the others apart. It never changes what a partner earns or is paid.
+
 **Payout batch**: a run that groups approved entries into one *payout* per partner and currency,
 netting reversals and applying per-currency minimums.
 

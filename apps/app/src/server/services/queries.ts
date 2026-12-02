@@ -24,6 +24,13 @@ import {
   webhookDeliveries,
   webhookEndpoints,
 } from "../db/schema/index";
+import {
+  inReportCurrency,
+  type ReportCurrency,
+  readReportCurrency,
+  reportCurrencyLabel,
+  toReportCurrency,
+} from "./exchange-rates";
 import { balances } from "./ledger";
 import { overrideFromRow } from "./terms";
 
@@ -37,11 +44,12 @@ function fillDays(days: string[], points: { day: string; value: number }[]) {
   return days.map((day) => ({ day, value: byDay.get(day) ?? 0 }));
 }
 
-/** Per-day commission totals; void entries excluded (same rules as balances). */
+/** Per-day, per-currency commission totals; void entries excluded (same rules as balances). */
 async function dailyLedger(db: Database, range: { from: Date; to?: Date }, partnerId?: string) {
   return db
     .select({
       day: sql<string>`to_char(date_trunc('day', ${commissionEntries.createdAt} at time zone 'UTC'), 'YYYY-MM-DD')`,
+      currency: commissionEntries.currency,
       earnings: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::int`,
       revenue: sql<number>`coalesce(sum(${commissionEntries.commissionableRevenue}) filter (where ${commissionEntries.kind} = 'earning'), 0)::int`,
     })
@@ -54,7 +62,34 @@ async function dailyLedger(db: Database, range: { from: Date; to?: Date }, partn
         partnerId ? eq(commissionEntries.partnerId, partnerId) : undefined,
       ),
     )
-    .groupBy(sql`1`);
+    .groupBy(sql`1`, commissionEntries.currency);
+}
+
+type LedgerRow = Awaited<ReturnType<typeof dailyLedger>>[number];
+
+/** A ledger field totalled in the report currency; amounts without a rate are listed apart. */
+const ledgerTotal = (report: ReportCurrency, rows: LedgerRow[], field: "revenue" | "earnings") =>
+  inReportCurrency(
+    report,
+    rows.map((row) => ({ currency: row.currency, amount: row[field] })),
+  );
+
+/** A ledger field per day in the report currency (amounts without a rate left out). */
+function ledgerSeries(
+  report: ReportCurrency,
+  days: string[],
+  rows: LedgerRow[],
+  field: "revenue" | "earnings",
+) {
+  const byDay = new Map<string, number>();
+  for (const row of rows) {
+    const value = toReportCurrency(report, row[field], row.currency);
+    if (value !== null) byDay.set(row.day, (byDay.get(row.day) ?? 0) + value);
+  }
+  return fillDays(
+    days,
+    [...byDay].map(([day, value]) => ({ day, value })),
+  );
 }
 
 /** Per-day attributed customers. */
@@ -95,7 +130,7 @@ export function countPendingNetworkApplications(db: Database) {
   return db.$count(networkApplications, eq(networkApplications.status, "pending"));
 }
 
-export async function adminOverview(db: Database, now: Date) {
+export async function adminOverview(db: Database, now: Date, report?: ReportCurrency) {
   const since = new Date(now.getTime() - 29 * DAY);
   const previousSince = new Date(now.getTime() - 59 * DAY);
   const previousTo = new Date(now.getTime() - 30 * DAY);
@@ -118,6 +153,7 @@ export async function adminOverview(db: Database, now: Date) {
     activePartners,
     salesCount,
     pendingNetworkApplications,
+    reportCurrency,
   ] = await Promise.all([
     analytics.dailyClicks({ from: since, to: now }),
     analytics.dailyClicks({ from: previousSince, to: previousTo }),
@@ -190,27 +226,30 @@ export async function adminOverview(db: Database, now: Date) {
       ),
     ),
     countPendingNetworkApplications(db),
+    report ?? readReportCurrency(db, { now }),
   ]);
   const days = daily.map((row) => row.day);
   const payoutDay = settingsRows[0]?.payoutDay ?? null;
+  const owed = (state: "pending" | "approved" | "paid") =>
+    inReportCurrency(
+      reportCurrency,
+      totals.map((row) => ({ currency: row.currency, amount: row[state] })),
+    );
   return {
-    revenue30: sumOf(ledger, (row) => row.revenue),
-    revenuePrevious: sumOf(previousLedger, (row) => row.revenue),
-    commission30: sumOf(ledger, (row) => row.earnings),
+    reportCurrency: reportCurrencyLabel(reportCurrency),
+    revenue30: ledgerTotal(reportCurrency, ledger, "revenue"),
+    revenuePrevious: ledgerTotal(reportCurrency, previousLedger, "revenue"),
+    commission30: ledgerTotal(reportCurrency, ledger, "earnings"),
+    /** Everything owed to partners, by state, in the report currency. */
+    owed: { pending: owed("pending"), approved: owed("approved"), paid: owed("paid") },
     sales30: salesCount,
     activePartners,
     autoApprove: settingsRows[0]?.autoApprovePartners ?? false,
     payoutDay,
     nextPayoutOn: payoutDay ? nextPayoutDate(payoutDay, now) : null,
     daily,
-    revenue: fillDays(
-      days,
-      ledger.map((row) => ({ day: row.day, value: row.revenue })),
-    ),
-    commission: fillDays(
-      days,
-      ledger.map((row) => ({ day: row.day, value: row.earnings })),
-    ),
+    revenue: ledgerSeries(reportCurrency, days, ledger, "revenue"),
+    commission: ledgerSeries(reportCurrency, days, ledger, "earnings"),
     sales: fillDays(days, referralSeries),
     referrers,
     balances: totals,
@@ -534,7 +573,12 @@ export async function partnerForUserInProgram(db: Database, userId: string, prog
   return rows.find((row) => row.program.id === programId) ?? null;
 }
 
-export async function portalOverview(db: Database, partnerId: string, now: Date) {
+export async function portalOverview(
+  db: Database,
+  partnerId: string,
+  now: Date,
+  report?: ReportCurrency,
+) {
   const since = new Date(now.getTime() - 29 * DAY);
   const previousSince = new Date(now.getTime() - 59 * DAY);
   const previousTo = new Date(now.getTime() - 30 * DAY);
@@ -553,6 +597,7 @@ export async function portalOverview(db: Database, partnerId: string, now: Date)
     previousLedger,
     referralSeries,
     settingsRows,
+    reportCurrency,
   ] = await Promise.all([
     analytics.dailyClicks({ from: since, to: now, partnerId }),
     analytics.dailyClicks({ from: previousSince, to: previousTo, partnerId }),
@@ -594,15 +639,14 @@ export async function portalOverview(db: Database, partnerId: string, now: Date)
     dailyLedger(db, { from: previousSince, to: previousTo }, partnerId),
     dailyReferrals(db, since, partnerId),
     db.select().from(settings).limit(1),
+    report ?? readReportCurrency(db, { now }),
   ]);
   const days = daily.map((row) => row.day);
-  const earned = sumOf(ledger, (row) => row.earnings);
   return {
+    /** Earnings totals and the chart are in this currency; balances and payouts keep theirs. */
+    reportCurrency: reportCurrencyLabel(reportCurrency),
     daily,
-    earnings: fillDays(
-      days,
-      ledger.map((row) => ({ day: row.day, value: row.earnings })),
-    ),
+    earnings: ledgerSeries(reportCurrency, days, ledger, "earnings"),
     sales: fillDays(days, referralSeries),
     balances: totals,
     referrals: referralCount,
@@ -610,8 +654,8 @@ export async function portalOverview(db: Database, partnerId: string, now: Date)
     referralsPrevious: previousReferrals,
     clicks: sumOf(daily, (row) => row.clicks),
     previousClicks: sumOf(previousDaily, (row) => row.clicks),
-    earned30: earned,
-    earnedPrevious: sumOf(previousLedger, (row) => row.earnings),
+    earned30: ledgerTotal(reportCurrency, ledger, "earnings"),
+    earnedPrevious: ledgerTotal(reportCurrency, previousLedger, "earnings"),
     codes: codes.map((row) => row.code),
     promotionCodes: promos,
     payouts: payoutRows,

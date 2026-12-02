@@ -590,7 +590,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
     );
     expect(overviewPending.clicks).toBe(1);
     expect(overviewPending.referrals).toBe(1);
-    expect(overviewPending.earned30).toBe(2_000);
+    expect(overviewPending.earned30).toEqual({ currency: "usd", amount: 2_000, unconverted: [] });
     expect(overviewPending.balances).toEqual([
       { currency: "usd", pending: 2_000, approved: 0, paid: 0 },
     ]);

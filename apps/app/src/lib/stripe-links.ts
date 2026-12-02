@@ -12,8 +12,6 @@ export const STRIPE_REQUIRED_RAK_PERMISSIONS = [
   "rak_dispute_read",
   "rak_product_read",
   "rak_plan_read",
-  "rak_balance_transaction_read",
-  "rak_balance_transaction_source_read",
 ] as const;
 
 export const STRIPE_OPTIONAL_RAK_PERMISSIONS = [
@@ -64,8 +62,6 @@ export const KEY_PERMISSION_CHECKLIST = {
     "Disputes",
     "Products",
     "Prices",
-    // Stripe's row name; it also grants Balance (Read), which covers balance transactions.
-    "Balance Transaction Sources",
   ],
   /** Lets betterrewards create its own webhook endpoint when the key is saved. */
   webhook: ["Webhook Endpoints, Event Destinations"],

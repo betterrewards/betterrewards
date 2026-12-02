@@ -61,7 +61,7 @@ export function convertMinorUnits(
 
 export type CurrencyAmount = { currency: string; amount: number };
 
-/** Amounts in several currencies totalled in one; those without a rate are left out, by currency. */
+/** Amounts in several currencies totalled in one; those without a rate are left out, by currency (sorted). */
 export type DisplayTotal = { currency: string; amount: number; unconverted: CurrencyAmount[] };
 
 export function totalInCurrency(
@@ -84,6 +84,8 @@ export function totalInCurrency(
   return {
     currency,
     amount,
-    unconverted: [...unconverted].map(([code, sum]) => ({ currency: code, amount: sum })),
+    unconverted: [...unconverted]
+      .toSorted(([a], [b]) => a.localeCompare(b))
+      .map(([code, sum]) => ({ currency: code, amount: sum })),
   };
 }

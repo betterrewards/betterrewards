@@ -13,7 +13,16 @@ import {
 } from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
 import { SetupChecklist } from "~/components/checklist";
-import { BarsWithLine, Card, Empty, Money, PromptButton, Stat, useAction } from "~/components/kit";
+import {
+  BarsWithLine,
+  Card,
+  Empty,
+  MoneyTotal,
+  PromptButton,
+  ReportCurrencyNote,
+  Stat,
+  useAction,
+} from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import {
   Table,
@@ -49,14 +58,13 @@ function Overview() {
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
 
-  const primaryCurrency = data.balances[0]?.currency ?? "usd";
-  const inHold = data.balances[0]?.pending ?? 0;
-  const payable = data.balances[0]?.approved ?? 0;
-  const paid = data.balances[0]?.paid ?? 0;
-  const money = (amount: number) => formatMoney(amount, primaryCurrency, locale);
-  const averageSale = data.sales30 > 0 ? Math.round(data.revenue30 / data.sales30) : 0;
+  // Totals are in the report currency; amounts it cannot convert follow them.
+  const reportCurrency = data.reportCurrency.currency;
+  const money = (amount: number) => formatMoney(amount, reportCurrency, locale);
+  const revenue30 = data.revenue30.amount;
+  const averageSale = data.sales30 > 0 ? Math.round(revenue30 / data.sales30) : 0;
   const commissionShare =
-    data.revenue30 > 0 ? `${((data.commission30 / data.revenue30) * 100).toFixed(1)}%` : "0%";
+    revenue30 > 0 ? `${((data.commission30.amount / revenue30) * 100).toFixed(1)}%` : "0%";
   const [program, ...otherPrograms] = data.activePrograms;
   const waitingApplications = data.pendingPartners + data.pendingNetworkApplications;
   const connectedBilling = [
@@ -87,6 +95,7 @@ function Overview() {
               to: formatDate(data.periodTo, locale, "UTC"),
             })}
           </p>
+          <ReportCurrencyNote report={data.reportCurrency} audience="admin" className="mt-1" />
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <Link
@@ -119,9 +128,9 @@ function Overview() {
           highlight
           label={t("revenueDriven")}
           icon={TrendingUp}
-          value={<Money amount={data.revenue30} currency={primaryCurrency} />}
+          value={<MoneyTotal total={data.revenue30} />}
           trend={{
-            change: percentChange(data.revenue30, data.revenuePrevious),
+            change: percentChange(revenue30, data.revenuePrevious.amount),
             label: t("vsPrevious"),
           }}
         />
@@ -140,7 +149,7 @@ function Overview() {
         <Stat
           label={t("commissionAccrued")}
           icon={Wallet}
-          value={<Money amount={data.commission30} currency={primaryCurrency} />}
+          value={<MoneyTotal total={data.commission30} />}
           hint={t("ofRevenue", { rate: commissionShare })}
         />
       </div>
@@ -357,17 +366,17 @@ function Overview() {
             </span>
           </div>
           <div className="font-display text-[38px] leading-none tabular-nums">
-            <Money amount={payable} currency={primaryCurrency} />
+            <MoneyTotal total={data.owed.approved} />
           </div>
           <p className="m-0 text-[13px] text-muted-foreground">{t("readyToPay")}</p>
           <ul className="m-0 grid list-none gap-2 rounded-2xl bg-card p-3.5 text-sm text-card-foreground">
             <li className="flex justify-between gap-2">
               {t("stillInHold")}
-              <Money amount={inHold} currency={primaryCurrency} className="font-semibold" />
+              <MoneyTotal total={data.owed.pending} className="font-semibold" />
             </li>
             <li className="flex justify-between gap-2">
               {t("paidToDate")}
-              <Money amount={paid} currency={primaryCurrency} className="font-semibold" />
+              <MoneyTotal total={data.owed.paid} className="font-semibold" />
             </li>
           </ul>
           <Link
@@ -407,7 +416,7 @@ function Overview() {
             </TableHeader>
             <TableBody>
               {data.topPartners.map((partner, index) => {
-                const row = partner.money[0];
+                const hasMoney = partner.money.length > 0;
                 return (
                   <TableRow key={partner.id}>
                     <TableCell>
@@ -438,10 +447,10 @@ function Overview() {
                         : "—"}
                     </TableCell>
                     <TableCell className="text-right">
-                      {row ? <Money amount={row.revenue} currency={row.currency} /> : "—"}
+                      {hasMoney ? <MoneyTotal total={partner.total.revenue} /> : "—"}
                     </TableCell>
                     <TableCell className="text-right font-semibold">
-                      {row ? <Money amount={row.commission} currency={row.currency} /> : "—"}
+                      {hasMoney ? <MoneyTotal total={partner.total.commission} /> : "—"}
                     </TableCell>
                   </TableRow>
                 );
