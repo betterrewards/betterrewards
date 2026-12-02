@@ -6,7 +6,7 @@ import {
   planEarning,
   planReversal,
 } from "@betterrewards/core";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Database, Transaction as Tx } from "../db/index";
 import {
   billingProviderEvents,
@@ -200,6 +200,7 @@ async function lockPayment(tx: Tx, paymentKey: string): Promise<void> {
 
 /** The store's own order or transaction id inside a payment key, for keys that carry one. */
 function storePaymentId(paymentKey: string): string | null {
+  if (paymentKey.startsWith("pi_")) return `store:${paymentKey}`;
   const separator = paymentKey.indexOf(":");
   const prefix = paymentKey.slice(0, separator);
   const id = paymentKey.slice(separator + 1);
@@ -207,17 +208,20 @@ function storePaymentId(paymentKey: string): string | null {
 }
 
 /**
- * The keys one store payment can have: RevenueCat reports a Google Play or App Store purchase
- * under the store's own order or transaction id, so with both integrations connected the same
- * payment arrives as rc:<id> and as gplay:<id> or apple:<id>. It earns once, under whichever
- * arrives first, and a refund through either reverses it.
+ * The keys one store payment can have: RevenueCat reports a Google Play, App Store, or Stripe
+ * purchase under the store's own order, transaction, or PaymentIntent id, so with both
+ * integrations connected the same payment earns once and a refund through either reverses it.
  */
 export function samePaymentKeys(paymentKey: string): string[] {
+  if (paymentKey.startsWith("pi_")) return [paymentKey, `rc:${paymentKey}`];
   const id = storePaymentId(paymentKey)?.slice("store:".length);
   if (!id) return [paymentKey];
-  return paymentKey.startsWith("rc:")
-    ? [paymentKey, `gplay:${id}`, `apple:${id}`]
-    : [paymentKey, `rc:${id}`];
+  if (paymentKey.startsWith("rc:")) {
+    return id.startsWith("pi_")
+      ? [paymentKey, id, `gplay:${id}`, `apple:${id}`]
+      : [paymentKey, `gplay:${id}`, `apple:${id}`];
+  }
+  return [paymentKey, `rc:${id}`];
 }
 
 /** Reverses (or voids, while pending) the earning for a refunded payment, if it is recorded. */
@@ -313,12 +317,17 @@ async function resolveOrCreateReferral(
     const [existing] = await tx
       .select()
       .from(referrals)
-      .where(inArray(referrals.stripeCustomerId, uniqueKeys));
+      .where(inArray(referrals.stripeCustomerId, uniqueKeys))
+      .for("update");
     if (existing) {
       // Follow plan upgrades/token rotations (e.g. Google Play linkedPurchaseToken A -> B -> C)
       // by advancing stripeCustomerId to the newest key while preserving rootReferralId.
+      // Cross-provider twin keys (rc:<id> <-> apple:<id>) keep the original customerKey stable.
       const updates: Partial<typeof referrals.$inferInsert> = {};
-      if (existing.stripeCustomerId !== input.customerKey) {
+      const isCrossProviderTwin =
+        (existing.stripeCustomerId.startsWith("rc:") && input.customerKey.startsWith("apple:")) ||
+        (existing.stripeCustomerId.startsWith("apple:") && input.customerKey.startsWith("rc:"));
+      if (existing.stripeCustomerId !== input.customerKey && !isCrossProviderTwin) {
         updates.stripeCustomerId = input.customerKey;
         if (!existing.rootReferralId) updates.rootReferralId = existing.id;
       }
@@ -424,7 +433,8 @@ async function resolveOrCreateReferral(
   const [created] = await tx
     .select()
     .from(referrals)
-    .where(eq(referrals.stripeCustomerId, input.customerKey));
+    .where(eq(referrals.stripeCustomerId, input.customerKey))
+    .for("update");
   return { referral: created ?? null, decision: `new_${decision.source}` };
 }
 
@@ -598,11 +608,18 @@ export async function applyCanonicalBillingEvent(input: {
       .select({ createdAt: commissionEntries.createdAt })
       .from(commissionEntries)
       .where(
-        and(eq(commissionEntries.referralId, referral.id), eq(commissionEntries.kind, "earning")),
+        and(
+          eq(commissionEntries.referralId, referral.id),
+          eq(commissionEntries.kind, "earning"),
+          ne(commissionEntries.state, "void"),
+        ),
       )
       .orderBy(asc(commissionEntries.createdAt))
       .limit(1);
 
+    // `eligibleStripeProductIds` is scoped to Stripe Catalog products (`prod_*`), so mobile
+    // store SKUs (`apple_iap`, `google_play`, `revenuecat`) are always eligible while still
+    // recording the store product id on `commission_entry_items`.
     const plan = planEarning({
       payment: {
         paymentKey: event.paymentKey,
@@ -612,7 +629,7 @@ export async function applyCanonicalBillingEvent(input: {
           {
             amount: event.amountMinor,
             taxAmount: Math.min(Math.max(0, event.taxMinor ?? 0), event.amountMinor),
-            stripeProductId: event.productId,
+            stripeProductId: null,
           },
         ],
       },
@@ -665,17 +682,16 @@ export async function applyCanonicalBillingEvent(input: {
       return { result: "skipped", reason: "already_earned", referralId: referral.id, decision };
     }
 
-    const eligible = new Set(terms.program.eligibleStripeProductIds);
     await tx.insert(commissionEntryItems).values({
       entryId: plan.entry.id,
       position: 0,
       stripeProductId: event.productId,
       amount: event.amountMinor,
-      eligible: eligible.size === 0 || eligible.has(event.productId),
+      eligible: true,
     });
 
-    // The payment's refund may have been delivered first.
-    const [refund] = await tx
+    // Refunds (including multiple partial refunds) may have been delivered before their payment.
+    const priorRefunds = await tx
       .select({
         id: billingProviderEvents.id,
         reason: billingProviderEvents.refundReason,
@@ -686,24 +702,25 @@ export async function applyCanonicalBillingEvent(input: {
       .where(
         and(inArray(billingProviderEvents.refundedPaymentKey, samePaymentKeys(event.paymentKey))),
       )
-      .orderBy(asc(billingProviderEvents.receivedAt))
-      .limit(1);
-    const refunded = refund
-      ? {
-          eventId: refund.id,
-          ...(await reverseEarning(tx, {
-            paymentKey: event.paymentKey,
-            reason: refund.reason ?? "refund",
-            eventId: refund.id,
-            now: input.now,
-            reversible: refund.provider === "apple_iap",
-            refunded:
-              refund.amountMinor === null
-                ? undefined
-                : { amountMinor: refund.amountMinor, incremental: true },
-          })),
-        }
-      : null;
+      .orderBy(asc(billingProviderEvents.receivedAt));
+    let refunded: CanonicalOutcome | null = null;
+    for (const refund of priorRefunds) {
+      const reversal = await reverseEarning(tx, {
+        paymentKey: event.paymentKey,
+        reason: refund.reason ?? "refund",
+        eventId: refund.id,
+        now: input.now,
+        reversible:
+          refund.provider === "apple_iap" || refund.reason === "revenuecat_app_store_refund",
+        refunded:
+          refund.amountMinor === null
+            ? undefined
+            : { amountMinor: refund.amountMinor, incremental: true },
+      });
+      if (reversal && reversal.result !== "skipped") {
+        refunded = { eventId: refund.id, ...reversal };
+      }
+    }
 
     return {
       result: "earned",

@@ -65,7 +65,13 @@ export type RevenueCatWebhookPayload = {
   event: RevenueCatEvent;
 };
 
-export type RevenueCatAction = "test" | "earning" | "reversal" | "subscription_ended" | "ignore";
+export type RevenueCatAction =
+  | "test"
+  | "earning"
+  | "reversal"
+  | "refund_reversed"
+  | "subscription_ended"
+  | "ignore";
 
 export class RevenueCatWebhookError extends Error {
   readonly code: string;
@@ -207,6 +213,8 @@ export function classifyRevenueCatEvent(event: RevenueCatEvent): RevenueCatActio
       }
       return "ignore";
     }
+    case "REFUND_REVERSED":
+      return "refund_reversed";
     case "EXPIRATION":
       return "subscription_ended";
     default:
@@ -247,10 +255,15 @@ export function revenueCatCustomerKey(event: RevenueCatEvent): string {
   return `rc_user:${userId}`;
 }
 
-/** All candidate referral keys to match an existing referred customer across aliases and renewals. */
+/** All candidate referral keys to match an existing referred customer across aliases, renewals, and Apple IAP. */
 export function revenueCatCandidateCustomerKeys(event: RevenueCatEvent): string[] {
   const keys = new Set<string>();
-  if (event.original_transaction_id) keys.add(`rc:${event.original_transaction_id}`);
+  if (event.original_transaction_id) {
+    keys.add(`rc:${event.original_transaction_id}`);
+    if (event.store === "APP_STORE") {
+      keys.add(`apple:${event.original_transaction_id}`);
+    }
+  }
   if (event.original_app_user_id) keys.add(`rc_user:${event.original_app_user_id}`);
   if (event.app_user_id) keys.add(`rc_user:${event.app_user_id}`);
   for (const alias of event.aliases ?? []) {

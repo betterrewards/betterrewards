@@ -29,6 +29,7 @@ export function invoiceLineToRevenue(line: {
   discount_amounts?: ReadonlyArray<{ amount: number }> | null;
   taxes?: ReadonlyArray<{ amount: number; tax_behavior: string }> | null;
   pricing?: { price_details?: { product: string } } | null;
+  price?: { product: IdOrObject } | null;
 }): RevenueLineItem {
   const discounts = (line.discount_amounts ?? []).reduce((sum, d) => sum + d.amount, 0);
   const inclusiveTax = (line.taxes ?? [])
@@ -37,7 +38,7 @@ export function invoiceLineToRevenue(line: {
   return {
     amount: line.amount - discounts,
     taxAmount: inclusiveTax,
-    stripeProductId: line.pricing?.price_details?.product ?? null,
+    stripeProductId: line.pricing?.price_details?.product ?? idOf(line.price?.product) ?? null,
   };
 }
 

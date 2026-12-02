@@ -18,6 +18,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { constantTimeEqual } from "../crypto";
 import type { Database } from "../db/index";
 import { billingProviderEvents, clicks, mobileAttributionTokens } from "../db/schema/index";
+import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
 import type { JobSender } from "../queue";
 import {
   type AppleIapEnv,
@@ -35,7 +36,8 @@ const INITIAL_HISTORY_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const OVERLAP_WINDOW_MS = 10 * 60 * 1000;
 const SANDBOX_MAX_LOOKBACK_MS = 29 * 24 * 60 * 60 * 1000;
 const PRODUCTION_MAX_LOOKBACK_MS = 179 * 24 * 60 * 60 * 1000;
-const MAX_HISTORY_PAGES = 25;
+const MAX_HISTORY_PAGES = 100;
+const MAX_APPLE_WEBHOOK_BYTES = 1024 * 1024;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -292,13 +294,16 @@ async function translateAppleNotification(input: {
       transactionId: transaction.transactionId,
       originalTransactionId: transaction.originalTransactionId,
       customerKey,
-      candidateCustomerKeys: [customerKey],
+      candidateCustomerKeys: [customerKey, `rc:${transaction.originalTransactionId}`],
       paymentKey: applePaymentKey(transaction.transactionId),
       productId: transaction.productId,
       amountMinor,
       currency,
       occurredAt,
-      isOneTime: notification.notificationType === "ONE_TIME_CHARGE",
+      isOneTime:
+        notification.notificationType === "ONE_TIME_CHARGE" ||
+        transaction.type === "Non-Consumable" ||
+        transaction.type === "Consumable",
       subscriptionExpiresAt: transaction.expiresDate ? new Date(transaction.expiresDate) : null,
       attribution,
     };
@@ -372,7 +377,10 @@ async function translateAppleNotification(input: {
       environment: input.environment,
       transactionId,
       originalTransactionId,
-      candidateCustomerKeys: [appleCustomerKey(originalTransactionId)],
+      candidateCustomerKeys: [
+        appleCustomerKey(originalTransactionId),
+        `rc:${originalTransactionId}`,
+      ],
       endedAt: occurredAt,
     };
   }
@@ -549,7 +557,7 @@ export async function reportAppleConversion(input: {
       transactionId: transaction.transactionId,
       originalTransactionId: transaction.originalTransactionId,
       customerKey,
-      candidateCustomerKeys: [customerKey],
+      candidateCustomerKeys: [customerKey, `rc:${transaction.originalTransactionId}`],
       paymentKey: applePaymentKey(transaction.transactionId),
       productId: transaction.productId,
       amountMinor,
@@ -638,6 +646,7 @@ export async function syncAppleNotificationHistory(input: {
   let processed = 0;
   let duplicates = 0;
   let failed = 0;
+  let truncated = false;
 
   for (let page = 0; page < MAX_HISTORY_PAGES; page++) {
     const res = await client.getNotificationHistory({
@@ -677,18 +686,114 @@ export async function syncAppleNotificationHistory(input: {
       }
     }
     if (!res.hasMore || !res.paginationToken) break;
+    if (page === MAX_HISTORY_PAGES - 1) {
+      truncated = true;
+      break;
+    }
     paginationToken = res.paginationToken;
   }
 
-  await touchAppleLastSyncedAt(input.db, now);
+  // Only advance the sync cursor when every fetched page and item succeeded so failed or
+  // truncated pages are retried on the next run (already-processed UUIDs deduplicate safely).
+  if (failed === 0 && !truncated) {
+    await touchAppleLastSyncedAt(input.db, now);
+  }
   return {
     skipped: false,
     fetched,
     processed,
     duplicates,
     failed,
-    syncedAt: now.toISOString(),
+    syncedAt: failed === 0 && !truncated ? now.toISOString() : cfg.lastSyncedAt,
   };
+}
+
+/**
+ * Optional real-time App Store Server Notifications V2 webhook handler (`POST /api/webhooks/apple`).
+ * Verifies the Apple-signed `signedPayload` JWS against Apple Root CA G3/G2 and projects it
+ * through the exact same canonical pipeline as `syncAppleNotificationHistory`.
+ */
+export async function ingestAppleWebhook(input: {
+  request: Request;
+  db: Database;
+  env: AppleIapEnv;
+  jobs: JobSender;
+  now?: () => Date;
+  trustedRootFingerprints?: readonly string[];
+  skipDateCheck?: boolean;
+}): Promise<Response> {
+  const cfg = await readAppleIapConfig(input.db, input.env);
+  if (!cfg.enabled || !cfg.bundleId) {
+    return errorResponse(503, "not_configured", "Apple App Store IAP is not configured");
+  }
+
+  let rawBody: string;
+  try {
+    rawBody = await readBodyText(input.request, MAX_APPLE_WEBHOOK_BYTES);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return errorResponse(413, "payload_too_large", "Webhook payload too large");
+    }
+    throw error;
+  }
+
+  let signedPayload: unknown;
+  try {
+    const parsed: unknown = JSON.parse(rawBody);
+    signedPayload = isRecord(parsed) ? parsed.signedPayload : undefined;
+  } catch {
+    return errorResponse(400, "invalid_json", "Apple webhook body is not valid JSON");
+  }
+  if (typeof signedPayload !== "string" || !signedPayload.trim()) {
+    return errorResponse(
+      400,
+      "missing_signed_payload",
+      "Apple webhook payload must include signedPayload",
+    );
+  }
+
+  const now = (input.now ?? (() => new Date()))();
+  let verified: VerifiedAppleNotification;
+  try {
+    verified = verifyAppleNotificationV2(signedPayload, {
+      expectedBundleId: cfg.bundleId,
+      expectedEnvironment: cfg.environment,
+      trustedRootFingerprints: input.trustedRootFingerprints,
+      now,
+      skipDateCheck: input.skipDateCheck,
+    });
+  } catch (error) {
+    if (error instanceof AppleJwsVerificationError) {
+      return errorResponse(400, error.code, error.message);
+    }
+    return errorResponse(400, "invalid_signature", "Apple notification JWS verification failed");
+  }
+
+  const canonical = await translateAppleNotification({
+    db: input.db,
+    eventId: `apple:${verified.notification.notificationUUID}`,
+    environment: verified.environment ?? cfg.environment,
+    verified,
+    now,
+  });
+
+  const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
+    db: input.db,
+    jobs: input.jobs,
+    authSecret: input.env.AUTH_SECRET,
+    event: canonical,
+    now,
+  });
+
+  if (duplicate) {
+    return json({ received: true, duplicate: true, type: verified.notification.notificationType });
+  }
+  return json({
+    received: true,
+    duplicate: false,
+    type: verified.notification.notificationType,
+    outcome,
+  });
 }
 
 export type BillingEventSummary = {

@@ -8,7 +8,7 @@ import {
   planEarning,
   planReversal,
 } from "@betterrewards/core";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import type { Database, Transaction as Tx } from "../db/index";
 import {
@@ -178,7 +178,8 @@ async function resolveReferral(
   const [existing] = await tx
     .select()
     .from(referrals)
-    .where(eq(referrals.stripeCustomerId, input.customerKey));
+    .where(eq(referrals.stripeCustomerId, input.customerKey))
+    .for("update");
   if (existing) return { referral: existing, decision: "existing" };
 
   const signals = await input.signals();
@@ -256,12 +257,23 @@ async function resolveReferral(
   const [created] = await tx
     .select()
     .from(referrals)
-    .where(eq(referrals.stripeCustomerId, input.customerKey));
+    .where(eq(referrals.stripeCustomerId, input.customerKey))
+    .for("update");
   return { referral: created ?? null, decision: `new_${decision.source}` };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Earnings
+
+function stripePaymentKeys(paymentKey: string): string[] {
+  return paymentKey.startsWith("pi_") ? [paymentKey, `rc:${paymentKey}`] : [paymentKey];
+}
+
+async function lockStripePayment(tx: Tx, paymentKey: string): Promise<void> {
+  if (!paymentKey.startsWith("pi_")) return;
+  const lockKey = `store:${paymentKey}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+}
 
 async function recordEarning(
   deps: ProcessDeps,
@@ -282,6 +294,7 @@ async function recordEarning(
       and(
         eq(commissionEntries.referralId, input.referral.id),
         eq(commissionEntries.kind, "earning"),
+        ne(commissionEntries.state, "void"),
       ),
     )
     .orderBy(asc(commissionEntries.createdAt))
@@ -298,6 +311,25 @@ async function recordEarning(
     now: deps.now(),
   });
   if (plan.action === "skip") return { result: "skipped", reason: plan.reason };
+
+  await lockStripePayment(tx, input.payment.paymentKey);
+  const rcKey = input.payment.paymentKey.startsWith("pi_")
+    ? `rc:${input.payment.paymentKey}`
+    : null;
+  if (rcKey) {
+    const [other] = await tx
+      .select({ id: commissionEntries.id, paymentKey: commissionEntries.paymentKey })
+      .from(commissionEntries)
+      .where(and(eq(commissionEntries.kind, "earning"), eq(commissionEntries.paymentKey, rcKey)));
+    if (other) {
+      return {
+        result: "skipped",
+        reason: "earned_through_another_integration",
+        entryId: other.id,
+        paymentKey: other.paymentKey,
+      };
+    }
+  }
 
   const inserted = await tx
     .insert(commissionEntries)
@@ -416,9 +448,19 @@ async function handleInvoicePaid(
 
   const gateway = requireGateway(deps);
   const subscriptionId = stripeIdOf(invoice.parent?.subscription_details?.subscription);
-  const lineItems = invoice.lines.has_more
+  const rawLineItems = invoice.lines.has_more
     ? await gateway.listInvoiceLines(invoice.id)
     : invoice.lines.data.map(invoiceLineToRevenue);
+  const netLineTotal = rawLineItems.reduce((sum, line) => sum + (line.amount - line.taxAmount), 0);
+  // If a customer credit balance offset part of the invoice, scale line items to what was paid.
+  const lineItems =
+    netLineTotal > invoice.amount_paid
+      ? rawLineItems.map((line) => ({
+          ...line,
+          amount: Math.floor((line.amount * invoice.amount_paid) / netLineTotal),
+          taxAmount: Math.floor((line.taxAmount * invoice.amount_paid) / netLineTotal),
+        }))
+      : rawLineItems;
   const paymentIntentId = await gateway.getInvoicePaymentIntentId(invoice.id);
   const paymentKey = paymentIntentId ?? `invoice:${invoice.id}`;
   const paidAt = invoice.status_transitions?.paid_at;
@@ -541,6 +583,7 @@ async function applyReversal(
   const paymentIntentId = input.paymentIntentId;
 
   return deps.db.transaction(async (tx) => {
+    await lockStripePayment(tx, paymentIntentId);
     // Lock the earning so concurrent refund/dispute events append reversals one at a time.
     const [earning] = await tx
       .select()
@@ -548,14 +591,14 @@ async function applyReversal(
       .where(
         and(
           eq(commissionEntries.kind, "earning"),
-          eq(commissionEntries.paymentKey, paymentIntentId),
+          inArray(commissionEntries.paymentKey, stripePaymentKeys(paymentIntentId)),
         ),
       )
       .for("update");
     if (!earning) {
       // Stripe does not guarantee order: a refund can arrive before the payment's event has
       // been processed. For a referred customer, fail so the job is retried (for a day);
-      // for anyone else there is nothing to reverse.
+      // for anyone else (including guest payments) wait briefly before skipping.
       const [referral] = input.customerId
         ? await tx
             .select({ id: referrals.id })
@@ -563,9 +606,7 @@ async function applyReversal(
             .where(eq(referrals.stripeCustomerId, input.customerId))
         : [];
       const age = deps.now().getTime() - input.occurredAt.getTime();
-      const waiting = referral
-        ? age < RETRY_UNMATCHED_MS
-        : input.customerId !== null && age < RETRY_UNREFERRED_MS;
+      const waiting = referral ? age < RETRY_UNMATCHED_MS : age < RETRY_UNREFERRED_MS;
       if (waiting) throw new Error("No commission recorded for this payment yet; retrying");
       return { result: "skipped", reason: "no_earning_for_payment" };
     }
@@ -647,7 +688,7 @@ async function handleDisputeClosed(
       .where(
         and(
           eq(commissionEntries.kind, "earning"),
-          eq(commissionEntries.paymentKey, paymentIntentId),
+          inArray(commissionEntries.paymentKey, stripePaymentKeys(paymentIntentId)),
         ),
       )
       .for("update");
@@ -742,7 +783,7 @@ async function handleRefundUpdated(deps: ProcessDeps, refund: RefundPayload): Pr
       .where(
         and(
           eq(commissionEntries.kind, "earning"),
-          eq(commissionEntries.paymentKey, paymentIntentId),
+          inArray(commissionEntries.paymentKey, stripePaymentKeys(paymentIntentId)),
         ),
       )
       .for("update");

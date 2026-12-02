@@ -136,6 +136,7 @@ export function classifyAppleNotification(
     case "SUBSCRIBED":
     case "DID_RENEW":
     case "ONE_TIME_CHARGE":
+    case "OFFER_REDEEMED":
       return "earning";
     case "REFUND":
     case "REVOKE":
