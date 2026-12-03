@@ -1,7 +1,9 @@
 # BetterRewards test app: architecture and technical design
 
-Status: proposal, for review. Owner decisions are marked **Decision**; unverified platform
-behaviour is marked **Verify** and is resolved in phase 0.
+Status: design record. Automated sandbox E2E harnesses and recorded replay fixtures for Stripe,
+Apple App Store (TestFlight), Google Play and RevenueCat are now implemented under `scripts/e2e-*`,
+`.github/workflows/e2e-*.yml` and `apps/app/test/recorded/`. The sections below preserve the
+original technical design.
 
 ## 1. Purpose
 

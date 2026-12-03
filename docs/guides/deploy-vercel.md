@@ -27,7 +27,7 @@ The code is the same on both plans. The differences:
 With the daily default (`0 6 * * *`, which works on both plans without failing Hobby deploys) nothing on the money path waits: sign-in emails, clicks, attribution, billing events and the "you earned" email all happen within the request, or right after it. What can wait up to roughly a day on Hobby:
 
 - approving commissions after their hold period (counted in days, so it does not matter);
-- preparing the batch on the payout day (paying stays manual);
+- preparing the batch on the payout day (you then pay by hand or in one click via PayPal / Wise);
 - retries of outbound webhooks that failed (the first delivery is immediate);
 - turning off the Stripe promotion codes of a program that just ended. Clicks and sales stop
   earning at the end date right away; only the customer discount lingers;
@@ -63,7 +63,7 @@ the Overview page.
 **Your own domain** needs no code change and no `APP_URL`: add it under Settings → Domains, then
 redeploy (Deployments → the latest → Redeploy). The app follows the project's production
 domain, your custom domain once you add one. Add it before the Stripe step if you can, so
-Stripe's webhook goes to it. Added later, save the Stripe key again (Settings → Stripe) and the
+Stripe's webhook goes to it. Added later, save the Stripe key again (Integrations → Stripe) and the
 webhook moves to your domain.
 
 The rest of this guide sets up the same by hand.

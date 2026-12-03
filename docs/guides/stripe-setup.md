@@ -81,6 +81,7 @@ Stripe Dashboard → Developers → Webhooks → **Add endpoint**:
   - `checkout.session.completed`
   - `checkout.session.async_payment_succeeded`
   - `invoice.paid`
+  - `payment_intent.succeeded`
   - `charge.refunded`
   - `charge.refund.updated`
   - `charge.dispute.created`
@@ -127,6 +128,8 @@ earned, skipped and why).
   reference it.
 - Refunds and chargebacks reduce a commission only while it is pending (its hold period). After
   approval they are logged and do not change the commission.
+- A refund that later fails or is cancelled (`charge.refund.updated`) voids its reversal—pending or
+  approved, though not once paid—and restores the commission.
 - A chargeback reverses the commission it disputes. If you win the dispute (or an inquiry closes
   without a chargeback), the reversal is voided and the commission is back, also when the hold
   has ended meanwhile; refunds of the charge still count.

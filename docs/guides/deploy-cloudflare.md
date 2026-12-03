@@ -1,8 +1,8 @@
 # Deploy on Cloudflare
 
-betterrewards runs either with Docker (`docker compose`, the reference deployment) or as a
-Cloudflare Worker. Both are built from the same code and use the same Postgres schema, so you can
-move between them with `pg_dump` and `pg_restore`.
+betterrewards runs with Docker (`docker compose`, the reference deployment), on
+[Vercel](deploy-vercel.md) or as a Cloudflare Worker. All three are built from the same code and
+use the same Postgres schema, so you can move between them with `pg_dump` and `pg_restore`.
 
 | | Docker | Cloudflare |
 |---|---|---|
@@ -42,7 +42,7 @@ address it is opened at, and from then on emails and the short-link domain use y
 rather than `workers.dev`. Other settings, such as `TRACKING_DOMAIN` (add it as a second custom
 domain) or `GOOGLE_CLIENT_ID`, go under Settings → Variables and Secrets; deploys keep them.
 Add the domain before the Stripe step if you can, so Stripe's webhook goes to it. Added later,
-save the Stripe key again (Settings → Stripe) and the webhook moves to your domain.
+save the Stripe key again (Integrations → Stripe) and the webhook moves to your domain.
 
 The rest of this guide sets up the same by hand.
 

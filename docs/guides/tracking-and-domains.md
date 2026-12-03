@@ -34,7 +34,7 @@ short link takes the place of the `TRACKING_DOMAIN` one.
 
 ## Custom short links
 
-**Install → Referral links** (also in the setup wizard's tracking step) takes a format such as
+**Integrations → Tracking & links → Referral links** (also in the setup wizard's tracking step) takes a format such as
 `https://your-saas.com/r/{code}`: https, a fixed path, and `{code}` at the end. The page then
 shows the rule for your host, and **Check the redirect** requests a test code without following
 the redirect to confirm it lands on `?via=<code>`.
@@ -54,7 +54,7 @@ tags (`?br_ch=`) are not carried through these links.
 ## Parameters for old links
 
 New links always use `?via=`. If partners shared links with another parameter before you
-moved to betterrewards (for example `?ref=alice`), add it under **Install → Referral links**.
+moved to betterrewards (for example `?ref=alice`), add it under **Integrations → Tracking & links**.
 The install snippet then carries it, and you update the snippet on your site once:
 
 ```html
@@ -66,7 +66,7 @@ removed, so links already shared keep working; up to five.
 
 ## Add the snippet
 
-**Admin → Tracking & links** shows this code with your address filled in, and a test that proves the
+**Integrations → Tracking & links** shows this code with your address filled in, and a test that proves the
 snippet runs on your site without recording a click.
 
 On every page of your marketing site and app where visitors can land:
@@ -119,7 +119,7 @@ examples: <https://betterrewards.network/docs/install-tracking>.
 
 ### Check that it works end to end
 
-**Install** in the admin (also the last step of the setup wizard) runs two checks without
+**Integrations → Tracking & links** (also in the setup wizard) runs two checks without
 needing a partner:
 
 1. **Snippet.** Open your site with the test link it gives you. The snippet reports back and
@@ -164,7 +164,7 @@ if (referral?.discount) {
 
 If visitors move from your marketing site to an app on another domain (for example
 `example.com` to `app.example.io`), the cookie does not travel with them. List the other
-domains under **Install → Referral links → Your other domains**; the snippet then carries
+domains under **Integrations → Tracking & links → Your other domains**; the snippet then carries
 `data-outbound`:
 
 ```html

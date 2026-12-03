@@ -60,9 +60,11 @@ Each story names the test that covers it. Paths are relative to the repository r
   is rejected. *(`acceptance.test.ts` step 3 and signature test)*
 - **O16.** Renewals of a referred customer are attributed without cookies, within the program's
   duration. *(`acceptance.test.ts` step 5b; `duration.test.ts`)*
-- **O17.** A full refund during the hold period voids the commission; a partial refund reverses
-  the refunded share; a second partial refund only adds the difference.
-  *(`packages/core/test/ledger.test.ts`, `acceptance.test.ts` step 5b)*
+- **O17.** A refund or dispute during the hold period appends a negative reversal for the refunded
+  share (Stripe refunds/disputes and Apple refunds reverse rather than void so failed refunds, won
+  disputes or Apple `REFUND_REVERSED` can restore the commission; other stores void when fully
+  refunded); a second partial refund only adds the difference.
+  *(`packages/core/test/ledger.test.ts`, `acceptance.test.ts` step 5b, `apps/app/test/recorded`)*
 - **O18.** After the hold period, refunds do not change the commission. *(`acceptance.test.ts` step 5a)*
 - **O19.** A refund that arrives before its payment is retried until the payment is recorded.
   *(`acceptance.test.ts`, out-of-order refund)*
@@ -96,11 +98,13 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **O29.** As a new owner, I follow a get-started checklist built from the real state.
 - **O30.** As an owner, I install the snippet from the admin and prove it runs on my site.
   *(`network` role E2E, with a real page)*
-- **O31.** As an owner, I set my product's name, logo, about text, partner agreement, minimum and
-  payout day; partners see them. *(`journeys.test.ts`)*
-- **O31a.** Once I name my product, partners see it instead of betterrewards: the sign-in page,
-  portal, tab title and icon, and every email (sent under my product's name, with my logo).
-  *(`email.test.ts`, `payees-notifications.test.ts`)*
+- **O31.** As an owner, I set my product's name, logo, about text, partner agreement, display
+  currency (converted in reports at daily ECB rates), minimum and payout day; partners see them.
+  *(`journeys.test.ts`, `packages/core/test/fx.test.ts`)*
+- **O31a.** Once I name my product, partners see it instead of betterrewards: the public directory
+  (`/`), join pages (`/join/$slug`), sign-in page, portal, tab title and icon, and every email (sent
+  under my product's name, with my logo).
+  *(`email.test.ts`, `payees-notifications.test.ts`, `public-pages.test.ts`, `seo.test.ts`)*
 - **O32.** A partner buying through their own link or code earns nothing. *(`journeys.test.ts`,
   `scripts/e2e-stripe`)*
 - **O33.** I invite people by email, and reject applicants with a reason. *(`journeys.test.ts`)*
@@ -128,7 +132,8 @@ Each story names the test that covers it. Paths are relative to the repository r
 
 ## Partners
 
-- **P1.** As a creator, I open the program's join page, sign in with my email, and apply.
+- **P1.** As a creator, I browse the public program directory (`/`), estimate my earnings, open a
+  program's join page (`/join/$slug`), sign in inline with my email or Google, and apply.
 - **P2.** As an approved partner, I copy my referral link, my short link and my discount code
   from the portal.
 - **P3.** When someone opens my link, the click is recorded and attributed to me if they pay

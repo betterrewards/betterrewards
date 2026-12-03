@@ -13,8 +13,9 @@ by a self-hosted [betterrewards](../../../README.md) instance.
    commission (`paymentKey = apple:<transactionId>`). It never trusts amounts from the client.
 3. Every 12 hours (`APPLE_IAP_SYNC_CRON`, or **Sync history now**), the instance reads
    **Get Notification History** to reconcile renewals (`DID_RENEW`), refunds and revocations
-   (`REFUND` / `REVOKE`, reversing pending commissions) and expirations. Your own App Store Server
-   Notification URL stays as it is.
+   (`REFUND` / `REVOKE`, reversing pending commissions; `REFUND_REVERSED` restores a reversed
+   commission) and expirations. Your own App Store Server Notification URL stays as it is; an
+   optional real-time V2 webhook at `/api/webhooks/apple` is also supported.
 
 Referred subscribers get their discount from a second subscription product with a Pay Up Front
 Introductory Offer (a "referral SKU"), returned to the paywall as `mobileOffers.appleOfferId`. No

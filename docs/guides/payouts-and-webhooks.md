@@ -40,7 +40,8 @@ Always available, whatever else you connect:
 1. **Download CSV**: `payout_id, partner_id, partner_external_id, partner_name, partner_email,
    currency, amount, amount_minor, program, payout_method, payout_details, legal_name, tax_id`.
    Partners enter
-   their payout method (PayPal, Wise, bank transfer or other) once in the portal; it is stored
+   their payout method (PayPal, Wise, bank transfer, Alipay or other) once in the portal; it is
+   stored
    encrypted with a key derived from `AUTH_SECRET` (changing the secret means partners enter it
    again) and shown on the partner page. Cells that a spreadsheet would run as formulas are
    prefixed with `'`.
@@ -167,8 +168,8 @@ the same interface. Money always moves from the owner's own account, never throu
 
 ## Notification emails
 
-The worker sends these (queued, retried; skipped with a warning when the worker has no
-`SMTP_HOST`/`EMAIL_FROM`):
+The worker sends these (queued, retried; skipped with a warning when no email transport such as
+SMTP, Resend or Cloudflare Email Service is configured):
 
 | To | When |
 |---|---|

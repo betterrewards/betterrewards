@@ -22,7 +22,7 @@ pnpm dev
 ## Before opening a pull request
 
 ```sh
-pnpm lint        # oxlint --type-aware, oxfmt --check, and the brand check
+pnpm lint        # oxlint --type-aware --deny-warnings and oxfmt --check
 pnpm typecheck   # TypeScript 7
 pnpm test        # unit tests; Postgres tests run when TEST_DATABASE_URL is set
 pnpm build
@@ -42,10 +42,11 @@ in module-level caches.
 | Change | Place |
 |---|---|
 | A business rule (commission math, durations, ledger transitions, attribution, payouts) | `packages/core`, with a unit test written first. No Node, database or framework imports (lint enforces this). |
-| Persistence, Stripe calls, orchestration | `apps/app/src/server/services` or `stripe/` |
+| Persistence, billing/payout adapters, orchestration | `apps/app/src/server/services`, `stripe/`, `billing/` or `payout-providers/` |
+| Client SDKs & provider normalizers | `plugins/clients/` (`web`, `expo`) and `plugins/billing/` (`stripe`, `apple-iap`, `google-play`, `revenuecat`) |
 | UI data access | a server function in `apps/app/src/server/fns`, which checks the role and calls a service |
-| HTTP endpoint | a route in `apps/app/src/routes/api`, kept thin: validate, call a service, return |
-| Background work | a handler in `apps/app/src/server/jobs`, added to `createJobHandlers` (the Docker worker and the Cloudflare cron tick both use it); a schedule goes in `jobs/schedules.ts` |
+| HTTP endpoint | a route in `apps/app/src/routes/api` (or top-level public routes in `apps/app/src/routes`), kept thin: validate, call a service, return |
+| Background work | a handler in `apps/app/src/server/jobs`, added to `createJobHandlers` (used by the Docker worker, Vercel `/api/cron/tick` and Cloudflare scheduled ticks); a schedule goes in `jobs/schedules.ts` |
 | Schema | `apps/app/src/server/db/schema`, then `pnpm --filter @betterrewards/app db:generate`. Hand-written SQL (triggers) goes in a `db:custom` migration. Never edit an applied migration. |
 
 The commission ledger is append-only. Do not add code that updates amounts or deletes entries;
@@ -57,6 +58,8 @@ add a reversing entry instead. The database will refuse it anyway.
 - `apps/app/test/db`: schema, constraints and ledger triggers against Postgres.
 - `apps/app/test/e2e`: the acceptance flow (signed Stripe test fixtures through the webhook
   intake, processing, approval, refunds, payouts) and the worker jobs.
+- `apps/app/test/recorded`: deterministic replay tests built from recorded Stripe, Apple App Store
+  and Google Play sandbox lifecycles (`scripts/e2e-*` drive live sandbox runs).
 
 Fixtures use fictional data only (`example.com`, made-up Stripe ids). Never paste real customer
 data, real keys or real event payloads into tests.

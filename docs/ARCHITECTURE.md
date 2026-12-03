@@ -70,17 +70,20 @@ session and admin mutations use same-origin CSRF protection.
 
 | Path | Host | What happens |
 |---|---|---|
+| `GET /`, `GET /join/$slug` | `APP_URL` | Public partner program directory and program application pages (indexable, with earnings estimator, dynamic FAQ and inline sign-in) |
+| `GET /robots.txt`, `GET /sitemap.xml` | `APP_URL` | Crawler policy and dynamic XML sitemap of `/` and open `/join/$slug` pages |
 | `POST /api/track/click` | `APP_URL` | Records a snippet, universal-link or install-referrer click; returns `clickId`, `cookieDays` and `attribution` |
 | `GET /<code>` | `TRACKING_DOMAIN` | Records a short-link click and redirects with `via`, `betterrewards_referral`, `br_days` and, for first-click programs, `br_first=1` |
 | `GET /api/track/attribution?id=<clk_...>` | `APP_URL` | Returns public partner, discount, Stripe promotion code and mobile offer metadata for an active click (`click` is accepted as an alias) |
 | `POST /api/track/attribution` | `APP_URL` | Exchanges a manually entered referral/coupon code for an attribution token without counting a link click; optionally binds a mobile account and returns Apple/Play attribution fields |
 | `POST /api/track/conversion` | `APP_URL` | Verifies an iOS `transactionId` or Android `purchaseToken` with the official store API, then applies the canonical billing event |
 | `POST /api/stripe/webhook` | `APP_URL` | Verifies the raw-body signature, records `stripe_events`, enqueues `stripe-event`, returns 200 |
+| `POST /api/webhooks/apple` | `APP_URL` | Optional real-time Apple App Store Server Notifications V2 webhook; verifies JWS and applies the canonical event |
 | `POST /api/webhooks/google-play?token=...` | `APP_URL` | Optional Google Play RTDN Pub/Sub push intake; verifies the token and package, then applies the canonical event |
 | `POST /api/webhooks/revenuecat` | `APP_URL` | Verifies `Authorization: Bearer <secret>`, normalizes the event and applies the canonical pipeline |
 | `POST /api/webhooks/paypal`, `POST /api/webhooks/wise` | `APP_URL` | Verifies payout webhooks and reconciles payout state |
 | `/api/auth/*` | `APP_URL` | better-auth: magic link, Google sign-in and sessions |
-| `POST /api/cron/tick` | serverless | Runs due schedules and queues when authorized with `CRON_SECRET` |
+| `GET` / `POST /api/cron/tick` | serverless | Runs due schedules and queues when authorized with `CRON_SECRET` |
 
 ## Attribution
 
@@ -172,7 +175,7 @@ database trigger enforces this, refuses deletes/truncation and records transitio
   Apple refunds, never void the earning, because a failed refund, a won dispute or Apple's
   `REFUND_REVERSED` can still undo them; other stores void it when fully refunded. A sale reversed
   in full stops counting as revenue and as a conversion in reports, as a voided one does.
-- After approval, refunds are recorded but do not change the ledger (decision Q4).
+- After approval, refunds are recorded but do not change the ledger (decision #5).
 - `approve-due` approves entries whose hold period has elapsed.
 
 ## Payouts
@@ -254,12 +257,13 @@ can process work queued by another.
 - **Partners:** `partners`, `partner_overrides`, `referral_codes`, `promotion_codes`, `payee_details`,
   `partner_profiles`, `partner_proof_files`.
 - **Tracking:** `clicks`, `referrals`, `stripe_events`.
-- **Billing:** `billing_provider_configs`, `billing_provider_events`, `mobile_attribution_tokens`.
+- **Billing:** `billing_provider_configs`, `billing_provider_platforms`, `billing_provider_events`,
+  `mobile_attribution_tokens`.
 - **Ledger:** `commission_entries`, `commission_entry_items`, `commission_entry_events`.
 - **Payouts and outbound webhooks:** `payout_batches`, `payouts`, `payout_items`,
   `payout_provider_configs`, `payout_provider_events`, `webhook_endpoints`, `webhook_deliveries`.
 - **Network:** `network_connection`, `network_nonces`, `network_applications`.
-- **System:** `audit_events`, `request_rate_limits`, `job_ticks`.
+- **System:** `audit_events`, `request_rate_limits`, `job_ticks`, `exchange_rates`.
 - **Infrastructure:** pg-boss tables in `pgboss`; Drizzle migration history in
   `drizzle.__drizzle_migrations`.
 

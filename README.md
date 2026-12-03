@@ -30,8 +30,8 @@ reading payments from **your own** Stripe, App Store, Google Play or RevenueCat.
   account, App Store, Google Play or RevenueCat. Money never flows through betterrewards: you pay
   partners from your own accounts, by hand or in one click through PayPal or Wise. No platform
   fee, no revenue share.
-- **Your brand.** It runs on your domain with your name and logo on the sign-in page, the
-  partner portal, the tab icon and every email.
+- **Your brand.** It runs on your domain with your name and logo on the public program directory,
+  join pages, sign-in page, partner portal, tab icon and every email.
 - **Your data.** One Postgres database you own. MIT licensed, so anyone can run, change and host it.
 - **Numbers you can trust.** Every commission traces back to a payment verified with Stripe,
   Apple or Google, in an
@@ -65,13 +65,15 @@ with Apple or Google before crediting it.
 
 - **Programs:** percent or flat; first payment, N months or lifetime; per-partner overrides; a
   hold period; end dates and archiving. A program's Stripe coupon applies only to its products.
-- **Recruiting:** a branded join page with full terms, an optional partner agreement, email
-  invitations and self-referral blocking.
+- **Recruiting:** a public partner directory (`/`) and branded join pages with an earnings
+  estimator, dynamic FAQ, inline email/Google sign-in, optional partner agreement, `robots.txt` /
+  `sitemap.xml`, email invitations and self-referral blocking.
 - **Billing:** Stripe for the web; App Store (StoreKit 2), Google Play Billing or RevenueCat for
   iOS and Android, with an Expo SDK. Renewals and refunds are reconciled automatically.
-- **Payouts:** who is ready, batches per partner and currency on a payout day you choose; pay in
-  one click through the PayPal Payouts or Wise API, or by hand with the CSV and "mark all paid";
-  statements and a signed `payout.confirmed` webhook.
+- **Payouts & currencies:** commissions stay in the customer's payment currency with an optional
+  display currency for reports (daily ECB rates); payout batches per partner and currency on a
+  payout day you choose; pay in one click through the PayPal Payouts or Wise API, or by hand with
+  the CSV and "mark all paid"; statements and a signed `payout.confirmed` webhook.
 - **Insight:** analytics by time range, program, partner, traffic source and channel;
   conversions with what was sold; an audit log.
 - **Setup:** a setup wizard and a guided tracking install with a live check. Add admins to
@@ -113,7 +115,7 @@ needed. Add your own domain in the dashboard afterwards; no code change.
 | Good for | a VPS or your own server, everything in one place | no server to look after, deploys from git | no server to look after, runs at the edge |
 | You need | Docker | a Vercel account (Hobby is free but non-commercial; Pro for running a business), a Postgres such as Neon | Workers Paid (USD 5 a month), a Postgres such as Neon |
 | Email | SMTP or Resend | SMTP or Resend | Cloudflare Email Service or Resend |
-| Background jobs | the `worker` container | after each request, and a schedule (every 15 minutes, or every minute on Pro) | after each request, and every minute |
+| Background jobs | the `worker` container | after each request, and a schedule (daily by default for Hobby, or every minute on Pro) | after each request, and every minute |
 | HTTPS | optional Caddy profile | Vercel domains | Cloudflare custom domains |
 | Guide | [Quickstart](#quickstart) below | [Deploy on Vercel](docs/guides/deploy-vercel.md) | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) |
 
