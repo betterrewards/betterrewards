@@ -8,12 +8,19 @@ import type { RevenueCatPublicView } from "~/server/billing/revenuecat-config";
 import { disconnectRevenueCatFn, saveRevenueCatConfigFn } from "~/server/fns/admin";
 
 const REVENUECAT_EXPO_SNIPPET = `// Expo / React Native (@betterrewards/expo + react-native-purchases)
+import { Linking } from "react-native";
+import * as SecureStore from "expo-secure-store";
 import Purchases from "react-native-purchases";
 import { BetterRewardsProvider } from "@betterrewards/expo";
 
 export default function App() {
   return (
-    <BetterRewardsProvider endpoint="https://affiliates.yourapp.com" revenueCat={Purchases}>
+    <BetterRewardsProvider
+      instanceUrl="https://affiliates.yourapp.com"
+      linking={Linking}
+      storage={SecureStore}
+      revenueCat={Purchases}
+    >
       <RootNavigator />
     </BetterRewardsProvider>
   );

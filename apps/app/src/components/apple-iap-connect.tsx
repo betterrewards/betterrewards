@@ -208,6 +208,11 @@ export function AppleIapConnect({
             className="font-mono text-xs"
             onChange={(e) => setPrivateKeyPem(e.target.value)}
           />
+          <p className="text-xs text-muted-foreground">
+            {isZh
+              ? "即使不监听 Apple Webhook 也需要 .p8：用于签发 JWT 调用 Apple Get Transaction Info（防作弊核验首购）与 Get Notification History（每 12 小时对账续费/退款）。若使用 RevenueCat 则无需 .p8。"
+              : "Required even without an Apple webhook: signs JWTs for Get Transaction Info (first-purchase verification) and Get Notification History (12h renewal/refund sync). Not needed if you use RevenueCat."}
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-2 pt-1">
@@ -267,8 +272,8 @@ export function AppleIapConnect({
     <div className="grid gap-3 text-sm">
       <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
         {isZh
-          ? "无需更改 App Store Connect 里主后端的 Server Notification URL。App 购买后上报 transactionId 秒级反查入账，后台每 12 小时自动调用 Apple Get Notification History 对账续费、退款与到期状态。"
-          : "Keep your existing App Store Connect Server Notification URL untouched. Your app reports transactionId right after purchase for instant attribution, while BetterRewards reconciles renewals, refunds, and expirations every 12 hours via Apple's Get Notification History API."}
+          ? "如果你已有主后端的 App Store Server Notification V2 URL，保持不动即可——App 购买后上报 transactionId 秒级核验入账，后台每 12 小时自动调用 Get Notification History 对账续费与退款。如果 App Store Connect 尚未配置过 V2 URL，请展开下方填入 BetterRewards 的 Webhook 地址（Apple 仅在配置了 V2 URL 后才会记录历史通知）。"
+          : "Already have a V2 Server Notification URL for your own backend in App Store Connect? Leave it untouched — your app reports transactionId for instant verification and BetterRewards reconciles renewals and refunds every 12 hours via Get Notification History. No V2 URL configured yet? Expand below to use BetterRewards' webhook URL (Apple only populates Notification History once a V2 URL is set)."}
       </p>
 
       <div>
@@ -292,6 +297,22 @@ export function AppleIapConnect({
           </pre>
         </div>
       ) : null}
+
+      <details className="rounded-md border bg-muted/20 px-3 py-2">
+        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+          {isZh
+            ? "可选（或尚未配置 V2 URL 时）：配置 Apple 实时 Webhook V2 地址"
+            : "Optional (or if no V2 URL is set yet): Real-time Apple Server Notification V2 URL"}
+        </summary>
+        <div className="mt-2.5 grid gap-2">
+          <p className="text-xs text-muted-foreground">
+            {isZh
+              ? "无需额外密钥（Apple 使用根证书链签名）。在 App Store Connect → App 信息 → App Store 服务器通知（版本 2）填入下方地址，即可秒级收到续费与退款。"
+              : "No extra secret needed (verified via Apple Root CA). Paste this into App Store Connect → App Information → App Store Server Notifications (Version 2) for real-time renewals and refunds."}
+          </p>
+          <CopyField value={config.webhookUrl} />
+        </div>
+      </details>
     </div>
   );
 

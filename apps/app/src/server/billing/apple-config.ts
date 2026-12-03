@@ -54,6 +54,7 @@ export type AppleIapPublicView = {
   hasPrivateKey: boolean;
   lastSyncedAt: string | null;
   reportConversionUrl: string;
+  webhookUrl: string;
   /** Platforms this provider is advertised as covering on betterrewards.network. */
   platforms: BillingPlatform[];
 };
@@ -190,6 +191,7 @@ export async function getAppleIapPublicView(
     hasPrivateKey: Boolean(cfg.privateKeyPem),
     lastSyncedAt: cfg.lastSyncedAt,
     reportConversionUrl: new URL("/api/track/conversion", appUrl).toString(),
+    webhookUrl: new URL("/api/webhooks/apple", appUrl).toString(),
     platforms,
   };
 }
