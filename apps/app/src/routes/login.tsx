@@ -6,6 +6,7 @@ import { z } from "zod";
 import { BrandMark, useBrand } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
 import { LetterArt } from "~/components/login-art";
+import { PoweredByFooter } from "~/components/powered-by";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
 import { safeNextPath } from "~/lib/safe-redirect";
@@ -128,8 +129,6 @@ function LoginPage() {
               <Link2 className="size-[18px]" aria-hidden />
               {options.appHost}
             </span>
-            {/* The company's portal, not the software's, once the owner has named it. */}
-            {brand.name ? null : <span>{t("heroFoot")}</span>}
           </div>
         </div>
       </aside>
@@ -252,6 +251,7 @@ function LoginPage() {
             )}
           </div>
         </div>
+        <PoweredByFooter className="px-6 pt-2 pb-6 sm:px-8 lg:px-10" />
       </main>
     </div>
   );

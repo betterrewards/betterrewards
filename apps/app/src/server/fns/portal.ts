@@ -26,6 +26,11 @@ import { applyToProgram } from "../services/partners";
 import { getPayeeDetails, payeeInputSchema, savePayeeDetails } from "../services/payees";
 import { getAvailablePayeeMethods } from "../payout-providers/config";
 import {
+  pickDefaultEstimatePrice,
+  readPublicInstanceCapabilities,
+  readPublicPriceContext,
+} from "../services/public-pages";
+import {
   listEntries,
   partnerForUserInProgram,
   partnersForUser,
@@ -330,10 +335,16 @@ export const getJoinPage = createServerFn({ method: "GET" })
     }
     const user = await currentUser();
     const existing = user ? await partnerForUserInProgram(ctx.db, user.id, program.id) : null;
-    const [[config], agreement] = await Promise.all([
+    const [[config], agreement, capabilities, priceContext] = await Promise.all([
       ctx.db.select().from(settings),
       partnerAgreement(ctx.db),
+      readPublicInstanceCapabilities(ctx.db, ctx.env),
+      readPublicPriceContext(ctx.db),
     ]);
+    const defaultEstimatePrice = pickDefaultEstimatePrice(
+      priceContext.prices,
+      priceContext.eligibleByProgram.get(program.id) ?? [],
+    );
     return {
       program,
       viewer: user ? { email: user.email, name: user.name } : null,
@@ -348,7 +359,12 @@ export const getJoinPage = createServerFn({ method: "GET" })
       },
       payoutMinimums: config?.payoutMinimums ?? {},
       payoutDay: config?.payoutDay ?? null,
-      autoApprove: config?.autoApprovePartners ?? false,
+      autoApprove: capabilities.autoApprove,
+      payoutMethods: capabilities.payoutMethods,
+      automatedPayouts: capabilities.automatedPayouts,
+      platforms: capabilities.platforms,
+      defaultEstimatePrice,
+      googleEnabled: Boolean(ctx.env.GOOGLE_CLIENT_ID && ctx.env.GOOGLE_CLIENT_SECRET),
       terms: agreement?.text ?? null,
     };
   });
@@ -395,9 +411,11 @@ export const applyFn = createServerFn({ method: "POST" })
 export const getPublicDirectoryFn = createServerFn({ method: "GET" }).handler(async () => {
   const ctx = getContext();
   const now = new Date();
-  const [[config], rows] = await Promise.all([
+  const [[config], rows, capabilities, priceContext] = await Promise.all([
     ctx.db.select().from(settings),
     ctx.db.select().from(programs).orderBy(asc(programs.createdAt)),
+    readPublicInstanceCapabilities(ctx.db, ctx.env),
+    readPublicPriceContext(ctx.db),
   ]);
   const openPrograms = rows
     .filter((program) => isProgramOpen({ status: program.status, endsAt: program.endsAt }, now))
@@ -406,6 +424,7 @@ export const getPublicDirectoryFn = createServerFn({ method: "GET" }).handler(as
       slug: program.slug,
       name: program.name,
       description: program.description,
+      destinationUrl: program.destinationUrl,
       rateType: program.rateType,
       rateBps: program.rateBps,
       rateAmount: program.rateAmount,
@@ -414,8 +433,13 @@ export const getPublicDirectoryFn = createServerFn({ method: "GET" }).handler(as
       durationMonths: program.durationMonths,
       holdDays: program.holdDays,
       attributionWindowDays: program.attributionWindowDays,
+      attributionModel: program.attributionModel,
       discountBps: program.discountBps,
       endsAt: program.endsAt,
+      defaultEstimatePrice: pickDefaultEstimatePrice(
+        priceContext.prices,
+        priceContext.eligibleByProgram.get(program.id) ?? [],
+      ),
     }));
   return {
     company: {
@@ -426,6 +450,10 @@ export const getPublicDirectoryFn = createServerFn({ method: "GET" }).handler(as
     },
     payoutDay: config?.payoutDay ?? null,
     payoutMinimums: config?.payoutMinimums ?? {},
+    autoApprove: capabilities.autoApprove,
+    payoutMethods: capabilities.payoutMethods,
+    automatedPayouts: capabilities.automatedPayouts,
+    platforms: capabilities.platforms,
     programs: openPrograms,
   };
 });

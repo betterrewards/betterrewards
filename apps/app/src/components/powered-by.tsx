@@ -1,3 +1,30 @@
+import { useTranslations } from "use-intl";
+import { cn } from "~/lib/utils";
+
+const BETTERREWARDS_NETWORK_URL = "https://betterrewards.network";
+
+function BetterRewardsIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 512 512"
+      aria-hidden="true"
+      className={className}
+    >
+      <rect width="512" height="512" rx="112" fill="#1F2EB5" />
+      <g transform="translate(-10 0)">
+        <rect x="140" y="104" width="64" height="304" rx="32" fill="#FCEFDB" />
+        <circle cx="288" cy="304" r="104" fill="#FCEFDB" />
+        <circle cx="288" cy="304" r="46" fill="#F26A3D" />
+        <path
+          d="M370,114 Q376,144 406,150 Q376,156 370,186 Q364,156 334,150 Q364,144 370,114Z"
+          fill="#F26A3D"
+        />
+      </g>
+    </svg>
+  );
+}
+
 /**
  * Self-hosted instance attribution badge at the bottom of the desktop sidebar.
  * Links back to betterrewards.network.
@@ -5,33 +32,17 @@
 export function PoweredByBetterRewards() {
   return (
     <a
-      href="https://betterrewards.network"
+      href={BETTERREWARDS_NETWORK_URL}
       target="_blank"
-      rel="noreferrer"
-      aria-label="Powered by BetterRewards"
+      rel="noopener"
+      aria-label="Powered by betterrewards.network"
       className="group relative flex items-center gap-2.5 overflow-hidden rounded-[15px] border border-[#17183b]/14 bg-[#fcebd2] px-3 py-2.5 shadow-[0_6px_18px_rgba(12,18,86,0.28)] transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[0_8px_22px_rgba(12,18,86,0.34)] focus-visible:ring-2 focus-visible:ring-[#fcebd2] focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar focus-visible:outline-none"
     >
       <span
         aria-hidden="true"
         className="pointer-events-none absolute -top-8 -right-6 size-[72px] rounded-full bg-[radial-gradient(circle,rgba(242,106,61,0.24)_0%,rgba(242,106,61,0)_70%)]"
       />
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 512 512"
-        aria-hidden="true"
-        className="relative size-[34px] flex-none drop-shadow-[0_1.5px_2px_rgba(28,43,181,0.24)]"
-      >
-        <rect width="512" height="512" rx="112" fill="#1F2EB5" />
-        <g transform="translate(-10 0)">
-          <rect x="140" y="104" width="64" height="304" rx="32" fill="#FCEFDB" />
-          <circle cx="288" cy="304" r="104" fill="#FCEFDB" />
-          <circle cx="288" cy="304" r="46" fill="#F26A3D" />
-          <path
-            d="M370,114 Q376,144 406,150 Q376,156 370,186 Q364,156 334,150 Q364,144 370,114Z"
-            fill="#F26A3D"
-          />
-        </g>
-      </svg>
+      <BetterRewardsIcon className="relative size-[34px] flex-none drop-shadow-[0_1.5px_2px_rgba(28,43,181,0.24)]" />
       <span className="relative flex min-w-0 flex-col gap-1">
         <span className="font-mono text-[8.5px] leading-none font-semibold tracking-[0.16em] text-[#b84a27] uppercase">
           Powered by
@@ -53,5 +64,37 @@ export function PoweredByBetterRewards() {
         </svg>
       </span>
     </a>
+  );
+}
+
+/**
+ * Low-profile attribution footer for public-facing pages (directory, join, sign-in).
+ * Uses real brand anchor text and `rel="noopener"` (preserving Referer and crawl equity).
+ */
+export function PoweredByFooter({ className }: { className?: string }) {
+  const t = useTranslations("common");
+  return (
+    <footer
+      className={cn(
+        "flex items-center justify-center gap-2 text-xs text-muted-foreground",
+        className,
+      )}
+    >
+      <BetterRewardsIcon className="size-4 flex-none" />
+      <span>
+        {t.rich("poweredBy", {
+          link: (chunks) => (
+            <a
+              href={BETTERREWARDS_NETWORK_URL}
+              target="_blank"
+              rel="noopener"
+              className="font-medium text-foreground/85 underline decoration-input underline-offset-4 transition-colors hover:text-primary hover:decoration-primary"
+            >
+              {chunks}
+            </a>
+          ),
+        })}
+      </span>
+    </footer>
   );
 }

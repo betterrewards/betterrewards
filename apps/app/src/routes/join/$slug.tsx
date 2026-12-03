@@ -1,19 +1,28 @@
 import { formatMinorUnits } from "@betterrewards/core";
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, Gift, Sparkles } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { ApplyForm } from "~/components/apply-form";
 import { BrandLogo } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
+import { PoweredByFooter } from "~/components/powered-by";
+import {
+  DynamicProgramFaq,
+  formatHeadlineCommission,
+  formatPercent,
+  InlineJoinSignIn,
+  ProgramEarningsCalculator,
+  type PublicProgramItem,
+  usePublicFormatters,
+} from "~/components/public-program";
 import { Button } from "~/components/ui/button";
-import { Input } from "~/components/ui/input";
 import { formatMoney } from "~/lib/format";
 import { getJoinPage } from "~/server/fns/portal";
 
 const hasProgramWord = (name: string) => /\bprogram\b|计划/i.test(name);
 
-// Public program page: who is behind it, the full terms, and the application (after signing in).
+// Public program page: who is behind it, full terms, calculator, FAQ, and inline application.
 export const Route = createFileRoute("/join/$slug")({
   loader: ({ params }) => getJoinPage({ data: { slug: params.slug } }),
   head: ({ loaderData }) => {
@@ -49,83 +58,21 @@ export const Route = createFileRoute("/join/$slug")({
 
 function Term({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 border-b py-2 text-sm last:border-b-0">
+    <div className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 border-b py-2.5 text-sm last:border-b-0">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="m-0 text-right font-medium">{children}</dd>
     </div>
   );
 }
 
-function EarningsEstimator(props: {
-  rateType: "percent" | "flat";
-  rateBps: number | null;
-  rateAmount: number | null;
-  rateCurrency: string | null;
-  durationKind: "first_payment" | "fixed_months" | "lifetime";
-}) {
-  const t = useTranslations("join");
-  const locale = useLocale();
-  const [customers, setCustomers] = useState(10);
-  const [price, setPrice] = useState(50);
-  const currency = props.rateType === "flat" ? (props.rateCurrency ?? "usd") : "usd";
-  const estimatedMinor =
-    props.rateType === "percent"
-      ? Math.round(customers * Math.max(0, price) * 100 * ((props.rateBps ?? 0) / 10_000))
-      : customers * (props.rateAmount ?? 0);
-
-  return (
-    <div className="mt-6 rounded-lg border bg-muted/40 p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">{t("estimatorTitle")}</h2>
-        <div className="text-right">
-          <span className="font-display text-2xl tabular-nums">
-            {formatMoney(estimatedMinor, currency, locale)}
-          </span>
-          <span className="ml-1.5 text-xs text-muted-foreground">
-            {props.durationKind === "first_payment"
-              ? t("estimatorPerPayment")
-              : t("estimatorPerMonth")}
-          </span>
-        </div>
-      </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-xs">
-          <span className="flex justify-between text-muted-foreground">
-            <span>{t("estimatorCustomers")}</span>
-            <span className="font-medium text-foreground tabular-nums">{customers}</span>
-          </span>
-          <input
-            type="range"
-            min={1}
-            max={100}
-            value={customers}
-            onChange={(event) => setCustomers(Number(event.target.value))}
-            className="accent-primary"
-          />
-        </label>
-        {props.rateType === "percent" ? (
-          <label className="grid gap-1 text-xs">
-            <span className="text-muted-foreground">{t("estimatorPrice")}</span>
-            <Input
-              type="number"
-              min={1}
-              max={100000}
-              step={5}
-              value={price}
-              onChange={(event) => setPrice(Number(event.target.value) || 0)}
-              className="h-8 bg-background text-sm tabular-nums"
-            />
-          </label>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 function JoinPage() {
   const t = useTranslations("join");
+  const tl = useTranslations("landing");
+  const tp = useTranslations("publicPages");
   const locale = useLocale();
   const router = useRouter();
+  const { durationText, durationShort, formatPlatforms, formatPayoutMethods, formatMinimums } =
+    usePublicFormatters();
   const {
     program,
     company,
@@ -135,178 +82,277 @@ function JoinPage() {
     payoutMinimums,
     payoutDay,
     autoApprove,
+    payoutMethods,
+    platforms,
+    defaultEstimatePrice,
+    googleEnabled,
     terms,
   } = Route.useLoaderData();
   const { slug } = Route.useParams();
   const [reapplying, setReapplying] = useState(false);
 
+  const programSummary: PublicProgramItem = {
+    id: program.id,
+    slug: program.slug,
+    name: program.name,
+    description: program.description,
+    destinationUrl: program.destinationUrl,
+    rateType: program.rateType,
+    rateBps: program.rateBps,
+    rateAmount: program.rateAmount,
+    rateCurrency: program.rateCurrency,
+    durationKind: program.durationKind,
+    durationMonths: program.durationMonths,
+    holdDays: program.holdDays,
+    attributionWindowDays: program.attributionWindowDays,
+    attributionModel: program.attributionModel,
+    discountBps: program.discountBps,
+    defaultEstimatePrice,
+  };
+
+  const headline = formatHeadlineCommission(programSummary, locale);
   const rate =
     program.rateType === "percent"
-      ? t("earn", { rate: `${(program.rateBps ?? 0) / 100}%` })
+      ? t("earn", { rate: formatPercent(program.rateBps ?? 0) })
       : t("earnFlat", {
           amount: formatMoney(program.rateAmount ?? 0, program.rateCurrency ?? "usd", locale),
         });
-  const duration =
-    program.durationKind === "first_payment"
-      ? t("durationFirst")
-      : program.durationKind === "fixed_months"
-        ? t("durationMonths", { months: program.durationMonths ?? 0 })
-        : t("durationLifetime");
-  const minimums = Object.entries(payoutMinimums).filter(([, amount]) => amount > 0);
+  const duration = durationText(program.durationKind, program.durationMonths);
+  const minimumsText = formatMinimums(payoutMinimums);
+  const methodsText = formatPayoutMethods(payoutMethods);
+  const platformsText = platforms.length > 0 ? formatPlatforms(platforms) : null;
 
   return (
-    <main className="force-light flex min-h-screen items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-xl rounded-xl border bg-card p-6">
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="size-3.5" aria-hidden />
-            {t("allPrograms")}
-          </Link>
-          <LocaleSwitcher />
-        </div>
-        {company.name || company.logoUrl ? (
-          <div className="mb-4 flex items-center gap-2">
-            {company.logoUrl ? (
-              <BrandLogo src={company.logoUrl} className="size-9 rounded object-contain" />
+    <main className="force-light flex min-h-screen flex-col bg-background text-foreground">
+      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-8 sm:px-6 sm:py-10">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-5">
+          <div className="flex flex-wrap items-center gap-4">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden />
+              {t("allPrograms")}
+            </Link>
+            {company.name || company.logoUrl ? (
+              <div className="flex items-center gap-2 border-l pl-4">
+                {company.logoUrl ? (
+                  <BrandLogo src={company.logoUrl} className="size-7 rounded object-contain" />
+                ) : null}
+                {company.name ? <span className="font-display text-lg">{company.name}</span> : null}
+              </div>
             ) : null}
-            {company.name ? <span className="font-display text-lg">{company.name}</span> : null}
           </div>
-        ) : null}
-        <h1 className="text-2xl">
-          {t(hasProgramWord(program.name) ? "titleDirect" : "title", { program: program.name })}
-        </h1>
-        <p className="mt-3 text-sm font-medium">
-          {rate} {duration}
-        </p>
-        {program.description ? (
-          <p className="mt-3 text-sm text-muted-foreground">{program.description}</p>
-        ) : null}
-        {company.about ? (
-          <p className="mt-3 text-sm whitespace-pre-wrap text-muted-foreground">{company.about}</p>
-        ) : null}
-        {program.discountBps ? (
-          <p className="mt-3 text-sm">
-            {t("discount", { percent: `${program.discountBps / 100}%` })}
-          </p>
-        ) : null}
-        <a
-          href={company.websiteUrl ?? program.destinationUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-3 inline-flex items-center gap-1 text-sm underline underline-offset-4"
-        >
-          {t("visitSite")} <ExternalLink className="size-3.5" aria-hidden />
-        </a>
+          <div className="flex items-center gap-3">
+            <a
+              href={company.websiteUrl ?? program.destinationUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+            >
+              {t("visitSite")}
+              <ExternalLink className="size-3.5" aria-hidden />
+            </a>
+            <LocaleSwitcher />
+          </div>
+        </header>
 
-        <h2 className="mt-6 mb-1 text-sm font-semibold">{t("termsHeading")}</h2>
-        <dl className="m-0 rounded-md border px-3">
-          <Term label={t("termCommission")}>
-            {rate} {duration}
-          </Term>
-          <Term label={t("termHold")}>
-            {program.holdDays > 0
-              ? t("termHoldValue", { days: program.holdDays })
-              : t("termHoldNone")}
-          </Term>
-          <Term label={t("termWindow")}>
-            {program.attributionModel === "first_click"
-              ? t("termWindowFirstValue", { days: program.attributionWindowDays })
-              : t("termWindowValue", { days: program.attributionWindowDays })}
-          </Term>
-          <Term label={t("termMinimum")}>
-            {minimums.length > 0
-              ? minimums
-                  .map(([currency, amount]) => formatMoney(amount, currency, locale))
-                  .join(", ")
-              : t("termMinimumNone")}
-          </Term>
-          <Term label={t("termPayout")}>
-            {payoutDay ? t("termPayoutDay", { day: payoutDay }) : t("termPayoutManual")}
-          </Term>
-        </dl>
-
-        <EarningsEstimator
-          rateType={program.rateType}
-          rateBps={program.rateBps}
-          rateAmount={program.rateAmount}
-          rateCurrency={program.rateCurrency}
-          durationKind={program.durationKind}
-        />
-
-        <div className="mt-6">
-          {partnerStatus === "approved" || partnerStatus === "suspended" ? (
-            <div className="grid gap-3">
-              <p className="text-sm">{t("approved")}</p>
-              <Button asChild>
-                <Link to="/portal" search={{ program: program.id }}>
-                  {t("openPortal")}
-                </Link>
-              </Button>
-            </div>
-          ) : partnerStatus === "rejected" ? (
-            <div className="grid gap-4">
-              <div className="rounded-md border bg-muted p-3 text-sm">
-                <p>{t("rejected")}</p>
-                {rejectionReason ? (
-                  <p className="mt-1 text-muted-foreground">
-                    {t("rejectedNote", { reason: rejectionReason })}
-                  </p>
+        <div className="grid flex-1 items-start gap-6 pt-8 pb-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.88fr)] lg:gap-8">
+          <div className="flex min-w-0 flex-col gap-6">
+            <section className="rounded-2xl border bg-card p-6">
+              <div className="flex flex-wrap items-center gap-2">
+                {autoApprove ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success-foreground">
+                    <Sparkles className="size-3" aria-hidden />
+                    {tl("instantBadge")}
+                  </span>
+                ) : null}
+                {platformsText ? (
+                  <span className="rounded-full border bg-background px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                    {platformsText}
+                  </span>
                 ) : null}
               </div>
-              {reapplying && viewer ? (
-                <ApplyForm
-                  programSlug={slug}
-                  defaultName={viewer.name}
-                  submitLabel={t("reapply")}
-                  terms={terms}
-                  hasDiscount={Boolean(program.discountBps)}
-                  onApplied={() => {
-                    setReapplying(false);
-                    void router.invalidate();
-                  }}
-                />
-              ) : (
-                <Button variant="outline" onClick={() => setReapplying(true)}>
-                  {t("reapply")}
-                </Button>
-              )}
-            </div>
-          ) : partnerStatus ? (
-            <div className="grid gap-3">
-              <p className="rounded-md border bg-muted p-3 text-sm">{t("applied")}</p>
-              <Button asChild variant="outline">
-                <Link to="/portal" search={{ program: program.id }}>
-                  {t("openPortal")}
-                </Link>
-              </Button>
-            </div>
-          ) : !viewer ? (
-            <div className="grid gap-3">
-              <p className="text-sm text-muted-foreground">{t("signInFirst")}</p>
-              <Button asChild>
-                <Link to="/login" search={{ next: `/join/${slug}` }}>
-                  {t("apply")}
-                </Link>
-              </Button>
-            </div>
-          ) : (
-            <ApplyForm
-              programSlug={slug}
-              defaultName={viewer.name}
-              submitLabel={autoApprove ? t("apply") : t("continueApplication")}
-              terms={terms}
-              hasDiscount={Boolean(program.discountBps)}
-              onApplied={() => {
-                // Straight on: the portal sends first-time partners through the rest of
-                // onboarding, keeping this program selected.
-                void router.navigate({ to: "/portal", search: { program: program.id } });
-              }}
+
+              <h1 className="mt-3 font-display text-[clamp(28px,4vw,40px)] leading-[1.08] tracking-[-0.01em] text-primary">
+                {t(hasProgramWord(program.name) ? "titleDirect" : "title", {
+                  program: program.name,
+                })}
+              </h1>
+
+              <div className="mt-5 flex flex-wrap items-baseline gap-3 rounded-xl border bg-background/70 px-4 py-3.5">
+                <span className="font-display text-4xl leading-none text-primary sm:text-5xl">
+                  {headline}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">
+                    {durationShort(program.durationKind, program.durationMonths)}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {rate} {duration}
+                  </p>
+                </div>
+              </div>
+
+              {program.discountBps ? (
+                <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-sun/35 bg-secondary/75 px-3 py-1.5 text-xs font-semibold text-foreground">
+                  <Gift className="size-3.5 text-sun" aria-hidden />
+                  {t("discount", { percent: formatPercent(program.discountBps) })}
+                </div>
+              ) : null}
+
+              {program.description ? (
+                <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                  {program.description}
+                </p>
+              ) : null}
+              {company.about ? (
+                <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                  {company.about}
+                </p>
+              ) : null}
+            </section>
+
+            <ProgramEarningsCalculator programs={[programSummary]} compact />
+
+            <section className="rounded-2xl border bg-card p-6">
+              <h2 className="mb-2 text-sm font-semibold tracking-wider text-muted-foreground uppercase">
+                {t("termsHeading")}
+              </h2>
+              <dl className="m-0">
+                <Term label={t("termCommission")}>
+                  {rate} {duration}
+                </Term>
+                <Term label={t("termHold")}>
+                  {program.holdDays > 0
+                    ? t("termHoldValue", { days: program.holdDays })
+                    : t("termHoldNone")}
+                </Term>
+                <Term label={t("termWindow")}>
+                  {program.attributionModel === "first_click"
+                    ? t("termWindowFirstValue", { days: program.attributionWindowDays })
+                    : t("termWindowValue", { days: program.attributionWindowDays })}
+                </Term>
+                <Term label={t("termMinimum")}>{minimumsText ?? t("termMinimumNone")}</Term>
+                <Term label={t("termPayout")}>
+                  {payoutDay ? t("termPayoutDay", { day: payoutDay }) : t("termPayoutManual")}
+                </Term>
+                <Term label={t("termPayoutMethods")}>{methodsText}</Term>
+                {platformsText ? <Term label={t("termPlatforms")}>{platformsText}</Term> : null}
+              </dl>
+            </section>
+
+            <DynamicProgramFaq
+              programs={[programSummary]}
+              autoApprove={autoApprove}
+              payoutDay={payoutDay}
+              payoutMinimums={payoutMinimums}
+              payoutMethods={payoutMethods}
+              platforms={platforms}
             />
-          )}
+          </div>
+
+          <aside className="min-w-0 lg:sticky lg:top-6">
+            <div className="rounded-2xl border bg-card p-6 shadow-sm">
+              <h2 className="font-display text-2xl leading-tight text-foreground">
+                {tp("joinCardHeading")}
+              </h2>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                {autoApprove ? tp("joinCardSubtitleInstant") : tp("joinCardSubtitleReview")}
+              </p>
+
+              <ul className="mt-4 grid gap-2 border-y py-3.5 text-xs text-muted-foreground">
+                <li className="flex items-center gap-2">
+                  <Check className="size-3.5 flex-none text-success" aria-hidden />
+                  <span>{tp("joinTrustFree")}</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="size-3.5 flex-none text-success" aria-hidden />
+                  <span>{tp("joinTrustCode")}</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Check className="size-3.5 flex-none text-success" aria-hidden />
+                  <span>{tp("joinTrustPayouts", { methods: methodsText })}</span>
+                </li>
+              </ul>
+
+              <div className="mt-5">
+                {partnerStatus === "approved" || partnerStatus === "suspended" ? (
+                  <div className="grid gap-3">
+                    <p className="text-sm">{t("approved")}</p>
+                    <Button asChild className="rounded-full">
+                      <Link to="/portal" search={{ program: program.id }}>
+                        {t("openPortal")}
+                      </Link>
+                    </Button>
+                  </div>
+                ) : partnerStatus === "rejected" ? (
+                  <div className="grid gap-4">
+                    <div className="rounded-xl border bg-muted p-3 text-sm">
+                      <p>{t("rejected")}</p>
+                      {rejectionReason ? (
+                        <p className="mt-1 text-muted-foreground">
+                          {t("rejectedNote", { reason: rejectionReason })}
+                        </p>
+                      ) : null}
+                    </div>
+                    {reapplying && viewer ? (
+                      <ApplyForm
+                        programSlug={slug}
+                        defaultName={viewer.name}
+                        submitLabel={t("reapply")}
+                        terms={terms}
+                        hasDiscount={Boolean(program.discountBps)}
+                        onApplied={() => {
+                          setReapplying(false);
+                          void router.invalidate();
+                        }}
+                      />
+                    ) : (
+                      <Button
+                        variant="outline"
+                        className="rounded-full"
+                        onClick={() => setReapplying(true)}
+                      >
+                        {t("reapply")}
+                      </Button>
+                    )}
+                  </div>
+                ) : partnerStatus ? (
+                  <div className="grid gap-3">
+                    <p className="rounded-xl border bg-muted p-3 text-sm">{t("applied")}</p>
+                    <Button asChild variant="outline" className="rounded-full">
+                      <Link to="/portal" search={{ program: program.id }}>
+                        {t("openPortal")}
+                      </Link>
+                    </Button>
+                  </div>
+                ) : !viewer ? (
+                  <InlineJoinSignIn
+                    callbackURL={`/join/${slug}`}
+                    googleEnabled={googleEnabled}
+                    autoApprove={autoApprove}
+                  />
+                ) : (
+                  <ApplyForm
+                    programSlug={slug}
+                    defaultName={viewer.name}
+                    submitLabel={autoApprove ? t("apply") : t("continueApplication")}
+                    terms={terms}
+                    hasDiscount={Boolean(program.discountBps)}
+                    onApplied={() => {
+                      // Straight on: the portal sends first-time partners through the rest of
+                      // onboarding, keeping this program selected.
+                      void router.navigate({ to: "/portal", search: { program: program.id } });
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+          </aside>
         </div>
+
+        <PoweredByFooter className="mt-auto justify-start border-t pt-6" />
       </div>
     </main>
   );
