@@ -46,7 +46,7 @@ import {
   saveOutboundDomains,
   saveShortLinkTemplate,
 } from "../services/link-settings";
-import { settings, users, webhookEndpoints } from "../db/schema/index";
+import { brandLogos, settings, users, webhookEndpoints } from "../db/schema/index";
 import { QUEUES } from "../queue";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 import { isPublicHttpsUrl } from "../url-safety";
@@ -56,6 +56,7 @@ import {
   setProgramArchived,
 } from "../services/program-lifecycle";
 import { recordAudit } from "../services/audit";
+import { isOwnBrandLogoUrl } from "../services/branding";
 import { readDisplayCurrency } from "../services/exchange-rates";
 import { getPayeeDetails, payeeDetailsByUser } from "../services/payees";
 import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
@@ -960,7 +961,14 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
     z.object({
       businessName: upsertProductSchema.shape.name,
       websiteUrl: upsertProductSchema.shape.websiteUrl,
-      logoUrl: upsertProductSchema.shape.logoUrl,
+      logoUrl: z
+        .url()
+        .max(2048)
+        .refine(
+          (value) => value.startsWith("https://") || value.startsWith("http://"),
+          "must be http(s)",
+        )
+        .nullable(),
       about: upsertProductSchema.shape.about,
       partnerTerms: z.string().trim().max(20_000).nullable(),
       autoApprovePartners: z.boolean(),
@@ -973,7 +981,17 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireOwner();
     const ctx = getContext();
+    if (
+      data.logoUrl &&
+      !data.logoUrl.startsWith("https://") &&
+      !isOwnBrandLogoUrl(data.logoUrl, ctx.env.APP_URL)
+    ) {
+      throw new ServiceError("invalid_logo_url", "Logo URL must use https://", 400);
+    }
     await ctx.db.update(settings).set(data);
+    if (!data.logoUrl || !isOwnBrandLogoUrl(data.logoUrl, ctx.env.APP_URL)) {
+      await ctx.db.delete(brandLogos).where(eq(brandLogos.id, 1));
+    }
     // The first rates come now rather than with the next daily run.
     if (data.displayCurrency) await readDisplayCurrency(ctx.db);
     await recordAudit(ctx.db, { type: "settings.updated", actorUserId: user.id });

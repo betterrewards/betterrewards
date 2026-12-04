@@ -3,6 +3,7 @@ import { useState } from "react";
 import { DISPLAY_CURRENCIES } from "@betterrewards/core";
 import { useTranslations } from "use-intl";
 import { AdminSettingsTabs } from "~/components/admin-sub-nav";
+import { BrandLogoField } from "~/components/brand-logo-field";
 import { Card, Field, nativeSelectClass, PageHeader, useAction } from "~/components/kit";
 import { PayoutMinimumsField } from "~/components/payout-minimums-field";
 import { Button } from "~/components/ui/button";
@@ -85,15 +86,13 @@ function SettingsPage() {
                 onChange={(e) => setWebsiteUrl(e.target.value)}
               />
             </Field>
-            <Field label={t("logoUrl")} hint={t("logoHint")} htmlFor="settings-logo">
-              <Input
+            <Field label={t("logo")} hint={t("logoHint")} htmlFor="settings-logo">
+              <BrandLogoField
                 id="settings-logo"
-                type="url"
-                maxLength={2048}
-                disabled={!isOwner}
-                placeholder="https://www.example.com/logo.png"
                 value={logoUrl}
-                onChange={(e) => setLogoUrl(e.target.value)}
+                onChange={setLogoUrl}
+                fallbackName={businessName}
+                disabled={!isOwner}
               />
             </Field>
             <Field label={t("about")} hint={t("aboutHint")} htmlFor="settings-about">

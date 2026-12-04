@@ -176,6 +176,13 @@
       "when": 1797035322061,
       "tag": "0024_display_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797121722061,
+      "tag": "0025_brand_logo",
+      "breakpoints": true
     }
   ]
 }

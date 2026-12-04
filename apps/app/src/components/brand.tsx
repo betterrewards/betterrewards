@@ -19,7 +19,8 @@ export function BrandLogo({
   className: string;
   fallbackName?: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = failedSrc === src;
   if (!failed) {
     return (
       <img
@@ -29,9 +30,9 @@ export function BrandLogo({
         className={className}
         // A server-rendered image can fail before React attaches onError.
         ref={(image) => {
-          if (image?.complete && image.naturalWidth === 0) setFailed(true);
+          if (image?.complete && image.naturalWidth === 0) setFailedSrc(src);
         }}
-        onError={() => setFailed(true)}
+        onError={() => setFailedSrc(src)}
       />
     );
   }

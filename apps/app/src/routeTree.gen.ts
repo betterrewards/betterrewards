@@ -43,7 +43,9 @@ import { Route as PortalProgramsRouteImport } from './routes/portal/programs'
 import { Route as PortalOnboardingRouteImport } from './routes/portal_.onboarding'
 import { Route as AdminPartnersIndexRouteImport } from './routes/admin/partners/index'
 import { Route as AdminPartnersIdRouteImport } from './routes/admin/partners/$id'
+import { Route as ApiAdminLogoRouteImport } from './routes/api/admin/logo'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiBrandLogoRouteImport } from './routes/api/brand/logo'
 import { Route as ApiCronTickRouteImport } from './routes/api/cron/tick'
 import { Route as ApiNetworkConsentRouteImport } from './routes/api/network/consent'
 import { Route as ApiNetworkLinkRouteImport } from './routes/api/network/link'
@@ -240,9 +242,19 @@ const AdminPartnersIdRoute = AdminPartnersIdRouteImport.update({
   path: '/partners/$id',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const ApiAdminLogoRoute = ApiAdminLogoRouteImport.update({
+  id: '/api/admin/logo',
+  path: '/api/admin/logo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBrandLogoRoute = ApiBrandLogoRouteImport.update({
+  id: '/api/brand/logo',
+  path: '/api/brand/logo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiCronTickRoute = ApiCronTickRouteImport.update({
@@ -409,7 +421,9 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
+  '/api/admin/logo': typeof ApiAdminLogoRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
   '/api/network/consent': typeof ApiNetworkConsentRoute
   '/api/network/link': typeof ApiNetworkLinkRoute
@@ -469,7 +483,9 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/portal': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
+  '/api/admin/logo': typeof ApiAdminLogoRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
   '/api/network/consent': typeof ApiNetworkConsentRoute
   '/api/network/link': typeof ApiNetworkLinkRoute
@@ -532,7 +548,9 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
+  '/api/admin/logo': typeof ApiAdminLogoRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
   '/api/network/consent': typeof ApiNetworkConsentRoute
   '/api/network/link': typeof ApiNetworkLinkRoute
@@ -596,7 +614,9 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/portal/'
     | '/admin/partners/$id'
+    | '/api/admin/logo'
     | '/api/auth/$'
+    | '/api/brand/logo'
     | '/api/cron/tick'
     | '/api/network/consent'
     | '/api/network/link'
@@ -656,7 +676,9 @@ export interface FileRouteTypes {
     | '/admin'
     | '/portal'
     | '/admin/partners/$id'
+    | '/api/admin/logo'
     | '/api/auth/$'
+    | '/api/brand/logo'
     | '/api/cron/tick'
     | '/api/network/consent'
     | '/api/network/link'
@@ -718,7 +740,9 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/portal/'
     | '/admin/partners/$id'
+    | '/api/admin/logo'
     | '/api/auth/$'
+    | '/api/brand/logo'
     | '/api/cron/tick'
     | '/api/network/consent'
     | '/api/network/link'
@@ -758,7 +782,9 @@ export interface RootRouteChildren {
   ApiHealthRoute: typeof ApiHealthRoute
   JoinSlugRoute: typeof JoinSlugRoute
   PortalOnboardingRoute: typeof PortalOnboardingRoute
+  ApiAdminLogoRoute: typeof ApiAdminLogoRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiBrandLogoRoute: typeof ApiBrandLogoRoute
   ApiCronTickRoute: typeof ApiCronTickRoute
   ApiNetworkConsentRoute: typeof ApiNetworkConsentRoute
   ApiNetworkLinkRoute: typeof ApiNetworkLinkRoute
@@ -1026,11 +1052,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPartnersIdRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/api/admin/logo': {
+      id: '/api/admin/logo'
+      path: '/api/admin/logo'
+      fullPath: '/api/admin/logo'
+      preLoaderRoute: typeof ApiAdminLogoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/brand/logo': {
+      id: '/api/brand/logo'
+      path: '/api/brand/logo'
+      fullPath: '/api/brand/logo'
+      preLoaderRoute: typeof ApiBrandLogoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cron/tick': {
@@ -1290,7 +1330,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHealthRoute: ApiHealthRoute,
   JoinSlugRoute: JoinSlugRoute,
   PortalOnboardingRoute: PortalOnboardingRoute,
+  ApiAdminLogoRoute: ApiAdminLogoRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiBrandLogoRoute: ApiBrandLogoRoute,
   ApiCronTickRoute: ApiCronTickRoute,
   ApiNetworkConsentRoute: ApiNetworkConsentRoute,
   ApiNetworkLinkRoute: ApiNetworkLinkRoute,

@@ -16,6 +16,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { AppleIapConnect } from "~/components/apple-iap-connect";
 import { BrandLogo } from "~/components/brand";
+import { BrandLogoField } from "~/components/brand-logo-field";
 import { GooglePlayConnect } from "~/components/google-play-connect";
 import { RevenueCatConnect } from "~/components/revenuecat-connect";
 import {
@@ -37,6 +38,7 @@ import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { DOCS } from "~/lib/docs";
 import { formatDateTime, formatMoney, useDisplayTimeZone } from "~/lib/format";
+import { isDisplayableLogoUrl } from "~/lib/logo";
 import {
   ADMIN_ONBOARDING_STEPS,
   PROGRAM_TEMPLATES,
@@ -315,8 +317,8 @@ function AdminOnboardingPage() {
     <Card title={t("previewTitle")}>
       <div className="rounded-xl border bg-background p-4">
         <div className="flex items-center gap-2.5">
-          {logoUrl.startsWith("https://") ? (
-            <BrandLogo src={logoUrl} className="size-9 rounded-lg object-contain" />
+          {isDisplayableLogoUrl(logoUrl) ? (
+            <BrandLogo src={logoUrl.trim()} className="size-9 rounded-lg object-contain" />
           ) : (
             <span className="flex size-9 items-center justify-center rounded-lg bg-foreground font-display text-lg text-background">
               {(businessName.trim() || t("previewNameFallback")).charAt(0).toUpperCase()}
@@ -563,16 +565,13 @@ function AdminOnboardingPage() {
                 />
               </Field>
             </div>
-            <Field label={ts("logoUrl")} hint={ts("logoHint")} htmlFor="ob-logo">
-              <Input
+            <Field label={ts("logo")} hint={ts("logoHint")} htmlFor="ob-logo">
+              <BrandLogoField
                 id="ob-logo"
-                type="url"
-                maxLength={2048}
-                pattern="https://.+"
-                title={t("brand.httpsOnly")}
-                placeholder="https://acme.com/logo.png"
                 value={logoUrl}
-                onChange={(event) => setLogoUrl(event.target.value)}
+                onChange={setLogoUrl}
+                fallbackName={businessName.trim() || t("previewNameFallback")}
+                httpsTitle={t("brand.httpsOnly")}
               />
             </Field>
             <Field label={ts("about")} hint={ts("aboutHint")} htmlFor="ob-about">

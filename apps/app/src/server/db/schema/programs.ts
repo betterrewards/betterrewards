@@ -94,6 +94,26 @@ export const settings = pgTable(
   ],
 );
 
+/**
+ * Uploaded brand logo binary stored separately from `settings` so routine settings reads
+ * never haul image bytes over the wire. Singleton row (id = 1).
+ */
+export const brandLogos = pgTable(
+  "brand_logos",
+  {
+    id: integer("id").primaryKey().default(1),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    hash: text("hash").notNull(),
+    dataBase64: text("data_base64").notNull(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    check("brand_logos_singleton", sql`${table.id} = 1`),
+    check("brand_logos_size_positive", sql`${table.sizeBytes} > 0`),
+  ],
+);
+
 export const programStatus = pgEnum("program_status", ["active", "archived"]);
 export const rateType = pgEnum("commission_rate_type", ["percent", "flat"]);
 export const durationKind = pgEnum("commission_duration_kind", [
