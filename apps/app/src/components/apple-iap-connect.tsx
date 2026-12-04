@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
-import { Card, CopyField, StatusBadge, useAction } from "~/components/kit";
+import { Card, CopyField, nativeSelectClass, StatusBadge, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -143,7 +143,7 @@ export function AppleIapConnect({
             value={mode}
             disabled={disabled}
             onChange={(e) => setMode(e.target.value === "live" ? "live" : "sandbox")}
-            className="h-9 rounded-md border bg-background px-3 text-sm"
+            className={nativeSelectClass}
           >
             <option value="sandbox">Sandbox</option>
             <option value="live">Production (Live)</option>
