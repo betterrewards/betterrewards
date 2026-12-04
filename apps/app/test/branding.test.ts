@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isDisplayableLogoUrl, isManagedLogoUrl } from "~/lib/logo";
+import {
+  computeLogoDimensions,
+  hasTransparentPixels,
+  isDisplayableLogoUrl,
+  isManagedLogoUrl,
+} from "~/lib/logo";
 import {
   buildBrandLogoUrl,
   detectAllowedLogoMime,
@@ -43,5 +48,23 @@ describe("brand logo helpers", () => {
     expect(isDisplayableLogoUrl("javascript:alert(1)")).toBe(false);
     expect(isDisplayableLogoUrl("data:image/svg+xml,<svg/>")).toBe(false);
     expect(isDisplayableLogoUrl("")).toBe(false);
+  });
+
+  it("downscales oversized logos while preserving aspect ratio and never upscaling", () => {
+    expect(computeLogoDimensions(2048, 2048)).toEqual({ width: 512, height: 512, resized: true });
+    expect(computeLogoDimensions(1024, 512)).toEqual({ width: 512, height: 256, resized: true });
+    expect(computeLogoDimensions(400, 1600)).toEqual({ width: 128, height: 512, resized: true });
+    expect(computeLogoDimensions(256, 256)).toEqual({ width: 256, height: 256, resized: false });
+    expect(computeLogoDimensions(512, 300)).toEqual({ width: 512, height: 300, resized: false });
+  });
+
+  it("detects whether an RGBA pixel buffer has any transparency", () => {
+    expect(hasTransparentPixels(new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 255]))).toBe(
+      false,
+    );
+    expect(hasTransparentPixels(new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 128]))).toBe(
+      true,
+    );
+    expect(hasTransparentPixels(new Uint8ClampedArray([0, 0, 0, 0]))).toBe(true);
   });
 });

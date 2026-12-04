@@ -11,8 +11,10 @@ import {
   isManagedLogoUrl,
   LOGO_ACCEPT,
   LOGO_ALLOWED_MIMES,
+  LOGO_CLIENT_MAX_RAW_BYTES,
   LOGO_MAX_BYTES,
 } from "~/lib/logo";
+import { compressLogoFile } from "~/lib/logo-compress";
 
 export function BrandLogoField({
   id,
@@ -45,7 +47,7 @@ export function BrandLogoField({
 
   async function uploadFile(file: File) {
     if (disabled || busy) return;
-    if (file.size > LOGO_MAX_BYTES) {
+    if (file.size > LOGO_CLIENT_MAX_RAW_BYTES) {
       toast.error(t("logoTooLarge"));
       return;
     }
@@ -56,8 +58,13 @@ export function BrandLogoField({
     }
     setUploading(true);
     try {
+      const optimized = await compressLogoFile(file);
+      if (optimized.size > LOGO_MAX_BYTES) {
+        toast.error(t("logoTooLarge"));
+        return;
+      }
       const form = new FormData();
-      form.append("file", file);
+      form.append("file", optimized);
       const response = await fetch("/api/admin/logo", {
         method: "POST",
         body: form,
