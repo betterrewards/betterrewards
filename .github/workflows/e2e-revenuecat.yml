@@ -2,14 +2,25 @@ name: RevenueCat billing end-to-end
 
 # The RevenueCat path against a real RevenueCat project and its Test Store
 # (scripts/e2e-revenuecat): RevenueCat sends real webhooks to the instance through a Cloudflare
-# quick tunnel, from the first purchase through 5 renewals to expiry (about 35 minutes), and,
-# with REVENUECAT_WEB_PURCHASE_LINK, free trials and refunds on Web Billing in sandbox. Runs on
-# demand, weekly on schedule, and whenever RevenueCat plugin or billing server code changes on
-# main. Needs REVENUECAT_TEST_PUBLIC_API_KEY, REVENUECAT_V2_SECRET_KEY (Integrations read &
-# write) and REVENUECAT_PROJECT_ID; without them the job is skipped with a notice.
+# quick tunnel.
+# - check (pushes to main that change RevenueCat code; a few minutes): Test Store purchases from a
+#   link click and a typed code are attributed and earn, through RevenueCat's real webhooks.
+# - lifecycle (weekly, and on demand by default; about 35 minutes): the same, then 5 renewals to
+#   expiry and, with REVENUECAT_WEB_PURCHASE_LINK, free trials and refunds on Web Billing in
+#   sandbox. It records a replay fixture.
+# Shared billing code is covered on every CI run by the recorded RevenueCat replay
+# (apps/app/test/fixtures/recorded/revenuecat.json.gz). Needs REVENUECAT_TEST_PUBLIC_API_KEY,
+# REVENUECAT_V2_SECRET_KEY (Integrations read & write) and REVENUECAT_PROJECT_ID; without them
+# the job is skipped with a notice.
 
 on:
   workflow_dispatch:
+    inputs:
+      task:
+        description: "lifecycle: purchases through renewals to expiry, plus Web Billing trials and refunds (about 35 minutes). check: the first purchases only (a few minutes)."
+        type: choice
+        options: [lifecycle, check]
+        default: lifecycle
   schedule:
     # Weekly Monday 04:00 UTC to catch upstream RevenueCat API changes early.
     - cron: "0 4 * * 1"
@@ -17,9 +28,8 @@ on:
     branches: [main]
     paths:
       - "plugins/billing/revenuecat/**"
-      - "apps/app/src/server/billing/**"
+      - "apps/app/src/server/billing/revenuecat-*.ts"
       - "apps/app/src/routes/api/webhooks/revenuecat.ts"
-      - "apps/app/src/routes/api/track/**"
       - "scripts/e2e-revenuecat/**"
       - ".github/workflows/e2e-revenuecat.yml"
 
@@ -33,8 +43,10 @@ concurrency:
 jobs:
   revenuecat:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: ${{ github.event_name == 'push' && 20 || 60 }}
     env:
+      # Pushes check the first purchases; the weekly run and manual runs follow the lifecycle.
+      TASK: ${{ github.event_name == 'push' && 'check' || inputs.task || 'lifecycle' }}
       REVENUECAT_TEST_PUBLIC_API_KEY: ${{ secrets.REVENUECAT_TEST_PUBLIC_API_KEY }}
       REVENUECAT_V2_SECRET_KEY: ${{ secrets.REVENUECAT_V2_SECRET_KEY }}
       REVENUECAT_PROJECT_ID: ${{ secrets.REVENUECAT_PROJECT_ID }}
@@ -70,7 +82,8 @@ jobs:
         env:
           PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
           CHROMIUM: /usr/bin/google-chrome
-          RECORD_FIXTURE: ${{ runner.temp }}/fixture/revenuecat.json.gz
+          # A replay fixture comes from a whole lifecycle only.
+          RECORD_FIXTURE: ${{ env.TASK == 'lifecycle' && format('{0}/fixture/revenuecat.json.gz', runner.temp) || '' }}
         run: scripts/e2e-revenuecat/ci.sh
       # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
       - name: Replay fixture of this run

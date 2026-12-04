@@ -8,8 +8,9 @@
 #   REVENUECAT_PROJECT_ID=proj… PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> \
 #   CHROMIUM=<chrome binary> scripts/e2e-revenuecat/ci.sh
 #
-# SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running. RECORD_FIXTURE=<path> also
-# records a replay fixture of the run (apps/app/test/recorded), which needs `pnpm install`.
+# TASK=check stops after the first purchases (default: lifecycle, see run.mjs). SKIP_BUILD=1
+# reuses the image; KEEP=1 leaves the stack running. RECORD_FIXTURE=<path> also records a replay
+# fixture of a lifecycle run (apps/app/test/recorded), which needs `pnpm install`.
 set -euo pipefail
 
 for name in REVENUECAT_TEST_PUBLIC_API_KEY REVENUECAT_V2_SECRET_KEY REVENUECAT_PROJECT_ID; do

@@ -1,7 +1,11 @@
 # RevenueCat end-to-end run
 
 The RevenueCat path against a real RevenueCat project and its **Test Store**, with RevenueCat's
-real webhooks delivered to the instance:
+real webhooks delivered to the instance. Two tasks, like the App Store and Google Play runs:
+
+- `TASK=check` (a few minutes): steps 1–4 below, the first purchases through real webhooks.
+- `TASK=lifecycle` (the default, about 35 minutes): every step below, waiting on Test Store's
+  renewals and expiry and on Web Billing's trials. Only this task records a replay fixture.
 
 1. The owner creates a 30% lifetime program with a 30-day hold and adds a partner.
 2. The run creates a webhook integration through RevenueCat API v2, pointing at the instance
@@ -50,16 +54,21 @@ REVENUECAT_TEST_PUBLIC_API_KEY=test_… REVENUECAT_V2_SECRET_KEY=sk_… REVENUEC
 REVENUECAT_WEB_PURCHASE_LINK=https://pay.rev.cat/sandbox/… \
 PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> CHROMIUM=<chrome binary> \
   scripts/e2e-revenuecat/ci.sh
-# SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running.
+# TASK=check stops after the first purchases; SKIP_BUILD=1 reuses the image; KEEP=1 leaves the
+# stack running.
 ```
 
 The v2 secret key needs **Project configuration → Integrations: Read & Write**. With
 **Customer information → Customers: Read & Write** the run also deletes its Test Store
-customers. A run takes about 30 minutes, most of it waiting for Test Store's renewals.
+customers. A lifecycle run takes about 30 minutes, most of it waiting for Test Store's renewals;
+a check run takes a few minutes.
 
 ## CI
 
-`.github/workflows/e2e-revenuecat.yml` runs it on demand, weekly on schedule and on pushes to
-`main` that touch RevenueCat or attribution code, with the `REVENUECAT_TEST_PUBLIC_API_KEY`,
-`REVENUECAT_V2_SECRET_KEY` and `REVENUECAT_PROJECT_ID` secrets, plus the optional
-`REVENUECAT_WEB_PURCHASE_LINK`.
+`.github/workflows/e2e-revenuecat.yml` runs `check` on pushes to `main` that change RevenueCat's
+own code (the plugin, `revenuecat-*.ts`, the webhook route, this script), and `lifecycle` weekly
+on schedule and on demand (a manual run can pick `check`). Shared billing and attribution code is
+covered on every CI run by the recorded RevenueCat replay
+(`apps/app/test/fixtures/recorded/revenuecat.json.gz`). It needs the
+`REVENUECAT_TEST_PUBLIC_API_KEY`, `REVENUECAT_V2_SECRET_KEY` and `REVENUECAT_PROJECT_ID` secrets,
+plus the optional `REVENUECAT_WEB_PURCHASE_LINK`.
