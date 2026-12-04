@@ -16,3 +16,10 @@ allowBuilds:
   esbuild: false
   # workerd (via wrangler, for the Cloudflare build) also ships prebuilt binaries as optional deps.
   workerd: false
+overrides:
+  # Transitive security fixes until the packages that pull them in upgrade:
+  # cross-spawn via @vercel/functions -> @vercel/oidc -> @vercel/cli-exec -> execa@5
+  # (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh); ws via wrangler, miniflare,
+  # @cloudflare/vite-plugin and @vercel/functions (GHSA-37g9-w4hg-h9qr).
+  cross-spawn@>=7.0.0 <7.1.0: ^7.1.0
+  ws@>=8.0.0 <8.23.0: ^8.23.1
