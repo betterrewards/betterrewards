@@ -22,20 +22,23 @@ export function LocaleSwitcher({
   return (
     <div
       className={cn(
-        "relative inline-flex shrink-0 items-center",
-        variant === "sidebar" ? "h-8" : "h-9",
+        "relative inline-flex shrink-0 items-center gap-1.5 rounded-xl border pr-2 pl-2.5 focus-within:ring-2 focus-within:ring-ring/50",
+        variant === "sidebar"
+          ? "h-8 border-sidebar-foreground/30 bg-sidebar-foreground/10 text-xs text-sidebar-foreground"
+          : "h-9 bg-card text-sm text-foreground",
         className,
       )}
     >
-      <span
-        aria-hidden
-        className={cn(
-          "invisible pr-7 pl-2.5 whitespace-nowrap",
-          variant === "sidebar" ? "text-xs" : "text-sm",
-        )}
-      >
+      <span aria-hidden className="whitespace-nowrap">
         {label}
       </span>
+      <ChevronDown
+        aria-hidden
+        className={cn(
+          "size-3.5 shrink-0",
+          variant === "sidebar" ? "text-sidebar-foreground/80" : "text-muted-foreground",
+        )}
+      />
       <select
         aria-label={tc("language")}
         value={locale}
@@ -44,12 +47,7 @@ export function LocaleSwitcher({
           setClientLocale(next);
           void setLocale({ data: { locale: next } }).then(() => router.invalidate());
         }}
-        className={cn(
-          "absolute inset-0 size-full cursor-pointer appearance-none rounded-xl border pr-7 pl-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-          variant === "sidebar"
-            ? "border-sidebar-foreground/30 bg-sidebar-foreground/10 text-xs text-sidebar-foreground"
-            : "bg-card text-sm text-foreground",
-        )}
+        className="absolute inset-0 size-full cursor-pointer opacity-0"
       >
         <option value="en" className="text-foreground">
           English
@@ -58,13 +56,6 @@ export function LocaleSwitcher({
           中文
         </option>
       </select>
-      <ChevronDown
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute right-2 size-3.5",
-          variant === "sidebar" ? "text-sidebar-foreground/80" : "text-muted-foreground",
-        )}
-      />
     </div>
   );
 }
