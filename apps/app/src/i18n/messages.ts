@@ -310,6 +310,13 @@ export const en = {
       "Talking points, brand assets, banned claims. Partners see this on their links page.",
     endsOnHint:
       "Optional. After this day the program takes no new customers; existing ones keep earning.",
+    appleOfferId: "App Store referral product ID",
+    appleOfferIdHint:
+      "Optional. A subscription in App Store Connect with an introductory offer (e.g. pro_yearly_referral). iOS paywalls sell it to customers with this program's codes; commissions still follow this program's terms.",
+    googlePlayOfferId: "Google Play offer ID",
+    googlePlayOfferIdHint:
+      "Optional. A developer-determined offer on your subscription's base plan (e.g. partner-20-off). Android paywalls apply it for this program's codes; commissions still follow this program's terms.",
+    mobileOffers: "Mobile offers",
     codesStuckOn:
       "{count, plural, one {# Stripe promotion code is} other {# Stripe promotion codes are}} still on, so customers can still get the discount. Give your key Promotion codes: Write, or turn them off in Stripe.",
     codesStuckOff:
@@ -1843,6 +1850,13 @@ export const zh: DeepStrings<Messages> = {
     promoNotes: "推广素材",
     promoNotesHint: "卖点、品牌素材、禁止的宣传说法。推广者会在链接页看到。",
     endsOnHint: "可选。这天之后计划不再接收新客户，已有客户继续产生佣金。",
+    appleOfferId: "App Store 推荐商品 ID",
+    appleOfferIdHint:
+      "可选。App Store Connect 中带推介促销优惠的订阅商品（例如 pro_yearly_referral）。客户用这个计划的推荐码时，iOS 付费墙改卖这个商品；佣金仍按这个计划的规则计算。",
+    googlePlayOfferId: "Google Play 优惠 ID",
+    googlePlayOfferIdHint:
+      "可选。订阅基础方案下的开发者自定义优惠（例如 partner-20-off）。客户用这个计划的推荐码时，Android 付费墙使用这个优惠；佣金仍按这个计划的规则计算。",
+    mobileOffers: "移动端优惠",
     codesStuckOn:
       "还有 {count} 个 Stripe 折扣码没有关闭，客户仍可享受折扣。请给密钥开启 Promotion codes 写入权限，或直接在 Stripe 中关闭。",
     codesStuckOff:

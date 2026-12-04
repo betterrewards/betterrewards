@@ -118,6 +118,19 @@ function ProgramsPage() {
                     : tc("none")}
                 </dd>
               </div>
+              <div className="sm:col-span-2">
+                <dt className="text-muted-foreground">{t("mobileOffers")}</dt>
+                <dd className="break-all">
+                  {program.appleOfferId || program.googlePlayOfferId
+                    ? [
+                        program.appleOfferId ? `iOS ${program.appleOfferId}` : null,
+                        program.googlePlayOfferId ? `Android ${program.googlePlayOfferId}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : tc("none")}
+                </dd>
+              </div>
             </dl>
             {program.codesStuckOn > 0 ? (
               <p role="alert" className="mt-3 text-sm text-destructive">
@@ -515,20 +528,14 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
         </Field>
 
         <div className="grid gap-3 md:col-span-2 sm:grid-cols-2">
-          <Field
-            label="Apple Referral Product / Offer ID"
-            hint="Optional referral SKU (e.g. pro_yearly_referral with Pay Up Front Introductory Offer) returned to iOS paywalls"
-          >
+          <Field label={t("appleOfferId")} hint={t("appleOfferIdHint")}>
             <Input
               value={form.appleOfferId}
               placeholder="pro_yearly_referral"
               onChange={(e) => set({ appleOfferId: e.target.value })}
             />
           </Field>
-          <Field
-            label="Google Play Offer ID"
-            hint="Optional shared Android Developer-Determined Offer ID returned to mobile paywalls"
-          >
+          <Field label={t("googlePlayOfferId")} hint={t("googlePlayOfferIdHint")}>
             <Input
               value={form.googlePlayOfferId}
               placeholder="partner-20-off"

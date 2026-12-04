@@ -570,7 +570,8 @@ export function Field(props: {
   hint?: string;
 }) {
   return (
-    <div className="grid gap-1.5">
+    // content-start: a field stretched to a taller neighbor keeps its label and control on top.
+    <div className="grid content-start gap-1.5">
       <label htmlFor={props.htmlFor} className="text-sm font-medium">
         {props.label}
       </label>
