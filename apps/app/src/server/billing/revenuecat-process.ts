@@ -12,7 +12,7 @@ import {
   RevenueCatWebhookError,
   verifyRevenueCatAuthHeader,
 } from "@betterrewards/revenuecat";
-import { and, inArray } from "drizzle-orm";
+import { and, desc, inArray } from "drizzle-orm";
 import type { Database } from "../db/index";
 import { mobileAttributionTokens } from "../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
@@ -26,7 +26,7 @@ const ISO_CURRENCY = /^[a-z]{3}$/;
 async function resolveClickIdFromBoundUserIds(
   db: Database,
   event: RevenueCatEvent,
-): Promise<string | null> {
+): Promise<{ clickId: string; boundAt: Date } | null> {
   const candidates = [
     event.app_user_id,
     event.original_app_user_id,
@@ -41,11 +41,15 @@ async function resolveClickIdFromBoundUserIds(
     ]),
   ];
   const [bound] = await db
-    .select({ clickId: mobileAttributionTokens.clickId })
+    .select({
+      clickId: mobileAttributionTokens.clickId,
+      boundAt: mobileAttributionTokens.updatedAt,
+    })
     .from(mobileAttributionTokens)
     .where(and(inArray(mobileAttributionTokens.externalAccountId, normalized)))
+    .orderBy(desc(mobileAttributionTokens.updatedAt))
     .limit(1);
-  return bound?.clickId ?? null;
+  return bound ?? null;
 }
 
 /** A refund event's amount without tax, in minor units of the purchase's currency; 0 if none. */
@@ -186,8 +190,9 @@ async function translateRevenueCatEvent(input: {
   }
 
   // Earning: INITIAL_PURCHASE / RENEWAL / NON_RENEWING_PURCHASE
-  const clickId =
-    extractRevenueCatClickId(event) ?? (await resolveClickIdFromBoundUserIds(input.db, event));
+  const attributeClickId = extractRevenueCatClickId(event);
+  const bound = attributeClickId ? null : await resolveClickIdFromBoundUserIds(input.db, event);
+  const clickId = attributeClickId ?? bound?.clickId ?? null;
   const customerEmail = extractRevenueCatCustomerEmail(event);
 
   const hasPurchasedPrice =
@@ -221,7 +226,7 @@ async function translateRevenueCatEvent(input: {
     occurredAt,
     isOneTime: event.type === "NON_RENEWING_PURCHASE",
     subscriptionExpiresAt: event.expiration_at_ms ? new Date(event.expiration_at_ms) : null,
-    attribution: { clickId, customerEmail },
+    attribution: { clickId, customerEmail, boundAt: bound?.boundAt },
     extraOutcome: {
       store: event.store ?? null,
       ...(amountMinor <= 0 ? { periodType: event.period_type ?? null } : {}),

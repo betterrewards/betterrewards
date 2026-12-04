@@ -56,6 +56,7 @@ import { Route as ApiPortalExportRouteImport } from './routes/api/portal/export'
 import { Route as ApiPortalProofsRouteImport } from './routes/api/portal/proofs'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTrackAttributionRouteImport } from './routes/api/track/attribution'
+import { Route as ApiTrackBindRouteImport } from './routes/api/track/bind'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackConversionRouteImport } from './routes/api/track/conversion'
 import { Route as ApiWebhooksAppleRouteImport } from './routes/api/webhooks/apple'
@@ -307,6 +308,11 @@ const ApiTrackAttributionRoute = ApiTrackAttributionRouteImport.update({
   path: '/api/track/attribution',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTrackBindRoute = ApiTrackBindRouteImport.update({
+  id: '/api/track/bind',
+  path: '/api/track/bind',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTrackClickRoute = ApiTrackClickRouteImport.update({
   id: '/api/track/click',
   path: '/api/track/click',
@@ -434,6 +440,7 @@ export interface FileRoutesByFullPath {
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
+  '/api/track/bind': typeof ApiTrackBindRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
   '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
@@ -496,6 +503,7 @@ export interface FileRoutesByTo {
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
+  '/api/track/bind': typeof ApiTrackBindRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
   '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
@@ -561,6 +569,7 @@ export interface FileRoutesById {
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
+  '/api/track/bind': typeof ApiTrackBindRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
   '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
@@ -627,6 +636,7 @@ export interface FileRouteTypes {
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
     | '/api/track/attribution'
+    | '/api/track/bind'
     | '/api/track/click'
     | '/api/track/conversion'
     | '/api/webhooks/apple'
@@ -689,6 +699,7 @@ export interface FileRouteTypes {
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
     | '/api/track/attribution'
+    | '/api/track/bind'
     | '/api/track/click'
     | '/api/track/conversion'
     | '/api/webhooks/apple'
@@ -753,6 +764,7 @@ export interface FileRouteTypes {
     | '/api/portal/proofs'
     | '/api/stripe/webhook'
     | '/api/track/attribution'
+    | '/api/track/bind'
     | '/api/track/click'
     | '/api/track/conversion'
     | '/api/webhooks/apple'
@@ -795,6 +807,7 @@ export interface RootRouteChildren {
   ApiPortalProofsRoute: typeof ApiPortalProofsRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   ApiTrackAttributionRoute: typeof ApiTrackAttributionRoute
+  ApiTrackBindRoute: typeof ApiTrackBindRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackConversionRoute: typeof ApiTrackConversionRoute
   ApiWebhooksAppleRoute: typeof ApiWebhooksAppleRoute
@@ -1143,6 +1156,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackAttributionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/track/bind': {
+      id: '/api/track/bind'
+      path: '/api/track/bind'
+      fullPath: '/api/track/bind'
+      preLoaderRoute: typeof ApiTrackBindRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/track/click': {
       id: '/api/track/click'
       path: '/api/track/click'
@@ -1343,6 +1363,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPortalProofsRoute: ApiPortalProofsRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   ApiTrackAttributionRoute: ApiTrackAttributionRoute,
+  ApiTrackBindRoute: ApiTrackBindRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackConversionRoute: ApiTrackConversionRoute,
   ApiWebhooksAppleRoute: ApiWebhooksAppleRoute,

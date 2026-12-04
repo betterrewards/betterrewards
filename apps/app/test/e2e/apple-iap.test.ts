@@ -25,6 +25,7 @@ import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,
   billingProviderEvents,
+  clicks,
   commissionEntries,
   commissionEntryItems,
   mobileAttributionTokens,
@@ -1026,6 +1027,182 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     await db
       .delete(programEligibleProducts)
       .where(eq(programEligibleProducts.programId, programId));
+  });
+
+  it("attributes from store notifications alone once the app's user id is bound, keeps an active subscriber with their partner, and moves a lapsed one who returns with another partner's code", async () => {
+    await saveAppleIapConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      bundleId: BUNDLE_ID,
+      keyId: "HGQ5L79GPT",
+      issuerId: "2721d40f-17b2-4792-8b93-8cde24d66872",
+      privateKeyPem: DUMMY_KEY_PEM,
+      actorUserId: "usr_owner",
+    });
+    const now = new Date();
+    const day = 86_400_000;
+    const at = (offsetDays: number) => now.getTime() + offsetDays * day;
+    // The app's own user id, which it passes to StoreKit as appAccountToken itself.
+    const userUuid = "5c6f0d8e-3b1a-4c2d-9e8f-7a6b5c4d3e2f";
+    const otid = "2000000600000001";
+
+    let seq = 0;
+    async function notify(notificationType: string, subtype: string, tx: Record<string, unknown>) {
+      seq += 1;
+      const signedTransactionInfo = chain.signJws({
+        bundleId: BUNDLE_ID,
+        productId: `${BUNDLE_ID}.pro.monthly`,
+        type: "Auto-Renewable Subscription",
+        inAppOwnershipType: "PURCHASED",
+        appAccountToken: userUuid,
+        price: 9990,
+        currency: "USD",
+        environment: "Sandbox",
+        ...tx,
+      });
+      const signedPayload = chain.signJws({
+        notificationType,
+        subtype,
+        notificationUUID: `00000000-0000-0000-0000-${String(600 + seq).padStart(12, "0")}`,
+        version: "2.0",
+        signedDate: now.getTime(),
+        data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo },
+      });
+      const res = await ingestAppleWebhook({
+        request: appleWebhookRequest(JSON.stringify({ signedPayload })),
+        db,
+        env: BASE_ENV,
+        jobs,
+        now: () => now,
+        trustedRootFingerprints: [chain.rootFingerprint],
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { outcome: Record<string, unknown> }).outcome;
+    }
+    // Binds the app's user id to a click as the SDK does when a code is entered, at that time.
+    async function bindAt(externalAccountId: string, clickId: string, offsetDays: number) {
+      await bindMobileAttributionToken(db, { platform: "ios", externalAccountId, clickId });
+      await db
+        .update(clicks)
+        .set({ createdAt: new Date(at(offsetDays)) })
+        .where(eq(clicks.id, clickId));
+      await db
+        .update(mobileAttributionTokens)
+        .set({ createdAt: new Date(at(offsetDays)), updatedAt: new Date(at(offsetDays)) })
+        .where(eq(mobileAttributionTokens.externalAccountId, externalAccountId));
+    }
+    async function referralOf(customerKey: string) {
+      const [row] = await db
+        .select()
+        .from(referrals)
+        .where(eq(referrals.stripeCustomerId, customerKey));
+      return row;
+    }
+
+    // The code was entered on the paywall 30 days ago, before the first purchase.
+    const alice = await seedPartnerAndClick("rcalice");
+    await bindAt(userUuid, alice.clickId, -30);
+
+    // No app report at all: the notification alone attributes the purchase and its renewal.
+    expect(
+      await notify("SUBSCRIBED", "INITIAL_BUY", {
+        transactionId: "2000000600000001",
+        originalTransactionId: otid,
+        transactionReason: "PURCHASE",
+        purchaseDate: at(-20),
+        originalPurchaseDate: at(-20),
+      }),
+    ).toMatchObject({ result: "earned", decision: "new_click" });
+    expect((await referralOf(`apple:${otid}`))?.partnerId).toBe(alice.partnerId);
+
+    // A code entered while subscribed never takes the subscription over.
+    const carol = await seedPartnerAndClick("rccarol");
+    await bindAt(userUuid, carol.clickId, -15);
+    expect(
+      await notify("DID_RENEW", "", {
+        transactionId: "2000000600000002",
+        originalTransactionId: otid,
+        transactionReason: "RENEWAL",
+        purchaseDate: at(-10),
+        originalPurchaseDate: at(-20),
+      }),
+    ).toMatchObject({ result: "earned", decision: "existing" });
+    expect((await referralOf(`apple:${otid}`))?.partnerId).toBe(alice.partnerId);
+
+    // The subscription lapses; the user later comes back with Bob's code and subscribes again.
+    expect(
+      await notify("EXPIRED", "VOLUNTARY", {
+        transactionId: "2000000600000002",
+        originalTransactionId: otid,
+        transactionReason: "RENEWAL",
+        purchaseDate: at(-10),
+        originalPurchaseDate: at(-20),
+      }),
+    ).toMatchObject({ result: "subscription_ended" });
+    const bob = await seedPartnerAndClick("rcbob");
+    await bindAt(userUuid, bob.clickId, -1);
+    expect(
+      await notify("SUBSCRIBED", "RESUBSCRIBE", {
+        transactionId: "2000000600000003",
+        originalTransactionId: otid,
+        transactionReason: "PURCHASE",
+        purchaseDate: at(0) + 60_000,
+        originalPurchaseDate: at(-20),
+      }),
+    ).toMatchObject({ result: "earned", decision: "reattributed_click" });
+    const bobReferral = await referralOf(`apple:${otid}`);
+    expect(bobReferral).toMatchObject({ partnerId: bob.partnerId, subscriptionStatus: "active" });
+    // Alice keeps her referral and the commissions it earned.
+    const aliceReferrals = await db
+      .select()
+      .from(referrals)
+      .where(eq(referrals.partnerId, alice.partnerId));
+    expect(aliceReferrals).toHaveLength(1);
+    expect(aliceReferrals[0]?.stripeCustomerId).toBe(`apple:${otid}#${aliceReferrals[0]?.id}`);
+    expect(
+      await db
+        .select()
+        .from(commissionEntries)
+        .where(eq(commissionEntries.referralId, aliceReferrals[0]!.id)),
+    ).toHaveLength(2);
+
+    // Bob's renewals follow.
+    expect(
+      await notify("DID_RENEW", "", {
+        transactionId: "2000000600000004",
+        originalTransactionId: otid,
+        transactionReason: "RENEWAL",
+        purchaseDate: at(0) + 2 * 60_000,
+        originalPurchaseDate: at(-20),
+      }),
+    ).toMatchObject({ result: "earned", decision: "existing", referralId: bobReferral?.id });
+
+    // A subscriber who bought without a code cannot claim renewals by entering one afterwards.
+    const lateUser = "6d7e8f90-1a2b-4c3d-8e4f-5a6b7c8d9e0f";
+    const lateOtid = "2000000700000001";
+    const lateTx = {
+      appAccountToken: lateUser,
+      originalTransactionId: lateOtid,
+      originalPurchaseDate: at(-5),
+    };
+    expect(
+      await notify("SUBSCRIBED", "INITIAL_BUY", {
+        ...lateTx,
+        transactionId: lateOtid,
+        transactionReason: "PURCHASE",
+        purchaseDate: at(-5),
+      }),
+    ).toMatchObject({ result: "unattributed", reason: "no_signal" });
+    const dave = await seedPartnerAndClick("rcdave");
+    await bindAt(lateUser, dave.clickId, -2);
+    expect(
+      await notify("DID_RENEW", "", {
+        ...lateTx,
+        transactionId: "2000000700000002",
+        transactionReason: "RENEWAL",
+        purchaseDate: at(0) + 60_000,
+      }),
+    ).toMatchObject({ result: "unattributed", reason: "click_after_purchase" });
   });
 
   it("replays recorded apple_iap conversion, sync, and webhook deliveries identically across orders", async () => {

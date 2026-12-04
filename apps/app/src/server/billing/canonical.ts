@@ -36,6 +36,12 @@ export type CanonicalAttributionSignal = {
   promotionCodePartnerId?: string | null;
   /** Optional buyer email (e.g. RevenueCat `$email`) for self-referral blocking. */
   customerEmail?: string | null;
+  /**
+   * When the app bound its own user id to `clickId`, if the click came from that binding
+   * (`mobile_attribution_tokens`). A binding made after the purchase cannot claim it, so a code
+   * entered once subscribed does not take over the renewals.
+   */
+  boundAt?: Date | null;
 };
 
 /**
@@ -89,6 +95,12 @@ export type CanonicalBillingEvent =
       taxMinor?: number;
       currency: string;
       occurredAt: Date;
+      /**
+       * When the customer bought what this payment pays for: the payment itself for a purchase,
+       * the subscription's first purchase for a renewal. A click made later cannot claim the
+       * customer. Defaults to `occurredAt`.
+       */
+      purchasedAt?: Date;
       isOneTime?: boolean;
       subscriptionExpiresAt?: Date | null;
       nextSyncAt?: Date | null;
@@ -296,123 +308,64 @@ async function reverseEarning(
   return { result: "voided", entryIds: plan.entryIds };
 }
 
-async function resolveOrCreateReferral(
+/** Device and store clocks drift: a binding this soon after a purchase still counts as before it. */
+const CLICK_CLOCK_SKEW_MS = 5_000;
+
+type ReferralInput = {
+  provider: BillingProviderName;
+  customerKey: string;
+  candidateCustomerKeys: readonly string[];
+  isOneTime?: boolean;
+  subscriptionExpiresAt?: Date | null;
+  nextSyncAt?: Date | null;
+  attribution?: CanonicalAttributionSignal;
+  occurredAt: Date;
+  purchasedAt?: Date;
+  installCheckId: string | null;
+};
+
+type NewReferralDecision = {
+  partnerId: string;
+  source: "click" | "promotion_code";
+  clickId: string | null;
+};
+
+/** Whether the buyer is the partner themselves (by email), recording the block when so. */
+async function isBlockedSelfReferral(
   tx: Tx,
-  input: {
-    provider: BillingProviderName;
-    customerKey: string;
-    candidateCustomerKeys: readonly string[];
-    isOneTime?: boolean;
-    subscriptionExpiresAt?: Date | null;
-    nextSyncAt?: Date | null;
-    attribution?: CanonicalAttributionSignal;
-    occurredAt: Date;
-    installCheckId: string | null;
-  },
-): Promise<{ referral: typeof referrals.$inferSelect | null; decision: string }> {
-  const uniqueKeys = [...new Set([input.customerKey, ...input.candidateCustomerKeys])].filter(
-    (k) => k.length > 0,
-  );
-  if (uniqueKeys.length > 0) {
-    const [existing] = await tx
-      .select()
-      .from(referrals)
-      .where(inArray(referrals.stripeCustomerId, uniqueKeys))
-      .for("update");
-    if (existing) {
-      // Follow plan upgrades/token rotations (e.g. Google Play linkedPurchaseToken A -> B -> C)
-      // by advancing stripeCustomerId to the newest key while preserving rootReferralId.
-      // Cross-provider twin keys (rc:<id> <-> apple:<id>) keep the original customerKey stable.
-      const updates: Partial<typeof referrals.$inferInsert> = {};
-      const isCrossProviderTwin =
-        (existing.stripeCustomerId.startsWith("rc:") && input.customerKey.startsWith("apple:")) ||
-        (existing.stripeCustomerId.startsWith("apple:") && input.customerKey.startsWith("rc:"));
-      if (existing.stripeCustomerId !== input.customerKey && !isCrossProviderTwin) {
-        updates.stripeCustomerId = input.customerKey;
-        if (!existing.rootReferralId) updates.rootReferralId = existing.id;
-      }
-      if (input.subscriptionExpiresAt !== undefined) {
-        updates.subscriptionExpiresAt = input.subscriptionExpiresAt;
-      }
-      if (input.nextSyncAt !== undefined) {
-        updates.nextSyncAt = input.nextSyncAt;
-      }
-      // A payment after the recorded end means the customer subscribed again. One from before
-      // it is a late delivery: stores do not order webhooks, and RevenueCat sends a Test Store
-      // subscription's last RENEWAL after its EXPIRATION. It still earns, but must not reopen.
-      if (
-        !input.isOneTime &&
-        existing.subscriptionStatus === "expired" &&
-        (!existing.subscriptionEndedAt ||
-          input.occurredAt.getTime() > existing.subscriptionEndedAt.getTime())
-      ) {
-        updates.subscriptionStatus = "active";
-        updates.subscriptionEndedAt = null;
-      }
-      if (Object.keys(updates).length > 0) {
-        await tx
-          .update(referrals)
-          .set({ ...updates, updatedAt: new Date() })
-          .where(eq(referrals.id, existing.id));
-      }
-      return { referral: { ...existing, ...updates }, decision: "existing" };
-    }
-  }
-
-  const clickId = input.attribution?.clickId ?? null;
-  const promoPartnerId = input.attribution?.promotionCodePartnerId ?? null;
-
-  if (clickId && input.installCheckId && clickId === input.installCheckId) {
-    await recordAttributionCheck(tx, input.occurredAt);
-    return { referral: null, decision: "install_check" };
-  }
-
-  const [click] = clickId
-    ? await tx
-        .select({ clickId: clicks.id, partnerId: clicks.partnerId, createdAt: clicks.createdAt })
-        .from(clicks)
-        .where(eq(clicks.id, clickId))
-    : [];
-
-  if (!click && !promoPartnerId) return { referral: null, decision: "no_signal" };
-
-  const partnerIds = [promoPartnerId, click?.partnerId].filter((id): id is string => Boolean(id));
-  const partners = await loadAttributionPartners(tx, partnerIds);
-  const decision = decideAttribution({
-    existingReferral: null,
-    promotionCodePartnerId: promoPartnerId,
-    click: click ?? null,
-    partners,
-    occurredAt: input.occurredAt,
-  });
-  if (decision.kind !== "new") {
-    return { referral: null, decision: decision.kind === "none" ? decision.reason : decision.kind };
-  }
-
+  input: ReferralInput,
+  decision: NewReferralDecision,
+): Promise<boolean> {
   const customerEmail = input.attribution?.customerEmail?.trim() || null;
-  if (customerEmail) {
-    const [person] = await tx
-      .select({ email: partnerTable.email, accountEmail: users.email })
-      .from(partnerTable)
-      .leftJoin(users, eq(users.id, partnerTable.userId))
-      .where(eq(partnerTable.id, decision.partnerId));
-    if (
-      person &&
-      isSelfReferral(customerEmail, [
-        person.email,
-        ...(person.accountEmail ? [person.accountEmail] : []),
-      ])
-    ) {
-      await recordAudit(tx, {
-        type: "referral.self_blocked",
-        subjectType: "partner",
-        subjectId: decision.partnerId,
-        data: { source: decision.source, provider: input.provider },
-      });
-      return { referral: null, decision: "self_referral" };
-    }
+  if (!customerEmail) return false;
+  const [person] = await tx
+    .select({ email: partnerTable.email, accountEmail: users.email })
+    .from(partnerTable)
+    .leftJoin(users, eq(users.id, partnerTable.userId))
+    .where(eq(partnerTable.id, decision.partnerId));
+  if (
+    !person ||
+    !isSelfReferral(customerEmail, [
+      person.email,
+      ...(person.accountEmail ? [person.accountEmail] : []),
+    ])
+  ) {
+    return false;
   }
+  await recordAudit(tx, {
+    type: "referral.self_blocked",
+    subjectType: "partner",
+    subjectId: decision.partnerId,
+    data: { source: decision.source, provider: input.provider },
+  });
+  return true;
+}
 
+async function insertReferral(
+  tx: Tx,
+  input: ReferralInput,
+  decision: NewReferralDecision,
+): Promise<typeof referrals.$inferSelect | null> {
   const refId = createId("ref");
   await tx
     .insert(referrals)
@@ -435,7 +388,156 @@ async function resolveOrCreateReferral(
     .from(referrals)
     .where(eq(referrals.stripeCustomerId, input.customerKey))
     .for("update");
-  return { referral: created ?? null, decision: `new_${decision.source}` };
+  return created ?? null;
+}
+
+async function resolveOrCreateReferral(
+  tx: Tx,
+  input: ReferralInput,
+): Promise<{ referral: typeof referrals.$inferSelect | null; decision: string }> {
+  const clickId = input.attribution?.clickId ?? null;
+  const promoPartnerId = input.attribution?.promotionCodePartnerId ?? null;
+  const [click] = clickId
+    ? await tx
+        .select({ clickId: clicks.id, partnerId: clicks.partnerId, createdAt: clicks.createdAt })
+        .from(clicks)
+        .where(eq(clicks.id, clickId))
+    : [];
+  // A user id bound to a click after the purchase cannot claim it: a code entered once
+  // subscribed must not take over the subscription's renewals.
+  const boundAt = input.attribution?.boundAt ?? null;
+  const purchasedAt = input.purchasedAt ?? input.occurredAt;
+  const usableClick =
+    click && (!boundAt || boundAt.getTime() <= purchasedAt.getTime() + CLICK_CLOCK_SKEW_MS)
+      ? click
+      : null;
+  /** When the customer took this click up: the binding if any, else the click itself. */
+  const claimedAt = usableClick ? (boundAt ?? usableClick.createdAt) : null;
+
+  const uniqueKeys = [...new Set([input.customerKey, ...input.candidateCustomerKeys])].filter(
+    (k) => k.length > 0,
+  );
+  if (uniqueKeys.length > 0) {
+    const [existing] = await tx
+      .select()
+      .from(referrals)
+      .where(inArray(referrals.stripeCustomerId, uniqueKeys))
+      .for("update");
+    if (existing) {
+      // A payment after the recorded end means the customer subscribed again. One from before
+      // it is a late delivery: stores do not order webhooks, and RevenueCat sends a Test Store
+      // subscription's last RENEWAL after its EXPIRATION. It still earns, but must not reopen.
+      const subscribedAgain =
+        !input.isOneTime &&
+        existing.subscriptionStatus === "expired" &&
+        (!existing.subscriptionEndedAt ||
+          input.occurredAt.getTime() > existing.subscriptionEndedAt.getTime());
+
+      // A lapsed customer who comes back with another partner's code, entered after the
+      // subscription ended, belongs to that partner from now on. The earlier referral keeps
+      // its history; an active subscription is never taken over.
+      if (
+        subscribedAgain &&
+        usableClick &&
+        claimedAt &&
+        usableClick.partnerId !== existing.partnerId &&
+        existing.subscriptionEndedAt &&
+        claimedAt.getTime() > existing.subscriptionEndedAt.getTime()
+      ) {
+        const partners = await loadAttributionPartners(tx, [usableClick.partnerId]);
+        const decision = decideAttribution({
+          existingReferral: null,
+          promotionCodePartnerId: null,
+          click: usableClick,
+          partners,
+          occurredAt: input.occurredAt,
+        });
+        if (decision.kind === "new" && !(await isBlockedSelfReferral(tx, input, decision))) {
+          // Free the customer key for the new referral; the old row stays for its commissions.
+          await tx
+            .update(referrals)
+            .set({
+              stripeCustomerId: `${existing.stripeCustomerId}#${existing.id}`,
+              nextSyncAt: null,
+              updatedAt: new Date(),
+            })
+            .where(eq(referrals.id, existing.id));
+          const created = await insertReferral(tx, input, decision);
+          await recordAudit(tx, {
+            type: "referral.reattributed",
+            subjectType: "referral",
+            subjectId: created?.id ?? existing.id,
+            data: {
+              provider: input.provider,
+              previousReferralId: existing.id,
+              previousPartnerId: existing.partnerId,
+              partnerId: decision.partnerId,
+              clickId: decision.clickId,
+            },
+          });
+          return { referral: created, decision: "reattributed_click" };
+        }
+      }
+
+      // Follow plan upgrades/token rotations (e.g. Google Play linkedPurchaseToken A -> B -> C)
+      // by advancing stripeCustomerId to the newest key while preserving rootReferralId.
+      // Cross-provider twin keys (rc:<id> <-> apple:<id>) keep the original customerKey stable.
+      const updates: Partial<typeof referrals.$inferInsert> = {};
+      const isCrossProviderTwin =
+        (existing.stripeCustomerId.startsWith("rc:") && input.customerKey.startsWith("apple:")) ||
+        (existing.stripeCustomerId.startsWith("apple:") && input.customerKey.startsWith("rc:"));
+      if (existing.stripeCustomerId !== input.customerKey && !isCrossProviderTwin) {
+        updates.stripeCustomerId = input.customerKey;
+        if (!existing.rootReferralId) updates.rootReferralId = existing.id;
+      }
+      if (input.subscriptionExpiresAt !== undefined) {
+        updates.subscriptionExpiresAt = input.subscriptionExpiresAt;
+      }
+      if (input.nextSyncAt !== undefined) {
+        updates.nextSyncAt = input.nextSyncAt;
+      }
+      if (subscribedAgain) {
+        updates.subscriptionStatus = "active";
+        updates.subscriptionEndedAt = null;
+      }
+      if (Object.keys(updates).length > 0) {
+        await tx
+          .update(referrals)
+          .set({ ...updates, updatedAt: new Date() })
+          .where(eq(referrals.id, existing.id));
+      }
+      return { referral: { ...existing, ...updates }, decision: "existing" };
+    }
+  }
+
+  if (clickId && input.installCheckId && clickId === input.installCheckId) {
+    await recordAttributionCheck(tx, input.occurredAt);
+    return { referral: null, decision: "install_check" };
+  }
+
+  if (!usableClick && !promoPartnerId) {
+    return { referral: null, decision: click ? "click_after_purchase" : "no_signal" };
+  }
+
+  const partnerIds = [promoPartnerId, usableClick?.partnerId].filter((id): id is string =>
+    Boolean(id),
+  );
+  const partners = await loadAttributionPartners(tx, partnerIds);
+  const decision = decideAttribution({
+    existingReferral: null,
+    promotionCodePartnerId: promoPartnerId,
+    click: usableClick,
+    partners,
+    occurredAt: input.occurredAt,
+  });
+  if (decision.kind !== "new") {
+    return { referral: null, decision: decision.kind === "none" ? decision.reason : decision.kind };
+  }
+  if (await isBlockedSelfReferral(tx, input, decision)) {
+    return { referral: null, decision: "self_referral" };
+  }
+  const created = await insertReferral(tx, input, decision);
+  return { referral: created, decision: `new_${decision.source}` };
 }
 
 /**
@@ -587,6 +689,7 @@ export async function applyCanonicalBillingEvent(input: {
       nextSyncAt: event.nextSyncAt,
       attribution: event.attribution,
       occurredAt: event.occurredAt,
+      purchasedAt: event.purchasedAt,
       installCheckId: installCheckClickId(input.authSecret),
     });
     if (!referral) return { result: "unattributed", reason: decision };

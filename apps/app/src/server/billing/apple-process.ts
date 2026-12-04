@@ -137,13 +137,17 @@ async function resolveAppleAttribution(
   db: Database,
   transaction: AppleDecodedTransaction,
   claim?: { attributionId?: string; externalAccountId?: string; purchasedAt: Date },
-): Promise<{ clickId: string | null }> {
+): Promise<{ clickId: string | null; boundAt?: Date }> {
   let clickId: string | null = null;
+  let boundAt: Date | undefined;
   let derivedClickId: string | null = null;
   if (transaction.appAccountToken) {
     const normalized = transaction.appAccountToken.trim().toLowerCase();
     const [bound] = await db
-      .select({ clickId: mobileAttributionTokens.clickId })
+      .select({
+        clickId: mobileAttributionTokens.clickId,
+        boundAt: mobileAttributionTokens.updatedAt,
+      })
       .from(mobileAttributionTokens)
       .where(
         and(
@@ -153,6 +157,7 @@ async function resolveAppleAttribution(
       );
     if (bound?.clickId) {
       clickId = bound.clickId;
+      boundAt = bound.boundAt;
     } else {
       derivedClickId = appAccountTokenToClickId(normalized);
       if (derivedClickId) {
@@ -183,7 +188,7 @@ async function resolveAppleAttribution(
     clickId = derivedClickId;
   }
 
-  return { clickId };
+  return boundAt ? { clickId, boundAt } : { clickId };
 }
 
 function createConfiguredAppleClient(
@@ -201,6 +206,15 @@ function createConfiguredAppleClient(
     environment: cfg.environment,
     fetch: fetchImpl,
   });
+}
+
+/** When the customer bought what a transaction pays for: a renewal pays for the first purchase. */
+function applePurchasedAt(transaction: AppleDecodedTransaction): Date | undefined {
+  const at =
+    transaction.transactionReason === "RENEWAL"
+      ? (transaction.originalPurchaseDate ?? transaction.purchaseDate)
+      : transaction.purchaseDate;
+  return typeof at === "number" ? new Date(at) : undefined;
 }
 
 function transactionEventType(transaction: AppleDecodedTransaction): string {
@@ -300,6 +314,7 @@ async function translateAppleNotification(input: {
       amountMinor,
       currency,
       occurredAt,
+      purchasedAt: applePurchasedAt(transaction),
       isOneTime:
         notification.notificationType === "ONE_TIME_CHARGE" ||
         transaction.type === "Non-Consumable" ||
@@ -563,6 +578,7 @@ export async function reportAppleConversion(input: {
       amountMinor,
       currency,
       occurredAt: transaction.purchaseDate ? new Date(transaction.purchaseDate) : now,
+      purchasedAt: applePurchasedAt(transaction),
       isOneTime: eventType === "ONE_TIME_CHARGE",
       subscriptionExpiresAt: transaction.expiresDate ? new Date(transaction.expiresDate) : null,
       attribution,

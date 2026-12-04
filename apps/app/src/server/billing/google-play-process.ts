@@ -61,11 +61,14 @@ async function resolveClickIdForAndroidAccount(
   db: Database,
   obfuscatedAccountId: string | undefined,
   claim?: { attributionId?: string; externalAccountId?: string; purchasedAt: Date },
-): Promise<string | null> {
+): Promise<{ clickId: string | null; boundAt?: Date }> {
   if (obfuscatedAccountId) {
     const trimmed = obfuscatedAccountId.trim();
     const [bound] = await db
-      .select({ clickId: mobileAttributionTokens.clickId })
+      .select({
+        clickId: mobileAttributionTokens.clickId,
+        boundAt: mobileAttributionTokens.updatedAt,
+      })
       .from(mobileAttributionTokens)
       .where(
         and(
@@ -73,19 +76,20 @@ async function resolveClickIdForAndroidAccount(
           eq(mobileAttributionTokens.externalAccountId, trimmed),
         ),
       );
-    if (bound?.clickId) return bound.clickId;
-    if (isClickId(trimmed)) return trimmed;
+    if (bound?.clickId) return { clickId: bound.clickId, boundAt: bound.boundAt };
+    if (isClickId(trimmed)) return { clickId: trimmed };
   }
   if (claim) {
-    return verifyAndBindConversionAttribution(db, {
+    const clickId = await verifyAndBindConversionAttribution(db, {
       platform: "android",
       verifiedExternalAccountId: obfuscatedAccountId,
       claimedExternalAccountId: claim.externalAccountId,
       attributionId: claim.attributionId,
       purchasedAt: claim.purchasedAt,
     });
+    return { clickId };
   }
-  return null;
+  return { clickId: null };
 }
 
 function parseExpiryDate(expiryTime: string | undefined): Date | null {
@@ -217,7 +221,7 @@ async function translateSubscriptionSnapshot(input: {
     sub.latestOrderId,
     lineItem?.recurringPrice,
   );
-  const clickId = await resolveClickIdForAndroidAccount(
+  const attribution = await resolveClickIdForAndroidAccount(
     input.db,
     sub.obfuscatedExternalAccountId,
     input.claim
@@ -245,10 +249,12 @@ async function translateSubscriptionSnapshot(input: {
     taxMinor,
     currency,
     occurredAt: input.occurredAt,
+    // Renewals pay for the purchase that started this purchase token.
+    purchasedAt: parseExpiryDate(sub.startTime) ?? undefined,
     isOneTime: false,
     subscriptionExpiresAt: parseExpiryDate(lineItem?.expiryTime),
     nextSyncAt: computeNextSyncAt(sub, input.now),
-    attribution: { clickId },
+    attribution,
   };
 }
 
@@ -398,7 +404,7 @@ export async function reportGooglePlayConversion(input: {
       const occurredAt = purchase.purchaseTimeMillis
         ? new Date(Number(purchase.purchaseTimeMillis))
         : now;
-      const clickId = await resolveClickIdForAndroidAccount(
+      const attribution = await resolveClickIdForAndroidAccount(
         input.db,
         purchase.obfuscatedExternalAccountId,
         {
@@ -425,7 +431,7 @@ export async function reportGooglePlayConversion(input: {
         currency,
         occurredAt,
         isOneTime: true,
-        attribution: { clickId },
+        attribution,
       };
     }
 
@@ -909,7 +915,7 @@ async function translateGooglePlayRtdn(input: {
       input.client,
       purchase.orderId,
     );
-    const clickId = await resolveClickIdForAndroidAccount(
+    const attribution = await resolveClickIdForAndroidAccount(
       input.db,
       purchase.obfuscatedExternalAccountId,
     );
@@ -931,7 +937,7 @@ async function translateGooglePlayRtdn(input: {
       currency,
       occurredAt,
       isOneTime: true,
-      attribution: { clickId },
+      attribution,
     };
   }
 

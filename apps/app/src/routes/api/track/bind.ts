@@ -1,0 +1,67 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { getRequestIP } from "@tanstack/react-start/server";
+import { z } from "zod";
+import { bindMobileAttributionToken } from "~/server/billing/apple-process";
+import { getContext } from "~/server/context";
+import {
+  clientIp,
+  corsHeaders,
+  errorResponse,
+  json,
+  readJson,
+  tooManyRequests,
+} from "~/server/http";
+import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
+
+const bodySchema = z.object({
+  attributionId: z
+    .string()
+    .trim()
+    .regex(/^clk_[0-9a-f]{32}$/),
+  platform: z.enum(["ios", "android"]),
+  /** The app's own user id, as it passes it to StoreKit `appAccountToken` or Play `obfuscatedAccountId`. */
+  externalAccountId: z.string().trim().min(1).max(128),
+});
+
+/**
+ * Binds an attribution id the app already holds (from a link or an entered code) to the app's own
+ * user id, e.g. once the user signs in after entering a code. Store notifications then attribute
+ * the user's purchases from the `appAccountToken` / `obfuscatedAccountId` the app sets itself,
+ * without the app reporting each purchase.
+ */
+export const Route = createFileRoute("/api/track/bind")({
+  server: {
+    handlers: {
+      OPTIONS: ({ request }) => new Response(null, { status: 204, headers: corsHeaders(request) }),
+      POST: async ({ request }) => {
+        const cors = corsHeaders(request);
+        const ctx = getContext();
+        const ip = clientIp(request, ctx.env.TRUST_PROXY, getRequestIP(), ctx.env.TRUST_PROXY_HOPS);
+        const limit = await consumeRateLimit(ctx.db, RATE_LIMITS.click, ip);
+        if (!limit.allowed) return tooManyRequests(limit);
+
+        const parsed = bodySchema.safeParse(await readJson(request).catch(() => null));
+        if (!parsed.success) {
+          return errorResponse(
+            400,
+            "invalid_request",
+            'Expected { attributionId: "clk_...", platform: "ios" | "android", externalAccountId }',
+            { headers: cors },
+          );
+        }
+
+        const bound = await bindMobileAttributionToken(ctx.db, {
+          platform: parsed.data.platform,
+          externalAccountId: parsed.data.externalAccountId,
+          clickId: parsed.data.attributionId,
+        });
+        if (!bound.ok) {
+          return errorResponse(404, "unknown_attribution", "Unknown attribution id", {
+            headers: cors,
+          });
+        }
+        return json({ ok: true, attributionId: parsed.data.attributionId }, { headers: cors });
+      },
+    },
+  },
+});
