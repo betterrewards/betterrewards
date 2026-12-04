@@ -1031,6 +1031,80 @@ function AdminOnboardingPage() {
               ) : (
                 <div className="hidden sm:block" aria-hidden />
               )}
+
+              {primaryProgram ? null : data.stripe.apiKeyConfigured ? (
+                <div className="grid gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-4 sm:col-span-2">
+                  <div className="grid gap-1">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={programForm.discount}
+                        onChange={(event) => setField("discount", event.target.checked)}
+                      />
+                      {tp("discount")}
+                    </label>
+                    <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
+                  </div>
+                  {programForm.discount ? (
+                    <div
+                      className={`grid gap-3 ${
+                        programForm.discountDuration === "repeating"
+                          ? "sm:grid-cols-3"
+                          : "sm:grid-cols-2"
+                      }`}
+                    >
+                      <Field label={tp("discountPercent")}>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={100}
+                          required
+                          value={programForm.discountPercent}
+                          onChange={(event) => setField("discountPercent", event.target.value)}
+                        />
+                      </Field>
+                      <Field label={tp("discountDuration")}>
+                        <select
+                          className={nativeSelectClass}
+                          value={programForm.discountDuration}
+                          onChange={(event) =>
+                            setField(
+                              "discountDuration",
+                              event.target.value === "forever"
+                                ? "forever"
+                                : event.target.value === "repeating"
+                                  ? "repeating"
+                                  : "once",
+                            )
+                          }
+                        >
+                          <option value="once">{tp("once")}</option>
+                          <option value="repeating">{tp("repeating")}</option>
+                          <option value="forever">{tp("forever")}</option>
+                        </select>
+                      </Field>
+                      {programForm.discountDuration === "repeating" ? (
+                        <Field label={tp("months")}>
+                          <Input
+                            type="number"
+                            min={1}
+                            max={120}
+                            required
+                            value={programForm.discountMonths}
+                            onChange={(event) => setField("discountMonths", event.target.value)}
+                          />
+                        </Field>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="rounded-xl border border-dashed p-3.5 text-xs text-muted-foreground sm:col-span-2">
+                  <span className="font-medium text-foreground">{tp("discount")}:</span>{" "}
+                  {t("program.discountNeedsStripe")}
+                </p>
+              )}
+
               {/* Sensible defaults most owners never touch; kept out of the way. */}
               <details className="rounded-md border p-3 sm:col-span-2">
                 <summary className="cursor-pointer text-sm font-medium">
@@ -1102,56 +1176,6 @@ function AdminOnboardingPage() {
                 onChange={(event) => setField("description", event.target.value)}
               />
             </Field>
-
-            {primaryProgram ? null : data.stripe.apiKeyConfigured ? (
-              <div className="grid gap-3 rounded-lg border p-3">
-                <label className="flex items-center gap-2 text-sm font-medium">
-                  <input
-                    type="checkbox"
-                    checked={programForm.discount}
-                    onChange={(event) => setField("discount", event.target.checked)}
-                  />
-                  {tp("discount")}
-                </label>
-                {programForm.discount ? (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label={tp("discountPercent")}>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={100}
-                        value={programForm.discountPercent}
-                        onChange={(event) => setField("discountPercent", event.target.value)}
-                      />
-                    </Field>
-                    <Field label={tp("discountDuration")}>
-                      <select
-                        className={nativeSelectClass}
-                        value={programForm.discountDuration}
-                        onChange={(event) =>
-                          setField(
-                            "discountDuration",
-                            event.target.value === "forever"
-                              ? "forever"
-                              : event.target.value === "repeating"
-                                ? "repeating"
-                                : "once",
-                          )
-                        }
-                      >
-                        <option value="once">{tp("once")}</option>
-                        <option value="forever">{tp("forever")}</option>
-                        <option value="repeating">{tp("repeating")}</option>
-                      </select>
-                    </Field>
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-                {tp("discount")}: {t("program.discountNeedsStripe")}
-              </p>
-            )}
 
             <div className="flex items-center justify-between gap-2 border-t pt-4">
               <Button type="button" variant="outline" onClick={() => goTo("billing")}>

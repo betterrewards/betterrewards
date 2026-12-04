@@ -377,6 +377,85 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
         ) : (
           <span />
         )}
+
+        <fieldset className="grid gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-4 md:col-span-2">
+          {p ? (
+            <div className="grid gap-1">
+              <span className="text-sm font-semibold">{t("discount")}</span>
+              <p className="text-xs text-muted-foreground">{t("discountLocked")}</p>
+            </div>
+          ) : !props.data.stripeConfigured ? (
+            <div className="grid gap-1">
+              <span className="text-sm font-semibold">{t("discount")}</span>
+              <p className="text-xs text-muted-foreground">{t("needsStripe")}</p>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-1">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={form.discount}
+                    onChange={(e) => set({ discount: e.target.checked })}
+                  />
+                  {t("discount")}
+                </label>
+                <p className="text-xs text-muted-foreground">{t("discountHint")}</p>
+              </div>
+              {form.discount ? (
+                <div
+                  className={`grid gap-3 ${
+                    form.discountDuration === "repeating" ? "sm:grid-cols-3" : "sm:grid-cols-2"
+                  }`}
+                >
+                  <Field label={t("discountPercent")}>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={100}
+                      required
+                      value={form.discountPercent}
+                      onChange={(e) => set({ discountPercent: e.target.value })}
+                    />
+                  </Field>
+                  <Field label={t("discountDuration")}>
+                    <select
+                      className={nativeSelectClass}
+                      value={form.discountDuration}
+                      onChange={(e) =>
+                        set({
+                          discountDuration:
+                            e.target.value === "forever"
+                              ? "forever"
+                              : e.target.value === "repeating"
+                                ? "repeating"
+                                : "once",
+                        })
+                      }
+                    >
+                      <option value="once">{t("once")}</option>
+                      <option value="repeating">{t("repeating")}</option>
+                      <option value="forever">{t("forever")}</option>
+                    </select>
+                  </Field>
+                  {form.discountDuration === "repeating" ? (
+                    <Field label={t("months")}>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={120}
+                        required
+                        value={form.discountMonths}
+                        onChange={(e) => set({ discountMonths: e.target.value })}
+                      />
+                    </Field>
+                  ) : null}
+                </div>
+              ) : null}
+            </>
+          )}
+        </fieldset>
+
         <details className="rounded-md border p-3 md:col-span-2">
           <summary className="cursor-pointer text-sm font-medium">
             {t("advancedTerms")}
@@ -457,70 +536,6 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
             />
           </Field>
         </div>
-
-        <fieldset className="grid gap-2 md:col-span-2">
-          <legend className="mb-1 text-sm font-medium">{t("discount")}</legend>
-          {p ? (
-            <p className="text-xs text-muted-foreground">{t("discountLocked")}</p>
-          ) : !props.data.stripeConfigured ? (
-            <p className="text-xs text-muted-foreground">{t("needsStripe")}</p>
-          ) : (
-            <>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={form.discount}
-                  onChange={(e) => set({ discount: e.target.checked })}
-                />
-                {t("discount")}
-              </label>
-              {form.discount ? (
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <Field label={t("discountPercent")}>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={form.discountPercent}
-                      onChange={(e) => set({ discountPercent: e.target.value })}
-                    />
-                  </Field>
-                  <Field label={t("discountDuration")}>
-                    <select
-                      className={nativeSelectClass}
-                      value={form.discountDuration}
-                      onChange={(e) =>
-                        set({
-                          discountDuration:
-                            e.target.value === "forever"
-                              ? "forever"
-                              : e.target.value === "repeating"
-                                ? "repeating"
-                                : "once",
-                        })
-                      }
-                    >
-                      <option value="once">{t("once")}</option>
-                      <option value="forever">{t("forever")}</option>
-                      <option value="repeating">{t("repeating")}</option>
-                    </select>
-                  </Field>
-                  {form.discountDuration === "repeating" ? (
-                    <Field label={t("months")}>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={120}
-                        value={form.discountMonths}
-                        onChange={(e) => set({ discountMonths: e.target.value })}
-                      />
-                    </Field>
-                  ) : null}
-                </div>
-              ) : null}
-            </>
-          )}
-        </fieldset>
 
         <fieldset className="grid gap-1 md:col-span-2">
           <legend className="mb-1 text-sm font-medium">{t("eligibleProducts")}</legend>
