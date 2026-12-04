@@ -8,16 +8,18 @@ import {
   useMemo,
   useState,
 } from "react";
-import { type BetterRewardsClient, createBetterRewardsClient } from "./client";
-import { type BetterRewardsPluginConfig, readPluginConfig } from "./native";
+import { type BetterRewardsClient, createBetterRewardsClient } from "./client.js";
+import { type BetterRewardsPluginConfig, readPluginConfig } from "./native.js";
 import type {
+  ApplyCodeResult,
   BetterRewardsExpoOptions,
+  BindAccountResult,
   LinkingLike,
   MobilePlatform,
   PurchaseAttribution,
   Referral,
   RevenueCatLike,
-} from "./types";
+} from "./types.js";
 
 export type BetterRewardsContextValue = {
   client: BetterRewardsClient;
@@ -27,20 +29,24 @@ export type BetterRewardsContextValue = {
   referral: Referral | null;
   /** True once initial storage, deep link, and Play Install Referrer checks have completed. */
   ready: boolean;
-  /** Manually apply a partner code (e.g. entered on onboarding or paywall). */
-  applyCode: (code: string) => Promise<string | null>;
+  /** Apply a partner code entered on the paywall, binding the app's user id when given or known. */
+  applyCode: (code: string, options?: { externalAccountId?: string }) => Promise<ApplyCodeResult>;
+  /** Bind the app's own user id (its `appAccountToken` / `obfuscatedAccountId`), e.g. after sign-in. */
+  bindAccount: (externalAccountId: string | null) => Promise<BindAccountResult>;
+  /** Clear the stored attribution and user id (e.g. on sign-out or QA reset). */
+  clearAttribution: () => Promise<void>;
   /** Report an iOS StoreKit 2 transactionId or Android Play Billing purchaseToken for server-verified attribution. */
   reportConversion: BetterRewardsClient["reportConversion"];
   /** Fetch StoreKit 2 or Google Play Billing attribution + discount offer parameters in one call. */
   getPurchaseAttribution: (params?: {
     platform?: MobilePlatform;
-    productId?: string;
     offerId?: string;
   }) => Promise<PurchaseAttribution | null>;
   /** Re-read stored attribution and refresh referral metadata from the instance. */
   refresh: () => Promise<void>;
 };
 
+/** Client options also apply; `storage`, `fetch` and `now` are read once, when the provider mounts. */
 export type BetterRewardsProviderProps = {
   /**
    * Base URL of your self-hosted betterrewards instance, e.g. https://rewards.acme.com.
@@ -51,7 +57,10 @@ export type BetterRewardsProviderProps = {
   client?: BetterRewardsClient;
   /** Pass `Linking` from `react-native` or `expo-linking` to capture Universal Links and App Links automatically. */
   linking?: LinkingLike;
-  /** Pass `Purchases` from `react-native-purchases` to sync `betterrewards_referral` automatically. */
+  /**
+   * Pass `Purchases` from `react-native-purchases` to sync `betterrewards_referral` automatically.
+   * A failed sync (e.g. before `Purchases.configure`) is retried on the next `refresh()`.
+   */
   revenueCat?: RevenueCatLike;
   /**
    * Capture Android Play Install Referrer on launch (safe no-op on iOS). Defaults to the Config
@@ -69,6 +78,163 @@ export function resolveProviderOptions(
   return {
     instanceUrl: props.instanceUrl || plugin?.instanceUrl,
     captureInstallReferrer: props.captureInstallReferrer ?? plugin?.androidInstallReferrer ?? true,
+  };
+}
+
+export type ProviderSessionCallbacks = {
+  onClickId(clickId: string | null): void;
+  onReferral(referral: Referral | null): void;
+  onReady(): void;
+};
+
+/**
+ * Pure controller backing `<BetterRewardsProvider>`: allocates no subscriptions until `start()`
+ * runs inside `useEffect`, and coordinates deduplicated RevenueCat syncing and race protection.
+ */
+export function createProviderController(client: BetterRewardsClient, revenueCat?: RevenueCatLike) {
+  let active = false;
+  let callbacks: ProviderSessionCallbacks | null = null;
+  let syncSeq = 0;
+  // undefined: never synced (or the last sync failed), so the next sync sets the attribute.
+  let lastRevenueCatId: string | null | undefined = null;
+  let inFlightSync: { clickId: string | null; promise: Promise<void> } | null = null;
+
+  /** Sets the RevenueCat attribute, forgetting it on failure so the next sync tries again. */
+  function setRevenueCatReferral(value: string | null): void {
+    if (!revenueCat) return;
+    lastRevenueCatId = value;
+    void Promise.resolve()
+      .then(() => revenueCat.setAttributes({ betterrewards_referral: value }))
+      .catch(() => {
+        if (lastRevenueCatId === value) lastRevenueCatId = undefined;
+      });
+  }
+
+  async function sync(knownClickId?: string | null): Promise<void> {
+    const nextClickId = knownClickId !== undefined ? knownClickId : await client.getClickId();
+    if (!active || !callbacks) return;
+
+    if (inFlightSync && inFlightSync.clickId === nextClickId) {
+      return inFlightSync.promise;
+    }
+
+    const seq = ++syncSeq;
+    const targetCallbacks = callbacks;
+    const run = (async () => {
+      targetCallbacks.onClickId(nextClickId);
+      if (!nextClickId) {
+        targetCallbacks.onReferral(null);
+        if (lastRevenueCatId !== null) setRevenueCatReferral(null);
+        return;
+      }
+      if (lastRevenueCatId !== nextClickId) setRevenueCatReferral(nextClickId);
+      const nextReferral = await client.getReferral();
+      if (!active || syncSeq !== seq) return;
+      targetCallbacks.onReferral(nextReferral);
+    })();
+
+    inFlightSync = { clickId: nextClickId, promise: run };
+    try {
+      await run;
+    } finally {
+      if (inFlightSync?.promise === run) {
+        inFlightSync = null;
+      }
+    }
+  }
+
+  return {
+    sync,
+    async applyCode(code: string, options?: { externalAccountId?: string }) {
+      const result = await client.applyCode(code, options);
+      await sync(result.attributionId);
+      return result;
+    },
+    bindAccount(externalAccountId: string | null) {
+      return client.bindAccount(externalAccountId);
+    },
+    async clearAttribution() {
+      await client.clearAttribution();
+      await sync(null);
+    },
+    start(
+      startOptions: { linking?: LinkingLike; captureInstallReferrer: boolean },
+      nextCallbacks: ProviderSessionCallbacks,
+    ) {
+      active = true;
+      callbacks = nextCallbacks;
+
+      const unsubscribe = client.subscribe((nextId) => {
+        if (!active) return;
+        void sync(nextId);
+      });
+
+      const subscription = startOptions.linking
+        ? startOptions.linking.addEventListener("url", ({ url }) => {
+            if (active && url) void client.captureUrl(url);
+          })
+        : null;
+
+      const readyPromise = (async () => {
+        if (startOptions.linking) {
+          try {
+            const initialUrl = await startOptions.linking.getInitialURL();
+            if (active && initialUrl) await client.captureUrl(initialUrl);
+          } catch {
+            // Ignore linking failures so app startup is never blocked.
+          }
+        }
+        if (startOptions.captureInstallReferrer && active) {
+          await client.captureInstallReferrer().catch(() => null);
+        }
+        if (!active) return;
+        await sync();
+        if (active) nextCallbacks.onReady();
+      })();
+
+      return {
+        readyPromise,
+        stop() {
+          active = false;
+          callbacks = null;
+          unsubscribe();
+          if (typeof subscription === "function") {
+            subscription();
+          } else {
+            subscription?.remove();
+          }
+        },
+      };
+    },
+  };
+}
+
+/** Convenience helper that creates and starts a provider controller in one step. */
+export function createProviderSession(
+  options: {
+    client: BetterRewardsClient;
+    linking?: LinkingLike;
+    revenueCat?: RevenueCatLike;
+    captureInstallReferrer: boolean;
+  },
+  callbacks: ProviderSessionCallbacks,
+) {
+  const controller = createProviderController(options.client, options.revenueCat);
+  const handle = controller.start(
+    {
+      linking: options.linking,
+      captureInstallReferrer: options.captureInstallReferrer,
+    },
+    callbacks,
+  );
+  return {
+    readyPromise: handle.readyPromise,
+    sync: (knownClickId?: string | null) => controller.sync(knownClickId),
+    applyCode: (code: string, applyOptions?: { externalAccountId?: string }) =>
+      controller.applyCode(code, applyOptions),
+    bindAccount: (externalAccountId: string | null) => controller.bindAccount(externalAccountId),
+    clearAttribution: () => controller.clearAttribution(),
+    stop: () => handle.stop(),
   };
 }
 
@@ -96,6 +262,9 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
   );
 
   const paramsKey = (params ?? []).join(",");
+  // Read once: an inline adapter or clock must not recreate the client on every render, which
+  // would restart capture and refetch the referral in a loop.
+  const [mountOptions] = useState(() => ({ storage, fetch: fetchImpl, now }));
   const client = useMemo(() => {
     if (providedClient) return providedClient;
     if (!resolvedUrl) {
@@ -106,86 +275,48 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     return createBetterRewardsClient({
       instanceUrl: resolvedUrl,
       params: paramsKey ? paramsKey.split(",") : undefined,
-      storage,
+      storage: mountOptions.storage,
       platform,
-      fetch: fetchImpl,
+      fetch: mountOptions.fetch,
       timeoutMs,
-      now,
+      now: mountOptions.now,
     });
-  }, [providedClient, resolvedUrl, paramsKey, storage, platform, fetchImpl, timeoutMs, now]);
+  }, [providedClient, resolvedUrl, paramsKey, mountOptions, platform, timeoutMs]);
 
   const [clickId, setClickId] = useState<string | null>(null);
   const [referral, setReferral] = useState<Referral | null>(null);
   const [ready, setReady] = useState(false);
 
-  const sync = useCallback(
-    async (knownClickId?: string | null) => {
-      const nextClickId = knownClickId !== undefined ? knownClickId : await client.getClickId();
-      setClickId(nextClickId);
-      if (!nextClickId) {
-        setReferral(null);
-        return;
-      }
-      if (revenueCat) {
-        void Promise.resolve(
-          revenueCat.setAttributes({ betterrewards_referral: nextClickId }),
-        ).catch(() => {});
-      }
-      const nextReferral = await client.getReferral();
-      setReferral(nextReferral);
-    },
+  const controller = useMemo(
+    () => createProviderController(client, revenueCat),
     [client, revenueCat],
   );
 
   useEffect(() => {
-    let active = true;
-    const unsubscribe = client.subscribe((nextId) => {
-      if (!active) return;
-      void sync(nextId);
-    });
-
-    const subscription = linking
-      ? linking.addEventListener("url", ({ url }) => {
-          if (active && url) void client.captureUrl(url);
-        })
-      : null;
-
-    void (async () => {
-      if (linking) {
-        try {
-          const initialUrl = await linking.getInitialURL();
-          if (active && initialUrl) await client.captureUrl(initialUrl);
-        } catch {
-          // Ignore linking failures so app startup is never blocked.
-        }
-      }
-      if (captureInstallReferrer && active) {
-        await client.captureInstallReferrer().catch(() => null);
-      }
-      if (!active) return;
-      await sync();
-      if (active) setReady(true);
-    })();
-
+    const handle = controller.start(
+      { linking, captureInstallReferrer },
+      {
+        onClickId: setClickId,
+        onReferral: setReferral,
+        onReady: () => setReady(true),
+      },
+    );
     return () => {
-      active = false;
-      unsubscribe();
-      if (typeof subscription === "function") {
-        subscription();
-      } else {
-        subscription?.remove();
-      }
+      handle.stop();
     };
-  }, [client, linking, captureInstallReferrer, sync]);
+  }, [controller, linking, captureInstallReferrer]);
 
   const applyCode = useCallback(
-    async (code: string) => {
-      const id = await client.applyCode(code);
-      await sync(id);
-      return id;
-    },
-    [client, sync],
+    (code: string, options?: { externalAccountId?: string }) => controller.applyCode(code, options),
+    [controller],
   );
+
+  const bindAccount = useCallback(
+    (externalAccountId: string | null) => controller.bindAccount(externalAccountId),
+    [controller],
+  );
+
+  const clearAttribution = useCallback(() => controller.clearAttribution(), [controller]);
 
   const reportConversion = useCallback<BetterRewardsClient["reportConversion"]>(
     (input) => client.reportConversion(input),
@@ -197,9 +328,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     [client],
   );
 
-  const refresh = useCallback(async () => {
-    await sync();
-  }, [sync]);
+  const refresh = useCallback(() => controller.sync(), [controller]);
 
   const value = useMemo<BetterRewardsContextValue>(
     () => ({
@@ -208,6 +337,8 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       referral,
       ready,
       applyCode,
+      bindAccount,
+      clearAttribution,
       reportConversion,
       getPurchaseAttribution,
       refresh,
@@ -218,6 +349,8 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       referral,
       ready,
       applyCode,
+      bindAccount,
+      clearAttribution,
       reportConversion,
       getPurchaseAttribution,
       refresh,

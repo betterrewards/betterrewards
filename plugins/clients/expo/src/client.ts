@@ -1,12 +1,20 @@
-import { getNativeModule, type BetterRewardsNativeModule } from "./native";
+import { getNativeModule, type BetterRewardsNativeModule } from "./native.js";
 import {
+  clearStoredAttribution,
+  hasHandledInstallReferrer,
   isClickId,
+  markInstallReferrerHandled,
+  readStoredAccount,
   readStoredAttribution,
   resolveStorage,
+  writeStoredAccount,
   writeStoredAttribution,
-} from "./storage";
+} from "./storage.js";
 import type {
+  ApplyCodeFailure,
+  ApplyCodeResult,
   AttributionModel,
+  BindAccountResult,
   BetterRewardsExpoOptions,
   ConversionReportInput,
   ConversionReportResult,
@@ -14,7 +22,7 @@ import type {
   MobilePlatform,
   PurchaseAttribution,
   Referral,
-} from "./types";
+} from "./types.js";
 
 const VIA_PARAM = "via";
 const CLICK_PARAM = "betterrewards_referral";
@@ -74,20 +82,38 @@ export function clickIdToAppleAppAccountToken(clickId: string): string | null {
 export type BetterRewardsClient = {
   /** Captures attribution from an incoming Universal Link, App Link, or custom scheme URL. */
   captureUrl(url: string): Promise<string | null>;
-  /** Captures attribution from an Android Google Play Install Referrer string. */
+  /**
+   * Captures attribution from an Android Google Play Install Referrer string.
+   * When called without arguments (automatic startup capture), runs at most once per install
+   * once handled so subsequent launches never inflate click counts or overwrite newer links.
+   */
   captureInstallReferrer(rawReferrer?: string | null): Promise<string | null>;
-  /** Manually applies a partner referral code (e.g. entered on onboarding or paywall). */
-  applyCode(code: string): Promise<string | null>;
+  /**
+   * Applies a partner code the user entered (e.g. on the paywall, before buying) and, with the
+   * app's user id (`externalAccountId`, or the one given to `bindAccount`), binds that user to it
+   * in the same request. Store notifications then attribute the user's purchases from the
+   * `appAccountToken` / `obfuscatedAccountId` the app sets itself, even if no purchase is reported.
+   * An entered code replaces the stored attribution, whatever the attribution model.
+   */
+  applyCode(code: string, options?: { externalAccountId?: string }): Promise<ApplyCodeResult>;
+  /**
+   * Remembers the app's own user id (the value it passes to StoreKit `appAccountToken` or Play
+   * `obfuscatedAccountId`) and binds it to the stored attribution, and to any later one. Call it
+   * once the user is known, e.g. after sign-in. `null` forgets it.
+   */
+  bindAccount(externalAccountId: string | null): Promise<BindAccountResult>;
+  /** Clears the stored attribution and the remembered user id (e.g. on sign-out or QA reset). */
+  clearAttribution(): Promise<void>;
   /** Returns the currently stored, unexpired click id (if any). */
   getClickId(): Promise<string | null>;
   /**
-   * Returns a deterministic StoreKit 2 `appAccountToken` UUID derived from the active click id,
-   * ready for `Product.PurchaseOption.appAccountToken(UUID)` without an extra network roundtrip.
+   * Only for apps that do not set StoreKit `appAccountToken` themselves: a UUID derived from the
+   * active click id to pass as `appAccountToken`. Apps with their own user id use `bindAccount`.
    */
   getAppleAppAccountToken(): Promise<string | null>;
   /**
-   * Returns the active click id (`clk_...`, 36 chars <= Google Play's 64-char limit) ready for
-   * `BillingFlowParams.Builder.setObfuscatedAccountId(...)` without an extra network roundtrip.
+   * Only for apps that do not set Play `obfuscatedAccountId` themselves: the active click id
+   * (36 characters) to pass to `setObfuscatedAccountId`. Apps with their own user id use `bindAccount`.
    */
   getGooglePlayObfuscatedAccountId(): Promise<string | null>;
   /** Fetches the referring partner's display name and discount details for the paywall. */
@@ -97,18 +123,18 @@ export type BetterRewardsClient = {
    * betterrewards instance (`POST /api/track/conversion`) so it immediately verifies the purchase
    * with Apple / Google Play APIs and books or reverses commissions.
    *
-   * When your app already passes its own user ID into `appAccountToken` / `obfuscatedAccountId`,
-   * pass `externalAccountId` — the SDK automatically attaches the stored `attributionId` so the
-   * server can verify ownership against the store response and persist the mapping inline.
+   * The user id given to `bindAccount` is sent as `externalAccountId` unless one is passed, with
+   * the stored `attributionId`, so the instance can verify it against the store-signed purchase.
+   * Store notifications attribute bound users' purchases too, so this mainly makes earnings
+   * appear sooner.
    */
   reportConversion(input: ConversionReportInput): Promise<ConversionReportResult>;
   /**
-   * Returns all attribution and discount parameters needed for a native purchase on iOS or Android.
-   * When `platform` is omitted, uses the platform reported by the native Expo module or client options.
+   * Returns the referral and offer for a native purchase on iOS or Android. When `platform` is
+   * omitted, uses the platform reported by the native Expo module or client options.
    */
   getPurchaseAttribution(params?: {
     platform?: MobilePlatform;
-    productId?: string;
     offerId?: string;
   }): Promise<PurchaseAttribution | null>;
   /**
@@ -116,9 +142,15 @@ export type BetterRewardsClient = {
    * Referrer (no-op on iOS). Returns a cleanup function suitable for `useEffect`.
    */
   startAutoCapture(options?: { linking?: LinkingLike; installReferrer?: boolean }): () => void;
-  /** Subscribes to click id changes caused by captureUrl, captureInstallReferrer, or applyCode. */
+  /** Subscribes to click id changes caused by captureUrl, captureInstallReferrer, applyCode, or clearAttribution. */
   subscribe(listener: (clickId: string | null) => void): () => void;
 };
+
+/** Why a call failed, from its HTTP status (0 when there was no answer). */
+function failureFor(status: number): "rate_limited" | "network_error" | "server_error" {
+  if (status === 429) return "rate_limited";
+  return status === 0 ? "network_error" : "server_error";
+}
 
 export function createBetterRewardsClient(
   options: BetterRewardsExpoOptions,
@@ -143,8 +175,12 @@ export function createBetterRewardsClient(
     }
   }
 
-  async function request(path: string, init?: RequestInit): Promise<unknown> {
-    if (typeof fetchImpl !== "function") return null;
+  /** Calls the instance; status 0 means no answer (offline, timeout, or no fetch). */
+  async function call(
+    path: string,
+    init?: RequestInit,
+  ): Promise<{ status: number; data: unknown }> {
+    if (typeof fetchImpl !== "function") return { status: 0, data: null };
     const controller = typeof AbortController === "function" ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
@@ -152,34 +188,76 @@ export function createBetterRewardsClient(
         ...init,
         signal: controller?.signal,
       });
-      return response.ok ? ((await response.json()) as unknown) : null;
+      const data = (await response.json().catch(() => null)) as unknown;
+      return { status: response.status, data };
     } catch {
-      return null;
+      return { status: 0, data: null };
     } finally {
       if (timer) clearTimeout(timer);
     }
+  }
+
+  async function request(path: string, init?: RequestInit): Promise<unknown> {
+    const { status, data } = await call(path, init);
+    return status >= 200 && status < 300 ? data : null;
+  }
+
+  const postJson = (path: string, body: unknown) =>
+    call(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  async function bindRemembered(
+    attributionId: string,
+    externalAccountId: string,
+  ): Promise<BindAccountResult> {
+    if (!defaultPlatform) return { ok: false, reason: "unknown_platform" };
+    const { status } = await postJson("/api/track/bind", {
+      attributionId,
+      platform: defaultPlatform,
+      externalAccountId,
+    });
+    if (status >= 200 && status < 300) return { ok: true, bound: true };
+    if (status === 404) return { ok: false, reason: "unknown_attribution" };
+    if (status === 400) return { ok: false, reason: "invalid_account" };
+    return { ok: false, reason: failureFor(status) };
   }
 
   async function storeClick(
     clickId: string,
     days: number,
     attribution: AttributionModel,
+    storeOptions: { force?: boolean; bound?: boolean } = {},
   ): Promise<string> {
     const existing = await readStoredAttribution(storage, now());
-    if (attribution === "first_click" && existing) return existing.clickId;
+    if (!storeOptions.force && attribution === "first_click" && existing) return existing.clickId;
     await writeStoredAttribution(storage, {
       clickId,
       expiresAt: now() + clampDays(days) * 86_400_000,
       attribution,
-      accountToken: existing?.clickId === clickId ? existing.accountToken : undefined,
     });
-    if (existing?.clickId !== clickId) emit(clickId);
+    if (existing?.clickId !== clickId) {
+      // Keep a signed-in user's binding on the click their next purchase should credit.
+      const account = storeOptions.bound ? null : await readStoredAccount(storage);
+      if (account) await bindRemembered(clickId, account);
+      emit(clickId);
+    }
     return clickId;
   }
 
-  async function reportLinkClick(code: string, url?: string): Promise<string | null> {
+  async function reportLinkClick(
+    code: string,
+    url?: string,
+  ): Promise<{ clickId: string | null; captured: boolean }> {
     const clean = code.trim();
-    if (!clean || clean.length > 64) return null;
+    if (!clean || clean.length > 64) {
+      return {
+        clickId: (await readStoredAttribution(storage, now()))?.clickId ?? null,
+        captured: false,
+      };
+    }
     const result = await request("/api/track/click", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -188,82 +266,138 @@ export function createBetterRewardsClient(
     if (isRecord(result) && isClickId(result.clickId)) {
       const attribution: AttributionModel =
         result.attribution === "first_click" ? "first_click" : "last_click";
-      return storeClick(result.clickId, clampDays(result.cookieDays), attribution);
+      const clickId = await storeClick(result.clickId, clampDays(result.cookieDays), attribution);
+      return { clickId, captured: true };
     }
     const existing = await readStoredAttribution(storage, now());
-    return existing?.clickId ?? null;
+    return { clickId: existing?.clickId ?? null, captured: false };
   }
 
-  async function exchangeCodeAttribution(code: string): Promise<string | null> {
-    const clean = code.trim();
-    if (!clean || clean.length > 64) return null;
-    const result = await request("/api/track/attribution", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: clean }),
+  async function exchangeCodeAttribution(
+    code: string,
+    applyOptions?: { externalAccountId?: string },
+  ): Promise<ApplyCodeResult> {
+    const stored = async () => (await readStoredAttribution(storage, now()))?.clickId ?? null;
+    const fail = async (reason: ApplyCodeFailure): Promise<ApplyCodeResult> => ({
+      ok: false,
+      reason,
+      attributionId: await stored(),
     });
-    const issuedId = isRecord(result)
-      ? isClickId(result.attributionId)
-        ? result.attributionId
-        : isClickId(result.clickId)
-          ? result.clickId
+
+    const clean = code.trim();
+    if (!clean || clean.length > 64) return fail("invalid_code");
+    const given = applyOptions?.externalAccountId?.trim();
+    if (given) await writeStoredAccount(storage, given);
+    const account = given || (await readStoredAccount(storage));
+    const binding =
+      account && defaultPlatform ? { platform: defaultPlatform, externalAccountId: account } : null;
+
+    const { status, data } = await postJson("/api/track/attribution", { code: clean, ...binding });
+    if (status === 404) return fail("unknown_code");
+    if (status === 400) return fail("invalid_code");
+    const issuedId = isRecord(data)
+      ? isClickId(data.attributionId)
+        ? data.attributionId
+        : isClickId(data.clickId)
+          ? data.clickId
           : null
       : null;
-    if (isRecord(result) && issuedId) {
-      const attribution: AttributionModel =
-        result.attribution === "first_click" ? "first_click" : "last_click";
-      return storeClick(
-        issuedId,
-        clampDays(result.expiresInDays ?? result.cookieDays),
-        attribution,
-      );
+    if (status < 200 || status >= 300 || !isRecord(data) || !issuedId) {
+      return fail(failureFor(status));
     }
-    const existing = await readStoredAttribution(storage, now());
-    return existing?.clickId ?? null;
+
+    const attribution: AttributionModel =
+      data.attribution === "first_click" ? "first_click" : "last_click";
+    // The user typed this code, and the instance bound the user to it: it replaces what is stored.
+    await storeClick(issuedId, clampDays(data.expiresInDays ?? data.cookieDays), attribution, {
+      force: true,
+      bound: Boolean(binding),
+    });
+    return {
+      ok: true,
+      attributionId: issuedId,
+      referral: isReferral(data.referral) ? data.referral : null,
+      bound: Boolean(binding),
+    };
   }
 
   async function captureSearchParams(
     params: URLSearchParams,
     sourceUrl?: string,
-  ): Promise<string | null> {
+  ): Promise<{ clickId: string | null; hasAttributionParam: boolean; captured: boolean }> {
     const fromLink = params.get(CLICK_PARAM);
     if (isClickId(fromLink)) {
-      return storeClick(
+      const clickId = await storeClick(
         fromLink,
         clampDays(params.get(CLICK_DAYS_PARAM)),
         params.get(FIRST_CLICK_PARAM) === "1" ? "first_click" : "last_click",
       );
+      return { clickId, hasAttributionParam: true, captured: true };
     }
     const code = readReferralCode(params, acceptedParams);
-    if (code) return reportLinkClick(code, sourceUrl);
+    if (code) {
+      const outcome = await reportLinkClick(code, sourceUrl);
+      return { ...outcome, hasAttributionParam: true };
+    }
     const existing = await readStoredAttribution(storage, now());
-    return existing?.clickId ?? null;
+    return { clickId: existing?.clickId ?? null, hasAttributionParam: false, captured: false };
   }
 
   const client: BetterRewardsClient = {
     async captureUrl(url: string) {
       try {
         const parsed = new URL(url);
-        return await captureSearchParams(parsed.searchParams, url);
+        const outcome = await captureSearchParams(parsed.searchParams, url);
+        return outcome.clickId;
       } catch {
         return (await readStoredAttribution(storage, now()))?.clickId ?? null;
       }
     },
 
     async captureInstallReferrer(rawReferrer?: string | null) {
-      const referrerString =
-        rawReferrer !== undefined
-          ? rawReferrer
-          : ((await nativeModule.getInstallReferrerAsync())?.installReferrer ?? null);
+      const isAutoRead = rawReferrer === undefined;
+      if (isAutoRead && (await hasHandledInstallReferrer(storage))) {
+        return (await readStoredAttribution(storage, now()))?.clickId ?? null;
+      }
+
+      const referrerString = isAutoRead
+        ? ((await nativeModule.getInstallReferrerAsync())?.installReferrer ?? null)
+        : rawReferrer;
+
       if (!referrerString) {
         return (await readStoredAttribution(storage, now()))?.clickId ?? null;
       }
+
       const params = new URLSearchParams(referrerString.replace(/^\?/, ""));
-      return captureSearchParams(params);
+      const outcome = await captureSearchParams(params);
+      // Mark handled once consumed (or when the referrer has no referral param, e.g. organic install).
+      // If a referral code was present but the network call failed, leave unhandled so the next launch retries.
+      if (isAutoRead && (!outcome.hasAttributionParam || outcome.captured)) {
+        await markInstallReferrerHandled(storage);
+      }
+      return outcome.clickId;
     },
 
-    async applyCode(code: string) {
-      return exchangeCodeAttribution(code);
+    async applyCode(code: string, applyOptions?: { externalAccountId?: string }) {
+      return exchangeCodeAttribution(code, applyOptions);
+    },
+
+    async bindAccount(externalAccountId: string | null) {
+      const account = externalAccountId?.trim() || null;
+      if (externalAccountId !== null && !account) return { ok: false, reason: "invalid_account" };
+      if (account && account.length > 128) return { ok: false, reason: "invalid_account" };
+      await writeStoredAccount(storage, account);
+      if (!account) return { ok: true, bound: false };
+      const clickId = (await readStoredAttribution(storage, now()))?.clickId;
+      if (!clickId) return { ok: true, bound: false };
+      return bindRemembered(clickId, account);
+    },
+
+    async clearAttribution() {
+      const existing = await readStoredAttribution(storage, now());
+      await clearStoredAttribution(storage);
+      await writeStoredAccount(storage, null);
+      if (existing) emit(null);
     },
 
     async getClickId() {
@@ -287,7 +421,8 @@ export function createBetterRewardsClient(
     },
 
     async reportConversion(input: ConversionReportInput) {
-      const externalAccountId = input.externalAccountId?.trim() || undefined;
+      const externalAccountId =
+        input.externalAccountId?.trim() || (await readStoredAccount(storage)) || undefined;
       let attributionId = input.attributionId?.trim() || undefined;
       if (!attributionId && externalAccountId) {
         attributionId = (await readStoredAttribution(storage, now()))?.clickId;
@@ -319,12 +454,12 @@ export function createBetterRewardsClient(
           ...(attributionId ? { attributionId } : {}),
         };
       }
-      const data = await request("/api/track/conversion", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!isRecord(data) || data.ok !== true) return { ok: false };
+      const { status, data } = await postJson("/api/track/conversion", payload);
+      if (!isRecord(data) || data.ok !== true) {
+        // The instance's error code (e.g. "transaction_not_found"), or why there was no answer.
+        const code = isRecord(data) && isRecord(data.error) ? data.error.code : undefined;
+        return { ok: false, reason: typeof code === "string" ? code : failureFor(status) };
+      }
       const outcome = isRecord(data.outcome) ? data.outcome : null;
       return {
         ok: true,
@@ -340,12 +475,10 @@ export function createBetterRewardsClient(
       const referral = clickId ? await client.getReferral() : null;
 
       if (platform === "ios") {
-        const appAccountToken = clickId ? clickIdToAppleAppAccountToken(clickId) : null;
         return {
           platform: "ios",
           clickId,
           referral,
-          appAccountToken,
           offerId: params?.offerId ?? referral?.mobileOffers?.appleOfferId ?? null,
         };
       }
@@ -354,7 +487,6 @@ export function createBetterRewardsClient(
         platform: "android",
         clickId,
         referral,
-        obfuscatedAccountId: clickId,
         offerId: params?.offerId ?? referral?.mobileOffers?.googlePlayOfferId ?? null,
       };
     },

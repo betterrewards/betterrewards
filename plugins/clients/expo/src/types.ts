@@ -27,8 +27,6 @@ export type StoredAttribution = {
   clickId: string;
   expiresAt: number;
   attribution: AttributionModel;
-  /** Optional StoreKit 2 UUID or Google Play obfuscatedAccountId bound to this click. */
-  accountToken?: string;
 };
 
 export type PlayInstallReferrer = {
@@ -58,12 +56,15 @@ export type RevenueCatLike = {
   setAttributes(attributes: Record<string, string | null>): Promise<void> | void;
 };
 
+/**
+ * What a paywall needs for a referred purchase. It leaves StoreKit `appAccountToken` and Play
+ * `obfuscatedAccountId` to the app: bind the app's own user id with `bindAccount` instead.
+ */
 export type IOSPurchaseAttribution = {
   platform: "ios";
   clickId: string | null;
   referral: Referral | null;
-  appAccountToken: string | null;
-  /** Optional referral SKU / Offer ID (`mobileOffers.appleOfferId`) for paywall SKU swap (e.g. Pay Up Front Introductory Offer). */
+  /** The program's App Store offer (`mobileOffers.appleOfferId`), unless overridden. */
   offerId: string | null;
 };
 
@@ -71,7 +72,7 @@ export type AndroidPurchaseAttribution = {
   platform: "android";
   clickId: string | null;
   referral: Referral | null;
-  obfuscatedAccountId: string | null;
+  /** The program's Google Play developer-determined offer (`mobileOffers.googlePlayOfferId`), unless overridden. */
   offerId: string | null;
 };
 
@@ -82,7 +83,7 @@ export type ConversionReportInput =
       platform?: "ios";
       /** StoreKit 2 numeric Transaction.id */
       transactionId: string;
-      /** Optional app-managed user UUID passed into StoreKit `appAccountToken` when occupied. */
+      /** The app's user UUID it passes to StoreKit `appAccountToken`. Defaults to the one given to `bindAccount`. */
       externalAccountId?: string;
       /** Optional explicit attribution/click id override (auto-read from storage when `externalAccountId` is set). */
       attributionId?: string;
@@ -95,15 +96,66 @@ export type ConversionReportInput =
       productId?: string;
       /** Defaults to "subscription". */
       purchaseKind?: "subscription" | "one_time";
-      /** Optional app-managed user id passed into Play `obfuscatedAccountId` when occupied. */
+      /** The app's user id it passes to Play `obfuscatedAccountId`. Defaults to the one given to `bindAccount`. */
       externalAccountId?: string;
       /** Optional explicit attribution/click id override (auto-read from storage when `externalAccountId` is set). */
       attributionId?: string;
     };
 
+/** Why a code was not applied. */
+export type ApplyCodeFailure =
+  /** Empty, or longer than 64 characters. */
+  | "invalid_code"
+  /** No active partner code by that name. */
+  | "unknown_code"
+  | "rate_limited"
+  /** Offline or timed out: the code may be fine, try again. */
+  | "network_error"
+  | "server_error";
+
+export type ApplyCodeResult =
+  | {
+      ok: true;
+      /** The attribution id now stored on the device. */
+      attributionId: string;
+      referral: Referral | null;
+      /** Whether the instance bound the app's user id to it in the same request. */
+      bound: boolean;
+    }
+  | {
+      ok: false;
+      reason: ApplyCodeFailure;
+      /** The attribution id still stored on the device, if any. */
+      attributionId: string | null;
+    };
+
+export type BindAccountResult =
+  | {
+      ok: true;
+      /** False when there is no attribution yet: the user id is bound to the next one. */
+      bound: boolean;
+    }
+  | {
+      ok: false;
+      reason:
+        | "invalid_account"
+        /** Neither the native module nor the `platform` option says iOS or Android. */
+        | "unknown_platform"
+        | "unknown_attribution"
+        | "rate_limited"
+        | "network_error"
+        | "server_error";
+    };
+
 export type ConversionReportResult = {
   ok: boolean;
+  /** The instance's outcome, e.g. "earned" or "unattributed". */
   result?: string;
+  /**
+   * Why: the outcome's reason when `ok`, else the instance's error code (e.g.
+   * "transaction_not_found", "not_configured") or "rate_limited" / "network_error" /
+   * "server_error". Retry a "network_error" later; store notifications still attribute bound users.
+   */
   reason?: string;
 };
 

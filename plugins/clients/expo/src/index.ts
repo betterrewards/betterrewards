@@ -2,32 +2,37 @@ export {
   clickIdToAppleAppAccountToken,
   createBetterRewardsClient,
   type BetterRewardsClient,
-} from "./client";
+} from "./client.js";
 export {
   getNativeModule,
   readPluginConfig,
   type BetterRewardsNativeModule,
   type BetterRewardsPluginConfig,
-} from "./native";
+} from "./native.js";
 export {
   BetterRewardsProvider,
   useBetterRewards,
   type BetterRewardsContextValue,
   type BetterRewardsProviderProps,
-} from "./react";
+} from "./react.js";
 export {
+  ACCOUNT_STORAGE_KEY,
   ATTRIBUTION_STORAGE_KEY,
+  INSTALL_REFERRER_STORAGE_KEY,
   createDefaultStorage,
   createMemoryStorage,
   fromSecureStore,
   isClickId,
   resolveStorage,
-} from "./storage";
+} from "./storage.js";
 export type {
   AndroidPurchaseAttribution,
+  ApplyCodeFailure,
+  ApplyCodeResult,
   AttributionModel,
   AttributionStorage,
   BetterRewardsExpoOptions,
+  BindAccountResult,
   ConversionReportInput,
   ConversionReportResult,
   IOSPurchaseAttribution,
@@ -41,4 +46,4 @@ export type {
   RevenueCatLike,
   SecureStoreLike,
   StoredAttribution,
-} from "./types";
+} from "./types.js";

@@ -1,17 +1,71 @@
 {
   "name": "@betterrewards/expo",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "Expo Module and Config Plugin for referral attribution on iOS (StoreKit 2), Android (Google Play Billing), and RevenueCat backed by BetterRewards.",
+  "keywords": [
+    "affiliate",
+    "attribution",
+    "betterrewards",
+    "expo",
+    "google-play",
+    "iap",
+    "react-native",
+    "referral",
+    "revenuecat",
+    "storekit"
+  ],
+  "homepage": "https://betterrewards.network",
+  "bugs": {
+    "url": "https://github.com/betterrewards/betterrewards/issues"
+  },
   "license": "MIT",
-  "type": "module",
+  "author": "BetterRewards",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/betterrewards/betterrewards.git",
+    "directory": "plugins/clients/expo"
+  },
+  "files": [
+    "dist",
+    "app.plugin.js",
+    "expo-module.config.json",
+    "ios",
+    "android",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./react": "./src/react.ts",
-    "./plugin": "./plugin/src/index.ts"
+    ".": {
+      "types": "./dist/esm/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.js",
+      "default": "./dist/esm/index.js"
+    },
+    "./react": {
+      "types": "./dist/esm/react.d.ts",
+      "import": "./dist/esm/react.js",
+      "require": "./dist/cjs/react.js",
+      "default": "./dist/esm/react.js"
+    },
+    "./plugin": {
+      "types": "./dist/plugin/index.d.ts",
+      "require": "./dist/plugin/index.js",
+      "import": "./dist/plugin/index.js",
+      "default": "./dist/plugin/index.js"
+    },
+    "./app.plugin.js": "./app.plugin.js",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json"
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepublishOnly": "pnpm run build"
   },
   "devDependencies": {
     "@types/react": "19.3.0",

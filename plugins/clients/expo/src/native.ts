@@ -1,4 +1,4 @@
-import type { MobilePlatform, PlayInstallReferrer } from "./types";
+import type { MobilePlatform, PlayInstallReferrer } from "./types.js";
 
 export type BetterRewardsNativeModule = {
   /** Native platform reported by the Expo module, when running inside an iOS or Android build. */

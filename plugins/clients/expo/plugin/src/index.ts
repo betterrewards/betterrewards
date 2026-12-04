@@ -39,6 +39,8 @@ type ExpoAppConfig = {
   [key: string]: unknown;
 };
 
+const ASSOCIATED_DOMAIN_PREFIX = /^([a-z]+):(.+)$/i;
+
 function cleanHost(input: string): string | null {
   const host = input
     .trim()
@@ -47,6 +49,29 @@ function cleanHost(input: string): string | null {
     .replace(/^https?:\/\//, "")
     .replace(/\/.*$/, "");
   return host.length > 0 ? host : null;
+}
+
+function normalizeAssociatedDomain(
+  input: string,
+): { entry: string; applinksHost: string | null } | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) {
+    const host = cleanHost(trimmed);
+    return host ? { entry: `applinks:${host}`, applinksHost: host } : null;
+  }
+  const match = ASSOCIATED_DOMAIN_PREFIX.exec(trimmed);
+  if (match) {
+    const service = match[1]?.toLowerCase() ?? "applinks";
+    const host = cleanHost(match[2] ?? "");
+    if (!host) return null;
+    return {
+      entry: `${service}:${host}`,
+      applinksHost: service === "applinks" ? host : null,
+    };
+  }
+  const host = cleanHost(trimmed);
+  return host ? { entry: `applinks:${host}`, applinksHost: host } : null;
 }
 
 /**
@@ -59,20 +84,29 @@ export default function withBetterRewards(
   config: ExpoAppConfig,
   props: BetterRewardsPluginProps = {},
 ): ExpoAppConfig {
-  const hosts = [
-    ...new Set(
-      [...(props.domains ?? []), ...(props.associatedDomains ?? [])]
-        .map(cleanHost)
+  const domainHosts = (props.domains ?? [])
+    .map(cleanHost)
+    .filter((host): host is string => host !== null);
+
+  const normalizedAssociated = (props.associatedDomains ?? [])
+    .map(normalizeAssociatedDomain)
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  const androidHosts = [
+    ...new Set([
+      ...domainHosts,
+      ...normalizedAssociated
+        .map((item) => item.applinksHost)
         .filter((host): host is string => host !== null),
-    ),
+    ]),
   ];
 
   const existingDomains = config.ios?.associatedDomains ?? [];
   const nextDomains = [
     ...new Set([
       ...existingDomains,
-      ...(props.associatedDomains ?? []),
-      ...hosts.map((host) => `applinks:${host}`),
+      ...normalizedAssociated.map((item) => item.entry),
+      ...domainHosts.map((host) => `applinks:${host}`),
     ]),
   ];
 
@@ -82,7 +116,7 @@ export default function withBetterRewards(
       (filter.data ?? []).map((item) => item.host?.toLowerCase()).filter(Boolean),
     ),
   );
-  const newAndroidHosts = hosts.filter((host) => !existingHosts.has(host));
+  const newAndroidHosts = androidHosts.filter((host) => !existingHosts.has(host));
   const nextIntentFilters: AndroidIntentFilter[] =
     newAndroidHosts.length > 0
       ? [

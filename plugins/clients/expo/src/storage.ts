@@ -1,6 +1,8 @@
-import type { AttributionStorage, SecureStoreLike, StoredAttribution } from "./types";
+import type { AttributionStorage, SecureStoreLike, StoredAttribution } from "./types.js";
 
 export const ATTRIBUTION_STORAGE_KEY = "betterrewards.attribution.v1";
+export const INSTALL_REFERRER_STORAGE_KEY = "betterrewards.install_referrer_handled.v1";
+export const ACCOUNT_STORAGE_KEY = "betterrewards.account.v1";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -91,11 +93,7 @@ export async function readStoredAttribution(
       return null;
     }
     const attribution = parsed.attribution === "first_click" ? "first_click" : "last_click";
-    const accountToken =
-      typeof parsed.accountToken === "string" && parsed.accountToken.length > 0
-        ? parsed.accountToken
-        : undefined;
-    return { clickId: parsed.clickId, expiresAt: parsed.expiresAt, attribution, accountToken };
+    return { clickId: parsed.clickId, expiresAt: parsed.expiresAt, attribution };
   } catch {
     return null;
   }
@@ -109,5 +107,54 @@ export async function writeStoredAttribution(
     await storage.setItem(ATTRIBUTION_STORAGE_KEY, JSON.stringify(value));
   } catch {
     // Losing one capture is better than crashing the host app.
+  }
+}
+
+export async function clearStoredAttribution(storage: AttributionStorage): Promise<void> {
+  try {
+    await storage.removeItem(ATTRIBUTION_STORAGE_KEY);
+  } catch {
+    // Never crash the host app on storage errors.
+  }
+}
+
+export async function hasHandledInstallReferrer(storage: AttributionStorage): Promise<boolean> {
+  try {
+    return (await storage.getItem(INSTALL_REFERRER_STORAGE_KEY)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export async function markInstallReferrerHandled(storage: AttributionStorage): Promise<void> {
+  try {
+    await storage.setItem(INSTALL_REFERRER_STORAGE_KEY, "1");
+  } catch {
+    // Never crash the host app on storage errors.
+  }
+}
+
+/** The app's own user id given to `bindAccount`, remembered until sign-out. */
+export async function readStoredAccount(storage: AttributionStorage): Promise<string | null> {
+  try {
+    const value = await storage.getItem(ACCOUNT_STORAGE_KEY);
+    return value?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeStoredAccount(
+  storage: AttributionStorage,
+  externalAccountId: string | null,
+): Promise<void> {
+  try {
+    if (externalAccountId) {
+      await storage.setItem(ACCOUNT_STORAGE_KEY, externalAccountId);
+    } else {
+      await storage.removeItem(ACCOUNT_STORAGE_KEY);
+    }
+  } catch {
+    // Never crash the host app on storage errors.
   }
 }

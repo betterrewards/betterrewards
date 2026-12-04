@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import withBetterRewards from "../plugin/src/index";
 import {
+  ATTRIBUTION_STORAGE_KEY,
+  clickIdToAppleAppAccountToken,
   createBetterRewardsClient,
   createMemoryStorage,
+  getNativeModule,
+  INSTALL_REFERRER_STORAGE_KEY,
+  type AttributionStorage,
   type LinkingLike,
   type SecureStoreLike,
 } from "../src/index";
@@ -10,7 +15,7 @@ import {
 const CLK_1 = "clk_0123456789abcdef0123456789abcdef";
 const CLK_2 = "clk_fedcba9876543210fedcba9876543210";
 
-const mockMobileAttributionFetch: typeof fetch = async (input) => {
+const mockReferralFetch: typeof fetch = async (input) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (url.includes("/api/track/attribution")) {
     return new Response(
@@ -20,25 +25,21 @@ const mockMobileAttributionFetch: typeof fetch = async (input) => {
         promotionCode: null,
         mobileOffers: { appleOfferId: "partner_20_off", googlePlayOfferId: "partner-20-off" },
       }),
-      { status: 200 },
+      { status: 200, headers: { "content-type": "application/json" } },
     );
   }
-  return new Response(
-    JSON.stringify({
-      keyId: "HGQ5L79GPT",
-      offerId: "partner_20_off",
-      productId: "com.acme.pro.monthly",
-      appAccountToken: "01234567-89ab-cdef-0123-456789abcdef",
-      nonce: "11111111-2222-4333-8444-555555555555",
-      timestamp: 1_700_000_000_000,
-      signature: "MEUCIQDx...",
-    }),
-    { status: 200 },
-  );
+  return new Response(null, { status: 404 });
 };
+
+const respond = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("@betterrewards/expo client", () => {
@@ -58,7 +59,52 @@ describe("@betterrewards/expo client", () => {
     expect(await client.getGooglePlayObfuscatedAccountId()).toBe(CLK_1);
   });
 
-  it("routes Play Install Referrer to /api/track/click, manual applyCode to /api/track/attribution, and respects first_click", async () => {
+  it("supports br_first=1 and last_click overwrite semantics on direct click URLs", async () => {
+    const client = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage: createMemoryStorage(),
+      now: () => 1_700_000_000_000,
+    });
+
+    await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
+    // br_first=1 preserves the existing click id.
+    expect(
+      await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_2}&br_first=1`),
+    ).toBe(CLK_1);
+    // Without br_first=1 (last_click), the newer click replaces the old one.
+    expect(await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_2}`)).toBe(
+      CLK_2,
+    );
+  });
+
+  it("supports custom referral params and ignores invalid or overly long codes", async () => {
+    const seenCodes: string[] = [];
+    const client = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      params: ["ref", "partner"],
+      storage: createMemoryStorage(),
+      now: () => 1_700_000_000_000,
+      fetch: async (_input, init) => {
+        const rawBody = typeof init?.body === "string" ? init.body : "{}";
+        const parsed = JSON.parse(rawBody) as { code?: string };
+        if (parsed.code) seenCodes.push(parsed.code);
+        return new Response(
+          JSON.stringify({ clickId: CLK_1, cookieDays: 30, attribution: "last_click" }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    });
+
+    // Overlong code (> 64 chars) is ignored without hitting the network.
+    expect(await client.captureUrl(`https://example.com/?ref=${"a".repeat(65)}`)).toBeNull();
+    expect(seenCodes).toEqual([]);
+
+    // Custom param captures cleanly and strips trailing delimiters.
+    expect(await client.captureUrl("https://example.com/?partner=ada/extra")).toBe(CLK_1);
+    expect(seenCodes).toEqual(["ada"]);
+  });
+
+  it("routes Play Install Referrer to /api/track/click and an entered code to /api/track/attribution, which replaces even a first_click attribution", async () => {
     const urls: string[] = [];
     const mockFetch: typeof fetch = async (input) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -88,17 +134,146 @@ describe("@betterrewards/expo client", () => {
         now: () => 1_700_000_000_000,
       },
       {
+        platform: "android",
         getInstallReferrerAsync: async () => ({ installReferrer: "via=ada&utm_source=youtube" }),
       },
     );
 
     expect(await client.captureInstallReferrer()).toBe(CLK_1);
-    // Subsequent manual code entry under first_click calls /api/track/attribution and preserves the original click id.
-    expect(await client.applyCode("bob")).toBe(CLK_1);
+    // The user typed this code on purpose, so it wins over the earlier first_click capture.
+    expect(await client.applyCode("bob")).toEqual({
+      ok: true,
+      attributionId: CLK_2,
+      referral: null,
+      bound: false,
+    });
+    expect(await client.getClickId()).toBe(CLK_2);
     expect(urls).toEqual([
       "https://rewards.example.com/api/track/click",
       "https://rewards.example.com/api/track/attribution",
     ]);
+  });
+
+  it("consumes Android Play Install Referrer at most once per install so relaunches never inflate clicks or overwrite newer links", async () => {
+    const storage = createMemoryStorage();
+    let nativeReads = 0;
+    let clickRequests = 0;
+    const mockFetch: typeof fetch = async () => {
+      clickRequests += 1;
+      return new Response(
+        JSON.stringify({ clickId: CLK_1, cookieDays: 90, attribution: "last_click" }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    };
+    const nativeModule = {
+      platform: "android" as const,
+      getInstallReferrerAsync: async () => {
+        nativeReads += 1;
+        return { installReferrer: "via=ada" };
+      },
+    };
+
+    const firstLaunch = createBetterRewardsClient(
+      {
+        instanceUrl: "https://rewards.example.com",
+        storage,
+        fetch: mockFetch,
+        now: () => 1_700_000_000_000,
+      },
+      nativeModule,
+    );
+    expect(await firstLaunch.captureInstallReferrer()).toBe(CLK_1);
+    expect(nativeReads).toBe(1);
+    expect(clickRequests).toBe(1);
+    expect(await storage.getItem(INSTALL_REFERRER_STORAGE_KEY)).toBe("1");
+
+    // User later clicks a different partner's link (last_click overwrites to CLK_2).
+    expect(
+      await firstLaunch.captureUrl(`https://example.com/?betterrewards_referral=${CLK_2}`),
+    ).toBe(CLK_2);
+
+    // Next cold launch must NOT re-read Play Install Referrer, must NOT hit /api/track/click, and must preserve CLK_2.
+    const secondLaunch = createBetterRewardsClient(
+      {
+        instanceUrl: "https://rewards.example.com",
+        storage,
+        fetch: mockFetch,
+        now: () => 1_700_000_100_000,
+      },
+      nativeModule,
+    );
+    expect(await secondLaunch.captureInstallReferrer()).toBe(CLK_2);
+    expect(nativeReads).toBe(1);
+    expect(clickRequests).toBe(1);
+  });
+
+  it("marks organic Play Install Referrer handled, and retries referred installs if the first network call fails", async () => {
+    // 1. Organic install: skipped on subsequent launches.
+    const organicStorage = createMemoryStorage();
+    let organicReads = 0;
+    const organicClient = createBetterRewardsClient(
+      { instanceUrl: "https://rewards.example.com", storage: organicStorage },
+      {
+        platform: "android",
+        getInstallReferrerAsync: async () => {
+          organicReads += 1;
+          return { installReferrer: "utm_source=google-play&utm_medium=organic" };
+        },
+      },
+    );
+    expect(await organicClient.captureInstallReferrer()).toBeNull();
+    expect(await organicClient.captureInstallReferrer()).toBeNull();
+    expect(organicReads).toBe(1);
+
+    // 2. Referred install while offline: retries on next launch and marks handled once captured.
+    const retryStorage = createMemoryStorage();
+    let attempt = 0;
+    const retryClient = createBetterRewardsClient(
+      {
+        instanceUrl: "https://rewards.example.com",
+        storage: retryStorage,
+        fetch: async () => {
+          attempt += 1;
+          if (attempt === 1) throw new Error("network offline");
+          return new Response(
+            JSON.stringify({ clickId: CLK_1, cookieDays: 30, attribution: "last_click" }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        },
+      },
+      {
+        platform: "android",
+        getInstallReferrerAsync: async () => ({ installReferrer: "via=ada" }),
+      },
+    );
+    expect(await retryClient.captureInstallReferrer()).toBeNull();
+    expect(await retryStorage.getItem(INSTALL_REFERRER_STORAGE_KEY)).toBeNull();
+
+    expect(await retryClient.captureInstallReferrer()).toBe(CLK_1);
+    expect(await retryStorage.getItem(INSTALL_REFERRER_STORAGE_KEY)).toBe("1");
+    expect(attempt).toBe(2);
+
+    // Subsequent call after success is a no-op.
+    expect(await retryClient.captureInstallReferrer()).toBe(CLK_1);
+    expect(attempt).toBe(2);
+  });
+
+  it("clears stored attribution and notifies subscribers", async () => {
+    const client = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage: createMemoryStorage(),
+      now: () => 1_700_000_000_000,
+    });
+    const seen: Array<string | null> = [];
+    client.subscribe((id) => seen.push(id));
+
+    await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
+    await client.clearAttribution();
+    // Clearing again when already empty does not re-emit.
+    await client.clearAttribution();
+
+    expect(await client.getClickId()).toBeNull();
+    expect(seen).toEqual([CLK_1, null]);
   });
 
   it("expires stored click ids once past the attribution window", async () => {
@@ -116,18 +291,111 @@ describe("@betterrewards/expo client", () => {
     expect(await client.getClickId()).toBeNull();
   });
 
-  it("merges associatedDomains in the Expo Config Plugin without duplicates", () => {
+  it("handles malformed URLs, corrupted storage, throwing storage, and HTTP/timeout errors gracefully", async () => {
+    const storage = createMemoryStorage();
+    await storage.setItem(ATTRIBUTION_STORAGE_KEY, "{not-valid-json");
+
+    const client = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage,
+      fetch: async () => new Response("server error", { status: 500 }),
+    });
+
+    expect(await client.getClickId()).toBeNull();
+    expect(await client.captureUrl("not a valid url")).toBeNull();
+    expect(await client.applyCode("ada")).toEqual({
+      ok: false,
+      reason: "server_error",
+      attributionId: null,
+    });
+    expect(await client.reportConversion({ transactionId: "2000000100000001" })).toEqual({
+      ok: false,
+      reason: "server_error",
+    });
+
+    // Throwing storage never crashes host app calls.
+    const brokenStorage: AttributionStorage = {
+      getItem: async () => {
+        throw new Error("keychain locked");
+      },
+      setItem: async () => {
+        throw new Error("keychain locked");
+      },
+      removeItem: async () => {
+        throw new Error("keychain locked");
+      },
+    };
+    const brokenClient = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage: brokenStorage,
+    });
+    expect(
+      await brokenClient.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`),
+    ).toBe(CLK_1);
+    await expect(brokenClient.clearAttribution()).resolves.toBeUndefined();
+
+    // Timeout aborts cleanly and returns null.
+    vi.useFakeTimers();
+    const slowClient = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage: createMemoryStorage(),
+      timeoutMs: 50,
+      fetch: (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    });
+    const pending = slowClient.applyCode("ada");
+    await vi.advanceTimersByTimeAsync(60);
+    expect(await pending).toEqual({ ok: false, reason: "network_error", attributionId: null });
+  });
+
+  it("validates clickIdToAppleAppAccountToken and resolves native module safely", async () => {
+    expect(clickIdToAppleAppAccountToken(CLK_1)).toBe("01234567-89ab-cdef-0123-456789abcdef");
+    expect(clickIdToAppleAppAccountToken("invalid")).toBeNull();
+
+    expect(await getNativeModule().getInstallReferrerAsync()).toBeNull();
+
+    vi.stubGlobal("expo", {
+      modules: {
+        BetterRewardsExpo: {
+          platform: "ios",
+          getInstallReferrerAsync: async () => null,
+        },
+      },
+    });
+    expect(getNativeModule().platform).toBe("ios");
+  });
+
+  it("merges associatedDomains in the Expo Config Plugin without duplicates or bare hosts", () => {
     const result = withBetterRewards(
       { ios: { associatedDomains: ["applinks:existing.example.com"] } },
       {
         instanceUrl: "https://rewards.example.com",
-        associatedDomains: ["applinks:existing.example.com", "applinks:go.example.com"],
+        associatedDomains: [
+          "applinks:existing.example.com",
+          "go.example.com",
+          "webcredentials:auth.example.com",
+        ],
       },
     );
 
     expect(result.ios?.associatedDomains).toEqual([
       "applinks:existing.example.com",
       "applinks:go.example.com",
+      "webcredentials:auth.example.com",
+    ]);
+    // Only applinks hosts are added to Android App Links, not webcredentials.
+    expect(result.android?.intentFilters).toEqual([
+      {
+        action: "VIEW",
+        autoVerify: true,
+        data: [
+          { scheme: "https", host: "existing.example.com" },
+          { scheme: "https", host: "go.example.com" },
+        ],
+        category: ["BROWSABLE", "DEFAULT"],
+      },
     ]);
     expect(result.extra?.betterrewards).toEqual({
       instanceUrl: "https://rewards.example.com",
@@ -211,33 +479,42 @@ describe("@betterrewards/expo client", () => {
     expect(await client.getClickId()).toBe(CLK_1);
   });
 
-  it("returns unified purchase attribution for iOS and Android", async () => {
+  it("returns unified purchase attribution for iOS and Android, and null when platform is unknown", async () => {
+    const unknownPlatformClient = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage: createMemoryStorage(),
+    });
+    expect(await unknownPlatformClient.getPurchaseAttribution()).toBeNull();
+
     const iosClient = createBetterRewardsClient(
       {
         instanceUrl: "https://rewards.example.com",
         storage: createMemoryStorage(),
-        fetch: mockMobileAttributionFetch,
+        fetch: mockReferralFetch,
         now: () => 1_700_000_000_000,
       },
       { platform: "ios", getInstallReferrerAsync: async () => null },
     );
     await iosClient.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
-    const iosAttr = await iosClient.getPurchaseAttribution({ productId: "com.acme.pro.monthly" });
+    const iosAttr = await iosClient.getPurchaseAttribution();
     expect(iosAttr).toMatchObject({
       platform: "ios",
-      appAccountToken: "01234567-89ab-cdef-0123-456789abcdef",
+      clickId: CLK_1,
       offerId: "partner_20_off",
     });
+    // The store's account fields stay the app's own.
+    expect(iosAttr).not.toHaveProperty("appAccountToken");
 
     const androidAttr = await iosClient.getPurchaseAttribution({
       platform: "android",
-      productId: "com.acme.pro.monthly",
+      offerId: "override-offer",
     });
     expect(androidAttr).toMatchObject({
       platform: "android",
-      obfuscatedAccountId: CLK_1,
-      offerId: "partner-20-off",
+      clickId: CLK_1,
+      offerId: "override-offer",
     });
+    expect(androidAttr).not.toHaveProperty("obfuscatedAccountId");
   });
 
   it("auto-captures initial URL, live URL events, and notifies subscribers", async () => {
@@ -339,5 +616,151 @@ describe("@betterrewards/expo client", () => {
         }),
       },
     ]);
+  });
+  it("binds the app's own user id when a code is entered, so store notifications attribute purchases without a report", async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    let attributionStatus = 200;
+    const client = createBetterRewardsClient(
+      {
+        instanceUrl: "https://rewards.example.com",
+        storage: createMemoryStorage(),
+        now: () => 1_700_000_000_000,
+        fetch: async (input, init) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+          calls.push({ url, body });
+          if (url.endsWith("/api/track/attribution")) {
+            if (attributionStatus !== 200) {
+              return respond(attributionStatus, { error: { code: "x", message: "x" } });
+            }
+            return respond(200, {
+              attributionId: CLK_2,
+              clickId: CLK_2,
+              expiresInDays: 30,
+              attribution: "last_click",
+              referral: {
+                partner: { name: "Grace" },
+                discount: null,
+                promotionCode: null,
+              },
+            });
+          }
+          if (url.endsWith("/api/track/conversion")) {
+            return respond(404, { error: { code: "transaction_not_found", message: "x" } });
+          }
+          return respond(200, { ok: true });
+        },
+      },
+      { platform: "ios", getInstallReferrerAsync: async () => null },
+    );
+    const userId = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+    expect(await client.applyCode("  ")).toEqual({
+      ok: false,
+      reason: "invalid_code",
+      attributionId: null,
+    });
+    expect(await client.applyCode("grace", { externalAccountId: userId })).toEqual({
+      ok: true,
+      attributionId: CLK_2,
+      referral: { partner: { name: "Grace" }, discount: null, promotionCode: null },
+      bound: true,
+    });
+    expect(calls.at(-1)).toEqual({
+      url: "https://rewards.example.com/api/track/attribution",
+      body: { code: "grace", platform: "ios", externalAccountId: userId },
+    });
+
+    // An unknown or rate-limited code keeps what is stored and says why.
+    attributionStatus = 404;
+    expect(await client.applyCode("nobody")).toEqual({
+      ok: false,
+      reason: "unknown_code",
+      attributionId: CLK_2,
+    });
+    attributionStatus = 429;
+    expect(await client.applyCode("grace")).toMatchObject({ ok: false, reason: "rate_limited" });
+
+    // The remembered user id goes along with a conversion report, and the instance's error is kept.
+    expect(await client.reportConversion({ transactionId: "2000000100000001" })).toEqual({
+      ok: false,
+      reason: "transaction_not_found",
+    });
+    expect(calls.at(-1)?.body).toEqual({
+      platform: "ios",
+      transactionId: "2000000100000001",
+      externalAccountId: userId,
+      attributionId: CLK_2,
+    });
+
+    // A later link capture is bound to the same user.
+    calls.length = 0;
+    await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
+    expect(calls).toEqual([
+      {
+        url: "https://rewards.example.com/api/track/bind",
+        body: { attributionId: CLK_1, platform: "ios", externalAccountId: userId },
+      },
+    ]);
+
+    // Signing out forgets the user: nothing more is bound.
+    await client.clearAttribution();
+    calls.length = 0;
+    await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_2}`);
+    expect(calls).toEqual([]);
+  });
+
+  it("binds a user who signs in after entering a code, and says why a binding fails", async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    let bindStatus = 200;
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      calls.push({ url, body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
+      return new Response(JSON.stringify({ ok: bindStatus === 200 }), {
+        status: bindStatus,
+        headers: { "content-type": "application/json" },
+      });
+    };
+    const noPlatform = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage: createMemoryStorage(),
+      fetch: fetchImpl,
+    });
+    await noPlatform.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
+    expect(await noPlatform.bindAccount("user-1")).toEqual({
+      ok: false,
+      reason: "unknown_platform",
+    });
+
+    const client = createBetterRewardsClient(
+      {
+        instanceUrl: "https://rewards.example.com",
+        storage: createMemoryStorage(),
+        fetch: fetchImpl,
+        now: () => 1_700_000_000_000,
+      },
+      { platform: "android", getInstallReferrerAsync: async () => null },
+    );
+    expect(await client.bindAccount("  ")).toEqual({ ok: false, reason: "invalid_account" });
+    // No attribution yet: remembered for the next one.
+    expect(await client.bindAccount("user-1")).toEqual({ ok: true, bound: false });
+    expect(calls).toHaveLength(0);
+
+    await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
+    expect(await client.bindAccount("user-2")).toEqual({ ok: true, bound: true });
+    expect(calls.at(-1)).toEqual({
+      url: "https://rewards.example.com/api/track/bind",
+      body: { attributionId: CLK_1, platform: "android", externalAccountId: "user-2" },
+    });
+
+    bindStatus = 404;
+    expect(await client.bindAccount("user-2")).toEqual({
+      ok: false,
+      reason: "unknown_attribution",
+    });
+    bindStatus = 503;
+    expect(await client.bindAccount("user-2")).toEqual({ ok: false, reason: "server_error" });
+    expect(await client.bindAccount(null)).toEqual({ ok: true, bound: false });
   });
 });
