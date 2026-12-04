@@ -16,6 +16,7 @@ describe("@betterrewards/expo npm package readiness", () => {
       license: string;
       publishConfig?: { access?: string };
       files?: string[];
+      repository?: { url?: string };
     };
 
     expect(pkg.name).toBe("@betterrewards/expo");
@@ -23,9 +24,14 @@ describe("@betterrewards/expo npm package readiness", () => {
     expect(pkg.version).toMatch(/^\d+\.\d+\.\d+/);
     expect(pkg.license).toBe("MIT");
     expect(pkg.publishConfig?.access).toBe("public");
+    // npm's normalized form, so publishing does not rewrite it.
+    expect(pkg.repository?.url).toMatch(/^git\+https:\/\//);
     expect(pkg.files).toEqual(
       expect.arrayContaining([
         "dist",
+        // The sources the published source maps point to.
+        "src",
+        "plugin/src",
         "app.plugin.js",
         "expo-module.config.json",
         "ios",

@@ -22,11 +22,13 @@
   "author": "BetterRewards",
   "repository": {
     "type": "git",
-    "url": "https://github.com/betterrewards/betterrewards.git",
+    "url": "git+https://github.com/betterrewards/betterrewards.git",
     "directory": "plugins/clients/expo"
   },
   "files": [
     "dist",
+    "src",
+    "plugin/src",
     "app.plugin.js",
     "expo-module.config.json",
     "ios",
