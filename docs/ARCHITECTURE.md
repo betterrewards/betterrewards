@@ -73,7 +73,8 @@ session and admin mutations use same-origin CSRF protection.
 | `GET /`, `GET /join/$slug` | `APP_URL` | Public partner program directory and program application pages (indexable, with earnings estimator, dynamic FAQ and inline sign-in) |
 | `GET /robots.txt`, `GET /sitemap.xml` | `APP_URL` | Crawler policy and dynamic XML sitemap of `/` and open `/join/$slug` pages |
 | `POST /api/track/click` | `APP_URL` | Records a snippet, universal-link or install-referrer click; returns `clickId`, `cookieDays` and `attribution` |
-| `GET /<code>` | `TRACKING_DOMAIN` | Records a short-link click and redirects with `via`, `betterrewards_referral`, `br_days` and, for first-click programs, `br_first=1` |
+| `GET /<code>` | `TRACKING_DOMAIN` | Records a short-link click; phones go to the owner's app (Android `intent:` / Google Play, iPhone code page) when it is set up, everyone else is redirected with `via`, `betterrewards_referral`, `br_days` and, for first-click programs, `br_first=1` |
+| `GET /.well-known/apple-app-site-association`, `GET /.well-known/assetlinks.json` | `TRACKING_DOMAIN` | Universal Links / App Links files for the owner's app (404 until set up) |
 | `GET /api/track/attribution?id=<clk_...>` | `APP_URL` | Returns public partner, discount, Stripe promotion code and mobile offer metadata for an active click (`click` is accepted as an alias) |
 | `POST /api/track/attribution` | `APP_URL` | Exchanges a manually entered referral/coupon code for an attribution token without counting a link click; optionally binds a mobile account and returns Apple/Play attribution fields |
 | `POST /api/track/conversion` | `APP_URL` | Verifies an iOS `transactionId` or Android `purchaseToken` with the official store API, then applies the canonical billing event |
@@ -243,6 +244,7 @@ can process work queued by another.
 | `apple-iap-sync` | `APPLE_IAP_SYNC_CRON` (`0 */12 * * *`) | Reconcile Apple Notification History |
 | `google-play-sync` | `GOOGLE_PLAY_SYNC_CRON` (`15 */12 * * *`) | Reconcile Play voided purchases and due renewals |
 | `exchange-rates` | `EXCHANGE_RATES_CRON` (`30 15 * * *`) | Fetch the ECB's daily reference rates for the display currency, once one is chosen |
+| `store-info-sync` | `STORE_INFO_SYNC_CRON` (`40 4 * * *`) | Read the app's App Store listing for the app link page (iPhones and Android phones) |
 | `webhook-delivery` | `WEBHOOK_DELIVERY_CRON` (`* * * * *`) | Send due outbound webhooks |
 | `maintenance` | `MAINTENANCE_CRON` (`*/10 * * * *`) | Requeue stalled Stripe events; prune rate limits and network nonces |
 | `program-sweep` | `PROGRAM_SWEEP_CRON` (`*/5 * * * *`) | Archive ended programs and deactivate their Stripe codes |

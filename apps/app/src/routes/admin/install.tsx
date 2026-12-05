@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { AdminIntegrationsTabs } from "~/components/admin-sub-nav";
+import { AppLinkSettingsPanel } from "~/components/app-link-settings";
 import { InstallGuide } from "~/components/install-guide";
 import { Card, PageHeader } from "~/components/kit";
 import { LinkSettings } from "~/components/link-settings";
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/admin/install")({
 function InstallPage() {
   const t = useTranslations("install");
   const tl = useTranslations("linkSettings");
+  const ta = useTranslations("appLinks");
   const data = Route.useLoaderData();
   return (
     <>
@@ -23,6 +25,9 @@ function InstallPage() {
       <InstallGuide data={data} framed />
       <Card title={tl("title")} className="mt-4">
         <LinkSettings data={data.links} />
+      </Card>
+      <Card title={ta("title")} className="mt-4">
+        <AppLinkSettingsPanel data={data.appLinks} />
       </Card>
     </>
   );

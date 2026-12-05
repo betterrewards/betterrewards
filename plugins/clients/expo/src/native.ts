@@ -49,6 +49,8 @@ export function getNativeModule(): BetterRewardsNativeModule {
 export type BetterRewardsPluginConfig = {
   instanceUrl?: string;
   androidInstallReferrer?: boolean;
+  /** The instance's short-link domain, from the plugin's `trackingDomain`. */
+  linkDomains?: string[];
 };
 
 declare const require: ((id: string) => unknown) | undefined;
@@ -97,11 +99,17 @@ export function readPluginConfig(
 ): BetterRewardsPluginConfig | null {
   for (const extra of [extraFromConstants(load()), extraFromNative(root)]) {
     if (!isRecord(extra) || !isRecord(extra.betterrewards)) continue;
-    const { instanceUrl, androidInstallReferrer } = extra.betterrewards;
+    const { instanceUrl, androidInstallReferrer, linkDomains } = extra.betterrewards;
     const config: BetterRewardsPluginConfig = {};
     if (typeof instanceUrl === "string" && instanceUrl.trim()) config.instanceUrl = instanceUrl;
     if (typeof androidInstallReferrer === "boolean") {
       config.androidInstallReferrer = androidInstallReferrer;
+    }
+    if (Array.isArray(linkDomains)) {
+      const domains = linkDomains.filter(
+        (domain): domain is string => typeof domain === "string" && domain.trim() !== "",
+      );
+      if (domains.length > 0) config.linkDomains = domains;
     }
     if (Object.keys(config).length > 0) return config;
   }

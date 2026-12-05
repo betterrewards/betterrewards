@@ -176,6 +176,85 @@ When a visitor clicks a link to one of those domains (or a subdomain of it), the
 the snippet too (it stores the id in that domain's cookie) or read `betterrewards_referral` on your server
 there and keep it until signup.
 
+## Mobile apps
+
+Short links on `TRACKING_DOMAIN` also work for your iOS and Android app. Under
+**Integrations → Tracking & links → Mobile app links**, enter:
+
+| Field | Where to find it | Used for |
+|---|---|---|
+| Team ID | Apple Developer → Membership details | Universal Links |
+| Bundle ID | Xcode (filled in from the App Store connection) | Universal Links |
+| App Store ID | The number in `apps.apple.com/app/id1234567890` | The iPhone page |
+| Package name | Filled in from the Google Play connection | Google Play, App Links |
+| SHA-256 certificate fingerprints | Play Console → App integrity → App signing (the app signing key and the upload key) | App Links |
+| App URL scheme (optional) | Your app's own scheme, e.g. `acme` | "Open the app" on the iPhone page |
+
+None of these is secret. The instance then serves, on `TRACKING_DOMAIN` only:
+
+- `/.well-known/apple-app-site-association`: every `/<code>` opens the app; the bare domain and
+  `/.well-known/*` do not.
+- `/.well-known/assetlinks.json`: verifies the Android package with its signing certificates.
+
+Both are JSON with no redirect, and return 404 until the fields they need are saved. iOS and
+Android download them when the app is installed, so changes reach phones that install or update
+the app afterwards. In the app, add the domain to Associated Domains (`applinks:go.example.com`)
+and an `android:autoVerify` intent filter for `https://go.example.com`; with Expo, set the
+plugin's `trackingDomain` instead.
+
+Every short-link request records the click first, then sends the visitor on:
+
+| Visitor | Destination |
+|---|---|
+| Phone with the app | Never reaches the instance: the phone opens the app, and the SDK records the click |
+| Android phone | The app link page with a Google Play button. The button is `intent://go.example.com/<code>?…` with `browser_fallback_url` to Google Play: the app opens if installed, otherwise Play, with `via`, `betterrewards_referral`, `br_days` (and `br_first`) in `&referrer=` for the Play Install Referrer. In Android WebViews (in-app browsers) the button goes to Play directly |
+| iPhone | The app link page with an App Store button, which also copies the partner's code |
+| Computer, iPad on iPadOS (it reports a Mac), bots | The program's landing page, as before |
+
+Each platform is routed only once its store is known (App Store ID for iPhones, package name for
+Android); before that, phones get the landing page. A program can turn routing off with **Send
+phone visitors to the app** under **Programs → Edit**, for example when it only sells on the web.
+
+### The app link page
+
+The page shows, in English or Chinese following the browser:
+
+- who invited the visitor (the partner's display name);
+- the app as the App Store shows it: icon, name, developer, category, rating (iPhone only) and
+  screenshots;
+- a coupon with the program's customer discount (for example "20% off your first 3 months") and
+  the partner's code with a Copy button;
+- the official "Download on the App Store" or "Get it on Google Play" badge, as a full-width
+  button;
+- "Already installed? Open Acme" (`<scheme>://betterrewards?…`, when an app URL scheme is set),
+  and the website.
+
+The discount is the one the program gives on the web (**Programs → Customer discount**), worded
+in the visitor's language: "20% off your first payment" / "首期 8 折", "20% off your first 3
+months" / "前 3 个月 8 折", "20% off every payment" / "永久 8 折". Give the same offer to the
+program's App Store referral product and Google Play offer. A program without a discount shows
+the code alone. Programs can have a discount without Stripe: it is then only shown on this page
+(not applied on the web) and stays editable; with Stripe it is a Stripe coupon, fixed once the
+program is created.
+
+The app itself (icon, name, developer, category, rating, screenshots) is the App Store listing,
+read from the public iTunes Search API by App Store ID, with no credentials: when you save
+Mobile app links, every day (`STORE_INFO_SYNC_CRON`, default `40 4 * * *`), and with **Refresh
+from the stores**. Android pages show the same listing without the App Store's rating: Google
+Play has no public listing API, and an app built with Expo looks the same on both. Without an App
+Store ID, both pages show the business name and logo.
+
+The badges are Apple's and Google's official artwork, served by the instance from
+`/_br/badges/` on `TRACKING_DOMAIN`; only their thin outer outline is removed so the button's
+own border frames them.
+
+The page is the only path on iPhones that needs the user's help: the App Store does not pass
+anything to a newly installed app, so the user pastes the copied code on the paywall. The
+instance does not match installs to clicks by IP address or device characteristics.
+
+A custom short link on your own site (above) is a redirect rule this instance never sees, so it
+cannot route phones or serve these files; apps need `TRACKING_DOMAIN`.
+
 ## Channel tags
 
 Partners can add `br_ch=<tag>` to a link (the link builder in the portal does it), for example

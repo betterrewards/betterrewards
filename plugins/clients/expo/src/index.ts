@@ -1,6 +1,7 @@
 export {
   clickIdToAppleAppAccountToken,
   createBetterRewardsClient,
+  isReferralLink,
   type BetterRewardsClient,
 } from "./client.js";
 export {

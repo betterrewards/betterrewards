@@ -66,6 +66,48 @@ function readReferralCode(params: URLSearchParams, accepted: readonly string[]):
   return null;
 }
 
+const SHORT_LINK_CODE = /^[A-Za-z0-9][A-Za-z0-9_-]{1,62}$/;
+
+/** "go.acme.com" from "go.acme.com", "https://go.acme.com/" or "GO.ACME.COM". */
+function cleanHost(value: string): string | null {
+  const host = value
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z]+:\/\//, "")
+    .replace(/[/?#].*$/, "");
+  return host || null;
+}
+
+/** The code of a short link `https://<link domain>/<code>`, or null for any other URL. */
+function shortLinkCode(url: URL, linkHosts: ReadonlySet<string>): string | null {
+  if (url.protocol !== "https:" || !linkHosts.has(url.hostname.toLowerCase())) return null;
+  const segments = url.pathname.split("/").filter(Boolean);
+  if (segments.length !== 1 || !segments[0]) return null;
+  try {
+    const code = decodeURIComponent(segments[0]);
+    return SHORT_LINK_CODE.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True for a URL the SDK captures attribution from: one carrying a click id or `?via=`, a short
+ * link on one of `linkDomains`, or the app-scheme link of the instance's iOS link page. For
+ * Expo Router's `+native-intent` `redirectSystemPath`, which must not open a missing screen
+ * for these links. Relative paths are read against no host.
+ */
+export function isReferralLink(url: string, linkDomains: readonly string[] = []): boolean {
+  try {
+    const parsed = new URL(url, "https://betterrewards.invalid");
+    if (parsed.searchParams.has(CLICK_PARAM) || parsed.searchParams.has(VIA_PARAM)) return true;
+    const hosts = new Set(linkDomains.map(cleanHost).filter((host): host is string => !!host));
+    return shortLinkCode(parsed, hosts) !== null;
+  } catch {
+    return false;
+  }
+}
+
 const CLICK_ID_HEX = /^clk_([0-9a-f]{32})$/;
 
 /**
@@ -80,7 +122,10 @@ export function clickIdToAppleAppAccountToken(clickId: string): string | null {
 }
 
 export type BetterRewardsClient = {
-  /** Captures attribution from an incoming Universal Link, App Link, or custom scheme URL. */
+  /**
+   * Captures attribution from an incoming Universal Link, App Link, or custom scheme URL: a click
+   * id or `?via=` in the query, or a short link `https://<link domain>/<code>`.
+   */
   captureUrl(url: string): Promise<string | null>;
   /**
    * Captures attribution from an Android Google Play Install Referrer string.
@@ -158,6 +203,9 @@ export function createBetterRewardsClient(
 ): BetterRewardsClient {
   const instanceOrigin = options.instanceUrl.replace(/\/+$/, "");
   const acceptedParams = normalizeParams(options.params);
+  const linkHosts = new Set(
+    (options.linkDomains ?? []).map(cleanHost).filter((host): host is string => !!host),
+  );
   const storage = resolveStorage(options.storage);
   const defaultPlatform = options.platform ?? nativeModule.platform;
   const fetchImpl = options.fetch ?? globalThis.fetch;
@@ -348,7 +396,11 @@ export function createBetterRewardsClient(
       try {
         const parsed = new URL(url);
         const outcome = await captureSearchParams(parsed.searchParams, url);
-        return outcome.clickId;
+        if (outcome.hasAttributionParam) return outcome.clickId;
+        // The phone opened the app on a short link itself, so the instance never saw this
+        // click: record it now.
+        const code = shortLinkCode(parsed, linkHosts);
+        return code ? (await reportLinkClick(code, url)).clickId : outcome.clickId;
       } catch {
         return (await readStoredAttribution(storage, now()))?.clickId ?? null;
       }

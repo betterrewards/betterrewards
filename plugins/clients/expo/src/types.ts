@@ -165,6 +165,12 @@ export type BetterRewardsExpoOptions = {
   /** Query parameters accepted as referral codes; `via` is always checked first. */
   params?: readonly string[];
   /**
+   * Short-link domains (the instance's TRACKING_DOMAIN, e.g. "go.acme.com"). A Universal Link or
+   * App Link `https://<domain>/<code>` that opens the app is recorded as a click on that code.
+   * Defaults to the Config Plugin's `trackingDomain`.
+   */
+  linkDomains?: readonly string[];
+  /**
    * Persistent storage. Omit to auto-detect Expo SecureStore, pass `expo-secure-store` directly,
    * or pass a custom `getItem` / `setItem` / `removeItem` adapter (such as AsyncStorage).
    */

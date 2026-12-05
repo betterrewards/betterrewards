@@ -6,6 +6,7 @@ import { type JobSender, QUEUES } from "../queue";
 import { pruneRateLimits } from "../rate-limit";
 import { installCheckClickId } from "../services/install";
 import { refreshExchangeRates } from "../services/exchange-rates";
+import { syncAppStoreListing } from "../services/store-info";
 import { approveDue } from "../services/ledger";
 import { syncAppleNotificationHistory } from "../billing/apple-process";
 import { syncGooglePlayReconciliation } from "../billing/google-play-process";
@@ -161,6 +162,12 @@ export async function runExchangeRatesJob(deps: JobDeps) {
   return refreshExchangeRates(deps.db, deps.fetch);
 }
 
+/** Daily: the app's App Store listing, for the app link page. */
+export async function runStoreInfoSyncJob(deps: JobDeps) {
+  const { listing, error } = await syncAppStoreListing(deps);
+  return { listed: Boolean(listing), error: error?.code ?? null };
+}
+
 /** Reconciles Google Play voided purchases and due subscription renewals twice daily. */
 export async function runGooglePlaySyncJob(deps: JobDeps) {
   return syncGooglePlayReconciliation({
@@ -288,6 +295,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [QUEUES.appleIapSync]: () => runAppleIapSyncJob(deps),
     [QUEUES.googlePlaySync]: () => runGooglePlaySyncJob(deps),
     [QUEUES.exchangeRates]: () => runExchangeRatesJob(deps),
+    [QUEUES.storeInfoSync]: () => runStoreInfoSyncJob(deps),
     [QUEUES.webhookDelivery]: () => runWebhookDeliveryJob(deps),
     [QUEUES.maintenance]: () => runMaintenanceJob(deps),
     [QUEUES.programSweep]: () => runProgramSweepJob(deps),

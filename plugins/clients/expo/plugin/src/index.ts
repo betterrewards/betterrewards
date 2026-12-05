@@ -12,6 +12,12 @@ export type BetterRewardsPluginProps = {
   /** Explicit iOS Associated Domains (e.g. ["applinks:your-app.com"]). Merged with `domains`. */
   associatedDomains?: string[];
   /**
+   * The instance's short-link domain (its TRACKING_DOMAIN, e.g. "go.your-app.com"). Added to the
+   * Universal Links and App Links domains, and `BetterRewardsProvider` records a click when a
+   * short link `https://<trackingDomain>/<code>` opens the app.
+   */
+  trackingDomain?: string;
+  /**
    * Read the Google Play Install Referrer on Android's first launch (default: true).
    * `BetterRewardsProvider` follows it unless `captureInstallReferrer` is passed.
    */
@@ -76,17 +82,22 @@ function normalizeAssociatedDomain(
 
 /**
  * Expo Config Plugin for @betterrewards/expo.
- * Wires iOS Universal Links (associatedDomains), Android App Links (intentFilters),
- * and exposes plugin options in Expo config `extra`.
+ * Wires iOS Universal Links (associatedDomains), Android App Links (intentFilters) for `domains`
+ * and the instance's `trackingDomain`, and exposes plugin options in Expo config `extra`.
  * Android Play Install Referrer dependency is automatically linked via `android/build.gradle`.
  */
 export default function withBetterRewards(
   config: ExpoAppConfig,
   props: BetterRewardsPluginProps = {},
 ): ExpoAppConfig {
-  const domainHosts = (props.domains ?? [])
-    .map(cleanHost)
-    .filter((host): host is string => host !== null);
+  const trackingHost = props.trackingDomain ? cleanHost(props.trackingDomain) : null;
+  const domainHosts = [
+    ...new Set(
+      [...(props.domains ?? []), ...(trackingHost ? [trackingHost] : [])]
+        .map(cleanHost)
+        .filter((host): host is string => host !== null),
+    ),
+  ];
 
   const normalizedAssociated = (props.associatedDomains ?? [])
     .map(normalizeAssociatedDomain)
@@ -145,6 +156,7 @@ export default function withBetterRewards(
       betterrewards: {
         instanceUrl: props.instanceUrl ?? null,
         androidInstallReferrer: props.androidInstallReferrer ?? true,
+        ...(trackingHost ? { linkDomains: [trackingHost] } : {}),
       },
     },
   };

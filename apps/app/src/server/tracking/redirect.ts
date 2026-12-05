@@ -1,7 +1,30 @@
+import {
+  type AppLinkSettings,
+  appleAppSiteAssociation,
+  appStoreUrl,
+  assetLinks,
+} from "../../lib/app-links";
 import { clientIp, requestHost, tooManyRequests } from "../http";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 import type { AppContext } from "../context";
+import { eq } from "drizzle-orm";
+import { programs, settings } from "../db/schema/index";
+import { getAppLinkSettings } from "../services/app-links";
+import { describeDiscount } from "../../lib/referral-discount";
+import type { StoreListing } from "../../lib/store-listings";
 import {
+  androidTarget,
+  appLinkPage,
+  badgeResponse,
+  type PageApp,
+  pageLocale,
+  phonePlatform,
+  type PhonePlatform,
+  schemeLink,
+} from "./app-links";
+import {
+  type ActiveCode,
+  clickParams,
   closedProgramForCode,
   findActiveCode,
   normalizeChannel,
@@ -34,10 +57,158 @@ export function programEndedPage(programName: string): Response {
   });
 }
 
+const WELL_KNOWN = {
+  "/.well-known/apple-app-site-association": appleAppSiteAssociation,
+  "/.well-known/assetlinks.json": assetLinks,
+} as const;
+type WellKnownPath = keyof typeof WELL_KNOWN;
+
+/** The store badges the app link page shows (codes never contain "/", so no code is shadowed). */
+const BADGE_PATH = "/_br/badges/";
+
+const isWellKnownPath = (path: string): path is WellKnownPath => Object.hasOwn(WELL_KNOWN, path);
+
 /**
- * Short links on TRACKING_DOMAIN: GET /<code> records a click and 302s to the program's
- * destination with ?via=<code>&betterrewards_referral=<id>, which the snippet turns into the cookie.
- * Returns null for requests that are not for the tracking host.
+ * The Universal Links / App Links files for the owner's app. Served as JSON with no redirect,
+ * as iOS and Android require; 404 until the app is set up.
+ */
+async function wellKnownFile(ctx: AppContext, path: WellKnownPath): Promise<Response> {
+  const body = WELL_KNOWN[path](await getAppLinkSettings(ctx.db));
+  if (!body) {
+    return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: {
+      "content-type": "application/json",
+      // Apple's CDN and Android re-fetch these themselves; an hour keeps edits quick to land.
+      "cache-control": "public, max-age=3600",
+      "access-control-allow-origin": "*",
+    },
+  });
+}
+
+/**
+ * Where a recorded click goes: phones to the owner's app when the program sends them there and
+ * the app is set up, everyone else (and bots) to the program's website.
+ */
+async function destination(
+  request: Request,
+  ctx: AppContext,
+  code: ActiveCode,
+  clickId: string,
+): Promise<Response> {
+  const website = redirectTarget(code, clickId);
+  const userAgent = request.headers.get("user-agent");
+  const platform = code.appLinks ? phonePlatform(userAgent) : null;
+  const app: AppLinkSettings | null = platform ? await getAppLinkSettings(ctx.db) : null;
+  const params = clickParams(code, clickId);
+
+  const host = ctx.env.TRACKING_DOMAIN ?? requestHost(request);
+  const storeUrl =
+    platform === "android" && app?.androidPackageName
+      ? androidTarget({
+          host,
+          code: code.code,
+          params,
+          packageName: app.androidPackageName,
+          userAgent: userAgent ?? "",
+        })
+      : platform === "ios" && app?.appStoreId
+        ? appStoreUrl(app.appStoreId)
+        : null;
+  if (platform && app && storeUrl) {
+    const [[brand], [program]] = await Promise.all([
+      ctx.db
+        .select({
+          businessName: settings.businessName,
+          logoUrl: settings.logoUrl,
+          appStore: settings.appStoreListing,
+        })
+        .from(settings),
+      ctx.db
+        .select({
+          percentOffBps: programs.discountBps,
+          duration: programs.couponDuration,
+          months: programs.couponDurationMonths,
+        })
+        .from(programs)
+        .where(eq(programs.id, code.programId)),
+    ]);
+    const locale = pageLocale(request.headers.get("accept-language"));
+    // The program's customer discount, the same terms partners' web links give.
+    const discount =
+      program?.percentOffBps && program.duration
+        ? describeDiscount(
+            {
+              percentOff: program.percentOffBps / 100,
+              duration: program.duration,
+              months: program.months,
+            },
+            locale,
+          )
+        : null;
+    return appLinkPage({
+      platform,
+      locale,
+      partnerName: code.partnerName,
+      code: code.code,
+      app: pageApp(platform, brand?.appStore?.listing ?? null, {
+        name: brand?.businessName.trim() || host,
+        logoUrl: brand?.logoUrl ?? null,
+      }),
+      offer: discount,
+      storeUrl,
+      openAppUrl: app.appUrlScheme ? schemeLink(app.appUrlScheme, params) : null,
+      websiteUrl: website,
+      domain: host,
+    });
+  }
+  return redirect(website);
+}
+
+/**
+ * The app as the page shows it: its App Store listing on both platforms (Google Play has no
+ * public listing API, and an Expo app looks the same on both), without the App Store's rating on
+ * Android; without a listing, the business name and logo.
+ */
+export function pageApp(
+  platform: PhonePlatform,
+  listing: StoreListing | null,
+  brand: { name: string; logoUrl: string | null },
+): PageApp {
+  if (listing) {
+    return platform === "ios" ? listing : { ...listing, rating: null, ratingCount: null };
+  }
+  return {
+    name: brand.name,
+    developer: null,
+    category: null,
+    iconUrl: brand.logoUrl,
+    rating: null,
+    ratingCount: null,
+    screenshots: [],
+  };
+}
+
+function redirect(location: string): Response {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location,
+      "cache-control": "no-store",
+      "referrer-policy": "no-referrer-when-downgrade",
+      vary: "user-agent",
+    },
+  });
+}
+
+/**
+ * Short links on TRACKING_DOMAIN: GET /<code> records a click, then sends the visitor on: to the
+ * program's destination with ?via=<code>&betterrewards_referral=<id> (which the snippet turns
+ * into the cookie), or, for phones when the owner's app is set up, to the app or its store.
+ * Also serves the app's Universal Links / App Links files. Returns null for requests that are
+ * not for the tracking host.
  */
 export async function handleTrackingHost(
   request: Request,
@@ -51,6 +222,10 @@ export async function handleTrackingHost(
   if (url.pathname === "/api/health") return null;
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+  }
+  if (isWellKnownPath(url.pathname)) return wellKnownFile(ctx, url.pathname);
+  if (url.pathname.startsWith(BADGE_PATH)) {
+    return badgeResponse(url.pathname.slice(BADGE_PATH.length)) ?? notFoundPage();
   }
   const segments = url.pathname.split("/").filter(Boolean);
   if (segments.length !== 1 || !segments[0]) {
@@ -87,12 +262,5 @@ export async function handleTrackingHost(
     ip,
     authSecret: ctx.env.AUTH_SECRET,
   });
-  return new Response(null, {
-    status: 302,
-    headers: {
-      location: redirectTarget(code, clickId),
-      "cache-control": "no-store",
-      "referrer-policy": "no-referrer-when-downgrade",
-    },
-  });
+  return destination(request, ctx, code, clickId);
 }

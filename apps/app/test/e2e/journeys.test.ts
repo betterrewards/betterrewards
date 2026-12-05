@@ -497,9 +497,12 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
       code: {
         code: code?.code ?? "",
         partnerId,
+        programId,
+        partnerName: "Channel",
         destinationUrl: baseProgram.destinationUrl,
         attributionWindowDays: 90,
         attributionModel: "last_click",
+        appLinks: true,
       },
       source: "snippet",
       landingUrl: "https://www.saas.example.com/pricing?via=x&br_ch=newsletter",

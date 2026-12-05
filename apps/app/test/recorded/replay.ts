@@ -206,8 +206,36 @@ const MUTABLE_SETUP_TABLES = ["settings", "mobile_attribution_tokens"] as const;
 
 const REPLAY_STRIPE_VERIFIER = new Stripe("sk_test_replay_recorded_fixture");
 
+type ReplayTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+/**
+ * Inserts recorded rows. Only the recorded columns that still exist are written, so columns
+ * added since the fixture was recorded take their defaults (json_populate_recordset alone would
+ * make them null, which a NOT NULL column rejects), and keys of dropped columns are ignored.
+ */
+async function insertRecordedRows(
+  tx: ReplayTransaction,
+  table: string,
+  records: readonly Record<string, unknown>[],
+) {
+  const existing = await tx.execute<{ column_name: string }>(
+    sql`select column_name from information_schema.columns where table_schema = current_schema() and table_name = ${table}`,
+  );
+  const known = new Set(existing.rows.map((row) => row.column_name));
+  const columns = [...new Set(records.flatMap((row) => Object.keys(row)))].filter((name) =>
+    known.has(name),
+  );
+  const list = sql.join(
+    columns.map((name) => sql.identifier(name)),
+    sql`, `,
+  );
+  await tx.execute(
+    sql`insert into ${sql.identifier(table)} (${list}) select ${list} from json_populate_recordset(null::${sql.identifier(table)}, ${JSON.stringify(records)}::json)`,
+  );
+}
+
 async function insertSetupTables(
-  tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
+  tx: ReplayTransaction,
   setup: RecordedFixture["setup"],
   tables: readonly string[],
 ) {
@@ -215,9 +243,7 @@ async function insertSetupTables(
   for (const table of tables) {
     const tableRows = setup[table] ?? [];
     if (tableRows.length === 0) continue;
-    await tx.execute(
-      sql`insert into ${sql.identifier(table)} select * from json_populate_recordset(null::${sql.identifier(table)}, ${JSON.stringify(tableRows)}::json)`,
-    );
+    await insertRecordedRows(tx, table, tableRows);
   }
 }
 
@@ -228,9 +254,7 @@ async function loadSetup(db: Database, setup: RecordedFixture["setup"]) {
       const tableRows = setup[table] ?? [];
       await tx.execute(sql`delete from ${sql.identifier(table)}`);
       if (tableRows.length === 0) continue;
-      await tx.execute(
-        sql`insert into ${sql.identifier(table)} select * from json_populate_recordset(null::${sql.identifier(table)}, ${JSON.stringify(tableRows)}::json)`,
-      );
+      await insertRecordedRows(tx, table, tableRows);
     }
   });
 }

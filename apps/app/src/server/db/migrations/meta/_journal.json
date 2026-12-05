@@ -183,6 +183,13 @@
       "when": 1797121722061,
       "tag": "0025_brand_logo",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797208122061,
+      "tag": "0026_app_links",
+      "breakpoints": true
     }
   ]
 }

@@ -873,17 +873,16 @@ function AdminOnboardingPage() {
                       ...(programForm.slug.trim() ? { slug: programForm.slug.trim() } : {}),
                       eligibleStripeProductIds: [],
                       endsAt: null,
-                      discount:
-                        programForm.discount && data.stripe.apiKeyConfigured
-                          ? {
-                              bps: Math.round(Number(programForm.discountPercent) * 100),
-                              duration: programForm.discountDuration,
-                              months:
-                                programForm.discountDuration === "repeating"
-                                  ? Number(programForm.discountMonths)
-                                  : null,
-                            }
-                          : null,
+                      discount: programForm.discount
+                        ? {
+                            bps: Math.round(Number(programForm.discountPercent) * 100),
+                            duration: programForm.discountDuration,
+                            months:
+                              programForm.discountDuration === "repeating"
+                                ? Number(programForm.discountMonths)
+                                : null,
+                          }
+                        : null,
                     },
                   }),
                 tc("createdToast"),
@@ -1031,7 +1030,7 @@ function AdminOnboardingPage() {
                 <div className="hidden sm:block" aria-hidden />
               )}
 
-              {primaryProgram ? null : data.stripe.apiKeyConfigured ? (
+              {primaryProgram ? null : (
                 <div className="grid gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-4 sm:col-span-2">
                   <div className="grid gap-1">
                     <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
@@ -1043,6 +1042,9 @@ function AdminOnboardingPage() {
                       {tp("discount")}
                     </label>
                     <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
+                    {data.stripe.apiKeyConfigured ? null : (
+                      <p className="text-xs text-muted-foreground">{tp("discountWithoutStripe")}</p>
+                    )}
                   </div>
                   {programForm.discount ? (
                     <div
@@ -1097,11 +1099,6 @@ function AdminOnboardingPage() {
                     </div>
                   ) : null}
                 </div>
-              ) : (
-                <p className="rounded-xl border border-dashed p-3.5 text-xs text-muted-foreground sm:col-span-2">
-                  <span className="font-medium text-foreground">{tp("discount")}:</span>{" "}
-                  {t("program.discountNeedsStripe")}
-                </p>
               )}
 
               {/* Sensible defaults most owners never touch; kept out of the way. */}

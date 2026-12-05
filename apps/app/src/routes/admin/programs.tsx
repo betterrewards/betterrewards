@@ -192,12 +192,13 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     holdDays: String(p?.holdDays ?? 30),
     windowDays: String(p?.attributionWindowDays ?? 90),
     attributionModel: p?.attributionModel ?? "last_click",
-    discount: false,
-    discountPercent: "10",
-    discountDuration: "once" as "once" | "forever" | "repeating",
-    discountMonths: "3",
+    discount: Boolean(p?.discountBps),
+    discountPercent: p?.discountBps ? String(p.discountBps / 100) : "10",
+    discountDuration: p?.couponDuration ?? "once",
+    discountMonths: p?.couponDurationMonths ? String(p.couponDurationMonths) : "3",
     appleOfferId: p?.appleOfferId ?? "",
     googlePlayOfferId: p?.googlePlayOfferId ?? "",
+    appLinks: p?.appLinks ?? true,
     eligible: p?.eligibleStripeProductIds ?? [],
     endsOn: initialEndsOn,
   });
@@ -226,6 +227,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
       attributionModel: form.attributionModel,
       appleOfferId: form.appleOfferId.trim() || null,
       googlePlayOfferId: form.googlePlayOfferId.trim() || null,
+      appLinks: form.appLinks,
       eligibleStripeProductIds: form.eligible,
       // The program runs through the chosen day in the admin's time zone. An untouched date
       // keeps its exact moment.
@@ -246,23 +248,29 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
         className="grid gap-4 md:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault();
+          const discount = form.discount
+            ? {
+                bps: Math.round(Number(form.discountPercent) * 100),
+                duration: form.discountDuration,
+                months: form.discountDuration === "repeating" ? Number(form.discountMonths) : null,
+              }
+            : null;
           const action: () => Promise<unknown> = p
-            ? () => updateProgramFn({ data: { id: p.id, ...payload() } })
+            ? () =>
+                updateProgramFn({
+                  data: {
+                    id: p.id,
+                    ...payload(),
+                    // A Stripe coupon's terms cannot change; anything else can.
+                    ...(p.stripeCouponId ? {} : { discount }),
+                  },
+                })
             : () =>
                 createProgramFn({
                   data: {
                     ...payload(),
                     ...(form.slug.trim() ? { slug: form.slug.trim() } : {}),
-                    discount: form.discount
-                      ? {
-                          bps: Math.round(Number(form.discountPercent) * 100),
-                          duration: form.discountDuration,
-                          months:
-                            form.discountDuration === "repeating"
-                              ? Number(form.discountMonths)
-                              : null,
-                        }
-                      : null,
+                    discount,
                   },
                 });
           void run(action, p ? tc("saved") : tc("createdToast")).then((result) => {
@@ -392,15 +400,10 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
         )}
 
         <fieldset className="grid gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-4 md:col-span-2">
-          {p ? (
+          {p?.stripeCouponId ? (
             <div className="grid gap-1">
               <span className="text-sm font-semibold">{t("discount")}</span>
               <p className="text-xs text-muted-foreground">{t("discountLocked")}</p>
-            </div>
-          ) : !props.data.stripeConfigured ? (
-            <div className="grid gap-1">
-              <span className="text-sm font-semibold">{t("discount")}</span>
-              <p className="text-xs text-muted-foreground">{t("needsStripe")}</p>
             </div>
           ) : (
             <>
@@ -414,6 +417,11 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
                   {t("discount")}
                 </label>
                 <p className="text-xs text-muted-foreground">{t("discountHint")}</p>
+                <p className="text-xs text-muted-foreground">
+                  {props.data.stripeConfigured
+                    ? t("discountAppHint")
+                    : `${t("discountWithoutStripe")} ${t("discountAppHint")}`}
+                </p>
               </div>
               {form.discount ? (
                 <div
@@ -542,6 +550,18 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
               onChange={(e) => set({ googlePlayOfferId: e.target.value })}
             />
           </Field>
+        </div>
+
+        <div className="grid gap-1 md:col-span-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={form.appLinks}
+              onChange={(e) => set({ appLinks: e.target.checked })}
+            />
+            {t("appLinks")}
+          </label>
+          <p className="text-xs text-muted-foreground">{t("appLinksHint")}</p>
         </div>
 
         <fieldset className="grid gap-1 md:col-span-2">

@@ -11,6 +11,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { AppStoreListing } from "../../../lib/store-listings";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 
 /** Instance-wide settings: exactly one row (id = 1). */
@@ -81,6 +82,24 @@ export const settings = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /**
+     * The owner's mobile app, for links on TRACKING_DOMAIN: the Universal Links / App Links
+     * files served there and where phone visitors are sent. None of it is secret.
+     */
+    iosTeamId: text("ios_team_id"),
+    iosBundleId: text("ios_bundle_id"),
+    /** The numeric App Store id (apps.apple.com/app/id<appStoreId>). */
+    appStoreId: text("app_store_id"),
+    androidPackageName: text("android_package_name"),
+    /** SHA-256 fingerprints of the app's signing certificates, AA:BB:… uppercase. */
+    androidCertFingerprints: text("android_cert_fingerprints")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** The app's custom URL scheme (e.g. "acme"), for "Open the app" on the iOS link page. */
+    appUrlScheme: text("app_url_scheme"),
+    /** The app's App Store listing as last read, shown on the app link page. */
+    appStoreListing: jsonb("app_store_listing").$type<AppStoreListing>(),
     onboardingCompletedAt: timestamptz("onboarding_completed_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -155,6 +174,11 @@ export const programs = pgTable(
     appleOfferId: text("apple_offer_id"),
     /** Optional Google Play Developer-Determined Offer identifier shared by this program. */
     googlePlayOfferId: text("google_play_offer_id"),
+    /**
+     * Short links send phone visitors to the owner's app (Play Store, or the iOS link page)
+     * when the app is set up; off = they land on destinationUrl like everyone else.
+     */
+    appLinks: boolean("app_links").notNull().default(true),
     endsAt: timestamptz("ends_at"),
     /** Shown on the join page and, when listed, in the network directory. */
     description: text("description"),

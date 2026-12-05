@@ -24,7 +24,9 @@ export default {
       "@betterrewards/expo",
       {
         instanceUrl: "https://rewards.your-app.com",
-        // Universal Links (iOS) and App Links (Android, autoVerify) for these domains.
+        // The instance's short-link domain (TRACKING_DOMAIN): partner links open the app.
+        trackingDomain: "go.your-app.com",
+        // Optional: more Universal Links (iOS) / App Links (Android, autoVerify) domains.
         domains: ["your-app.com"],
         androidInstallReferrer: true,
       },
@@ -53,10 +55,10 @@ export default function RootLayout() {
 }
 ```
 
-The provider reads `instanceUrl` and `androidInstallReferrer` from the Config Plugin through `expo-constants` (or the embedded native manifest when `expo-constants` is not installed), so they only need to be configured once. Explicit props (`instanceUrl`, `captureInstallReferrer`) override the Config Plugin values.
+The provider reads `instanceUrl`, `trackingDomain` and `androidInstallReferrer` from the Config Plugin through `expo-constants` (or the embedded native manifest when `expo-constants` is not installed), so they only need to be configured once. Explicit props (`instanceUrl`, `captureInstallReferrer`) override the Config Plugin values.
 
 On startup, the provider:
-- Captures Universal Links / App Links via `linking` (both cold-start initial URL and live URL events).
+- Captures Universal Links / App Links via `linking` (both cold-start initial URL and live URL events), including partner short links on `trackingDomain`.
 - Reads the Android Google Play Install Referrer **once per install** (automatically skipped on subsequent launches once consumed, and a safe no-op on iOS).
 - Stores the active `clickId` in `expo-secure-store` automatically when installed (or pass a custom `storage` adapter such as AsyncStorage).
 - Syncs `betterrewards_referral` to RevenueCat whenever it changes (when `revenueCat` is provided).
@@ -109,9 +111,45 @@ Requirements and rules:
 
 `getAppleAppAccountToken()` and `getGooglePlayObfuscatedAccountId()` remain for apps that do not use those fields themselves and want to carry the attribution in the purchase instead.
 
-### Links and install referrers (optional)
+### Partner links on phones (optional)
 
-`linking` on the provider captures Universal Links and App Links (`?via=<code>` or `?betterrewards_referral=<id>`), and Android reads the Play Install Referrer when the Play Store link carries `&referrer=via%3D<code>`. iOS has no way to pass a link through an App Store install, so links only help users who already have the app. To use codes only, omit `linking` and `domains` and set `androidInstallReferrer: false`.
+Partner short links on the instance's `TRACKING_DOMAIN` (`https://go.your-app.com/alice`) work on phones once the app is set up under **Integrations → Tracking & links → Mobile app links** on the instance (Team ID, bundle ID, App Store ID, package name, signing certificate fingerprints). The instance then serves the Universal Links and App Links files on that domain and sends phone visitors on:
+
+| Visitor | What happens | How the click reaches the app |
+|---|---|---|
+| iPhone or Android, app installed | The link opens the app directly | `captureUrl` sees `https://go.your-app.com/alice` and records the click (`trackingDomain`) |
+| Android, no app | A page with the app as the App Store lists it, the program's discount and the partner's code, and "Get it on Google Play", which continues to Play with the click in `&referrer=` | The provider reads the Play Install Referrer on first launch |
+| iPhone, no app | The same page with "Download on the App Store", which copies the partner's code first | The user pastes the code on the paywall (`applyCode`) |
+| Inside another app's browser | The same page; "Already installed? Open …" when you set an app URL scheme | The link carries the click id |
+| Computer | The website, as before | The web snippet |
+
+Each click reaches `storeClick`, which binds the remembered user id (`bindAccount`), so store notifications credit the partner without a code. Codes stay as the fallback, and an entered code always replaces a link.
+
+For the iPhone case, a paste button avoids iOS's paste permission prompt (iOS 16 and later; check `isPasteButtonAvailable` from `expo-clipboard` and show a text field otherwise):
+
+```tsx
+import { ClipboardPasteButton } from "expo-clipboard";
+
+<ClipboardPasteButton
+  acceptedContentTypes={["plain-text"]}
+  onPress={(data) => data.type === "text" && onApplyCode(data.text)}
+  style={{ width: 160, height: 44 }}
+/>;
+```
+
+With Expo Router, keep these links from opening a missing screen:
+
+```ts
+// app/+native-intent.tsx
+import { isReferralLink } from "@betterrewards/expo";
+
+export function redirectSystemPath({ path }: { path: string; initial: boolean }) {
+  // The provider captures the referral; open the app where it normally starts.
+  return isReferralLink(path, ["go.your-app.com"]) ? "/" : path;
+}
+```
+
+`linking` also captures `?via=<code>` and `?betterrewards_referral=<id>` on any of your `domains`. To use codes only, omit `linking`, `trackingDomain` and `domains`, and set `androidInstallReferrer: false`.
 
 ## Documentation
 

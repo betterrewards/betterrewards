@@ -13,6 +13,7 @@ import { adminChecklist, listAuditEvents, listConversions } from "../services/in
 import {
   disconnectAppleIapConfig,
   getAppleIapPublicView,
+  readAppleIapConfig,
   saveAppleIapConfig,
   testAppleIapConnection,
 } from "../billing/apple-config";
@@ -21,9 +22,12 @@ import { syncGooglePlayReconciliation } from "../billing/google-play-process";
 import {
   disconnectGooglePlayConfig,
   getGooglePlayPublicView,
+  readGooglePlayConfig,
   saveGooglePlayConfig,
   testGooglePlayConnection,
 } from "../billing/google-play-config";
+import { getAppLinkSettings, saveAppLinkSettings } from "../services/app-links";
+import { getAppStoreListing, syncAppStoreListing } from "../services/store-info";
 import { readBillingPlatforms, saveBillingPlatforms } from "../billing/platforms";
 import {
   disconnectRevenueCatConfig,
@@ -422,7 +426,11 @@ export const createProgramFn = createServerFn({ method: "POST" })
   });
 
 export const updateProgramFn = createServerFn({ method: "POST" })
-  .validator(programInputSchema.omit({ discount: true, slug: true }).extend(id.shape))
+  .validator(
+    programInputSchema
+      .omit({ slug: true })
+      .extend({ ...id.shape, discount: programInputSchema.shape.discount.optional() }),
+  )
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
@@ -430,6 +438,11 @@ export const updateProgramFn = createServerFn({ method: "POST" })
     await updateProgram(ctx.db, programId, input, user.id);
     await enqueueNetworkSync(ctx.db, ctx.jobs);
   });
+
+/** The App Store listing sync's dependencies for the current request. */
+function storeInfoDeps() {
+  return { db: getContext().db, fetch: globalThis.fetch, now: () => new Date() };
+}
 
 export const archiveProgramFn = createServerFn({ method: "POST" })
   .validator(id.extend({ archived: z.boolean() }))
@@ -748,13 +761,28 @@ export const getStripeSetup = createServerFn({ method: "GET" }).handler(async ()
 export const getInstallFn = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
   const ctx = getContext();
-  const [[config], programRows] = await Promise.all([
+  const [[config], programRows, app, apple, googlePlay] = await Promise.all([
     ctx.db.select().from(settings),
     listPrograms(ctx.db),
+    getAppLinkSettings(ctx.db),
+    // Only to suggest the app's identifiers; a store connection that cannot be read is skipped.
+    readAppleIapConfig(ctx.db, ctx.env).catch(() => null),
+    readGooglePlayConfig(ctx.db, ctx.env).catch(() => null),
   ]);
   return {
     appUrl: ctx.env.APP_URL,
     trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
+    appLinks: {
+      settings: app,
+      suggested: {
+        iosBundleId: apple?.bundleId ?? null,
+        androidPackageName: googlePlay?.packageName ?? null,
+      },
+      trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
+      appUrl: ctx.env.APP_URL,
+      canEdit: viewer.role === "owner",
+      appStore: await getAppStoreListing(ctx.db),
+    },
     checkCode: installCheckCode(ctx.env.AUTH_SECRET),
     verifiedAt: config?.installVerifiedAt ?? null,
     verifiedOrigin: config?.installVerifiedOrigin ?? null,
@@ -774,6 +802,39 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
 });
 
 // --- Referral links: legacy parameters and the custom short link ----------------------------
+
+const appLinkField = z.string().trim().max(300).nullable();
+
+export const saveAppLinksFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      iosTeamId: appLinkField,
+      iosBundleId: appLinkField,
+      appStoreId: appLinkField,
+      androidPackageName: appLinkField,
+      androidCertFingerprints: z.array(z.string().trim().max(200)).max(20),
+      appUrlScheme: appLinkField,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const saved = await saveAppLinkSettings(getContext().db, {
+      values: data,
+      actorUserId: owner.id,
+    });
+    // A store that cannot be read never fails the save: the listing records why.
+    await syncAppStoreListing(storeInfoDeps()).catch((error: unknown) => {
+      console.warn("[store-info] sync failed", error);
+    });
+    return saved;
+  });
+
+/** Reads the app's App Store listing again (the "Refresh" button). */
+export const refreshStoreInfoFn = createServerFn({ method: "POST" }).handler(async () => {
+  await requireOwner();
+  const { listing, error } = await syncAppStoreListing(storeInfoDeps());
+  return { listed: Boolean(listing), error: error?.code ?? null };
+});
 
 export const addLegacyParamsFn = createServerFn({ method: "POST" })
   .validator(z.object({ params: z.array(z.string().trim().max(32)).min(1).max(5) }))

@@ -61,6 +61,8 @@ export const programInputSchema = z.object({
   appleOfferId: z.string().trim().max(128).nullable().optional(),
   /** Optional Google Play Developer-Determined Offer ID shared by all partners in this program. */
   googlePlayOfferId: z.string().trim().max(128).nullable().optional(),
+  /** Short links send phone visitors to the owner's app once it is set up (default on). */
+  appLinks: z.boolean().optional(),
   eligibleStripeProductIds: z.array(z.string().regex(/^prod_[A-Za-z0-9]+$/)).max(200),
   endsAt: z.coerce.date().nullable().optional(),
   isDefault: z.boolean().optional(),
@@ -120,8 +122,10 @@ export async function getProgramBySlug(db: Database, slug: string) {
 }
 
 /**
- * Creates a program. A customer discount needs a Stripe Coupon, created here with the owner's
- * key (Coupons: Write). Stripe coupons cannot be edited, so discount terms are fixed afterwards.
+ * Creates a program. With Stripe, a customer discount becomes a Stripe Coupon, created here with
+ * the owner's key (Coupons: Write); Stripe coupons cannot be edited, so those terms are fixed
+ * afterwards. Without Stripe, the discount is only shown on the app link page (the owner gives
+ * the same offer in App Store Connect and Google Play) and stays editable.
  */
 export async function createProgram(
   db: Database,
@@ -134,12 +138,6 @@ export async function createProgram(
   const id = createId("prg");
   // Checked first: a Stripe coupon cannot be taken back if the insert then fails.
   const slug = await resolveSlug(db, input.slug, input.name, id);
-  if (input.discount && !account) {
-    throw new ServiceError(
-      "stripe_not_configured",
-      "A customer discount needs STRIPE_API_KEY with Coupons: Write",
-    );
-  }
   const stripeCouponId =
     input.discount && account
       ? await account.createCoupon({
@@ -174,6 +172,7 @@ export async function createProgram(
       stripeCouponId,
       appleOfferId: input.appleOfferId?.trim() || null,
       googlePlayOfferId: input.googlePlayOfferId?.trim() || null,
+      appLinks: input.appLinks ?? true,
       endsAt: input.endsAt ?? null,
     });
     if (input.eligibleStripeProductIds.length > 0) {
@@ -203,14 +202,14 @@ function assertFutureEnd(endsAt: Date | null | undefined, previous: Date | null)
 }
 
 /**
- * Commission terms stay editable (they apply to later payments); discount terms do not. A
- * program with a coupon also keeps its product selection, because the Stripe coupon is limited
- * to those products and cannot be changed.
+ * Commission terms stay editable (they apply to later payments). Discount terms stay editable
+ * only without a Stripe coupon (`discount`; omitted = unchanged). A program with a coupon ignores
+ * `discount` and keeps its product selection, because the coupon cannot be changed.
  */
 export async function updateProgram(
   db: Database,
   programId: string,
-  input: Omit<ProgramInput, "discount" | "slug">,
+  input: Omit<ProgramInput, "discount" | "slug"> & { discount?: ProgramInput["discount"] },
   actorUserId: string | null,
 ) {
   assertValidRule(input.rate, input.duration, input.holdDays);
@@ -252,6 +251,14 @@ export async function updateProgram(
           : {}),
         ...(input.googlePlayOfferId !== undefined
           ? { googlePlayOfferId: input.googlePlayOfferId?.trim() || null }
+          : {}),
+        ...(input.appLinks !== undefined ? { appLinks: input.appLinks } : {}),
+        ...(input.discount !== undefined && !existing.stripeCouponId
+          ? {
+              discountBps: input.discount?.bps ?? null,
+              couponDuration: input.discount?.duration ?? null,
+              couponDurationMonths: input.discount?.months ?? null,
+            }
           : {}),
         endsAt: input.endsAt ?? null,
         ...(input.isDefault ? { isDefault: true } : {}),

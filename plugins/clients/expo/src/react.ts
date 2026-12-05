@@ -72,12 +72,21 @@ export type BetterRewardsProviderProps = {
 
 /** Explicit provider props win over the Config Plugin's options. */
 export function resolveProviderOptions(
-  props: { instanceUrl?: string; captureInstallReferrer?: boolean },
+  props: {
+    instanceUrl?: string;
+    captureInstallReferrer?: boolean;
+    linkDomains?: readonly string[];
+  },
   plugin: BetterRewardsPluginConfig | null,
-): { instanceUrl: string | undefined; captureInstallReferrer: boolean } {
+): {
+  instanceUrl: string | undefined;
+  captureInstallReferrer: boolean;
+  linkDomains: readonly string[];
+} {
   return {
     instanceUrl: props.instanceUrl || plugin?.instanceUrl,
     captureInstallReferrer: props.captureInstallReferrer ?? plugin?.androidInstallReferrer ?? true,
+    linkDomains: props.linkDomains ?? plugin?.linkDomains ?? [],
   };
 }
 
@@ -245,6 +254,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     client: providedClient,
     instanceUrl,
     params,
+    linkDomains,
     storage,
     platform,
     fetch: fetchImpl,
@@ -256,12 +266,14 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
   } = props;
 
   const pluginConfig = useMemo(() => readPluginConfig(), []);
-  const { instanceUrl: resolvedUrl, captureInstallReferrer } = resolveProviderOptions(
-    { instanceUrl, captureInstallReferrer: props.captureInstallReferrer },
+  const resolved = resolveProviderOptions(
+    { instanceUrl, captureInstallReferrer: props.captureInstallReferrer, linkDomains },
     pluginConfig,
   );
+  const { instanceUrl: resolvedUrl, captureInstallReferrer } = resolved;
 
   const paramsKey = (params ?? []).join(",");
+  const linkDomainsKey = resolved.linkDomains.join(",");
   // Read once: an inline adapter or clock must not recreate the client on every render, which
   // would restart capture and refetch the referral in a loop.
   const [mountOptions] = useState(() => ({ storage, fetch: fetchImpl, now }));
@@ -275,13 +287,14 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     return createBetterRewardsClient({
       instanceUrl: resolvedUrl,
       params: paramsKey ? paramsKey.split(",") : undefined,
+      linkDomains: linkDomainsKey ? linkDomainsKey.split(",") : undefined,
       storage: mountOptions.storage,
       platform,
       fetch: mountOptions.fetch,
       timeoutMs,
       now: mountOptions.now,
     });
-  }, [providedClient, resolvedUrl, paramsKey, mountOptions, platform, timeoutMs]);
+  }, [providedClient, resolvedUrl, paramsKey, linkDomainsKey, mountOptions, platform, timeoutMs]);
 
   const [clickId, setClickId] = useState<string | null>(null);
   const [referral, setReferral] = useState<Referral | null>(null);

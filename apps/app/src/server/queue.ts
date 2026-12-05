@@ -29,6 +29,8 @@ export const QUEUES = {
   googlePlaySync: "google-play-sync",
   /** Daily reference exchange rates for the display currency (only once one is chosen). */
   exchangeRates: "exchange-rates",
+  /** Daily: the app's App Store listing, for the app link page. */
+  storeInfoSync: "store-info-sync",
   /** Send one notification email. data: services/notifications Notification */
   notification: "notification",
 } as const;

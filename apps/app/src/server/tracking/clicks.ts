@@ -55,10 +55,15 @@ function safeUrl(value: string | null | undefined, maxLength = 2048): string | n
 export type ActiveCode = {
   code: string;
   partnerId: string;
+  programId: string;
+  /** The partner's display name (public, shown on the app link page). */
+  partnerName: string;
   destinationUrl: string;
   /** The cookie lasts this long, matching the program's attribution window. */
   attributionWindowDays: number;
   attributionModel: "last_click" | "first_click";
+  /** Short links send phone visitors to the owner's app once it is set up. */
+  appLinks: boolean;
 };
 
 const programOpenAt = (now: Date) =>
@@ -76,9 +81,12 @@ export async function findActiveCode(
     .select({
       code: referralCodes.code,
       partnerId: referralCodes.partnerId,
+      programId: programs.id,
+      partnerName: partners.name,
       destinationUrl: programs.destinationUrl,
       attributionWindowDays: programs.attributionWindowDays,
       attributionModel: programs.attributionModel,
+      appLinks: programs.appLinks,
     })
     .from(referralCodes)
     .innerJoin(partners, eq(partners.id, referralCodes.partnerId))
@@ -266,9 +274,19 @@ export async function referralForClick(
  */
 export function redirectTarget(code: ActiveCode, clickId: string): string {
   const url = new URL(code.destinationUrl);
-  url.searchParams.set(VIA_PARAM, code.code);
-  url.searchParams.set(CLICK_PARAM, clickId);
-  url.searchParams.set(CLICK_DAYS_PARAM, String(code.attributionWindowDays));
-  if (code.attributionModel === "first_click") url.searchParams.set(FIRST_CLICK_PARAM, "1");
+  for (const [name, value] of clickParams(code, clickId)) url.searchParams.set(name, value);
   return url.toString();
+}
+
+/**
+ * What a recorded click hands on, to the snippet or the app: the code, the click id, how long
+ * to keep it, and whether an earlier click wins.
+ */
+export function clickParams(code: ActiveCode, clickId: string): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set(VIA_PARAM, code.code);
+  params.set(CLICK_PARAM, clickId);
+  params.set(CLICK_DAYS_PARAM, String(code.attributionWindowDays));
+  if (code.attributionModel === "first_click") params.set(FIRST_CLICK_PARAM, "1");
+  return params;
 }

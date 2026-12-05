@@ -317,6 +317,9 @@ export const en = {
     googlePlayOfferIdHint:
       "Optional. A developer-determined offer on your subscription's base plan (e.g. partner-20-off). Android paywalls apply it for this program's codes; commissions still follow this program's terms.",
     mobileOffers: "Mobile offers",
+    appLinks: "Send phone visitors to the app",
+    appLinksHint:
+      "When your app is set up under Tracking & links, short links send iPhones to a page with the partner's code and Android phones to Google Play. Off: phones land on the landing page like computers.",
     codesStuckOn:
       "{count, plural, one {# Stripe promotion code is} other {# Stripe promotion codes are}} still on, so customers can still get the discount. Give your key Promotion codes: Write, or turn them off in Stripe.",
     codesStuckOff:
@@ -364,6 +367,10 @@ export const en = {
     previewJoin: "Preview join page",
     defaultName: "Partner Program",
     needsStripe: "A discount needs STRIPE_API_KEY with Coupons: Write.",
+    discountAppHint:
+      'Partner short links show it on phones too (for example "20% off your first payment"): give the same offer to the App Store referral product and the Google Play offer below.',
+    discountWithoutStripe:
+      "Without Stripe it is not applied on the web; it is shown on the app link page, and can still be changed later.",
   },
   commissions: {
     title: "Commissions",
@@ -1046,6 +1053,87 @@ export const en = {
     attributionVerified: "Working: a payment on {date} carried the click into Stripe.",
     attributionWatch: "I've paid, check now",
   },
+  appLinks: {
+    title: "Mobile app links",
+    intro:
+      "Set up your iOS and Android app so partner short links ({example}) work on phones. They open the app when it is installed. Otherwise iPhones get a page with the partner's code and a button to the App Store, and Android phones go to Google Play with the referral attached.",
+    noDomain:
+      "Phone links run on the short-link domain. Set TRACKING_DOMAIN (for example go.example.com), point it at this instance, and come back.",
+    ios: "iOS",
+    teamId: "Team ID",
+    teamIdHint: "Apple Developer → Membership details. 10 letters and digits.",
+    bundleId: "Bundle ID",
+    bundleIdHint: "The app's bundle identifier, for example com.acme.app.",
+    appStoreId: "App Store ID",
+    appStoreIdHint:
+      "The number at the end of the App Store link (apps.apple.com/app/id1234567890). You can paste the link.",
+    android: "Android",
+    packageName: "Package name",
+    packageNameHint: "The application ID, for example com.acme.app.",
+    fingerprints: "SHA-256 certificate fingerprints",
+    fingerprintsHint:
+      "Play Console → Test and release → App integrity → App signing. Copy the app signing key and the upload key fingerprints, one per line.",
+    scheme: "App URL scheme (optional)",
+    schemeHint:
+      'The scheme your app opens with, for example "acme" for acme://. Adds "Already have the app? Open it" to the iPhone page.',
+    prefilled: "Filled in from your store connection. Save to use it.",
+    invalid: "Check this value.",
+    save: "Save",
+    saved: "Saved",
+    statusTitle: "What phones get",
+    iosInstalled: "iPhone with the app: the link opens it (Universal Links)",
+    iosMissing: "iPhone without the app: a page with the code, then the App Store",
+    androidInstalled: "Android with the app: the link opens it (App Links)",
+    androidMissing: "Android without the app: Google Play, referral attached",
+    ready: "Ready",
+    notReady: "Not set up",
+    needs: "Needs: {fields}",
+    filesTitle: "Files served on {domain}",
+    filesHint:
+      "iOS and Android download these when the app is installed, so a fix only reaches phones that install or update the app afterwards.",
+    open: "Open",
+    appTitle: "In your app",
+    expoHint:
+      "Expo: add the short-link domain to the plugin, then make a new build (Expo Go cannot test links).",
+    nativeHint:
+      "Native apps: add applinks:{domain} to Associated Domains (iOS), and an intent filter with android:autoVerify for https://{domain} (Android).",
+    programsNote:
+      "Programs send phone visitors to the app by default. A program can turn it off under Programs → Edit.",
+    storeTitle: "From the stores",
+    storeHint:
+      "The page shows your app as the App Store lists it: icon, name, developer, rating and screenshots, on iPhones and Android phones alike (Android without the rating). It is read when you save here, and once a day. The offer on the page is each program's customer discount.",
+    refresh: "Refresh from the stores",
+    refreshing: "Reading the stores…",
+    lastRead: "Last read {date}",
+    notRead: "Not read yet",
+    noApp: "Enter the App Store ID above",
+    storeErrors: {
+      lookup_failed: "The App Store could not be reached.",
+      app_not_found: "No App Store app has this App Store ID.",
+      timeout: "The store did not answer in time.",
+      failed: "The store could not be read.",
+    },
+  },
+  appLinkPage: {
+    title: "{partner} invited you to {app}",
+    invited: "{partner} invited you",
+    partnerOf: "{app} partner",
+    ratings: "{count} ratings",
+    screenshots: "Screenshots of {app}",
+    from: "From {partner}",
+    codeFrom: "{partner}'s referral code",
+    enterCode: "Enter it before you subscribe",
+    autoApplied: "Applied automatically when you install",
+    copy: "Copy",
+    copied: "Copied",
+    iosHint: "The button copies the code. Paste it on the subscription screen.",
+    androidHint: "Install from here and the referral is applied for you.",
+    openApp: "Already installed? Open {app}",
+    website: "Continue on the website",
+    official: "{app}'s official partner program",
+    appStore: "Download on the App Store",
+    googlePlay: "Get it on Google Play",
+  },
   links: {
     builder: "Build a link",
     builderHint: "Link to any page of the product, and tag where you post it to compare channels.",
@@ -1422,8 +1510,6 @@ export const en = {
         saveAndContinue: "Save changes & continue",
         editHint:
           "You can still adjust the terms. The link slug and discount are changed on the Programs page.",
-        discountNeedsStripe:
-          "Connect Stripe for automatic web promo codes. Mobile offer IDs (iOS / Android) can be set on the Programs page.",
         templateSelected: "Selected",
         templates: {
           saasRecurring: { title: "SaaS Recurring", hint: "20% · 12 months · 30d hold" },
@@ -1857,6 +1943,9 @@ export const zh: DeepStrings<Messages> = {
     googlePlayOfferIdHint:
       "可选。订阅基础方案下的开发者自定义优惠（例如 partner-20-off）。客户用这个计划的推荐码时，Android 付费墙使用这个优惠；佣金仍按这个计划的规则计算。",
     mobileOffers: "移动端优惠",
+    appLinks: "手机访客跳转到 App",
+    appLinksHint:
+      "在「追踪与链接」里配置好 App 后，短链会把 iPhone 访客带到显示推荐码的页面，把 Android 访客带到 Google Play。关闭后，手机访客和电脑访客一样进入落地页。",
     codesStuckOn:
       "还有 {count} 个 Stripe 折扣码没有关闭，客户仍可享受折扣。请给密钥开启 Promotion codes 写入权限，或直接在 Stripe 中关闭。",
     codesStuckOff:
@@ -1899,6 +1988,10 @@ export const zh: DeepStrings<Messages> = {
     previewJoin: "预览加入页",
     defaultName: "合作伙伴计划",
     needsStripe: "设置折扣需要配置带 Coupons: Write 权限的 STRIPE_API_KEY。",
+    discountAppHint:
+      "手机访客打开推广短链时也会看到它（例如「首期 8 折」）：请在下面的 App Store 推荐商品和 Google Play 优惠里设置相同的优惠。",
+    discountWithoutStripe:
+      "没有连接 Stripe 时，网页上不会应用这个折扣，只显示在 App 推荐页上，之后也可以修改。",
   },
   commissions: {
     title: "佣金",
@@ -2545,6 +2638,85 @@ export const zh: DeepStrings<Messages> = {
     attributionVerified: "已生效：{date} 的一笔付款把点击信息带进了 Stripe。",
     attributionWatch: "我已付款，立即检查",
   },
+  appLinks: {
+    title: "移动 App 链接",
+    intro:
+      "配置你的 iOS 和 Android App，让推广短链（{example}）在手机上也能用：已安装 App 时直接打开 App；没安装时，iPhone 会看到显示推广者推荐码的页面和前往 App Store 的按钮，Android 会跳到 Google Play 并带上推荐信息。",
+    noDomain:
+      "手机链接依赖短链域名。请先设置 TRACKING_DOMAIN（例如 go.example.com）并指向这个实例，然后再回来配置。",
+    ios: "iOS",
+    teamId: "Team ID",
+    teamIdHint: "Apple Developer → Membership details，10 位字母和数字。",
+    bundleId: "Bundle ID",
+    bundleIdHint: "App 的 bundle identifier，例如 com.acme.app。",
+    appStoreId: "App Store ID",
+    appStoreIdHint:
+      "App Store 链接末尾的数字（apps.apple.com/app/id1234567890）。也可以直接粘贴整个链接。",
+    android: "Android",
+    packageName: "包名",
+    packageNameHint: "应用 ID，例如 com.acme.app。",
+    fingerprints: "SHA-256 证书指纹",
+    fingerprintsHint:
+      "Play Console → 测试和发布 → 应用完整性 → 应用签名。复制应用签名密钥和上传密钥的指纹，每行一个。",
+    scheme: "App URL scheme（可选）",
+    schemeHint:
+      "App 自己的 URL scheme，例如 acme:// 就填 acme。填写后，iPhone 页面上会多一个“已安装？打开 App”按钮。",
+    prefilled: "已从你的商店连接中自动填入，保存后生效。",
+    invalid: "请检查这个值。",
+    save: "保存",
+    saved: "已保存",
+    statusTitle: "手机访客会看到什么",
+    iosInstalled: "已安装 App 的 iPhone：点链接直接打开 App（Universal Links）",
+    iosMissing: "未安装 App 的 iPhone：先看到推荐码页面，再前往 App Store",
+    androidInstalled: "已安装 App 的 Android：点链接直接打开 App（App Links）",
+    androidMissing: "未安装 App 的 Android：跳到 Google Play，并带上推荐信息",
+    ready: "已就绪",
+    notReady: "未配置",
+    needs: "还需要：{fields}",
+    filesTitle: "{domain} 上提供的文件",
+    filesHint:
+      "iOS 和 Android 在安装 App 时下载这些文件，所以修改后只对之后安装或更新 App 的手机生效。",
+    open: "打开",
+    appTitle: "在你的 App 里",
+    expoHint: "Expo：把短链域名加到插件配置里，然后重新构建（Expo Go 无法测试链接）。",
+    nativeHint:
+      "原生 App：在 Associated Domains 里加上 applinks:{domain}（iOS）；为 https://{domain} 加一个带 android:autoVerify 的 intent filter（Android）。",
+    programsNote: "所有计划默认把手机访客带到 App。可以在「计划 → 编辑」里为单个计划关闭。",
+    storeTitle: "从商店读取",
+    storeHint:
+      "页面上的 App 信息（图标、名称、开发者、评分、截图）按 App Store 上的内容显示，iPhone 和 Android 都用这一份（Android 不显示评分）。在这里保存时读取一次，之后每天刷新。页面上的优惠来自各计划的客户折扣。",
+    refresh: "从商店刷新",
+    refreshing: "正在读取商店…",
+    lastRead: "上次读取：{date}",
+    notRead: "尚未读取",
+    noApp: "先在上面填写 App Store ID",
+    storeErrors: {
+      lookup_failed: "无法连接 App Store。",
+      app_not_found: "App Store 上没有这个 App Store ID 的 App。",
+      timeout: "商店响应超时。",
+      failed: "无法读取商店。",
+    },
+  },
+  appLinkPage: {
+    title: "{partner} 邀请你使用 {app}",
+    invited: "{partner} 邀请了你",
+    partnerOf: "{app} 推广伙伴",
+    ratings: "{count} 个评分",
+    screenshots: "{app} 的截图",
+    from: "来自 {partner}",
+    codeFrom: "{partner} 的推荐码",
+    enterCode: "订阅前在 App 里输入",
+    autoApplied: "从这里安装会自动生效",
+    copy: "复制",
+    copied: "已复制",
+    iosHint: "点击按钮会复制推荐码，在订阅页面粘贴即可。",
+    androidHint: "从这里安装，推荐会自动生效。",
+    openApp: "已安装？打开 {app}",
+    website: "在网页上继续",
+    official: "{app} 官方推广计划",
+    appStore: "在 App Store 下载",
+    googlePlay: "去 Google Play 下载",
+  },
   links: {
     builder: "生成链接",
     builderHint: "可以链接到产品的任意页面，并标记发布渠道，方便比较效果。",
@@ -2894,8 +3066,6 @@ export const zh: DeepStrings<Messages> = {
         createAndContinue: "创建计划并继续",
         saveAndContinue: "保存修改并继续",
         editHint: "条款还可以调整。链接后缀和客户折扣请到“推广计划”页面修改。",
-        discountNeedsStripe:
-          "连接 Stripe 后可自动生成 Web 优惠码；iOS / Android 内购优惠 ID 可在“推广计划”页配置。",
         templateSelected: "已选择",
         templates: {
           saasRecurring: { title: "SaaS 订阅标准", hint: "20% · 12 个月 · 30 天冻结" },
