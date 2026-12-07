@@ -163,7 +163,9 @@ try {
   });
   check(true, "RevenueCat enabled with a generated webhook secret");
 
-  // Apple: iOS by default. Placeholder credentials are structurally valid; saving makes no API call.
+  // Apple: iOS by default. The key is uploaded under Apple's file name, which gives the Key ID.
+  // Placeholder credentials are structurally valid; the read-only App Store Connect check that
+  // follows a save fails quietly with them.
   await tab("Apple App Store").click();
   check(await owner.getByTestId("billing-platform-ios").isChecked(), "App Store defaults to iOS");
   check(
@@ -172,9 +174,13 @@ try {
   );
   check(!(await owner.getByTestId("billing-platform-web").isChecked()), "App Store is not Web");
   await owner.fill("#apple-bundle-id", "com.acme.ios");
-  await owner.fill("#apple-key-id", "ABCDE12345");
+  await owner.setInputFiles("#apple-key-file", {
+    name: "AuthKey_ABCDE12345.p8",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("placeholder-apple-p8-for-onboarding-e2e"),
+  });
+  await owner.getByText("ABCDE12345").first().waitFor();
   await owner.fill("#apple-issuer-id", "00000000-0000-0000-0000-000000000000");
-  await owner.fill("#apple-p8", "placeholder-apple-p8-for-onboarding-e2e");
   await owner.locator('form:has(#apple-bundle-id) button[type="submit"]').click();
   await waitFor("Apple IAP configured", () => {
     return (
@@ -183,6 +189,11 @@ try {
     );
   });
   check(true, "Apple App Store saved");
+  check(
+    db("select config->>'keyId' from billing_provider_configs where provider = 'apple_iap'") ===
+      "ABCDE12345",
+    "Key ID read from the uploaded file name",
+  );
 
   // Google Play: Android by default.
   await tab("Google Play").click();

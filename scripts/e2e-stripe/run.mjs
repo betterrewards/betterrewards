@@ -224,7 +224,13 @@ try {
   await field(owner, "Hold period (days)").fill("0");
   await owner.locator('label:has-text("Customer discount") input[type="checkbox"]').check();
   await field(owner, "Discount %").fill("10");
-  await owner.locator(`label:has-text("${RUN} plan") input[type="checkbox"]`).check();
+  // Products are grouped by billing period, one select per store: add the Stripe product from
+  // the first period it shows under (a Stripe product covers all of its periods).
+  const planOption = owner.locator("option", { hasText: `${RUN} plan` });
+  await owner
+    .locator("select", { has: planOption })
+    .first()
+    .selectOption((await planOption.first().getAttribute("value")) ?? "");
   await owner.locator('form button[type="submit"]').first().click();
   await waitFor("program saved", () =>
     db(`select stripe_coupon_id from programs where name = '${RUN} Pro'`),
