@@ -12,7 +12,18 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 function walk(dir: string, filter: (path: string) => boolean): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {
-    if (entry === "node_modules" || entry === ".git" || entry === "dist" || entry === ".output") {
+    if (
+      [
+        "node_modules",
+        ".git",
+        "dist",
+        ".output",
+        ".vercel",
+        ".wrangler",
+        ".turbo",
+        "coverage",
+      ].includes(entry)
+    ) {
       continue;
     }
     const path = join(dir, entry);
