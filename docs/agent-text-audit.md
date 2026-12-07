@@ -18,7 +18,7 @@ surface is `AGENTS.md` (injected into every session) plus documentation that an 
 | `SECURITY.md` | 5,820 B | 5,820 B | Human policy | Kept; never injected. |
 | `docs/product/glossary.md` | 6,252 B | 6,252 B | Product spec | Kept; opened by 1 run. |
 | `docs/product/user-stories.md` | 10,399 B | 10,399 B | Product spec | Kept; opened by 6 runs. |
-| `docs/design/test-app.md` | 26,729 B | 26,729 B | Product spec | Kept; never opened. |
+| `docs/design/test-app.md` | 26,729 B | 0 B | Product spec | Deleted after the audit: 0 opens in 18 runs, and the `test-app` CI job it describes never existed. Git history keeps it. |
 | `docs/guides/*.md` (6) | 57,515 B | 57,515 B | Human operations | Kept; opened once (`stripe-setup.md`). |
 | `plugins/**/README.md` (7) | 17,669 B | 17,669 B | Integration docs | Kept; not opened in the eval. |
 | `apps/app/test/recorded/README.md`, `scripts/e2e-*/README.md` | 10,362 B | 10,362 B | Test operations | Kept; not opened in the eval. |
@@ -47,7 +47,7 @@ Claim classification for `AGENTS.md`, the only text injected unconditionally:
 5. `routeTree.gen.ts` keeps its generated banner and every route import resolves.
 6. The Drizzle journal matches the migration files and indices.
 7. English and Chinese message keys are identical.
-8. No new `isZh ?` inline pairs or JSX literals outside the committed legacy baseline.
+8. No `isZh ?` inline pairs or JSX literals outside the vendored `components/ui` primitives.
 9. Database, queue and mail clients are constructed only in their owning modules.
 10. Test e-mail domains stay fictional (`example.com`/`example.net`/`example.org`, `.test`,
     `.example`) or belong to a deliberate provider (Gmail, Resend, Neon, Google service accounts).
@@ -58,9 +58,10 @@ changes `routeTree.gen.ts` fails. `pnpm verify` collapses typecheck, lint/format
 `.oxlintrc.json` also rejects real `expo`/`react-native` imports from `apps/app/src`, so the mobile
 SDKs cannot enter the server bundle.
 
-The UI-text rule is a ratchet, not a claim that the tree is clean: the baseline
-(`apps/app/test/fixtures/legacy-ui-text.json`) records 71 existing `isZh ?` pairs and 26 JSX
-literals. New ones fail; removing legacy ones is optional.
+The UI-text rule is now clean: all 71 inline `isZh ?` pairs and 19 app-level JSX literals were
+moved into `messages.ts` with English and Chinese values (plus ICU plurals for the sync results).
+Vendored `components/ui` primitives are excluded; their labels come from the caller. The test fails
+on any new inline pair or literal.
 
 ## 3. Ablation
 
@@ -129,6 +130,9 @@ migration rules are enforced by tests, lint, DB triggers or CI, or recorded in `
 Human-only documentation was not deleted: it is never injected, so it costs no context unless
 opened, and the transcript audit shows it was not opened in most runs. `ARCHITECTURE.md` was pruned
 by 41% where it restated code; the rest is retained for people.
+
+The i18n follow-up is also done: the 71 inline bilingual pairs and 19 JSX labels now live in
+`messages.ts` with ICU plurals, and the legacy baseline fixture is gone.
 
 ## 5. Limitations
 
