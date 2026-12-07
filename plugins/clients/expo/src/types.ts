@@ -8,8 +8,25 @@ export type PromotionCode = {
 };
 
 export type MobileOffers = {
+  /** The App Store product to sell referred customers (one product, or the owner's setting). */
   appleOfferId: string | null;
+  /** The Google Play offer for referred customers (one base plan, or the owner's setting). */
   googlePlayOfferId: string | null;
+  /** Per App Store product: the referral product whose introductory offer has the discount. */
+  apple?: { productId: string; referralProductId: string }[];
+  /** Per Google Play base plan: the developer-determined offer with the discount. */
+  googlePlay?: { productId: string; basePlanId: string; offerId: string }[];
+};
+
+/** Which product the paywall is about to sell, to pick that product's referral offer. */
+export type PurchaseAttributionParams = {
+  platform?: MobilePlatform;
+  /** Overrides the offer the instance reports. */
+  offerId?: string;
+  /** App Store product id, or Google Play subscription product id. */
+  productId?: string;
+  /** Google Play base plan id (with `productId`). */
+  basePlanId?: string;
 };
 
 export type Referral = {
@@ -64,7 +81,10 @@ export type IOSPurchaseAttribution = {
   platform: "ios";
   clickId: string | null;
   referral: Referral | null;
-  /** The program's App Store offer (`mobileOffers.appleOfferId`), unless overridden. */
+  /**
+   * The App Store product to sell instead: the referral product of `productId`
+   * (`mobileOffers.apple`), else `mobileOffers.appleOfferId`, unless overridden.
+   */
   offerId: string | null;
 };
 
@@ -72,7 +92,10 @@ export type AndroidPurchaseAttribution = {
   platform: "android";
   clickId: string | null;
   referral: Referral | null;
-  /** The program's Google Play developer-determined offer (`mobileOffers.googlePlayOfferId`), unless overridden. */
+  /**
+   * The Google Play developer-determined offer for `productId` / `basePlanId`
+   * (`mobileOffers.googlePlay`), else `mobileOffers.googlePlayOfferId`, unless overridden.
+   */
   offerId: string | null;
 };
 

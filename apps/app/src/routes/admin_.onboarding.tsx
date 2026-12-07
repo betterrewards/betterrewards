@@ -31,6 +31,15 @@ import { InstallGuide } from "~/components/install-guide";
 import { LinkSettings } from "~/components/link-settings";
 import { StripeConnect } from "~/components/stripe-connect";
 import { OnboardingFrame, type OnboardingStepItem } from "~/components/onboarding-frame";
+import {
+  DiscountFields,
+  type DiscountForm,
+  DiscountPreview,
+  discountTerms,
+  ProgramProductsField,
+  selectedPeriods,
+  type StoreSelection,
+} from "~/components/program-products";
 import { PayoutChannelsPanel } from "~/components/payout-channels-panel";
 import { PayoutMinimumsField } from "~/components/payout-minimums-field";
 import { Button } from "~/components/ui/button";
@@ -125,8 +134,10 @@ type ProgramForm = {
   attributionModel: "last_click" | "first_click";
   discount: boolean;
   discountPercent: string;
-  discountDuration: "once" | "forever" | "repeating";
+  /** 1 = first payment; up to 12 (yearly plans: their first year). */
   discountMonths: string;
+  eligible: string[];
+  storeProducts: StoreSelection[];
 };
 
 type TemplateFields = Pick<
@@ -220,8 +231,9 @@ function AdminOnboardingPage() {
           attributionModel: primaryProgram.attributionModel,
           discount: false,
           discountPercent: "10",
-          discountDuration: "once",
-          discountMonths: "3",
+          discountMonths: "1",
+          eligible: primaryProgram.eligibleStripeProductIds,
+          storeProducts: primaryProgram.storeProducts,
         }
       : {
           name: tp("defaultName"),
@@ -233,9 +245,21 @@ function AdminOnboardingPage() {
           attributionModel: "last_click",
           discount: false,
           discountPercent: "10",
-          discountDuration: "once",
-          discountMonths: "3",
+          discountMonths: "1",
+          eligible: [],
+          storeProducts: [],
         },
+  );
+  const discountForm: DiscountForm = {
+    enabled: programForm.discount,
+    percent: programForm.discountPercent,
+    months: programForm.discountMonths,
+  };
+  const programPeriods = selectedPeriods(
+    data.stripe.catalog,
+    programForm.eligible,
+    data.storeCatalog,
+    programForm.storeProducts,
   );
   const setField = <K extends keyof ProgramForm>(key: K, value: ProgramForm[K]) =>
     setProgramForm((prev) => ({ ...prev, [key]: value }));
@@ -412,6 +436,11 @@ function AdminOnboardingPage() {
     holdDays: Number(programForm.holdDays),
     attributionWindowDays: Number(programForm.windowDays),
     attributionModel: programForm.attributionModel,
+    eligibleStripeProductIds: programForm.eligible,
+    storeProducts: programForm.storeProducts.map((row) => ({
+      id: row.id,
+      referralProductId: row.referralProductId,
+    })),
   });
 
   const readiness: { key: string; label: string; done: boolean; step: AdminOnboardingStep }[] = [
@@ -855,7 +884,6 @@ function AdminOnboardingPage() {
                     data: {
                       id: primaryProgram.id,
                       ...programTerms(),
-                      eligibleStripeProductIds: primaryProgram.eligibleStripeProductIds,
                       endsAt: primaryProgram.endsAt,
                     },
                   });
@@ -871,17 +899,16 @@ function AdminOnboardingPage() {
                     data: {
                       ...programTerms(),
                       ...(programForm.slug.trim() ? { slug: programForm.slug.trim() } : {}),
-                      eligibleStripeProductIds: [],
                       endsAt: null,
                       discount: programForm.discount
-                        ? {
-                            bps: Math.round(Number(programForm.discountPercent) * 100),
-                            duration: programForm.discountDuration,
-                            months:
-                              programForm.discountDuration === "repeating"
-                                ? Number(programForm.discountMonths)
-                                : null,
-                          }
+                        ? (() => {
+                            const terms = discountTerms(discountForm);
+                            return {
+                              bps: Math.round(terms.percentOff * 100),
+                              duration: terms.duration,
+                              months: terms.months,
+                            };
+                          })()
                         : null,
                     },
                   }),
@@ -1030,6 +1057,19 @@ function AdminOnboardingPage() {
                 <div className="hidden sm:block" aria-hidden />
               )}
 
+              <div className="sm:col-span-2">
+                <ProgramProductsField
+                  stripeCatalog={data.stripe.catalog}
+                  storeCatalog={data.storeCatalog}
+                  stores={data.stores}
+                  eligible={programForm.eligible}
+                  onEligible={(eligible) => setField("eligible", eligible)}
+                  stripeLocked={Boolean(primaryProgram?.stripeCouponId)}
+                  selection={programForm.storeProducts}
+                  onSelection={(rows) => setField("storeProducts", rows)}
+                />
+              </div>
+
               {primaryProgram ? null : (
                 <div className="grid gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-4 sm:col-span-2">
                   <div className="grid gap-1">
@@ -1047,56 +1087,27 @@ function AdminOnboardingPage() {
                     )}
                   </div>
                   {programForm.discount ? (
-                    <div
-                      className={`grid gap-3 ${
-                        programForm.discountDuration === "repeating"
-                          ? "sm:grid-cols-3"
-                          : "sm:grid-cols-2"
-                      }`}
-                    >
-                      <Field label={tp("discountPercent")}>
-                        <Input
-                          type="number"
-                          min={1}
-                          max={100}
-                          required
-                          value={programForm.discountPercent}
-                          onChange={(event) => setField("discountPercent", event.target.value)}
-                        />
-                      </Field>
-                      <Field label={tp("discountDuration")}>
-                        <select
-                          className={nativeSelectClass}
-                          value={programForm.discountDuration}
-                          onChange={(event) =>
-                            setField(
-                              "discountDuration",
-                              event.target.value === "forever"
-                                ? "forever"
-                                : event.target.value === "repeating"
-                                  ? "repeating"
-                                  : "once",
-                            )
-                          }
-                        >
-                          <option value="once">{tp("once")}</option>
-                          <option value="repeating">{tp("repeating")}</option>
-                          <option value="forever">{tp("forever")}</option>
-                        </select>
-                      </Field>
-                      {programForm.discountDuration === "repeating" ? (
-                        <Field label={tp("months")}>
-                          <Input
-                            type="number"
-                            min={1}
-                            max={120}
-                            required
-                            value={programForm.discountMonths}
-                            onChange={(event) => setField("discountMonths", event.target.value)}
-                          />
-                        </Field>
-                      ) : null}
-                    </div>
+                    <>
+                      <DiscountFields
+                        form={discountForm}
+                        periods={programPeriods}
+                        onChange={(next) =>
+                          setProgramForm((prev) => ({
+                            ...prev,
+                            discountPercent: next.percent,
+                            discountMonths: next.months,
+                          }))
+                        }
+                      />
+                      <p className="text-xs text-muted-foreground">{tp("productsLockHint")}</p>
+                      <DiscountPreview
+                        form={discountForm}
+                        stripeCatalog={data.stripe.catalog}
+                        eligible={programForm.eligible}
+                        storeCatalog={data.storeCatalog}
+                        selection={programForm.storeProducts}
+                      />
+                    </>
                   ) : null}
                 </div>
               )}

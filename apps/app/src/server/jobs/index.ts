@@ -26,6 +26,12 @@ import {
 } from "../services/network";
 import { sendNotification } from "../services/notifications";
 import { queueProgramEndedEmails, sweepPrograms } from "../services/program-lifecycle";
+import { enqueueStoreOfferSync, syncProgramStoreOffers } from "../services/store-offers";
+import {
+  resolveStoreClients,
+  type StoreClients,
+  storeClientsEnvFromProcess,
+} from "../billing/store-clients";
 import type { StripeAccount } from "../stripe/account";
 import type { JobHandlers } from "./tick";
 
@@ -48,6 +54,8 @@ export type JobDeps = {
   appUrl: string | null;
   /** Optional provider env for reporting accurate instance capabilities to betterrewards.network. */
   env?: CapabilitiesEnv;
+  /** Store APIs for the offer sync; resolved from the provider configs when absent (tests inject fakes). */
+  storeClients?: StoreClients;
 };
 
 export async function runStripeEventJob(deps: JobDeps, eventId: string) {
@@ -252,8 +260,25 @@ export async function runProgramSweepJob(deps: JobDeps) {
   const result = await sweepPrograms(deps.db, deps.account, deps.now());
   for (const programId of result.endedProgramIds) {
     await queueProgramEndedEmails(deps.db, deps.jobs, programId);
+    // Their store offers come down too.
+    await enqueueStoreOfferSync(deps.db, deps.jobs, programId);
   }
   return result;
+}
+
+/** Mirrors one program's customer discount into the App Store and Google Play. */
+export async function runStoreOfferSyncJob(deps: JobDeps, data: unknown) {
+  const programId =
+    typeof data === "object" && data !== null && "programId" in data ? data.programId : null;
+  if (typeof programId !== "string") throw new Error("store-offer-sync job without a programId");
+  const clients =
+    deps.storeClients ??
+    (await resolveStoreClients(deps.db, storeClientsEnvFromProcess(deps.authSecret), {
+      fetch: deps.fetch,
+      now: deps.now,
+    }));
+  const results = await syncProgramStoreOffers({ db: deps.db, clients, now: deps.now }, programId);
+  return { offers: results.length, failed: results.filter((r) => r.status === "failed").length };
 }
 
 /** Sends one queued notification email. */
@@ -299,6 +324,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [QUEUES.webhookDelivery]: () => runWebhookDeliveryJob(deps),
     [QUEUES.maintenance]: () => runMaintenanceJob(deps),
     [QUEUES.programSweep]: () => runProgramSweepJob(deps),
+    [QUEUES.storeOfferSync]: (data) => runStoreOfferSyncJob(deps, data),
     [QUEUES.networkSync]: () => runNetworkSyncJob(deps),
     [QUEUES.networkReport]: () => runNetworkReportJob(deps),
     [QUEUES.notification]: (data) => runNotificationJob(deps, data),

@@ -1,3 +1,4 @@
+import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
@@ -7,6 +8,15 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
+import {
+  emailFromServiceAccountJson,
+  GOOGLE_CLOUD_SHELL_URL,
+  GOOGLE_PLAY_API_LIBRARY_URL,
+  GOOGLE_SERVICE_ACCOUNTS_URL,
+  googleServiceAccountScript,
+  PLAY_CONSOLE_URL,
+  playConsoleUsersUrl,
+} from "~/lib/store-setup";
 import type { GooglePlayPublicView } from "~/server/billing/google-play-config";
 import {
   disconnectGooglePlayFn,
@@ -44,6 +54,12 @@ export function GooglePlayConnect({
   const [packageName, setPackageName] = useState(config.packageName ?? "");
   const [serviceAccountJson, setServiceAccountJson] = useState("");
   const [testResult, setTestResult] = useState<string | null>(null);
+  const [scriptCopied, setScriptCopied] = useState(false);
+  const [developer, setDeveloper] = useState("");
+  const script = googleServiceAccountScript();
+  // The account to invite: from the pasted key, else the saved one.
+  const serviceAccountEmail =
+    emailFromServiceAccountJson(serviceAccountJson) ?? config.serviceAccountEmail;
 
   const managedByEnv = config.source === "environment";
   const disabled = !canEdit || managedByEnv || pending;
@@ -143,6 +159,105 @@ export function GooglePlayConnect({
           platforms={config.platforms}
           canEdit={canEdit}
         />
+
+        <ol className="grid min-w-0 gap-4 rounded-md border p-3 text-sm">
+          <li className="grid min-w-0 gap-1.5">
+            <span className="font-medium">{t("setupServiceAccount")}</span>
+            <p className="text-xs text-muted-foreground">{t("setupServiceAccountHint")}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm" variant="outline">
+                <a href={GOOGLE_CLOUD_SHELL_URL} target="_blank" rel="noreferrer">
+                  {t("setupOpenCloudShell")}
+                  <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  void navigator.clipboard.writeText(script).then(() => setScriptCopied(true));
+                }}
+              >
+                {scriptCopied ? tc("copied") : t("setupCopyScript")}
+              </Button>
+            </div>
+            <details className="min-w-0">
+              <summary className="cursor-pointer text-xs text-muted-foreground">
+                {t("setupShowScript")}
+              </summary>
+              <pre className="mt-2 max-h-64 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
+                {script}
+              </pre>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t("setupManualLinks")}{" "}
+                <a
+                  className="underline"
+                  href={GOOGLE_PLAY_API_LIBRARY_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t("setupEnableApi")}
+                </a>
+                {" · "}
+                <a
+                  className="underline"
+                  href={GOOGLE_SERVICE_ACCOUNTS_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t("setupServiceAccounts")}
+                </a>
+              </p>
+            </details>
+          </li>
+          <li className="grid min-w-0 gap-1.5">
+            <span className="font-medium">{t("setupInvite")}</span>
+            {serviceAccountEmail ? (
+              <CopyField value={serviceAccountEmail} />
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("setupInviteNoEmail")}</p>
+            )}
+            <div className="grid gap-1.5 sm:grid-cols-[1fr_auto] sm:items-end">
+              <div className="grid gap-1.5">
+                <Label
+                  htmlFor="gplay-developer"
+                  className="text-xs font-normal text-muted-foreground"
+                >
+                  {t("setupDeveloperId")}
+                </Label>
+                <Input
+                  id="gplay-developer"
+                  value={developer}
+                  placeholder="https://play.google.com/console/u/0/developers/1234567890123456789/…"
+                  onChange={(e) => setDeveloper(e.target.value)}
+                />
+              </div>
+              <Button asChild size="sm" variant="outline">
+                <a
+                  href={playConsoleUsersUrl(developer) ?? PLAY_CONSOLE_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t("setupOpenPlayUsers")}
+                  <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{t("setupInviteSteps")}</p>
+            <ul className="ml-4 list-disc text-xs">
+              <li>{t("permissionAppInfo")}</li>
+              <li>{t("permissionFinancial")}</li>
+              <li>{t("permissionOrders")}</li>
+              <li>{t("permissionStorePresence")}</li>
+            </ul>
+            <p className="text-xs text-muted-foreground">{t("setupInviteDelay")}</p>
+          </li>
+          <li className="grid min-w-0 gap-1.5">
+            <span className="font-medium">{t("setupPaste")}</span>
+            <p className="text-xs text-muted-foreground">{t("setupPasteHint")}</p>
+          </li>
+        </ol>
 
         <div className="grid gap-1.5">
           <Label htmlFor="gplay-package">{t("packageName")}</Label>

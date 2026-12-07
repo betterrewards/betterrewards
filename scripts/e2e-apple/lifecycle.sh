@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # App Store lifecycle run against the real app: builds the image, starts the compose stack with
-# Apple In-App Purchase configured (sandbox), then runs scripts/e2e-apple/lifecycle.ts while a
+# the App Store connected (sandbox), then runs scripts/e2e-apple/lifecycle.ts while a
 # tester buys in the app's TestFlight build. Apple's notifications are read back through its
 # Notification History API, by the run and by the instance's own sync job (every minute here),
 # so no public URL is needed and the app's notification URLs stay as they are.

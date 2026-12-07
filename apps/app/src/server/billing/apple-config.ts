@@ -1,7 +1,9 @@
 import {
   AppleAppStoreApiError,
   type AppleEnvironment,
+  AppStoreConnectApiError,
   createAppleAppStoreClient,
+  createAppStoreConnectClient,
   normalizePem,
 } from "@betterrewards/apple-iap";
 import type { BillingPlatform } from "@betterrewards/protocol";
@@ -13,6 +15,11 @@ import type { Env } from "../env";
 import { recordAudit } from "../services/audit";
 import { ServiceError } from "../services/errors";
 import { readBillingPlatforms } from "./platforms";
+
+// The App Store connection: the app's bundle id and one App Store Connect API Team key (App
+// Manager role). The key signs App Store Server API requests (verify purchases, notification
+// history) and App Store Connect API requests (subscriptions, introductory offers, the
+// notification URL).
 
 const BILLING_SECRET_PURPOSE = "betterrewards:billing-providers";
 
@@ -29,6 +36,13 @@ export type AppleIapEnv = Pick<
   | "APPLE_IAP_MODE"
 >;
 
+/** An App Store Connect API Team key. */
+export type AppStoreConnectKey = {
+  keyId: string;
+  issuerId: string;
+  privateKeyPem: string;
+};
+
 export type AppleIapResolvedConfig = {
   provider: "apple_iap";
   enabled: boolean;
@@ -39,6 +53,8 @@ export type AppleIapResolvedConfig = {
   keyId: string | null;
   issuerId: string | null;
   privateKeyPem: string | null;
+  /** The complete key, or null while a part is missing. */
+  key: AppStoreConnectKey | null;
   lastSyncedAt: string | null;
 };
 
@@ -101,7 +117,15 @@ function hasEnvAppleConfig(env: AppleIapEnv): boolean {
   );
 }
 
-/** Reads effective Apple App Store IAP config; environment variables take precedence over DB. */
+function completeKey(
+  keyId: string | null,
+  issuerId: string | null,
+  privateKeyPem: string | null,
+): AppStoreConnectKey | null {
+  return keyId && issuerId && privateKeyPem ? { keyId, issuerId, privateKeyPem } : null;
+}
+
+/** Reads effective Apple App Store config; environment variables take precedence over DB. */
 export async function readAppleIapConfig(
   db: Database,
   env: AppleIapEnv,
@@ -120,9 +144,10 @@ export async function readAppleIapConfig(
     const privateKeyPem = env.APPLE_IAP_PRIVATE_KEY
       ? normalizePem(env.APPLE_IAP_PRIVATE_KEY)
       : null;
+    const key = completeKey(keyId, issuerId, privateKeyPem);
     return {
       provider: "apple_iap",
-      enabled: Boolean(bundleId && keyId && issuerId && privateKeyPem),
+      enabled: Boolean(bundleId && key),
       mode,
       environment: toAppleEnvironment(mode),
       source: "environment",
@@ -130,6 +155,7 @@ export async function readAppleIapConfig(
       keyId,
       issuerId,
       privateKeyPem,
+      key,
       lastSyncedAt: dbLastSyncedAt,
     };
   }
@@ -145,6 +171,7 @@ export async function readAppleIapConfig(
       keyId: null,
       issuerId: null,
       privateKeyPem: null,
+      key: null,
       lastSyncedAt: null,
     };
   }
@@ -155,10 +182,11 @@ export async function readAppleIapConfig(
   const issuerId = stringField(row.config, "issuerId");
   const privateKeyPem = secrets.privateKeyPem ? normalizePem(secrets.privateKeyPem) : null;
   const mode: BillingMode = row.mode === "live" ? "live" : "sandbox";
+  const key = completeKey(keyId, issuerId, privateKeyPem);
 
   return {
     provider: "apple_iap",
-    enabled: row.enabled && Boolean(bundleId && keyId && issuerId && privateKeyPem),
+    enabled: row.enabled && Boolean(bundleId && key),
     mode,
     environment: toAppleEnvironment(mode),
     source: bundleId ? "database" : "none",
@@ -166,6 +194,7 @@ export async function readAppleIapConfig(
     keyId,
     issuerId,
     privateKeyPem,
+    key,
     lastSyncedAt: dbLastSyncedAt,
   };
 }
@@ -212,7 +241,7 @@ export async function saveAppleIapConfig(
   if (hasEnvAppleConfig(env)) {
     throw new ServiceError(
       "managed_by_environment",
-      "Apple App Store IAP credentials are managed via environment variables.",
+      "Apple App Store credentials are managed via environment variables.",
       409,
     );
   }
@@ -228,11 +257,12 @@ export async function saveAppleIapConfig(
         ? normalizePem(input.privateKeyPem)
         : null
       : existing.privateKeyPem;
+  const complete = Boolean(bundleId && keyId && issuerId && privateKeyPem);
 
-  if (input.enabled && (!bundleId || !keyId || !issuerId || !privateKeyPem)) {
+  if (input.enabled && !complete) {
     throw new ServiceError(
       "missing_apple_credentials",
-      "Enter Bundle ID, Key ID, Issuer ID, and the .p8 Private Key before enabling Apple App Store IAP.",
+      "Enter the Bundle ID, the Issuer ID and the App Store Connect API key (Key ID and .p8) before enabling the App Store.",
       400,
     );
   }
@@ -251,7 +281,7 @@ export async function saveAppleIapConfig(
     .insert(billingProviderConfigs)
     .values({
       provider: "apple_iap",
-      enabled: input.enabled && Boolean(bundleId && keyId && issuerId && privateKeyPem),
+      enabled: input.enabled && complete,
       mode: input.mode,
       config,
       secretsEncrypted,
@@ -259,7 +289,7 @@ export async function saveAppleIapConfig(
     .onConflictDoUpdate({
       target: billingProviderConfigs.provider,
       set: {
-        enabled: input.enabled && Boolean(bundleId && keyId && issuerId && privateKeyPem),
+        enabled: input.enabled && complete,
         mode: input.mode,
         config,
         secretsEncrypted,
@@ -289,7 +319,7 @@ export async function disconnectAppleIapConfig(
   if (hasEnvAppleConfig(env)) {
     throw new ServiceError(
       "managed_by_environment",
-      "Apple App Store IAP credentials are managed via environment variables.",
+      "Apple App Store credentials are managed via environment variables.",
       409,
     );
   }
@@ -338,7 +368,8 @@ export type AppleConnectionTestResult = {
 };
 
 /**
- * Verifies the configured Apple In-App Purchase API key (.p8) against Apple's App Store Server API.
+ * Verifies the App Store Connect API key with both APIs it is used for: the App Store Server API
+ * (purchases) and the App Store Connect API (the app, its subscriptions and offers).
  */
 export async function testAppleIapConnection(
   db: Database,
@@ -346,24 +377,40 @@ export async function testAppleIapConnection(
   options: { fetch?: typeof fetch } = {},
 ): Promise<AppleConnectionTestResult> {
   const cfg = await readAppleIapConfig(db, env);
-  if (!cfg.bundleId || !cfg.keyId || !cfg.issuerId || !cfg.privateKeyPem) {
+  if (!cfg.bundleId || !cfg.key) {
     throw new ServiceError(
       "apple_api_not_configured",
-      "Configure Bundle ID, Key ID, Issuer ID, and .p8 Private Key to test Apple API connectivity.",
+      "Configure the Bundle ID, the Issuer ID and the App Store Connect API key to test it.",
       400,
     );
   }
-  const client = createAppleAppStoreClient({
+
+  const connect = createAppStoreConnectClient({ ...cfg.key, fetch: options.fetch });
+  const appId = await connect.findAppId(cfg.bundleId).catch((error: unknown) => {
+    throw new ServiceError(
+      "apple_auth_failed",
+      error instanceof AppStoreConnectApiError && error.status === 401
+        ? "App Store Connect rejected the key: check its Key ID and the Issuer ID, and that it is an App Store Connect API Team key (AuthKey_…p8), not an In-App Purchase key."
+        : `App Store Connect API: ${error instanceof Error ? error.message : String(error)}`,
+      400,
+    );
+  });
+  if (!appId) {
+    throw new ServiceError(
+      "apple_app_not_found",
+      `The key sees no app with bundle id ${cfg.bundleId}`,
+      400,
+    );
+  }
+
+  const server = createAppleAppStoreClient({
     bundleId: cfg.bundleId,
-    keyId: cfg.keyId,
-    issuerId: cfg.issuerId,
-    privateKeyPem: cfg.privateKeyPem,
+    ...cfg.key,
     environment: cfg.environment,
     fetch: options.fetch,
   });
-
   try {
-    await client.verifyCredentials();
+    await server.verifyCredentials();
   } catch (error) {
     if (error instanceof AppleAppStoreApiError) {
       throw new ServiceError(

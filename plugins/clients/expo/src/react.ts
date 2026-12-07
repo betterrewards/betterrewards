@@ -15,8 +15,8 @@ import type {
   BetterRewardsExpoOptions,
   BindAccountResult,
   LinkingLike,
-  MobilePlatform,
   PurchaseAttribution,
+  PurchaseAttributionParams,
   Referral,
   RevenueCatLike,
 } from "./types.js";
@@ -38,10 +38,9 @@ export type BetterRewardsContextValue = {
   /** Report an iOS StoreKit 2 transactionId or Android Play Billing purchaseToken for server-verified attribution. */
   reportConversion: BetterRewardsClient["reportConversion"];
   /** Fetch StoreKit 2 or Google Play Billing attribution + discount offer parameters in one call. */
-  getPurchaseAttribution: (params?: {
-    platform?: MobilePlatform;
-    offerId?: string;
-  }) => Promise<PurchaseAttribution | null>;
+  getPurchaseAttribution: (
+    params?: PurchaseAttributionParams,
+  ) => Promise<PurchaseAttribution | null>;
   /** Re-read stored attribution and refresh referral metadata from the instance. */
   refresh: () => Promise<void>;
 };

@@ -34,6 +34,24 @@ export {
   verifyAppleRenewalInfoJws,
   verifyAppleTransactionJws,
 } from "./jws";
+export {
+  APP_STORE_CONNECT_API_BASE,
+  AppStoreConnectApiError,
+  type AppStoreConnectClient,
+  type AppStoreConnectClientOptions,
+  type AppStoreConnectCredentials,
+  type AppStoreIntroductoryOffer,
+  type AppStoreIntroductoryOfferInput,
+  type AppStoreNotificationUrls,
+  type AppStoreOfferDuration,
+  type AppStoreOfferMode,
+  type AppStorePrice,
+  type AppStorePricePoint,
+  type AppStoreSubscription,
+  type AppStoreSubscriptionPeriod,
+  createAppStoreConnectClient,
+  createAppStoreConnectJwt,
+} from "./connect";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLICK_ID_PATTERN = /^clk_([0-9a-f]{32})$/;

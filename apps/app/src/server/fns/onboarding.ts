@@ -30,6 +30,8 @@ import {
 import { getPayeeDetails } from "../services/payees";
 import { getAvailablePayeeMethods, getPayoutProvidersView } from "../payout-providers/config";
 import { listPrograms } from "../services/programs";
+import { listStoreProducts } from "../services/store-catalog";
+import { listStoreOffers } from "../services/store-offers";
 import { listCatalog, partnersForUser, portalOverview } from "../services/queries";
 
 // --- Product (Owner) onboarding -----------------------------------------------------------------
@@ -83,6 +85,8 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
     googlePlay,
     revenueCat,
     platforms,
+    storeCatalog,
+    storeOffers,
   ] = await Promise.all([
     getAdminOnboardingStatus(ctx.db, ctx.env),
     ctx.db.select().from(settings),
@@ -94,6 +98,8 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
     getGooglePlayPublicView(ctx.db, ctx.env, ctx.env.APP_URL, true),
     getRevenueCatPublicView(ctx.db, ctx.env, ctx.env.APP_URL, true),
     readBillingPlatformsMap(ctx.db),
+    listStoreProducts(ctx.db),
+    listStoreOffers(ctx.db),
   ]);
   const activePrograms = programRows.filter((program) => program.status === "active");
   const payoutsDone = payoutProviders.paypal.enabled || payoutProviders.wise.enabled;
@@ -135,8 +141,18 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       description: program.description,
       promoNotes: program.promoNotes,
       eligibleStripeProductIds: program.eligibleStripeProductIds,
+      storeProducts: program.storeProducts,
+      stripeCouponId: program.stripeCouponId,
+      couponDuration: program.couponDuration,
+      couponDurationMonths: program.couponDurationMonths,
       endsAt: program.endsAt,
     })),
+    storeCatalog,
+    storeOffers,
+    stores: {
+      apple: appleIap.hasPrivateKey && Boolean(appleIap.bundleId),
+      google: googlePlay.configured,
+    },
     install: {
       appUrl: ctx.env.APP_URL,
       checkCode: installCheckCode(ctx.env.AUTH_SECRET),

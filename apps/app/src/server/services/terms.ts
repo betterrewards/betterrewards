@@ -6,9 +6,16 @@ import type {
   PartnerStatus,
   ProgramTerms,
 } from "@betterrewards/core";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Executor } from "../db/index";
-import { partnerOverrides, partners, programEligibleProducts, programs } from "../db/schema/index";
+import {
+  partnerOverrides,
+  partners,
+  programEligibleProducts,
+  programStoreProducts,
+  programs,
+  storeProducts,
+} from "../db/schema/index";
 
 type ProgramRow = typeof programs.$inferSelect;
 type OverrideRow = typeof partnerOverrides.$inferSelect;
@@ -147,4 +154,39 @@ export async function loadAttributionPartners(
       },
     ]),
   );
+}
+
+/**
+ * Whether a store purchase of `productId` earns under the program: yes when the program selected
+ * no products of that store (as before the catalog), otherwise only for a selected product or
+ * its App Store referral product. RevenueCat purchases are not filtered.
+ */
+export async function storeProductEligible(
+  db: Executor,
+  programId: string,
+  provider: string,
+  productId: string,
+): Promise<boolean> {
+  if (provider !== "apple_iap" && provider !== "google_play") return true;
+  const selected = await db
+    .select({
+      productId: storeProducts.productId,
+      referralProductId: programStoreProducts.referralProductId,
+    })
+    .from(programStoreProducts)
+    .innerJoin(storeProducts, eq(storeProducts.id, programStoreProducts.storeProductId))
+    .where(
+      and(eq(programStoreProducts.programId, programId), eq(storeProducts.provider, provider)),
+    );
+  if (selected.length === 0) return true;
+  if (selected.some((row) => row.productId === productId)) return true;
+  const referralIds = selected
+    .map((row) => row.referralProductId)
+    .filter((id): id is string => Boolean(id));
+  if (referralIds.length === 0) return false;
+  const referrals = await db
+    .select({ productId: storeProducts.productId })
+    .from(storeProducts)
+    .where(inArray(storeProducts.id, referralIds));
+  return referrals.some((row) => row.productId === productId);
 }

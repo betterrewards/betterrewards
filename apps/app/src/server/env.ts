@@ -83,7 +83,10 @@ export const envSchema = z
     STRIPE_API_KEY: optionalString,
     /** Signing secret of the owner's webhook endpoint (whsec_...). */
     STRIPE_WEBHOOK_SECRET: optionalString,
-    /** Optional Apple App Store IAP credentials (override database config when set). */
+    /**
+     * Optional App Store connection (overrides the database config when set): the bundle id and
+     * an App Store Connect API Team key (App Manager role): Key ID, Issuer ID, .p8 contents.
+     */
     APPLE_IAP_KEY_ID: optionalString,
     APPLE_IAP_ISSUER_ID: optionalString,
     APPLE_IAP_BUNDLE_ID: optionalString,

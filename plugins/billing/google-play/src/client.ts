@@ -171,6 +171,65 @@ export function createGoogleServiceAccountJwt(
   return `${signingInput}.${signature.toString("base64url")}`;
 }
 
+/** A base plan of a Play subscription, as the catalog import needs it. */
+export type GooglePlayBasePlan = {
+  basePlanId: string;
+  state: string | null;
+  /** ISO 8601 billing period of an auto-renewing base plan; null for prepaid or installment plans. */
+  billingPeriod: string | null;
+  regionCodes: string[];
+  /** The base plan's price in one region (US when sold there), for display. */
+  referencePrice: { regionCode: string; price: GooglePlayMoney } | null;
+};
+
+export type GooglePlaySubscriptionProduct = {
+  productId: string;
+  /** The first store listing title, or the product id. */
+  name: string;
+  basePlans: GooglePlayBasePlan[];
+};
+
+export type GooglePlayOfferState = "DRAFT" | "ACTIVE" | "INACTIVE" | "STATE_UNSPECIFIED";
+
+export type GooglePlayOfferSummary = {
+  offerId: string;
+  state: GooglePlayOfferState;
+  tags: string[];
+};
+
+export type GooglePlayDiscountOfferInput = {
+  productId: string;
+  basePlanId: string;
+  offerId: string;
+  /** Latest regions version (see `getRegionsVersion`). */
+  regionsVersion: string;
+  /** Regions the offer is available in (the base plan's regions). */
+  regionCodes: string[];
+  /** One discounted phase: `duration` (the base plan's billing period) repeated `recurrenceCount` times. */
+  phase: { duration: string; recurrenceCount: number; relativeDiscount: number };
+  tags?: string[];
+};
+
+/** Catalog and offer management (Play Console "Manage store presence" or equivalent). */
+export type GooglePlayCatalogClient = {
+  readonly packageName: string;
+  listSubscriptions(): Promise<GooglePlaySubscriptionProduct[]>;
+  /** The latest regions version, which offer writes must name. */
+  getRegionsVersion(): Promise<string>;
+  getOffer(
+    productId: string,
+    basePlanId: string,
+    offerId: string,
+  ): Promise<GooglePlayOfferSummary | null>;
+  /**
+   * A developer-determined offer (no eligibility rule: the app decides who gets it) with one
+   * discounted phase in every region. Created as a draft: call `activateOffer` to sell it.
+   */
+  createDiscountOffer(input: GooglePlayDiscountOfferInput): Promise<GooglePlayOfferSummary>;
+  activateOffer(productId: string, basePlanId: string, offerId: string): Promise<void>;
+  deactivateOffer(productId: string, basePlanId: string, offerId: string): Promise<void>;
+};
+
 export type GooglePlayClientOptions = {
   packageName: string;
   serviceAccount: GooglePlayServiceAccount;
@@ -221,7 +280,45 @@ function parseMoney(raw: unknown): GooglePlayMoney | undefined {
   };
 }
 
-export function createGooglePlayClient(options: GooglePlayClientOptions): GooglePlayClient {
+function parseOffer(body: Record<string, unknown>, offerId: string): GooglePlayOfferSummary {
+  const state = asString(body.state);
+  return {
+    offerId: asString(body.offerId) ?? offerId,
+    state:
+      state === "DRAFT" || state === "ACTIVE" || state === "INACTIVE" ? state : "STATE_UNSPECIFIED",
+    tags: (Array.isArray(body.offerTags) ? body.offerTags.filter(isRecord) : [])
+      .map((tag) => asString(tag.tag))
+      .filter((tag): tag is string => Boolean(tag)),
+  };
+}
+
+function parseBasePlan(raw: Record<string, unknown>): GooglePlayBasePlan | null {
+  const basePlanId = asString(raw.basePlanId);
+  if (!basePlanId) return null;
+  const autoRenewing = isRecord(raw.autoRenewingBasePlanType) ? raw.autoRenewingBasePlanType : null;
+  const regional = (Array.isArray(raw.regionalConfigs) ? raw.regionalConfigs.filter(isRecord) : [])
+    .map((config) => ({ regionCode: asString(config.regionCode), price: parseMoney(config.price) }))
+    .filter((config): config is { regionCode: string; price: GooglePlayMoney | undefined } =>
+      Boolean(config.regionCode),
+    );
+  const reference =
+    regional.find((config) => config.regionCode === "US" && config.price) ??
+    regional.find((config) => config.price);
+  return {
+    basePlanId,
+    state: asString(raw.state) ?? null,
+    billingPeriod: asString(autoRenewing?.billingPeriodDuration) ?? null,
+    regionCodes: regional.map((config) => config.regionCode),
+    referencePrice:
+      reference?.price !== undefined
+        ? { regionCode: reference.regionCode, price: reference.price }
+        : null,
+  };
+}
+
+export function createGooglePlayClient(
+  options: GooglePlayClientOptions,
+): GooglePlayClient & GooglePlayCatalogClient {
   const packageName = options.packageName.trim();
   const fetchImpl = options.fetch ?? globalThis.fetch;
   const now = options.now ?? (() => new Date());
@@ -259,23 +356,136 @@ export function createGooglePlayClient(options: GooglePlayClientOptions): Google
     return cachedToken.token;
   }
 
-  async function requestJson(path: string): Promise<Record<string, unknown>> {
+  async function requestJson(
+    path: string,
+    init: { method?: string; body?: unknown } = {},
+  ): Promise<Record<string, unknown>> {
     const token = await getAccessToken();
     const response = await fetchImpl(`${GOOGLE_PLAY_API_BASE}${path}`, {
-      headers: { Authorization: `Bearer ${token}` },
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
     });
     if (!response.ok) {
       throw new GooglePlayApiError(response.status, await extractApiError(response));
     }
-    const body: unknown = await response.json();
+    const text = await response.text();
+    const body: unknown = text ? JSON.parse(text) : {};
     if (!isRecord(body)) {
       throw new GooglePlayApiError(response.status, "Unexpected non-object JSON response");
     }
     return body;
   }
 
+  const app = `/applications/${encodeURIComponent(packageName)}`;
+  const offerPath = (productId: string, basePlanId: string, offerId?: string) =>
+    `${app}/subscriptions/${encodeURIComponent(productId)}/basePlans/${encodeURIComponent(basePlanId)}/offers${offerId ? `/${encodeURIComponent(offerId)}` : ""}`;
+
   return {
     packageName,
+
+    async listSubscriptions() {
+      const products: GooglePlaySubscriptionProduct[] = [];
+      let pageToken: string | undefined;
+      for (let page = 0; page < 20; page += 1) {
+        const query = new URLSearchParams({ pageSize: "1000" });
+        if (pageToken) query.set("pageToken", pageToken);
+        const body = await requestJson(`${app}/subscriptions?${query.toString()}`);
+        for (const raw of Array.isArray(body.subscriptions) ? body.subscriptions : []) {
+          if (!isRecord(raw)) continue;
+          const productId = asString(raw.productId);
+          if (!productId) continue;
+          const listings = Array.isArray(raw.listings) ? raw.listings.filter(isRecord) : [];
+          products.push({
+            productId,
+            name: asString(listings[0]?.title) ?? productId,
+            basePlans: (Array.isArray(raw.basePlans) ? raw.basePlans.filter(isRecord) : [])
+              .map(parseBasePlan)
+              .filter((plan): plan is GooglePlayBasePlan => plan !== null),
+          });
+        }
+        pageToken = asString(body.nextPageToken);
+        if (!pageToken) break;
+      }
+      return products;
+    },
+
+    async getRegionsVersion() {
+      // Converting any price reports the regions version Play currently bills in.
+      const body = await requestJson(`${app}/pricing:convertRegionPrices`, {
+        method: "POST",
+        body: { price: { currencyCode: "USD", units: "1" } },
+      });
+      const version = isRecord(body.regionVersion)
+        ? asString(body.regionVersion.version)
+        : undefined;
+      if (!version)
+        throw new GooglePlayApiError(502, "convertRegionPrices returned no regionVersion");
+      return version;
+    },
+
+    async getOffer(productId, basePlanId, offerId) {
+      try {
+        return parseOffer(await requestJson(offerPath(productId, basePlanId, offerId)), offerId);
+      } catch (error) {
+        if (error instanceof GooglePlayApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+
+    async createDiscountOffer(input) {
+      const query = new URLSearchParams({
+        offerId: input.offerId,
+        "regionsVersion.version": input.regionsVersion,
+      });
+      const body = await requestJson(
+        `${offerPath(input.productId, input.basePlanId)}?${query.toString()}`,
+        {
+          method: "POST",
+          body: {
+            packageName,
+            productId: input.productId,
+            basePlanId: input.basePlanId,
+            offerId: input.offerId,
+            phases: [
+              {
+                duration: input.phase.duration,
+                recurrenceCount: input.phase.recurrenceCount,
+                regionalConfigs: input.regionCodes.map((regionCode) => ({
+                  regionCode,
+                  relativeDiscount: input.phase.relativeDiscount,
+                })),
+                otherRegionsConfig: { relativeDiscount: input.phase.relativeDiscount },
+              },
+            ],
+            regionalConfigs: input.regionCodes.map((regionCode) => ({
+              regionCode,
+              newSubscriberAvailability: true,
+            })),
+            otherRegionsConfig: { otherRegionsNewSubscriberAvailability: true },
+            ...(input.tags?.length ? { offerTags: input.tags.map((tag) => ({ tag })) } : {}),
+          },
+        },
+      );
+      return parseOffer(body, input.offerId);
+    },
+
+    async activateOffer(productId, basePlanId, offerId) {
+      await requestJson(`${offerPath(productId, basePlanId, offerId)}:activate`, {
+        method: "POST",
+        body: {},
+      });
+    },
+
+    async deactivateOffer(productId, basePlanId, offerId) {
+      await requestJson(`${offerPath(productId, basePlanId, offerId)}:deactivate`, {
+        method: "POST",
+        body: {},
+      });
+    },
 
     async verifyCredentials() {
       await requestJson(

@@ -20,7 +20,7 @@ import {
 import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "../services/audit";
 import { installCheckClickId, recordAttributionCheck } from "../services/install";
-import { loadAttributionPartners, loadPartnerTerms } from "../services/terms";
+import { loadAttributionPartners, loadPartnerTerms, storeProductEligible } from "../services/terms";
 
 const ISO_CURRENCY = /^[a-z]{3}$/;
 
@@ -706,6 +706,14 @@ export async function applyCanonicalBillingEvent(input: {
 
     const terms = await loadPartnerTerms(tx, referral.partnerId);
     if (!terms) return { result: "skipped", reason: "partner_missing", referralId: referral.id };
+    if (!(await storeProductEligible(tx, terms.programId, event.provider, event.productId))) {
+      return {
+        result: "skipped",
+        reason: "product_not_eligible",
+        referralId: referral.id,
+        decision,
+      };
+    }
 
     const [first] = await tx
       .select({ createdAt: commissionEntries.createdAt })
@@ -720,9 +728,9 @@ export async function applyCanonicalBillingEvent(input: {
       .orderBy(asc(commissionEntries.createdAt))
       .limit(1);
 
-    // `eligibleStripeProductIds` is scoped to Stripe Catalog products (`prod_*`), so mobile
-    // store SKUs (`apple_iap`, `google_play`, `revenuecat`) are always eligible while still
-    // recording the store product id on `commission_entry_items`.
+    // `eligibleStripeProductIds` is scoped to Stripe Catalog products (`prod_*`); store products
+    // were checked against the program's store selection above. The store product id is still
+    // recorded on `commission_entry_items`.
     const plan = planEarning({
       payment: {
         paymentKey: event.paymentKey,

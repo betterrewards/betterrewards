@@ -275,7 +275,7 @@ describe.skipIf(!hasTestDatabase)("referral link settings", () => {
       partner: { name: "Alice Reviews" },
       discount: null,
       promotionCode: null,
-      mobileOffers: { appleOfferId: null, googlePlayOfferId: null },
+      mobileOffers: { appleOfferId: null, googlePlayOfferId: null, apple: [], googlePlay: [] },
     });
     await db
       .update(programs)

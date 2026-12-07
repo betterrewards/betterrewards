@@ -5,7 +5,15 @@ import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { isbot } from "isbot";
 import type { Database } from "../db/index";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
-import { clicks, partners, programs, promotionCodes, referralCodes } from "../db/schema/index";
+import {
+  clicks,
+  partners,
+  programStoreOffers,
+  programs,
+  promotionCodes,
+  referralCodes,
+  storeProducts,
+} from "../db/schema/index";
 
 /** Codes are case-insensitive and stored lowercase. */
 export function normalizeCode(code: string): string | null {
@@ -220,10 +228,53 @@ export type ClickReferral = {
   } | null;
   promotionCode: { code: string; id: string } | null;
   mobileOffers: {
+    /**
+     * The App Store product to sell referred customers: the one product with the program's
+     * introductory offer, or the owner's manual setting. With several, use `apple`.
+     */
     appleOfferId: string | null;
+    /** The Google Play offer for referred customers; with several base plans, use `googlePlay`. */
     googlePlayOfferId: string | null;
+    /** Per App Store product: the referral product whose introductory offer has the discount. */
+    apple: { productId: string; referralProductId: string }[];
+    /** Per Google Play base plan: the developer-determined offer with the discount. */
+    googlePlay: { productId: string; basePlanId: string; offerId: string }[];
   };
 };
+
+const single = <T>(items: T[]) => (items.length === 1 ? items[0] : undefined);
+
+/** The store offers the instance has live for a program, per product. */
+export async function liveStoreOffers(
+  db: Database,
+  programId: string,
+): Promise<Pick<ClickReferral["mobileOffers"], "apple" | "googlePlay">> {
+  const rows = await db
+    .select({
+      provider: programStoreOffers.provider,
+      productId: storeProducts.productId,
+      basePlanId: storeProducts.basePlanId,
+      targetProductId: programStoreOffers.targetProductId,
+      offerId: programStoreOffers.externalOfferId,
+    })
+    .from(programStoreOffers)
+    .innerJoin(storeProducts, eq(storeProducts.id, programStoreOffers.storeProductId))
+    .where(
+      and(eq(programStoreOffers.programId, programId), eq(programStoreOffers.status, "active")),
+    );
+  return {
+    apple: rows.flatMap((row) =>
+      row.provider === "apple_iap" && row.targetProductId
+        ? [{ productId: row.productId, referralProductId: row.targetProductId }]
+        : [],
+    ),
+    googlePlay: rows.flatMap((row) =>
+      row.provider === "google_play" && row.offerId
+        ? [{ productId: row.productId, basePlanId: row.basePlanId, offerId: row.offerId }]
+        : [],
+    ),
+  };
+}
 
 /**
  * Public facts about a click's referral, for "Alice gave you 20% off" banners: the partner's
@@ -237,6 +288,7 @@ export async function referralForClick(
 ): Promise<ClickReferral | null> {
   const [row] = await db
     .select({
+      programId: programs.id,
       name: partners.name,
       discountBps: programs.discountBps,
       couponDuration: programs.couponDuration,
@@ -250,6 +302,7 @@ export async function referralForClick(
     .where(and(eq(clicks.id, clickId), eq(partners.status, "approved"), programOpenAt(now)))
     .limit(1);
   if (!row) return null;
+  const live = await liveStoreOffers(db, row.programId);
   return {
     partner: { name: row.name },
     discount:
@@ -262,8 +315,10 @@ export async function referralForClick(
         : null,
     promotionCode: await promotionCodeForClick(db, clickId, now),
     mobileOffers: {
-      appleOfferId: row.appleOfferId ?? null,
-      googlePlayOfferId: row.googlePlayOfferId ?? null,
+      appleOfferId: row.appleOfferId ?? single(live.apple)?.referralProductId ?? null,
+      googlePlayOfferId: row.googlePlayOfferId ?? single(live.googlePlay)?.offerId ?? null,
+      apple: live.apple,
+      googlePlay: live.googlePlay,
     },
   };
 }

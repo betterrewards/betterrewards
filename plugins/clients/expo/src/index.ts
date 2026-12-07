@@ -43,6 +43,7 @@ export type {
   PlayInstallReferrer,
   PromotionCode,
   PurchaseAttribution,
+  PurchaseAttributionParams,
   Referral,
   RevenueCatLike,
   SecureStoreLike,

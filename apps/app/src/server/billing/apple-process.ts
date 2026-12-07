@@ -197,12 +197,10 @@ function createConfiguredAppleClient(
   fetchImpl?: typeof fetch,
 ): AppleAppStoreClient | null {
   if (override) return override;
-  if (!cfg.bundleId || !cfg.keyId || !cfg.issuerId || !cfg.privateKeyPem) return null;
+  if (!cfg.bundleId || !cfg.key) return null;
   return createAppleAppStoreClient({
     bundleId: cfg.bundleId,
-    keyId: cfg.keyId,
-    issuerId: cfg.issuerId,
-    privateKeyPem: cfg.privateKeyPem,
+    ...cfg.key,
     environment: cfg.environment,
     fetch: fetchImpl,
   });

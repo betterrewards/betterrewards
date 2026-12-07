@@ -15,7 +15,17 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
+import {
+  DiscountFields,
+  type DiscountForm,
+  DiscountPreview,
+  discountTerms,
+  ProgramProductsField,
+  selectedPeriods,
+  StoreOfferStatus,
+} from "~/components/program-products";
 import { endOfLocalDay, formatDate, formatMoney, toLocalDateInput } from "~/lib/format";
+import { describeDiscount } from "~/lib/referral-discount";
 import {
   archiveProgramFn,
   createProgramFn,
@@ -113,8 +123,15 @@ function ProgramsPage() {
               <div>
                 <dt className="text-muted-foreground">{t("discount")}</dt>
                 <dd>
-                  {program.discountBps
-                    ? `${program.discountBps / 100}% (${program.couponDuration})`
+                  {program.discountBps && program.couponDuration
+                    ? describeDiscount(
+                        {
+                          percentOff: program.discountBps / 100,
+                          duration: program.couponDuration,
+                          months: program.couponDurationMonths,
+                        },
+                        locale === "zh" ? "zh" : "en",
+                      )
                     : tc("none")}
                 </dd>
               </div>
@@ -142,6 +159,11 @@ function ProgramsPage() {
                 {t("codesStuckOff", { count: program.codesStuckOff })}
               </p>
             ) : null}
+            <StoreOfferStatus
+              programId={program.id}
+              offers={program.storeOffers}
+              storeCatalog={data.storeCatalog}
+            />
             <div className="mt-4">
               <div className="mb-1 text-xs text-muted-foreground">{t("joinLink")}</div>
               <div className="flex flex-wrap items-center gap-2">
@@ -194,14 +216,30 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     attributionModel: p?.attributionModel ?? "last_click",
     discount: Boolean(p?.discountBps),
     discountPercent: p?.discountBps ? String(p.discountBps / 100) : "10",
-    discountDuration: p?.couponDuration ?? "once",
-    discountMonths: p?.couponDurationMonths ? String(p.couponDurationMonths) : "3",
+    discountMonths:
+      p?.couponDuration === "repeating" && p.couponDurationMonths
+        ? String(Math.min(p.couponDurationMonths, 12))
+        : p?.couponDuration === "forever"
+          ? "12"
+          : "1",
     appleOfferId: p?.appleOfferId ?? "",
     googlePlayOfferId: p?.googlePlayOfferId ?? "",
     appLinks: p?.appLinks ?? true,
     eligible: p?.eligibleStripeProductIds ?? [],
+    storeProducts: p?.storeProducts ?? [],
     endsOn: initialEndsOn,
   });
+  const discountForm: DiscountForm = {
+    enabled: form.discount,
+    percent: form.discountPercent,
+    months: form.discountMonths,
+  };
+  const periods = selectedPeriods(
+    props.data.catalog,
+    form.eligible,
+    props.data.storeCatalog,
+    form.storeProducts,
+  );
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
 
   function payload() {
@@ -229,6 +267,10 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
       googlePlayOfferId: form.googlePlayOfferId.trim() || null,
       appLinks: form.appLinks,
       eligibleStripeProductIds: form.eligible,
+      storeProducts: form.storeProducts.map((row) => ({
+        id: row.id,
+        referralProductId: row.referralProductId,
+      })),
       // The program runs through the chosen day in the admin's time zone. An untouched date
       // keeps its exact moment.
       endsAt:
@@ -248,11 +290,12 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
         className="grid gap-4 md:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault();
+          const terms = discountTerms(discountForm);
           const discount = form.discount
             ? {
-                bps: Math.round(Number(form.discountPercent) * 100),
-                duration: form.discountDuration,
-                months: form.discountDuration === "repeating" ? Number(form.discountMonths) : null,
+                bps: Math.round(terms.percentOff * 100),
+                duration: terms.duration,
+                months: terms.months,
               }
             : null;
           const action: () => Promise<unknown> = p
@@ -399,6 +442,22 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           <span />
         )}
 
+        <div className="grid gap-2 md:col-span-2">
+          <ProgramProductsField
+            stripeCatalog={props.data.catalog}
+            storeCatalog={props.data.storeCatalog}
+            stores={props.data.stores}
+            eligible={form.eligible}
+            onEligible={(eligible) => set({ eligible })}
+            stripeLocked={Boolean(p?.stripeCouponId)}
+            selection={form.storeProducts}
+            onSelection={(storeProducts) => set({ storeProducts })}
+          />
+          {form.discount && !p?.stripeCouponId ? (
+            <p className="text-xs text-muted-foreground">{t("productsLockHint")}</p>
+          ) : null}
+        </div>
+
         <fieldset className="grid gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-4 md:col-span-2">
           {p?.stripeCouponId ? (
             <div className="grid gap-1">
@@ -423,58 +482,29 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
                     : `${t("discountWithoutStripe")} ${t("discountAppHint")}`}
                 </p>
               </div>
+              {p?.couponDuration === "forever" ? (
+                <p className="text-xs text-muted-foreground">{t("discountLegacyForever")}</p>
+              ) : null}
               {form.discount ? (
-                <div
-                  className={`grid gap-3 ${
-                    form.discountDuration === "repeating" ? "sm:grid-cols-3" : "sm:grid-cols-2"
-                  }`}
-                >
-                  <Field label={t("discountPercent")}>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={100}
-                      required
-                      value={form.discountPercent}
-                      onChange={(e) => set({ discountPercent: e.target.value })}
-                    />
-                  </Field>
-                  <Field label={t("discountDuration")}>
-                    <select
-                      className={nativeSelectClass}
-                      value={form.discountDuration}
-                      onChange={(e) =>
-                        set({
-                          discountDuration:
-                            e.target.value === "forever"
-                              ? "forever"
-                              : e.target.value === "repeating"
-                                ? "repeating"
-                                : "once",
-                        })
-                      }
-                    >
-                      <option value="once">{t("once")}</option>
-                      <option value="repeating">{t("repeating")}</option>
-                      <option value="forever">{t("forever")}</option>
-                    </select>
-                  </Field>
-                  {form.discountDuration === "repeating" ? (
-                    <Field label={t("months")}>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={120}
-                        required
-                        value={form.discountMonths}
-                        onChange={(e) => set({ discountMonths: e.target.value })}
-                      />
-                    </Field>
-                  ) : null}
-                </div>
+                <DiscountFields
+                  form={discountForm}
+                  periods={periods}
+                  onChange={(next) =>
+                    set({ discountPercent: next.percent, discountMonths: next.months })
+                  }
+                />
               ) : null}
             </>
           )}
+          {form.discount ? (
+            <DiscountPreview
+              form={discountForm}
+              stripeCatalog={props.data.catalog}
+              eligible={form.eligible}
+              storeCatalog={props.data.storeCatalog}
+              selection={form.storeProducts}
+            />
+          ) : null}
         </fieldset>
 
         <details className="rounded-md border p-3 md:col-span-2">
@@ -563,41 +593,6 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           </label>
           <p className="text-xs text-muted-foreground">{t("appLinksHint")}</p>
         </div>
-
-        <fieldset className="grid gap-1 md:col-span-2">
-          <legend className="mb-1 text-sm font-medium">{t("eligibleProducts")}</legend>
-          {props.data.catalog.length === 0 ? (
-            <p className="text-xs text-muted-foreground">{t("allProducts")}</p>
-          ) : (
-            <>
-              {p?.stripeCouponId ? (
-                <p className="text-xs text-muted-foreground">{t("productsLocked")}</p>
-              ) : form.discount ? (
-                <p className="text-xs text-muted-foreground">{t("productsLockHint")}</p>
-              ) : null}
-              {props.data.catalog
-                .filter((product) => product.active || form.eligible.includes(product.id))
-                .map((product) => (
-                  <label key={product.id} className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      disabled={Boolean(p?.stripeCouponId)}
-                      checked={form.eligible.includes(product.id)}
-                      onChange={(e) =>
-                        set({
-                          eligible: e.target.checked
-                            ? [...form.eligible, product.id]
-                            : form.eligible.filter((id) => id !== product.id),
-                        })
-                      }
-                    />
-                    {product.name}{" "}
-                    <span className="font-mono text-xs text-muted-foreground">{product.id}</span>
-                  </label>
-                ))}
-            </>
-          )}
-        </fieldset>
 
         <div className="flex justify-end gap-2 md:col-span-2">
           <Button type="button" variant="outline" onClick={props.onDone}>

@@ -15,8 +15,20 @@ Statuses: *pending* (applied, waiting for review), *approved* (can get new refer
 SaaS). It is sent in `payout.confirmed` webhooks.
 
 **Program**: a named set of commission terms that partners join: rate, duration, hold period,
-attribution window, optional customer discount and optional eligible Stripe products. One
-program is the default.
+attribution window, optional customer discount and optional eligible products (Stripe, App
+Store, Google Play). One program is the default.
+
+**Customer discount**: a percentage off for the first 1 to 12 months, applied per billing
+period: a yearly plan gets its first year. Separate from the commission duration.
+
+**Store product**: an App Store subscription or a Google Play base plan, imported with its billing
+period so a program can pay on it and discount it.
+
+**Referral product**: a separate App Store subscription, priced like the one it stands in for,
+that referred customers buy; its introductory offer carries the program's discount.
+
+**Store offer**: what the instance creates in a store for a program's product: a Google Play
+developer-determined offer, or App Store introductory offers on the referral product.
 
 **Commission rate**: a percentage of commissionable revenue (basis points, 2000 = 20%) or a flat
 amount per payment in one currency. Flat amounts never convert currencies.

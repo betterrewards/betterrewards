@@ -59,8 +59,13 @@ Stripe Dashboard → Developers → API keys → **Create restricted key**. Set 
 Coupons and Promotion codes need **Write** only if your programs offer a customer discount.
 The instance then creates one Stripe coupon per program and one promotion code per approved
 partner (for example `ADAEXAMPLE`), and deactivates the code when a partner is suspended or the
-program ends. If a program is limited to some products, its coupon applies only to those
-products. Stripe coupons are immutable, so a program's products are locked once it has a coupon.
+program ends. The coupon gives the program's percentage for the first payment (`once`) or the
+first N months (`repeating`, N at most 12): Stripe discounts every invoice dated within those
+months, so a monthly price gets N discounted months and a yearly price its first year. If a
+program is limited to some products, its coupon applies only to those products. Stripe coupons
+are immutable, so a program's discount and products are locked once it has a coupon. The App
+Store and Google Play get the same discount: see
+[Products and store offers](products-and-store-offers.md).
 If the key cannot turn a code off or back on, **Programs** shows a warning and the worker keeps
 retrying. You can also change the code by hand in Stripe, and the warning clears at the next
 sweep.

@@ -238,3 +238,185 @@ describe("@betterrewards/google-play Service Account JWT & API client", () => {
     expect(oauthCalls).toBe(1);
   });
 });
+
+describe("@betterrewards/google-play catalog and offers", () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const account = parseGooglePlayServiceAccountJson(
+    JSON.stringify({
+      client_email: "catalog@example-project.iam.gserviceaccount.com",
+      private_key: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    }),
+  );
+
+  /** Answers OAuth and the given Play routes ("METHOD path-suffix"), recording requests. */
+  function client(routes: Record<string, (url: URL, body: unknown) => Response>) {
+    const calls: { method: string; url: URL; body: unknown }[] = [];
+    const play = createGooglePlayClient({
+      packageName: "com.example.app",
+      serviceAccount: account,
+      fetch: async (input, init) => {
+        const url = new URL(
+          typeof input === "string" ? input : input instanceof URL ? input : input.url,
+        );
+        if (url.hostname === "oauth2.googleapis.com") {
+          return new Response(JSON.stringify({ access_token: "ya29.test", expires_in: 3600 }));
+        }
+        const method = init?.method ?? "GET";
+        const body =
+          typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
+        calls.push({ method, url, body });
+        const key = Object.keys(routes).find((route) => {
+          const [routeMethod, suffix] = route.split(" ");
+          return routeMethod === method && url.pathname.endsWith(suffix ?? "");
+        });
+        return key
+          ? routes[key]!(url, body)
+          : new Response(JSON.stringify({ error: { message: "Not found" } }), { status: 404 });
+      },
+    });
+    return { play, calls };
+  }
+
+  it("lists subscriptions with each base plan's billing period, regions and a US price", async () => {
+    const { play, calls } = client({
+      "GET /applications/com.example.app/subscriptions": (url) =>
+        url.searchParams.get("pageToken")
+          ? new Response(JSON.stringify({ subscriptions: [] }))
+          : new Response(
+              JSON.stringify({
+                subscriptions: [
+                  {
+                    productId: "pro",
+                    listings: [{ languageCode: "en-US", title: "Pro" }],
+                    basePlans: [
+                      {
+                        basePlanId: "monthly",
+                        state: "ACTIVE",
+                        autoRenewingBasePlanType: { billingPeriodDuration: "P1M" },
+                        regionalConfigs: [
+                          { regionCode: "JP", price: { currencyCode: "JPY", units: "1500" } },
+                          {
+                            regionCode: "US",
+                            price: { currencyCode: "USD", units: "9", nanos: 990_000_000 },
+                          },
+                        ],
+                      },
+                      { basePlanId: "prepaid", state: "DRAFT", prepaidBasePlanType: {} },
+                    ],
+                  },
+                ],
+                nextPageToken: "page2",
+              }),
+            ),
+    });
+    expect(await play.listSubscriptions()).toEqual([
+      {
+        productId: "pro",
+        name: "Pro",
+        basePlans: [
+          {
+            basePlanId: "monthly",
+            state: "ACTIVE",
+            billingPeriod: "P1M",
+            regionCodes: ["JP", "US"],
+            referencePrice: {
+              regionCode: "US",
+              price: { currencyCode: "USD", units: "9", nanos: 990_000_000 },
+            },
+          },
+          {
+            basePlanId: "prepaid",
+            state: "DRAFT",
+            billingPeriod: null,
+            regionCodes: [],
+            referencePrice: null,
+          },
+        ],
+      },
+    ]);
+    expect(calls.map((call) => call.url.searchParams.get("pageToken"))).toEqual([null, "page2"]);
+  });
+
+  it("reads the latest regions version from a price conversion", async () => {
+    const { play, calls } = client({
+      "POST /applications/com.example.app/pricing:convertRegionPrices": () =>
+        new Response(JSON.stringify({ regionVersion: { version: "2026/01" } })),
+    });
+    await expect(play.getRegionsVersion()).resolves.toBe("2026/01");
+    expect(calls[0]?.body).toEqual({ price: { currencyCode: "USD", units: "1" } });
+  });
+
+  it("creates a developer-determined percentage offer, activates and deactivates it", async () => {
+    const base = "/applications/com.example.app/subscriptions/pro/basePlans/monthly/offers";
+    const { play, calls } = client({
+      [`POST ${base}`]: (_url, body) =>
+        new Response(JSON.stringify({ ...(body as object), state: "DRAFT" })),
+      [`POST ${base}/br-launch-2000-3:activate`]: () =>
+        new Response(JSON.stringify({ state: "ACTIVE" })),
+      [`POST ${base}/br-launch-2000-3:deactivate`]: () =>
+        new Response(JSON.stringify({ state: "INACTIVE" })),
+      [`GET ${base}/br-launch-2000-3`]: () =>
+        new Response(
+          JSON.stringify({
+            offerId: "br-launch-2000-3",
+            state: "ACTIVE",
+            offerTags: [{ tag: "betterrewards" }],
+          }),
+        ),
+    });
+
+    const created = await play.createDiscountOffer({
+      productId: "pro",
+      basePlanId: "monthly",
+      offerId: "br-launch-2000-3",
+      regionsVersion: "2026/01",
+      regionCodes: ["US", "JP"],
+      phase: { duration: "P1M", recurrenceCount: 3, relativeDiscount: 0.2 },
+      tags: ["betterrewards"],
+    });
+    expect(created).toEqual({
+      offerId: "br-launch-2000-3",
+      state: "DRAFT",
+      tags: ["betterrewards"],
+    });
+    expect(calls[0]?.url.searchParams.get("offerId")).toBe("br-launch-2000-3");
+    expect(calls[0]?.url.searchParams.get("regionsVersion.version")).toBe("2026/01");
+    expect(calls[0]?.body).toMatchObject({
+      packageName: "com.example.app",
+      productId: "pro",
+      basePlanId: "monthly",
+      offerId: "br-launch-2000-3",
+      phases: [
+        {
+          duration: "P1M",
+          recurrenceCount: 3,
+          regionalConfigs: [
+            { regionCode: "US", relativeDiscount: 0.2 },
+            { regionCode: "JP", relativeDiscount: 0.2 },
+          ],
+          otherRegionsConfig: { relativeDiscount: 0.2 },
+        },
+      ],
+      regionalConfigs: [
+        { regionCode: "US", newSubscriberAvailability: true },
+        { regionCode: "JP", newSubscriberAvailability: true },
+      ],
+      offerTags: [{ tag: "betterrewards" }],
+    });
+    // No eligibility rule: the app decides who gets a developer-determined offer.
+    expect(calls[0]?.body).not.toHaveProperty("targeting");
+
+    await play.activateOffer("pro", "monthly", "br-launch-2000-3");
+    await play.deactivateOffer("pro", "monthly", "br-launch-2000-3");
+    expect(
+      calls.slice(1).map((call) => `${call.method} ${call.url.pathname.split("/").pop()}`),
+    ).toEqual(["POST br-launch-2000-3:activate", "POST br-launch-2000-3:deactivate"]);
+
+    await expect(play.getOffer("pro", "monthly", "br-launch-2000-3")).resolves.toEqual({
+      offerId: "br-launch-2000-3",
+      state: "ACTIVE",
+      tags: ["betterrewards"],
+    });
+    await expect(play.getOffer("pro", "monthly", "br-missing")).resolves.toBeNull();
+  });
+});

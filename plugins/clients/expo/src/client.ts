@@ -19,8 +19,8 @@ import type {
   ConversionReportInput,
   ConversionReportResult,
   LinkingLike,
-  MobilePlatform,
   PurchaseAttribution,
+  PurchaseAttributionParams,
   Referral,
 } from "./types.js";
 
@@ -178,10 +178,7 @@ export type BetterRewardsClient = {
    * Returns the referral and offer for a native purchase on iOS or Android. When `platform` is
    * omitted, uses the platform reported by the native Expo module or client options.
    */
-  getPurchaseAttribution(params?: {
-    platform?: MobilePlatform;
-    offerId?: string;
-  }): Promise<PurchaseAttribution | null>;
+  getPurchaseAttribution(params?: PurchaseAttributionParams): Promise<PurchaseAttribution | null>;
   /**
    * Captures the initial URL, subscribes to future URL events, and reads Android Play Install
    * Referrer (no-op on iOS). Returns a cleanup function suitable for `useEffect`.
@@ -526,20 +523,32 @@ export function createBetterRewardsClient(
       const clickId = await client.getClickId();
       const referral = clickId ? await client.getReferral() : null;
 
+      const offers = referral?.mobileOffers;
+      const productId = params?.productId?.trim();
       if (platform === "ios") {
+        const forProduct = productId
+          ? offers?.apple?.find((offer) => offer.productId === productId)?.referralProductId
+          : undefined;
         return {
           platform: "ios",
           clickId,
           referral,
-          offerId: params?.offerId ?? referral?.mobileOffers?.appleOfferId ?? null,
+          offerId: params?.offerId ?? forProduct ?? offers?.appleOfferId ?? null,
         };
       }
 
+      const basePlanId = params?.basePlanId?.trim();
+      const forPlan = productId
+        ? (offers?.googlePlay?.find(
+            (offer) =>
+              offer.productId === productId && (!basePlanId || offer.basePlanId === basePlanId),
+          )?.offerId ?? undefined)
+        : undefined;
       return {
         platform: "android",
         clickId,
         referral,
-        offerId: params?.offerId ?? referral?.mobileOffers?.googlePlayOfferId ?? null,
+        offerId: params?.offerId ?? forPlan ?? offers?.googlePlayOfferId ?? null,
       };
     },
 

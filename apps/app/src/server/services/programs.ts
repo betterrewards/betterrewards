@@ -4,10 +4,16 @@ import {
   createId,
   validateCommissionRule,
 } from "@betterrewards/core";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-import type { Database } from "../db/index";
-import { programEligibleProducts, programs } from "../db/schema/index";
+import { MAX_DISCOUNT_MONTHS } from "../../lib/referral-discount";
+import type { Database, Executor } from "../db/index";
+import {
+  programEligibleProducts,
+  programStoreProducts,
+  programs,
+  storeProducts,
+} from "../db/schema/index";
 import type { StripeAccount } from "../stripe/account";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
@@ -28,15 +34,37 @@ const durationSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("lifetime") }),
 ]);
 
+/**
+ * The customer discount: a percentage for the first payment ("once") or the first `months`
+ * months ("repeating"), at most a year. Each store applies it per billing period: a yearly plan
+ * gets its first year. Programs from before the limit may still have "forever".
+ */
 const discountSchema = z
   .object({
     bps: z.number().int().min(1).max(10_000),
     duration: z.enum(["once", "forever", "repeating"]),
-    months: z.number().int().min(1).max(120).nullable(),
+    months: z.number().int().min(1).max(MAX_DISCOUNT_MONTHS).nullable(),
   })
   .refine((d) => (d.duration === "repeating") === (d.months !== null), {
     message: "months is required for a repeating discount (and only then)",
+  })
+  .refine((d) => d.duration !== "forever", {
+    message: `A customer discount lasts at most ${MAX_DISCOUNT_MONTHS} months`,
   });
+
+/**
+ * App Store / Google Play products the program pays on and discounts. An App Store product
+ * names the referral product referred customers buy, whose introductory offer carries the
+ * discount (null = commissions only).
+ */
+const storeProductsSchema = z
+  .array(
+    z.object({
+      id: z.string().min(1).max(64),
+      referralProductId: z.string().min(1).max(64).nullable().optional(),
+    }),
+  )
+  .max(200);
 
 export const programInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -64,6 +92,8 @@ export const programInputSchema = z.object({
   /** Short links send phone visitors to the owner's app once it is set up (default on). */
   appLinks: z.boolean().optional(),
   eligibleStripeProductIds: z.array(z.string().regex(/^prod_[A-Za-z0-9]+$/)).max(200),
+  /** Omitted = none on create, unchanged on update. */
+  storeProducts: storeProductsSchema.optional(),
   endsAt: z.coerce.date().nullable().optional(),
   isDefault: z.boolean().optional(),
 });
@@ -105,15 +135,93 @@ function assertValidRule(rate: CommissionRate, duration: CommissionDuration, hol
   }
 }
 
+/** The discount rules for any caller, not only the validated API: at most a year, with an end. */
+function assertValidDiscount(discount: ProgramInput["discount"] | undefined) {
+  if (!discount) return;
+  if (discount.duration === "forever" || (discount.months ?? 1) > MAX_DISCOUNT_MONTHS) {
+    throw new ServiceError(
+      "invalid_discount",
+      `A customer discount lasts at most ${MAX_DISCOUNT_MONTHS} months`,
+    );
+  }
+}
+
 export async function listPrograms(db: Database) {
   const rows = await db.select().from(programs).orderBy(asc(programs.createdAt));
-  const eligible = await db.select().from(programEligibleProducts);
+  const [eligible, store] = await Promise.all([
+    db.select().from(programEligibleProducts),
+    db.select().from(programStoreProducts),
+  ]);
   return rows.map((program) => ({
     ...program,
     eligibleStripeProductIds: eligible
       .filter((row) => row.programId === program.id)
       .map((row) => row.stripeProductId),
+    storeProducts: store
+      .filter((row) => row.programId === program.id)
+      .map((row) => ({ id: row.storeProductId, referralProductId: row.referralProductId })),
   }));
+}
+
+type StoreSelection = z.infer<typeof storeProductsSchema>;
+
+/**
+ * Checks the selection against the imported catalog: known products, and for the App Store a
+ * referral product that is another App Store subscription with the same billing period.
+ */
+async function assertStoreSelection(db: Executor, selection: StoreSelection) {
+  const ids = [
+    ...new Set(
+      selection.flatMap((row) => [
+        row.id,
+        ...(row.referralProductId ? [row.referralProductId] : []),
+      ]),
+    ),
+  ];
+  if (ids.length === 0) return;
+  const known = new Map(
+    (await db.select().from(storeProducts).where(inArray(storeProducts.id, ids))).map((row) => [
+      row.id,
+      row,
+    ]),
+  );
+  for (const row of selection) {
+    const product = known.get(row.id);
+    if (!product) throw new ServiceError("unknown_store_product", "Import the store catalog again");
+    if (!row.referralProductId) continue;
+    const referral = known.get(row.referralProductId);
+    if (product.provider !== "apple_iap" || referral?.provider !== "apple_iap") {
+      throw new ServiceError(
+        "invalid_referral_product",
+        "Only App Store products have a referral product",
+      );
+    }
+    if (referral.id === product.id) {
+      throw new ServiceError(
+        "invalid_referral_product",
+        "The referral product must be a separate subscription: its introductory offer goes to everyone who buys it",
+      );
+    }
+    if (referral.billingPeriod !== product.billingPeriod) {
+      throw new ServiceError(
+        "invalid_referral_product",
+        "The referral product must bill over the same period as the product it stands in for",
+      );
+    }
+  }
+}
+
+async function writeStoreSelection(db: Executor, programId: string, selection: StoreSelection) {
+  await db.delete(programStoreProducts).where(eq(programStoreProducts.programId, programId));
+  const unique = [...new Map(selection.map((row) => [row.id, row])).values()];
+  if (unique.length === 0) return;
+  await db.insert(programStoreProducts).values(
+    unique.map((row) => ({
+      programId,
+      storeProductId: row.id,
+      referralProductId: row.referralProductId ?? null,
+    })),
+  );
 }
 
 export async function getProgramBySlug(db: Database, slug: string) {
@@ -135,6 +243,8 @@ export async function createProgram(
 ) {
   assertValidRule(input.rate, input.duration, input.holdDays);
   assertFutureEnd(input.endsAt, null);
+  assertValidDiscount(input.discount);
+  if (input.storeProducts) await assertStoreSelection(db, input.storeProducts);
   const id = createId("prg");
   // Checked first: a Stripe coupon cannot be taken back if the insert then fails.
   const slug = await resolveSlug(db, input.slug, input.name, id);
@@ -183,6 +293,7 @@ export async function createProgram(
         })),
       );
     }
+    if (input.storeProducts?.length) await writeStoreSelection(tx, id, input.storeProducts);
     await recordAudit(tx, {
       type: "program.created",
       actorUserId,
@@ -216,6 +327,8 @@ export async function updateProgram(
   await db.transaction(async (tx) => {
     const [existing] = await tx.select().from(programs).where(eq(programs.id, programId));
     if (!existing) throw notFound("Program");
+    // A coupon's terms are fixed, so only a discount that would be applied is checked.
+    if (!existing.stripeCouponId) assertValidDiscount(input.discount);
     assertFutureEnd(input.endsAt, existing.endsAt);
     if (existing.stripeCouponId) {
       const current = await tx
@@ -264,6 +377,10 @@ export async function updateProgram(
         ...(input.isDefault ? { isDefault: true } : {}),
       })
       .where(eq(programs.id, programId));
+    if (input.storeProducts !== undefined) {
+      await assertStoreSelection(tx, input.storeProducts);
+      await writeStoreSelection(tx, programId, input.storeProducts);
+    }
     await tx
       .delete(programEligibleProducts)
       .where(eq(programEligibleProducts.programId, programId));

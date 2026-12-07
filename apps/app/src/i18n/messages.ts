@@ -61,6 +61,8 @@ export const en = {
     processed: "Processed",
     ignored: "Ignored",
     succeeded: "Delivered",
+    unsupported: "Not possible",
+    removed: "Removed",
   },
   login: {
     title: "Sign in.",
@@ -312,10 +314,10 @@ export const en = {
       "Optional. After this day the program takes no new customers; existing ones keep earning.",
     appleOfferId: "App Store referral product ID",
     appleOfferIdHint:
-      "Optional. A subscription in App Store Connect with an introductory offer (e.g. pro_yearly_referral). iOS paywalls sell it to customers with this program's codes; commissions still follow this program's terms.",
+      "Optional, for products not picked above: a subscription in App Store Connect with an introductory offer you set up yourself (e.g. pro_yearly_referral). iOS paywalls sell it to customers with this program's codes; commissions still follow this program's terms.",
     googlePlayOfferId: "Google Play offer ID",
     googlePlayOfferIdHint:
-      "Optional. A developer-determined offer on your subscription's base plan (e.g. partner-20-off). Android paywalls apply it for this program's codes; commissions still follow this program's terms.",
+      "Optional, for products not picked above: a developer-determined offer you set up yourself on your subscription's base plan (e.g. partner-20-off). Android paywalls apply it for this program's codes; commissions still follow this program's terms.",
     mobileOffers: "Mobile offers",
     appLinks: "Send phone visitors to the app",
     appLinksHint:
@@ -356,21 +358,102 @@ export const en = {
     discount: "Customer discount",
     discountHint: "Offer referred buyers an automatic discount to boost partner conversions.",
     discountPercent: "Discount %",
-    discountDuration: "Applies to",
-    once: "First payment only",
-    forever: "Every payment",
-    repeating: "Payments for N months",
     discountLocked: "Discount terms cannot change after creation (Stripe coupons are immutable).",
-    eligibleProducts: "Eligible Stripe products",
-    allProducts: "All products (import your catalog on the Stripe page to restrict)",
+    eligibleProducts: "Eligible products",
+    allProducts: "All Stripe products (import your catalog on the Stripe page to pick some)",
     joinLink: "Join link",
     previewJoin: "Preview join page",
     defaultName: "Partner Program",
     needsStripe: "A discount needs STRIPE_API_KEY with Coupons: Write.",
     discountAppHint:
-      'Partner short links show it on phones too (for example "20% off your first payment"): give the same offer to the App Store referral product and the Google Play offer below.',
+      'Partner short links show it on phones too (for example "20% off your first 3 months"). For the App Store and Google Play products picked below, the instance sets the offer up in the stores; for others, set it up yourself and enter it under Mobile offers.',
     discountWithoutStripe:
       "Without Stripe it is not applied on the web; it is shown on the app link page, and can still be changed later.",
+    discountMonths: "Months discounted",
+    discountMonthsHint:
+      "1 = the first payment only. At most 12: yearly plans get their first year, monthly plans the first N months.",
+    discountLegacyForever:
+      "This program gives the discount on every payment, which the App Store and Google Play cannot offer. Saving it with a discount sets it to at most 12 months.",
+    products: "Products",
+    productsHint:
+      "What the program pays on and discounts. Nothing picked in a store: every product there earns commissions, and nothing is discounted there.",
+    storeStripe: "Stripe",
+    storeAppStore: "App Store",
+    storeGooglePlay: "Google Play",
+    appleNotConnected:
+      "Add an App Store Connect API key (Team key, App Manager role) to the App Store connection to import its subscriptions and give the discount as an introductory offer.",
+    googleNotConnected:
+      "Connect Google Play to import its base plans and give the discount as a developer-determined offer.",
+    noStoreProducts: "No products imported yet.",
+    importStoreCatalog: "Import App Store and Google Play products",
+    storeCatalogImported: "Products imported",
+    referralProduct: "Referral product",
+    referralProductHint:
+      "A separate subscription in the same group, with the same price and period. Referred customers buy it, and its introductory offer carries the discount. It must have no introductory offer of its own in the countries you want discounted.",
+    noReferralProduct: "None (commissions only, no discount)",
+    addProduct: "Add a product…",
+    addAnotherProduct: "Add another product…",
+    removeProduct: "Remove",
+    periodOther: "Other billing",
+    stripeWholeProduct:
+      "Stripe products are picked as a whole: a product's monthly and yearly prices count together.",
+    preview: "What customers pay",
+    previewProduct: "Product",
+    previewPeriod: "Billing",
+    previewRegular: "Price",
+    previewDiscounted: "With the discount",
+    previewFor: "For",
+    previewApprox: "rounded to App Store price points",
+    storeOffers: "Store offers",
+    retrySync: "Sync again",
+    syncQueued: "Sync queued",
+    offerTerritories:
+      "{count, plural, one {# country} other {# countries}}, {min}–{max}% off after App Store price points",
+    offerOtherOffer:
+      "{count, plural, one {# country was} other {# countries were}} left out: the referral product already has an introductory offer there",
+    offerNoLowerPrice:
+      "{count, plural, one {# country has} other {# countries have}} no lower price point for this discount",
+    offerPriceMismatch:
+      "The referral product's price differs from the product's in {count, plural, one {# country} other {# countries}}",
+    offerStoreMessage: "Store message: {message}",
+    offerError: {
+      not_connected:
+        "This store is not connected, or the App Store has no App Store Connect API key. Connect it under Integrations, then sync again.",
+      permission_google_play:
+        "The service account may not manage this app's offers: give it Manage store presence in Play Console (Users and permissions), then sync again. New permissions can take up to a day.",
+      permission_apple_iap:
+        "The App Store Connect API key may not change this app's subscriptions: it needs the App Manager role. Create a new key with that role and upload it.",
+      duration_unsupported:
+        "The store does not accept this discount length for the subscription's billing period.",
+      catalog_stale:
+        "The product is no longer in the store as imported: import the products again, then sync again.",
+      referral_no_prices:
+        "The referral product has no prices yet: give it the same prices as the product in App Store Connect, then sync again.",
+      no_territory:
+        "No country could get the offer: the referral product already has an introductory offer everywhere, or no lower price point fits the discount.",
+      territories_failed:
+        "Some countries could not get the offer; the others have it. Sync again to retry them.",
+      take_down_failed:
+        "The previous offer could not be taken down, so the new terms were not applied yet. Sync again.",
+      rate_limited: "The store is limiting requests: sync again in a few minutes.",
+      store_unavailable: "The store had a temporary error: sync again later.",
+      invalid_request: "The store refused the request; its message is below.",
+      unknown: "Something went wrong; the store's message is below.",
+    },
+    period: {
+      none: "No billing period",
+      P1W: "Weekly",
+      P1M: "Monthly",
+      P2M: "Every 2 months",
+      P3M: "Quarterly",
+      P6M: "Every 6 months",
+      P1Y: "Yearly",
+    },
+    unsupported: {
+      discount_forever: "A discount without end cannot be given in the stores",
+      unsupported_period: "No billing period this discount can follow",
+      too_many_periods: "Too many billing periods for the store",
+    },
   },
   commissions: {
     title: "Commissions",
@@ -981,21 +1064,43 @@ export const en = {
     envDocker: "Docker Compose: add them to .env, then run docker compose up -d.",
   },
   appleIap: {
+    setupCreateKey: "1. Create an App Store Connect API key",
+    setupCreateKeyHint:
+      "In Team Keys, click +, name it (for example betterrewards) and give it the App Manager role. Download the .p8 file: Apple lets you download it only once. This one key verifies purchases, imports your subscriptions, gives programs' discounts as introductory offers and checks that App Store Server Notifications are on. In-App Purchase keys are not accepted.",
+    setupOpenKeys: "Open Team Keys in App Store Connect",
+    setupUploadKey: "2. Upload the .p8 file",
+    setupUploadKeyHint: "Keep the file name Apple gave it (AuthKey_….p8): it carries the Key ID.",
+    setupKeyDetected: "Key {keyId} is ready: save to connect.",
+    setupKeySaved: "Saved: key {keyId}. Upload another .p8 to replace it.",
+    setupIapKeyRejected:
+      "This is an In-App Purchase key (SubscriptionKey_….p8). It cannot import products or manage offers: create an App Store Connect API key under Team Keys (step 1) and upload its AuthKey_….p8.",
+    setupUnknownKeyFile:
+      "The file was renamed, so its Key ID is unknown: enter it under Enter the key by hand.",
+    setupIssuer: "3. Issuer ID",
+    setupIssuerHint: "The ID above the list of keys on the same page, shared by all your keys.",
+    setupApp: "4. Your app",
+    setupPickApp: "Choose the app",
+    setupLoadApps: "Choose from App Store Connect",
+    setupAppHint:
+      "Its bundle ID (Apps → your app → App Information). Once the key is saved you can pick the app instead.",
+    setupManual: "Enter the key by hand",
+    notificationsMissing:
+      "Your app has no App Store Server Notifications URL for {envs}. Apple keeps no notification history without one, so renewals and refunds there cannot be reconciled. Set one in App Store Connect (Apps → your app → App Information → App Store Server Notifications, Version 2): your own backend's, or {url}. BetterRewards never changes it.",
+    notificationEnv: { production: "production", sandbox: "sandbox" },
     pageTitle: "Apple App Store (iOS StoreKit 2)",
     pageDescription:
       "Verify Apple-signed transactions on demand via POST /api/track/conversion for instant attribution, plus twice-daily Get Notification History reconciliation for renewals and refunds — without touching your existing App Store Server Notification URL.",
-    enable: "Enable Apple IAP attribution",
+    enable: "Track App Store purchases",
     managedByEnv: "Managed by APPLE_IAP_* environment variables. Remove them to edit here.",
     environment: "Environment",
     sandbox: "Sandbox",
     live: "Production (Live)",
     bundleId: "Bundle ID",
-    keyId: "In-App Purchase Key ID",
-    issuerId: "Issuer ID",
-    privateKey: "In-App Purchase Private Key (.p8)",
+    keyId: "Key ID",
+    privateKey: "Private key (.p8)",
     savedEncrypted: "(saved encrypted; leave blank to keep)",
     privateKeyHint:
-      "Required even without an Apple webhook: signs JWTs for Get Transaction Info (first-purchase verification) and Get Notification History (12h renewal/refund sync). Not needed if you use RevenueCat.",
+      "The App Store Connect API key signs Get Transaction Info (verifying purchases) and Get Notification History (the 12-hour renewal and refund sync). Not needed if you use RevenueCat.",
     verify: "Verify credentials",
     disconnect: "Disconnect",
     syncHistory: "Sync history now",
@@ -1004,8 +1109,8 @@ export const en = {
     syncSkipped: "Apple IAP is not enabled or missing credentials.",
     synced:
       "Notification history synced: {fetched} fetched, {processed} processed, {duplicates} duplicate(s){failed, plural, =0 {} other {, # failed}}.",
-    step1: "1. Apple .p8 API credentials",
-    step2: "2. Report transactions from your app",
+    step1: "App Store connection",
+    step2: "In your app: report transactions",
     cardCredentials: "Credentials & reconciliation",
     cardIntegration: "Transaction API & iOS setup",
     integrationIntro:
@@ -1023,7 +1128,7 @@ export const en = {
     pageTitle: "Google Play Billing (Android)",
     pageDescription:
       "Verify Android purchases on demand via POST /api/track/conversion (subscriptionsv2.get + orders.get for exact paid totals) with twice-daily renewal and voided-purchase reconciliation, plus optional Cloud Pub/Sub real-time push.",
-    enable: "Enable Google Play attribution",
+    enable: "Track Google Play purchases",
     managedByEnv: "Managed by GOOGLE_PLAY_* environment variables. Remove them to edit here.",
     environment: "Environment",
     sandbox: "Sandbox (accept License Testing orders)",
@@ -1039,8 +1144,8 @@ export const en = {
     syncSkipped: "Google Play is not enabled or missing credentials.",
     synced:
       "Reconciliation complete: {voidedFetched} voided ({voidedProcessed} new), {subscriptionsChecked} due subscriptions checked ({subscriptionsUpdated} updated){failed, plural, =0 {} other {, # failed}}.",
-    step1: "1. Google Play Service Account",
-    step2: "2. Report purchaseToken from your app",
+    step1: "Google Play connection",
+    step2: "In your app: report purchaseToken",
     cardCredentials: "Credentials & reconciliation",
     cardIntegration: "Purchase API & Android setup",
     integrationIntro:
@@ -1053,6 +1158,31 @@ export const en = {
       "No Play Console change needed. If you already have a Pub/Sub Topic, simply add a second Push Subscription on the same Topic pointing to this URL for instant renewal and refund delivery.",
     rotateToken: "Rotate webhook token",
     logTitle: "Google Play transaction & sync log",
+    setupServiceAccount: "1. Create the service account",
+    setupServiceAccountHint:
+      "Open Google Cloud Shell in the Google Cloud project linked to your Play account, choose that project (gcloud config set project …), paste the script and press Enter. It enables the Google Play Android Developer API, creates the service account betterrewards-play, and prints its email and its JSON key.",
+    setupOpenCloudShell: "Open Google Cloud Shell",
+    setupCopyScript: "Copy the script",
+    setupShowScript: "Show the script",
+    setupManualLinks: "Prefer the console?",
+    setupEnableApi: "Enable the Google Play Android Developer API",
+    setupServiceAccounts: "Service accounts → Create → Keys → Add key → JSON",
+    setupInvite: "2. Add it to Play Console",
+    setupInviteNoEmail: "Its email appears here once you paste the JSON key below.",
+    setupDeveloperId:
+      "Your Play Console address or developer account ID (optional, for a direct link)",
+    setupOpenPlayUsers: "Open Users and permissions",
+    setupInviteSteps:
+      "Invite new users → paste the service account's email → App permissions → add your app, with:",
+    permissionAppInfo: "View app information and download bulk reports (read-only)",
+    permissionFinancial: "View financial data, orders, and cancellation survey responses",
+    permissionOrders: "Manage orders and subscriptions",
+    permissionStorePresence:
+      "Manage store presence (only to give programs' discounts as Google Play offers)",
+    setupInviteDelay:
+      "Invite user, then Send invite. Google can take from minutes to a day to apply new permissions: if Verify fails with a permission error, try again later.",
+    setupPaste: "3. Paste the key and your package name",
+    setupPasteHint: "The whole JSON key the script printed, and your app's package name.",
   },
   revenueCat: {
     pageTitle: "RevenueCat",
@@ -1810,6 +1940,8 @@ export const zh: DeepStrings<Messages> = {
     processed: "已处理",
     ignored: "已忽略",
     succeeded: "已送达",
+    unsupported: "无法设置",
+    removed: "已撤下",
   },
   login: {
     title: "登录。",
@@ -2051,10 +2183,10 @@ export const zh: DeepStrings<Messages> = {
     endsOnHint: "可选。这天之后计划不再接收新客户，已有客户继续产生佣金。",
     appleOfferId: "App Store 推荐商品 ID",
     appleOfferIdHint:
-      "可选。App Store Connect 中带推介促销优惠的订阅商品（例如 pro_yearly_referral）。客户用这个计划的推荐码时，iOS 付费墙改卖这个商品；佣金仍按这个计划的规则计算。",
+      "可选，用于上面没有选中的商品：你自己在 App Store Connect 里设置好推介促销优惠的订阅商品（例如 pro_yearly_referral）。客户用这个计划的推荐码时，iOS 付费墙改卖这个商品；佣金仍按这个计划的规则计算。",
     googlePlayOfferId: "Google Play 优惠 ID",
     googlePlayOfferIdHint:
-      "可选。订阅基础方案下的开发者自定义优惠（例如 partner-20-off）。客户用这个计划的推荐码时，Android 付费墙使用这个优惠；佣金仍按这个计划的规则计算。",
+      "可选，用于上面没有选中的商品：你自己在订阅基础方案下设置的开发者自定义优惠（例如 partner-20-off）。客户用这个计划的推荐码时，Android 付费墙使用这个优惠；佣金仍按这个计划的规则计算。",
     mobileOffers: "移动端优惠",
     appLinks: "手机访客跳转到 App",
     appLinksHint:
@@ -2090,21 +2222,91 @@ export const zh: DeepStrings<Messages> = {
     discount: "客户折扣",
     discountHint: "为通过推广链接来的买家自动提供折扣，显著提升推广转化率。",
     discountPercent: "折扣 %",
-    discountDuration: "折扣范围",
-    once: "仅首次付款",
-    forever: "每一笔付款",
-    repeating: "N 个月内的付款",
     discountLocked: "折扣条款创建后不能修改（Stripe 优惠券不可编辑）。",
-    eligibleProducts: "参与计佣的 Stripe 商品",
-    allProducts: "全部商品（在 Stripe 页面导入商品后可限定范围）",
+    eligibleProducts: "参与计佣的商品",
+    allProducts: "全部 Stripe 商品（在 Stripe 页面导入商品后可以挑选）",
     joinLink: "加入链接",
     previewJoin: "预览加入页",
     defaultName: "合作伙伴计划",
     needsStripe: "设置折扣需要配置带 Coupons: Write 权限的 STRIPE_API_KEY。",
     discountAppHint:
-      "手机访客打开推广短链时也会看到它（例如「首期 8 折」）：请在下面的 App Store 推荐商品和 Google Play 优惠里设置相同的优惠。",
+      "手机访客打开推广短链时也会看到它（例如「前 3 个月 8 折」）。对下面选中的 App Store 和 Google Play 商品，系统会自动在商店里设置优惠；其他商品请自行设置，并填在「移动端优惠」里。",
     discountWithoutStripe:
       "没有连接 Stripe 时，网页上不会应用这个折扣，只显示在 App 推荐页上，之后也可以修改。",
+    discountMonths: "打折月数",
+    discountMonthsHint: "填 1 表示只打首期。最多 12 个月：年付按首年打折，月付按前 N 个月打折。",
+    discountLegacyForever:
+      "这个计划对每一次付款都打折，App Store 和 Google Play 不支持这种折扣。带折扣保存时，折扣会改为最多 12 个月。",
+    products: "商品",
+    productsHint:
+      "这个计划对哪些商品计佣和打折。某个商店一个都不选时：该商店的所有商品都计佣，但都不打折。",
+    storeStripe: "Stripe",
+    storeAppStore: "App Store",
+    storeGooglePlay: "Google Play",
+    appleNotConnected:
+      "在 App Store 连接里添加 App Store Connect API 密钥（团队密钥，App Manager 角色）后，才能导入订阅，并用推介促销优惠提供折扣。",
+    googleNotConnected: "连接 Google Play 后，才能导入基础方案，并用开发者自定义优惠提供折扣。",
+    noStoreProducts: "还没有导入商品。",
+    importStoreCatalog: "导入 App Store 和 Google Play 商品",
+    storeCatalogImported: "商品已导入",
+    referralProduct: "推荐版商品",
+    referralProductHint:
+      "同一订阅群组里另一个价格和周期相同的订阅。推荐来的客户购买它，它的推介促销优惠就是推荐折扣。在需要打折的国家或地区，它自己不能已有推介促销优惠。",
+    noReferralProduct: "不设（只计佣，不打折）",
+    addProduct: "添加商品…",
+    addAnotherProduct: "再添加一个商品…",
+    removeProduct: "移除",
+    periodOther: "其他计费方式",
+    stripeWholeProduct: "Stripe 按商品选择：同一个商品的月付和年付价格会一起生效。",
+    preview: "客户实际支付",
+    previewProduct: "商品",
+    previewPeriod: "计费周期",
+    previewRegular: "原价",
+    previewDiscounted: "折扣价",
+    previewFor: "折扣时长",
+    previewApprox: "按 App Store 价格档位取整",
+    storeOffers: "商店优惠",
+    retrySync: "重新同步",
+    syncQueued: "已加入同步队列",
+    offerTerritories: "{count} 个国家或地区，按 App Store 价格档位实际优惠 {min}%–{max}%",
+    offerOtherOffer: "{count} 个国家或地区已跳过：推荐版商品在那里已有推介促销优惠",
+    offerNoLowerPrice: "{count} 个国家或地区没有适合这个折扣的更低价格档位",
+    offerPriceMismatch: "推荐版商品在 {count} 个国家或地区的价格与原商品不同",
+    offerStoreMessage: "商店原始报错：{message}",
+    offerError: {
+      not_connected:
+        "这个商店还没连接，或者 App Store 还没有 App Store Connect API 密钥。请在「集成」里连接后再重新同步。",
+      permission_google_play:
+        "服务账号没有管理这个 App 优惠的权限：请在 Play Console 的「用户和权限」里给它加上「管理商店发布信息」，然后重新同步。新权限生效可能需要一天。",
+      permission_apple_iap:
+        "App Store Connect API 密钥无权修改这个 App 的订阅：它需要 App Manager 角色。请用这个角色新建一把密钥并上传。",
+      duration_unsupported: "商店不接受这个订阅计费周期下的这种折扣时长。",
+      catalog_stale: "商店里已经找不到导入时的这个商品：请重新导入商品，然后重新同步。",
+      referral_no_prices:
+        "推荐版商品还没有设置价格：请在 App Store Connect 里给它设置和原商品相同的价格，然后重新同步。",
+      no_territory:
+        "没有任何国家或地区能设置这个优惠：推荐版商品在所有地区都已有推介促销优惠，或者没有适合这个折扣的更低价格档位。",
+      territories_failed: "部分国家或地区没能设置优惠，其余已经生效。重新同步会再试一次。",
+      take_down_failed: "之前的优惠没能撤下，所以新条款还没生效。请重新同步。",
+      rate_limited: "商店正在限制请求频率：请过几分钟再同步。",
+      store_unavailable: "商店暂时出错：请稍后再同步。",
+      invalid_request: "商店拒绝了这次请求，原始报错见下方。",
+      unknown: "出了点问题，商店的原始报错见下方。",
+    },
+    period: {
+      none: "无计费周期",
+      P1W: "周付",
+      P1M: "月付",
+      P2M: "双月付",
+      P3M: "季付",
+      P6M: "半年付",
+      P1Y: "年付",
+    },
+    unsupported: {
+      discount_forever: "商店不支持没有结束时间的折扣",
+      unsupported_period: "没有可对应这个折扣的计费周期",
+      too_many_periods: "折扣覆盖的计费周期超过了商店上限",
+    },
   },
   commissions: {
     title: "佣金",
@@ -2686,21 +2888,42 @@ export const zh: DeepStrings<Messages> = {
     envDocker: "Docker Compose：写进 .env，然后运行 docker compose up -d。",
   },
   appleIap: {
+    setupCreateKey: "1. 创建 App Store Connect API 密钥",
+    setupCreateKeyHint:
+      "在「团队密钥」里点 +，起个名字（例如 betterrewards），角色选 App Manager。下载 .p8 文件：Apple 只允许下载一次。这一把密钥就能校验购买、导入订阅、用推介促销优惠提供计划折扣，并检查 App Store 服务器通知是否已开启。不支持 In-App Purchase 密钥。",
+    setupOpenKeys: "在 App Store Connect 打开团队密钥",
+    setupUploadKey: "2. 上传 .p8 文件",
+    setupUploadKeyHint: "保留 Apple 给的文件名（AuthKey_….p8）：里面带着 Key ID。",
+    setupKeyDetected: "密钥 {keyId} 已就绪：保存即可连接。",
+    setupKeySaved: "已保存：密钥 {keyId}。上传新的 .p8 即可替换。",
+    setupIapKeyRejected:
+      "这是 In-App Purchase 密钥（SubscriptionKey_….p8），不能导入商品和设置优惠。请在「团队密钥」里创建 App Store Connect API 密钥（第 1 步），并上传它的 AuthKey_….p8。",
+    setupUnknownKeyFile:
+      "从文件名看不出是哪种密钥，将按团队密钥使用。请在「手动填写密钥」里填上它的 Key ID。",
+    setupIssuer: "3. Issuer ID",
+    setupIssuerHint: "就在同一页面密钥列表上方，所有密钥共用这一个 ID。",
+    setupApp: "4. 你的 App",
+    setupPickApp: "选择 App",
+    setupLoadApps: "从 App Store Connect 选择",
+    setupAppHint: "填 Bundle ID（App → 你的 App → App 信息）。保存密钥后，可以直接从列表里选。",
+    setupManual: "手动填写密钥",
+    notificationsMissing:
+      "你的 App 在{envs}环境没有设置 App Store 服务器通知地址。没有它，Apple 不会记录通知历史，这些环境的续订和退款就无法对账。请在 App Store Connect 里设置（App → 你的 App → App 信息 → App Store 服务器通知，版本 2）：可以用你自己后端的地址，也可以用 {url}。BetterRewards 不会修改这个设置。",
+    notificationEnv: { production: "生产", sandbox: "沙盒" },
     pageTitle: "Apple App Store（iOS StoreKit 2）",
     pageDescription:
       "主力通过 POST /api/track/conversion 反查 Apple 签名交易实现首购秒级归因，并每 12 小时自动拉取 Apple Get Notification History 对账续费与退款，无需抢占你主后端的 App Store 通知 URL。",
-    enable: "启用 Apple IAP 归因",
+    enable: "追踪 App Store 购买",
     managedByEnv: "当前由环境变量 APPLE_IAP_* 接管配置，如需在页面修改请先移除环境变量。",
     environment: "运行环境",
     sandbox: "沙盒（Sandbox）",
     live: "正式环境（Live）",
     bundleId: "Bundle ID",
-    keyId: "In-App Purchase 密钥 ID",
-    issuerId: "Issuer ID",
-    privateKey: "In-App Purchase 私钥（.p8）",
+    keyId: "Key ID",
+    privateKey: "私钥（.p8）",
     savedEncrypted: "（已加密保存，留空则保持不变）",
     privateKeyHint:
-      "即使不监听 Apple Webhook 也需要 .p8：用于签发 JWT 调用 Apple Get Transaction Info（防作弊核验首购）与 Get Notification History（每 12 小时对账续费/退款）。若使用 RevenueCat 则无需 .p8。",
+      "App Store Connect API 密钥用于调用 Get Transaction Info（校验购买）和 Get Notification History（每 12 小时对账续订和退款）。使用 RevenueCat 则不需要。",
     verify: "校验 API 凭据",
     disconnect: "断开连接",
     syncHistory: "立即同步历史通知",
@@ -2709,8 +2932,8 @@ export const zh: DeepStrings<Messages> = {
     syncSkipped: "Apple IAP 尚未启用或凭据不完整，无法同步。",
     synced:
       "历史通知同步完成：拉取 {fetched} 条，新处理 {processed} 条，去重 {duplicates} 条{failed, plural, =0 {} other {，失败 # 条}}。",
-    step1: "1. 配置 Apple .p8 API 凭据",
-    step2: "2. App 端上报交易（无需改 Webhook）",
+    step1: "App Store 连接",
+    step2: "App 端：上报交易（无需改 Webhook）",
     cardCredentials: "Apple 凭据与对账",
     cardIntegration: "交易上报接口与 iOS 接入",
     integrationIntro:
@@ -2727,7 +2950,7 @@ export const zh: DeepStrings<Messages> = {
     pageTitle: "Google Play Billing（Android）",
     pageDescription:
       "主力通过 POST /api/track/conversion 反查 Google Play Developer API（subscriptionsv2.get + orders.get）核验真实实付金额，后台每 12 小时自动定点对账到期续订与退款，可选接入 Cloud Pub/Sub 实时加速。",
-    enable: "启用 Google Play 归因",
+    enable: "追踪 Google Play 购买",
     managedByEnv: "当前由环境变量 GOOGLE_PLAY_* 接管配置，如需在页面修改请先移除环境变量。",
     environment: "运行环境",
     sandbox: "Sandbox（接收许可测试订单）",
@@ -2743,8 +2966,8 @@ export const zh: DeepStrings<Messages> = {
     syncSkipped: "Google Play 尚未启用或凭据不完整，无法同步。",
     synced:
       "对账完成：拉取退款 {voidedFetched} 条（新处理 {voidedProcessed}），到期订阅核查 {subscriptionsChecked} 条（更新 {subscriptionsUpdated}）{failed, plural, =0 {} other {，失败 # 条}}。",
-    step1: "1. 配置 Google Play Service Account",
-    step2: "2. App 端上报 purchaseToken（零 Pub/Sub 即用）",
+    step1: "Google Play 连接",
+    step2: "App 端：上报 purchaseToken（无需 Pub/Sub）",
     cardCredentials: "Google Play 凭据与对账",
     cardIntegration: "交易上报接口与 Android 接入",
     integrationIntro:
@@ -2755,6 +2978,28 @@ export const zh: DeepStrings<Messages> = {
     webhookHint:
       "无需修改 Play Console 里的 Topic。如果你已有 Pub/Sub Topic，只需在 GCP 控制台为同一个 Topic 新增一个 Push Subscription 指向下方 URL，即可实现续费/退款秒级到达。",
     rotateToken: "轮换 Webhook Token",
+    setupServiceAccount: "1. 创建服务账号",
+    setupServiceAccountHint:
+      "在与 Play 账号关联的 Google Cloud 项目里打开 Google Cloud Shell，先选中该项目（gcloud config set project …），粘贴脚本后回车。脚本会启用 Google Play Android Developer API，创建服务账号 betterrewards-play，并输出它的邮箱和 JSON 密钥。",
+    setupOpenCloudShell: "打开 Google Cloud Shell",
+    setupCopyScript: "复制脚本",
+    setupShowScript: "查看脚本",
+    setupManualLinks: "想在控制台里手动操作？",
+    setupEnableApi: "启用 Google Play Android Developer API",
+    setupServiceAccounts: "服务账号 → 创建 → 密钥 → 添加密钥 → JSON",
+    setupInvite: "2. 把它加到 Play Console",
+    setupInviteNoEmail: "在下面粘贴 JSON 密钥后，这里会显示它的邮箱。",
+    setupDeveloperId: "你的 Play Console 网址或开发者账号 ID（可选，用于生成直达链接）",
+    setupOpenPlayUsers: "打开「用户和权限」",
+    setupInviteSteps: "邀请新用户 → 粘贴服务账号邮箱 → 应用权限 → 添加你的应用，并勾选：",
+    permissionAppInfo: "查看应用信息并下载批量报告（只读）",
+    permissionFinancial: "查看财务数据、订单和取消订阅调查回复",
+    permissionOrders: "管理订单和订阅",
+    permissionStorePresence: "管理商店发布信息（仅在需要把计划折扣设成 Google Play 优惠时）",
+    setupInviteDelay:
+      "点「邀请用户」，再点「发送邀请」。新权限生效可能需要几分钟到一天：如果验证时报权限错误，稍后再试。",
+    setupPaste: "3. 粘贴密钥和包名",
+    setupPasteHint: "脚本输出的完整 JSON 密钥，以及你的 App 包名。",
     logTitle: "Google Play 交易与对账事件日志",
   },
   revenueCat: {

@@ -19,5 +19,15 @@ purchases backed by a self-hosted [betterrewards](../../../README.md) instance.
    Pub/Sub is needed; an optional Push Subscription to `/api/webhooks/google-play?token=…` delivers
    Real-Time Developer Notifications in seconds.
 
-Partner discounts use a Developer-Determined Offer per program, returned to the paywall as
-`mobileOffers.googlePlayOfferId`. Setup: <https://betterrewards.network/docs/connect-google-play>.
+Partner discounts use a Developer-Determined Offer per program and base plan, returned to the
+paywall per base plan in `mobileOffers.googlePlay` (and as `mobileOffers.googlePlayOfferId` when
+there is one). Setup: <https://betterrewards.network/docs/connect-google-play>.
+
+## Catalog and offers
+
+The same client lists the app's subscriptions and base plans (`listSubscriptions`), reads Play's
+latest regions version (`getRegionsVersion`, from `pricing:convertRegionPrices`), and creates,
+activates and deactivates developer-determined offers with a percentage off
+(`createDiscountOffer`, `activateOffer`, `deactivateOffer`). Writing offers needs the service
+account to manage the app's products and subscriptions in Play Console. See
+[Products and store offers](../../../docs/guides/products-and-store-offers.md).

@@ -231,11 +231,14 @@ The page shows, in English or Chinese following the browser:
 
 The discount is the one the program gives on the web (**Programs → Customer discount**), worded
 in the visitor's language: "20% off your first payment" / "首期 8 折", "20% off your first 3
-months" / "前 3 个月 8 折", "20% off every payment" / "永久 8 折". Give the same offer to the
-program's App Store referral product and Google Play offer. A program without a discount shows
-the code alone. Programs can have a discount without Stripe: it is then only shown on this page
-(not applied on the web) and stays editable; with Stripe it is a Stripe coupon, fixed once the
-program is created.
+months" / "前 3 个月 8 折". When the program picked products of this phone's store, the page
+shows the discount only once the instance has made the store offer for them, worded per billing
+period: "20% off: first 3 months monthly, first year yearly" / "8 折：月付前 3 个月，年付首年"
+(see [Products and store offers](products-and-store-offers.md)). When it picked none, the page
+shows the program's discount as it is, and the store offer is yours to set up (**Mobile
+offers**). A program without a discount shows the code alone. Programs can have a discount
+without Stripe: it then stays editable; with Stripe it is a Stripe coupon, fixed once the program
+is created.
 
 The app itself (icon, name, developer, category, rating, screenshots) is the App Store listing,
 read from the public iTunes Search API by App Store ID, with no credentials: when you save

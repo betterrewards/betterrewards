@@ -19,6 +19,7 @@ import {
   referrals,
   settings,
   stripeEvents,
+  stripePrices,
   stripeProducts,
   users,
   webhookDeliveries,
@@ -508,8 +509,25 @@ export async function listStripeEvents(db: Database, limit = 50) {
     .limit(limit);
 }
 
+/** Stripe products with their prices (amount and billing period, for discount previews). */
 export async function listCatalog(db: Database) {
-  return db.select().from(stripeProducts).orderBy(asc(stripeProducts.name));
+  const [products, prices] = await Promise.all([
+    db.select().from(stripeProducts).orderBy(asc(stripeProducts.name)),
+    db.select().from(stripePrices).orderBy(asc(stripePrices.unitAmount)),
+  ]);
+  return products.map((product) => ({
+    ...product,
+    prices: prices
+      .filter((price) => price.productId === product.id)
+      .map((price) => ({
+        id: price.id,
+        currency: price.currency,
+        unitAmount: price.unitAmount,
+        recurringInterval: price.recurringInterval,
+        recurringIntervalCount: price.recurringIntervalCount,
+        active: price.active,
+      })),
+  }));
 }
 
 export async function listWebhooks(db: Database) {

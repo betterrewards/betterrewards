@@ -100,6 +100,15 @@ or a partial refund appears there but not in voided purchases or RTDN.
 transactions can lock a referral without creating an earning. Provider-specific ingress and
 reconciliation code lives in `server/billing/` and `plugins/billing/`.
 
+`store_products` holds the App Store subscriptions (App Store Connect API, Team key) and Google
+Play base plans the instance imported, with their billing periods. `program_store_products` is
+what each program pays on, with an App Store product's referral product; a store purchase of a
+product the program did not pick earns nothing (`server/services/terms.ts`). The
+`store-offer-sync` job mirrors a program's discount into the stores and records what it created
+in `program_store_offers`, so it can take exactly that down again
+(`server/services/store-offers.ts`). See
+[Products and store offers](guides/products-and-store-offers.md).
+
 ## Currencies
 
 A commission is recorded in the currency the customer paid in, or for a flat rate in the rate's

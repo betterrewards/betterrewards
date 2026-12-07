@@ -65,6 +65,14 @@ import { readDisplayCurrency } from "../services/exchange-rates";
 import { getPayeeDetails, payeeDetailsByUser } from "../services/payees";
 import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
 import { checkStripe, importCatalog } from "../services/catalog";
+import { importStoreCatalog, listStoreProducts } from "../services/store-catalog";
+import { enqueueStoreOfferSync, listStoreOffers } from "../services/store-offers";
+import { resolveStoreClients } from "../billing/store-clients";
+import {
+  type AppleNotificationCheck,
+  checkAppleNotificationUrls,
+  listAppleApps,
+} from "../billing/apple-setup";
 import { installCheckCode } from "../services/install";
 import { invitePartners } from "../services/invites";
 import { enqueueNetworkSync, networkInUse } from "../services/network";
@@ -403,17 +411,47 @@ export const getPrograms = createServerFn({ method: "GET" }).handler(async () =>
     listCatalog(ctx.db),
     programCodeIssues(ctx.db, new Date()),
   ]);
+  const [store, offers, stores] = await Promise.all([
+    listStoreProducts(ctx.db),
+    listStoreOffers(ctx.db),
+    storeConnections(),
+  ]);
   return {
     appUrl: ctx.env.APP_URL,
     programs: programs.map((program) => ({
       ...program,
       codesStuckOn: codeIssues.get(program.id)?.stuckOn ?? 0,
       codesStuckOff: codeIssues.get(program.id)?.stuckOff ?? 0,
+      storeOffers: offers.filter((offer) => offer.programId === program.id),
     })),
     catalog,
+    storeCatalog: store,
+    stores,
     stripeConfigured: (await getStripe()).account !== null,
   };
 });
+
+/** Which stores the catalog import and the offer sync can reach. */
+async function storeConnections() {
+  const clients = await resolveStoreClients(getContext().db, getContext().env);
+  return { apple: clients.apple !== null, google: clients.google !== null };
+}
+
+/** Imports the App Store and Google Play subscriptions (whichever are connected). */
+export const importStoreCatalogFn = createServerFn({ method: "POST" }).handler(async () => {
+  const user = await requireStaff();
+  const ctx = getContext();
+  return importStoreCatalog(ctx.db, await resolveStoreClients(ctx.db, ctx.env), user.id);
+});
+
+/** Retries a program's store offers (failed ones are made again, live ones are kept). */
+export const syncStoreOffersFn = createServerFn({ method: "POST" })
+  .validator(id)
+  .handler(async ({ data }) => {
+    await requireStaff();
+    const ctx = getContext();
+    return { queued: await enqueueStoreOfferSync(ctx.db, ctx.jobs, data.id) };
+  });
 
 export const createProgramFn = createServerFn({ method: "POST" })
   .validator(programInputSchema)
@@ -422,6 +460,7 @@ export const createProgramFn = createServerFn({ method: "POST" })
     const ctx = getContext();
     const programId = await createProgram(ctx.db, (await getStripe()).account, data, user.id);
     await enqueueNetworkSync(ctx.db, ctx.jobs);
+    await enqueueStoreOfferSync(ctx.db, ctx.jobs, programId);
     return programId;
   });
 
@@ -437,6 +476,7 @@ export const updateProgramFn = createServerFn({ method: "POST" })
     const { id: programId, ...input } = data;
     await updateProgram(ctx.db, programId, input, user.id);
     await enqueueNetworkSync(ctx.db, ctx.jobs);
+    await enqueueStoreOfferSync(ctx.db, ctx.jobs, programId);
   });
 
 /** The App Store listing sync's dependencies for the current request. */
@@ -457,6 +497,7 @@ export const archiveProgramFn = createServerFn({ method: "POST" })
       user.id,
     );
     if (changed && data.archived) await queueProgramEndedEmails(ctx.db, ctx.jobs, data.id);
+    if (changed) await enqueueStoreOfferSync(ctx.db, ctx.jobs, data.id);
     await enqueueNetworkSync(ctx.db, ctx.jobs);
   });
 
@@ -1122,9 +1163,28 @@ export const saveAppleIapConfigFn = createServerFn({ method: "POST" })
     const owner = await requireOwner();
     const ctx = getContext();
     await saveAppleIapConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    const cfg = await readAppleIapConfig(ctx.db, ctx.env);
+    let notifications: AppleNotificationCheck | null = null;
+    if (cfg.key && cfg.bundleId && cfg.enabled) {
+      // Best effort, like Stripe's: the catalog is ready when the owner sets up a program, and
+      // the owner hears if Apple keeps no notification history (read only: their URLs stay).
+      await importStoreCatalog(ctx.db, await resolveStoreClients(ctx.db, ctx.env), owner.id).catch(
+        () => null,
+      );
+      notifications = await checkAppleNotificationUrls(ctx.db, ctx.env, ctx.env.APP_URL).catch(
+        () => null,
+      );
+    }
     await enqueueNetworkSync(ctx.db, ctx.jobs);
-    return { ok: true } as const;
+    return { ok: true as const, notifications };
   });
+
+/** Apps the App Store Connect API key can see, to pick the bundle id. */
+export const listAppleAppsFn = createServerFn({ method: "POST" }).handler(async () => {
+  await requireOwner();
+  const ctx = getContext();
+  return listAppleApps(ctx.db, ctx.env);
+});
 
 export const disconnectAppleIapFn = createServerFn({ method: "POST" }).handler(async () => {
   const owner = await requireOwner();
@@ -1182,6 +1242,12 @@ export const saveGooglePlayConfigFn = createServerFn({ method: "POST" })
     const owner = await requireOwner();
     const ctx = getContext();
     await saveGooglePlayConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
+    // Best effort: the base plans are ready when the owner sets up a program.
+    if (data.enabled) {
+      await importStoreCatalog(ctx.db, await resolveStoreClients(ctx.db, ctx.env), owner.id).catch(
+        () => null,
+      );
+    }
     await enqueueNetworkSync(ctx.db, ctx.jobs);
     return { ok: true } as const;
   });

@@ -171,6 +171,9 @@ docker compose --profile https up -d
 |---|---|
 | [Stripe setup](docs/guides/stripe-setup.md) | restricted key permissions and webhook events |
 | [Tracking and domains](docs/guides/tracking-and-domains.md) | the snippet, short links, passing the click id to Stripe, the Safari cookie caveat |
+| [Connect the App Store](docs/guides/connect-app-store.md) | one App Store Connect key: verify purchases, products, offers and notifications |
+| [Connect Google Play](docs/guides/connect-google-play.md) | the service account (one Cloud Shell script) and its Play Console permissions |
+| [Products and store offers](docs/guides/products-and-store-offers.md) | importing Stripe, App Store and Google Play products; one customer discount set up in every store |
 | [Payouts and webhooks](docs/guides/payouts-and-webhooks.md) | PayPal and Wise API payouts, CSV payouts and `payout.confirmed` |
 | [Web integration](https://betterrewards.network/docs/install-tracking) | the snippet and Stripe Checkout for Next.js, TanStack Start, React Router, Nuxt, SvelteKit, Astro, Express and Hono |
 | [Mobile apps](https://betterrewards.network/docs/integrate-expo) | Expo, App Store, Google Play and RevenueCat |

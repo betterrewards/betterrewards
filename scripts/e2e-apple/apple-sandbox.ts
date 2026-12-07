@@ -12,7 +12,7 @@ import {
 // (https://api.storekit-sandbox.itunes.apple.com).
 //
 // Required env vars:
-//   APPLE_IAP_KEY_ID          - 10-char In-App Purchase Key ID
+//   APPLE_IAP_KEY_ID          - 10-char Key ID of the App Store Connect API (Team) key
 //   APPLE_IAP_ISSUER_ID       - App Store Connect Issuer ID (UUID)
 //   APPLE_IAP_BUNDLE_ID       - iOS App Bundle ID (e.g. com.example.app)
 //   APPLE_IAP_PRIVATE_KEY     - PEM contents of .p8 key (supports literal \n)

@@ -1,3 +1,4 @@
+import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
@@ -8,8 +9,10 @@ import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import type { AppleIapPublicView } from "~/server/billing/apple-config";
+import { APP_STORE_CONNECT_KEYS_URL, parseAppleKeyFileName } from "~/lib/store-setup";
 import {
   disconnectAppleIapFn,
+  listAppleAppsFn,
   saveAppleIapConfigFn,
   syncAppleIapHistoryFn,
   testAppleIapConnectionFn,
@@ -45,6 +48,9 @@ export function AppleIapConnect({
   const [keyId, setKeyId] = useState(config.keyId ?? "");
   const [issuerId, setIssuerId] = useState(config.issuerId ?? "");
   const [privateKeyPem, setPrivateKeyPem] = useState("");
+  const [keyFile, setKeyFile] = useState<"team" | "in_app_purchase" | "unknown" | null>(null);
+  const [apps, setApps] = useState<{ id: string; bundleId: string; name: string }[] | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<string | null>(null);
 
   const managedByEnv = config.source === "environment";
@@ -67,7 +73,41 @@ export function AppleIapConnect({
         }),
       tc("saved"),
     );
-    if (res?.ok) setPrivateKeyPem("");
+    if (res?.ok) {
+      setPrivateKeyPem("");
+      setKeyFile(null);
+      // Read only: the app's notification URLs are the owner's, never changed here.
+      const n = res.notifications;
+      setNotice(
+        n && n.missing.length > 0
+          ? t("notificationsMissing", {
+              envs: n.missing.map((env) => t(`notificationEnv.${env}`)).join(", "),
+              url: n.webhookUrl,
+            })
+          : null,
+      );
+    }
+  }
+
+  /**
+   * Reads a downloaded .p8: its name says which key it is and its Key ID. An In-App Purchase key
+   * is refused: App Store Connect API does not accept it.
+   */
+  async function handleKeyFile(file: File | null) {
+    if (!file) return;
+    const parsed = parseAppleKeyFileName(file.name);
+    if (parsed?.type === "in_app_purchase") {
+      setKeyFile("in_app_purchase");
+      return;
+    }
+    setKeyFile(parsed ? "team" : "unknown");
+    if (parsed) setKeyId(parsed.keyId);
+    setPrivateKeyPem((await file.text()).trim());
+  }
+
+  async function handleLoadApps() {
+    const list = await run(() => listAppleAppsFn());
+    if (list) setApps(list);
   }
 
   async function handleTest() {
@@ -149,30 +189,50 @@ export function AppleIapConnect({
           canEdit={canEdit}
         />
 
-        <div className="grid gap-1.5">
-          <Label htmlFor="apple-bundle-id">{t("bundleId")}</Label>
-          <Input
-            id="apple-bundle-id"
-            value={bundleId}
-            disabled={disabled}
-            placeholder="com.example.app"
-            onChange={(e) => setBundleId(e.target.value)}
-          />
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor="apple-key-id">{t("keyId")}</Label>
+        <ol className="grid gap-4 rounded-md border p-3 text-sm">
+          <li className="grid gap-1.5">
+            <span className="font-medium">{t("setupCreateKey")}</span>
+            <p className="text-xs text-muted-foreground">{t("setupCreateKeyHint")}</p>
+            <div>
+              <Button asChild size="sm" variant="outline">
+                <a href={APP_STORE_CONNECT_KEYS_URL} target="_blank" rel="noreferrer">
+                  {t("setupOpenKeys")}
+                  <ExternalLink className="size-3.5" aria-hidden />
+                </a>
+              </Button>
+            </div>
+          </li>
+          <li className="grid gap-1.5">
+            <Label htmlFor="apple-key-file" className="font-medium">
+              {t("setupUploadKey")}
+            </Label>
             <Input
-              id="apple-key-id"
-              value={keyId}
+              id="apple-key-file"
+              type="file"
+              accept=".p8"
               disabled={disabled}
-              placeholder="HGQ5L79GPT"
-              onChange={(e) => setKeyId(e.target.value)}
+              onChange={(e) => void handleKeyFile(e.target.files?.[0] ?? null)}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="apple-issuer-id">{t("issuerId")}</Label>
+            {keyFile === "in_app_purchase" ? (
+              <p role="alert" className="text-xs text-destructive">
+                {t("setupIapKeyRejected")}
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {keyFile === "team"
+                  ? t("setupKeyDetected", { keyId })
+                  : keyFile === "unknown"
+                    ? t("setupUnknownKeyFile")
+                    : config.hasPrivateKey && config.keyId
+                      ? t("setupKeySaved", { keyId: config.keyId })
+                      : t("setupUploadKeyHint")}
+              </p>
+            )}
+          </li>
+          <li className="grid gap-1.5">
+            <Label htmlFor="apple-issuer-id" className="font-medium">
+              {t("setupIssuer")}
+            </Label>
             <Input
               id="apple-issuer-id"
               value={issuerId}
@@ -180,29 +240,93 @@ export function AppleIapConnect({
               placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
               onChange={(e) => setIssuerId(e.target.value)}
             />
-          </div>
-        </div>
+            <p className="text-xs text-muted-foreground">{t("setupIssuerHint")}</p>
+          </li>
+          <li className="grid gap-1.5">
+            <Label htmlFor="apple-bundle-id" className="font-medium">
+              {t("setupApp")}
+            </Label>
+            {apps && apps.length > 0 ? (
+              <select
+                id="apple-bundle-id"
+                className={nativeSelectClass}
+                value={bundleId}
+                disabled={disabled}
+                onChange={(e) => setBundleId(e.target.value)}
+              >
+                <option value="">{t("setupPickApp")}</option>
+                {apps.map((app) => (
+                  <option key={app.id} value={app.bundleId}>
+                    {`${app.name} (${app.bundleId})`}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <Input
+                id="apple-bundle-id"
+                value={bundleId}
+                disabled={disabled}
+                placeholder="com.example.app"
+                onChange={(e) => setBundleId(e.target.value)}
+              />
+            )}
+            {config.hasPrivateKey && canEdit ? (
+              <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => void handleLoadApps()}
+                >
+                  {t("setupLoadApps")}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t("setupAppHint")}</p>
+            )}
+          </li>
+        </ol>
 
-        <div className="grid gap-1.5">
-          <Label htmlFor="apple-p8">
-            {t("privateKey")}
-            {config.hasPrivateKey ? (
-              <span className="ml-2 text-xs font-normal text-muted-foreground">
-                {t("savedEncrypted")}
-              </span>
-            ) : null}
-          </Label>
-          <Textarea
-            id="apple-p8"
-            rows={compact ? 3 : 4}
-            value={privateKeyPem}
-            disabled={disabled}
-            placeholder={"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"}
-            className="font-mono text-xs"
-            onChange={(e) => setPrivateKeyPem(e.target.value)}
-          />
-          <p className="text-xs text-muted-foreground">{t("privateKeyHint")}</p>
-        </div>
+        {notice ? (
+          <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs">{notice}</p>
+        ) : null}
+
+        <details className="rounded-md border p-3">
+          <summary className="cursor-pointer text-sm font-medium">{t("setupManual")}</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="apple-key-id">{t("keyId")}</Label>
+              <Input
+                id="apple-key-id"
+                value={keyId}
+                disabled={disabled}
+                placeholder="ABC123DEF4"
+                onChange={(e) => setKeyId(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="apple-p8">
+                {t("privateKey")}
+                {config.hasPrivateKey ? (
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    {t("savedEncrypted")}
+                  </span>
+                ) : null}
+              </Label>
+              <Textarea
+                id="apple-p8"
+                rows={3}
+                value={privateKeyPem}
+                disabled={disabled}
+                placeholder={"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"}
+                className="font-mono text-xs"
+                onChange={(e) => setPrivateKeyPem(e.target.value)}
+              />
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">{t("privateKeyHint")}</p>
+        </details>
 
         <div className="flex flex-wrap gap-2 pt-1">
           <Button type="submit" size="sm" disabled={disabled}>

@@ -24,9 +24,10 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **O5.** As an admin, I create a program with a percentage or flat commission, a duration
   (first payment, N months, lifetime), a hold period and an attribution window.
   *(`packages/core/test/rules.test.ts`, `duration.test.ts`)*
-- **O6.** As an admin, I offer the audience a discount; the instance creates the Stripe coupon,
-  limited to the program's products, and the discount terms and products cannot change
-  afterwards (Stripe coupons are immutable). *(`scripts/e2e-stripe`)*
+- **O6.** As an admin, I offer the audience a discount (a percentage for the first 1 to 12
+  months); the instance creates the Stripe coupon, limited to the program's products, and the
+  discount terms and products cannot change afterwards (Stripe coupons are immutable).
+  *(`scripts/e2e-stripe`, `store-offers.test.ts`)*
 - **O7.** As an admin, I change commission terms later; they apply to later payments and never
   rewrite existing commissions. *(ledger immutability, `apps/app/test/db/schema.test.ts`)*
 - **O7a.** As an admin, I archive a program or give it an end date. It then takes no new
@@ -113,10 +114,11 @@ Each story names the test that covers it. Paths are relative to the repository r
 
 ### Mobile apps
 
-- **O35.** As the owner, I connect the App Store (In-App Purchase key), Google Play (service
-  account) or RevenueCat (one webhook), and test with sandbox purchases that never create live
-  commissions. *(`apple-iap.test.ts`,
-  `google-play.test.ts`, `revenuecat.test.ts`)*
+- **O35.** As the owner, I connect the App Store (one App Store Connect key, uploaded as the
+  .p8 file Apple gave me), Google Play (a service account a Cloud Shell script creates) or
+  RevenueCat (one webhook), and test with sandbox purchases that never create live commissions.
+  *(`apple-iap.test.ts`, `apple-setup.test.ts`, `google-play.test.ts`, `store-setup.test.ts`,
+  `revenuecat.test.ts`)*
 - **O36.** My app reports a StoreKit 2 `transactionId` or Play `purchaseToken` to
   `POST /api/track/conversion`; the instance verifies it with Apple or Google, never trusting the
   amount from the device, and books the commission. *(`apple-iap.test.ts`, `google-play.test.ts`)*
@@ -128,7 +130,18 @@ Each story names the test that covers it. Paths are relative to the repository r
   report it as `externalAccountId`; it is checked against the store's signed data before it is
   bound. *(`apple-iap.test.ts`, `google-play.test.ts`)*
 - **O40.** Referred users see the program's referral SKU or Play offer on the paywall
-  (`mobileOffers`). *(`apple-iap.test.ts`)*
+  (`mobileOffers`, per product). *(`apple-iap.test.ts`, `store-offers.test.ts`)*
+- **O41.** As an admin, I import my App Store subscriptions (App Store Connect Team key) and
+  Google Play base plans, with their billing periods, and pick which ones a program pays on.
+  Purchases of other products of that store earn nothing. *(`store-offers.test.ts`)*
+- **O42.** The program's discount is set up in the stores for me: a developer-determined offer
+  on each picked Play base plan, and introductory offers on the referral product of each picked
+  App Store subscription, each in the product's own billing period (a yearly plan gets its first
+  year). Offers I made myself are left alone. *(`store-offers.test.ts`)*
+- **O43.** When I change the discount, drop a product or close the program, the store offers
+  follow; I see each one's state and can sync again. *(`store-offers.test.ts`)*
+- **O44.** Before saving, I see what customers will pay for each picked product, on every
+  store. *(`referral-discount.test.ts`)*
 
 ## Partners
 

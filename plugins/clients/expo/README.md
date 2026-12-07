@@ -85,10 +85,12 @@ export function Paywall({ userId }: { userId: string }) {
     // result.referral?.partner.name, result.referral?.discount
   }
 
-  async function onBuy() {
-    const { offerId } = (await getPurchaseAttribution()) ?? {};
-    // Buy as usual, with YOUR user id as appAccountToken (iOS) / obfuscatedAccountId (Android),
-    // and offerId as the referral offer when the program has one. Then, optionally:
+  async function onBuy(productId: string, basePlanId?: string) {
+    // The product the paywall sells: the referral offer is per product.
+    const { offerId } = (await getPurchaseAttribution({ productId, basePlanId })) ?? {};
+    // Buy as usual, with YOUR user id as appAccountToken (iOS) / obfuscatedAccountId (Android).
+    // When offerId is set, it is the App Store referral product to sell instead (iOS), or the
+    // Google Play offer whose offerToken goes into BillingFlowParams (Android). Then, optionally:
     // await reportConversion({ transactionId }) or reportConversion({ purchaseToken })
   }
 }

@@ -31,6 +31,8 @@ export const QUEUES = {
   exchangeRates: "exchange-rates",
   /** Daily: the app's App Store listing, for the app link page. */
   storeInfoSync: "store-info-sync",
+  /** Mirror one program's customer discount into the App Store and Google Play. data: { programId } */
+  storeOfferSync: "store-offer-sync",
   /** Send one notification email. data: services/notifications Notification */
   notification: "notification",
 } as const;

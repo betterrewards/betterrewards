@@ -738,6 +738,8 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(referralInfo?.mobileOffers).toEqual({
       appleOfferId: "pro_yearly_referral",
       googlePlayOfferId: "partner-20-off",
+      apple: [],
+      googlePlay: [],
     });
 
     const envWithKey: AppleIapEnv = {
@@ -1379,5 +1381,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     } finally {
       await scratch.drop();
     }
-  });
+    // It creates a scratch database from the template inside the test; with the whole suite
+    // creating theirs at the same time, Postgres queues CREATE DATABASE for seconds.
+  }, 30_000);
 });

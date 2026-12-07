@@ -17,6 +17,20 @@ by a self-hosted [betterrewards](../../../README.md) instance.
    commission) and expirations. Your own App Store Server Notification URL stays as it is; an
    optional real-time V2 webhook at `/api/webhooks/apple` is also supported.
 
-Referred subscribers get their discount from a second subscription product with a Pay Up Front
-Introductory Offer (a "referral SKU"), returned to the paywall as `mobileOffers.appleOfferId`. No
-offer signing is involved. Setup: <https://betterrewards.network/docs/connect-apple-iap>.
+Referred subscribers get their discount from a second subscription product (a "referral
+product") whose introductory offer is the program's discount, returned to the paywall per product
+in `mobileOffers.apple` (and as `mobileOffers.appleOfferId` when there is one). No offer signing
+is involved. Setup: <https://betterrewards.network/docs/connect-apple-iap>.
+
+## App Store Connect API
+
+`createAppStoreConnectClient` talks to `api.appstoreconnect.apple.com` with an App Store Connect
+API **Team key** (App Manager role; In-App Purchase keys are not accepted there). The instance
+uses that one key for the App Store Server API too (`createAppleAppStoreClient`). The client also
+lists the apps a key can see and reads an app's App Store Server Notifications URLs (read only:
+the instance never changes them). The instance uses it to
+import the app's subscriptions (group, billing period, current price per territory) and to
+create and delete the Pay As You Go introductory offers that carry a program's discount on its
+referral products, one territory per offer at the nearest lower price point. It never deletes
+introductory offers it did not create. See
+[Products and store offers](../../../docs/guides/products-and-store-offers.md).

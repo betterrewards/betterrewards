@@ -7,10 +7,17 @@ import {
 import { clientIp, requestHost, tooManyRequests } from "../http";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 import type { AppContext } from "../context";
-import { eq } from "drizzle-orm";
-import { programs, settings } from "../db/schema/index";
+import { and, eq } from "drizzle-orm";
+import type { Database } from "../db/index";
+import {
+  programStoreOffers,
+  programStoreProducts,
+  programs,
+  settings,
+  storeProducts,
+} from "../db/schema/index";
 import { getAppLinkSettings } from "../services/app-links";
-import { describeDiscount } from "../../lib/referral-discount";
+import { describeDiscount, describeDiscountForPeriods } from "../../lib/referral-discount";
 import type { StoreListing } from "../../lib/store-listings";
 import {
   androidTarget,
@@ -136,18 +143,31 @@ async function destination(
         .where(eq(programs.id, code.programId)),
     ]);
     const locale = pageLocale(request.headers.get("accept-language"));
-    // The program's customer discount, the same terms partners' web links give.
-    const discount =
+    // The program's customer discount, the same terms partners' web links give. Where the
+    // program picked this store's products, only the offers live there, worded per billing
+    // period ("first 3 months" monthly, "first year" yearly).
+    const terms =
       program?.percentOffBps && program.duration
-        ? describeDiscount(
-            {
-              percentOff: program.percentOffBps / 100,
-              duration: program.duration,
-              months: program.months,
-            },
-            locale,
-          )
+        ? {
+            percentOff: program.percentOffBps / 100,
+            duration: program.duration,
+            months: program.months,
+          }
         : null;
+    const store = terms
+      ? await storeOfferPeriods(
+          ctx.db,
+          code.programId,
+          platform === "ios" ? "apple_iap" : "google_play",
+        )
+      : null;
+    const discount = !terms
+      ? null
+      : store === null
+        ? describeDiscount(terms, locale)
+        : store.length > 0
+          ? describeDiscountForPeriods(terms, locale, store)
+          : null;
     return appLinkPage({
       platform,
       locale,
@@ -165,6 +185,33 @@ async function destination(
     });
   }
   return redirect(website);
+}
+
+/**
+ * Billing periods of the products whose referral offer is live in this store, or null when the
+ * program selected none of its products (the discount is then mirrored by hand, if at all).
+ */
+async function storeOfferPeriods(
+  db: Database,
+  programId: string,
+  provider: "apple_iap" | "google_play",
+): Promise<(string | null)[] | null> {
+  const selected = await db
+    .select({ id: storeProducts.id, period: storeProducts.billingPeriod })
+    .from(programStoreProducts)
+    .innerJoin(storeProducts, eq(storeProducts.id, programStoreProducts.storeProductId))
+    .where(
+      and(eq(programStoreProducts.programId, programId), eq(storeProducts.provider, provider)),
+    );
+  if (selected.length === 0) return null;
+  const live = await db
+    .select({ storeProductId: programStoreOffers.storeProductId })
+    .from(programStoreOffers)
+    .where(
+      and(eq(programStoreOffers.programId, programId), eq(programStoreOffers.status, "active")),
+    );
+  const liveIds = new Set(live.map((row) => row.storeProductId));
+  return selected.filter((row) => liveIds.has(row.id)).map((row) => row.period);
 }
 
 /**
