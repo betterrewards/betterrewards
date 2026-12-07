@@ -45,6 +45,12 @@ function flatKeys(value: unknown, prefix = ""): string[] {
 }
 
 describe("workspace boundaries", () => {
+  it("keeps injected root instructions small", () => {
+    // The truncation threshold is intentionally tight: the ablation found no score benefit from
+    // more text. Grow this only with a transcript-backed reason.
+    expect(statSync(join(root, "AGENTS.md")).size).toBeLessThan(600);
+  });
+
   it("keeps packages/core free of runtime dependencies", () => {
     const pkg = JSON.parse(read(join(root, "packages/core/package.json"))) as {
       dependencies?: Record<string, string>;
@@ -149,7 +155,7 @@ describe("serverless safety", () => {
       if (allowed.has(rel(file))) continue;
       for (const [index, line] of read(file).split("\n").entries()) {
         if (
-          /^(?:export )?(?:const|let|var) \w+ = (?:createDatabase|createBoss|createTransport)\(/.test(
+          /^(?:export )?(?:const|let|var) \w+ = (?:createDatabase|createBoss|createTransport|new Pool|new PgBoss)\(/.test(
             line,
           )
         ) {
