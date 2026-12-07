@@ -170,6 +170,6 @@ describe.skipIf(!hasTestDatabase)("memberships, payee details and notifications"
     const email = sent.at(-1);
     expect(email?.senderName).toBe("Podwise");
     expect(email?.html).toContain('<img src="https://podwise.example.com/logo.png"');
-    expect(email?.text).toMatch(/--\nPodwise\nhttps:\/\/podwise\.ai$/);
+    expect(email?.text).toMatch(/--\nPodwise\nhttps:\/\/podwise\.example\.com$/);
   });
 });
