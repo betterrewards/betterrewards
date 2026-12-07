@@ -29,6 +29,17 @@ jobs:
       TEST_DATABASE_URL: postgres://betterrewards:betterrewards@localhost:5432/betterrewards_test
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Applied migrations are immutable
+        if: github.event_name == 'pull_request'
+        run: |
+          changed=$(git diff --name-only --diff-filter=M "origin/${{ github.base_ref }}...HEAD" -- 'apps/app/src/server/db/migrations/*.sql')
+          if [ -n "$changed" ]; then
+            echo "::error::Never edit an applied migration; add a new one with pnpm --filter @betterrewards/app db:generate."
+            echo "$changed"
+            exit 1
+          fi
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -37,6 +48,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build (also generates the route tree used by typecheck)
         run: pnpm build
+      - name: Generated route tree is current
+        run: git diff --exit-code -- apps/app/src/routeTree.gen.ts
       - name: Build for Vercel (Build Output API, with the jobs schedule)
         working-directory: apps/app
         env:
