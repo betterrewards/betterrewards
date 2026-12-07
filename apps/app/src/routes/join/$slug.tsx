@@ -111,13 +111,21 @@ function JoinPage() {
   };
 
   const headline = formatHeadlineCommission(programSummary, locale);
-  const rate =
-    program.rateType === "percent"
-      ? t("earn", { rate: formatPercent(program.rateBps ?? 0) })
-      : t("earnFlat", {
-          amount: formatMoney(program.rateAmount ?? 0, program.rateCurrency ?? "usd", locale),
-        });
-  const duration = durationText(program.durationKind, program.durationMonths);
+  const commissionSentence =
+    program.durationKind === "first_payment"
+      ? program.rateType === "percent"
+        ? t("earnFirst", { rate: formatPercent(program.rateBps ?? 0) })
+        : t("earnFlatFirst", {
+            amount: formatMoney(program.rateAmount ?? 0, program.rateCurrency ?? "usd", locale),
+          })
+      : `${
+          program.rateType === "percent"
+            ? t("earn", { rate: formatPercent(program.rateBps ?? 0) })
+            : t("earnFlat", {
+                amount: formatMoney(program.rateAmount ?? 0, program.rateCurrency ?? "usd", locale),
+              })
+        } ${durationText(program.durationKind, program.durationMonths)}`;
+  const isStaffPreview = viewer?.role === "owner" || viewer?.role === "admin";
   const minimumsText = formatMinimums(payoutMinimums);
   const methodsText = formatPayoutMethods(payoutMethods);
   const platformsText = platforms.length > 0 ? formatPlatforms(platforms) : null;
@@ -188,9 +196,7 @@ function JoinPage() {
                   <p className="text-sm font-semibold">
                     {durationShort(program.durationKind, program.durationMonths)}
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    {rate} {duration}
-                  </p>
+                  <p className="text-xs text-muted-foreground">{commissionSentence}</p>
                 </div>
               </div>
 
@@ -220,9 +226,7 @@ function JoinPage() {
                 {t("termsHeading")}
               </h2>
               <dl className="m-0">
-                <Term label={t("termCommission")}>
-                  {rate} {duration}
-                </Term>
+                <Term label={t("termCommission")}>{commissionSentence}</Term>
                 <Term label={t("termHold")}>
                   {program.holdDays > 0
                     ? t("termHoldValue", { days: program.holdDays })
@@ -326,6 +330,31 @@ function JoinPage() {
                         {t("openPortal")}
                       </Link>
                     </Button>
+                  </div>
+                ) : isStaffPreview && viewer ? (
+                  <div className="grid gap-4">
+                    <div className="rounded-xl border border-primary/25 bg-secondary/70 p-3.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">
+                          {t("staffPreviewTitle")}
+                        </span>
+                        <Link
+                          to="/admin/programs"
+                          className="font-semibold text-primary underline underline-offset-4"
+                        >
+                          {t("staffPreviewBack")}
+                        </Link>
+                      </div>
+                      <p className="mt-1 text-muted-foreground">
+                        {t("staffPreviewBody", { email: viewer.email })}
+                      </p>
+                    </div>
+                    <InlineJoinSignIn
+                      callbackURL={`/join/${slug}`}
+                      googleEnabled={googleEnabled}
+                      autoApprove={autoApprove}
+                      previewOnly
+                    />
                   </div>
                 ) : !viewer ? (
                   <InlineJoinSignIn

@@ -34,6 +34,15 @@ const pickChannelKind = (value: string): ChannelKind =>
 const pickAudienceSize = (value: string): AudienceSize | "" =>
   AUDIENCE_SIZES.find((size) => size === value) ?? "";
 
+function isValidHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 let channelRowSeq = 1;
 const nextRowId = () => channelRowSeq++;
 
@@ -79,6 +88,8 @@ export function PartnerProfileForm(props: {
   );
   const [uploading, setUploading] = useState(false);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+  const proofSectionRef = useRef<HTMLDivElement | null>(null);
+  const channelsSectionRef = useRef<HTMLDivElement | null>(null);
 
   const validChannels = channels
     .map((channel) => ({
@@ -94,6 +105,32 @@ export function PartnerProfileForm(props: {
   const hasProof = proofFiles.length > 0 || validProofLinks.length > 0;
   const requireDetails = props.requireDetails ?? true;
   const requireProof = requireDetails && (props.requireProof ?? true);
+
+  const displayNameError = attemptedSubmit && !displayName.trim() ? t("displayNameRequired") : null;
+  const websiteError =
+    attemptedSubmit && websiteUrl.trim() && !isValidHttpUrl(websiteUrl.trim())
+      ? t("urlInvalid")
+      : null;
+  const bioError =
+    attemptedSubmit && requireDetails && bio.trim().length < 10 ? t("bioRequired") : null;
+  const hasInvalidChannelUrl = validChannels.some((channel) => !isValidHttpUrl(channel.url));
+  const channelError = attemptedSubmit
+    ? hasInvalidChannelUrl
+      ? t("urlInvalid")
+      : requireDetails && validChannels.length === 0
+        ? t("channelRequired")
+        : null
+    : null;
+  const hasInvalidProofUrl = proofLinks.some(
+    (link) => link.url.trim().length > 0 && !isValidHttpUrl(link.url.trim()),
+  );
+  const proofError = attemptedSubmit
+    ? hasInvalidProofUrl
+      ? t("urlInvalid")
+      : requireProof && !hasProof
+        ? t("proofRequired")
+        : null
+    : null;
 
   async function handleFileSelect(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -170,23 +207,36 @@ export function PartnerProfileForm(props: {
 
   return (
     <form
+      noValidate
       className="grid gap-5"
       onSubmit={(event) => {
         event.preventDefault();
         setAttemptedSubmit(true);
-        if (requireDetails && validChannels.length === 0) {
-          toast.error(t("channelRequired"));
+        if (!displayName.trim()) {
+          document.getElementById("profile-display-name")?.focus();
           return;
         }
-        if (requireProof && !hasProof) {
-          toast.error(t("proofRequired"));
+        if (websiteUrl.trim() && !isValidHttpUrl(websiteUrl.trim())) {
+          document.getElementById("profile-website")?.focus();
+          return;
+        }
+        if (requireDetails && bio.trim().length < 10) {
+          document.getElementById("profile-bio")?.focus();
+          return;
+        }
+        if (hasInvalidChannelUrl || (requireDetails && validChannels.length === 0)) {
+          channelsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+        if (hasInvalidProofUrl || (requireProof && !hasProof)) {
+          proofSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
           return;
         }
         void run(
           () =>
             savePartnerProfileFn({
               data: {
-                displayName,
+                displayName: displayName.trim(),
                 bio,
                 websiteUrl: websiteUrl.trim() || null,
                 audienceSize: audienceSize || null,
@@ -201,10 +251,16 @@ export function PartnerProfileForm(props: {
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t("displayName")} htmlFor="profile-display-name">
+        <Field
+          label={t("displayName")}
+          htmlFor="profile-display-name"
+          required
+          error={displayNameError}
+        >
           <Input
             id="profile-display-name"
             required
+            aria-invalid={Boolean(displayNameError)}
             maxLength={120}
             value={displayName}
             onChange={(event) => setDisplayName(event.target.value)}
@@ -227,20 +283,33 @@ export function PartnerProfileForm(props: {
         </Field>
       </div>
 
-      <Field label={t("websiteUrl")} hint={t("websiteHint")} htmlFor="profile-website">
+      <Field
+        label={t("websiteUrl")}
+        hint={t("websiteHint")}
+        error={websiteError}
+        htmlFor="profile-website"
+      >
         <Input
           id="profile-website"
           type="url"
+          aria-invalid={Boolean(websiteError)}
           placeholder="https://yoursite.com"
           value={websiteUrl}
           onChange={(event) => setWebsiteUrl(event.target.value)}
         />
       </Field>
 
-      <Field label={t("bio")} hint={t("bioHint")} htmlFor="profile-bio">
+      <Field
+        label={t("bio")}
+        hint={t("bioHint")}
+        required={requireDetails}
+        error={bioError}
+        htmlFor="profile-bio"
+      >
         <Textarea
           id="profile-bio"
           required={requireDetails}
+          aria-invalid={Boolean(bioError)}
           minLength={requireDetails ? 10 : undefined}
           maxLength={1500}
           rows={3}
@@ -250,7 +319,10 @@ export function PartnerProfileForm(props: {
         />
       </Field>
 
-      <div className="grid gap-2.5 rounded-xl border bg-muted/25 p-4">
+      <div
+        ref={channelsSectionRef}
+        className={`grid gap-2.5 rounded-xl border bg-muted/25 p-4 ${channelError ? "border-destructive/60" : ""}`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold">
@@ -352,9 +424,17 @@ export function PartnerProfileForm(props: {
             </div>
           ))}
         </div>
+        {channelError ? (
+          <p role="alert" className="text-xs font-medium text-destructive">
+            {channelError}
+          </p>
+        ) : null}
       </div>
 
-      <div className="grid gap-3 rounded-xl border bg-muted/25 p-4">
+      <div
+        ref={proofSectionRef}
+        className={`grid gap-3 rounded-xl border bg-muted/25 p-4 ${proofError ? "border-destructive/60" : ""}`}
+      >
         <div>
           <h3 className="text-sm font-semibold">
             {requireProof ? t("proofsTitle") : t("proofsTitleOptional")}
@@ -485,16 +565,12 @@ export function PartnerProfileForm(props: {
           ) : null}
         </div>
 
-        {requireProof && !hasProof ? (
-          <p
-            className={
-              attemptedSubmit
-                ? "text-xs font-medium text-destructive"
-                : "text-xs text-muted-foreground"
-            }
-          >
-            {t("proofRequired")}
+        {proofError ? (
+          <p role="alert" className="text-xs font-medium text-destructive">
+            {proofError}
           </p>
+        ) : requireProof && !hasProof ? (
+          <p className="text-xs text-muted-foreground">{t("proofRequired")}</p>
         ) : null}
       </div>
 

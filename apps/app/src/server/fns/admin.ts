@@ -197,14 +197,17 @@ export const getOverview = createServerFn({ method: "GET" }).handler(async () =>
   const { db, env } = getContext();
   const { account } = await getStripe();
   const now = new Date();
-  const [overview, checklist, report, readiness] = await Promise.all([
+  const [overview, checklist, report, readiness, payoutStats] = await Promise.all([
     adminOverview(db, now),
     adminChecklist(db),
     analyticsReport(db, { days: 30, now }),
     getAdminOnboardingStatus(db, env),
+    payoutPreview(db),
   ]);
   return {
     ...overview,
+    payoutReadyCount: new Set(payoutStats.ready.map((row) => row.partnerId)).size,
+    payoutBlockedCount: new Set(payoutStats.missingMethod.map((row) => row.partnerId)).size,
     checklist,
     readiness: {
       stripeDone: readiness.stripeDone,
@@ -600,6 +603,19 @@ export const createPayoutBatchFn = createServerFn({ method: "POST" }).handler(as
   await queueMissingMethodEmails(ctx.db, ctx.jobs, now);
   return batchId;
 });
+
+/** Sends payout-method reminder emails to partners with approved balances missing a method. */
+export const remindMissingPayoutMethodsFn = createServerFn({ method: "POST" })
+  .validator(z.object({ partnerId: z.string().min(1).max(64).optional() }).optional())
+  .handler(async ({ data }) => {
+    await requireStaff();
+    const ctx = getContext();
+    const count = await queueMissingMethodEmails(ctx.db, ctx.jobs, new Date(), {
+      partnerId: data?.partnerId,
+      manual: true,
+    });
+    return { count };
+  });
 
 /** One transfer reference for every pending payout of a batch. */
 export const markBatchPaidFn = createServerFn({ method: "POST" })

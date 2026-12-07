@@ -36,6 +36,7 @@ export const Route = createFileRoute("/admin/partners/$id")({
 
 function PartnerPage() {
   const t = useTranslations("partners");
+  const to = useTranslations("overview");
   const tpp = useTranslations("partnerProfile");
   const tc = useTranslations("common");
   const locale = useLocale();
@@ -91,6 +92,11 @@ function PartnerPage() {
                     title={t("rejectTitle", { name: partner.name })}
                     description={t("rejectHint")}
                     fieldLabel={t("rejectReason")}
+                    presets={[
+                      to("declinePresets.audience"),
+                      to("declinePresets.proof"),
+                      to("declinePresets.policy"),
+                    ]}
                     variant="ghost"
                     disabled={pending}
                     onConfirm={(reason) =>
@@ -246,7 +252,8 @@ function PartnerPage() {
       <Card title={t("applicationCard")} className="mb-4">
         <div className="grid gap-4 text-sm sm:grid-cols-2">
           <div className="grid content-start gap-2.5">
-            {partner.applicationNote ? (
+            {partner.applicationNote &&
+            partner.applicationNote.trim() !== (data.profile?.bio ?? "").trim() ? (
               <div>
                 <div className="text-xs font-medium text-muted-foreground">
                   {t("applicationNote")}

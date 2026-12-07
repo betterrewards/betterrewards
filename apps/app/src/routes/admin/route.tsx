@@ -68,6 +68,10 @@ function AdminLayout() {
               label: t("partners"),
               icon: Users,
               badge: counts.pendingPartners,
+              badgeLabel:
+                counts.pendingPartners > 0
+                  ? t("badges.pendingPartners", { count: counts.pendingPartners })
+                  : undefined,
             },
           ],
         },
@@ -85,6 +89,10 @@ function AdminLayout() {
               label: t("payouts"),
               icon: Banknote,
               badge: counts.payoutsToAct,
+              badgeLabel:
+                counts.payoutsToAct > 0
+                  ? t("badges.payoutsToAct", { count: counts.payoutsToAct })
+                  : undefined,
             },
           ],
         },
@@ -97,6 +105,10 @@ function AdminLayout() {
               label: t("integrations"),
               icon: Plug,
               badge: counts.networkApplications,
+              badgeLabel:
+                counts.networkApplications > 0
+                  ? t("badges.networkApplications", { count: counts.networkApplications })
+                  : undefined,
               includes: [
                 "/admin/apple",
                 "/admin/google-play",

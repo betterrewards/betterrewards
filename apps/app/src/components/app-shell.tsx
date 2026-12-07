@@ -16,6 +16,8 @@ export type NavItem = {
   exact?: boolean;
   /** Things waiting for action on that page; hidden at 0. */
   badge?: number;
+  /** Accessible explanation & hover tooltip for the badge count. */
+  badgeLabel?: string;
   /** Pages without their own menu item that belong under this one (for the breadcrumb). */
   includes?: string[];
 };
@@ -75,13 +77,16 @@ export function AppShell(props: {
         </div>
         <Link
           to={props.account.to}
+          title={props.email}
           className="hidden items-center gap-3 rounded-2xl border border-sidebar-foreground/20 bg-sidebar-foreground/10 p-2.5 transition-colors hover:bg-sidebar-foreground/15 md:flex"
         >
           <span className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-chart-2 font-display text-lg text-[#17183b]">
             {displayName.charAt(0).toUpperCase()}
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold">{displayName}</span>
+            <span className="block truncate text-sm font-semibold" title={displayName}>
+              {displayName}
+            </span>
             <span className="block truncate text-xs text-sidebar-foreground/70">
               {props.account.label}
             </span>
@@ -113,7 +118,11 @@ export function AppShell(props: {
                     <item.icon className="size-[18px]" aria-hidden />
                     {item.label}
                     {item.badge ? (
-                      <span className="ml-auto rounded-full bg-chart-2 px-1.5 py-px font-mono text-[11px] leading-4 font-semibold text-[#17183b]">
+                      <span
+                        title={item.badgeLabel}
+                        aria-label={item.badgeLabel}
+                        className="ml-auto rounded-full bg-chart-2 px-1.5 py-px font-mono text-[11px] leading-4 font-semibold text-[#17183b]"
+                      >
                         {item.badge > 99 ? "99+" : item.badge}
                       </span>
                     ) : null}

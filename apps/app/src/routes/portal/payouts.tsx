@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { EntriesTable } from "~/components/entries-table";
-import { Card, Empty, Money, PageHeader, StatusBadge } from "~/components/kit";
+import { Card, ChartTabs, Empty, Money, PageHeader, StatusBadge } from "~/components/kit";
 import { NoMembership } from "~/components/no-membership";
 import { ProgramSwitcher } from "~/components/portal";
 import { Button } from "~/components/ui/button";
@@ -24,9 +25,16 @@ export const Route = createFileRoute("/portal/payouts")({
   component: PortalPayouts,
 });
 
+const ENTRY_FILTERS = [
+  { key: "all", label: "filterAll" },
+  { key: "pending", label: "filterPending" },
+  { key: "approved", label: "filterPayable" },
+  { key: "paid", label: "filterPaid" },
+] as const;
+
 /**
- * Earnings: the balance, when the money still in hold is paid, every commission and the
- * payouts that already happened. The payout method itself lives on the account page.
+ * Earnings: the balance, when the money still in hold is paid, payouts that already happened,
+ * and every commission. The payout method itself lives on the account page.
  */
 function PortalPayouts() {
   const t = useTranslations("portal");
@@ -34,6 +42,7 @@ function PortalPayouts() {
   const tc = useTranslations("common");
   const locale = useLocale();
   const data = Route.useLoaderData();
+  const [entryFilter, setEntryFilter] = useState<(typeof ENTRY_FILTERS)[number]["key"]>("all");
 
   if (!data) return <NoMembership />;
   const balances = data.overview?.balances ?? [];
@@ -200,12 +209,7 @@ function PortalPayouts() {
         </Card>
       ) : null}
       {data.overview ? (
-        <Card title={tn("commissions")} className="mb-4">
-          <EntriesTable entries={data.entries} showPartner={false} />
-        </Card>
-      ) : null}
-      {data.overview ? (
-        <Card title={t("payouts")}>
+        <Card title={t("payouts")} className="mb-4">
           {data.overview.payouts.length === 0 ? (
             <Empty>{t("noPayouts")}</Empty>
           ) : (
@@ -250,6 +254,32 @@ function PortalPayouts() {
               </TableBody>
             </Table>
           )}
+        </Card>
+      ) : null}
+      {data.overview ? (
+        <Card
+          title={tn("commissions")}
+          actions={
+            <ChartTabs
+              value={entryFilter}
+              onChange={setEntryFilter}
+              options={ENTRY_FILTERS.map((option) => ({
+                key: option.key,
+                label: t(option.label),
+              }))}
+            />
+          }
+        >
+          <EntriesTable
+            key={entryFilter}
+            entries={
+              entryFilter === "all"
+                ? data.entries
+                : data.entries.filter((entry) => entry.state === entryFilter)
+            }
+            showPartner={false}
+            pageSize={15}
+          />
         </Card>
       ) : (
         <Card>

@@ -106,19 +106,26 @@ export function rows(items: Row[]): string {
   const cells = items
     .map((r, i) => {
       const last = i === items.length - 1;
+      const border = last ? "" : `border-bottom:1px solid ${C.line};`;
+      if (r.kind === "link" && r.href) {
+        return `<tr>
+<td colspan="2" style="padding:13px 0;${border}font-family:${FONT.sans}">
+<p style="margin:0 0 6px;font-size:13px;line-height:18px;color:${C.muted}">${e(r.label)}</p>
+<p style="margin:0;padding:10px 12px;background:${C.page};border-radius:10px;line-height:20px"><a href="${e(r.href)}" style="font-family:${FONT.mono};font-size:13px;color:${C.cobalt};text-decoration:underline;overflow-wrap:anywhere">${e(r.value)}</a></p>
+</td>
+</tr>`;
+      }
       let value: string;
       if (r.kind === "code") {
         value = `<span style="display:inline-block;padding:5px 10px;border:1.5px dashed ${C.ink};border-radius:8px;font-family:${FONT.mono};font-size:14px;font-weight:500;letter-spacing:0.08em;color:${C.ink}">${e(r.value)}</span>`;
-      } else if (r.kind === "link" && r.href) {
-        value = `<a href="${e(r.href)}" style="font-family:${FONT.mono};font-size:13px;color:${C.cobalt};text-decoration:underline;word-break:break-all">${e(r.value)}</a>`;
       } else if (r.kind === "mono") {
-        value = `<span style="font-family:${FONT.mono};font-size:13px;color:${C.ink};word-break:break-all">${e(r.value)}</span>`;
+        value = `<span style="font-family:${FONT.mono};font-size:13px;color:${C.ink};overflow-wrap:anywhere">${e(r.value)}</span>`;
       } else {
         value = `<span style="font-family:${FONT.sans};font-size:15px;font-weight:600;color:${C.ink}">${e(r.value)}</span>`;
       }
       return `<tr>
-<td class="br-row-label" valign="middle" style="padding:13px 12px 13px 0;${last ? "" : `border-bottom:1px solid ${C.line};`}font-family:${FONT.sans};font-size:13px;line-height:18px;color:${C.muted};white-space:nowrap">${e(r.label)}</td>
-<td class="br-row-value" valign="middle" align="right" style="padding:13px 0;${last ? "" : `border-bottom:1px solid ${C.line};`}line-height:20px">${value}</td>
+<td class="br-row-label" valign="middle" style="padding:13px 12px 13px 0;${border}font-family:${FONT.sans};font-size:13px;line-height:18px;color:${C.muted};white-space:nowrap">${e(r.label)}</td>
+<td class="br-row-value" valign="middle" align="right" style="padding:13px 0;${border}line-height:20px">${value}</td>
 </tr>`;
     })
     .join("");

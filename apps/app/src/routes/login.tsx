@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { ArrowRight, ChevronLeft, Link2 } from "lucide-react";
-import { useState, useSyncExternalStore } from "react";
+import { ArrowRight, CheckCircle2, ChevronLeft, Link2, RotateCw } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 import { BrandMark, useBrand } from "~/components/brand";
@@ -87,9 +87,38 @@ function LoginPage() {
   const lastMethod = useSyncExternalStore(noSubscription, readLastMethod, () => null);
   const [email, setEmail] = useState(suggestedEmail ?? options.hintEmail ?? "");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // Only same-app relative paths; blocks "//host", "/\host", and control characters.
   const callbackURL = safeNextPath(next);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = setInterval(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
+  function sendMagicLink() {
+    const trimmed = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setError(t("emailInvalid"));
+      return;
+    }
+    setState("sending");
+    setError(null);
+    rememberMethod("email");
+    void authClient.signIn
+      .magicLink({ email: trimmed, callbackURL })
+      .then((result) => {
+        if (result.error) throw new Error(result.error.message);
+        setState("sent");
+        setResendCooldown(30);
+      })
+      .catch((cause: unknown) => {
+        setError(errorMessage(cause));
+        setState("idle");
+      });
+  }
 
   return (
     <div className="force-light flex min-h-screen flex-col bg-background lg:flex-row">
@@ -163,17 +192,43 @@ function LoginPage() {
               <p className="m-0 rounded-2xl border bg-card p-4 text-sm">{t("linked")}</p>
             ) : null}
             {state === "sent" ? (
-              <div className="flex flex-col gap-3 rounded-[20px] border bg-card p-5">
-                <p role="status" className="m-0 text-base">
-                  {t("sent")}
+              <div className="flex flex-col gap-4 rounded-[20px] border bg-card p-6">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="mt-0.5 size-5 flex-none text-success" aria-hidden />
+                  <div className="grid gap-1">
+                    <p role="status" className="m-0 text-base font-medium">
+                      {t("sentTo", { email: email.trim() })}
+                    </p>
+                    <p className="m-0 text-sm text-muted-foreground">{t("sent")}</p>
+                  </div>
+                </div>
+                <p className="m-0 rounded-xl bg-secondary/60 px-3.5 py-2.5 text-xs text-muted-foreground">
+                  {t("sentHint")}
                 </p>
-                <button
-                  type="button"
-                  className="self-start text-sm font-semibold underline underline-offset-2"
-                  onClick={() => setState("idle")}
-                >
-                  {t("differentEmail")}
-                </button>
+                {error ? <p className="m-0 text-sm text-destructive">{error}</p> : null}
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    disabled={resendCooldown > 0}
+                    onClick={sendMagicLink}
+                    className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+                  >
+                    <RotateCw className="size-3.5" aria-hidden />
+                    {resendCooldown > 0
+                      ? t("resendWait", { seconds: resendCooldown })
+                      : t("resend")}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-sm font-semibold underline underline-offset-4"
+                    onClick={() => {
+                      setState("idle");
+                      setError(null);
+                    }}
+                  >
+                    {t("differentEmail")}
+                  </button>
+                </div>
               </div>
             ) : (
               <>
@@ -203,22 +258,11 @@ function LoginPage() {
                   </>
                 ) : null}
                 <form
+                  noValidate
                   className="flex flex-col gap-3.5"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    setState("sending");
-                    setError(null);
-                    rememberMethod("email");
-                    void authClient.signIn
-                      .magicLink({ email, callbackURL })
-                      .then((result) => {
-                        if (result.error) throw new Error(result.error.message);
-                        setState("sent");
-                      })
-                      .catch((cause: unknown) => {
-                        setError(errorMessage(cause));
-                        setState("idle");
-                      });
+                    sendMagicLink();
                   }}
                 >
                   <label htmlFor="email" className="text-sm font-semibold">

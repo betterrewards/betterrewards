@@ -12,11 +12,13 @@ stay on your instance.
 |---|---|
 | Product name, website, logo and about text from **Settings** | Yes |
 | Programs you tick under **Integrations → Network**: name, commission rate, duration, hold days, customer discount, landing page URL | Yes |
+| Instance capability flags: connected billing providers (provider, sandbox/live mode, platforms), tracking verification flags, supported payout methods & schedule day, and auto-approve setting | Yes |
 | Decisions on applications that came from the network (approved / rejected) | Yes |
 | Daily counts: clicks, new referred customers, active partners, commission totals per currency | Yes |
 | For partners who joined through the network and agreed to link their profile: lifetime counts of referred customers, active customers, approved and voided commissions (no amounts) | Yes |
+| Salted email hashes of existing partners (for automatic account claiming on the network; no plaintext emails) | Only if enabled under **Integrations → Network** |
 | Customer names, emails, Stripe ids, per-customer revenue | Never |
-| Partner payout details, partners who did not come from the network | Never |
+| Partner payout details, plaintext emails of unlinked partners | Never |
 
 What you receive: applications with the partner's network display name, channels and note.
 Their email arrives only after you approve **and** the partner agrees on the network to share
@@ -28,13 +30,17 @@ Connect in one click (recommended):
 
 1. On the last step of the setup wizard, or under **Integrations → Network**, click **Connect to
    betterrewards.network** (the wizard calls it **Connect with OAuth**).
-2. Sign in on the network (or create your account), choose a company and product, and click
-   **Authorize**. The product form is prefilled from this instance's Settings. You come back to
-   your instance, connected. The instance creates its own Ed25519 key, keeps the private half
-   encrypted with `AUTH_SECRET`, and registers the public half with the network.
-3. Publish the product on the network and tick the programs to list. They appear in the directory
-   once the company is approved and the landing page's domain is verified. New products under an
-   already approved company do not need another review.
+2. Sign in on the network (or create your account), choose or create a company and product, and click
+   **Authorize**. Product details from this instance's Settings (name, website URL, logo URL) are
+   passed along and synced automatically. You come back to your instance, connected. The instance
+   creates its own Ed25519 key, keeps the private half encrypted with `AUTH_SECRET`, and registers
+   the public half with the network.
+3. Publish the product on the network and tick the programs to list. A listed program appears in the
+   public directory once all visibility checks pass: the company is approved, the instance is active,
+   the landing page's domain is verified (via a DNS TXT record on `_betterrewards-network.<domain>`
+   or `/.well-known/betterrewards-network.txt` as shown in the network console), and neither the
+   product nor listing is hidden by an operator. New products under an already approved company do
+   not need another review.
 
 Prefer to manage the key yourself, or connect without a browser on the network? Connect with a
 registration code instead:

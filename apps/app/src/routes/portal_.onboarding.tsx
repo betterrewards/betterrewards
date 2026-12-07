@@ -351,7 +351,14 @@ function PartnerOnboardingPage() {
       ) : null}
 
       {currentStep === "payout" ? (
-        <Card title={t("payout.title")}>
+        <Card
+          title={t("payout.title")}
+          actions={
+            <span className="rounded-full border bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+              {t("payout.optionalNotice")}
+            </span>
+          }
+        >
           <p className="mb-4 text-sm text-muted-foreground">{t("payout.description")}</p>
           <form
             className="grid gap-4"
@@ -397,8 +404,7 @@ function PartnerOnboardingPage() {
               >
                 {t("back")}
               </Button>
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-muted-foreground">{t("payout.optionalNotice")}</span>
+              <div className="flex items-center gap-2">
                 <Button type="button" variant="ghost" onClick={() => goTo("share")}>
                   {t("payout.skipForNow")}
                 </Button>
@@ -567,36 +573,65 @@ function PartnerOnboardingPage() {
                   ) : null}
                 </li>
               </ul>
+              {data.canLinkNetwork ? (
+                <a
+                  href="/api/network/link-account"
+                  className="mt-4 flex items-center justify-between gap-2 rounded-xl border bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
+                >
+                  {t("share.linkNetwork")}
+                  <ArrowUpRight className="size-4 flex-none" aria-hidden />
+                </a>
+              ) : null}
+              <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">
+                <Button type="button" variant="outline" onClick={() => goTo("payout")}>
+                  {t("back")}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    void run(() => completePartnerOnboardingFn()).then((result) => {
+                      if (result?.ok) void router.navigate({ to: "/portal" });
+                    })
+                  }
+                >
+                  {t("share.finish")}
+                  <ArrowRight className="size-4" aria-hidden />
+                </Button>
+              </div>
             </Card>
           )}
 
-          {data.canLinkNetwork ? (
-            <a
-              href="/api/network/link-account"
-              className="flex items-center justify-between gap-2 rounded-xl border bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
-            >
-              {t("share.linkNetwork")}
-              <ArrowUpRight className="size-4 flex-none" aria-hidden />
-            </a>
+          {data.share ? (
+            <>
+              {data.canLinkNetwork ? (
+                <a
+                  href="/api/network/link-account"
+                  className="flex items-center justify-between gap-2 rounded-xl border bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
+                >
+                  {t("share.linkNetwork")}
+                  <ArrowUpRight className="size-4 flex-none" aria-hidden />
+                </a>
+              ) : null}
+              <div className="flex items-center justify-between gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => goTo("payout")}>
+                  {t("back")}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={pending}
+                  onClick={() =>
+                    void run(() => completePartnerOnboardingFn()).then((result) => {
+                      if (result?.ok) void router.navigate({ to: "/portal" });
+                    })
+                  }
+                >
+                  {t("share.finish")}
+                  <ArrowRight className="size-4" aria-hidden />
+                </Button>
+              </div>
+            </>
           ) : null}
-
-          <div className="flex items-center justify-between gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => goTo("payout")}>
-              {t("back")}
-            </Button>
-            <Button
-              type="button"
-              disabled={pending}
-              onClick={() =>
-                void run(() => completePartnerOnboardingFn()).then((result) => {
-                  if (result?.ok) void router.navigate({ to: "/portal" });
-                })
-              }
-            >
-              {t("share.finish")}
-              <ArrowRight className="size-4" aria-hidden />
-            </Button>
-          </div>
         </div>
       ) : null}
     </OnboardingFrame>

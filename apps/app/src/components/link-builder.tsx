@@ -1,4 +1,4 @@
-import { Download } from "lucide-react";
+import { Download, Mail, Share2 } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -110,11 +110,33 @@ export function LinkBuilder({ baseLink }: { baseLink: string }) {
         </Field>
       </div>
       {"url" in result ? (
-        <div className="mt-4 flex flex-wrap items-start gap-4">
-          <div className="min-w-0 flex-1 basis-64">
-            <div className="mb-1 text-xs text-muted-foreground">{t("yourLink")}</div>
-            <div data-testid="built-link">
-              <CopyField value={result.url} />
+        <div className="mt-4 flex flex-wrap items-start justify-between gap-6 border-t pt-4">
+          <div className="grid min-w-0 flex-1 basis-64 gap-3">
+            <div>
+              <div className="mb-1 text-xs text-muted-foreground">{t("yourLink")}</div>
+              <div data-testid="built-link">
+                <CopyField value={result.url} />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild type="button" variant="outline" size="sm">
+                <a
+                  href={`https://x.com/intent/tweet?url=${encodeURIComponent(result.url)}`}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  <Share2 className="size-3.5" aria-hidden />
+                  {t("shareX")}
+                </a>
+              </Button>
+              <Button asChild type="button" variant="outline" size="sm">
+                <a
+                  href={`mailto:?subject=${encodeURIComponent(t("shareSubject"))}&body=${encodeURIComponent(result.url)}`}
+                >
+                  <Mail className="size-3.5" aria-hidden />
+                  {t("shareEmail")}
+                </a>
+              </Button>
             </div>
           </div>
           <QrCode value={result.url} label={t("qr")} downloadLabel={t("downloadQr")} />

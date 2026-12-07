@@ -107,7 +107,7 @@ function NetworkPage() {
               <label className="mt-1 flex items-start gap-2 text-sm">
                 <input
                   type="checkbox"
-                  className="mt-1"
+                  className="mt-1 size-4 cursor-pointer accent-primary"
                   disabled={!isOwner || pending}
                   checked={status.syncPartnerIndex}
                   onChange={(e) =>
@@ -215,6 +215,7 @@ function NetworkPage() {
                   <label className="flex items-center gap-2">
                     <input
                       type="checkbox"
+                      className="size-4 cursor-pointer accent-primary"
                       disabled={!isOwner || pending}
                       checked={program.networkListed}
                       onChange={(e) =>

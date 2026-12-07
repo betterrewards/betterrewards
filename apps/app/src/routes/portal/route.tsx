@@ -65,6 +65,10 @@ function PortalLayout() {
                     label: t("earnings"),
                     icon: Banknote,
                     badge: counts.readyPayouts,
+                    badgeLabel:
+                      counts.readyPayouts > 0
+                        ? t("badges.readyPayouts", { count: counts.readyPayouts })
+                        : undefined,
                   },
                   { to: "/portal/analytics", label: t("analytics"), icon: BarChart3 },
                 ]
@@ -81,6 +85,10 @@ function PortalLayout() {
                     label: t("programs"),
                     icon: Compass,
                     badge: counts.openPrograms,
+                    badgeLabel:
+                      counts.openPrograms > 0
+                        ? t("badges.openPrograms", { count: counts.openPrograms })
+                        : undefined,
                   },
                 ]
               : []),

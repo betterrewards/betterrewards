@@ -99,7 +99,7 @@ export function OnboardingFrame(props: {
                         active
                           ? "bg-sidebar-primary-foreground text-sidebar-primary"
                           : step.done
-                            ? "bg-chart-3 text-white"
+                            ? "bg-chart-3 text-[#17183b]"
                             : "bg-sidebar-foreground/20",
                       )}
                     >

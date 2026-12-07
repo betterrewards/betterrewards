@@ -4,6 +4,8 @@ import {
   ArrowUpRight,
   BadgeCheck,
   Check,
+  Circle,
+  Clock,
   Copy,
   MousePointerClick,
   Plus,
@@ -219,6 +221,16 @@ function PortalOverview() {
 
   if (!data) return <NoMembership />;
   if (!data.overview) {
+    const pendingRate =
+      data.program.rateType === "percent"
+        ? `${(data.program.rateBps ?? 0) / 100}%`
+        : formatMoney(data.program.rateAmount ?? 0, data.program.rateCurrency ?? "usd", locale);
+    const pendingDuration =
+      data.program.durationKind === "first_payment"
+        ? tp("firstPayment")
+        : data.program.durationKind === "lifetime"
+          ? tp("lifetime")
+          : `${data.program.durationMonths} ${tp("months")}`;
     return (
       <>
         <PageHeader
@@ -226,50 +238,156 @@ function PortalOverview() {
           description={data.program.name}
           actions={<ProgramSwitcher data={data} to="/portal" />}
         />
-        <Card>
-          <Empty>{data.partner.status === "rejected" ? t("rejected") : t("pendingReview")}</Empty>
-          {data.partner.status === "pending" ? (
-            <div className="grid justify-items-center gap-3 text-center">
-              <p className="max-w-md text-sm text-muted-foreground">
-                {t("pendingSince", {
-                  date: formatDate(data.partner.createdAt, locale, "UTC"),
-                  program: data.program.name,
-                })}
+        {data.partner.status === "pending" ? (
+          <div className="grid gap-4">
+            <Card>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-10 flex-none items-center justify-center rounded-xl bg-secondary text-primary">
+                    <Clock className="size-5" aria-hidden />
+                  </span>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display text-xl leading-tight">{t("pendingReview")}</h2>
+                      <StatusBadge state="pending" />
+                    </div>
+                    <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">
+                      {t("pendingSince", {
+                        date: formatDate(data.partner.createdAt, locale, "UTC"),
+                        program: data.program.name,
+                      })}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/portal/account">{t("pendingProfileCta")}</Link>
+                  </Button>
+                  {data.payee ? null : (
+                    <Button asChild size="sm">
+                      <Link to="/portal/account" search={{ tab: "payout" }}>
+                        {t("payoutMethodCta")}
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </Card>
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card title={t("pendingSummaryTitle")}>
+                <dl className="m-0 grid gap-3 text-sm">
+                  <div className="flex items-baseline justify-between gap-4 border-b pb-2.5">
+                    <dt className="text-muted-foreground">{t("pendingTermsCommission")}</dt>
+                    <dd className="m-0 text-right font-semibold">
+                      {pendingRate} · {pendingDuration}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-4 border-b pb-2.5">
+                    <dt className="text-muted-foreground">{t("pendingTermsWindow")}</dt>
+                    <dd className="m-0 text-right font-medium">
+                      {t("pendingTermsDays", { days: data.program.attributionWindowDays })}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-4 border-b pb-2.5">
+                    <dt className="text-muted-foreground">{t("pendingTermsHold")}</dt>
+                    <dd className="m-0 text-right font-medium">
+                      {data.program.holdDays > 0
+                        ? t("pendingTermsDays", { days: data.program.holdDays })
+                        : t("pendingTermsHoldNone")}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="text-muted-foreground">{t("pendingReservedCode")}</dt>
+                    <dd className="m-0 text-right font-medium">
+                      {data.partner.requestedCode ? (
+                        <code className="rounded border bg-muted px-2 py-0.5 font-mono text-xs">
+                          {data.partner.requestedCode}
+                        </code>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          {t("pendingReservedCodeNone")}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+              </Card>
+
+              <Card title={t("pendingNextStepsTitle")}>
+                <ul className="m-0 grid list-none gap-3 p-0 text-sm">
+                  <li className="flex items-start gap-2.5">
+                    <Clock className="mt-0.5 size-4 flex-none text-primary" aria-hidden />
+                    <span>{t("pendingNextStepReview")}</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    {data.payee ? (
+                      <Check className="mt-0.5 size-4 flex-none text-chart-3" aria-hidden />
+                    ) : (
+                      <Circle
+                        className="mt-0.5 size-4 flex-none text-muted-foreground"
+                        aria-hidden
+                      />
+                    )}
+                    <div className="grid gap-1">
+                      <span>
+                        {data.payee
+                          ? t("pendingNextStepPayoutReady", {
+                              method: t(`methods.${data.payee.method}`),
+                            })
+                          : t("pendingNextStepPayoutTodo")}
+                      </span>
+                      {!data.payee ? (
+                        <Link
+                          to="/portal/account"
+                          search={{ tab: "payout" }}
+                          className="w-fit text-xs font-semibold text-primary underline underline-offset-4"
+                        >
+                          {t("payoutMethodCta")}
+                        </Link>
+                      ) : null}
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 size-4 flex-none text-chart-3" aria-hidden />
+                    <div className="grid gap-1">
+                      <span>{t("pendingNextStepProfile")}</span>
+                      <Link
+                        to="/portal/account"
+                        className="w-fit text-xs font-semibold text-primary underline underline-offset-4"
+                      >
+                        {t("pendingProfileCta")}
+                      </Link>
+                    </div>
+                  </li>
+                </ul>
+              </Card>
+            </div>
+          </div>
+        ) : (
+          <Card>
+            <Empty>{data.partner.status === "rejected" ? t("rejected") : t("pendingReview")}</Empty>
+            {data.partner.status === "rejected" && data.partner.statusReason ? (
+              <p className="text-center text-sm text-muted-foreground">
+                {t("rejectionNote", { reason: data.partner.statusReason })}
               </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button asChild size="sm" variant="outline">
-                  <Link to="/portal/account">{t("pendingProfileCta")}</Link>
-                </Button>
-                {data.payee ? null : (
-                  <Button asChild size="sm" variant="ghost">
-                    <Link to="/portal/account" search={{ tab: "payout" }}>
-                      {t("payoutMethodCta")}
+            ) : null}
+            {data.partner.status === "rejected" ? (
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {data.programOpen && "slug" in data.program ? (
+                  <Button asChild size="sm">
+                    <Link to="/join/$slug" params={{ slug: data.program.slug }}>
+                      {t("reapply")}
                     </Link>
                   </Button>
-                )}
-              </div>
-            </div>
-          ) : null}
-          {data.partner.status === "rejected" && data.partner.statusReason ? (
-            <p className="text-center text-sm text-muted-foreground">
-              {t("rejectionNote", { reason: data.partner.statusReason })}
-            </p>
-          ) : null}
-          {data.partner.status === "rejected" ? (
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {data.programOpen && "slug" in data.program ? (
-                <Button asChild size="sm">
-                  <Link to="/join/$slug" params={{ slug: data.program.slug }}>
-                    {t("reapply")}
-                  </Link>
+                ) : null}
+                <Button asChild size="sm" variant="outline">
+                  <Link to="/portal/programs">{t("browsePrograms")}</Link>
                 </Button>
-              ) : null}
-              <Button asChild size="sm" variant="outline">
-                <Link to="/portal/programs">{t("browsePrograms")}</Link>
-              </Button>
-            </div>
-          ) : null}
-        </Card>
+              </div>
+            ) : null}
+          </Card>
+        )}
       </>
     );
   }
@@ -518,10 +636,22 @@ function PortalOverview() {
             </div>
             {upcomingLater ? (
               <div className="mt-1 text-xs text-primary-foreground/80">
-                {t("thenUpcoming", {
-                  amount: formatMoney(upcomingLater.amount, primaryCurrency, locale),
-                  date: formatDate(upcomingLater.paidOn ?? upcomingLater.payableOn, locale, "UTC"),
-                })}
+                {upcomingLater.paidOn &&
+                data.nextPayoutOn &&
+                new Date(upcomingLater.paidOn).toISOString().slice(0, 10) ===
+                  new Date(data.nextPayoutOn).toISOString().slice(0, 10)
+                  ? t("samePayoutUpcoming", {
+                      amount: formatMoney(upcomingLater.amount, primaryCurrency, locale),
+                      payable: formatDate(upcomingLater.payableOn, locale, "UTC"),
+                    })
+                  : t("thenUpcoming", {
+                      amount: formatMoney(upcomingLater.amount, primaryCurrency, locale),
+                      date: formatDate(
+                        upcomingLater.paidOn ?? upcomingLater.payableOn,
+                        locale,
+                        "UTC",
+                      ),
+                    })}
               </div>
             ) : null}
           </div>
@@ -534,10 +664,18 @@ function PortalOverview() {
                 <span>
                   {upcomingFirst
                     ? `${projectedProgress}% (${t("inHoldSuffix")})`
-                    : `${payableProgress}%`}
+                    : payableProgress >= 100
+                      ? t("minimumReachedShort")
+                      : `${payableProgress}%`}
                 </span>
               </div>
-              <div className="relative mt-1 h-1.5 overflow-hidden rounded-full bg-primary-foreground/25">
+              <div
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={upcomingFirst ? projectedProgress : payableProgress}
+                className="relative mt-1 h-1.5 overflow-hidden rounded-full bg-primary-foreground/25"
+              >
                 {projectedProgress > payableProgress ? (
                   <div
                     className="absolute inset-y-0 left-0 rounded-full bg-[#f7b07a]"

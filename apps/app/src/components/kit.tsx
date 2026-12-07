@@ -264,8 +264,16 @@ export function BarsWithLine(props: { bars: Point[]; line: Point[]; label: strin
           <polyline
             points={points}
             fill="none"
+            className="stroke-card"
+            strokeWidth="4.5"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+          <polyline
+            points={points}
+            fill="none"
             className="stroke-chart-2"
-            strokeWidth="2"
+            strokeWidth="2.5"
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
           />
@@ -499,6 +507,7 @@ export function PromptButton(props: {
   fieldLabel: string;
   fieldPlaceholder?: string;
   confirmLabel?: string;
+  presets?: string[];
   required?: boolean;
   minLength?: number;
   size?: "sm" | "default";
@@ -539,6 +548,25 @@ export function PromptButton(props: {
             setValue("");
           }}
         >
+          {props.presets && props.presets.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {props.presets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setValue(preset)}
+                  className={cn(
+                    "cursor-pointer rounded-full border px-2.5 py-1 text-left text-xs transition-colors",
+                    value === preset
+                      ? "border-primary bg-secondary text-foreground"
+                      : "bg-muted/40 text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                  )}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <Textarea
             aria-label={props.fieldLabel}
             placeholder={props.fieldPlaceholder ?? props.fieldLabel}
@@ -566,17 +594,30 @@ export function PromptButton(props: {
 export function Field(props: {
   label: string;
   htmlFor?: string;
+  required?: boolean;
   children: ReactNode;
   hint?: string;
+  error?: string | null;
 }) {
   return (
     // content-start: a field stretched to a taller neighbor keeps its label and control on top.
     <div className="grid content-start gap-1.5">
       <label htmlFor={props.htmlFor} className="text-sm font-medium">
         {props.label}
+        {props.required ? (
+          <span className="ml-0.5 text-destructive" aria-hidden="true">
+            *
+          </span>
+        ) : null}
       </label>
       {props.children}
-      {props.hint ? <p className="text-xs text-muted-foreground">{props.hint}</p> : null}
+      {props.error ? (
+        <p role="alert" className="text-xs font-medium text-destructive">
+          {props.error}
+        </p>
+      ) : props.hint ? (
+        <p className="text-xs text-muted-foreground">{props.hint}</p>
+      ) : null}
     </div>
   );
 }

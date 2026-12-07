@@ -30,6 +30,7 @@ import {
   payoutPaidEmail,
   programEndedEmail,
 } from "../email/templates";
+import { partnerShortLink } from "../../lib/links";
 import { getBranding } from "./branding";
 
 // Notification emails, queued by request handlers and sent by the worker (QUEUES.notification),
@@ -66,7 +67,12 @@ export const notificationSchema = z.discriminatedUnion("type", [
 
 export type Notification = z.infer<typeof notificationSchema>;
 
-export type NotifyDeps = { db: Database; mailer: Mailer; appUrl: string };
+export type NotifyDeps = {
+  db: Database;
+  mailer: Mailer;
+  appUrl: string;
+  trackingDomain?: string | null;
+};
 
 async function staffEmails(db: Database): Promise<string[]> {
   const rows = await db
@@ -105,9 +111,14 @@ const money = (amount: number, currency: string) => {
   }
 };
 
-/** The partner's link and discount code, so the welcome email is enough to start. */
-async function startingKit(db: Database, partnerId: string, destinationUrl: string) {
-  const [[code], [promo]] = await Promise.all([
+/** The partner's link, short link (if configured) and discount code, so the welcome email is enough to start. */
+async function startingKit(
+  db: Database,
+  partnerId: string,
+  destinationUrl: string,
+  trackingDomain?: string | null,
+) {
+  const [[code], [promo], [config]] = await Promise.all([
     db
       .select({ code: referralCodes.code })
       .from(referralCodes)
@@ -118,14 +129,20 @@ async function startingKit(db: Database, partnerId: string, destinationUrl: stri
       .from(promotionCodes)
       .where(and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.active, true)))
       .limit(1),
+    db.select({ shortLinkTemplate: settings.shortLinkTemplate }).from(settings).limit(1),
   ]);
   let referralLink: string | null = null;
+  let shortLink: string | null = null;
   if (code) {
     const link = new URL(destinationUrl);
     link.searchParams.set("via", code.code);
     referralLink = link.toString();
+    shortLink = partnerShortLink(
+      { template: config?.shortLinkTemplate ?? null, trackingDomain },
+      code.code,
+    );
   }
-  return { referralLink, promotionCode: promo?.code ?? null };
+  return { referralLink, shortLink, promotionCode: promo?.code ?? null };
 }
 
 /** Returns how many emails were sent. */
@@ -173,7 +190,12 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           name: row.partner.name,
           programName: row.programName,
           url: url(`/portal?program=${row.partner.programId}`),
-          ...(await startingKit(deps.db, row.partner.id, row.program.destinationUrl)),
+          ...(await startingKit(
+            deps.db,
+            row.partner.id,
+            row.program.destinationUrl,
+            deps.trackingDomain,
+          )),
         }),
       );
       return 1;

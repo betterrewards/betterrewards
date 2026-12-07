@@ -30,6 +30,7 @@ export function Toaster(props: ToasterProps) {
     <SonnerToaster
       theme="system"
       position="bottom-right"
+      offset="20px"
       duration={5000}
       richColors
       dir="ltr"

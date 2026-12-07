@@ -34,6 +34,7 @@ import {
   payoutBatchCsv,
   payoutBatchPaypalCsv,
   payoutPreview,
+  queueMissingMethodEmails,
 } from "~/server/services/payouts";
 import { upcomingPayout } from "~/server/services/payout-timeline";
 import { listEntries } from "~/server/services/queries";
@@ -260,6 +261,16 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
       .from(payouts)
       .where(eq(payouts.batchId, batchId ?? ""));
     expect(inBatch.map((row) => row.partnerId)).not.toContain(noMethod);
+
+    // Staff can manually remind a specific partner missing a payout method even after the batch ran.
+    queued.length = 0;
+    const reminded = await queueMissingMethodEmails(db, jobs, clock, {
+      partnerId: noMethod,
+      manual: true,
+    });
+    expect(reminded).toBe(1);
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.data).toMatchObject({ type: "payout_method_needed", partnerId: noMethod });
 
     const csv = await payoutBatchCsv(db, batchId ?? "", SECRET);
     expect(csv).toContain("Paid Person Ltd,DE123");

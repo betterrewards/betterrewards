@@ -167,7 +167,7 @@ function Overview() {
                 {t("revenueLegend")}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-0.5 w-3 bg-chart-2" aria-hidden />
+                <span className="h-[3px] w-3.5 rounded-full bg-chart-2" aria-hidden />
                 {t("commissionLegend")}
               </span>
             </span>
@@ -263,6 +263,11 @@ function Overview() {
                       title={t("declineTitle", { name: application.name })}
                       description={t("declineHint")}
                       fieldLabel={t("declineReason")}
+                      presets={[
+                        t("declinePresets.audience"),
+                        t("declinePresets.proof"),
+                        t("declinePresets.policy"),
+                      ]}
                       variant="outline"
                       disabled={pending}
                       onConfirm={(reason) =>
@@ -368,7 +373,14 @@ function Overview() {
           <div className="font-display text-[38px] leading-none tabular-nums">
             <MoneyTotal total={data.owed.approved} />
           </div>
-          <p className="m-0 text-[13px] text-muted-foreground">{t("readyToPay")}</p>
+          <p className="m-0 text-[13px] text-muted-foreground">
+            {data.payoutBlockedCount > 0
+              ? t("readyToPayBreakdown", {
+                  ready: data.payoutReadyCount,
+                  blocked: data.payoutBlockedCount,
+                })
+              : t("readyToPay")}
+          </p>
           <ul className="m-0 grid list-none gap-2 rounded-2xl bg-card p-3.5 text-sm text-card-foreground">
             <li className="flex justify-between gap-2">
               {t("stillInHold")}

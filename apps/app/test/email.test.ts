@@ -12,7 +12,7 @@ import {
 } from "~/server/email/mailer";
 import { brandEmail } from "~/server/email/brand";
 import type { EmailBinding } from "~/server/runtime";
-import { magicLinkEmail } from "~/server/email/templates";
+import { magicLinkEmail, partnerApprovedEmail } from "~/server/email/templates";
 
 describe("smtpTransportOptions", () => {
   it("omits auth when no credentials are configured", () => {
@@ -223,5 +223,23 @@ describe("branded emails", () => {
     });
     expect(bodies[0]).toMatchObject({ from: '"Podwise" <rewards@podwise.example.com>' });
     expect(bodies[0]).not.toHaveProperty("senderName");
+  });
+
+  it("renders approval email links full-width without mid-word breaks and includes shortLink", () => {
+    const mail = partnerApprovedEmail({
+      to: "pat@example.com",
+      name: "Pat",
+      programName: "Acme Pro",
+      url: "https://rewards.acme.example.com/portal?program=prg_1",
+      referralLink: "https://acme.example.com/?via=visualstudio",
+      shortLink: "https://go.acme.example.com/r/visualstudio",
+      promotionCode: "VISUAL20",
+    });
+    expect(mail.html).toContain('colspan="2"');
+    expect(mail.html).toContain("overflow-wrap:anywhere");
+    expect(mail.html).not.toContain("word-break:break-all");
+    expect(mail.html).toContain("https://go.acme.example.com/r/visualstudio");
+    expect(mail.text).toContain("Short link: https://go.acme.example.com/r/visualstudio");
+    expect(mail.text).toContain("Code for your audience: VISUAL20");
   });
 });

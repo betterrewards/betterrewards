@@ -30,6 +30,7 @@ export function ApplyForm(props: {
   const [code, setCode] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [checked, setChecked] = useState<{ code: string; state: CodeState } | null>(null);
+  const [fieldError, setFieldError] = useState<"name" | "terms" | null>(null);
   const value = code.trim();
   const codeState: CodeState = !value
     ? "idle"
@@ -62,15 +63,25 @@ export function ApplyForm(props: {
   const blocked = codeState === "checking" || codeState === "taken" || codeState === "invalid";
   return (
     <form
+      noValidate
       className="grid gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (blocked) return;
+        if (!props.hideProfileFields && !name.trim()) {
+          setFieldError("name");
+          return;
+        }
+        if (props.terms && !accepted) {
+          setFieldError("terms");
+          return;
+        }
+        setFieldError(null);
         void run(() =>
           applyFn({
             data: {
               programSlug: props.programSlug,
-              name,
+              name: name.trim(),
               note: note || null,
               customCode: value || null,
               acceptedTerms: accepted,
@@ -84,7 +95,19 @@ export function ApplyForm(props: {
       {props.hideProfileFields ? null : (
         <>
           <Label htmlFor="name">{t("nameLabel")}</Label>
-          <Input id="name" required value={name} onChange={(e) => setName(e.target.value)} />
+          <Input
+            id="name"
+            required
+            aria-invalid={fieldError === "name"}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (fieldError === "name") setFieldError(null);
+            }}
+          />
+          {fieldError === "name" ? (
+            <p className="text-xs text-destructive">{t("nameRequired")}</p>
+          ) : null}
         </>
       )}
       <Label htmlFor="code">{t("codeLabel")}</Label>
@@ -129,12 +152,18 @@ export function ApplyForm(props: {
               id="accept-terms"
               type="checkbox"
               required
-              className="mt-0.5"
+              className="mt-0.5 size-4 accent-primary"
               checked={accepted}
-              onChange={(event) => setAccepted(event.target.checked)}
+              onChange={(event) => {
+                setAccepted(event.target.checked);
+                if (fieldError === "terms") setFieldError(null);
+              }}
             />
             {t("termsAccept")}
           </label>
+          {fieldError === "terms" ? (
+            <p className="text-xs text-destructive">{t("termsRequired")}</p>
+          ) : null}
         </div>
       ) : null}
       <Button type="submit" disabled={pending || blocked}>

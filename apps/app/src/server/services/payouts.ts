@@ -102,10 +102,14 @@ export async function queueMissingMethodEmails(
   db: Database,
   jobs: JobSender,
   now: Date,
+  options?: { partnerId?: string; manual?: boolean },
 ): Promise<number> {
   const { missingMethod } = await payoutPreview(db);
-  const month = now.toISOString().slice(0, 7);
-  for (const row of missingMethod) {
+  const targets = options?.partnerId
+    ? missingMethod.filter((row) => row.partnerId === options.partnerId)
+    : missingMethod;
+  const period = options?.manual ? now.toISOString().slice(0, 10) : now.toISOString().slice(0, 7);
+  for (const row of targets) {
     await jobs.send(
       QUEUES.notification,
       {
@@ -114,10 +118,10 @@ export async function queueMissingMethodEmails(
         currency: row.currency,
         amount: row.amount,
       },
-      { singletonKey: `payout-method:${row.partnerId}:${row.currency}:${month}` },
+      { singletonKey: `payout-method:${row.partnerId}:${row.currency}:${period}` },
     );
   }
-  return missingMethod.length;
+  return targets.length;
 }
 
 /**

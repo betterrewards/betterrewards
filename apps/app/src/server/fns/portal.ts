@@ -100,7 +100,20 @@ export const getPortal = createServerFn({ method: "GET" })
         hasOtherOpenPrograms,
         canLinkNetwork,
         networkProgramsUrl,
-        program: { id: program.id, slug: program.slug, name: program.name },
+        program: {
+          id: program.id,
+          slug: program.slug,
+          name: program.name,
+          rateType: program.rateType,
+          rateBps: program.rateBps,
+          rateAmount: program.rateAmount,
+          rateCurrency: program.rateCurrency,
+          durationKind: program.durationKind,
+          durationMonths: program.durationMonths,
+          holdDays: program.holdDays,
+          attributionWindowDays: program.attributionWindowDays,
+          discountBps: program.discountBps,
+        },
         nextPayoutOn: null,
         upcoming: null,
         trackingDomain: null,
@@ -347,7 +360,7 @@ export const getJoinPage = createServerFn({ method: "GET" })
     );
     return {
       program,
-      viewer: user ? { email: user.email, name: user.name } : null,
+      viewer: user ? { email: user.email, name: user.name, role: user.role } : null,
       // Someone who left can apply again.
       partnerStatus: existing && !existing.partner.leftAt ? existing.partner.status : null,
       rejectionReason: existing?.partner.statusReason ?? null,

@@ -137,6 +137,7 @@ export function partnerApprovedEmail(input: {
   programName: string;
   url: string;
   referralLink?: string | null;
+  shortLink?: string | null;
   promotionCode?: string | null;
 }): EmailMessage {
   const details: Row[] = [
@@ -147,6 +148,16 @@ export function partnerApprovedEmail(input: {
             value: input.referralLink,
             kind: "link" as const,
             href: input.referralLink,
+          },
+        ]
+      : []),
+    ...(input.shortLink
+      ? [
+          {
+            label: "Short link",
+            value: input.shortLink,
+            kind: "link" as const,
+            href: input.shortLink,
           },
         ]
       : []),

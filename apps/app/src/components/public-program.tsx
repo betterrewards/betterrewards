@@ -7,10 +7,11 @@ import {
   ChevronDown,
   Gift,
   Link2,
+  RotateCw,
   ShieldCheck,
   Wallet,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth-client";
@@ -566,29 +567,78 @@ export function InlineJoinSignIn(props: {
   callbackURL: string;
   googleEnabled: boolean;
   autoApprove: boolean;
+  previewOnly?: boolean;
 }) {
   const tl = useTranslations("login");
   const t = useTranslations("publicPages");
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = setInterval(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
+  function sendLink() {
+    if (props.previewOnly) return;
+    const trimmed = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setError(tl("emailInvalid"));
+      return;
+    }
+    setState("sending");
+    setError(null);
+    void authClient.signIn
+      .magicLink({ email: trimmed, callbackURL: props.callbackURL })
+      .then((result) => {
+        if (result.error) throw new Error(result.error.message);
+        setState("sent");
+        setResendCooldown(30);
+      })
+      .catch((cause: unknown) => {
+        setError(errorMessage(cause));
+        setState("idle");
+      });
+  }
 
   if (state === "sent") {
     return (
       <div className="flex flex-col gap-3 rounded-xl border bg-background p-4">
         <div className="flex items-start gap-2.5">
           <CheckCircle2 className="mt-0.5 size-4 flex-none text-success" aria-hidden />
-          <p role="status" className="m-0 text-sm leading-relaxed">
-            {tl("sent")}
-          </p>
+          <div className="grid gap-1">
+            <p role="status" className="m-0 text-sm font-medium">
+              {tl("sentTo", { email: email.trim() })}
+            </p>
+            <p className="m-0 text-xs leading-relaxed text-muted-foreground">{tl("sent")}</p>
+          </div>
         </div>
-        <button
-          type="button"
-          className="self-start text-xs font-semibold underline underline-offset-4"
-          onClick={() => setState("idle")}
-        >
-          {tl("differentEmail")}
-        </button>
+        <p className="m-0 text-xs text-muted-foreground">{tl("sentHint")}</p>
+        {error ? <p className="m-0 text-xs text-destructive">{error}</p> : null}
+        <div className="flex flex-wrap items-center gap-3 pt-1">
+          <button
+            type="button"
+            disabled={resendCooldown > 0}
+            onClick={sendLink}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            <RotateCw className="size-3" aria-hidden />
+            {resendCooldown > 0 ? tl("resendWait", { seconds: resendCooldown }) : tl("resend")}
+          </button>
+          <button
+            type="button"
+            className="text-xs font-semibold underline underline-offset-4"
+            onClick={() => {
+              setState("idle");
+              setError(null);
+            }}
+          >
+            {tl("differentEmail")}
+          </button>
+        </div>
       </div>
     );
   }
@@ -599,8 +649,10 @@ export function InlineJoinSignIn(props: {
         <>
           <button
             type="button"
-            className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-foreground/80 bg-background text-sm font-semibold transition-colors hover:bg-secondary"
+            disabled={props.previewOnly}
+            className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-foreground/80 bg-background text-sm font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-55"
             onClick={() => {
+              if (props.previewOnly) return;
               void authClient.signIn.social({ provider: "google", callbackURL: props.callbackURL });
             }}
           >
@@ -616,21 +668,11 @@ export function InlineJoinSignIn(props: {
       ) : null}
 
       <form
+        noValidate
         className="flex flex-col gap-2.5"
         onSubmit={(event) => {
           event.preventDefault();
-          setState("sending");
-          setError(null);
-          void authClient.signIn
-            .magicLink({ email, callbackURL: props.callbackURL })
-            .then((result) => {
-              if (result.error) throw new Error(result.error.message);
-              setState("sent");
-            })
-            .catch((cause: unknown) => {
-              setError(errorMessage(cause));
-              setState("idle");
-            });
+          sendLink();
         }}
       >
         <label htmlFor="join-email" className="text-xs font-semibold">
@@ -640,16 +682,17 @@ export function InlineJoinSignIn(props: {
           id="join-email"
           type="email"
           required
+          disabled={props.previewOnly}
           autoComplete="email"
           placeholder="you@example.com"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          className="h-11 w-full rounded-full border bg-background px-4 text-sm outline-none placeholder:text-placeholder focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
+          className="h-11 w-full rounded-full border bg-background px-4 text-sm outline-none placeholder:text-placeholder focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60"
         />
         <button
           type="submit"
-          disabled={state === "sending"}
-          className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+          disabled={props.previewOnly || state === "sending"}
+          className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
         >
           {props.autoApprove ? t("inlineStartInstant") : t("inlineStartApply")}
           <ArrowRight className="size-4" aria-hidden />

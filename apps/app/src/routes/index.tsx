@@ -242,12 +242,7 @@ function LandingPage() {
                     className="flex flex-col justify-between gap-5 rounded-2xl border bg-card p-6 transition-colors hover:border-primary/40"
                   >
                     <div>
-                      <div className="flex flex-wrap items-baseline justify-between gap-3">
-                        <h3 className="font-display text-2xl leading-tight">{program.name}</h3>
-                        <span className="rounded-full border bg-background px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
-                          {durationShort(program.durationKind, program.durationMonths)}
-                        </span>
-                      </div>
+                      <h3 className="font-display text-2xl leading-tight">{program.name}</h3>
 
                       <div className="mt-4 flex flex-wrap items-baseline gap-2.5">
                         <span className="font-display text-4xl leading-none text-primary sm:text-5xl">
@@ -285,7 +280,11 @@ function LandingPage() {
                     </div>
 
                     <div>
-                      <Button asChild className="w-full rounded-full sm:w-auto">
+                      <Button
+                        asChild
+                        variant={programs.length > 1 ? "outline" : "default"}
+                        className="w-full rounded-full sm:w-auto"
+                      >
                         <Link to="/join/$slug" params={{ slug: program.slug }}>
                           {t("apply")}
                           <ArrowRight className="size-4" aria-hidden />

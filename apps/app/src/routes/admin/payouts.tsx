@@ -1,6 +1,6 @@
 import { type ApiPayoutProvider, providerForPayeeMethod } from "@betterrewards/core";
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Copy, RefreshCw, Send } from "lucide-react";
+import { Check, Copy, Mail, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
@@ -38,6 +38,7 @@ import {
   markBatchPaidFn,
   markPayoutFailedFn,
   markPayoutPaidFn,
+  remindMissingPayoutMethodsFn,
   syncPayoutStatusFn,
 } from "~/server/fns/admin";
 
@@ -113,6 +114,12 @@ function PayoutsPage() {
     paypal: providers.paypal.enabled,
     wise: providers.wise.enabled,
   };
+  const readyTotals = summarizeTotals(preview.ready);
+  const readyPartnerCount = new Set(preview.ready.map((row) => row.partnerId)).size;
+  const heldRows = [...preview.missingMethod, ...preview.belowMinimum];
+  const heldTotals = summarizeTotals(heldRows);
+  const missingPartnerCount = new Set(preview.missingMethod.map((row) => row.partnerId)).size;
+  const belowMinimumPartnerCount = new Set(preview.belowMinimum.map((row) => row.partnerId)).size;
 
   return (
     <>
@@ -150,25 +157,83 @@ function PayoutsPage() {
       ) : (
         <>
           <Card title={t("payable")} className="mb-4">
-            {data.payable.length === 0 ? (
+            {preview.ready.length + heldRows.length === 0 ? (
               <Empty>{t("nothingPayable")}</Empty>
             ) : (
               <div className="flex flex-wrap items-end justify-between gap-4">
-                <ul className="grid gap-1 text-sm">
-                  {data.payable.map((row) => (
-                    <li key={row.currency}>
-                      <Money
-                        amount={row.amount}
-                        currency={row.currency}
-                        className="text-lg font-semibold"
-                      />{" "}
-                      <span className="text-muted-foreground">
-                        · {row.partners} {tc("partner")}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex items-end gap-2">
+                <div className="flex flex-wrap gap-6">
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground">
+                      {t("readySummaryLabel")}
+                    </div>
+                    {readyTotals.length === 0 ? (
+                      <div className="mt-1 text-sm text-muted-foreground">
+                        {t("partnerCount", { count: 0 })}
+                      </div>
+                    ) : (
+                      <ul className="mt-1 grid gap-0.5 text-sm">
+                        {readyTotals.map((row) => (
+                          <li key={row.currency}>
+                            <Money
+                              amount={row.amount}
+                              currency={row.currency}
+                              className="text-lg font-semibold"
+                            />{" "}
+                            <span className="text-muted-foreground">
+                              · {t("partnerCount", { count: readyPartnerCount })}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  {heldTotals.length > 0 ? (
+                    <div className="border-l pl-6">
+                      <div className="text-xs font-medium text-destructive">
+                        {t("heldSummaryLabel")}
+                      </div>
+                      <ul className="mt-1 grid gap-0.5 text-sm">
+                        {heldTotals.map((row) => (
+                          <li key={row.currency}>
+                            <Money
+                              amount={row.amount}
+                              currency={row.currency}
+                              className="text-lg font-semibold text-muted-foreground"
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        {[
+                          missingPartnerCount > 0
+                            ? t("heldMissingSummary", { count: missingPartnerCount })
+                            : null,
+                          belowMinimumPartnerCount > 0
+                            ? t("heldBelowSummary", { count: belowMinimumPartnerCount })
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  {missingPartnerCount > 0 ? (
+                    <Button
+                      variant="outline"
+                      disabled={pending}
+                      onClick={() =>
+                        void run(
+                          () => remindMissingPayoutMethodsFn(),
+                          t("remindedToast", { count: missingPartnerCount }),
+                        )
+                      }
+                    >
+                      <Mail className="size-4" aria-hidden />
+                      {t("remindAllMissing", { count: missingPartnerCount })}
+                    </Button>
+                  ) : null}
                   <Button
                     disabled={pending || preview.ready.length === 0}
                     onClick={() =>
@@ -224,7 +289,27 @@ function PayoutsPage() {
                               ) : null}
                             </div>
                           ) : row.key === "missing" ? (
-                            t("noMethod")
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span>{t("noMethod")}</span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={pending}
+                                onClick={() =>
+                                  void run(
+                                    () =>
+                                      remindMissingPayoutMethodsFn({
+                                        data: { partnerId: row.partnerId },
+                                      }),
+                                    t("remindedToast", { count: 1 }),
+                                  )
+                                }
+                              >
+                                <Mail className="size-3.5" aria-hidden />
+                                {t("remindPartner")}
+                              </Button>
+                            </div>
                           ) : (
                             t("belowMinimum")
                           )}
