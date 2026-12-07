@@ -1,0 +1,38 @@
+{
+  "inlineBilingual": {
+    "apps/app/src/components/apple-iap-connect.tsx": 22,
+    "apps/app/src/components/google-play-connect.tsx": 23,
+    "apps/app/src/components/revenuecat-connect.tsx": 18,
+    "apps/app/src/routes/admin/apple.tsx": 3,
+    "apps/app/src/routes/admin/google-play.tsx": 3,
+    "apps/app/src/routes/admin/revenuecat.tsx": 2
+  },
+  "jsxLiterals": [
+    "apps/app/src/components/apple-iap-connect.tsx\tBundle ID",
+    "apps/app/src/components/apple-iap-connect.tsx\tIn-App Purchase Key ID",
+    "apps/app/src/components/apple-iap-connect.tsx\tIssuer ID",
+    "apps/app/src/components/apple-iap-connect.tsx\tProduction (Live)",
+    "apps/app/src/components/apple-iap-connect.tsx\tSandbox",
+    "apps/app/src/components/google-play-connect.tsx\tAndroid Package Name",
+    "apps/app/src/components/kit.tsx\tPromise",
+    "apps/app/src/components/kit.tsx\tday.clicks === 0)) return",
+    "apps/app/src/components/kit.tsx\tpoint.value",
+    "apps/app/src/components/kit.tsx\tpoint.value",
+    "apps/app/src/components/kit.tsx\tpoint.value",
+    "apps/app/src/components/link-settings.tsx\tCloudflare",
+    "apps/app/src/components/link-settings.tsx\tNetlify",
+    "apps/app/src/components/link-settings.tsx\tVercel",
+    "apps/app/src/components/link-settings.tsx\tnginx",
+    "apps/app/src/components/ui/dialog.tsx\tClose",
+    "apps/app/src/routes/admin/apple.tsx\tTransaction",
+    "apps/app/src/routes/admin/apple.tsx\tType",
+    "apps/app/src/routes/admin/google-play.tsx\tOrder",
+    "apps/app/src/routes/admin/google-play.tsx\tType",
+    "apps/app/src/routes/admin/programs.tsx\tPromise",
+    "apps/app/src/routes/admin/revenuecat.tsx\tTransaction",
+    "apps/app/src/routes/admin/revenuecat.tsx\tType",
+    "apps/app/src/routes/admin/stripe.tsx\tType",
+    "apps/app/src/routes/admin/webhooks.tsx\tEvent",
+    "apps/app/src/routes/portal/index.tsx\t(hour"
+  ]
+}

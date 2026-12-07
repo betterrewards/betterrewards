@@ -13,6 +13,7 @@
     "format": "oxfmt && oxlint --fix",
     "test": "vitest run",
     "test:watch": "vitest",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test",
     "seed": "pnpm --filter @betterrewards/app seed",
     "demo": "pnpm --filter @betterrewards/app demo",
     "db:migrate": "pnpm --filter @betterrewards/worker build && node apps/worker/dist/index.mjs migrate",

@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. This guide covers the local setup, the rules the code follows and how to test.
+Thanks for helping. This guide covers local setup, where code goes and how to test.
 
 ## Setup
 
@@ -22,52 +22,37 @@ pnpm dev
 ## Before opening a pull request
 
 ```sh
-pnpm lint        # oxlint --type-aware --deny-warnings and oxfmt --check
-pnpm typecheck   # TypeScript 7
-pnpm test        # unit tests; Postgres tests run when TEST_DATABASE_URL is set
-pnpm build
+pnpm verify      # typecheck, lint/format check, tests
+pnpm build       # also regenerates the route tree
 ```
 
-`pnpm format` fixes formatting. CI runs all of the above plus a gitleaks scan, a Docker build and
-Vercel and Cloudflare Worker builds. To check them locally: `cd apps/app && BR_TARGET=vercel
-pnpm build` and `cd apps/app && WRANGLER_CONFIG=wrangler.example.jsonc pnpm build:cf`.
-
-The app runs as a Node server (Docker), as Vercel Functions and as a Cloudflare Worker. On Cloudflare a database
-connection must not outlive its request, so take the database, mailer and job sender from
-`getContext()` inside the handler, never from a module-level variable, and don't keep promises
-in module-level caches.
+CI adds a gitleaks scan, a Docker build and Vercel and Cloudflare Worker builds. To check the
+serverless builds locally: `cd apps/app && BR_TARGET=vercel pnpm build` and
+`cd apps/app && WRANGLER_CONFIG=wrangler.example.jsonc pnpm build:cf`.
 
 ## Where code goes
 
 | Change | Place |
 |---|---|
-| A business rule (commission math, durations, ledger transitions, attribution, payouts) | `packages/core`, with a unit test written first. No Node, database or framework imports (lint enforces this). |
+| A business rule (commission math, durations, ledger transitions, attribution, payouts) | `packages/core`, with a unit test written first |
 | Persistence, billing/payout adapters, orchestration | `apps/app/src/server/services`, `stripe/`, `billing/` or `payout-providers/` |
 | Client SDKs & provider normalizers | `plugins/clients/` (`web`, `expo`) and `plugins/billing/` (`stripe`, `apple-iap`, `google-play`, `revenuecat`) |
 | UI data access | a server function in `apps/app/src/server/fns`, which checks the role and calls a service |
-| HTTP endpoint | a route in `apps/app/src/routes/api` (or top-level public routes in `apps/app/src/routes`), kept thin: validate, call a service, return |
-| Background work | a handler in `apps/app/src/server/jobs`, added to `createJobHandlers` (used by the Docker worker, Vercel `/api/cron/tick` and Cloudflare scheduled ticks); a schedule goes in `jobs/schedules.ts` |
-| Schema | `apps/app/src/server/db/schema`, then `pnpm --filter @betterrewards/app db:generate`. Hand-written SQL (triggers) goes in a `db:custom` migration. Never edit an applied migration. |
+| HTTP endpoint | a route in `apps/app/src/routes/api` (or top-level public routes), kept thin: validate, call a service, return |
+| Background work | a handler in `apps/app/src/server/jobs`, added to `createJobHandlers`; a schedule goes in `jobs/schedules.ts` |
+| Schema | `apps/app/src/server/db/schema`, then `pnpm --filter @betterrewards/app db:generate`; hand-written SQL (triggers) with `db:custom` |
 
-The commission ledger is append-only. Do not add code that updates amounts or deletes entries;
-add a reversing entry instead. The database will refuse it anyway.
+The invariant suite in `apps/app/test/repo-invariants.test.ts` turns the repository rules into
+failing tests, including the ratchet for new inline UI strings. Fix the failure rather than
+adding a note to this file.
 
 ## Tests
 
 - `packages/core/test`: fast unit tests for every rule.
 - `apps/app/test/db`: schema, constraints and ledger triggers against Postgres.
-- `apps/app/test/e2e`: the acceptance flow (signed Stripe test fixtures through the webhook
-  intake, processing, approval, refunds, payouts) and the worker jobs.
-- `apps/app/test/recorded`: deterministic replay tests built from recorded Stripe, Apple App Store
-  and Google Play sandbox lifecycles (`scripts/e2e-*` drive live sandbox runs).
-
-Fixtures use fictional data only (`example.com`, made-up Stripe ids). Never paste real customer
-data, real keys or real event payloads into tests.
-
-## UI text
-
-Every visible string is in `apps/app/src/i18n/messages.ts` in English and Chinese. Add both
-when you add one.
+- `apps/app/test/e2e`: the acceptance flow and the worker jobs.
+- `apps/app/test/recorded`: deterministic replay of recorded provider lifecycles (`scripts/e2e-*`
+  drive live sandbox runs).
 
 ## Commits
 
