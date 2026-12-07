@@ -53,6 +53,8 @@ Claim classification for `AGENTS.md`, the only text injected unconditionally:
 
 CI adds two guards: edited applied `*.sql` migrations fail on a pull request, and a build that
 changes `routeTree.gen.ts` fails. `pnpm verify` collapses typecheck, lint/format and tests.
+`.oxlintrc.json` also rejects real `expo`/`react-native` imports from `apps/app/src`, so the mobile
+SDKs cannot enter the server bundle.
 
 The UI-text rule is a ratchet, not a claim that the tree is clean: the baseline
 (`apps/app/test/fixtures/legacy-ui-text.json`) records 71 existing `isZh ?` pairs and 26 JSX
