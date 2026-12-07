@@ -44,6 +44,7 @@ function Code({ children }: { children: string }) {
  */
 export function LinkSettings({ data }: { data: LinkSettingsData }) {
   const t = useTranslations("linkSettings");
+  const provider = useTranslations("providers");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const { run, pending } = useAction();
@@ -248,7 +249,7 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
               <p className="mb-2 text-xs text-muted-foreground">{t("rulesHint")}</p>
               <div className="grid gap-2">
                 <details className="rounded-md border p-2.5 text-xs" open>
-                  <summary className="cursor-pointer font-medium">Cloudflare</summary>
+                  <summary className="cursor-pointer font-medium">{provider("cloudflare")}</summary>
                   <p className="mt-2 text-muted-foreground">
                     {t("cloudflareSteps", {
                       request: rules.cloudflare.requestUrl,
@@ -262,17 +263,17 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
                   </div>
                 </details>
                 <details className="rounded-md border p-2.5 text-xs">
-                  <summary className="cursor-pointer font-medium">Vercel</summary>
+                  <summary className="cursor-pointer font-medium">{provider("vercel")}</summary>
                   <p className="my-2 text-muted-foreground">{t("vercelSteps")}</p>
                   <Code>{rules.vercel}</Code>
                 </details>
                 <details className="rounded-md border p-2.5 text-xs">
-                  <summary className="cursor-pointer font-medium">Netlify</summary>
+                  <summary className="cursor-pointer font-medium">{provider("netlify")}</summary>
                   <p className="my-2 text-muted-foreground">{t("netlifySteps")}</p>
                   <Code>{rules.netlify}</Code>
                 </details>
                 <details className="rounded-md border p-2.5 text-xs">
-                  <summary className="cursor-pointer font-medium">nginx</summary>
+                  <summary className="cursor-pointer font-medium">{provider("nginx")}</summary>
                   <p className="my-2 text-muted-foreground">{t("nginxSteps")}</p>
                   <Code>{rules.nginx}</Code>
                 </details>

@@ -112,31 +112,36 @@ describe("generated files", () => {
   });
 });
 
+const codeLike = (text: string) =>
+  /[=();]/.test(text) ||
+  /^[a-z][\w]*\.[a-z]/.test(text) ||
+  /^(Promise|Record|Array|Map|Set|Readonly|Partial|Pick|Omit|ReturnType|typeof|keyof)$/.test(text);
+
 describe("bilingual UI", () => {
   it("keeps English and Chinese message keys identical", () => {
     expect(flatKeys(zh).toSorted()).toEqual(flatKeys(en).toSorted());
   });
 
-  it("does not add new inline bilingual strings (ratchet)", () => {
-    const baseline = JSON.parse(read(join(root, "apps/app/test/fixtures/legacy-ui-text.json"))) as {
-      inlineBilingual: Record<string, number>;
-      jsxLiterals: string[];
-    };
-    const files = walk(join(root, "apps/app/src"), (path) => path.endsWith(".tsx"));
-    const current: Record<string, number> = {};
+  it("keeps user-visible text in the bilingual messages", () => {
+    const files = walk(join(root, "apps/app/src"), (path) => path.endsWith(".tsx")).filter(
+      // Vendored shadcn primitives stay generic; their labels come from the caller.
+      (file) => !rel(file).startsWith("apps/app/src/components/ui/"),
+    );
+    const inline: Record<string, number> = {};
     const literals: string[] = [];
     for (const file of files) {
       const source = read(file);
-      const inline = source.match(/\bisZh\s*\?/g)?.length ?? 0;
-      if (inline > 0) current[rel(file)] = inline;
+      const count = source.match(/\bisZh\s*\?/g)?.length ?? 0;
+      if (count > 0) inline[rel(file)] = count;
       for (const line of source.split("\n")) {
-        const match = line.match(/>([^<>{}]*[A-Za-z][^<>{}]*)</);
-        const text = match?.[1]?.trim();
-        if (text && text.length >= 2) literals.push(`${rel(file)}\t${text}`);
+        const text = line.match(/>([^<>{}]*[A-Za-z][^<>{}]*)</)?.[1]?.trim();
+        if (text && text.length >= 2 && !codeLike(text)) {
+          literals.push(`${rel(file)}\t${text}`);
+        }
       }
     }
-    expect(current).toEqual(baseline.inlineBilingual);
-    expect(literals.toSorted()).toEqual(baseline.jsxLiterals.toSorted());
+    expect(inline).toEqual({});
+    expect(literals.toSorted()).toEqual([]);
   });
 });
 

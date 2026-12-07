@@ -23,27 +23,18 @@ function GooglePlayPage() {
   const tc = useTranslations("common");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
-  const isZh = locale.startsWith("zh");
+  const t = useTranslations("googlePlay");
+  const tl = useTranslations("logs");
   const { config, events, canEdit } = Route.useLoaderData();
 
   return (
     <>
-      <PageHeader
-        title={isZh ? "Google Play Billing（Android）" : "Google Play Billing (Android)"}
-        description={
-          isZh
-            ? "主力通过 POST /api/track/conversion 反查 Google Play Developer API（subscriptionsv2.get + orders.get）核验真实实付金额，后台每 12 小时自动定点对账到期续订与退款，可选接入 Cloud Pub/Sub 实时加速。"
-            : "Verify Android purchases on demand via POST /api/track/conversion (subscriptionsv2.get + orders.get for exact paid totals) with twice-daily renewal and voided-purchase reconciliation, plus optional Cloud Pub/Sub real-time push."
-        }
-      />
+      <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
       <AdminIntegrationsTabs />
 
       <GooglePlayConnect config={config} canEdit={canEdit} />
 
-      <Card
-        title={isZh ? "Google Play 交易与对账事件日志" : "Google Play transaction & sync log"}
-        className="mt-4"
-      >
+      <Card title={t("logTitle")} className="mt-4">
         {events.length === 0 ? (
           <Empty>{tc("none")}</Empty>
         ) : (
@@ -51,8 +42,8 @@ function GooglePlayPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{tc("created")}</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Order</TableHead>
+                <TableHead>{tl("type")}</TableHead>
+                <TableHead>{tl("order")}</TableHead>
                 <TableHead>{tc("status")}</TableHead>
               </TableRow>
             </TableHeader>

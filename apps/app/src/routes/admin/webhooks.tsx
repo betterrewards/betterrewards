@@ -39,6 +39,7 @@ export const Route = createFileRoute("/admin/webhooks")({
 function WebhooksPage() {
   const t = useTranslations("webhooks");
   const tc = useTranslations("common");
+  const tl = useTranslations("logs");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
@@ -175,7 +176,7 @@ function WebhooksPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{tc("created")}</TableHead>
-                <TableHead>Event</TableHead>
+                <TableHead>{tl("event")}</TableHead>
                 <TableHead>{tc("status")}</TableHead>
                 <TableHead className="text-right">{t("attempts")}</TableHead>
               </TableRow>
