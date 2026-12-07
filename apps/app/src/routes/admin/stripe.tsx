@@ -29,6 +29,7 @@ export const Route = createFileRoute("/admin/stripe")({
 function StripePage() {
   const t = useTranslations("stripe");
   const tc = useTranslations("common");
+  const tl = useTranslations("logs");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
@@ -127,7 +128,7 @@ function StripePage() {
             <TableHeader>
               <TableRow>
                 <TableHead>{tc("created")}</TableHead>
-                <TableHead>Type</TableHead>
+                <TableHead>{tl("type")}</TableHead>
                 <TableHead>{tc("status")}</TableHead>
                 <TableHead />
               </TableRow>
