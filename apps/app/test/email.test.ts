@@ -114,8 +114,8 @@ describe("Resend and Cloudflare mailers", () => {
     await createCloudflareMailer(binding, "Rewards <rewards@example.com>").send(message);
     expect(sent).toEqual([{ ...message, from: { email: "rewards@example.com", name: "Rewards" } }]);
     expect(parseSender("rewards@example.com")).toBe("rewards@example.com");
-    expect(parseSender('"Acme Rewards" <r@acme.io>')).toEqual({
-      email: "r@acme.io",
+    expect(parseSender('"Acme Rewards" <r@acme.example.com>')).toEqual({
+      email: "r@acme.example.com",
       name: "Acme Rewards",
     });
   });
@@ -143,8 +143,8 @@ describe("Resend and Cloudflare mailers", () => {
 describe("branded emails", () => {
   const podwise = {
     name: "Podwise",
-    logoUrl: "https://podwise.ai/logo.png",
-    websiteUrl: "https://podwise.ai",
+    logoUrl: "https://podwise.example.com/logo.png",
+    websiteUrl: "https://podwise.example.com",
   };
 
   it("says what runs the program until the owner names the company", () => {
@@ -159,19 +159,19 @@ describe("branded emails", () => {
     const branded = brandEmail(
       magicLinkEmail({
         to: "partner@example.com",
-        url: "https://rewards.podwise.ai/api/auth/magic-link/verify?token=abc",
+        url: "https://rewards.podwise.example.com/api/auth/magic-link/verify?token=abc",
         expiresInMinutes: 5,
         brandName: "Podwise",
       }),
       podwise,
     );
     expect(branded.subject).toBe("Sign in to Podwise");
-    expect(branded.html).toContain('<img src="https://podwise.ai/logo.png"');
+    expect(branded.html).toContain('<img src="https://podwise.example.com/logo.png"');
     expect(branded.html).toContain(">Podwise</a></td>");
     expect(branded.html).toContain("Sign in to Podwise.</h1>");
-    expect(branded.html).toContain(`<a href="https://podwise.ai"`);
+    expect(branded.html).toContain(`<a href="https://podwise.example.com"`);
     expect(branded.text).toMatch(/^Sign in to Podwise\n/);
-    expect(branded.text).toMatch(/--\nPodwise\nhttps:\/\/podwise\.ai$/);
+    expect(branded.text).toMatch(/--\nPodwise\nhttps:\/\/podwise\.example\.com$/);
     expect(branded.html).toContain("Partner program powered by");
 
     const sent: SendMailOptions[] = [];
@@ -192,32 +192,36 @@ describe("branded emails", () => {
   });
 
   it("puts the company's name on EMAIL_FROM's address, whatever the transport", async () => {
-    expect(senderFor("rewards@podwise.ai", "Podwise")).toBe('"Podwise" <rewards@podwise.ai>');
-    expect(senderFor("Rewards <rewards@podwise.ai>", 'Pod"wise\r\n')).toBe(
-      '"Podwise" <rewards@podwise.ai>',
+    expect(senderFor("rewards@podwise.example.com", "Podwise")).toBe(
+      '"Podwise" <rewards@podwise.example.com>',
     );
-    expect(senderFor("Rewards <rewards@podwise.ai>", undefined)).toBe(
-      "Rewards <rewards@podwise.ai>",
+    expect(senderFor("Rewards <rewards@podwise.example.com>", 'Pod"wise\r\n')).toBe(
+      '"Podwise" <rewards@podwise.example.com>',
+    );
+    expect(senderFor("Rewards <rewards@podwise.example.com>", undefined)).toBe(
+      "Rewards <rewards@podwise.example.com>",
     );
 
     const sent: unknown[] = [];
     const binding: EmailBinding = { send: async (mail) => void sent.push(mail) };
-    await createCloudflareMailer(binding, "rewards@podwise.ai").send({
+    await createCloudflareMailer(binding, "rewards@podwise.example.com").send({
       ...message,
       senderName: "Podwise",
     });
-    expect(sent).toEqual([{ ...message, from: { email: "rewards@podwise.ai", name: "Podwise" } }]);
+    expect(sent).toEqual([
+      { ...message, from: { email: "rewards@podwise.example.com", name: "Podwise" } },
+    ]);
 
     const bodies: unknown[] = [];
     const fetchImpl: typeof fetch = async (_input, init) => {
       bodies.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
       return new Response("{}", { status: 200 });
     };
-    await createResendMailer("re_key", "rewards@podwise.ai", fetchImpl).send({
+    await createResendMailer("re_key", "rewards@podwise.example.com", fetchImpl).send({
       ...message,
       senderName: "Podwise",
     });
-    expect(bodies[0]).toMatchObject({ from: '"Podwise" <rewards@podwise.ai>' });
+    expect(bodies[0]).toMatchObject({ from: '"Podwise" <rewards@podwise.example.com>' });
     expect(bodies[0]).not.toHaveProperty("senderName");
   });
 });

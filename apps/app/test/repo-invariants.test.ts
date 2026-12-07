@@ -168,6 +168,42 @@ describe("serverless safety", () => {
 });
 
 describe("documentation references", () => {
+  it("keeps test data fictional", () => {
+    const providerDomains = [
+      "gmail.com",
+      "googlemail.com",
+      "iam.gserviceaccount.com",
+      "neon.tech",
+      "resend.dev",
+      "hyperdrive.local",
+    ];
+    const fictional = (domain: string) =>
+      ["example.com", "example.net", "example.org"].includes(domain) ||
+      domain.endsWith(".example.com") ||
+      domain.endsWith(".example.net") ||
+      domain.endsWith(".example.org") ||
+      domain.endsWith(".test") ||
+      domain.endsWith(".example") ||
+      providerDomains.some((allowed) => domain === allowed || domain.endsWith(`.${allowed}`));
+    const dirs = [
+      join(root, "apps/app/test"),
+      join(root, "packages/core/test"),
+      join(root, "packages/protocol/test"),
+      join(root, "packages/sdk/test"),
+      join(root, "plugins"),
+    ];
+    const bad: string[] = [];
+    for (const dir of dirs) {
+      for (const file of walk(dir, (path) => path.endsWith(".ts"))) {
+        for (const match of read(file).matchAll(/[\w.+-]+@([\w.-]+\.[a-z]{2,})/gi)) {
+          const domain = match[1]!.toLowerCase();
+          if (!fictional(domain)) bad.push(`${rel(file)}: ${domain}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
   it("only documents pnpm scripts that exist", () => {
     const scripts = new Set<string>();
     for (const manifest of walk(root, (path) => path.endsWith("package.json"))) {

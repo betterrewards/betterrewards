@@ -31,14 +31,14 @@ Claim classification for `AGENTS.md`, the only text injected unconditionally:
   (`repo-invariants.test.ts`); client payment trust (recorded/e2e billing tests); encrypted secrets
   and rotation (`security.test.ts`, `e2e/stripe-credentials.test.ts`); bilingual UI (key-parity and
   inline-text ratchet); migrations (CI diff + journal test); route tree (CI diff + banner test);
-  fictional fixtures (gitleaks + replay helpers).
+  fictional fixtures (gitleaks plus the test-domain ratchet).
 - **Irreducible judgment:** no money custody; new money semantics need a decision record. The
   ablation below found no measurable benefit from carrying these in the injected text, so they now
   live only in `docs/decisions/README.md`.
 
 ## 2. Enforcement added
 
-`apps/app/test/repo-invariants.test.ts` (10 tests, no database) now checks:
+`apps/app/test/repo-invariants.test.ts` (11 tests, no database) now checks:
 
 1. `AGENTS.md` stays under 600 bytes (the audit's prune result, as a ratchet).
 2. `packages/core` has no runtime or dev dependencies.
@@ -49,7 +49,9 @@ Claim classification for `AGENTS.md`, the only text injected unconditionally:
 7. English and Chinese message keys are identical.
 8. No new `isZh ?` inline pairs or JSX literals outside the committed legacy baseline.
 9. Database, queue and mail clients are constructed only in their owning modules.
-10. Every `pnpm <script>` named in `AGENTS.md`, `CONTRIBUTING.md` or `README.md` exists.
+10. Test e-mail domains stay fictional (`example.com`/`example.net`/`example.org`, `.test`,
+    `.example`) or belong to a deliberate provider (Gmail, Resend, Neon, Google service accounts).
+11. Every `pnpm <script>` named in `AGENTS.md`, `CONTRIBUTING.md` or `README.md` exists.
 
 CI adds two guards: edited applied `*.sql` migrations fail on a pull request, and a build that
 changes `routeTree.gen.ts` fails. `pnpm verify` collapses typecheck, lint/format and tests.
@@ -88,6 +90,9 @@ Every run scored 4/4 with the judge; the probes separated only the i18n card-sum
 B 2/3, C 0/3). The core task saturated at 10/10 in every condition. The 2-point threshold was not
 met; the tie-break selects C. The core result also shows the enforcement, not the prose, carried
 the task: all nine runs found the credit-line rule from the code and tests.
+
+Artifact check: all nine i18n replicates built with the workspace `pnpm build`; all nine core
+replicates passed `@betterrewards/core` typecheck. No patch was broken at the artifact level.
 
 ### Cost (median per condition)
 
