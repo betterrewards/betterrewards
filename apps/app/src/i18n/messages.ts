@@ -1056,7 +1056,7 @@ export const en = {
   appLinks: {
     title: "Mobile app links",
     intro:
-      "Set up your iOS and Android app so partner short links ({example}) work on phones. They open the app when it is installed. Otherwise iPhones get a page with the partner's code and a button to the App Store, and Android phones go to Google Play with the referral attached.",
+      "Set up your iOS and Android app so partner short links ({example}) work on phones. They open the app when it is installed. Otherwise phones get a page with your app, the partner's offer and code, and the store button: iPhones copy the code on the way to the App Store, and Android phones carry the referral through Google Play.",
     noDomain:
       "Phone links run on the short-link domain. Set TRACKING_DOMAIN (for example go.example.com), point it at this instance, and come back.",
     ios: "iOS",
@@ -1075,16 +1075,17 @@ export const en = {
       "Play Console → Test and release → App integrity → App signing. Copy the app signing key and the upload key fingerprints, one per line.",
     scheme: "App URL scheme (optional)",
     schemeHint:
-      'The scheme your app opens with, for example "acme" for acme://. Adds "Already have the app? Open it" to the iPhone page.',
+      'The scheme your app opens with, for example "acme" for acme://. Adds "Already installed? Open Acme" to the page, for people browsing inside another app such as Instagram.',
     prefilled: "Filled in from your store connection. Save to use it.",
     invalid: "Check this value.",
     save: "Save",
     saved: "Saved",
     statusTitle: "What phones get",
     iosInstalled: "iPhone with the app: the link opens it (Universal Links)",
-    iosMissing: "iPhone without the app: a page with the code, then the App Store",
+    iosMissing: "iPhone without the app: a page with the offer and code, then the App Store",
     androidInstalled: "Android with the app: the link opens it (App Links)",
-    androidMissing: "Android without the app: Google Play, referral attached",
+    androidMissing:
+      "Android without the app: a page with the offer and code, then Google Play with the referral attached",
     ready: "Ready",
     notReady: "Not set up",
     needs: "Needs: {fields}",
@@ -2641,7 +2642,7 @@ export const zh: DeepStrings<Messages> = {
   appLinks: {
     title: "移动 App 链接",
     intro:
-      "配置你的 iOS 和 Android App，让推广短链（{example}）在手机上也能用：已安装 App 时直接打开 App；没安装时，iPhone 会看到显示推广者推荐码的页面和前往 App Store 的按钮，Android 会跳到 Google Play 并带上推荐信息。",
+      "配置你的 iOS 和 Android App，让推广短链（{example}）在手机上也能用：已安装 App 时直接打开 App；没安装时，手机会看到一个页面，上面有你的 App、推广者的优惠和推荐码，以及应用商店按钮：iPhone 前往 App Store 时会先复制推荐码，Android 经 Google Play 安装后自动带上推荐信息。",
     noDomain:
       "手机链接依赖短链域名。请先设置 TRACKING_DOMAIN（例如 go.example.com）并指向这个实例，然后再回来配置。",
     ios: "iOS",
@@ -2660,16 +2661,17 @@ export const zh: DeepStrings<Messages> = {
       "Play Console → 测试和发布 → 应用完整性 → 应用签名。复制应用签名密钥和上传密钥的指纹，每行一个。",
     scheme: "App URL scheme（可选）",
     schemeHint:
-      "App 自己的 URL scheme，例如 acme:// 就填 acme。填写后，iPhone 页面上会多一个“已安装？打开 App”按钮。",
+      "App 自己的 URL scheme，例如 acme:// 就填 acme。填写后，页面上会多一个“已安装？打开 App”链接，方便在其他 App 内置浏览器里打开的人。",
     prefilled: "已从你的商店连接中自动填入，保存后生效。",
     invalid: "请检查这个值。",
     save: "保存",
     saved: "已保存",
     statusTitle: "手机访客会看到什么",
     iosInstalled: "已安装 App 的 iPhone：点链接直接打开 App（Universal Links）",
-    iosMissing: "未安装 App 的 iPhone：先看到推荐码页面，再前往 App Store",
+    iosMissing: "未安装 App 的 iPhone：先看到优惠和推荐码页面，再前往 App Store",
     androidInstalled: "已安装 App 的 Android：点链接直接打开 App（App Links）",
-    androidMissing: "未安装 App 的 Android：跳到 Google Play，并带上推荐信息",
+    androidMissing:
+      "未安装 App 的 Android：先看到优惠和推荐码页面，再前往 Google Play 并带上推荐信息",
     ready: "已就绪",
     notReady: "未配置",
     needs: "还需要：{fields}",
