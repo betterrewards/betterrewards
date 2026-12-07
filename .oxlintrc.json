@@ -67,6 +67,28 @@
       }
     },
     {
+      "files": ["apps/app/src/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "expo",
+                  "expo/*",
+                  "react-native",
+                  "react-native/*",
+                  "@betterrewards/expo"
+                ],
+                "message": "Mobile SDKs stay out of the server bundle; use a client plugin instead."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/test/**", "apps/app/src/server/stripe/**"],
       "rules": {
         "typescript/no-unsafe-type-assertion": "off",
