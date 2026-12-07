@@ -268,21 +268,21 @@ describe("@betterrewards/web snippet", () => {
   it("decorates outbound links matching data-outbound and ignores unrelated domains", async () => {
     const browser = setupBrowser({
       url: "https://acme.com/",
-      dataset: { outbound: "app.acme.io" },
+      dataset: { outbound: "app.acme.example.com" },
       initialCookies: { betterrewards_referral: clickA },
     });
 
     await import("../src/snippet");
     await browser.windowObj.BetterRewards?.ready;
 
-    const matchingLink = new FakeAnchorElement("https://eu.app.acme.io/signup?plan=pro");
+    const matchingLink = new FakeAnchorElement("https://eu.app.acme.example.com/signup?plan=pro");
     const externalLink = new FakeAnchorElement("https://other.example.com/docs");
 
     browser.dispatchDocEvent("click", matchingLink);
     browser.dispatchDocEvent("click", externalLink);
 
     expect(matchingLink.href).toBe(
-      `https://eu.app.acme.io/signup?plan=pro&betterrewards_referral=${clickA}&br_days=90&br_first=0`,
+      `https://eu.app.acme.example.com/signup?plan=pro&betterrewards_referral=${clickA}&br_days=90&br_first=0`,
     );
     expect(externalLink.href).toBe("https://other.example.com/docs");
   });
@@ -290,7 +290,7 @@ describe("@betterrewards/web snippet", () => {
   it("carries the captured attribution window and first-click policy to outbound links", async () => {
     const browser = setupBrowser({
       url: `https://acme.com/?betterrewards_referral=${clickB}&br_days=30&br_first=1`,
-      dataset: { outbound: "app.acme.io" },
+      dataset: { outbound: "app.acme.example.com" },
       initialCookies: { betterrewards_referral: clickB },
     });
 
@@ -298,13 +298,13 @@ describe("@betterrewards/web snippet", () => {
     expect(await browser.windowObj.BetterRewards?.ready).toBe(clickB);
 
     const matchingLink = new FakeAnchorElement(
-      `https://app.acme.io/signup?betterrewards_referral=${clickA}&br_days=90&br_first=0`,
+      `https://app.acme.example.com/signup?betterrewards_referral=${clickA}&br_days=90&br_first=0`,
     );
     browser.dispatchDocEvent("click", matchingLink);
     browser.dispatchDocEvent("click", matchingLink);
 
     expect(matchingLink.href).toBe(
-      `https://app.acme.io/signup?betterrewards_referral=${clickB}&br_days=30&br_first=1`,
+      `https://app.acme.example.com/signup?betterrewards_referral=${clickB}&br_days=30&br_first=1`,
     );
   });
 
@@ -316,36 +316,36 @@ describe("@betterrewards/web snippet", () => {
       );
     const browser = setupBrowser({
       url: "https://acme.com/?via=alice",
-      dataset: { outbound: "app.acme.io" },
+      dataset: { outbound: "app.acme.example.com" },
       fetchImpl: fetchMock,
     });
 
     await import("../src/snippet");
     expect(await browser.windowObj.BetterRewards?.ready).toBe(clickA);
 
-    const matchingLink = new FakeAnchorElement("https://app.acme.io/signup");
+    const matchingLink = new FakeAnchorElement("https://app.acme.example.com/signup");
     browser.dispatchDocEvent("click", matchingLink);
 
     expect(matchingLink.href).toBe(
-      `https://app.acme.io/signup?betterrewards_referral=${clickA}&br_days=45&br_first=1`,
+      `https://app.acme.example.com/signup?betterrewards_referral=${clickA}&br_days=45&br_first=1`,
     );
   });
 
   it("keeps first-click semantics when a later click does not replace the cookie", async () => {
     const browser = setupBrowser({
       url: `https://acme.com/?betterrewards_referral=${clickB}&br_days=30&br_first=1`,
-      dataset: { outbound: "app.acme.io" },
+      dataset: { outbound: "app.acme.example.com" },
       initialCookies: { betterrewards_referral: clickA },
     });
 
     await import("../src/snippet");
     expect(await browser.windowObj.BetterRewards?.ready).toBe(clickA);
 
-    const matchingLink = new FakeAnchorElement("https://app.acme.io/signup");
+    const matchingLink = new FakeAnchorElement("https://app.acme.example.com/signup");
     browser.dispatchDocEvent("click", matchingLink);
 
     expect(matchingLink.href).toBe(
-      `https://app.acme.io/signup?betterrewards_referral=${clickA}&br_days=90&br_first=1`,
+      `https://app.acme.example.com/signup?betterrewards_referral=${clickA}&br_days=90&br_first=1`,
     );
   });
 

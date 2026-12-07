@@ -104,10 +104,10 @@ describe("referral link helpers", () => {
     expect(
       snippetTag("https://r.acme.com", {
         legacyParams: ["ref", "fpr"],
-        outboundDomains: ["app.acme.io"],
+        outboundDomains: ["app.acme.example.com"],
       }),
     ).toBe(
-      '<script async src="https://r.acme.com/v1/br.js" data-params="ref,fpr" data-outbound="app.acme.io"></script>',
+      '<script async src="https://r.acme.com/v1/br.js" data-params="ref,fpr" data-outbound="app.acme.example.com"></script>',
     );
   });
 });
@@ -207,14 +207,17 @@ describe.skipIf(!hasTestDatabase)("referral link settings", () => {
   it("saves the owner's other domains for cross-domain links", async () => {
     expect(
       await saveOutboundDomains(db, {
-        domains: ["https://App.Acme.io/", "acme.dev"],
+        domains: ["https://App.Acme.example.com/", "acme.example"],
         actorUserId: "usr_o",
       }),
-    ).toEqual(["app.acme.io", "acme.dev"]);
+    ).toEqual(["app.acme.example.com", "acme.example"]);
     await expect(
       saveOutboundDomains(db, { domains: ["not a domain"], actorUserId: "usr_o" }),
     ).rejects.toMatchObject({ code: "invalid_domain" });
-    expect((await getLinkSettings(db)).outboundDomains).toEqual(["app.acme.io", "acme.dev"]);
+    expect((await getLinkSettings(db)).outboundDomains).toEqual([
+      "app.acme.example.com",
+      "acme.example",
+    ]);
   });
 
   it("carries the program's window and attribution model to the browser, and public referral facts", async () => {
