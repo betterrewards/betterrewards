@@ -38,17 +38,18 @@ Claim classification for `AGENTS.md`, the only text injected unconditionally:
 
 ## 2. Enforcement added
 
-`apps/app/test/repo-invariants.test.ts` (9 tests, no database) now checks:
+`apps/app/test/repo-invariants.test.ts` (10 tests, no database) now checks:
 
-1. `packages/core` has no runtime or dev dependencies.
-2. `apps/app` does not depend on `expo` or `react-native`.
-3. Every plugin is a distinct workspace package.
-4. `routeTree.gen.ts` keeps its generated banner and every route import resolves.
-5. The Drizzle journal matches the migration files and indices.
-6. English and Chinese message keys are identical.
-7. No new `isZh ?` inline pairs or JSX literals outside the committed legacy baseline.
-8. Database, queue and mail clients are constructed only in their owning modules.
-9. Every `pnpm <script>` named in `AGENTS.md`, `CONTRIBUTING.md` or `README.md` exists.
+1. `AGENTS.md` stays under 600 bytes (the audit's prune result, as a ratchet).
+2. `packages/core` has no runtime or dev dependencies.
+3. `apps/app` does not depend on `expo` or `react-native`.
+4. Every plugin is a distinct workspace package.
+5. `routeTree.gen.ts` keeps its generated banner and every route import resolves.
+6. The Drizzle journal matches the migration files and indices.
+7. English and Chinese message keys are identical.
+8. No new `isZh ?` inline pairs or JSX literals outside the committed legacy baseline.
+9. Database, queue and mail clients are constructed only in their owning modules.
+10. Every `pnpm <script>` named in `AGENTS.md`, `CONTRIBUTING.md` or `README.md` exists.
 
 CI adds two guards: edited applied `*.sql` migrations fail on a pull request, and a build that
 changes `routeTree.gen.ts` fails. `pnpm verify` collapses typecheck, lint/format and tests.
