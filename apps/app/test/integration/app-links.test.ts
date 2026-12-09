@@ -11,10 +11,10 @@ import {
   users,
 } from "~/server/db/schema/index";
 import { getAppLinkSettings, saveAppLinkSettings } from "~/server/services/app-links";
-import { createProgram, updateProgram } from "~/server/services/programs";
+import { updateProgram } from "~/server/services/programs";
 import { handleTrackingHost } from "~/server/tracking/redirect";
 import { createTestDatabase } from "../helpers/test-db";
-import { createPartnerForTest } from "../helpers/factories";
+import { createPartnerForTest, createProgramForTest, programInput } from "../helpers/factories";
 
 const FINGERPRINT =
   "14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5";
@@ -31,16 +31,13 @@ const UA = {
   bot: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
 };
 
-const TERMS = {
+const TERMS = programInput({
   name: "Acme Partners",
   destinationUrl: "https://acme.example.com/pricing",
-  rate: { type: "percent" as const, bps: 2000 },
-  duration: { kind: "first_payment" as const },
-  holdDays: 30,
+  duration: { kind: "first_payment" },
   attributionWindowDays: 60,
-  discount: null,
   webProductIds: [],
-};
+});
 
 const APP = {
   iosTeamId: "ABCDE12345",
@@ -100,7 +97,7 @@ describe("short links for the owner's app", () => {
       .insert(users)
       .values({ id: "usr_o", email: "owner@acme.test", name: "Owner", role: "owner" });
     await db.update(settings).set({ businessName: "Acme" }).where(eq(settings.id, 1));
-    programId = await createProgram(db, null, TERMS, "usr_o");
+    programId = await createProgramForTest(db, TERMS, { actorUserId: "usr_o" });
     const partnerId = await createPartnerForTest(
       db,
       programId,

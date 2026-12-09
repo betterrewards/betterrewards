@@ -31,13 +31,18 @@ import {
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { setProgramArchived } from "~/server/services/program-lifecycle";
-import { createProgram, updateProgram } from "~/server/services/programs";
+import { updateProgram } from "~/server/services/programs";
 import { importStoreCatalog } from "~/server/services/store-catalog";
 import { listStoreOffers, syncProgramStoreOffers } from "~/server/services/store-offers";
 import { storeProductEligible } from "~/server/services/terms";
 import { findActiveCode, liveStoreOffers, recordClick } from "~/server/tracking/clicks";
 import { createTestDatabase } from "../helpers/test-db";
-import { createPartnerForTest, seedUser } from "../helpers/factories";
+import {
+  createPartnerForTest,
+  createProgramForTest,
+  programInput,
+  seedUser,
+} from "../helpers/factories";
 
 const NOW = new Date("2026-12-08T12:00:00Z");
 
@@ -225,16 +230,13 @@ function fakePlay() {
   return { client, offers, log, subscriptions };
 }
 
-const TERMS = {
+const TERMS = programInput({
   name: "Launch",
   slug: "launch",
   destinationUrl: "https://app.example.com/",
-  rate: { type: "percent" as const, bps: 3000 },
-  duration: { kind: "lifetime" as const },
-  holdDays: 30,
-  attributionWindowDays: 30,
+  rate: { type: "percent", bps: 3000 },
   webProductIds: [],
-};
+});
 
 describe("store catalog and referral offers", () => {
   let db: Database;
@@ -317,11 +319,10 @@ describe("store catalog and referral offers", () => {
 
   it("only takes known products, and App Store referral products of the same period", async () => {
     const create = (selection: { id: string; referralProductId?: string | null }[]) =>
-      createProgram(
+      createProgramForTest(
         db,
-        null,
         { ...TERMS, slug: undefined, discount: null, storeProducts: selection },
-        "usr_o",
+        { actorUserId: "usr_o" },
       );
     await expect(create([{ id: "spr_missing" }])).rejects.toMatchObject({
       code: "unknown_store_product",
@@ -352,11 +353,10 @@ describe("store catalog and referral offers", () => {
     ).rejects.toMatchObject({ code: "invalid_referral_product" });
     // A discount lasts at most a year.
     await expect(
-      createProgram(
+      createProgramForTest(
         db,
-        null,
         { ...TERMS, slug: undefined, discount: { bps: 2000, duration: "repeating", months: 13 } },
-        "usr_o",
+        { actorUserId: "usr_o" },
       ),
     ).rejects.toMatchObject({ code: "invalid_discount" });
   });
@@ -371,15 +371,14 @@ describe("store catalog and referral offers", () => {
       },
       { id: await id("apple_iap pro_yearly"), referralProductId: null },
     ];
-    const programId = await createProgram(
+    const programId = await createProgramForTest(
       db,
-      null,
       {
         ...TERMS,
         discount: { bps: 2000, duration: "repeating", months: 3 },
         storeProducts: selection,
       },
-      "usr_o",
+      { actorUserId: "usr_o" },
     );
 
     const first = await sync(programId);
@@ -485,9 +484,8 @@ describe("store catalog and referral offers", () => {
   });
 
   it("says what a store cannot do instead of guessing", async () => {
-    const programId = await createProgram(
+    const programId = await createProgramForTest(
       db,
-      null,
       {
         ...TERMS,
         slug: "limits",
@@ -500,7 +498,7 @@ describe("store catalog and referral offers", () => {
           },
         ],
       },
-      "usr_o",
+      { actorUserId: "usr_o" },
     );
     // No App Store Connect key: Play still syncs, the App Store row says why it did not.
     const results = await sync(programId, { apple_iap: undefined });
@@ -566,9 +564,8 @@ describe("store catalog and referral offers", () => {
   });
 
   it("earns only on the products a program picked, and their referral products", async () => {
-    const programId = await createProgram(
+    const programId = await createProgramForTest(
       db,
-      null,
       {
         ...TERMS,
         slug: "earn",
@@ -581,7 +578,7 @@ describe("store catalog and referral offers", () => {
           },
         ],
       },
-      "usr_o",
+      { actorUserId: "usr_o" },
     );
     expect(await storeProductEligible(db, programId, "google_play", "pro")).toBe(true);
     expect(await storeProductEligible(db, programId, "google_play", "other")).toBe(false);

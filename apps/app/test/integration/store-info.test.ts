@@ -3,22 +3,20 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import { programs, users } from "~/server/db/schema/index";
 import { saveAppLinkSettings } from "~/server/services/app-links";
-import { createProgram, updateProgram } from "~/server/services/programs";
+import { updateProgram } from "~/server/services/programs";
 import { getAppStoreListing, syncAppStoreListing } from "~/server/services/store-info";
 import { createTestDatabase } from "../helpers/test-db";
+import { createProgramForTest, programInput } from "../helpers/factories";
 
 const now = () => new Date("2026-12-06T12:00:00Z");
 
-const TERMS = {
+const TERMS = programInput({
   name: "Acme Partners",
   destinationUrl: "https://acme.example.com/pricing",
-  rate: { type: "percent" as const, bps: 2000 },
-  duration: { kind: "first_payment" as const },
-  holdDays: 30,
+  duration: { kind: "first_payment" },
   attributionWindowDays: 60,
-  discount: null,
   webProductIds: [],
-};
+});
 
 const APP = {
   iosTeamId: null,
@@ -101,7 +99,11 @@ describe("App Store listing and program discounts", () => {
 
   it("keeps a customer discount without Stripe, editable until it is a Stripe coupon", async () => {
     const discount = { bps: 2000, duration: "repeating" as const, months: 3 };
-    const programId = await createProgram(db, null, { ...TERMS, discount }, "usr_o");
+    const programId = await createProgramForTest(
+      db,
+      { ...TERMS, discount },
+      { actorUserId: "usr_o" },
+    );
     const read = async () =>
       (await db.select().from(programs).where(eq(programs.id, programId)))[0];
     expect(await read()).toMatchObject({

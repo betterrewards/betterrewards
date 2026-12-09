@@ -30,14 +30,14 @@ import {
 } from "~/server/services/insights";
 import { decideNetworkApplication, listingsToPublish } from "~/server/services/network";
 import { sendNotification } from "~/server/services/notifications";
-import { applyToProgram, createPartner, setPartnerStatus } from "~/server/services/partners";
+import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
 import {
   programCodeIssues,
   queueProgramEndedEmails,
   setProgramArchived,
   sweepPrograms,
 } from "~/server/services/program-lifecycle";
-import { createProgram, updateProgram } from "~/server/services/programs";
+import { updateProgram } from "~/server/services/programs";
 import type { StripeAccount } from "~/server/billing/providers/stripe/account";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import {
@@ -47,7 +47,12 @@ import {
 } from "~/server/tracking/clicks";
 import { programEndedPage } from "~/server/tracking/redirect";
 import { createTestDatabase } from "../helpers/test-db";
-import { seedUser } from "../helpers/factories";
+import {
+  createPartnerForTest,
+  createProgramForTest,
+  programInput,
+  seedUser,
+} from "../helpers/factories";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -96,22 +101,18 @@ describe("program lifecycle, codes and insights", () => {
   let drop: () => Promise<void>;
   const stripe = fakeAccount();
   const now = new Date();
-  const input = {
+  const input = programInput({
+    name: "Program",
     destinationUrl: "https://www.saas.example.com/",
-    rate: { type: "percent" as const, bps: 2000 },
-    duration: { kind: "lifetime" as const },
-    holdDays: 30,
-    attributionWindowDays: 30,
-    discount: null,
-    webProductIds: [] as string[],
-  };
+    webProductIds: [],
+  });
 
   async function approvedPartner(programId: string, email: string) {
-    const id = await createPartner(
+    const id = await createPartnerForTest(
       db,
-      stripe.account,
-      { name: email.split("@")[0] ?? email, email, programId, externalId: null, approve: true },
-      "usr_owner",
+      programId,
+      { name: email.split("@")[0] ?? email, email },
+      { promotions: stripe.account },
     );
     const [code] = await db.select().from(referralCodes).where(eq(referralCodes.partnerId, id));
     return { id, code: code?.code ?? "" };
@@ -183,16 +184,15 @@ describe("program lifecycle, codes and insights", () => {
   });
 
   it("scopes the coupon to the program's products and locks them afterwards", async () => {
-    const id = await createProgram(
+    const id = await createProgramForTest(
       db,
-      stripe.account,
       {
         ...input,
         name: "Scoped",
         discount: { bps: 1000, duration: "once", months: null },
         webProductIds: ["prod_pro"],
       },
-      "usr_owner",
+      { promotions: stripe.account },
     );
     expect(stripe.coupons.at(-1)?.appliesToProducts).toEqual(["prod_pro"]);
     const update = { ...input, name: "Scoped", webProductIds: ["prod_other"] };
@@ -208,11 +208,10 @@ describe("program lifecycle, codes and insights", () => {
   });
 
   it("archiving stops links, codes and new customers; existing customers keep earning", async () => {
-    const programId = await createProgram(
+    const programId = await createProgramForTest(
       db,
-      stripe.account,
       { ...input, name: "Closing", discount: { bps: 1000, duration: "once", months: null } },
-      "usr_owner",
+      { promotions: stripe.account },
     );
     const partner = await approvedPartner(programId, "closing@example.com");
     const [promo] = await db
@@ -255,16 +254,15 @@ describe("program lifecycle, codes and insights", () => {
   });
 
   it("the sweep closes programs past their end date", async () => {
-    const programId = await createProgram(
+    const programId = await createProgramForTest(
       db,
-      stripe.account,
       {
         ...input,
         name: "Timed",
         discount: { bps: 1000, duration: "once", months: null },
         endsAt: new Date(now.getTime() + DAY),
       },
-      "usr_owner",
+      { promotions: stripe.account },
     );
     await db.update(programs).set({ networkListed: true }).where(eq(programs.id, programId));
     const partner = await approvedPartner(programId, "timed@example.com");
@@ -308,11 +306,10 @@ describe("program lifecycle, codes and insights", () => {
 
   it("reserves a chosen code and uses it for the link and the promotion code", async () => {
     await db.insert(settings).values({ id: 1 }).onConflictDoNothing();
-    const programId = await createProgram(
+    const programId = await createProgramForTest(
       db,
-      stripe.account,
       { ...input, name: "Codes", discount: { bps: 1000, duration: "once", months: null } },
-      "usr_owner",
+      { promotions: stripe.account },
     );
     const [program] = await db.select().from(programs).where(eq(programs.id, programId));
     const slug = program?.slug ?? "";
@@ -392,26 +389,19 @@ describe("program lifecycle, codes and insights", () => {
   });
 
   it("a closed program takes no new members and tells its partners", async () => {
-    const programId = await createProgram(
+    const programId = await createProgramForTest(
       db,
-      stripe.account,
       { ...input, name: "No newcomers" },
-      "usr_owner",
+      { promotions: stripe.account },
     );
     const member = await approvedPartner(programId, "member@example.com");
     const away = await approvedPartner(programId, "away@example.com");
     await setPartnerStatus(db, stripe.account, away.id, "suspended", "usr_owner");
-    const waiting = await createPartner(
+    const waiting = await createPartnerForTest(
       db,
-      stripe.account,
-      {
-        name: "Waiting",
-        email: "waiting@example.com",
-        programId,
-        externalId: null,
-        approve: false,
-      },
-      "usr_owner",
+      programId,
+      { name: "Waiting", email: "waiting@example.com", approve: false },
+      { promotions: stripe.account },
     );
     await db.insert(networkApplications).values({
       id: "apl_closed",
@@ -425,11 +415,11 @@ describe("program lifecycle, codes and insights", () => {
     await setProgramArchived(db, stripe.account, programId, true, "usr_owner", now);
 
     await expect(
-      createPartner(
+      createPartnerForTest(
         db,
-        stripe.account,
-        { name: "Late", email: "late@example.com", programId, externalId: null, approve: true },
-        "usr_owner",
+        programId,
+        { name: "Late", email: "late@example.com" },
+        { promotions: stripe.account },
       ),
     ).rejects.toMatchObject({ code: "program_closed" });
     await expect(
@@ -472,11 +462,10 @@ describe("program lifecycle, codes and insights", () => {
   });
 
   it("keeps Stripe codes honest with a key that cannot write them", async () => {
-    const programId = await createProgram(
+    const programId = await createProgramForTest(
       db,
-      stripe.account,
       { ...input, name: "Mapped codes" },
-      "usr_owner",
+      { promotions: stripe.account },
     );
     const partner = await approvedPartner(programId, "mapped@example.com");
     for (const suffix of ["a", "b"]) {
@@ -530,11 +519,10 @@ describe("program lifecycle, codes and insights", () => {
   });
 
   it("reports analytics, conversions with sold items, audit and checklists", async () => {
-    const programId = await createProgram(
+    const programId = await createProgramForTest(
       db,
-      stripe.account,
       { ...input, name: "Stats" },
-      "usr_owner",
+      { promotions: stripe.account },
     );
     const a = await approvedPartner(programId, "stats-a@example.com");
     const b = await approvedPartner(programId, "stats-b@example.com");

@@ -6,22 +6,18 @@ import type { JobSender } from "~/server/queue";
 import { liveDiscountProgramIds } from "~/server/services/discount-live";
 import { approveEntryNow } from "~/server/services/ledger";
 import { announceReadyApplications, savePartnerProfile } from "~/server/services/onboarding";
-import { createProgram } from "~/server/services/programs";
 import { createTestDatabase } from "../helpers/test-db";
 import { applyToProgram } from "~/server/services/partners";
-import { createPartnerForTest, seedUser } from "../helpers/factories";
+import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
 // Behaviour added after the walkthrough of the owner and partner journeys.
 
-const programInput = (name: string, slug: string) => ({
+const lumenProgram = (name: string, slug: string) => ({
   name,
   slug,
   destinationUrl: "https://lumen.example/",
-  rate: { type: "percent" as const, bps: 2000 },
   duration: { kind: "fixed_months" as const, months: 12 },
-  holdDays: 30,
   attributionWindowDays: 90,
-  discount: null,
   webProductIds: [] as string[],
 });
 
@@ -44,7 +40,7 @@ describe("walkthrough fixes", () => {
   afterAll(async () => drop?.());
 
   it("promises a customer discount only once something can give it", async () => {
-    const id = await createProgram(db, null, programInput("Plain", "plain"), "usr_owner");
+    const id = await createProgramForTest(db, lumenProgram("Plain", "plain"));
     await db.update(programs).set({ discountBps: 1000 }).where(eq(programs.id, id));
     const read = async () => {
       const [row] = await db.select().from(programs).where(eq(programs.id, id));
@@ -58,12 +54,7 @@ describe("walkthrough fixes", () => {
   });
 
   it("tells the owner about an application only once its profile is complete", async () => {
-    const programId = await createProgram(
-      db,
-      null,
-      programInput("Creators", "creators"),
-      "usr_owner",
-    );
+    const programId = await createProgramForTest(db, lumenProgram("Creators", "creators"));
     await db
       .insert(users)
       .values({ id: "usr_deer", email: "deer@creator.example", role: "partner" });
@@ -91,7 +82,7 @@ describe("walkthrough fixes", () => {
   });
 
   it("approving early takes the refund already recorded against it along", async () => {
-    const programId = await createProgram(db, null, programInput("Early", "early"), "usr_owner");
+    const programId = await createProgramForTest(db, lumenProgram("Early", "early"));
     const partnerId = await createPartnerForTest(db, programId, {
       name: "Pat",
       email: "pat@example.com",

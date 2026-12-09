@@ -38,13 +38,17 @@ import { upcomingPayout } from "~/server/services/payout-timeline";
 import { payoutBatchPaypalCsv } from "~/server/payout-providers/providers/paypal/batch-file";
 import { listEntries } from "~/server/services/queries";
 import { expectedPayoutDate } from "@betterrewards/core";
-import { createProgram } from "~/server/services/programs";
 import { payoutStatement, statementHtml } from "~/server/services/statement";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { channelFromUrl, recordClick } from "~/server/tracking/clicks";
 import { createTestDatabase } from "../helpers/test-db";
 import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
-import { createPartnerForTest, seedUser } from "../helpers/factories";
+import {
+  createPartnerForTest,
+  createProgramForTest,
+  programInput,
+  seedUser,
+} from "../helpers/factories";
 
 const SECRET = "x".repeat(32);
 
@@ -63,15 +67,11 @@ describe("partner and owner journeys", () => {
     send: async (queue: string, data: object) =>
       void queued.push({ queue, data: data as Record<string, unknown> }),
   };
-  const baseProgram = {
+  const baseProgram = programInput({
     destinationUrl: "https://www.saas.example.com/",
-    rate: { type: "percent" as const, bps: 2000 },
-    duration: { kind: "lifetime" as const },
     holdDays: 0,
-    attributionWindowDays: 30,
-    discount: null,
-    webProductIds: [] as string[],
-  };
+    webProductIds: [],
+  });
   let programId = "";
 
   async function user(id: string, email: string) {
@@ -152,7 +152,7 @@ describe("partner and owner journeys", () => {
       .insert(settings)
       .values({ id: 1, businessName: "Acme" })
       .onConflictDoUpdate({ target: settings.id, set: { businessName: "Acme" } });
-    programId = await createProgram(db, null, { ...baseProgram, name: "Acme Pro" }, "usr_owner");
+    programId = await createProgramForTest(db, { ...baseProgram, name: "Acme Pro" });
   });
   afterAll(async () => {
     await drop?.();
@@ -161,11 +161,11 @@ describe("partner and owner journeys", () => {
   it("gives programs readable join links and refuses a taken one", async () => {
     const [program] = await db.select().from(programs).where(eq(programs.id, programId));
     expect(program?.slug).toBe("acme-pro");
-    const second = await createProgram(db, null, { ...baseProgram, name: "Acme Pro" }, "usr_owner");
+    const second = await createProgramForTest(db, { ...baseProgram, name: "Acme Pro" });
     const [row] = await db.select().from(programs).where(eq(programs.id, second));
     expect(row?.slug).toMatch(/^acme-pro-[0-9a-f]{6}$/);
     await expect(
-      createProgram(db, null, { ...baseProgram, name: "Other", slug: "acme-pro" }, "usr_owner"),
+      createProgramForTest(db, { ...baseProgram, name: "Other", slug: "acme-pro" }),
     ).rejects.toMatchObject({ code: "slug_taken" });
   });
 

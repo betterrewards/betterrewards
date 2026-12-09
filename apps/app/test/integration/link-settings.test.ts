@@ -16,7 +16,7 @@ import {
   saveOutboundDomains,
   saveShortLinkTemplate,
 } from "~/server/services/link-settings";
-import { createProgram, updateProgram } from "~/server/services/programs";
+import { updateProgram } from "~/server/services/programs";
 import {
   findActiveCode,
   recordClick,
@@ -27,7 +27,7 @@ import { eq } from "drizzle-orm";
 import { detectChannelKind } from "~/lib/onboarding";
 import { createTestDatabase } from "../helpers/test-db";
 import { setPartnerStatus } from "~/server/services/partners";
-import { createPartnerForTest } from "../helpers/factories";
+import { createPartnerForTest, createProgramForTest, programInput } from "../helpers/factories";
 
 describe("channel detection", () => {
   it("names the platform from a channel URL, and nothing for unknown hosts", () => {
@@ -222,21 +222,17 @@ describe("referral link settings", () => {
   });
 
   it("carries the program's window and attribution model to the browser, and public referral facts", async () => {
-    const terms = {
+    const terms = programInput({
       name: "Acme",
       destinationUrl: "https://acme.example/",
-      rate: { type: "percent" as const, bps: 2000 },
-      duration: { kind: "first_payment" as const },
-      holdDays: 30,
+      duration: { kind: "first_payment" },
       attributionWindowDays: 90,
-      discount: null,
       webProductIds: [],
-    };
-    const programId = await createProgram(
+    });
+    const programId = await createProgramForTest(
       db,
-      null,
       { ...terms, attributionModel: "first_click" },
-      "usr_o",
+      { actorUserId: "usr_o" },
     );
     const partnerId = await createPartnerForTest(
       db,
