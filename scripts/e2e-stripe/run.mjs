@@ -158,7 +158,7 @@ async function addPartner(page, name, email, programId) {
 const processed = (type, objectId) =>
   waitFor(`${type} for ${objectId}`, () =>
     db(
-      `select coalesce(outcome::text, '{}') from stripe_events where type = '${type}' and object_id = '${objectId}' and status = 'processed' limit 1`,
+      `select coalesce(outcome::text, '{}') from billing_events where provider = 'stripe' and event_type = '${type}' and object_id = '${objectId}' and status = 'processed' limit 1`,
     ),
   );
 
@@ -209,7 +209,7 @@ try {
   await owner.goto(`${APP}/admin/stripe`);
   await owner.getByRole("button", { name: "Import products" }).click();
   await waitFor("catalog import", () =>
-    db(`select id from stripe_products where id = '${product.id}'`),
+    db(`select id from web_products where id = '${product.id}'`),
   );
   check(true, "Stripe product imported into the catalog");
 
@@ -233,10 +233,10 @@ try {
     .selectOption((await planOption.first().getAttribute("value")) ?? "");
   await owner.locator('form button[type="submit"]').first().click();
   await waitFor("program saved", () =>
-    db(`select stripe_coupon_id from programs where name = '${RUN} Pro'`),
+    db(`select coupon_id from programs where name = '${RUN} Pro'`),
   );
   const program = db(
-    `select id || '|' || coalesce(stripe_coupon_id, '') from programs where name = '${RUN} Pro'`,
+    `select id || '|' || coalesce(coupon_id, '') from programs where name = '${RUN} Pro'`,
   ).split("|");
   const programId = program[0];
   check(Boolean(program[1]), "Stripe coupon created for the program discount");
@@ -263,9 +263,7 @@ try {
     `select code from referral_codes where partner_id = '${partnerId}' limit 1`,
   );
   const promo = await waitFor("promotion code", () =>
-    db(
-      `select code || '|' || stripe_promotion_code_id from promotion_codes where partner_id = '${partnerId}'`,
-    ),
+    db(`select code || '|' || external_id from promotion_codes where partner_id = '${partnerId}'`),
   );
   const [promoCode, promoId] = promo.split("|");
   created.promotionCodes.push(promoId);
@@ -907,7 +905,7 @@ try {
   );
   const maxOutcome = await processed("invoice.paid", maxSecond.id);
   console.info(
-    `  first commission ${db(`select min(e.created_at) from commission_entries e join referrals r on r.id = e.referral_id where r.customer_key = '${maxSub.customer}'`)}, second renewal event ${db(`select stripe_created_at from stripe_events where type = 'invoice.paid' and object_id = '${maxSecond.id}'`)}`,
+    `  first commission ${db(`select min(e.created_at) from commission_entries e join referrals r on r.id = e.referral_id where r.customer_key = '${maxSub.customer}'`)}, second renewal event ${db(`select provider_created_at from billing_events where provider = 'stripe' and event_type = 'invoice.paid' and object_id = '${maxSecond.id}'`)}`,
   );
   check(
     ledgerOf(maxSub.customer).length === 2 && maxOutcome.includes("fixed_duration_elapsed"),
@@ -1042,7 +1040,7 @@ try {
   // reports it failed.
   await waitFor("the failed refund's charge.refund.updated", () =>
     db(
-      `select 1 from stripe_events where type = 'charge.refund.updated' and object_id = '${failingRefund.id}' and status = 'processed' and outcome->>'result' = 'restored' limit 1`,
+      `select 1 from billing_events where provider = 'stripe' and event_type = 'charge.refund.updated' and object_id = '${failingRefund.id}' and status = 'processed' and outcome->>'result' = 'restored' limit 1`,
     ),
   );
   const failedCharge = await stripe("GET", `/charges/${refundFailCharge.id}`);
@@ -1127,7 +1125,7 @@ try {
   // The app creates the coupon, so a run that fails early may not have recorded it yet.
   try {
     for (const id of db(
-      `select stripe_coupon_id from programs where name like '${RUN}%' and stripe_coupon_id is not null`,
+      `select coupon_id from programs where name like '${RUN}%' and coupon_id is not null`,
     ).split("\n")) {
       if (id && !created.coupons.includes(id)) created.coupons.push(id);
     }

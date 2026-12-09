@@ -192,13 +192,13 @@ const referralOf = (attributionId) =>
 const eventCount = (referralId, where) =>
   Number(
     db(
-      `select count(*) from billing_provider_events where provider = 'revenuecat' and status = 'processed' and outcome->>'referralId' = '${referralId}' and ${where}`,
+      `select count(*) from billing_events where provider = 'revenuecat' and status = 'processed' and outcome->>'referralId' = '${referralId}' and ${where}`,
     ),
   );
 /** Event types RevenueCat sent for the subscription that started with this referral's purchase. */
 const subscriptionEvents = (referralId) =>
   db(
-    `select string_agg(event_type, ',' order by received_at) from billing_provider_events where provider = 'revenuecat' and original_transaction_id in (select original_transaction_id from billing_provider_events where provider = 'revenuecat' and outcome->>'referralId' = '${referralId}')`,
+    `select string_agg(event_type, ',' order by received_at) from billing_events where provider = 'revenuecat' and original_transaction_id in (select original_transaction_id from billing_events where provider = 'revenuecat' and outcome->>'referralId' = '${referralId}')`,
   ).split(",");
 
 /** Pages the Web Billing purchases ran in, printed when a run fails. */
@@ -582,7 +582,7 @@ try {
 
   check(
     db(
-      "select count(*) from billing_provider_events where provider = 'revenuecat' and status = 'failed'",
+      "select count(*) from billing_events where provider = 'revenuecat' and status = 'failed'",
     ) === "0",
     "no RevenueCat webhook failed",
   );
@@ -642,7 +642,7 @@ try {
   try {
     console.error(
       `\n-- RevenueCat events\n${db(
-        "select event_type || ' ' || status || ' ' || coalesce(outcome::text, '') || ' ' || coalesce(error, '') from billing_provider_events where provider = 'revenuecat' order by received_at",
+        "select event_type || ' ' || status || ' ' || coalesce(outcome::text, '') || ' ' || coalesce(error, '') from billing_events where provider = 'revenuecat' order by received_at",
       )}`,
     );
     console.error(

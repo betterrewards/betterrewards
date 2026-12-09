@@ -116,6 +116,29 @@ describe("integration boundaries", () => {
     const offenders = core.filter((file) => providerFolder.test(read(file))).map(rel);
     expect(offenders).toEqual([]);
   });
+
+  // The e2e scripts under scripts/ talk to Postgres with raw SQL and sit outside the typechecked
+  // app, so a table rename (0031) does not break their compilation — only the run. Name the
+  // retired tables/columns here whenever one is renamed away.
+  it("keeps e2e scripts on the current billing table names", () => {
+    const retired = [
+      "stripe_products",
+      "stripe_prices",
+      "stripe_events",
+      "billing_provider_events",
+      "stripe_coupon_id",
+      "stripe_promotion_code_id",
+      "stripe_created_at",
+      "program_eligible_products",
+    ];
+    const offenders: string[] = [];
+    for (const file of walk(join(root, "scripts"), (path) => /\.(?:mjs|ts|sh)$/.test(path))) {
+      for (const name of retired) {
+        if (read(file).includes(name)) offenders.push(`${rel(file)} uses ${name}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });
 
 describe("generated files", () => {

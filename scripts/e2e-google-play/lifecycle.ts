@@ -866,7 +866,7 @@ try {
   }
   check(
     db(
-      "select count(*) from billing_provider_events where provider = 'google_play' and status = 'failed'",
+      "select count(*) from billing_events where provider = 'google_play' and status = 'failed'",
     ) === "0",
     "no Google Play delivery failed",
   );
@@ -876,7 +876,7 @@ try {
   console.error(error instanceof Error ? error.message : String(error));
   console.error(`\n-- notifications relayed\n${notifications.join("\n")}`);
   console.error(
-    `\n-- Google Play events\n${db("select event_type || ' ' || status || ' ' || coalesce(outcome::text, '') || ' ' || coalesce(error, '') from billing_provider_events where provider = 'google_play' order by received_at")}`,
+    `\n-- Google Play events\n${db("select event_type || ' ' || status || ' ' || coalesce(outcome::text, '') || ' ' || coalesce(error, '') from billing_events where provider = 'google_play' order by received_at")}`,
   );
   console.error(`-- commissions: ${ledger().join(", ")}`);
 } finally {

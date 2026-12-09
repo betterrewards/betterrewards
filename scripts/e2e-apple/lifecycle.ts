@@ -227,9 +227,7 @@ const referralStatus = (clickId: string) =>
   );
 /** Apple notifications the instance failed to process. */
 const failedEvents = () =>
-  db(
-    "select count(*) from billing_provider_events where provider = 'apple_iap' and status = 'failed'",
-  );
+  db("select count(*) from billing_events where provider = 'apple_iap' and status = 'failed'");
 
 // ---- Following the tester through Notification History ---------------------------------
 
