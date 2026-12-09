@@ -5,6 +5,9 @@ dist/
 .tanstack/
 .vinxi/
 coverage/
+test-results/
+reports/
+.stryker-tmp/
 *.log
 .env
 .env.*

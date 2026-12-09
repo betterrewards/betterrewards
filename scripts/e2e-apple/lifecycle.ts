@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createRunner } from "../_lib/runner.mjs";
+import { failedEventCount } from "../_lib/queries.mjs";
 import { appendFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import {
@@ -191,8 +192,7 @@ const referralStatus = (clickId: string) =>
     `select coalesce(subscription_status, '-') || ' ' || (subscription_ended_at is not null) from referrals where click_id = '${clickId}'`,
   );
 /** Apple notifications the instance failed to process. */
-const failedEvents = () =>
-  db("select count(*) from billing_events where provider = 'apple_iap' and status = 'failed'");
+const failedEvents = () => failedEventCount(db, "apple_iap");
 
 // ---- Following the tester through Notification History ---------------------------------
 

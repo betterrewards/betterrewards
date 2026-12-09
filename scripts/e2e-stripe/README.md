@@ -31,7 +31,7 @@ account's other webhook endpoints also receive the run's events.
 
 `scripts/e2e-stripe/ci.sh` does everything: builds the image, gets a webhook secret from the
 Stripe CLI (Docker image, no login), starts the compose stack (`br-e2e`) and the webhook
-forwarder, creates the owner, runs `run.mjs`, prints logs on failure and removes it all.
+forwarder, creates the owner, runs `stripe.spec.mjs` under Playwright Test, prints logs on failure and removes it all.
 
 ```sh
 STRIPE_API_KEY=rk_test_… CHROMIUM=<chrome binary> scripts/e2e-stripe/ci.sh

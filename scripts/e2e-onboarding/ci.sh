@@ -62,4 +62,4 @@ echo "== running the onboarding journeys"
 APP_URL=http://localhost:3201 \
 MAILPIT_URL=http://localhost:8226 \
 POSTGRES_CONTAINER=br-e2e-onboarding-postgres-1 \
-  node "$ROOT/scripts/e2e-onboarding/run.mjs"
+  "$ROOT/node_modules/.bin/playwright" test --config "$ROOT/scripts/e2e-onboarding/playwright.config.mjs"

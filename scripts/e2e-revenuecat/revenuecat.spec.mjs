@@ -26,8 +26,15 @@
 // Without REVENUECAT_WEB_PURCHASE_LINK the Web Billing steps are skipped. See README.md.
 import { execFileSync } from "node:child_process";
 import { createRunner } from "../_lib/runner.mjs";
+import {
+  ledgerTextForClick,
+  processedEventCount,
+  referralIdForClick,
+  subscriptionEventTypes,
+} from "../_lib/queries.mjs";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright-core";
+import { test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
 const APP = process.env.APP_URL ?? "http://localhost:3300";
@@ -58,7 +65,7 @@ for (const [name, value] of Object.entries({
   if (!value) throw new Error(`${name} is required`);
 }
 
-const { db, check, step, sleep, waitFor } = createRunner({
+const { db, check, sleep, waitFor } = createRunner({
   postgresContainer: PG,
   pollMs: 5000,
   timeoutMs: 180_000,
@@ -130,7 +137,7 @@ const field = (page, label) =>
 /** Test Store subscribers this run created, removed at the end when the key allows it. */
 const subscribers = [];
 let webhookId = "";
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+
 /** The owner page, once open: printed when a run fails. */
 let owner;
 
@@ -157,28 +164,10 @@ async function subscribe(label, attributionId) {
   return { appUserId, attributionId };
 }
 
-/** Commission rows of the referral created from this attribution id: "kind amount state [reason]". */
-const ledgerFor = (attributionId) =>
-  db(
-    `select e.kind || ' ' || e.amount || ' ' || e.state || coalesce(' ' || e.void_reason, '') from commission_entries e join referrals r on r.id = e.referral_id where r.click_id = '${attributionId}' order by e.created_at, e.id`,
-  )
-    .split("\n")
-    .filter(Boolean);
-
-const referralOf = (attributionId) =>
-  db(`select id from referrals where click_id = '${attributionId}'`);
-/** Processed RevenueCat events of a referral matching a SQL condition. */
-const eventCount = (referralId, where) =>
-  Number(
-    db(
-      `select count(*) from billing_events where provider = 'revenuecat' and status = 'processed' and outcome->>'referralId' = '${referralId}' and ${where}`,
-    ),
-  );
-/** Event types RevenueCat sent for the subscription that started with this referral's purchase. */
-const subscriptionEvents = (referralId) =>
-  db(
-    `select string_agg(event_type, ',' order by received_at) from billing_events where provider = 'revenuecat' and original_transaction_id in (select original_transaction_id from billing_events where provider = 'revenuecat' and outcome->>'referralId' = '${referralId}')`,
-  ).split(",");
+const ledgerFor = (attributionId) => ledgerTextForClick(db, attributionId);
+const referralOf = (attributionId) => referralIdForClick(db, attributionId);
+const eventCount = (referralId, where) => processedEventCount(db, "revenuecat", referralId, where);
+const subscriptionEvents = (referralId) => subscriptionEventTypes(db, "revenuecat", referralId);
 
 /** Pages the Web Billing purchases ran in, printed when a run fails. */
 const webPages = [];
@@ -257,140 +246,156 @@ async function webSubscriptionId(appUserId) {
   return sub.id;
 }
 
-try {
-  owner = await (await browser.newContext({ locale: "en-US" })).newPage();
-
-  step("owner: a 30% lifetime program with a 30-day hold, and a partner");
-  db(
-    `update settings set business_name = 'Acme', website_url = 'https://www.saas.example.com/', onboarding_completed_at = now()`,
-  );
-  await signIn(owner, "owner@acme.example.com");
-  await owner.goto(`${APP}/admin/programs`);
-  await owner.click('button:has-text("New program")');
-  await field(owner, "Name").fill(`${RUN} App`);
-  await field(owner, "Landing page URL").fill("https://www.saas.example.com/");
-  await field(owner, "Percent").fill("30");
-  await field(owner, "Pays on").selectOption("lifetime");
-  await owner.click('summary:has-text("Advanced terms")');
-  await field(owner, "Hold period (days)").fill("30");
-  await owner.locator('form button[type="submit"]').first().click();
-  const programId = await waitFor("program", () =>
-    db(`select id from programs where name = '${RUN} App'`),
-  );
-  await owner.goto(`${APP}/admin/partners`);
-  await owner.click('button:has-text("Add partner")');
-  await owner.fill("#p-name", "Remy Revenue");
-  await owner.fill("#p-email", "remy@example.com");
-  await owner.selectOption("#p-program", programId);
-  await owner.locator('form button[type="submit"]').first().click();
-  const partnerId = await waitFor("partner", () =>
+test.describe.serial("revenuecat end-to-end", () => {
+  let browser;
+  let failed = false;
+  let partnerId;
+  let code;
+  let ivyCode;
+  let webhook;
+  let click;
+  let typed;
+  let purchasedAt;
+  let buyers;
+  let clickFor;
+  let web;
+  test.beforeAll(async () => {
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
+    owner = await (await browser.newContext({ locale: "en-US" })).newPage();
+  });
+  test.afterEach(async ({ request: _request }, testInfo) => {
+    if (testInfo.status !== testInfo.expectedStatus) failed = true;
+  });
+  test("owner: a 30% lifetime program with a 30-day hold, and a partner", async () => {
     db(
-      `select id from partners where email = 'remy@example.com' and program_id = '${programId}' and status = 'approved'`,
-    ),
-  );
-  const code = db(`select code from referral_codes where partner_id = '${partnerId}' limit 1`);
-  check(Boolean(code), `partner Remy with code ${code}`);
-
-  // Commissions under a program with no hold are approved by the next scheduled run (every
-  // minute here), for the refund after approval.
-  let ivyCode = "";
-  if (WEB) {
+      `update settings set business_name = 'Acme', website_url = 'https://www.saas.example.com/', onboarding_completed_at = now()`,
+    );
+    await signIn(owner, "owner@acme.example.com");
     await owner.goto(`${APP}/admin/programs`);
     await owner.click('button:has-text("New program")');
-    await field(owner, "Name").fill(`${RUN} App instant`);
+    await field(owner, "Name").fill(`${RUN} App`);
     await field(owner, "Landing page URL").fill("https://www.saas.example.com/");
     await field(owner, "Percent").fill("30");
     await field(owner, "Pays on").selectOption("lifetime");
     await owner.click('summary:has-text("Advanced terms")');
-    await field(owner, "Hold period (days)").fill("0");
+    await field(owner, "Hold period (days)").fill("30");
     await owner.locator('form button[type="submit"]').first().click();
-    const instantId = await waitFor("program with no hold", () =>
-      db(`select id from programs where name = '${RUN} App instant'`),
+    const programId = await waitFor("program", () =>
+      db(`select id from programs where name = '${RUN} App'`),
     );
     await owner.goto(`${APP}/admin/partners`);
     await owner.click('button:has-text("Add partner")');
-    await owner.fill("#p-name", "Ivy Instant");
-    await owner.fill("#p-email", "ivy@example.com");
-    await owner.selectOption("#p-program", instantId);
+    await owner.fill("#p-name", "Remy Revenue");
+    await owner.fill("#p-email", "remy@example.com");
+    await owner.selectOption("#p-program", programId);
     await owner.locator('form button[type="submit"]').first().click();
-    const ivyId = await waitFor("partner Ivy", () =>
+    partnerId = await waitFor("partner", () =>
       db(
-        `select id from partners where email = 'ivy@example.com' and program_id = '${instantId}' and status = 'approved'`,
+        `select id from partners where email = 'remy@example.com' and program_id = '${programId}' and status = 'approved'`,
       ),
     );
-    ivyCode = db(`select code from referral_codes where partner_id = '${ivyId}' limit 1`);
-    check(Boolean(ivyCode), `partner Ivy with code ${ivyCode}, in a program with no hold`);
-  }
+    code = db(`select code from referral_codes where partner_id = '${partnerId}' limit 1`);
+    check(Boolean(code), `partner Remy with code ${code}`);
 
-  step("RevenueCat: a webhook integration to this instance");
-  const webhook = await rcV2("POST", "/integrations/webhooks", {
-    name: RUN,
-    url: `${TUNNEL}/api/webhooks/billing/revenuecat`,
-    authorization_header: `Bearer ${WEBHOOK_SECRET}`,
-    environment: "sandbox",
+    // Commissions under a program with no hold are approved by the next scheduled run (every
+    // minute here), for the refund after approval.
+    ivyCode = "";
+    if (WEB) {
+      await owner.goto(`${APP}/admin/programs`);
+      await owner.click('button:has-text("New program")');
+      await field(owner, "Name").fill(`${RUN} App instant`);
+      await field(owner, "Landing page URL").fill("https://www.saas.example.com/");
+      await field(owner, "Percent").fill("30");
+      await field(owner, "Pays on").selectOption("lifetime");
+      await owner.click('summary:has-text("Advanced terms")');
+      await field(owner, "Hold period (days)").fill("0");
+      await owner.locator('form button[type="submit"]').first().click();
+      const instantId = await waitFor("program with no hold", () =>
+        db(`select id from programs where name = '${RUN} App instant'`),
+      );
+      await owner.goto(`${APP}/admin/partners`);
+      await owner.click('button:has-text("Add partner")');
+      await owner.fill("#p-name", "Ivy Instant");
+      await owner.fill("#p-email", "ivy@example.com");
+      await owner.selectOption("#p-program", instantId);
+      await owner.locator('form button[type="submit"]').first().click();
+      const ivyId = await waitFor("partner Ivy", () =>
+        db(
+          `select id from partners where email = 'ivy@example.com' and program_id = '${instantId}' and status = 'approved'`,
+        ),
+      );
+      ivyCode = db(`select code from referral_codes where partner_id = '${ivyId}' limit 1`);
+      check(Boolean(ivyCode), `partner Ivy with code ${ivyCode}, in a program with no hold`);
+    }
   });
-  webhookId = webhook.id;
-  check(Boolean(webhookId), "webhook integration created through API v2");
-
-  step("attribution: a link click and a code typed in the app");
-  const click = await (
-    await fetch(`${APP}/api/track/click`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: "https://www.saas.example.com" },
-      body: JSON.stringify({ code, url: `https://www.saas.example.com/?via=${code}` }),
-    })
-  ).json();
-  check(String(click.clickId ?? "").startsWith("clk_"), "link click recorded");
-  const typed = await (
-    await fetch(`${APP}/api/track/attribution`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: "https://www.saas.example.com" },
-      body: JSON.stringify({ code }),
-    })
-  ).json();
-  check(
-    String(typed.attributionId ?? "").startsWith("clk_"),
-    "typed code exchanged for an attribution id",
-  );
-  check(
-    db(`select source from clicks where id = '${typed.attributionId}'`) === "code",
-    "the typed code is recorded as a code, outside the link click funnel",
-  );
-
-  step("Test Store purchases: INITIAL_PURCHASE attributes and earns");
-  const purchasedAt = Date.now();
-  const linkBuyer = await subscribe("link", click.clickId);
-  const codeBuyer = await subscribe("code", typed.attributionId);
-  const buyers = [
-    { label: "link click", buyer: linkBuyer },
-    { label: "typed code", buyer: codeBuyer },
-  ];
-  for (const { label, buyer } of buyers) {
-    await waitFor(
-      `INITIAL_PURCHASE for the ${label}`,
-      () => ledgerFor(buyer.attributionId).length > 0,
-    );
-    const [row] = ledgerFor(buyer.attributionId);
-    const revenue = Number(
-      db(
-        `select e.commissionable_revenue from commission_entries e join referrals r on r.id = e.referral_id where r.click_id = '${buyer.attributionId}' order by e.created_at limit 1`,
-      ),
+  test("RevenueCat: a webhook integration to this instance", async () => {
+    webhook = await rcV2("POST", "/integrations/webhooks", {
+      name: RUN,
+      url: `${TUNNEL}/api/webhooks/billing/revenuecat`,
+      authorization_header: `Bearer ${WEBHOOK_SECRET}`,
+      environment: "sandbox",
+    });
+    webhookId = webhook.id;
+    check(Boolean(webhookId), "webhook integration created through API v2");
+  });
+  test("attribution: a link click and a code typed in the app", async () => {
+    click = await (
+      await fetch(`${APP}/api/track/click`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://www.saas.example.com" },
+        body: JSON.stringify({ code, url: `https://www.saas.example.com/?via=${code}` }),
+      })
+    ).json();
+    check(String(click.clickId ?? "").startsWith("clk_"), "link click recorded");
+    typed = await (
+      await fetch(`${APP}/api/track/attribution`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "https://www.saas.example.com" },
+        body: JSON.stringify({ code }),
+      })
+    ).json();
+    check(
+      String(typed.attributionId ?? "").startsWith("clk_"),
+      "typed code exchanged for an attribution id",
     );
     check(
-      revenue > 0 && row === `earning ${Math.floor((revenue * 3000) / 10_000)} pending`,
-      `${label}: attributed to Remy, 30% commission pending (${row} on ${revenue})`,
+      db(`select source from clicks where id = '${typed.attributionId}'`) === "code",
+      "the typed code is recorded as a code, outside the link click funnel",
     );
-  }
-  check(
-    db(`select count(*) from referrals where partner_id = '${partnerId}'`) === "2",
-    "two referrals for Remy, one per buyer",
-  );
-
-  if (!LIFECYCLE) {
-    console.info("\n== renewals, expiry and Web Billing skipped: TASK=check");
-  } else {
+  });
+  test("Test Store purchases: INITIAL_PURCHASE attributes and earns", async () => {
+    purchasedAt = Date.now();
+    const linkBuyer = await subscribe("link", click.clickId);
+    const codeBuyer = await subscribe("code", typed.attributionId);
+    buyers = [
+      { label: "link click", buyer: linkBuyer },
+      { label: "typed code", buyer: codeBuyer },
+    ];
+    for (const { label, buyer } of buyers) {
+      await waitFor(
+        `INITIAL_PURCHASE for the ${label}`,
+        () => ledgerFor(buyer.attributionId).length > 0,
+      );
+      const [row] = ledgerFor(buyer.attributionId);
+      const revenue = Number(
+        db(
+          `select e.commissionable_revenue from commission_entries e join referrals r on r.id = e.referral_id where r.click_id = '${buyer.attributionId}' order by e.created_at limit 1`,
+        ),
+      );
+      check(
+        revenue > 0 && row === `earning ${Math.floor((revenue * 3000) / 10_000)} pending`,
+        `${label}: attributed to Remy, 30% commission pending (${row} on ${revenue})`,
+      );
+    }
+    check(
+      db(`select count(*) from referrals where partner_id = '${partnerId}'`) === "2",
+      "two referrals for Remy, one per buyer",
+    );
+  });
+  test("Web Billing sandbox: a free trial starts with a $0 INITIAL_PURCHASE", async () => {
+    test.skip(!WEB, "condition not met for this run");
     /** Clicks a partner's link, as the visitor does before buying on the web. */
-    const clickFor = async (partnerCode) => {
+    clickFor = async (partnerCode) => {
       const response = await fetch(`${APP}/api/track/click`, {
         method: "POST",
         headers: { "content-type": "application/json", origin: "https://www.saas.example.com" },
@@ -404,44 +409,39 @@ try {
       return clickId;
     };
     /** Web Billing buyers, bought while Test Store renews. */
-    const web = {};
-    if (WEB) {
-      step("Web Billing sandbox: a free trial starts with a $0 INITIAL_PURCHASE");
-      web.refunded = await buyOnWeb("refund", await clickFor(code));
-      web.cancelled = await buyOnWeb("cancel", await clickFor(code));
-      web.approved = await buyOnWeb("approved", await clickFor(ivyCode));
-      for (const [label, buyer] of Object.entries(web)) {
-        const referralId = await waitFor(
-          `INITIAL_PURCHASE for the ${label} buyer`,
-          () => {
-            const id = referralOf(buyer.attributionId);
-            return id && eventCount(id, "event_type = 'INITIAL_PURCHASE'") > 0 ? id : "";
-          },
-          240_000,
-        );
-        buyer.referralId = referralId;
-        check(
-          eventCount(
-            referralId,
-            "outcome->>'reason' = 'nothing_paid' and outcome->>'periodType' = 'TRIAL'",
-          ) === 1 && ledgerFor(buyer.attributionId).length === 0,
-          `${label}: the trial is attributed but earns nothing`,
-        );
-      }
-
-      step("Web Billing: a trial cancelled through API v2 is not charged");
-      await rcV2(
-        "POST",
-        `/subscriptions/${await webSubscriptionId(web.cancelled.appUserId)}/actions/cancel`,
+    web = {};
+    web.refunded = await buyOnWeb("refund", await clickFor(code));
+    web.cancelled = await buyOnWeb("cancel", await clickFor(code));
+    web.approved = await buyOnWeb("approved", await clickFor(ivyCode));
+    for (const [label, buyer] of Object.entries(web)) {
+      const referralId = await waitFor(
+        `INITIAL_PURCHASE for the ${label} buyer`,
+        () => {
+          const id = referralOf(buyer.attributionId);
+          return id && eventCount(id, "event_type = 'INITIAL_PURCHASE'") > 0 ? id : "";
+        },
+        240_000,
       );
-      check(true, "trial cancelled through API v2");
-    } else {
-      console.info(
-        "\n== Web Billing steps skipped: REVENUECAT_WEB_PURCHASE_LINK is not set (trials and refunds)",
+      buyer.referralId = referralId;
+      check(
+        eventCount(
+          referralId,
+          "outcome->>'reason' = 'nothing_paid' and outcome->>'periodType' = 'TRIAL'",
+        ) === 1 && ledgerFor(buyer.attributionId).length === 0,
+        `${label}: the trial is attributed but earns nothing`,
       );
     }
-
-    step("Test Store renews every 5 minutes: RENEWAL earns again");
+  });
+  test("Web Billing: a trial cancelled through API v2 is not charged", async () => {
+    test.skip(!WEB, "condition not met for this run");
+    await rcV2(
+      "POST",
+      `/subscriptions/${await webSubscriptionId(web.cancelled.appUserId)}/actions/cancel`,
+    );
+    check(true, "trial cancelled through API v2");
+  });
+  test("Test Store renews every 5 minutes: RENEWAL earns again", async () => {
+    test.skip(!LIFECYCLE, "condition not met for this run");
     for (const { label, buyer } of buyers) {
       await waitFor(
         `a RENEWAL for the ${label}`,
@@ -450,84 +450,87 @@ try {
       );
       check(true, `${label}: the renewal earns a second commission, without the device`);
     }
-
-    if (WEB) {
-      step("Web Billing: the trial converts, and the first paid RENEWAL earns");
-      for (const label of ["refunded", "approved"]) {
-        const buyer = web[label];
-        await waitFor(
-          `the ${label} buyer's trial to convert`,
-          () => ledgerFor(buyer.attributionId).length > 0,
-          12 * 60_000,
-        );
-        const [row] = ledgerFor(buyer.attributionId);
-        // Ivy's program has no hold: the approval job may approve her commission at once.
-        check(
-          (label === "approved"
-            ? /^earning [1-9]\d* (pending|approved)$/
-            : /^earning [1-9]\d* pending$/
-          ).test(row),
-          `${label}: the first paid period earns 30% (${row})`,
-        );
-      }
-
-      step("Web Billing: a refund before approval voids the commission");
-      await rcV2(
-        "POST",
-        `/subscriptions/${await webSubscriptionId(web.refunded.appUserId)}/actions/refund`,
-      );
+  });
+  test("Web Billing: the trial converts, and the first paid RENEWAL earns", async () => {
+    test.skip(!WEB, "condition not met for this run");
+    for (const label of ["refunded", "approved"]) {
+      const buyer = web[label];
       await waitFor(
-        "the refund's CANCELLATION",
-        () => ledgerFor(web.refunded.attributionId).at(-1)?.endsWith(" void revenuecat_refund"),
-        10 * 60_000,
+        `the ${label} buyer's trial to convert`,
+        () => ledgerFor(buyer.attributionId).length > 0,
+        12 * 60_000,
       );
-      const refundedRows = ledgerFor(web.refunded.attributionId);
+      const [row] = ledgerFor(buyer.attributionId);
+      // Ivy's program has no hold: the approval job may approve her commission at once.
       check(
-        refundedRows.slice(0, -1).every((row) => row.endsWith(" pending")),
-        `the refunded payment's commission is void, earlier ones stay (${refundedRows.join(", ")})`,
-      );
-
-      step("Web Billing: a refund after approval leaves the commission (decision Q4)");
-      await waitFor(
-        "Ivy's commission approved",
-        () => ledgerFor(web.approved.attributionId)[0]?.endsWith(" approved"),
-        5 * 60_000,
-      );
-      const approvedBefore = ledgerFor(web.approved.attributionId);
-      await rcV2(
-        "POST",
-        `/subscriptions/${await webSubscriptionId(web.approved.appUserId)}/actions/refund`,
-      );
-      await waitFor(
-        "the refund's CANCELLATION",
-        () => subscriptionEvents(web.approved.referralId).includes("CANCELLATION"),
-        10 * 60_000,
-      );
-      await sleep(15_000);
-      const approvedAfter = ledgerFor(web.approved.attributionId);
-      check(
-        approvedAfter.length === approvedBefore.length &&
-          approvedAfter.every((row) => !row.startsWith("reversal") && !row.includes(" void")),
-        `the approved commission is unchanged (${approvedAfter.join(", ")})`,
-      );
-
-      step("Web Billing: the cancelled trial ends without a payment");
-      await waitFor(
-        "EXPIRATION of the cancelled trial",
-        () => eventCount(web.cancelled.referralId, "event_type = 'EXPIRATION'") > 0,
-        10 * 60_000,
-      );
-      const cancelledEvents = subscriptionEvents(web.cancelled.referralId);
-      check(
-        db(`select subscription_status from referrals where id = '${web.cancelled.referralId}'`) ===
-          "expired" &&
-          ledgerFor(web.cancelled.attributionId).length === 0 &&
-          !cancelledEvents.includes("RENEWAL"),
-        `no RENEWAL and no commission; the referral ends (${cancelledEvents.join(", ")})`,
+        (label === "approved"
+          ? /^earning [1-9]\d* (pending|approved)$/
+          : /^earning [1-9]\d* pending$/
+        ).test(row),
+        `${label}: the first paid period earns 30% (${row})`,
       );
     }
-
-    step("Test Store lets the subscription lapse: EXPIRATION ends the referral");
+  });
+  test("Web Billing: a refund before approval voids the commission", async () => {
+    test.skip(!WEB, "condition not met for this run");
+    await rcV2(
+      "POST",
+      `/subscriptions/${await webSubscriptionId(web.refunded.appUserId)}/actions/refund`,
+    );
+    await waitFor(
+      "the refund's CANCELLATION",
+      () => ledgerFor(web.refunded.attributionId).at(-1)?.endsWith(" void revenuecat_refund"),
+      10 * 60_000,
+    );
+    const refundedRows = ledgerFor(web.refunded.attributionId);
+    check(
+      refundedRows.slice(0, -1).every((row) => row.endsWith(" pending")),
+      `the refunded payment's commission is void, earlier ones stay (${refundedRows.join(", ")})`,
+    );
+  });
+  test("Web Billing: a refund after approval leaves the commission (decision Q4)", async () => {
+    test.skip(!WEB, "condition not met for this run");
+    await waitFor(
+      "Ivy's commission approved",
+      () => ledgerFor(web.approved.attributionId)[0]?.endsWith(" approved"),
+      5 * 60_000,
+    );
+    const approvedBefore = ledgerFor(web.approved.attributionId);
+    await rcV2(
+      "POST",
+      `/subscriptions/${await webSubscriptionId(web.approved.appUserId)}/actions/refund`,
+    );
+    await waitFor(
+      "the refund's CANCELLATION",
+      () => subscriptionEvents(web.approved.referralId).includes("CANCELLATION"),
+      10 * 60_000,
+    );
+    await sleep(15_000);
+    const approvedAfter = ledgerFor(web.approved.attributionId);
+    check(
+      approvedAfter.length === approvedBefore.length &&
+        approvedAfter.every((row) => !row.startsWith("reversal") && !row.includes(" void")),
+      `the approved commission is unchanged (${approvedAfter.join(", ")})`,
+    );
+  });
+  test("Web Billing: the cancelled trial ends without a payment", async () => {
+    test.skip(!WEB, "condition not met for this run");
+    await waitFor(
+      "EXPIRATION of the cancelled trial",
+      () => eventCount(web.cancelled.referralId, "event_type = 'EXPIRATION'") > 0,
+      10 * 60_000,
+    );
+    const cancelledEvents = subscriptionEvents(web.cancelled.referralId);
+    check(
+      db(`select subscription_status from referrals where id = '${web.cancelled.referralId}'`) ===
+        "expired" &&
+        ledgerFor(web.cancelled.attributionId).length === 0 &&
+        !cancelledEvents.includes("RENEWAL"),
+      `no RENEWAL and no commission; the referral ends (${cancelledEvents.join(", ")})`,
+    );
+  });
+  test("Test Store lets the subscription lapse: EXPIRATION ends the referral", async () => {
+    test.skip(!LIFECYCLE, "condition not met for this run");
     // Test Store renews a few times, then expires the subscription. It delivers the last RENEWAL
     // after the EXPIRATION, which must still earn but not reopen the subscription.
     const deadline = purchasedAt + 45 * 60_000;
@@ -557,20 +560,19 @@ try {
         `${label}: one commission for the first payment and each of ${renewals} renewals`,
       );
     }
-  }
 
-  check(
-    db(
-      "select count(*) from billing_events where provider = 'revenuecat' and status = 'failed'",
-    ) === "0",
-    "no RevenueCat webhook failed",
-  );
+    check(
+      db(
+        "select count(*) from billing_events where provider = 'revenuecat' and status = 'failed'",
+      ) === "0",
+      "no RevenueCat webhook failed",
+    );
 
-  console.info(`\nALL REVENUECAT CHECKS PASSED (${TASK})`);
-
-  // A replay fixture of this run's webhooks (see apps/app/test/recorded): a whole lifecycle only.
-  if (LIFECYCLE && process.env.RECORD_FIXTURE) {
-    step("recording a replay fixture of the run");
+    console.info(`\nALL REVENUECAT CHECKS PASSED (${TASK})`);
+  });
+  // (guarded by the skip below)
+  test("recording a replay fixture of the run", async () => {
+    test.skip(!(LIFECYCLE && process.env.RECORD_FIXTURE), "condition not met for this run");
     execFileSync("pnpm", ["exec", "tsx", "test/recorded/record.ts"], {
       cwd: fileURLToPath(new URL("../../apps/app", import.meta.url)),
       stdio: "inherit",
@@ -588,53 +590,53 @@ try {
         OUT: process.env.RECORD_FIXTURE,
       },
     });
-  }
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-  if (owner) {
-    const text = await owner
-      .locator("body")
-      .innerText({ timeout: 5000 })
-      .catch(() => "");
-    console.error(`\n-- owner page: ${owner.url()}\n${text.slice(0, 1500)}`);
-  }
-  // What each Web Billing purchase page showed, Stripe's iframes included.
-  for (const { label, page } of webPages) {
-    const text = await page
-      .locator("body")
-      .innerText({ timeout: 5000 })
-      .catch(() => "");
-    console.error(`\n-- Web Billing ${label} page: ${page.url()}\n${text.slice(0, 1500)}`);
-    for (const frame of page.frames().slice(1)) {
-      const frameText = await frame
-        .locator("body")
-        .innerText({ timeout: 3000 })
-        .catch(() => "");
-      if (frameText.trim()) {
-        console.error(
-          `   [frame ${frame.url().slice(0, 60)}] ${frameText.replace(/\s+/g, " ").slice(0, 600)}`,
-        );
+  });
+  test.afterAll(async () => {
+    if (failed) {
+      if (owner) {
+        const text = await owner
+          .locator("body")
+          .innerText({ timeout: 5000 })
+          .catch(() => "");
+        console.error(`\n-- owner page: ${owner.url()}\n${text.slice(0, 1500)}`);
       }
+      // What each Web Billing purchase page showed, Stripe's iframes included.
+      for (const { label, page } of webPages) {
+        const text = await page
+          .locator("body")
+          .innerText({ timeout: 5000 })
+          .catch(() => "");
+        console.error(`\n-- Web Billing ${label} page: ${page.url()}\n${text.slice(0, 1500)}`);
+        for (const frame of page.frames().slice(1)) {
+          const frameText = await frame
+            .locator("body")
+            .innerText({ timeout: 3000 })
+            .catch(() => "");
+          if (frameText.trim()) {
+            console.error(
+              `   [frame ${frame.url().slice(0, 60)}] ${frameText.replace(/\s+/g, " ").slice(0, 600)}`,
+            );
+          }
+        }
+      }
+      try {
+        console.error(
+          `\n-- RevenueCat events\n${db(
+            "select event_type || ' ' || status || ' ' || coalesce(outcome::text, '') || ' ' || coalesce(error, '') from billing_events where provider = 'revenuecat' order by received_at",
+          )}`,
+        );
+        console.error(
+          `\n-- commissions\n${db(
+            "select r.click_id, e.kind, e.state, e.amount from commission_entries e join referrals r on r.id = e.referral_id order by e.created_at",
+          )}`,
+        );
+      } catch {}
     }
-  }
-  try {
-    console.error(
-      `\n-- RevenueCat events\n${db(
-        "select event_type || ' ' || status || ' ' || coalesce(outcome::text, '') || ' ' || coalesce(error, '') from billing_events where provider = 'revenuecat' order by received_at",
-      )}`,
-    );
-    console.error(
-      `\n-- commissions\n${db(
-        "select r.click_id, e.kind, e.state, e.amount from commission_entries e join referrals r on r.id = e.referral_id order by e.created_at",
-      )}`,
-    );
-  } catch {}
-} finally {
-  await browser.close();
-  if (webhookId) await rcV2("DELETE", `/integrations/webhooks/${webhookId}`).catch(() => {});
-  for (const id of subscribers) {
-    await rcV2("DELETE", `/customers/${encodeURIComponent(id)}`).catch(() => {});
-  }
-  console.info(`\ncleaned up RevenueCat objects of ${RUN}`);
-}
+    await browser.close();
+    if (webhookId) await rcV2("DELETE", `/integrations/webhooks/${webhookId}`).catch(() => {});
+    for (const id of subscribers) {
+      await rcV2("DELETE", `/customers/${encodeURIComponent(id)}`).catch(() => {});
+    }
+    console.info(`\ncleaned up RevenueCat objects of ${RUN}`);
+  });
+});

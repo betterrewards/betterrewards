@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-shot Stripe end-to-end run: builds the image, gets a webhook secret from the Stripe CLI,
-# starts the compose stack and the webhook forwarder, runs scripts/e2e-stripe/run.mjs, prints
+# starts the compose stack and the webhook forwarder, runs the Playwright Test suite in scripts/e2e-stripe, prints
 # logs on failure and removes everything. Needs a test-mode key in STRIPE_API_KEY.
 #
 #   STRIPE_API_KEY=rk_test_… \
@@ -96,4 +96,4 @@ done
 echo "== running the money path"
 RECORD_EVENTS="$WORK/events.jsonl" \
   RECORD_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55441/betterrewards \
-  node "$ROOT/scripts/e2e-stripe/run.mjs"
+  "$ROOT/node_modules/.bin/playwright" test --config "$ROOT/scripts/e2e-stripe/playwright.config.mjs"

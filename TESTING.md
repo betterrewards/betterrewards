@@ -11,6 +11,15 @@ cannot catch its failures; no layer repeats the one below it.
 | Recorded replay | `apps/app/test/recorded` | Provider lifecycles recorded from real sandboxes replayed hermetically — in order, duplicated, and shuffled — reaching the same ledger. |
 | Live smoke | `scripts/e2e-*` | The same money paths against real provider sandboxes and a real browser. Path-gated on push and scheduled weekly, so upstream API/SDK changes surface early. These are smoke checks against the outside world, **not** the merge gate; the layers above are. |
 
+The browser journeys (onboarding, Stripe, RevenueCat) run as Playwright Test suites —
+`*.spec.mjs` per directory with its own `playwright.config.mjs`, one worker and a serial
+describe, because each is a single stateful flow against one compose stack: phases are
+separate test cases (own reporting/retries) sharing server-side state by design. The
+Apple/Google lifecycle scripts are interactive device harnesses (a human tester buys on a
+device while the script follows provider notifications), and the payouts scripts are
+API-only clients; neither is a browser suite, so they stay standalone drivers using the
+shared helpers in `scripts/_lib`.
+
 ## Running
 
 ```sh
@@ -59,6 +68,11 @@ Playwright live runs that cover it; that gap is known and accepted, not hidden.
 Thresholds are a ratchet: they sit just below the measured baseline and may only be
 raised as coverage grows. Never lower a threshold to make a run pass — add the missing
 test instead.
+
+For the pure rules core, line coverage alone is a weak signal (it reads 100%), so
+`pnpm mutate` runs Stryker against `packages/core` on demand. The score when this was
+wired up is 92.74% (642 killed of 730 mutants); treat a falling score like a coverage
+regression. It is not a CI gate — it takes jobs-minutes the hermetic suite does not.
 
 ## Recorded fixtures
 

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createRunner } from "../_lib/runner.mjs";
+import { failedEventCount } from "../_lib/queries.mjs";
 import { appendFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import {
@@ -828,12 +829,7 @@ try {
     );
     check(true, `the referral ends (${referralStatus(buyer.clickId)})`);
   }
-  check(
-    db(
-      "select count(*) from billing_events where provider = 'google_play' and status = 'failed'",
-    ) === "0",
-    "no Google Play delivery failed",
-  );
+  check(failedEventCount(db, "google_play") === "0", "no Google Play delivery failed");
   console.info(`\nALL GOOGLE PLAY CHECKS PASSED (other notifications dropped unread: ${dropped})`);
 } catch (error) {
   failed = true;

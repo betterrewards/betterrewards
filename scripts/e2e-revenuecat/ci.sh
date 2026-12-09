@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # One-shot RevenueCat end-to-end run against a real RevenueCat project and its Test Store:
 # builds the image, starts the compose stack, opens a Cloudflare quick tunnel so RevenueCat can
-# reach the instance, runs scripts/e2e-revenuecat/run.mjs (which creates and removes its own
+# reach the instance, runs the Playwright Test suite in scripts/e2e-revenuecat (which creates and removes its own
 # webhook integration), prints logs on failure and removes everything.
 #
 #   REVENUECAT_TEST_PUBLIC_API_KEY=test_… REVENUECAT_V2_SECRET_KEY=sk_… \
 #   REVENUECAT_PROJECT_ID=proj… \
 #   CHROMIUM=<chrome binary> scripts/e2e-revenuecat/ci.sh
 #
-# TASK=check stops after the first purchases (default: lifecycle, see run.mjs). SKIP_BUILD=1
+# TASK=check stops after the first purchases (default: lifecycle, see revenuecat.spec.mjs). SKIP_BUILD=1
 # reuses the image; KEEP=1 leaves the stack running. RECORD_FIXTURE=<path> also records a replay
 # fixture of a lifecycle run (apps/app/test/recorded), which needs `pnpm install`.
 set -euo pipefail
@@ -126,4 +126,4 @@ echo "== running the RevenueCat path"
 TUNNEL_URL="$tunnel_url" REVENUECAT_WEBHOOK_SECRET="$webhook_secret" \
   RECORD_EVENTS="$WORK/events.jsonl" \
   RECORD_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55442/betterrewards \
-  node "$ROOT/scripts/e2e-revenuecat/run.mjs"
+  "$ROOT/node_modules/.bin/playwright" test --config "$ROOT/scripts/e2e-revenuecat/playwright.config.mjs"

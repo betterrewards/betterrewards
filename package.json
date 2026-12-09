@@ -19,9 +19,13 @@
     "demo": "pnpm --filter @betterrewards/app demo",
     "db:migrate": "pnpm --filter @betterrewards/worker build && node apps/worker/dist/index.mjs migrate",
     "create-owner": "pnpm --filter @betterrewards/worker build >/dev/null && node apps/worker/dist/index.mjs create-owner",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "mutate": "stryker run"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "24.19.2",
     "@vitest/coverage-v8": "5.1.1",
     "oxfmt": "0.79.0",
