@@ -513,7 +513,10 @@ try {
     "CSV row: $36.25 to Erin via Wise",
   );
   await owner.click('button:has-text("Mark paid")');
-  await owner.locator('[role="dialog"] input, [role="dialog"] textarea').first().fill(`${RUN}-transfer`);
+  await owner
+    .locator('[role="dialog"] input, [role="dialog"] textarea')
+    .first()
+    .fill(`${RUN}-transfer`);
   await owner.click('[role="dialog"] button[type="submit"]');
   await waitFor(
     "payout paid",

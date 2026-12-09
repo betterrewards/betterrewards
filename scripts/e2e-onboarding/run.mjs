@@ -264,7 +264,10 @@ try {
     );
   });
   check(true, "the web snippet reports its origin");
-  await owner.getByRole("button", { name: /^(Continue|Skip for now)$/ }).first().click();
+  await owner
+    .getByRole("button", { name: /^(Continue|Skip for now)$/ })
+    .first()
+    .click();
 
   step("owner: manual payouts and launch");
   await owner.waitForURL(/step=payouts/);
