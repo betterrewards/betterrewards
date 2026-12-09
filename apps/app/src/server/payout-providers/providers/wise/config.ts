@@ -1,7 +1,7 @@
+import type { WiseEnv } from "./env";
 import { generateKeyPairSync } from "node:crypto";
 import { payoutWebhookUrl } from "../../../../lib/payout-channels";
 import type { Database } from "../../../db/index";
-import type { Env } from "../../../env";
 import {
   assertNotManagedByEnvironment,
   configString,
@@ -12,16 +12,7 @@ import { ServiceError } from "../../../services/errors";
 
 const store = providerConfigStore("payout", "wise");
 
-export type WiseEnv = Pick<
-  Env,
-  | "AUTH_SECRET"
-  | "PREVIOUS_AUTH_SECRET"
-  | "WISE_API_TOKEN"
-  | "WISE_PROFILE_ID"
-  | "WISE_SCA_PRIVATE_KEY"
-  | "WISE_SOURCE_CURRENCY"
-  | "WISE_MODE"
->;
+export type { WiseEnv };
 
 export type WiseResolvedConfig = {
   provider: "wise";

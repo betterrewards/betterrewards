@@ -89,7 +89,8 @@ Every provider implements the `BillingConnector` interface (`server/billing/conn
 of its client-safe entry in `lib/billing-providers.ts` (name, tracking proof, default platforms,
 setup page, guide): its connection state, its setup page (`admin`), recent events, webhook and
 mobile conversion ingress, and the optional capabilities it has: an event `inbox` worked off a
-queue (Stripe), a scheduled `sync` (the stores) and `promotionCodes` (Stripe).
+queue (Stripe), a scheduled `sync` (the stores), `promotionCodes` (Stripe) and `store` catalog
+and offer mirroring (App Store, Google Play; `server/billing/store.ts`).
 `server/billing/connectors.ts` is the one list of them, keyed by the protocol's `BillingProvider`;
 onboarding, the setup pages, the network capabilities, webhook/conversion routing, the jobs and
 core services read it rather than naming providers. Core services (programs, partners, codes,
@@ -102,18 +103,21 @@ schema, disconnecting and testing. Each provider's `fns.ts` declares its server 
 one-liners over the shared actions in `server/provider-actions.ts`, which infer the provider's own
 types; actions whose result is the same for all (disconnect, event retry, platforms) are
 dispatched by id in `server/fns/providers.ts`. A provider folder holds `connector.ts` (or
-`provider.ts`), `config.ts`, `schema.ts` (client-safe form input), `fns.ts` and its processing
-code; nothing outside `server/billing/` and `server/payout-providers/` imports a provider folder
-(`test/repo-invariants.test.ts`). Owner-entered credentials for every billing provider (including
-Stripe) and payout channel go through one sealed store (`server/provider-config.ts`).
+`provider.ts`), `env.ts` (collected by `billing/env.ts` or `payout-providers/env.ts` into
+`server/provider-env.ts`), `config.ts`, `schema.ts` (client-safe form input), `fns.ts` and its
+processing code; nothing outside `server/billing/` and `server/payout-providers/` imports a
+provider folder (`test/repo-invariants.test.ts`). Owner-entered credentials for every billing
+provider (including Stripe) and payout channel go through one sealed store
+(`server/provider-config.ts`).
 
 Adding a billing provider: its id in `packages/protocol`, its entry in `lib/billing-providers.ts`,
-its folder, one line in `connectors.ts` (and its `Env` there), its setup page and component, and
-its messages.
+its folder (`connector.ts`, `env.ts`, `config.ts`, `schema.ts`, `fns.ts`), one line each in
+`billing/connectors.ts` and `billing/env.ts`, its setup page and component, and its messages.
 
-Stripe's webhook route only verifies, deduplicates and enqueues into `stripe_events`; its connector's
-`inbox` processes the stored event from the `stripe-event` queue with retries and clears its payload
-afterward. Apple, Google Play and RevenueCat translate
+Every provider records inbound events in one shared log, `billing_events` (`server/billing/events.ts`).
+Stripe's webhook route only verifies, deduplicates and enqueues into `billing_events` with its
+`payload`; its connector's `inbox` processes the stored event from the `stripe-event` queue with
+retries and clears its payload afterward. Apple, Google Play and RevenueCat translate
 their native payloads or verified API snapshots into `CanonicalBillingEvent` values in
 `server/billing/canonical.ts`. Both paths write through the same kernel,
 `server/billing/ledger.ts`: creating a referral (attribution, self-referral blocking), recording an
@@ -126,20 +130,21 @@ failed refund, a won dispute or Apple's `REFUND_REVERSED` can restore it; other 
 refunded sale. Google Play reconciliation also reads `orders.get`, because a refund without revoke
 or a partial refund appears there but not in voided purchases or RTDN.
 
-`billing_provider_events` records provider event deduplication, processing status and outcome.
-`mobile_attribution_tokens` maps store account identifiers to clicks. Free trials and zero-price
-transactions can lock a referral without creating an earning. Provider-specific ingress and
-reconciliation code lives in `server/billing/providers/` and, dependency-free and testable on its
-own, in `plugins/billing/` (signature and JWS verification, payload parsing and classification).
+`billing_events` records provider event deduplication, processing status and outcome across every
+billing provider. `mobile_attribution_tokens` maps store account identifiers to clicks. Free trials
+and zero-price transactions can lock a referral without creating an earning. Provider-specific
+ingress and reconciliation code lives in `server/billing/providers/` and, dependency-free and
+testable on its own, in `plugins/billing/` (signature and JWS verification, payload parsing and
+classification).
 
 `store_products` holds the App Store subscriptions (App Store Connect API, Team key) and Google
 Play base plans the instance imported, with their billing periods. `program_store_products` is
 what each program pays on, with an App Store product's referral product; a store purchase of a
 product the program did not pick earns nothing (`server/services/terms.ts`). The
-`store-offer-sync` job mirrors a program's discount into the stores and records what it created
-in `program_store_offers`, so it can take exactly that down again
-(`server/services/store-offers.ts`). See
-[Products and store offers](guides/products-and-store-offers.md).
+`store-offer-sync` job mirrors a program's discount into the stores through each store connector's
+`store` capability (`providers/<store>/store.ts`) and records what it created in
+`program_store_offers`, so it can take exactly that down again (`server/services/store-offers.ts`).
+See [Products and store offers](guides/products-and-store-offers.md).
 
 ## Currencies
 

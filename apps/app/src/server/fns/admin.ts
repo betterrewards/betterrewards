@@ -1,5 +1,5 @@
 import { convertMinorUnits, createId, DISPLAY_CURRENCIES } from "@betterrewards/core";
-import { upsertProductSchema } from "@betterrewards/protocol";
+import { payoutProviderSchema, upsertProductSchema } from "@betterrewards/protocol";
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -704,7 +704,7 @@ export const executeBatchPayoutsFn = createServerFn({ method: "POST" })
   .validator(
     z.object({
       batchId: z.string().min(1).max(64),
-      provider: z.enum(["paypal", "wise"]),
+      provider: payoutProviderSchema,
       payoutIds: z.array(z.string().min(1).max(64)).max(500).optional(),
     }),
   )

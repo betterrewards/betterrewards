@@ -1,3 +1,4 @@
+import type { StripeEnv } from "./env";
 import type { Database } from "../../../db/index";
 import { configString, providerConfigStore } from "../../../provider-config";
 export { isPublicHttpsUrl } from "../../../url-safety";
@@ -29,12 +30,8 @@ export type StripePermissionState = {
   checkedAt: Date | null;
 };
 
-export type StripeCredentialEnv = {
-  AUTH_SECRET: string;
-  PREVIOUS_AUTH_SECRET?: string | undefined;
-  STRIPE_API_KEY?: string | undefined;
-  STRIPE_WEBHOOK_SECRET?: string | undefined;
-};
+/** Stripe's environment (see `env.ts`). */
+export type StripeCredentialEnv = StripeEnv;
 
 /** Restricted keys only: they can be limited to what betterrewards needs. */
 export const RESTRICTED_KEY_PATTERN = /^rk_(live|test)_[A-Za-z0-9]{10,}$/;

@@ -1,3 +1,4 @@
+import type { GooglePlayEnv } from "./env";
 import { randomBytes } from "node:crypto";
 import {
   createGooglePlayClient,
@@ -6,7 +7,6 @@ import {
   parseGooglePlayServiceAccountJson,
 } from "@betterrewards/google-play";
 import type { Database } from "../../../db/index";
-import type { Env } from "../../../env";
 import {
   assertNotManagedByEnvironment,
   configString,
@@ -18,15 +18,7 @@ import { ServiceError } from "../../../services/errors";
 
 const store = providerConfigStore("billing", "google_play");
 
-export type GooglePlayEnv = Pick<
-  Env,
-  | "AUTH_SECRET"
-  | "PREVIOUS_AUTH_SECRET"
-  | "GOOGLE_PLAY_PACKAGE_NAME"
-  | "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"
-  | "GOOGLE_PLAY_WEBHOOK_TOKEN"
-  | "GOOGLE_PLAY_MODE"
->;
+export type { GooglePlayEnv };
 
 export type GooglePlayResolvedConfig = {
   provider: "google_play";

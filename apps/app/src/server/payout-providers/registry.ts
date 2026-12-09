@@ -9,9 +9,8 @@ import {
 import type { Database } from "../db/index";
 import type { ProviderAdminDeps } from "../provider-admin";
 import { providerConfigStore } from "../provider-config";
-import type { PayPalEnv } from "./providers/paypal/config";
+import type { PayoutProviderEnv } from "./env";
 import { paypalProvider } from "./providers/paypal/provider";
-import type { WiseEnv } from "./providers/wise/config";
 import { wiseProvider } from "./providers/wise/provider";
 import type { PayoutProviderModule } from "./types";
 
@@ -27,8 +26,7 @@ const MODULES = {
   readonly [P in ApiPayoutProvider]: PayoutProviderModule<PayoutProviderEnv> & { id: P };
 };
 
-/** What any channel may read from the environment: each module's `Env` together. */
-export type PayoutProviderEnv = PayPalEnv & WiseEnv;
+export type { PayoutProviderEnv };
 
 /** One channel's module with its own types (setup view, save input). */
 export type PayoutProviderModuleOf<P extends ApiPayoutProvider> = (typeof MODULES)[P];

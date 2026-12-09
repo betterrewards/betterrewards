@@ -4,6 +4,7 @@ import type { Database } from "../db/index";
 import type { QueueName } from "../queue";
 import type { ProviderAdminDeps } from "../provider-admin";
 import type { BillingConnection, BillingConnector, WithPlatforms } from "./connector";
+import type { BillingConnectorEnv } from "./env";
 import { readBillingPlatformsMap } from "./platforms";
 import type { PromotionCodeIssuer } from "./promotion-codes";
 import {
@@ -13,13 +14,9 @@ import {
   type StoreOffers,
   type StoreProvider,
 } from "./store";
-import type { AppleIapEnv } from "./providers/apple-iap/config";
 import { appleIapConnector } from "./providers/apple-iap/connector";
-import type { GooglePlayEnv } from "./providers/google-play/config";
 import { googlePlayConnector } from "./providers/google-play/connector";
-import type { RevenueCatEnv } from "./providers/revenuecat/config";
 import { revenueCatConnector } from "./providers/revenuecat/connector";
-import type { StripeCredentialEnv } from "./providers/stripe/credentials";
 import { stripeConnector } from "./providers/stripe/connector";
 
 /**
@@ -34,8 +31,7 @@ const CONNECTORS = {
   revenuecat: revenueCatConnector,
 } satisfies { readonly [P in BillingProvider]: BillingConnector<BillingConnectorEnv> & { id: P } };
 
-/** What any provider may read from the environment: each connector's `Env` together. */
-export type BillingConnectorEnv = AppleIapEnv & GooglePlayEnv & RevenueCatEnv & StripeCredentialEnv;
+export type { BillingConnectorEnv };
 
 /** A connector as the rest of the app uses it, with the whole billing environment. */
 export type AnyBillingConnector = BillingConnector<BillingConnectorEnv>;

@@ -1,6 +1,6 @@
+import type { PayPalEnv } from "./env";
 import { payoutWebhookUrl } from "../../../../lib/payout-channels";
 import type { Database } from "../../../db/index";
-import type { Env } from "../../../env";
 import {
   assertNotManagedByEnvironment,
   configString,
@@ -11,15 +11,7 @@ import { ServiceError } from "../../../services/errors";
 
 const store = providerConfigStore("payout", "paypal");
 
-export type PayPalEnv = Pick<
-  Env,
-  | "AUTH_SECRET"
-  | "PREVIOUS_AUTH_SECRET"
-  | "PAYPAL_CLIENT_ID"
-  | "PAYPAL_CLIENT_SECRET"
-  | "PAYPAL_WEBHOOK_ID"
-  | "PAYPAL_MODE"
->;
+export type { PayPalEnv };
 
 export type PayPalResolvedConfig = {
   provider: "paypal";

@@ -1,3 +1,4 @@
+import type { AppleIapEnv } from "./env";
 import {
   AppleAppStoreApiError,
   type AppleEnvironment,
@@ -7,7 +8,6 @@ import {
   normalizePem,
 } from "@betterrewards/apple-iap";
 import type { Database } from "../../../db/index";
-import type { Env } from "../../../env";
 import {
   assertNotManagedByEnvironment,
   configString,
@@ -26,16 +26,7 @@ const store = providerConfigStore("billing", "apple_iap");
 
 export type BillingMode = ProviderMode;
 
-export type AppleIapEnv = Pick<
-  Env,
-  | "AUTH_SECRET"
-  | "PREVIOUS_AUTH_SECRET"
-  | "APPLE_IAP_KEY_ID"
-  | "APPLE_IAP_ISSUER_ID"
-  | "APPLE_IAP_BUNDLE_ID"
-  | "APPLE_IAP_PRIVATE_KEY"
-  | "APPLE_IAP_MODE"
->;
+export type { AppleIapEnv };
 
 /** An App Store Connect API Team key. */
 export type AppStoreConnectKey = {

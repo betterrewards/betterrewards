@@ -1,6 +1,6 @@
+import type { RevenueCatEnv } from "./env";
 import { randomBytes } from "node:crypto";
 import type { Database } from "../../../db/index";
-import type { Env } from "../../../env";
 import { billingWebhookUrl } from "../../connector";
 import {
   assertNotManagedByEnvironment,
@@ -10,10 +10,7 @@ import {
 
 const store = providerConfigStore("billing", "revenuecat");
 
-export type RevenueCatEnv = Pick<
-  Env,
-  "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET" | "REVENUECAT_WEBHOOK_SECRET" | "REVENUECAT_MODE"
->;
+export type { RevenueCatEnv };
 
 export type RevenueCatResolvedConfig = {
   provider: "revenuecat";
