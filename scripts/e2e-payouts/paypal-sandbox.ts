@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createPayPalPayoutClient } from "../../apps/app/src/server/payout-providers/paypal";
+import { createPayPalPayoutClient } from "../../apps/app/src/server/payout-providers/providers/paypal/client";
 import type {
   PayPalResolvedConfig,
   ResolvedPayoutInstruction,

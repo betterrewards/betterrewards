@@ -139,6 +139,38 @@ describe("integration boundaries", () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  // Same blind spot for imports: the payouts sandbox scripts imported
+  // `payout-providers/paypal` after it moved to `providers/paypal/client`.
+  it("keeps e2e script relative imports resolvable", () => {
+    const missing: string[] = [];
+    const scriptFiles = walk(join(root, "scripts"), (path) => /\.(?:mjs|ts)$/.test(path));
+    for (const file of scriptFiles) {
+      for (const match of read(file).matchAll(/from\s+["'](\.[^"']+)["']/g)) {
+        const spec = match[1]!;
+        const base = join(file, "..", spec);
+        const candidates = [
+          base,
+          `${base}.ts`,
+          `${base}.mjs`,
+          `${base}.js`,
+          join(base, "index.ts"),
+        ];
+        if (
+          !candidates.some((candidate) => {
+            try {
+              return statSync(candidate).isFile();
+            } catch {
+              return false;
+            }
+          })
+        ) {
+          missing.push(`${rel(file)} imports missing ${spec}`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
 });
 
 describe("generated files", () => {

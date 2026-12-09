@@ -4,7 +4,7 @@ import type {
   ResolvedPayoutInstruction,
   WiseResolvedConfig,
 } from "../../apps/app/src/server/payout-providers/types";
-import { createWisePayoutClient } from "../../apps/app/src/server/payout-providers/wise";
+import { createWisePayoutClient } from "../../apps/app/src/server/payout-providers/providers/wise/client";
 
 // Real Wise Sandbox V2 regression test (https://api.wise-sandbox.com).
 // Verifies connection, profiles, balances, Quote -> Recipient -> Transfer for EUR IBAN,
