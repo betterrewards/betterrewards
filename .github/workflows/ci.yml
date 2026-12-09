@@ -78,7 +78,8 @@ jobs:
           pnpm exec wrangler deploy --dry-run
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm test
+      # Coverage thresholds live in vitest.config.ts; this step fails if coverage regresses.
+      - run: pnpm test:coverage
 
   secrets:
     runs-on: ubuntu-latest

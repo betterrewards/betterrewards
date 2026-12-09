@@ -18,10 +18,12 @@
     "seed": "pnpm --filter @betterrewards/app seed",
     "demo": "pnpm --filter @betterrewards/app demo",
     "db:migrate": "pnpm --filter @betterrewards/worker build && node apps/worker/dist/index.mjs migrate",
-    "create-owner": "pnpm --filter @betterrewards/worker build >/dev/null && node apps/worker/dist/index.mjs create-owner"
+    "create-owner": "pnpm --filter @betterrewards/worker build >/dev/null && node apps/worker/dist/index.mjs create-owner",
+    "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
+    "@vitest/coverage-v8": "5.1.1",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
     "oxlint-tsgolint": "7.0.2008",
