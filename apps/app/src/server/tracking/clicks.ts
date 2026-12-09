@@ -202,7 +202,7 @@ export async function promotionCodeForClick(
   now = new Date(),
 ): Promise<{ code: string; id: string } | null> {
   const [row] = await db
-    .select({ code: promotionCodes.code, id: promotionCodes.stripePromotionCodeId })
+    .select({ code: promotionCodes.code, id: promotionCodes.externalId })
     .from(clicks)
     .innerJoin(partners, eq(partners.id, clicks.partnerId))
     .innerJoin(

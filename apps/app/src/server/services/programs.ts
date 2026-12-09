@@ -9,7 +9,7 @@ import { z } from "zod";
 import { MAX_DISCOUNT_MONTHS } from "../../lib/referral-discount";
 import type { Database, Executor } from "../db/index";
 import {
-  programEligibleProducts,
+  programWebProducts,
   programStoreProducts,
   programs,
   storeProducts,
@@ -91,7 +91,7 @@ export const programInputSchema = z.object({
   googlePlayOfferId: z.string().trim().max(128).nullable().optional(),
   /** Short links send phone visitors to the owner's app once it is set up (default on). */
   appLinks: z.boolean().optional(),
-  eligibleStripeProductIds: z.array(z.string().regex(/^prod_[A-Za-z0-9]+$/)).max(200),
+  webProductIds: z.array(z.string().regex(/^prod_[A-Za-z0-9]+$/)).max(200),
   /** Omitted = none on create, unchanged on update. */
   storeProducts: storeProductsSchema.optional(),
   endsAt: z.coerce.date().nullable().optional(),
@@ -149,14 +149,14 @@ function assertValidDiscount(discount: ProgramInput["discount"] | undefined) {
 export async function listPrograms(db: Database) {
   const rows = await db.select().from(programs).orderBy(asc(programs.createdAt));
   const [eligible, store] = await Promise.all([
-    db.select().from(programEligibleProducts),
+    db.select().from(programWebProducts),
     db.select().from(programStoreProducts),
   ]);
   return rows.map((program) => ({
     ...program,
-    eligibleStripeProductIds: eligible
+    webProductIds: eligible
       .filter((row) => row.programId === program.id)
-      .map((row) => row.stripeProductId),
+      .map((row) => row.productId),
     storeProducts: store
       .filter((row) => row.programId === program.id)
       .map((row) => ({ id: row.storeProductId, referralProductId: row.referralProductId })),
@@ -248,14 +248,14 @@ export async function createProgram(
   const id = createId("prg");
   // Checked first: a Stripe coupon cannot be taken back if the insert then fails.
   const slug = await resolveSlug(db, input.slug, input.name, id);
-  const stripeCouponId =
+  const couponId =
     input.discount && promotions
       ? await promotions.createCoupon({
           name: input.name,
           percentOff: input.discount.bps / 100,
           duration: input.discount.duration,
           durationInMonths: input.discount.months,
-          appliesToProducts: input.eligibleStripeProductIds,
+          appliesToProducts: input.webProductIds,
         })
       : null;
 
@@ -279,17 +279,17 @@ export async function createProgram(
       discountBps: input.discount?.bps ?? null,
       couponDuration: input.discount?.duration ?? null,
       couponDurationMonths: input.discount?.months ?? null,
-      stripeCouponId,
+      couponId,
       appleOfferId: input.appleOfferId?.trim() || null,
       googlePlayOfferId: input.googlePlayOfferId?.trim() || null,
       appLinks: input.appLinks ?? true,
       endsAt: input.endsAt ?? null,
     });
-    if (input.eligibleStripeProductIds.length > 0) {
-      await tx.insert(programEligibleProducts).values(
-        input.eligibleStripeProductIds.map((stripeProductId) => ({
+    if (input.webProductIds.length > 0) {
+      await tx.insert(programWebProducts).values(
+        input.webProductIds.map((productId) => ({
           programId: id,
-          stripeProductId,
+          productId,
         })),
       );
     }
@@ -328,15 +328,15 @@ export async function updateProgram(
     const [existing] = await tx.select().from(programs).where(eq(programs.id, programId));
     if (!existing) throw notFound("Program");
     // A coupon's terms are fixed, so only a discount that would be applied is checked.
-    if (!existing.stripeCouponId) assertValidDiscount(input.discount);
+    if (!existing.couponId) assertValidDiscount(input.discount);
     assertFutureEnd(input.endsAt, existing.endsAt);
-    if (existing.stripeCouponId) {
+    if (existing.couponId) {
       const current = await tx
-        .select({ id: programEligibleProducts.stripeProductId })
-        .from(programEligibleProducts)
-        .where(eq(programEligibleProducts.programId, programId));
+        .select({ id: programWebProducts.productId })
+        .from(programWebProducts)
+        .where(eq(programWebProducts.programId, programId));
       const before = new Set(current.map((row) => row.id));
-      const after = new Set(input.eligibleStripeProductIds);
+      const after = new Set(input.webProductIds);
       if (before.size !== after.size || [...after].some((id) => !before.has(id))) {
         throw new ServiceError(
           "products_locked",
@@ -366,7 +366,7 @@ export async function updateProgram(
           ? { googlePlayOfferId: input.googlePlayOfferId?.trim() || null }
           : {}),
         ...(input.appLinks !== undefined ? { appLinks: input.appLinks } : {}),
-        ...(input.discount !== undefined && !existing.stripeCouponId
+        ...(input.discount !== undefined && !existing.couponId
           ? {
               discountBps: input.discount?.bps ?? null,
               couponDuration: input.discount?.duration ?? null,
@@ -381,15 +381,11 @@ export async function updateProgram(
       await assertStoreSelection(tx, input.storeProducts);
       await writeStoreSelection(tx, programId, input.storeProducts);
     }
-    await tx
-      .delete(programEligibleProducts)
-      .where(eq(programEligibleProducts.programId, programId));
-    if (input.eligibleStripeProductIds.length > 0) {
+    await tx.delete(programWebProducts).where(eq(programWebProducts.programId, programId));
+    if (input.webProductIds.length > 0) {
       await tx
-        .insert(programEligibleProducts)
-        .values(
-          input.eligibleStripeProductIds.map((stripeProductId) => ({ programId, stripeProductId })),
-        );
+        .insert(programWebProducts)
+        .values(input.webProductIds.map((productId) => ({ programId, productId })));
     }
     await recordAudit(tx, {
       type: "program.updated",

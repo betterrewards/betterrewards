@@ -10,7 +10,7 @@ import type { PromotionCodeIssuer } from "../../promotion-codes";
  */
 export interface StripeAccount extends PromotionCodeIssuer {
   checkPermissions(): Promise<PermissionReport>;
-  listCatalog(): Promise<CatalogProduct[]>;
+  listWebCatalog(): Promise<CatalogProduct[]>;
   /**
    * Makes sure Stripe sends the handled events to this instance's webhook URL, creating the
    * endpoint when needed (Webhook Endpoints: Write). Stripe reveals a signing secret only at
@@ -141,7 +141,7 @@ export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeA
       return { keyValid: true, livemode, permissions, webhook };
     },
 
-    async listCatalog() {
+    async listWebCatalog() {
       const products = new Map<string, CatalogProduct>();
       for await (const product of stripe.products.list({ limit: 100 })) {
         products.set(product.id, {

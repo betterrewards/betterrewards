@@ -45,7 +45,7 @@ describe.skipIf(!hasTestDatabase)("memberships, payee details and notifications"
         holdDays: 30,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );

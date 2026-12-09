@@ -42,15 +42,18 @@ export const billingProviderPlatforms = pgTable("billing_provider_platforms", {
 });
 
 /**
- * Deduplication and audit log of inbound store events (App Store, Google Play, RevenueCat): the
- * providers that report through `billing/canonical.ts`. Stripe keeps its own log, `stripe_events`,
- * worked off a queue.
+ * Deduplication and audit log of every inbound billing event, for every provider. Ids are the
+ * provider's, prefixed where they could collide (`apple:…`, `gplay:…`, `rc:…`; Stripe's `evt_…`).
+ * Stores apply an event as it arrives (`billing/canonical.ts`); a connector with an `inbox`
+ * (Stripe) records it with its `payload`, works it off a queue and clears the payload after.
  */
-export const billingProviderEvents = pgTable(
-  "billing_provider_events",
+export const billingEvents = pgTable(
+  "billing_events",
   {
     id: text("id").primaryKey(),
-    provider: text("provider", { enum: ["apple_iap", "google_play", "revenuecat"] }).notNull(),
+    provider: text("provider", {
+      enum: ["stripe", "apple_iap", "google_play", "revenuecat"],
+    }).notNull(),
     eventType: text("event_type").notNull(),
     environment: text("environment").notNull().default("Production"),
     transactionId: text("transaction_id"),
@@ -60,6 +63,12 @@ export const billingProviderEvents = pgTable(
       .default("received"),
     outcome: jsonb("outcome"),
     error: text("error"),
+    /** An inbox event's payload until it is processed; null after (no customer data is kept). */
+    payload: jsonb("payload"),
+    /** The provider object the event is about (Stripe: the invoice, charge, dispute…). */
+    objectId: text("object_id"),
+    /** When the provider says the event happened (Stripe orders retries by it). */
+    providerCreatedAt: timestamptz("provider_created_at"),
     receivedAt: timestamptz("received_at").notNull().defaultNow(),
     processedAt: timestamptz("processed_at"),
     /**
@@ -74,8 +83,14 @@ export const billingProviderEvents = pgTable(
     refundReversible: boolean("refund_reversible").notNull().default(false),
   },
   (table) => [
-    index("billing_provider_events_provider_idx").on(table.provider, table.receivedAt),
-    index("billing_provider_events_refunded_payment_idx")
+    index("billing_events_provider_idx").on(table.provider, table.receivedAt),
+    index("billing_events_pending_idx")
+      .on(table.status, table.receivedAt)
+      .where(sql`${table.status} in ('received', 'failed')`),
+    index("billing_events_object_id_idx")
+      .on(table.objectId)
+      .where(sql`${table.objectId} is not null`),
+    index("billing_events_refunded_payment_idx")
       .on(table.refundedPaymentKey)
       .where(sql`${table.refundedPaymentKey} is not null`),
   ],

@@ -1,6 +1,6 @@
 import { createId, isProgramOpen } from "@betterrewards/core";
 import type { BillingProvider } from "@betterrewards/protocol";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   AUDIENCE_SIZES,
@@ -15,6 +15,7 @@ import {
   type ProofAllowedMime,
 } from "../../lib/onboarding";
 import type { SecretList } from "../crypto";
+import { APP_BILLING_PROVIDERS } from "../../lib/billing-providers";
 import { isReady } from "../billing/connector";
 import {
   type BillingConnectorEnv,
@@ -24,7 +25,7 @@ import {
 } from "../billing/connectors";
 import type { Database } from "../db/index";
 import {
-  billingProviderEvents,
+  billingEvents,
   partnerProfiles,
   partnerProofFiles,
   partners,
@@ -420,7 +421,8 @@ export async function getAdminOnboardingStatus(
     db.$count(referrals, eq(referrals.source, "click")),
     db.$count(payoutProviderConfigs, eq(payoutProviderConfigs.enabled, true)),
     readBillingConnections(db, env ?? null),
-    db.$count(billingProviderEvents),
+    // Only an app's purchase proves the app side; web providers log events here too.
+    db.$count(billingEvents, inArray(billingEvents.provider, APP_BILLING_PROVIDERS)),
   ]);
   const brandDone = Boolean(config?.businessName.trim() && config.websiteUrl?.trim());
   const billingProviders = perProvider((connector) => isReady(connections[connector.id]));

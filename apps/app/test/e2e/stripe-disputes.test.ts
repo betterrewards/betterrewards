@@ -135,7 +135,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
         holdDays: 30,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );

@@ -5,7 +5,7 @@ import type { Database } from "~/server/db/index";
 import {
   auditEvents,
   billingProviderConfigs,
-  billingProviderEvents,
+  billingEvents,
   commissionEntries,
   partnerProfiles,
   partnerProofFiles,
@@ -127,7 +127,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
         holdDays: 14,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );
@@ -176,7 +176,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       mobileEventsDone: false,
       launchReady: false,
     });
-    await db.insert(billingProviderEvents).values({
+    await db.insert(billingEvents).values({
       id: "apple:test-event",
       provider: "apple_iap",
       eventType: "TEST",
@@ -236,7 +236,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       launchReady: true,
     });
     await db.delete(billingProviderConfigs);
-    await db.delete(billingProviderEvents);
+    await db.delete(billingEvents);
     await db.update(settings).set({ attributionVerifiedAt: null });
 
     await completeAdminOnboarding(db, "usr_owner");

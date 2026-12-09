@@ -1,6 +1,6 @@
 import { billingProviderInfo } from "../../../../lib/billing-providers";
 import { providerConfigStore } from "../../../provider-config";
-import { listBillingProviderEvents } from "../../canonical";
+import { listBillingEvents } from "../../events";
 import { revenueCatConfigInput } from "./schema";
 import { configSave } from "../../../provider-admin";
 import type { BillingConnector } from "../../connector";
@@ -32,7 +32,7 @@ export const revenueCatConnector = {
     disconnect: ({ db, env }, actorUserId) => disconnectRevenueCatConfig(db, env, actorUserId),
   },
   events: {
-    list: (db, limit) => listBillingProviderEvents(db, "revenuecat", limit),
+    list: (db, limit) => listBillingEvents(db, "revenuecat", limit),
   },
   webhook: {
     rateLimit: "billingWebhook",

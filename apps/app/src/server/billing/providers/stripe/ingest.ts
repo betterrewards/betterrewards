@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import type { Database } from "../../../db/index";
-import { stripeEvents } from "../../../db/schema/index";
+import { billingEvents } from "../../../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
 import { type JobSender, QUEUES } from "../../../queue";
 
@@ -46,17 +46,18 @@ export async function ingestStripeWebhook(input: {
 
   const object = event.data.object as { id?: unknown };
   const inserted = await input.db
-    .insert(stripeEvents)
+    .insert(billingEvents)
     .values({
       id: event.id,
-      type: event.type,
-      livemode: event.livemode,
+      provider: "stripe",
+      eventType: event.type,
+      environment: event.livemode ? "Production" : "Sandbox",
       objectId: typeof object.id === "string" ? object.id : null,
       payload: event,
-      stripeCreatedAt: new Date(event.created * 1000),
+      providerCreatedAt: new Date(event.created * 1000),
     })
-    .onConflictDoNothing({ target: stripeEvents.id })
-    .returning({ id: stripeEvents.id });
+    .onConflictDoNothing({ target: billingEvents.id })
+    .returning({ id: billingEvents.id });
 
   if (inserted.length > 0) {
     await input.jobs.send(QUEUES.stripeEvent, { eventId: event.id }, { singletonKey: event.id });

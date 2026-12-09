@@ -17,12 +17,12 @@ import {
   reportGooglePlayConversion,
   syncGooglePlayReconciliation,
 } from "~/server/billing/providers/google-play/process";
-import { listBillingProviderEvents } from "~/server/billing/canonical";
+import { listBillingEvents } from "~/server/billing/events";
 import { bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
 import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,
-  billingProviderEvents,
+  billingEvents,
   commissionEntries,
   commissionEntryItems,
   mobileAttributionTokens,
@@ -122,7 +122,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
         attributionWindowDays: 90,
         discount: null,
         googlePlayOfferId: "partner-20-off",
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );
@@ -134,7 +134,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
 
   beforeEach(async () => {
     await Promise.all([
-      db.delete(billingProviderEvents),
+      db.delete(billingEvents),
       db.delete(billingProviderConfigs),
       db.delete(mobileAttributionTokens),
     ]);
@@ -349,7 +349,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       .where(eq(referrals.customerKey, "gplay:gp_tok_upgraded"));
     expect(refRow?.subscriptionStatus).toBe("expired");
     expect(refRow?.rootReferralId).toBe(refRow?.id);
-    expect(await listBillingProviderEvents(db, "google_play")).toHaveLength(6);
+    expect(await listBillingEvents(db, "google_play")).toHaveLength(6);
 
     await disconnectGooglePlayConfig(db, BASE_ENV, "usr_owner");
     expect((await readGooglePlayConfig(db, BASE_ENV)).enabled).toBe(false);
@@ -1174,7 +1174,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
         holdDays: 14,
         attributionWindowDays: 90,
         discount: null,
-        eligibleStripeProductIds: ["prod_stripe_only"],
+        webProductIds: ["prod_stripe_only"],
       },
       "usr_owner",
     );
@@ -1306,7 +1306,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     });
     expect(forbiddenRes).toMatchObject({ ok: false, status: 502, code: "google_play_api_error" });
 
-    // 3. Initial purchase earns even when eligibleStripeProductIds has prod_stripe_only
+    // 3. Initial purchase earns even when webProductIds has prod_stripe_only
     const firstRes = await reportGooglePlayConversion({
       purchaseToken: "gp_tok_fixed_init",
       db,

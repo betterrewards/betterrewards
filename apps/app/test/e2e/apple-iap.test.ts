@@ -14,7 +14,7 @@ import {
   readAppleIapConfig,
   saveAppleIapConfig,
 } from "~/server/billing/providers/apple-iap/config";
-import { listBillingProviderEvents } from "~/server/billing/canonical";
+import { listBillingEvents } from "~/server/billing/events";
 import { bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
 import {
   ingestAppleWebhook,
@@ -24,12 +24,12 @@ import {
 import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,
-  billingProviderEvents,
+  billingEvents,
   clicks,
   commissionEntries,
   commissionEntryItems,
   mobileAttributionTokens,
-  programEligibleProducts,
+  programWebProducts,
   programs,
   referrals,
   settings,
@@ -148,7 +148,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
         holdDays: 14,
         attributionWindowDays: 90,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );
@@ -160,7 +160,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
 
   beforeEach(async () => {
     await Promise.all([
-      db.delete(billingProviderEvents),
+      db.delete(billingEvents),
       db.delete(billingProviderConfigs),
       db.delete(mobileAttributionTokens),
     ]);
@@ -450,7 +450,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(refRow?.subscriptionEndedAt).not.toBeNull();
 
     // Event log tracks all processed transaction reports + history notifications
-    const events = await listBillingProviderEvents(db, "apple_iap");
+    const events = await listBillingEvents(db, "apple_iap");
     expect(events).toHaveLength(8);
 
     await disconnectAppleIapConfig(db, BASE_ENV, "usr_owner");
@@ -719,8 +719,8 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     // No invalid event should have been persisted
     const stored = await db
       .select()
-      .from(billingProviderEvents)
-      .where(and(eq(billingProviderEvents.provider, "apple_iap")));
+      .from(billingEvents)
+      .where(and(eq(billingEvents.provider, "apple_iap")));
     expect(stored).toHaveLength(0);
   });
 
@@ -923,10 +923,10 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
       actorUserId: "usr_owner",
     });
 
-    // Setting Stripe-only eligibleStripeProductIds must NOT block mobile Apple SKUs.
+    // Setting Stripe-only webProductIds must NOT block mobile Apple SKUs.
     await db
-      .insert(programEligibleProducts)
-      .values({ programId, stripeProductId: "prod_pro_only" })
+      .insert(programWebProducts)
+      .values({ programId, productId: "prod_pro_only" })
       .onConflictDoNothing();
 
     const now = new Date();
@@ -984,7 +984,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
       ).status,
     ).toBe(413);
 
-    // OFFER_REDEEMED earns via real-time webhook despite programEligibleProducts containing prod_pro_only
+    // OFFER_REDEEMED earns via real-time webhook despite programWebProducts containing prod_pro_only
     const okRes = await ingestAppleWebhook({
       request: appleWebhookRequest(JSON.stringify({ signedPayload: offerPayload })),
       db,
@@ -1026,9 +1026,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     expect(syncFail).toMatchObject({ fetched: 1, failed: 1, syncedAt: null });
     expect((await readAppleIapConfig(db, BASE_ENV)).lastSyncedAt).toBeNull();
 
-    await db
-      .delete(programEligibleProducts)
-      .where(eq(programEligibleProducts.programId, programId));
+    await db.delete(programWebProducts).where(eq(programWebProducts.programId, programId));
   });
 
   it("attributes from store notifications alone once the app's user id is bound, keeps an active subscriber with their partner, and moves a lapsed one who returns with another partner's code", async () => {

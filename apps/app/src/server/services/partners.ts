@@ -79,15 +79,13 @@ const programClosed = () =>
 export async function syncPromotionCode(
   db: Database,
   promotions: PromotionCodeIssuer,
-  code: { id: string; stripePromotionCodeId: string },
+  code: { id: string; externalId: string },
   active: boolean,
 ): Promise<boolean> {
   try {
-    await promotions.setPromotionCodeActive(code.stripePromotionCodeId, active);
+    await promotions.setPromotionCodeActive(code.externalId, active);
   } catch (error) {
-    const inStripe = await promotions
-      .promotionCodeActive(code.stripePromotionCodeId)
-      .catch(() => undefined);
+    const inStripe = await promotions.promotionCodeActive(code.externalId).catch(() => undefined);
     // A code deleted in Stripe counts as off.
     if (inStripe === undefined || (inStripe ?? false) !== active) {
       console.error(
@@ -138,7 +136,7 @@ export async function ensurePromotionCode(
     .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
     .where(eq(partners.id, partnerId));
-  if (!row || row.partner.status !== "approved" || !row.program.stripeCouponId) return null;
+  if (!row || row.partner.status !== "approved" || !row.program.couponId) return null;
   // A closed program's codes stay off; restoring the program turns them back on.
   if (!isProgramOpen({ status: row.program.status, endsAt: row.program.endsAt }, now)) return null;
 
@@ -156,7 +154,7 @@ export async function ensurePromotionCode(
 
   const referralCode = await ensureReferralCode(db, row.partner);
   const promo = await promotions.createPromotionCode({
-    couponId: row.program.stripeCouponId,
+    couponId: row.program.couponId,
     code: referralCode.toUpperCase(),
     metadata: { betterrewards_partner_id: partnerId },
   });
@@ -165,8 +163,8 @@ export async function ensurePromotionCode(
     partnerId,
     programId: row.program.id,
     code: promo.code,
-    stripePromotionCodeId: promo.id,
-    stripeCouponId: row.program.stripeCouponId,
+    externalId: promo.id,
+    couponId: row.program.couponId,
     origin: "created",
   });
   return { code: promo.code };
@@ -502,20 +500,28 @@ export async function addReferralCode(
   return code;
 }
 
-/** Map a promotion code the owner created in Stripe to a partner (Promotion codes: read). */
+/** Maps a promotion code the owner made in the payment provider to a partner (read access). */
 export async function mapPromotionCode(
   db: Database,
   promotions: PromotionCodeIssuer | null,
   partnerId: string,
-  stripePromotionCodeId: string,
+  externalId: string,
   actorUserId: string,
 ): Promise<void> {
-  if (!promotions) throw new ServiceError("stripe_not_configured", "STRIPE_API_KEY is not set");
+  if (!promotions) {
+    throw new ServiceError(
+      "promotion_codes_unavailable",
+      "No connected payment provider keeps promotion codes",
+    );
+  }
   const [partner] = await db.select().from(partners).where(eq(partners.id, partnerId));
   if (!partner) throw notFound("Partner");
-  const promo = await promotions.retrievePromotionCode(stripePromotionCodeId);
+  const promo = await promotions.retrievePromotionCode(externalId);
   if (!promo)
-    throw new ServiceError("unknown_promotion_code", "Promotion code not found in Stripe");
+    throw new ServiceError(
+      "unknown_promotion_code",
+      "Promotion code not found in the payment provider",
+    );
   await db
     .insert(promotionCodes)
     .values({
@@ -523,8 +529,8 @@ export async function mapPromotionCode(
       partnerId,
       programId: partner.programId,
       code: promo.code,
-      stripePromotionCodeId: promo.id,
-      stripeCouponId: promo.couponId,
+      externalId: promo.id,
+      couponId: promo.couponId,
       origin: "mapped",
     })
     .onConflictDoNothing();
@@ -533,6 +539,6 @@ export async function mapPromotionCode(
     actorUserId,
     subjectType: "partner",
     subjectId: partnerId,
-    data: { stripePromotionCodeId },
+    data: { externalId },
   });
 }

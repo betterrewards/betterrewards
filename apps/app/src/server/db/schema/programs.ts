@@ -160,8 +160,8 @@ export const programs = pgTable(
     discountBps: integer("discount_bps"),
     couponDuration: couponDuration("coupon_duration"),
     couponDurationMonths: integer("coupon_duration_months"),
-    /** Stripe Coupon created for this program when it has a discount. */
-    stripeCouponId: text("stripe_coupon_id"),
+    /** The coupon made in the web payment provider when the program has a discount. */
+    couponId: text("coupon_id"),
     /** Optional Apple StoreKit 2 Promotional Offer / Offer Code identifier shared by this program. */
     appleOfferId: text("apple_offer_id"),
     /** Optional Google Play Developer-Determined Offer identifier shared by this program. */
@@ -205,33 +205,37 @@ export const programs = pgTable(
   ],
 );
 
-/** Stripe Products a program pays on. No rows = every product. */
-export const programEligibleProducts = pgTable(
-  "program_eligible_products",
+/** Web products a program pays on. No rows = every product. */
+export const programWebProducts = pgTable(
+  "program_web_products",
   {
     programId: text("program_id")
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
-    stripeProductId: text("stripe_product_id").notNull(),
+    productId: text("product_id").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.programId, table.stripeProductId] })],
+  (table) => [primaryKey({ columns: [table.programId, table.productId] })],
 );
 
-/** Catalog imported from the owner's Stripe account (Products + Prices: read). */
-export const stripeProducts = pgTable("stripe_products", {
+/**
+ * The web payment provider's catalog (Stripe Products and Prices today), imported through its
+ * connector so programs can pick what they pay on. App Store and Google Play products are in
+ * `store_products`.
+ */
+export const webProducts = pgTable("web_products", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   active: boolean("active").notNull(),
   importedAt: timestamptz("imported_at").notNull().defaultNow(),
 });
 
-export const stripePrices = pgTable(
-  "stripe_prices",
+export const webPrices = pgTable(
+  "web_prices",
   {
     id: text("id").primaryKey(),
     productId: text("product_id")
       .notNull()
-      .references(() => stripeProducts.id, { onDelete: "cascade" }),
+      .references(() => webProducts.id, { onDelete: "cascade" }),
     currency: text("currency").notNull(),
     unitAmount: integer("unit_amount"),
     recurringInterval: text("recurring_interval"),
@@ -239,5 +243,5 @@ export const stripePrices = pgTable(
     active: boolean("active").notNull(),
     importedAt: timestamptz("imported_at").notNull().defaultNow(),
   },
-  (table) => [index("stripe_prices_product_id_idx").on(table.productId)],
+  (table) => [index("web_prices_product_id_idx").on(table.productId)],
 );

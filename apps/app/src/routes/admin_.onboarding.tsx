@@ -250,7 +250,7 @@ function AdminOnboardingPage() {
           discount: false,
           discountPercent: "10",
           discountMonths: "1",
-          eligible: primaryProgram.eligibleStripeProductIds,
+          eligible: primaryProgram.webProductIds,
           storeProducts: primaryProgram.storeProducts,
         }
       : {
@@ -481,7 +481,7 @@ function AdminOnboardingPage() {
     holdDays: Number(programForm.holdDays),
     attributionWindowDays: Number(programForm.windowDays),
     attributionModel: programForm.attributionModel,
-    eligibleStripeProductIds: programForm.eligible,
+    webProductIds: programForm.eligible,
     storeProducts: programForm.storeProducts.map((row) => ({
       id: row.id,
       referralProductId: row.referralProductId,
@@ -1140,12 +1140,12 @@ function AdminOnboardingPage() {
 
               <div className="sm:col-span-2">
                 <ProgramProductsField
-                  stripeCatalog={data.billing.stripe.catalog}
+                  webCatalog={data.billing.stripe.catalog}
                   storeCatalog={data.storeCatalog}
                   stores={data.stores}
                   eligible={programForm.eligible}
                   onEligible={(eligible) => setField("eligible", eligible)}
-                  stripeLocked={Boolean(primaryProgram?.stripeCouponId)}
+                  webLocked={Boolean(primaryProgram?.couponId)}
                   selection={programForm.storeProducts}
                   onSelection={(rows) => setField("storeProducts", rows)}
                 />
@@ -1190,7 +1190,7 @@ function AdminOnboardingPage() {
                       <p className="text-xs text-muted-foreground">{tp("productsLockHint")}</p>
                       <DiscountPreview
                         form={discountForm}
-                        stripeCatalog={data.billing.stripe.catalog}
+                        webCatalog={data.billing.stripe.catalog}
                         eligible={programForm.eligible}
                         storeCatalog={data.storeCatalog}
                         selection={programForm.storeProducts}

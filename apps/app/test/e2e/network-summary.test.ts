@@ -100,7 +100,7 @@ describe.skipIf(!hasTestDatabase)("network real-time partner summary", () => {
           holdDays: 0,
           attributionWindowDays: 30,
           discount: null,
-          eligibleStripeProductIds: [],
+          webProductIds: [],
         },
         "usr_owner",
       );

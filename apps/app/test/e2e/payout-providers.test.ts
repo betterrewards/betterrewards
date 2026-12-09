@@ -171,7 +171,7 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
         holdDays: 0,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );

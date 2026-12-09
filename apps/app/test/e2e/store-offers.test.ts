@@ -232,7 +232,7 @@ const TERMS = {
   duration: { kind: "lifetime" as const },
   holdDays: 30,
   attributionWindowDays: 30,
-  eligibleStripeProductIds: [],
+  webProductIds: [],
 };
 
 describe.skipIf(!hasTestDatabase)("store catalog and referral offers", () => {

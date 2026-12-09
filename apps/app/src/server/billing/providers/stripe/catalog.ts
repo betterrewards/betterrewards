@@ -1,6 +1,6 @@
 import { notInArray, sql } from "drizzle-orm";
 import type { Database } from "../../../db/index";
-import { stripePrices, stripeProducts } from "../../../db/schema/index";
+import { webPrices, webProducts } from "../../../db/schema/index";
 import { recordAudit } from "../../../services/audit";
 import type { PermissionReport, StripeAccount } from "./account";
 import { writeStripePermissions } from "./credentials";
@@ -11,14 +11,14 @@ export async function importCatalog(
   account: StripeAccount,
   actorUserId: string,
 ): Promise<{ products: number; prices: number }> {
-  const catalog = await account.listCatalog();
+  const catalog = await account.listWebCatalog();
   await db.transaction(async (tx) => {
     for (const product of catalog) {
       await tx
-        .insert(stripeProducts)
+        .insert(webProducts)
         .values({ id: product.id, name: product.name, active: product.active })
         .onConflictDoUpdate({
-          target: stripeProducts.id,
+          target: webProducts.id,
           set: { name: product.name, active: product.active, importedAt: sql`now()` },
         });
       for (const price of product.prices) {
@@ -32,20 +32,17 @@ export async function importCatalog(
           active: price.active,
         };
         await tx
-          .insert(stripePrices)
+          .insert(webPrices)
           .values(values)
           .onConflictDoUpdate({
-            target: stripePrices.id,
+            target: webPrices.id,
             set: { ...values, importedAt: sql`now()` },
           });
       }
     }
     const ids = catalog.map((product) => product.id);
     if (ids.length > 0) {
-      await tx
-        .update(stripeProducts)
-        .set({ active: false })
-        .where(notInArray(stripeProducts.id, ids));
+      await tx.update(webProducts).set({ active: false }).where(notInArray(webProducts.id, ids));
     }
     await recordAudit(tx, {
       type: "stripe.catalog_imported",

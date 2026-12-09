@@ -423,7 +423,7 @@ function PartnerPage() {
                   </ul>
                 )}
                 <div className="grid gap-2">
-                  {program.stripeCouponId ? (
+                  {program.couponId ? (
                     <Button
                       variant="outline"
                       disabled={pending}
@@ -440,7 +440,7 @@ function PartnerPage() {
                       event.preventDefault();
                       void run(() =>
                         mapPromotionCodeFn({
-                          data: { id: partner.id, stripePromotionCodeId: promoId.trim() },
+                          data: { id: partner.id, externalId: promoId.trim() },
                         }),
                       ).then(() => setPromoId(""));
                     }}

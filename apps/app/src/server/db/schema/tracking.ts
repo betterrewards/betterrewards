@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, jsonb, pgEnum, pgTable, text } from "drizzle-orm/pg-core";
+import { boolean, index, pgEnum, pgTable, text } from "drizzle-orm/pg-core";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { partners, promotionCodes } from "./partners";
 
@@ -73,41 +73,5 @@ export const referrals = pgTable(
     index("referrals_next_sync_idx")
       .on(table.nextSyncAt)
       .where(sql`${table.nextSyncAt} is not null`),
-  ],
-);
-
-export const stripeEventStatus = pgEnum("stripe_event_status", [
-  "received",
-  "processed",
-  "ignored",
-  "failed",
-]);
-
-/**
- * Idempotency record for every verified Stripe webhook delivery (PK = Stripe event id).
- * The route only inserts and enqueues; the worker processes and then clears `payload`
- * so customer data from Stripe is not retained.
- */
-export const stripeEvents = pgTable(
-  "stripe_events",
-  {
-    id: text("id").primaryKey(),
-    type: text("type").notNull(),
-    livemode: boolean("livemode").notNull(),
-    objectId: text("object_id"),
-    status: stripeEventStatus("status").notNull().default("received"),
-    payload: jsonb("payload"),
-    /** What processing decided (attribution, earning or skip reason), for the event log. */
-    outcome: jsonb("outcome"),
-    error: text("error"),
-    stripeCreatedAt: timestamptz("stripe_created_at").notNull(),
-    receivedAt: timestamptz("received_at").notNull().defaultNow(),
-    processedAt: timestamptz("processed_at"),
-  },
-  (table) => [
-    index("stripe_events_status_idx")
-      .on(table.status, table.receivedAt)
-      .where(sql`${table.status} in ('received', 'failed')`),
-    index("stripe_events_object_id_idx").on(table.objectId),
   ],
 );

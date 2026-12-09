@@ -1,9 +1,10 @@
+import { eq } from "drizzle-orm";
 import { HANDLED_STRIPE_EVENTS } from "@betterrewards/stripe";
 import { billingProviderInfo } from "../../../../lib/billing-providers";
-import { settings, stripeEvents } from "../../../db/schema/index";
+import { billingEvents, settings } from "../../../db/schema/index";
 import { QUEUES } from "../../../queue";
 import { ServiceError } from "../../../services/errors";
-import { listCatalog } from "../../../services/queries";
+import { listWebCatalog } from "../../../services/queries";
 import { stripeKeyInput } from "./schema";
 import { configSave } from "../../../provider-admin";
 import type { BillingConnector } from "../../connector";
@@ -16,7 +17,8 @@ import {
   type StripeCredentialEnv,
   stripeConfigStore,
 } from "./credentials";
-import { listStripeEvents, requeueStaleStripeEvents, runStripeEventJob } from "./events";
+import { listBillingEvents } from "../../events";
+import { requeueStaleStripeEvents, runStripeEventJob } from "./events";
 import { createStripeClient } from "./gateway";
 import { createStripeAccount } from "./account";
 import { ingestStripeWebhook } from "./ingest";
@@ -29,7 +31,7 @@ export const stripeConnector = {
   async connection(db, env) {
     const [state, eventCount, credentials] = await Promise.all([
       stripeConfigStore.readState(db),
-      db.$count(stripeEvents),
+      db.$count(billingEvents, eq(billingEvents.provider, "stripe")),
       env ? readStripeCredentials(db, env) : null,
     ]);
     const apiKey = credentials?.apiKey ?? null;
@@ -60,7 +62,7 @@ export const stripeConnector = {
       const [[config], permission, catalog] = await Promise.all([
         db.select({ businessName: settings.businessName }).from(settings),
         readStripePermissions(db),
-        listCatalog(db),
+        listWebCatalog(db),
       ]);
       return {
         connection: stripeConnectionView(appUrl, credentials, canEdit),
@@ -99,7 +101,7 @@ export const stripeConnector = {
     },
   },
   events: {
-    list: (db, limit) => listStripeEvents(db, limit),
+    list: (db, limit) => listBillingEvents(db, "stripe", limit),
     async retry({ jobs }, eventId) {
       await jobs.send(QUEUES.stripeEvent, { eventId });
     },

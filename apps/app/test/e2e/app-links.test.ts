@@ -39,7 +39,7 @@ const TERMS = {
   holdDays: 30,
   attributionWindowDays: 60,
   discount: null,
-  eligibleStripeProductIds: [],
+  webProductIds: [],
 };
 
 const APP = {

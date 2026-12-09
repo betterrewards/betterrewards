@@ -78,7 +78,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
         holdDays: 30,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: ["prod_pro"],
+        webProductIds: ["prod_pro"],
       },
       "usr_owner",
     );
@@ -520,7 +520,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
     );
     expect(creditOutcome).toMatchObject({ result: "earned", amount: 400 }); // 20% of 2_000 paid
 
-    // 3. Legacy Stripe API line.price.product fallback respects eligibleStripeProductIds
+    // 3. Legacy Stripe API line.price.product fallback respects webProductIds
     gateway.customerMetadata.set("cus_legacy_line", referralMetadata(clickId));
     gateway.invoicePaymentIntents.set("in_legacy_line", "pi_legacy_line");
     const legacyIneligible = await deliver(

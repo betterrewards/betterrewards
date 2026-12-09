@@ -140,8 +140,8 @@ function StripePage() {
                     {formatDateTime(event.receivedAt, locale, timeZone)}
                   </TableCell>
                   <TableCell className="font-mono text-xs">
-                    {event.type}
-                    {event.livemode ? "" : " (test)"}
+                    {event.eventType}
+                    {event.environment === "Production" ? "" : " (test)"}
                   </TableCell>
                   <TableCell>
                     <StatusBadge state={event.status} />

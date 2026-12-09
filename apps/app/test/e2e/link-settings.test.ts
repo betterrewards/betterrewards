@@ -229,7 +229,7 @@ describe.skipIf(!hasTestDatabase)("referral link settings", () => {
       holdDays: 30,
       attributionWindowDays: 90,
       discount: null,
-      eligibleStripeProductIds: [],
+      webProductIds: [],
     };
     const programId = await createProgram(
       db,

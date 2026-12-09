@@ -11,9 +11,9 @@ import {
   partners,
   payouts,
   programs,
-  stripeEvents,
-  stripePrices,
-  stripeProducts,
+  billingEvents,
+  webPrices,
+  webProducts,
   webhookDeliveries,
   webhookEndpoints,
   referralCodes,
@@ -117,7 +117,7 @@ async function main() {
         holdDays: 30,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
         isDefault: true,
       },
       ownerId,
@@ -134,7 +134,7 @@ async function main() {
         holdDays: 14,
         attributionWindowDays: 60,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       ownerId,
     );
@@ -322,11 +322,11 @@ async function main() {
     await approveDueEntries(db, now);
 
     // The Stripe catalog, recent Stripe events and an outbound webhook, for the settings pages.
-    await db.insert(stripeProducts).values([
+    await db.insert(webProducts).values([
       { id: "prod_AcmePro", name: "Acme Pro", active: true },
       { id: "prod_AcmeTeams", name: "Acme Teams", active: true },
     ]);
-    await db.insert(stripePrices).values([
+    await db.insert(webPrices).values([
       {
         id: "price_ProMonthly",
         productId: "prod_AcmePro",
@@ -363,13 +363,14 @@ async function main() {
       "invoice.paid",
       "charge.refunded",
     ];
-    await db.insert(stripeEvents).values(
+    await db.insert(billingEvents).values(
       eventTypes.map((type, index) => {
         const at = new Date(now.getTime() - (index * 5 + 2) * 3_600_000);
         return {
           id: `evt_1QDemo${String(index).padStart(10, "0")}`,
-          type,
-          livemode: true,
+          eventType: type,
+          provider: "stripe" as const,
+          environment: "Production",
           objectId: null,
           status:
             type === "customer.subscription.updated"
@@ -383,7 +384,7 @@ async function main() {
                   ? "earned"
                   : "skipped",
           },
-          stripeCreatedAt: at,
+          providerCreatedAt: at,
           receivedAt: at,
           processedAt: at,
         };

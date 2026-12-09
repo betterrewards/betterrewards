@@ -4,7 +4,7 @@ import { errorResponse, json } from "../../../http";
 import { providerConfigStore } from "../../../provider-config";
 import { QUEUES } from "../../../queue";
 import { importStoreCatalog } from "../../../services/store-catalog";
-import { listBillingProviderEvents } from "../../canonical";
+import { listBillingEvents } from "../../events";
 import { googlePlayConfigInput } from "./schema";
 import { configSave } from "../../../provider-admin";
 import type { BillingConnector } from "../../connector";
@@ -61,7 +61,7 @@ export const googlePlayConnector = {
     test: ({ db, env }) => testGooglePlayConnection(db, env),
   },
   events: {
-    list: (db, limit) => listBillingProviderEvents(db, "google_play", limit),
+    list: (db, limit) => listBillingEvents(db, "google_play", limit),
   },
   webhook: {
     rateLimit: "billingWebhook",

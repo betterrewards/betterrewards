@@ -13,7 +13,7 @@ import {
   referralCodes,
   referrals,
   settings,
-  stripeEvents,
+  billingEvents,
   users,
 } from "~/server/db/schema/index";
 import type { EmailMessage } from "~/server/email/mailer";
@@ -69,7 +69,7 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
     holdDays: 0,
     attributionWindowDays: 30,
     discount: null,
-    eligibleStripeProductIds: [] as string[],
+    webProductIds: [] as string[],
   };
   let programId = "";
 
@@ -106,11 +106,12 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
       createdAt: new Date(now.getTime() - 1000),
     });
     const eventId = `evt_${key}`;
-    await db.insert(stripeEvents).values({
+    await db.insert(billingEvents).values({
       id: eventId,
-      type: "checkout.session.completed",
-      livemode: false,
-      stripeCreatedAt: now,
+      eventType: "checkout.session.completed",
+      provider: "stripe",
+      environment: "Sandbox",
+      providerCreatedAt: now,
       status: "received",
       payload: {
         id: eventId,

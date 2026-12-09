@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { listBillingProviderEvents } from "~/server/billing/canonical";
+import { listBillingEvents } from "~/server/billing/events";
 import {
   disconnectRevenueCatConfig,
   readRevenueCatConfig,
@@ -11,7 +11,7 @@ import { ingestRevenueCatWebhook } from "~/server/billing/providers/revenuecat/p
 import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,
-  billingProviderEvents,
+  billingEvents,
   commissionEntries,
   commissionEntryItems,
   referrals,
@@ -79,7 +79,7 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
         holdDays: 14,
         attributionWindowDays: 90,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );
@@ -90,7 +90,7 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
   });
 
   beforeEach(async () => {
-    await Promise.all([db.delete(billingProviderEvents), db.delete(billingProviderConfigs)]);
+    await Promise.all([db.delete(billingEvents), db.delete(billingProviderConfigs)]);
     sentJobs.length = 0;
   });
 
@@ -319,7 +319,7 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
       .from(referrals)
       .where(eq(referrals.customerKey, "rc:orig_rc_001"));
     expect(refRow?.subscriptionStatus).toBe("expired");
-    expect(await listBillingProviderEvents(db, "revenuecat")).toHaveLength(7);
+    expect(await listBillingEvents(db, "revenuecat")).toHaveLength(7);
 
     await disconnectRevenueCatConfig(db, BASE_ENV, "usr_owner");
     expect((await readRevenueCatConfig(db, BASE_ENV)).enabled).toBe(false);
@@ -494,7 +494,7 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
       actorUserId: "usr_owner",
     });
     // The first delivery was recorded, then processing threw (the webhook answered 500).
-    await db.insert(billingProviderEvents).values({
+    await db.insert(billingEvents).values({
       id: "rc:evt_retry_init",
       provider: "revenuecat",
       eventType: "INITIAL_PURCHASE",
@@ -529,8 +529,8 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
     expect(await deliver()).toMatchObject({ duplicate: false, outcome: { result: "earned" } });
     const [row] = await db
       .select()
-      .from(billingProviderEvents)
-      .where(eq(billingProviderEvents.id, "rc:evt_retry_init"));
+      .from(billingEvents)
+      .where(eq(billingEvents.id, "rc:evt_retry_init"));
     expect(row).toMatchObject({ status: "processed", error: null });
     // Once processed, a further delivery is a duplicate.
     expect(await deliver()).toMatchObject({ duplicate: true });
@@ -907,7 +907,7 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
         holdDays: 14,
         attributionWindowDays: 90,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );

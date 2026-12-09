@@ -69,6 +69,11 @@ const PROVIDERS: { readonly [P in BillingProvider]: BillingProviderInfo<P> } = {
 /** Every billing provider, in display order. */
 export const BILLING_PROVIDERS: readonly BillingProvider[] = billingProviderSchema.options;
 
+/** The providers an app's purchase reports through (proven by an app event, not the snippet). */
+export const APP_BILLING_PROVIDERS: BillingProvider[] = BILLING_PROVIDERS.filter(
+  (provider) => PROVIDERS[provider].tracking === "app",
+);
+
 /**
  * The order in which a connected provider is preferred as "the one the owner uses" (the
  * Integrations menu, the onboarding tab): web first, then the cross-store one, then each store.

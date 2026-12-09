@@ -225,7 +225,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     appleOfferId: p?.appleOfferId ?? "",
     googlePlayOfferId: p?.googlePlayOfferId ?? "",
     appLinks: p?.appLinks ?? true,
-    eligible: p?.eligibleStripeProductIds ?? [],
+    eligible: p?.webProductIds ?? [],
     storeProducts: p?.storeProducts ?? [],
     endsOn: initialEndsOn,
   });
@@ -266,7 +266,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
       appleOfferId: form.appleOfferId.trim() || null,
       googlePlayOfferId: form.googlePlayOfferId.trim() || null,
       appLinks: form.appLinks,
-      eligibleStripeProductIds: form.eligible,
+      webProductIds: form.eligible,
       storeProducts: form.storeProducts.map((row) => ({
         id: row.id,
         referralProductId: row.referralProductId,
@@ -305,7 +305,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
                     id: p.id,
                     ...payload(),
                     // A Stripe coupon's terms cannot change; anything else can.
-                    ...(p.stripeCouponId ? {} : { discount }),
+                    ...(p.couponId ? {} : { discount }),
                   },
                 })
             : () =>
@@ -444,22 +444,22 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
 
         <div className="grid gap-2 md:col-span-2">
           <ProgramProductsField
-            stripeCatalog={props.data.catalog}
+            webCatalog={props.data.catalog}
             storeCatalog={props.data.storeCatalog}
             stores={props.data.stores}
             eligible={form.eligible}
             onEligible={(eligible) => set({ eligible })}
-            stripeLocked={Boolean(p?.stripeCouponId)}
+            webLocked={Boolean(p?.couponId)}
             selection={form.storeProducts}
             onSelection={(storeProducts) => set({ storeProducts })}
           />
-          {form.discount && !p?.stripeCouponId ? (
+          {form.discount && !p?.couponId ? (
             <p className="text-xs text-muted-foreground">{t("productsLockHint")}</p>
           ) : null}
         </div>
 
         <fieldset className="grid gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-4 md:col-span-2">
-          {p?.stripeCouponId ? (
+          {p?.couponId ? (
             <div className="grid gap-1">
               <span className="text-sm font-semibold">{t("discount")}</span>
               <p className="text-xs text-muted-foreground">{t("discountLocked")}</p>
@@ -499,7 +499,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           {form.discount ? (
             <DiscountPreview
               form={discountForm}
-              stripeCatalog={props.data.catalog}
+              webCatalog={props.data.catalog}
               eligible={form.eligible}
               storeCatalog={props.data.storeCatalog}
               selection={form.storeProducts}

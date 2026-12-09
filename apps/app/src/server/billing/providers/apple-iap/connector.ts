@@ -4,7 +4,7 @@ import { errorResponse, json } from "../../../http";
 import { providerConfigStore } from "../../../provider-config";
 import { QUEUES } from "../../../queue";
 import { importStoreCatalog } from "../../../services/store-catalog";
-import { listBillingProviderEvents } from "../../canonical";
+import { listBillingEvents } from "../../events";
 import { appleIapConfigInput } from "./schema";
 import { configSave } from "../../../provider-admin";
 import type { BillingConnector } from "../../connector";
@@ -63,7 +63,7 @@ export const appleIapConnector = {
     test: ({ db, env }) => testAppleIapConnection(db, env),
   },
   events: {
-    list: (db, limit) => listBillingProviderEvents(db, "apple_iap", limit),
+    list: (db, limit) => listBillingEvents(db, "apple_iap", limit),
   },
   webhook: {
     rateLimit: "billingWebhook",

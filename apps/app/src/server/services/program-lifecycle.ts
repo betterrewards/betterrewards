@@ -23,7 +23,7 @@ async function deactivateCodes(
   const codes = await db
     .select({
       id: promotionCodes.id,
-      stripePromotionCodeId: promotionCodes.stripePromotionCodeId,
+      externalId: promotionCodes.externalId,
     })
     .from(promotionCodes)
     .where(and(eq(promotionCodes.programId, programId), eq(promotionCodes.active, true)));
@@ -128,7 +128,7 @@ export async function sweepPrograms(
   if (promotions) {
     const code = {
       id: promotionCodes.id,
-      stripePromotionCodeId: promotionCodes.stripePromotionCodeId,
+      externalId: promotionCodes.externalId,
     };
     const shouldBeOff = await db
       .select(code)

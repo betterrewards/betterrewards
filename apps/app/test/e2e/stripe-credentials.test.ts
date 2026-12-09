@@ -67,7 +67,7 @@ function fakeAccount(options: {
         options.ensure?.(input) ?? { status: "created", id: "we_1", secret: "whsec_created123456" }
       );
     },
-    listCatalog: unused,
+    listWebCatalog: unused,
     createCoupon: unused,
     createPromotionCode: unused,
     setPromotionCodeActive: unused,

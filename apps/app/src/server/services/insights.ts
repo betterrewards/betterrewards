@@ -8,7 +8,7 @@ import {
   partners,
   programs,
   referrals,
-  stripeProducts,
+  webProducts,
   users,
 } from "../db/schema/index";
 
@@ -56,12 +56,12 @@ export async function listConversions(
           entryId: commissionEntryItems.entryId,
           position: commissionEntryItems.position,
           productId: commissionEntryItems.productId,
-          productName: stripeProducts.name,
+          productName: webProducts.name,
           amount: commissionEntryItems.amount,
           eligible: commissionEntryItems.eligible,
         })
         .from(commissionEntryItems)
-        .leftJoin(stripeProducts, eq(stripeProducts.id, commissionEntryItems.productId))
+        .leftJoin(webProducts, eq(webProducts.id, commissionEntryItems.productId))
         .where(
           inArray(
             commissionEntryItems.entryId,

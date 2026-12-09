@@ -2,7 +2,7 @@ import { currencyExponent, type PayeeMethod } from "@betterrewards/core";
 import type { BillingPlatform } from "@betterrewards/protocol";
 import { eq } from "drizzle-orm";
 import type { Database } from "../db/index";
-import { programEligibleProducts, stripePrices } from "../db/schema/index";
+import { programWebProducts, webPrices } from "../db/schema/index";
 import type { Env } from "../env";
 import { BILLING_PLATFORMS } from "../billing/platforms";
 import { instanceCapabilitiesSnapshot } from "./network";
@@ -116,26 +116,26 @@ export async function readPublicPriceContext(db: Database): Promise<{
   const [prices, eligibleRows] = await Promise.all([
     db
       .select({
-        productId: stripePrices.productId,
-        currency: stripePrices.currency,
-        unitAmount: stripePrices.unitAmount,
-        recurringInterval: stripePrices.recurringInterval,
-        recurringIntervalCount: stripePrices.recurringIntervalCount,
-        active: stripePrices.active,
+        productId: webPrices.productId,
+        currency: webPrices.currency,
+        unitAmount: webPrices.unitAmount,
+        recurringInterval: webPrices.recurringInterval,
+        recurringIntervalCount: webPrices.recurringIntervalCount,
+        active: webPrices.active,
       })
-      .from(stripePrices)
-      .where(eq(stripePrices.active, true)),
+      .from(webPrices)
+      .where(eq(webPrices.active, true)),
     db
       .select({
-        programId: programEligibleProducts.programId,
-        stripeProductId: programEligibleProducts.stripeProductId,
+        programId: programWebProducts.programId,
+        productId: programWebProducts.productId,
       })
-      .from(programEligibleProducts),
+      .from(programWebProducts),
   ]);
   const eligibleByProgram = new Map<string, string[]>();
   for (const row of eligibleRows) {
     const list = eligibleByProgram.get(row.programId) ?? [];
-    list.push(row.stripeProductId);
+    list.push(row.productId);
     eligibleByProgram.set(row.programId, list);
   }
   return { prices, eligibleByProgram };

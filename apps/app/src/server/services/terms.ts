@@ -11,7 +11,7 @@ import type { Executor } from "../db/index";
 import {
   partnerOverrides,
   partners,
-  programEligibleProducts,
+  programWebProducts,
   programStoreProducts,
   programs,
   storeProducts,
@@ -111,9 +111,9 @@ export async function loadPartnerTerms(
     .where(eq(partners.id, partnerId));
   if (!row) return null;
   const eligible = await db
-    .select({ id: programEligibleProducts.stripeProductId })
-    .from(programEligibleProducts)
-    .where(eq(programEligibleProducts.programId, row.program.id));
+    .select({ id: programWebProducts.productId })
+    .from(programWebProducts)
+    .where(eq(programWebProducts.programId, row.program.id));
   return {
     partnerId: row.partner.id,
     status: row.partner.status,

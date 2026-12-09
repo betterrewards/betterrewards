@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import type { BillingProvider } from "@betterrewards/protocol";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Database, Transaction as Tx } from "../db/index";
-import { billingProviderEvents, clicks, referrals } from "../db/schema/index";
+import { billingEvents, clicks, referrals } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "../services/audit";
 import { installCheckClickId, recordAttributionCheck } from "../services/install";
@@ -23,8 +24,8 @@ import {
 
 const ISO_CURRENCY = /^[a-z]{3}$/;
 
-/** The providers whose events go through this pipeline: those `billing_provider_events` logs. */
-export type BillingProviderName = (typeof billingProviderEvents.$inferSelect)["provider"];
+/** Any connector may report through this pipeline (the stores do); events land in `billing_events`. */
+export type BillingProviderName = BillingProvider;
 
 export type CanonicalOutcome = Record<string, unknown> & { result: string };
 
@@ -461,11 +462,9 @@ export async function applyCanonicalBillingEvent(input: {
       if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
       // The reversals the payment's refunds appended, unless paid out already.
       const refunds = await tx
-        .select({ id: billingProviderEvents.id })
-        .from(billingProviderEvents)
-        .where(
-          inArray(billingProviderEvents.refundedPaymentKey, samePaymentKeys(event.paymentKey)),
-        );
+        .select({ id: billingEvents.id })
+        .from(billingEvents)
+        .where(inArray(billingEvents.refundedPaymentKey, samePaymentKeys(event.paymentKey)));
       const refundIds = new Set(refunds.map((row) => row.id));
       const reversals = liveReversals(await listReversals(tx, earning.id)).filter(
         (entry) => entry.sourceEventId !== null && refundIds.has(entry.sourceEventId),
@@ -572,16 +571,14 @@ export async function applyCanonicalBillingEvent(input: {
     // Refunds (including multiple partial refunds) may have been delivered before their payment.
     const priorRefunds = await tx
       .select({
-        id: billingProviderEvents.id,
-        reason: billingProviderEvents.refundReason,
-        amountMinor: billingProviderEvents.refundAmountMinor,
-        reversible: billingProviderEvents.refundReversible,
+        id: billingEvents.id,
+        reason: billingEvents.refundReason,
+        amountMinor: billingEvents.refundAmountMinor,
+        reversible: billingEvents.refundReversible,
       })
-      .from(billingProviderEvents)
-      .where(
-        and(inArray(billingProviderEvents.refundedPaymentKey, samePaymentKeys(event.paymentKey))),
-      )
-      .orderBy(asc(billingProviderEvents.receivedAt));
+      .from(billingEvents)
+      .where(and(inArray(billingEvents.refundedPaymentKey, samePaymentKeys(event.paymentKey))))
+      .orderBy(asc(billingEvents.receivedAt));
     let refunded: CanonicalOutcome | null = null;
     for (const refund of priorRefunds) {
       const reversal = await reverseEarning(tx, {
@@ -623,7 +620,7 @@ export async function applyCanonicalBillingEvent(input: {
 }
 
 /**
- * Deduplicates an inbound/pulled canonical event in `billing_provider_events`, applies it through
+ * Deduplicates an inbound/pulled canonical event in `billing_events`, applies it through
  * `applyCanonicalBillingEvent`, and records the final status & outcome.
  */
 export async function recordAndApplyCanonicalEvent(input: {
@@ -642,7 +639,7 @@ export async function recordAndApplyCanonicalEvent(input: {
       : null;
 
   const inserted = await input.db
-    .insert(billingProviderEvents)
+    .insert(billingEvents)
     .values({
       id: event.eventId,
       provider: event.provider,
@@ -665,11 +662,11 @@ export async function recordAndApplyCanonicalEvent(input: {
     // A delivery that failed is processed again when the provider redelivers it; anything
     // else already recorded is a duplicate.
     .onConflictDoUpdate({
-      target: billingProviderEvents.id,
+      target: billingEvents.id,
       set: { status: "received", error: null },
-      setWhere: eq(billingProviderEvents.status, "failed"),
+      setWhere: eq(billingEvents.status, "failed"),
     })
-    .returning({ id: billingProviderEvents.id });
+    .returning({ id: billingEvents.id });
 
   if (inserted.length === 0) {
     return { duplicate: true, outcome: { result: "duplicate" } };
@@ -678,65 +675,21 @@ export async function recordAndApplyCanonicalEvent(input: {
   try {
     const outcome = await applyCanonicalBillingEvent(input);
     await input.db
-      .update(billingProviderEvents)
+      .update(billingEvents)
       .set({
         status: outcome.result === "ignored" ? "ignored" : "processed",
         outcome,
         error: null,
         processedAt: input.now,
       })
-      .where(eq(billingProviderEvents.id, event.eventId));
+      .where(eq(billingEvents.id, event.eventId));
     return { duplicate: false, outcome };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await input.db
-      .update(billingProviderEvents)
+      .update(billingEvents)
       .set({ status: "failed", error: message })
-      .where(eq(billingProviderEvents.id, event.eventId));
+      .where(eq(billingEvents.id, event.eventId));
     throw error;
   }
-}
-
-export type BillingEventSummary = {
-  id: string;
-  provider: string;
-  eventType: string;
-  environment: string;
-  transactionId: string | null;
-  status: string;
-  result: string | null;
-  reason: string | null;
-  error: string | null;
-  receivedAt: Date;
-};
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
-
-export async function listBillingProviderEvents(
-  db: Database,
-  provider: BillingProviderName,
-  limit = 50,
-): Promise<BillingEventSummary[]> {
-  const rows = await db
-    .select()
-    .from(billingProviderEvents)
-    .where(eq(billingProviderEvents.provider, provider))
-    .orderBy(desc(billingProviderEvents.receivedAt))
-    .limit(limit);
-  return rows.map((row) => {
-    const outcome = isRecord(row.outcome) ? row.outcome : null;
-    return {
-      id: row.id,
-      provider: row.provider,
-      eventType: row.eventType,
-      environment: row.environment,
-      transactionId: row.transactionId,
-      status: row.status,
-      result: typeof outcome?.result === "string" ? outcome.result : null,
-      reason: typeof outcome?.reason === "string" ? outcome.reason : null,
-      error: row.error,
-      receivedAt: row.receivedAt,
-    };
-  });
 }

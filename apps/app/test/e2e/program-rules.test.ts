@@ -9,14 +9,14 @@ import {
   commissionEntryItems,
   networkApplications,
   partners,
-  programEligibleProducts,
+  programWebProducts,
   programs,
   promotionCodes,
   referralCodes,
   referrals,
   settings,
-  stripeEvents,
-  stripeProducts,
+  billingEvents,
+  webProducts,
   users,
 } from "~/server/db/schema/index";
 import type { EmailMessage } from "~/server/email/mailer";
@@ -62,7 +62,7 @@ function fakeAccount() {
     checkPermissions: async () => {
       throw new Error("not used");
     },
-    listCatalog: async () => [],
+    listWebCatalog: async () => [],
     createCoupon: async (input) => {
       coupons.push({ appliesToProducts: input.appliesToProducts });
       return `coupon_${coupons.length}`;
@@ -102,7 +102,7 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
     holdDays: 30,
     attributionWindowDays: 30,
     discount: null,
-    eligibleStripeProductIds: [] as string[],
+    webProductIds: [] as string[],
   };
 
   async function approvedPartner(programId: string, email: string) {
@@ -128,11 +128,12 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
       createdAt: new Date(now.getTime() - 1000),
     });
     const eventId = `evt_${key}`;
-    await db.insert(stripeEvents).values({
+    await db.insert(billingEvents).values({
       id: eventId,
-      type: "checkout.session.completed",
-      livemode: false,
-      stripeCreatedAt: now,
+      eventType: "checkout.session.completed",
+      provider: "stripe",
+      environment: "Sandbox",
+      providerCreatedAt: now,
       status: "received",
       payload: {
         id: eventId,
@@ -174,7 +175,7 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
       { id: "usr_owner", email: "owner@example.com", role: "owner" },
       { id: "usr_kim", email: "kim@example.com", role: "partner" },
     ]);
-    await db.insert(stripeProducts).values([{ id: "prod_pro", name: "Pro plan", active: true }]);
+    await db.insert(webProducts).values([{ id: "prod_pro", name: "Pro plan", active: true }]);
   });
   afterAll(async () => {
     await drop?.();
@@ -188,19 +189,19 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
         ...input,
         name: "Scoped",
         discount: { bps: 1000, duration: "once", months: null },
-        eligibleStripeProductIds: ["prod_pro"],
+        webProductIds: ["prod_pro"],
       },
       "usr_owner",
     );
     expect(stripe.coupons.at(-1)?.appliesToProducts).toEqual(["prod_pro"]);
-    const update = { ...input, name: "Scoped", eligibleStripeProductIds: ["prod_other"] };
+    const update = { ...input, name: "Scoped", webProductIds: ["prod_other"] };
     await expect(updateProgram(db, id, update, "usr_owner")).rejects.toMatchObject({
       code: "products_locked",
     });
     await updateProgram(
       db,
       id,
-      { ...update, name: "Scoped 2", eligibleStripeProductIds: ["prod_pro"] },
+      { ...update, name: "Scoped 2", webProductIds: ["prod_pro"] },
       "usr_owner",
     );
   });
@@ -224,7 +225,7 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
     await setProgramArchived(db, stripe.account, programId, true, "usr_owner", now);
     expect(await findActiveCode(db, partner.code, now)).toBeNull();
     expect(await closedProgramForCode(db, partner.code, now)).toBe("Closing");
-    expect(stripe.active.get(promo?.stripePromotionCodeId ?? "")).toBe(false);
+    expect(stripe.active.get(promo?.externalId ?? "")).toBe(false);
     const [click] = await db.select().from(clicks).where(eq(clicks.partnerId, partner.id));
     expect(await promotionCodeForClick(db, click?.id ?? "", now)).toBeNull();
     expect(await payThroughClick(partner.id, partner.code, "after")).toMatchObject({
@@ -249,7 +250,7 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
 
     await setProgramArchived(db, stripe.account, programId, false, "usr_owner", now);
     expect(await findActiveCode(db, partner.code, now)).not.toBeNull();
-    expect(stripe.active.get(promo?.stripePromotionCodeId ?? "")).toBe(true);
+    expect(stripe.active.get(promo?.externalId ?? "")).toBe(true);
   });
 
   it("the sweep closes programs past their end date", async () => {
@@ -484,8 +485,8 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
         partnerId: partner.id,
         programId,
         code: `MAPPED${suffix.toUpperCase()}`,
-        stripePromotionCodeId: `promo_mapped_${suffix}`,
-        stripeCouponId: "coupon_owner",
+        externalId: `promo_mapped_${suffix}`,
+        couponId: "coupon_owner",
         origin: "mapped",
       });
     }
@@ -536,7 +537,7 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
     );
     const a = await approvedPartner(programId, "stats-a@example.com");
     const b = await approvedPartner(programId, "stats-b@example.com");
-    await db.insert(programEligibleProducts).values({ programId, stripeProductId: "prod_pro" });
+    await db.insert(programWebProducts).values({ programId, productId: "prod_pro" });
     expect(await payThroughClick(a.id, a.code, "stats")).toMatchObject({ result: "earned" });
 
     // Rows get the database's clock, which is ahead of this test's fixed `now`.

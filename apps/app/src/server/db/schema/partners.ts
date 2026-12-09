@@ -191,7 +191,10 @@ export const referralCodes = pgTable(
   ],
 );
 
-/** Stripe Promotion Codes that attribute a checkout to a partner (code beats click). */
+/**
+ * Promotion codes in the web payment provider (`PromotionCodeIssuer`, Stripe today) that attribute
+ * a checkout to a partner (code beats click). `externalId` and `couponId` are the provider's ids.
+ */
 export const promotionCodes = pgTable(
   "promotion_codes",
   {
@@ -203,8 +206,8 @@ export const promotionCodes = pgTable(
       .notNull()
       .references(() => programs.id),
     code: text("code").notNull(),
-    stripePromotionCodeId: text("stripe_promotion_code_id").notNull().unique(),
-    stripeCouponId: text("stripe_coupon_id").notNull(),
+    externalId: text("external_id").notNull().unique(),
+    couponId: text("coupon_id").notNull(),
     /** Created by the instance (Coupons/Promotion codes: write) or mapped from an existing code. */
     origin: text("origin", { enum: ["created", "mapped"] }).notNull(),
     active: boolean("active").notNull().default(true),

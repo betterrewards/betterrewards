@@ -17,7 +17,7 @@ const TERMS = {
   holdDays: 30,
   attributionWindowDays: 60,
   discount: null,
-  eligibleStripeProductIds: [],
+  webProductIds: [],
 };
 
 const APP = {
@@ -108,7 +108,7 @@ describe.skipIf(!hasTestDatabase)("App Store listing and program discounts", () 
       discountBps: 2000,
       couponDuration: "repeating",
       couponDurationMonths: 3,
-      stripeCouponId: null,
+      couponId: null,
     });
 
     await updateProgram(
@@ -128,7 +128,7 @@ describe.skipIf(!hasTestDatabase)("App Store listing and program discounts", () 
     // Once it is a Stripe coupon, the terms cannot change.
     await db
       .update(programs)
-      .set({ discountBps: 1000, couponDuration: "once", stripeCouponId: "co_test" })
+      .set({ discountBps: 1000, couponDuration: "once", couponId: "co_test" })
       .where(eq(programs.id, programId));
     await updateProgram(
       db,

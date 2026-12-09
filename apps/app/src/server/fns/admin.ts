@@ -86,7 +86,7 @@ import {
   countPendingPartners,
   countUnpaidPayouts,
   getSettings,
-  listCatalog,
+  listWebCatalog,
   listEntries,
   listPartners,
   listPayoutBatches,
@@ -346,7 +346,7 @@ export const addReferralCodeFn = createServerFn({ method: "POST" })
   });
 
 export const mapPromotionCodeFn = createServerFn({ method: "POST" })
-  .validator(id.extend({ stripePromotionCodeId: z.string().regex(/^promo_[A-Za-z0-9]+$/) }))
+  .validator(id.extend({ externalId: z.string().regex(/^promo_[A-Za-z0-9]+$/) }))
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
@@ -354,7 +354,7 @@ export const mapPromotionCodeFn = createServerFn({ method: "POST" })
       ctx.db,
       await promotionCodeIssuer(getContext()),
       data.id,
-      data.stripePromotionCodeId,
+      data.externalId,
       user.id,
     );
   });
@@ -385,7 +385,7 @@ export const getPrograms = createServerFn({ method: "GET" }).handler(async () =>
   const ctx = getContext();
   const [programs, catalog, codeIssues] = await Promise.all([
     listPrograms(ctx.db),
-    listCatalog(ctx.db),
+    listWebCatalog(ctx.db),
     programCodeIssues(ctx.db, new Date()),
   ]);
   const [store, offers, stores] = await Promise.all([

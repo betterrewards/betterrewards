@@ -58,7 +58,7 @@ describe.skipIf(!hasTestDatabase)("standalone UX fixes", () => {
         holdDays: 14,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );
@@ -73,7 +73,7 @@ describe.skipIf(!hasTestDatabase)("standalone UX fixes", () => {
         holdDays: 30,
         attributionWindowDays: 60,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );
