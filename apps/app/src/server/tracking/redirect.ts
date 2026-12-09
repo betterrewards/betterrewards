@@ -1,3 +1,4 @@
+import { type StoreProvider, storeForPlatform } from "../billing/store";
 import {
   type AppLinkSettings,
   appleAppSiteAssociation,
@@ -154,13 +155,9 @@ async function destination(
             months: program.months,
           }
         : null;
-    const store = terms
-      ? await storeOfferPeriods(
-          ctx.db,
-          code.programId,
-          platform === "ios" ? "apple_iap" : "google_play",
-        )
-      : null;
+    const appStore = storeForPlatform(platform);
+    const store =
+      terms && appStore ? await storeOfferPeriods(ctx.db, code.programId, appStore) : null;
     const discount = !terms
       ? null
       : store === null
@@ -194,7 +191,7 @@ async function destination(
 async function storeOfferPeriods(
   db: Database,
   programId: string,
-  provider: "apple_iap" | "google_play",
+  provider: StoreProvider,
 ): Promise<(string | null)[] | null> {
   const selected = await db
     .select({ id: storeProducts.id, period: storeProducts.billingPeriod })

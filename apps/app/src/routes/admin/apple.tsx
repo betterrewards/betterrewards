@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
-import { getAppleIapSetupFn } from "~/server/fns/admin";
+import { getAppleIapSetupFn } from "~/server/billing/providers/apple-iap/fns";
 
 export const Route = createFileRoute("/admin/apple")({
   loader: () => getAppleIapSetupFn(),

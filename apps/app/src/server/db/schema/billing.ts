@@ -4,12 +4,14 @@ import { createdAt, timestamptz, updatedAt } from "./columns";
 import { clicks } from "./tracking";
 
 /**
- * Owner-configured billing providers beyond Stripe (Apple App Store IAP, Google Play Billing).
+ * Owner-configured billing providers (Stripe, Apple App Store IAP, Google Play Billing, RevenueCat).
  * Secrets are encrypted at rest with AES-256-GCM (HKDF from AUTH_SECRET).
  * Environment variables take precedence when present.
  */
 export const billingProviderConfigs = pgTable("billing_provider_configs", {
-  provider: text("provider", { enum: ["apple_iap", "google_play", "revenuecat"] }).primaryKey(),
+  provider: text("provider", {
+    enum: ["stripe", "apple_iap", "google_play", "revenuecat"],
+  }).primaryKey(),
   enabled: boolean("enabled").notNull().default(false),
   mode: text("mode", { enum: ["sandbox", "live"] })
     .notNull()
@@ -39,12 +41,19 @@ export const billingProviderPlatforms = pgTable("billing_provider_platforms", {
   updatedAt: updatedAt(),
 });
 
-/** Deduplication and audit log of inbound Apple IAP / Google Play webhook events. */
-export const billingProviderEvents = pgTable(
-  "billing_provider_events",
+/**
+ * Deduplication and audit log of every inbound billing event, for every provider. Ids are the
+ * provider's, prefixed where they could collide (`apple:…`, `gplay:…`, `rc:…`; Stripe's `evt_…`).
+ * Stores apply an event as it arrives (`billing/canonical.ts`); a connector with an `inbox`
+ * (Stripe) records it with its `payload`, works it off a queue and clears the payload after.
+ */
+export const billingEvents = pgTable(
+  "billing_events",
   {
     id: text("id").primaryKey(),
-    provider: text("provider", { enum: ["apple_iap", "google_play", "revenuecat"] }).notNull(),
+    provider: text("provider", {
+      enum: ["stripe", "apple_iap", "google_play", "revenuecat"],
+    }).notNull(),
     eventType: text("event_type").notNull(),
     environment: text("environment").notNull().default("Production"),
     transactionId: text("transaction_id"),
@@ -54,6 +63,12 @@ export const billingProviderEvents = pgTable(
       .default("received"),
     outcome: jsonb("outcome"),
     error: text("error"),
+    /** An inbox event's payload until it is processed; null after (no customer data is kept). */
+    payload: jsonb("payload"),
+    /** The provider object the event is about (Stripe: the invoice, charge, dispute…). */
+    objectId: text("object_id"),
+    /** When the provider says the event happened (Stripe orders retries by it). */
+    providerCreatedAt: timestamptz("provider_created_at"),
     receivedAt: timestamptz("received_at").notNull().defaultNow(),
     processedAt: timestamptz("processed_at"),
     /**
@@ -64,10 +79,18 @@ export const billingProviderEvents = pgTable(
     refundReason: text("refund_reason"),
     /** A partial refund's own amount, without tax; null for a whole refund. */
     refundAmountMinor: integer("refund_amount_minor"),
+    /** True when the provider can later reverse this refund (e.g. Apple REFUND_REVERSED). */
+    refundReversible: boolean("refund_reversible").notNull().default(false),
   },
   (table) => [
-    index("billing_provider_events_provider_idx").on(table.provider, table.receivedAt),
-    index("billing_provider_events_refunded_payment_idx")
+    index("billing_events_provider_idx").on(table.provider, table.receivedAt),
+    index("billing_events_pending_idx")
+      .on(table.status, table.receivedAt)
+      .where(sql`${table.status} in ('received', 'failed')`),
+    index("billing_events_object_id_idx")
+      .on(table.objectId)
+      .where(sql`${table.objectId} is not null`),
+    index("billing_events_refunded_payment_idx")
       .on(table.refundedPaymentKey)
       .where(sql`${table.refundedPaymentKey} is not null`),
   ],

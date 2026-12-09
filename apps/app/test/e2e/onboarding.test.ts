@@ -5,7 +5,7 @@ import type { Database } from "~/server/db/index";
 import {
   auditEvents,
   billingProviderConfigs,
-  billingProviderEvents,
+  billingEvents,
   commissionEntries,
   partnerProfiles,
   partnerProofFiles,
@@ -41,6 +41,7 @@ import { savePayeeDetails } from "~/server/services/payees";
 import { createPayoutBatch, markPayoutPaid, payoutPreview } from "~/server/services/payouts";
 import { createProgram } from "~/server/services/programs";
 import { portalOverview } from "~/server/services/queries";
+import { writeStripePermissions } from "~/server/billing/providers/stripe/credentials";
 import { ingestStripeWebhook } from "~/server/billing/providers/stripe/ingest";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
@@ -126,7 +127,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
         holdDays: 14,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );
@@ -143,9 +144,12 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
     // Leaving the wizard is allowed, but the instance is not launch-ready: without any billing
     // provider connected a partner's link earns nothing.
     expect(ready).toMatchObject({
-      stripeDone: false,
-      appleDone: false,
-      googlePlayDone: false,
+      billingProviders: {
+        stripe: false,
+        apple_iap: false,
+        google_play: false,
+        revenuecat: false,
+      },
       billingDone: false,
       installDone: false,
       attributionDone: false,
@@ -162,14 +166,17 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       config: { bundleId: "com.acme.ios" },
     });
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
-      stripeDone: false,
-      appleDone: true,
-      googlePlayDone: false,
+      billingProviders: {
+        stripe: false,
+        apple_iap: true,
+        google_play: false,
+        revenuecat: false,
+      },
       billingDone: true,
       mobileEventsDone: false,
       launchReady: false,
     });
-    await db.insert(billingProviderEvents).values({
+    await db.insert(billingEvents).values({
       id: "apple:test-event",
       provider: "apple_iap",
       eventType: "TEST",
@@ -194,16 +201,20 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       config: { packageName: "com.acme.android" },
     });
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
-      appleDone: true,
-      googlePlayDone: true,
+      billingProviders: {
+        apple_iap: true,
+        google_play: true,
+      },
       billingDone: true,
       launchReady: true,
     });
     await db.delete(billingProviderConfigs);
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
-      appleDone: false,
-      googlePlayDone: false,
-      revenueCatDone: false,
+      billingProviders: {
+        apple_iap: false,
+        google_play: false,
+        revenuecat: false,
+      },
       billingDone: false,
       launchReady: false,
     });
@@ -217,13 +228,15 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       config: { webhookSecret: "rc_test_secret" },
     });
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
-      stripeDone: false,
-      revenueCatDone: true,
+      billingProviders: {
+        stripe: false,
+        revenuecat: true,
+      },
       billingDone: true,
       launchReady: true,
     });
     await db.delete(billingProviderConfigs);
-    await db.delete(billingProviderEvents);
+    await db.delete(billingEvents);
     await db.update(settings).set({ attributionVerifiedAt: null });
 
     await completeAdminOnboarding(db, "usr_owner");
@@ -238,10 +251,8 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
   });
 
   it("treats Stripe as connected once the key works and an event arrived (no endpoint probe needed)", async () => {
-    await db
-      .update(settings)
-      .set({ stripePermissions: { keyValid: true, webhookVerified: false } });
-    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(false);
+    await writeStripePermissions(db, { keyValid: true, webhookVerified: false });
+    expect((await getAdminOnboardingStatus(db)).billingProviders.stripe).toBe(false);
 
     const event = stripeEvent(
       "customer.subscription.updated",
@@ -256,15 +267,13 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       jobs: { send: async () => "job" },
     });
     expect(res.status).toBe(200);
-    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(true);
+    expect((await getAdminOnboardingStatus(db)).billingProviders.stripe).toBe(true);
   });
 
   it("does not count a webhook event as a connected API key", async () => {
-    await db.update(settings).set({ stripePermissions: null });
-    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(false);
-    await db
-      .update(settings)
-      .set({ stripePermissions: { keyValid: true, webhookVerified: false } });
+    await writeStripePermissions(db, null, null);
+    expect((await getAdminOnboardingStatus(db)).billingProviders.stripe).toBe(false);
+    await writeStripePermissions(db, { keyValid: true, webhookVerified: false });
   });
 
   it("proves checkout passes the click to Stripe with the install check's test click", async () => {
@@ -317,7 +326,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
 
     await recordInstallCheck(db, "https://acme.example.com", paidAt);
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
-      stripeDone: true,
+      billingProviders: { stripe: true },
       installDone: true,
       attributionDone: true,
       payoutsDone: false,

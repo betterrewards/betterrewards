@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
-import { getContext, getStripe } from "../context";
+import { billingConnectors } from "../billing/connectors";
+import { getContext } from "../context";
 import type { Database } from "../db/index";
 import { jobTicks } from "../db/schema/index";
-import { type JobSender, QUEUES, type QueueName, withBoss } from "../queue";
+import { type JobSender, type QueueName, withBoss } from "../queue";
 import { platformFetch } from "../url-safety";
 import { createJobHandlers, type JobDeps } from "./index";
 import type { JobSchedule } from "./schedules";
@@ -44,15 +45,12 @@ export async function workQueues(options: {
   appUrl?: string;
 }): Promise<TickResult> {
   const ctx = getContext();
-  const { gateway, account } = await getStripe(ctx);
   return withBoss(ctx.env.DATABASE_URL, async (boss) => {
     const jobs: JobSender = {
       send: (name, data, sendOptions) => boss.send(name, data, sendOptions ?? {}),
     };
     const deps: JobDeps = {
       db: ctx.db,
-      gateway,
-      account,
       jobs,
       authSecret: ctx.env.AUTH_SECRET,
       fetch: platformFetch,
@@ -90,10 +88,12 @@ export async function runScheduledTick(options: {
   return result;
 }
 
-/** The queues to work after a request: its own, plus the emails a Stripe event leads to. */
+/** The queues to work after a request: its own, plus what a billing event it queued leads to. */
 export function queuesAfterRequest(queued: ReadonlySet<QueueName>): QueueName[] {
   const wanted = new Set(queued);
-  if (wanted.has(QUEUES.stripeEvent)) wanted.add(QUEUES.notification);
+  for (const { inbox } of billingConnectors()) {
+    if (inbox && wanted.has(inbox.queue)) for (const next of inbox.followUps) wanted.add(next);
+  }
   return TICK_QUEUE_ORDER.filter((queue) => wanted.has(queue));
 }
 

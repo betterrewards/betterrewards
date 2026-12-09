@@ -1,3 +1,4 @@
+import type { PayeeMethod } from "@betterrewards/core";
 import {
   API_PAYOUT_PROVIDERS,
   type ApiPayoutProvider,
@@ -5,59 +6,34 @@ import {
   payeeMethodsFor,
   perPayoutProvider,
 } from "../../lib/payout-channels";
-import type { PayeeMethod } from "@betterrewards/core";
 import type { Database } from "../db/index";
+import type { ProviderAdminDeps } from "../provider-admin";
 import { providerConfigStore } from "../provider-config";
-import { type PayoutProviderEnv, readPayPalConfig, readWiseConfig } from "./config";
-import { createPayPalPayoutClient } from "./paypal";
-import type { PayoutProviderClient } from "./types";
-import { createWisePayoutClient } from "./wise";
+import type { PayoutProviderEnv } from "./env";
+import { paypalProvider } from "./providers/paypal/provider";
+import { wiseProvider } from "./providers/wise/provider";
+import type { PayoutProviderModule } from "./types";
 
 /**
- * What every API payout channel offers the payout service: whether it is switched on, and a
- * client (`PayoutProviderClient`: test, submit, sync, verify webhooks). Each channel's settings
- * live in `config.ts` and its API in its own file; this is the one list the service reads.
+ * Every API payout channel. Keyed by provider, so a channel added to the protocol does not
+ * compile until it has a module here. This and `lib/payout-channels.ts` (its client-safe entry)
+ * are the only places that list them.
  */
-export type PayoutProviderModule = {
-  id: ApiPayoutProvider;
-  /** Switched on with usable credentials. */
-  isEnabled(db: Database, env: PayoutProviderEnv): Promise<boolean>;
-  /** The channel's client, with whether it is switched on. */
-  open(
-    deps: { db: Database; env: PayoutProviderEnv; fetch?: typeof fetch },
-    options: { webhookPublicKeyPem?: string },
-  ): Promise<{ enabled: boolean; client: PayoutProviderClient }>;
+const MODULES = {
+  paypal: paypalProvider,
+  wise: wiseProvider,
+} satisfies {
+  readonly [P in ApiPayoutProvider]: PayoutProviderModule<PayoutProviderEnv> & { id: P };
 };
 
-const MODULES: { readonly [P in ApiPayoutProvider]: PayoutProviderModule & { id: P } } = {
-  paypal: {
-    id: "paypal",
-    isEnabled: async (db, env) => (await readPayPalConfig(db, env)).enabled,
-    async open(deps) {
-      const config = await readPayPalConfig(deps.db, deps.env);
-      return {
-        enabled: config.enabled,
-        client: createPayPalPayoutClient(config, { fetch: deps.fetch }),
-      };
-    },
-  },
-  wise: {
-    id: "wise",
-    isEnabled: async (db, env) => (await readWiseConfig(db, env)).enabled,
-    async open(deps, options) {
-      const config = await readWiseConfig(deps.db, deps.env);
-      return {
-        enabled: config.enabled,
-        client: createWisePayoutClient(config, {
-          fetch: deps.fetch,
-          webhookPublicKeyPem: options.webhookPublicKeyPem,
-        }),
-      };
-    },
-  },
-};
+export type { PayoutProviderEnv };
 
-export function payoutProvider(provider: ApiPayoutProvider): PayoutProviderModule {
+/** One channel's module with its own types (setup view, save input). */
+export type PayoutProviderModuleOf<P extends ApiPayoutProvider> = (typeof MODULES)[P];
+
+export function payoutProvider(
+  provider: ApiPayoutProvider,
+): PayoutProviderModule<PayoutProviderEnv> {
   return MODULES[provider];
 }
 
@@ -69,13 +45,16 @@ export async function getEnabledPayoutProviders(
   db: Database,
   env: PayoutProviderEnv | null,
 ): Promise<EnabledPayoutProviders> {
-  const pending = perPayoutProvider(async (provider) =>
-    env
-      ? MODULES[provider].isEnabled(db, env)
-      : ((await providerConfigStore("payout", provider).readState(db))?.enabled ?? false),
+  const entries = await Promise.all(
+    API_PAYOUT_PROVIDERS.map(async (provider) => {
+      const enabled = env
+        ? await MODULES[provider].isEnabled(db, env)
+        : ((await providerConfigStore("payout", provider).readState(db))?.enabled ?? false);
+      return [provider, enabled] as const;
+    }),
   );
-  const enabled = await Promise.all(API_PAYOUT_PROVIDERS.map((provider) => pending[provider]));
-  return perPayoutProvider((provider) => enabled[API_PAYOUT_PROVIDERS.indexOf(provider)] ?? false);
+  const map = new Map<ApiPayoutProvider, boolean>(entries);
+  return perPayoutProvider((provider) => map.get(provider) ?? false);
 }
 
 export async function getAvailablePayeeMethods(
@@ -83,4 +62,32 @@ export async function getAvailablePayeeMethods(
   env: PayoutProviderEnv,
 ): Promise<readonly PayeeMethod[]> {
   return payeeMethodsFor(await getEnabledPayoutProviders(db, env));
+}
+
+/** Every channel's setup view, and the payee methods partners can pick under them. */
+export type PayoutProvidersPublicView = {
+  [P in ApiPayoutProvider]: Awaited<ReturnType<PayoutProviderModuleOf<P>["admin"]["view"]>>;
+} & { availableMethods: readonly PayeeMethod[] };
+
+export async function getPayoutProvidersView(
+  deps: ProviderAdminDeps<PayoutProviderEnv>,
+): Promise<PayoutProvidersPublicView> {
+  const [paypal, wise] = await Promise.all([
+    MODULES.paypal.admin.view(deps),
+    MODULES.wise.admin.view(deps),
+  ]);
+  return {
+    paypal,
+    wise,
+    availableMethods: payeeMethodsFor({ paypal: paypal.enabled, wise: wise.enabled }),
+  };
+}
+
+/** Removes a channel's stored credentials (refuses when the environment manages them). */
+export async function disconnectPayoutProvider(
+  deps: ProviderAdminDeps<PayoutProviderEnv>,
+  provider: ApiPayoutProvider,
+  actorUserId: string,
+): Promise<void> {
+  await MODULES[provider].admin.disconnect?.(deps, actorUserId);
 }

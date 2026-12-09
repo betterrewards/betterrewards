@@ -1,3 +1,9 @@
+import type { BillingProvider } from "@betterrewards/protocol";
+import {
+  billingProviderInfo,
+  primaryBillingProvider,
+  readyBillingProviders,
+} from "~/lib/billing-providers";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -68,20 +74,12 @@ function Overview() {
     revenue30 > 0 ? `${((data.commission30.amount / revenue30) * 100).toFixed(1)}%` : "0%";
   const [program, ...otherPrograms] = data.activePrograms;
   const waitingApplications = data.pendingPartners + data.pendingNetworkApplications;
-  const connectedBilling = [
-    data.stripeConnected && "Stripe",
-    data.revenueCatConnected && "RevenueCat",
-    data.appleConnected && "iOS",
-    data.googlePlayConnected && "Android",
-  ].filter((name): name is string => Boolean(name));
-  const billingLinkTo =
-    data.stripeConnected || connectedBilling.length === 0
-      ? "/admin/stripe"
-      : data.revenueCatConnected
-        ? "/admin/revenuecat"
-        : data.appleConnected
-          ? "/admin/apple"
-          : "/admin/google-play";
+  const connectedBilling = readyBillingProviders(data.billingConnected).map(
+    (provider) => billingProviderInfo(provider).shortLabel,
+  );
+  const billingLinkTo = billingProviderInfo(
+    primaryBillingProvider(data.billingConnected),
+  ).adminPath;
 
   return (
     <>
@@ -564,10 +562,7 @@ function NotReadyAlert({
   readiness,
 }: {
   readiness: {
-    stripeDone: boolean;
-    appleDone: boolean;
-    googlePlayDone: boolean;
-    revenueCatDone: boolean;
+    billingProviders: Record<BillingProvider, boolean>;
     billingDone: boolean;
     installDone: boolean;
     attributionDone: boolean;
@@ -576,12 +571,13 @@ function NotReadyAlert({
 }) {
   const t = useTranslations("overview");
   const tl = useTranslations("onboarding.admin.launch.readiness");
-  const mobile = readiness.revenueCatDone || readiness.appleDone || readiness.googlePlayDone;
+  const bp = readiness.billingProviders;
+  const mobile = bp.revenuecat || bp.apple_iap || bp.google_play;
   const connectedNames = [
-    readiness.stripeDone && "Stripe",
-    readiness.revenueCatDone && "RevenueCat",
-    readiness.appleDone && "Apple App Store",
-    readiness.googlePlayDone && "Google Play",
+    bp.stripe && "Stripe",
+    bp.revenuecat && "RevenueCat",
+    bp.apple_iap && "Apple App Store",
+    bp.google_play && "Google Play",
   ].filter((name): name is string => Boolean(name));
   const items = [
     {
@@ -591,7 +587,7 @@ function NotReadyAlert({
         : tl("billingMissing"),
       done: readiness.billingDone,
     },
-    ...(readiness.stripeDone || !readiness.billingDone
+    ...(bp.stripe || !readiness.billingDone
       ? [
           { key: "install", label: tl("install"), done: readiness.installDone },
           { key: "attribution", label: tl("attribution"), done: readiness.attributionDone },
@@ -600,7 +596,7 @@ function NotReadyAlert({
     ...(mobile
       ? [
           { key: "mobileEvents", label: tl("mobileEvents"), done: readiness.mobileEventsDone },
-          ...(readiness.stripeDone
+          ...(bp.stripe
             ? []
             : [
                 {
@@ -613,7 +609,7 @@ function NotReadyAlert({
       : []),
   ];
   // App-only: the setup wizard's tracking step has the app code and the test code.
-  const mobileTest = mobile && !readiness.stripeDone && readiness.billingDone;
+  const mobileTest = mobile && !bp.stripe && readiness.billingDone;
   const target = !readiness.billingDone ? "/admin/stripe" : "/admin/install";
   return (
     <div

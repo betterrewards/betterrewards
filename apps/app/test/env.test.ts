@@ -119,4 +119,12 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...base, TRUST_PROXY_HOPS: "2" }).TRUST_PROXY_HOPS).toBe(2);
     expect(() => parseEnv({ ...base, TRUST_PROXY_HOPS: "0" })).toThrow(/TRUST_PROXY_HOPS/);
   });
+
+  it("parses optional provider modes and rejects invalid ones", () => {
+    expect(parseEnv(base).APPLE_IAP_MODE).toBeUndefined();
+    expect(parseEnv({ ...base, APPLE_IAP_MODE: "" }).APPLE_IAP_MODE).toBeUndefined();
+    expect(parseEnv({ ...base, APPLE_IAP_MODE: "sandbox" }).APPLE_IAP_MODE).toBe("sandbox");
+    expect(parseEnv({ ...base, PAYPAL_MODE: "live" }).PAYPAL_MODE).toBe("live");
+    expect(() => parseEnv({ ...base, WISE_MODE: "staging" })).toThrow(/WISE_MODE/);
+  });
 });

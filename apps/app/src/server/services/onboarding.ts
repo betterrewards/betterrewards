@@ -1,5 +1,6 @@
 import { createId, isProgramOpen } from "@betterrewards/core";
-import { and, asc, desc, eq } from "drizzle-orm";
+import type { BillingProvider } from "@betterrewards/protocol";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   AUDIENCE_SIZES,
@@ -14,11 +15,17 @@ import {
   type ProofAllowedMime,
 } from "../../lib/onboarding";
 import type { SecretList } from "../crypto";
-import { type BillingConnectorEnv, isReady } from "../billing/connector";
-import { billingConnectors, readBillingConnections } from "../billing/connectors";
+import { APP_BILLING_PROVIDERS } from "../../lib/billing-providers";
+import { isReady } from "../billing/connector";
+import {
+  type BillingConnectorEnv,
+  billingConnectors,
+  perProvider,
+  readBillingConnections,
+} from "../billing/connectors";
 import type { Database } from "../db/index";
 import {
-  billingProviderEvents,
+  billingEvents,
   partnerProfiles,
   partnerProofFiles,
   partners,
@@ -378,13 +385,8 @@ export type BillingStatusEnv = BillingConnectorEnv;
 export type AdminOnboardingStatus = {
   needsOnboarding: boolean;
   brandDone: boolean;
-  stripeDone: boolean;
-  /** Optional: Apple App Store (iOS StoreKit 2) billing provider is enabled. */
-  appleDone: boolean;
-  /** Optional: Google Play Billing (Android) billing provider is enabled. */
-  googlePlayDone: boolean;
-  /** Optional: RevenueCat webhook billing provider is enabled. */
-  revenueCatDone: boolean;
+  /** Per-provider readiness keyed by protocol BillingProvider. */
+  billingProviders: Record<BillingProvider, boolean>;
   /** True when at least one billing provider (Stripe, Apple IAP, Google Play, or RevenueCat) is ready. */
   billingDone: boolean;
   programDone: boolean;
@@ -419,18 +421,16 @@ export async function getAdminOnboardingStatus(
     db.$count(referrals, eq(referrals.source, "click")),
     db.$count(payoutProviderConfigs, eq(payoutProviderConfigs.enabled, true)),
     readBillingConnections(db, env ?? null),
-    db.$count(billingProviderEvents),
+    // Only an app's purchase proves the app side; web providers log events here too.
+    db.$count(billingEvents, inArray(billingEvents.provider, APP_BILLING_PROVIDERS)),
   ]);
   const brandDone = Boolean(config?.businessName.trim() && config.websiteUrl?.trim());
+  const billingProviders = perProvider((connector) => isReady(connections[connector.id]));
   const ready = (tracking?: "web" | "app") =>
     billingConnectors().some(
       (connector) =>
-        (!tracking || connector.tracking === tracking) && isReady(connections[connector.id]),
+        (!tracking || connector.tracking === tracking) && billingProviders[connector.id],
     );
-  const stripeDone = isReady(connections.stripe);
-  const appleDone = isReady(connections.apple_iap);
-  const googlePlayDone = isReady(connections.google_play);
-  const revenueCatDone = isReady(connections.revenuecat);
   const billingDone = ready();
   const programDone = activeProgramCount > 0;
   const installDone = Boolean(config?.installVerifiedAt) || clickReferralCount > 0;
@@ -450,10 +450,7 @@ export async function getAdminOnboardingStatus(
   return {
     needsOnboarding,
     brandDone,
-    stripeDone,
-    appleDone,
-    googlePlayDone,
-    revenueCatDone,
+    billingProviders,
     billingDone,
     programDone,
     installDone,

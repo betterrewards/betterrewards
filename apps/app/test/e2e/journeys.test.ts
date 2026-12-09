@@ -13,7 +13,7 @@ import {
   referralCodes,
   referrals,
   settings,
-  stripeEvents,
+  billingEvents,
   users,
 } from "~/server/db/schema/index";
 import type { EmailMessage } from "~/server/email/mailer";
@@ -32,11 +32,11 @@ import {
   markBatchPaid,
   markPayoutFailed,
   payoutBatchCsv,
-  payoutBatchPaypalCsv,
   payoutPreview,
   queueMissingMethodEmails,
 } from "~/server/services/payouts";
 import { upcomingPayout } from "~/server/services/payout-timeline";
+import { payoutBatchPaypalCsv } from "~/server/payout-providers/providers/paypal/batch-file";
 import { listEntries } from "~/server/services/queries";
 import { expectedPayoutDate } from "@betterrewards/core";
 import { createProgram } from "~/server/services/programs";
@@ -69,7 +69,7 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
     holdDays: 0,
     attributionWindowDays: 30,
     discount: null,
-    eligibleStripeProductIds: [] as string[],
+    webProductIds: [] as string[],
   };
   let programId = "";
 
@@ -106,11 +106,12 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
       createdAt: new Date(now.getTime() - 1000),
     });
     const eventId = `evt_${key}`;
-    await db.insert(stripeEvents).values({
+    await db.insert(billingEvents).values({
       id: eventId,
-      type: "checkout.session.completed",
-      livemode: false,
-      stripeCreatedAt: now,
+      eventType: "checkout.session.completed",
+      provider: "stripe",
+      environment: "Sandbox",
+      providerCreatedAt: now,
       status: "received",
       payload: {
         id: eventId,
@@ -137,9 +138,7 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
         db,
         now: () => now,
         gateway: {
-          listCheckoutLineItems: async () => [
-            { amount: 10_000, taxAmount: 0, stripeProductId: null },
-          ],
+          listCheckoutLineItems: async () => [{ amount: 10_000, taxAmount: 0, productId: null }],
         } as never,
       },
       eventId,

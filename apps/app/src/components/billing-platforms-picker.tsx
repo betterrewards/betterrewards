@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
-import { saveBillingPlatformsFn } from "~/server/fns/admin";
+import { saveBillingPlatformsFn } from "~/server/fns/providers";
 
 const PLATFORMS: readonly BillingPlatform[] = ["web", "ios", "android"];
 

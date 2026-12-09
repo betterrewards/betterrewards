@@ -13,7 +13,7 @@ const program: ProgramTerms = {
   duration: { kind: "first_payment" },
   holdDays: 30,
   attributionWindowDays: 30,
-  eligibleStripeProductIds: [],
+  eligibleProductIds: [],
 };
 
 describe("calculateCommission (percent)", () => {
@@ -65,8 +65,8 @@ describe("calculateCommissionableRevenue", () => {
     expect(
       calculateCommissionableRevenue(
         [
-          { amount: 8_000, taxAmount: 800, stripeProductId: "prod_pro" },
-          { amount: 2_000, taxAmount: 0, stripeProductId: "prod_basic" },
+          { amount: 8_000, taxAmount: 800, productId: "prod_pro" },
+          { amount: 2_000, taxAmount: 0, productId: "prod_basic" },
         ],
         [],
       ),
@@ -78,8 +78,8 @@ describe("calculateCommissionableRevenue", () => {
     expect(
       calculateCommissionableRevenue(
         [
-          { amount: -2_500, taxAmount: 0, stripeProductId: "prod_pro" },
-          { amount: 5_000, taxAmount: 0, stripeProductId: "prod_pro" },
+          { amount: -2_500, taxAmount: 0, productId: "prod_pro" },
+          { amount: 5_000, taxAmount: 0, productId: "prod_pro" },
         ],
         [],
       ),
@@ -88,8 +88,8 @@ describe("calculateCommissionableRevenue", () => {
     expect(
       calculateCommissionableRevenue(
         [
-          { amount: -5_000, taxAmount: 0, stripeProductId: "prod_pro" },
-          { amount: 2_500, taxAmount: 0, stripeProductId: "prod_basic" },
+          { amount: -5_000, taxAmount: 0, productId: "prod_pro" },
+          { amount: 2_500, taxAmount: 0, productId: "prod_basic" },
         ],
         [],
       ),
@@ -98,8 +98,8 @@ describe("calculateCommissionableRevenue", () => {
     expect(
       calculateCommissionableRevenue(
         [
-          { amount: -2_500, taxAmount: 0, stripeProductId: "prod_other" },
-          { amount: 5_000, taxAmount: 0, stripeProductId: "prod_pro" },
+          { amount: -2_500, taxAmount: 0, productId: "prod_other" },
+          { amount: 5_000, taxAmount: 0, productId: "prod_pro" },
         ],
         ["prod_pro"],
       ),
@@ -110,8 +110,8 @@ describe("calculateCommissionableRevenue", () => {
     expect(
       calculateCommissionableRevenue(
         [
-          { amount: 8_000, taxAmount: 0, stripeProductId: "prod_pro" },
-          { amount: 4_000, taxAmount: 0, stripeProductId: "prod_other" },
+          { amount: 8_000, taxAmount: 0, productId: "prod_pro" },
+          { amount: 4_000, taxAmount: 0, productId: "prod_other" },
         ],
         ["prod_pro"],
       ),

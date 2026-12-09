@@ -19,7 +19,7 @@ export const storeProvider = pgEnum("store_provider", ["apple_iap", "google_play
 
 /**
  * Subscriptions imported from the App Store (App Store Connect API) and Google Play (one row per
- * base plan). Stripe's catalog stays in stripe_products / stripe_prices.
+ * base plan). The web payment provider's catalog is in web_products / web_prices.
  */
 export const storeProducts = pgTable(
   "store_products",

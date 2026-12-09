@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readClickId, referralMetadata, withReferral } from "../src/index";
+import { classifyStripeEventType, readClickId, referralMetadata, withReferral } from "../src/index";
 
 const clickId = "clk_0123456789abcdef0123456789abcdef";
 
@@ -30,5 +30,25 @@ describe("@betterrewards/stripe helpers", () => {
     );
     const params = { mode: "payment" };
     expect(withReferral(params, null)).toBe(params);
+  });
+});
+
+describe("classifyStripeEventType", () => {
+  it("maps the events the instance handles", () => {
+    expect(classifyStripeEventType("checkout.session.completed")).toBe("checkout_completed");
+    expect(classifyStripeEventType("checkout.session.async_payment_succeeded")).toBe(
+      "checkout_completed",
+    );
+    expect(classifyStripeEventType("invoice.paid")).toBe("invoice_paid");
+    expect(classifyStripeEventType("payment_intent.succeeded")).toBe("payment_intent_succeeded");
+    expect(classifyStripeEventType("charge.refunded")).toBe("charge_refunded");
+    expect(classifyStripeEventType("charge.dispute.created")).toBe("dispute_created");
+    expect(classifyStripeEventType("charge.dispute.closed")).toBe("dispute_closed");
+    expect(classifyStripeEventType("customer.subscription.updated")).toBe("subscription_updated");
+    expect(classifyStripeEventType("customer.subscription.deleted")).toBe("subscription_deleted");
+  });
+
+  it("ignores everything else", () => {
+    expect(classifyStripeEventType("payment_intent.created")).toBe("ignored");
   });
 });

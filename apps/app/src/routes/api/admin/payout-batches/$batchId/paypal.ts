@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { currentUser } from "~/server/auth/session.server";
 import { getContext } from "~/server/context";
 import { errorResponse } from "~/server/http";
-import { payoutBatchPaypalCsv } from "~/server/services/payouts";
+import { payoutBatchPaypalCsv } from "~/server/payout-providers/providers/paypal/batch-file";
 
 const SAFE_BATCH_ID = /^[A-Za-z0-9_-]{1,64}$/;
 

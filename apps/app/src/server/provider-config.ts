@@ -23,7 +23,16 @@ export type StoredProviderConfig = {
   config: Record<string, unknown>;
   /** Opened secrets. Empty when none are stored or they no longer open (AUTH_SECRET changed). */
   secrets: Record<string, string>;
+  /** True when encrypted secrets are present in the database. */
+  hasSecrets: boolean;
+  /** True when stored encrypted secrets could not be decrypted with the current AUTH_SECRET. */
+  undecryptable: boolean;
 };
+
+export type StoredProviderState = Pick<
+  StoredProviderConfig,
+  "enabled" | "mode" | "config" | "hasSecrets"
+>;
 
 export type ProviderSecretEnv = Pick<Env, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">;
 
@@ -45,8 +54,8 @@ export type ProviderKind = keyof typeof KINDS;
 
 export type ProviderConfigStore = {
   read(db: Database, env: ProviderSecretEnv): Promise<StoredProviderConfig | null>;
-  /** Whether it is switched on, without opening secrets (for callers without AUTH_SECRET). */
-  readState(db: Database): Promise<Pick<StoredProviderConfig, "enabled" | "mode"> | null>;
+  /** Whether it is switched on and its non-secret metadata, without opening secrets. */
+  readState(db: Database): Promise<StoredProviderState | null>;
   /** Replaces the stored settings; `secrets` with no values stores none. Audited. */
   write(
     db: Database,
@@ -81,20 +90,35 @@ export function providerConfigStore<K extends ProviderKind>(
     async read(db, env) {
       const [row] = await db.select().from(table).where(eq(table.provider, name));
       if (!row) return null;
+      const opened = openSecrets(env, purpose, row.secretsEncrypted);
       return {
         enabled: row.enabled,
         mode: row.mode === "live" ? "live" : "sandbox",
         config: row.config,
-        secrets: openSecrets(env, purpose, row.secretsEncrypted),
+        secrets: opened.secrets,
+        hasSecrets: Boolean(row.secretsEncrypted),
+        undecryptable: opened.undecryptable,
       };
     },
 
     async readState(db) {
       const [row] = await db
-        .select({ enabled: table.enabled, mode: table.mode })
+        .select({
+          enabled: table.enabled,
+          mode: table.mode,
+          config: table.config,
+          secretsEncrypted: table.secretsEncrypted,
+        })
         .from(table)
         .where(eq(table.provider, name));
-      return row ? { enabled: row.enabled, mode: row.mode === "live" ? "live" : "sandbox" } : null;
+      return row
+        ? {
+            enabled: row.enabled,
+            mode: row.mode === "live" ? "live" : "sandbox",
+            config: row.config,
+            hasSecrets: Boolean(row.secretsEncrypted),
+          }
+        : null;
     },
 
     async write(db, env, input) {
@@ -163,20 +187,22 @@ function openSecrets(
   env: ProviderSecretEnv,
   purpose: string,
   encrypted: string | null | undefined,
-): Record<string, string> {
-  if (!encrypted) return {};
+): { secrets: Record<string, string>; undecryptable: boolean } {
+  if (!encrypted) return { secrets: {}, undecryptable: false };
   const raw = unsealSecret([env.AUTH_SECRET, env.PREVIOUS_AUTH_SECRET], purpose, encrypted);
-  if (!raw) return {};
+  if (!raw) return { secrets: {}, undecryptable: true };
   try {
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
+    if (typeof parsed !== "object" || parsed === null) {
+      return { secrets: {}, undecryptable: true };
+    }
     const out: Record<string, string> = {};
     for (const [key, value] of Object.entries(parsed)) {
       if (typeof value === "string") out[key] = value;
     }
-    return out;
+    return { secrets: out, undecryptable: false };
   } catch {
-    return {};
+    return { secrets: {}, undecryptable: true };
   }
 }
 

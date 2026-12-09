@@ -6,10 +6,6 @@ import { securityHeaderDefaults, withSecurityHeaders } from "~/server/security-h
 import { decryptNetworkSecret, encryptNetworkSecret } from "~/server/services/network";
 import { decryptPayeeDetails, encryptPayeeDetails } from "~/server/services/payees";
 import {
-  decryptStripeSecret,
-  encryptStripeSecret,
-} from "~/server/billing/providers/stripe/credentials";
-import {
   assertSafeOutboundUrl,
   isPrivateOrReservedIp,
   isPublicHttpsUrl,
@@ -172,13 +168,19 @@ describe("crypto rotation and constant-time equality", () => {
   const OLD_SECRET = "a".repeat(32);
   const NEW_SECRET = "b".repeat(32);
 
-  it("decrypts secrets sealed under PREVIOUS_AUTH_SECRET across Stripe, payees, and network", () => {
+  it("decrypts secrets sealed under PREVIOUS_AUTH_SECRET across providers, payees, and network", () => {
     const sealed = sealSecret(OLD_SECRET, "test:purpose", "sensitive");
     expect(unsealSecret([NEW_SECRET, OLD_SECRET], "test:purpose", sealed)).toBe("sensitive");
     expect(unsealSecret([NEW_SECRET], "test:purpose", sealed)).toBeNull();
 
-    const stripeSealed = encryptStripeSecret(OLD_SECRET, "rk_test_1234567890");
-    expect(decryptStripeSecret(NEW_SECRET, stripeSealed, OLD_SECRET)).toBe("rk_test_1234567890");
+    const providerSealed = sealSecret(
+      OLD_SECRET,
+      "betterrewards:billing-providers",
+      JSON.stringify({ apiKey: "rk_test_1234567890" }),
+    );
+    expect(
+      unsealSecret([NEW_SECRET, OLD_SECRET], "betterrewards:billing-providers", providerSealed),
+    ).toBe(JSON.stringify({ apiKey: "rk_test_1234567890" }));
 
     const payeeSealed = encryptPayeeDetails(OLD_SECRET, "alice@paypal.example");
     expect(decryptPayeeDetails([NEW_SECRET, OLD_SECRET], payeeSealed)).toBe("alice@paypal.example");

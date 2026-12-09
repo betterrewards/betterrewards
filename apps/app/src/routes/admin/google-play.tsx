@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
-import { getGooglePlaySetupFn } from "~/server/fns/admin";
+import { getGooglePlaySetupFn } from "~/server/billing/providers/google-play/fns";
 
 export const Route = createFileRoute("/admin/google-play")({
   loader: () => getGooglePlaySetupFn(),

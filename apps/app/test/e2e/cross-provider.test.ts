@@ -98,7 +98,7 @@ describe.skipIf(!hasTestDatabase)("one store payment through two integrations", 
         holdDays: 30,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );

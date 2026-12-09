@@ -9,7 +9,7 @@ import {
   programs,
   referrals,
   settings,
-  stripeEvents,
+  billingEvents,
 } from "~/server/db/schema/index";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
 
@@ -129,12 +129,13 @@ describe.skipIf(!hasTestDatabase)("database schema", () => {
   it("refuses a second row for the same Stripe event id", async () => {
     const event = {
       id: "evt_123",
-      type: "invoice.paid",
-      livemode: false,
-      stripeCreatedAt: new Date(),
+      eventType: "invoice.paid",
+      provider: "stripe" as const,
+      environment: "Sandbox",
+      providerCreatedAt: new Date(),
     };
-    await db.insert(stripeEvents).values(event);
-    expect(await pgErrorCode(db.insert(stripeEvents).values(event))).toBe("23505");
+    await db.insert(billingEvents).values(event);
+    expect(await pgErrorCode(db.insert(billingEvents).values(event))).toBe("23505");
   });
 
   it("checks program rate shapes", async () => {

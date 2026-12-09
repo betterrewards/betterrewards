@@ -16,7 +16,7 @@ export function checkoutLineItemToRevenue(item: {
   return {
     amount: item.amount_total,
     taxAmount: item.amount_tax,
-    stripeProductId: idOf(item.price?.product),
+    productId: idOf(item.price?.product),
   };
 }
 
@@ -38,7 +38,7 @@ export function invoiceLineToRevenue(line: {
   return {
     amount: line.amount - discounts,
     taxAmount: inclusiveTax,
-    stripeProductId: line.pricing?.price_details?.product ?? idOf(line.price?.product) ?? null,
+    productId: line.pricing?.price_details?.product ?? idOf(line.price?.product) ?? null,
   };
 }
 

@@ -50,7 +50,7 @@ async function main() {
         holdDays: 30,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
         isDefault: true,
       },
       ownerId,
@@ -67,7 +67,7 @@ async function main() {
         holdDays: 14,
         attributionWindowDays: 60,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       ownerId,
     );

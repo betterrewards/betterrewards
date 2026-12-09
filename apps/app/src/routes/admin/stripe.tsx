@@ -16,13 +16,13 @@ import { DOCS } from "~/lib/docs";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import {
   checkStripeFn,
-  getStripeSetup,
+  getStripeSetupFn,
   importCatalogFn,
-  retryStripeEventFn,
-} from "~/server/fns/admin";
+} from "~/server/billing/providers/stripe/fns";
+import { retryBillingEventFn } from "~/server/fns/providers";
 
 export const Route = createFileRoute("/admin/stripe")({
-  loader: () => getStripeSetup(),
+  loader: () => getStripeSetupFn(),
   component: StripePage,
 });
 
@@ -32,7 +32,7 @@ function StripePage() {
   const tl = useTranslations("logs");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
-  const data = Route.useLoaderData();
+  const { config: data, events } = Route.useLoaderData();
   const { run, pending } = useAction();
 
   return (
@@ -121,7 +121,7 @@ function StripePage() {
       </div>
 
       <Card title={t("eventLog")} className="mt-4">
-        {data.events.length === 0 ? (
+        {events.length === 0 ? (
           <Empty>{tc("none")}</Empty>
         ) : (
           <Table>
@@ -134,14 +134,14 @@ function StripePage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.events.map((event) => (
+              {events.map((event) => (
                 <TableRow key={event.id}>
                   <TableCell className="text-xs">
                     {formatDateTime(event.receivedAt, locale, timeZone)}
                   </TableCell>
                   <TableCell className="font-mono text-xs">
-                    {event.type}
-                    {event.livemode ? "" : " (test)"}
+                    {event.eventType}
+                    {event.environment === "Production" ? "" : " (test)"}
                   </TableCell>
                   <TableCell>
                     <StatusBadge state={event.status} />
@@ -156,7 +156,9 @@ function StripePage() {
                         variant="ghost"
                         disabled={pending}
                         onClick={() =>
-                          void run(() => retryStripeEventFn({ data: { id: event.id } }))
+                          void run(() =>
+                            retryBillingEventFn({ data: { provider: "stripe", id: event.id } }),
+                          )
                         }
                       >
                         {t("retry")}

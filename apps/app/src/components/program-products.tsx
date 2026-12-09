@@ -14,13 +14,14 @@ import {
   stripePeriod,
 } from "~/lib/referral-discount";
 import { importStoreCatalogFn, syncStoreOffersFn } from "~/server/fns/admin";
+import type { StoreProvider } from "~/server/billing/store";
 import type { StoreOfferView } from "~/server/services/store-offers";
 
 // The products a program pays on and discounts (Stripe, App Store, Google Play), its customer
 // discount (one percentage for the first N months), and what that discount comes to on each
 // selected product. Used by the program form and by onboarding.
 
-export type StripeCatalogProduct = {
+export type WebCatalogProduct = {
   id: string;
   name: string;
   active: boolean;
@@ -114,12 +115,12 @@ export function DiscountFields(props: {
 
 /** Billing periods of everything selected, for wording the discount. */
 export function selectedPeriods(
-  stripeCatalog: StripeCatalogProduct[],
+  webCatalog: WebCatalogProduct[],
   eligible: string[],
   storeCatalog: StoreCatalogProduct[],
   selection: StoreSelection[],
 ): (string | null)[] {
-  const stripe = stripeCatalog
+  const stripe = webCatalog
     .filter((product) => eligible.length === 0 || eligible.includes(product.id))
     .flatMap((product) =>
       product.prices
@@ -220,13 +221,13 @@ function PickerRow(props: {
 }
 
 export function ProgramProductsField(props: {
-  stripeCatalog: StripeCatalogProduct[];
+  webCatalog: WebCatalogProduct[];
   storeCatalog: StoreCatalogProduct[];
-  stores: { apple: boolean; google: boolean };
+  stores: Record<StoreProvider, boolean>;
   eligible: string[];
   onEligible: (ids: string[]) => void;
   /** A Stripe coupon pins the Stripe products. */
-  stripeLocked: boolean;
+  webLocked: boolean;
   selection: StoreSelection[];
   onSelection: (rows: StoreSelection[]) => void;
 }) {
@@ -252,7 +253,7 @@ export function ProgramProductsField(props: {
   // Stripe products by the periods of their prices (a product can sit in several), and store
   // products by their own period.
   const stripeByPeriod = new Map<string, PickOption[]>();
-  for (const product of props.stripeCatalog) {
+  for (const product of props.webCatalog) {
     if (!product.active && !props.eligible.includes(product.id)) continue;
     const byPeriod = new Map<string, string[]>();
     for (const item of product.prices.filter((entry) => entry.active)) {
@@ -350,7 +351,7 @@ export function ProgramProductsField(props: {
     <fieldset className="grid gap-3">
       <legend className="mb-1 text-sm font-medium">{t("products")}</legend>
       <p className="text-xs text-muted-foreground">{t("productsHint")}</p>
-      {props.stripeLocked ? (
+      {props.webLocked ? (
         <p className="text-xs text-muted-foreground">{t("productsLocked")}</p>
       ) : null}
       {periods.map((period) => {
@@ -365,7 +366,7 @@ export function ProgramProductsField(props: {
                 label={t("storeStripe")}
                 chosen={stripe.filter((option) => props.eligible.includes(option.key))}
                 available={stripe.filter((option) => !props.eligible.includes(option.key))}
-                disabled={props.stripeLocked}
+                disabled={props.webLocked}
                 onAdd={(key) => props.onEligible([...props.eligible, key])}
                 onRemove={(key) => props.onEligible(props.eligible.filter((id) => id !== key))}
                 onReplace={(from, to) =>
@@ -379,18 +380,18 @@ export function ProgramProductsField(props: {
         );
       })}
       <div className="grid gap-1 text-xs text-muted-foreground">
-        {props.stripeCatalog.length === 0 ? <p>{t("allProducts")}</p> : null}
+        {props.webCatalog.length === 0 ? <p>{t("allProducts")}</p> : null}
         {props.eligible.length > 0 ? <p>{t("stripeWholeProduct")}</p> : null}
         {anyAppleChosen ? <p>{t("referralProductHint")}</p> : null}
-        {!props.stores.apple ? <p>{t("appleNotConnected")}</p> : null}
-        {!props.stores.google ? <p>{t("googleNotConnected")}</p> : null}
-        {props.stores.apple || props.stores.google ? (
+        {!props.stores.apple_iap ? <p>{t("appleNotConnected")}</p> : null}
+        {!props.stores.google_play ? <p>{t("googleNotConnected")}</p> : null}
+        {props.stores.apple_iap || props.stores.google_play ? (
           props.storeCatalog.length === 0 ? (
             <p>{t("noStoreProducts")}</p>
           ) : null
         ) : null}
       </div>
-      {props.stores.apple || props.stores.google ? (
+      {props.stores.apple_iap || props.stores.google_play ? (
         <div>
           <Button
             type="button"
@@ -420,7 +421,7 @@ export function ProgramProductsField(props: {
 /** What the discount comes to on each selected product, before the stores confirm it. */
 export function DiscountPreview(props: {
   form: DiscountForm;
-  stripeCatalog: StripeCatalogProduct[];
+  webCatalog: WebCatalogProduct[];
   eligible: string[];
   storeCatalog: StoreCatalogProduct[];
   selection: StoreSelection[];
@@ -448,7 +449,7 @@ export function DiscountPreview(props: {
     period ? describeDiscountForPeriods(terms, lang, [period]) : null;
 
   const rows: Row[] = [];
-  for (const product of props.stripeCatalog) {
+  for (const product of props.webCatalog) {
     if (props.eligible.length > 0 && !props.eligible.includes(product.id)) continue;
     for (const item of product.prices.filter((entry) => entry.active)) {
       const period = stripePeriod(item.recurringInterval, item.recurringIntervalCount);

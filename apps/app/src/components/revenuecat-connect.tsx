@@ -6,7 +6,8 @@ import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import type { WithPlatforms } from "~/server/billing/connector";
 import type { RevenueCatPublicView } from "~/server/billing/providers/revenuecat/config";
-import { disconnectRevenueCatFn, saveRevenueCatConfigFn } from "~/server/fns/admin";
+import { saveRevenueCatConfigFn } from "~/server/billing/providers/revenuecat/fns";
+import { disconnectBillingProviderFn } from "~/server/fns/providers";
 
 const REVENUECAT_EXPO_SNIPPET = `// Expo / React Native (@betterrewards/expo + react-native-purchases)
 import { Linking } from "react-native";
@@ -51,20 +52,11 @@ export function RevenueCatConnect({
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await run(
-      () =>
-        saveRevenueCatConfigFn({
-          data: {
-            enabled,
-            mode,
-          },
-        }),
-      tc("saved"),
-    );
+    await run(() => saveRevenueCatConfigFn({ data: { enabled, mode } }), tc("saved"));
   }
 
   async function handleDisconnect() {
-    const res = await run(() => disconnectRevenueCatFn());
+    const res = await run(() => disconnectBillingProviderFn({ data: { provider: "revenuecat" } }));
     if (res?.ok) {
       setEnabled(true);
     }
@@ -127,9 +119,7 @@ export function RevenueCatConnect({
               onClick={() =>
                 void run(
                   () =>
-                    saveRevenueCatConfigFn({
-                      data: { enabled, mode, rotateWebhookSecret: true },
-                    }),
+                    saveRevenueCatConfigFn({ data: { enabled, mode, rotateWebhookSecret: true } }),
                   tc("saved"),
                 )
               }

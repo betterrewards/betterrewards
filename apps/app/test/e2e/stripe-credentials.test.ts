@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import { auditEvents, settings, users } from "~/server/db/schema/index";
+import { auditEvents, billingProviderConfigs, users } from "~/server/db/schema/index";
 import { getAdminOnboardingStatus } from "~/server/services/onboarding";
 import { saveStripeApiKey, saveStripeWebhookSecret } from "~/server/billing/providers/stripe/setup";
 import {
@@ -11,23 +11,22 @@ import {
   type StripeAccount,
 } from "~/server/billing/providers/stripe/account";
 import {
-  decryptStripeSecret,
-  encryptStripeSecret,
   isPublicHttpsUrl,
   readStripeCredentials,
 } from "~/server/billing/providers/stripe/credentials";
+import { sealSecret, unsealSecret } from "~/server/crypto";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
 
 const SECRET = "s".repeat(32);
 const KEY = ["rk", "test", "51Abcdefghijklmnopqrstuvwxyz0123"].join("_"); // split so secret scanners skip the fake key
-const WEBHOOK_URL = "https://rewards.acme.example/api/stripe/webhook";
+const WEBHOOK_URL = "https://rewards.acme.example/api/webhooks/billing/stripe";
 
 describe("stripe credential encryption", () => {
   it("round-trips and refuses a different AUTH_SECRET", () => {
-    const sealed = encryptStripeSecret(SECRET, KEY);
+    const sealed = sealSecret(SECRET, "betterrewards:billing-providers", KEY);
     expect(sealed).not.toContain(KEY);
-    expect(decryptStripeSecret(SECRET, sealed)).toBe(KEY);
-    expect(decryptStripeSecret("x".repeat(32), sealed)).toBeNull();
+    expect(unsealSecret(SECRET, "betterrewards:billing-providers", sealed)).toBe(KEY);
+    expect(unsealSecret("x".repeat(32), "betterrewards:billing-providers", sealed)).toBeNull();
   });
 
   it("only treats public https addresses as reachable by Stripe", () => {
@@ -68,7 +67,7 @@ function fakeAccount(options: {
         options.ensure?.(input) ?? { status: "created", id: "we_1", secret: "whsec_created123456" }
       );
     },
-    listCatalog: unused,
+    listWebCatalog: unused,
     createCoupon: unused,
     createPromotionCode: unused,
     setPromotionCodeActive: unused,
@@ -94,13 +93,7 @@ describe.skipIf(!hasTestDatabase)("connecting Stripe from the setup page", () =>
     await drop();
   });
   beforeEach(async () => {
-    await db.update(settings).set({
-      stripeApiKeyEncrypted: null,
-      stripeApiKeyLast4: null,
-      stripeWebhookSecretEncrypted: null,
-      stripeWebhookEndpointId: null,
-      stripePermissions: null,
-    });
+    await db.delete(billingProviderConfigs).where(eq(billingProviderConfigs.provider, "stripe"));
   });
 
   it("rejects secret keys, malformed keys and keys Stripe refuses, storing nothing", async () => {
@@ -135,10 +128,14 @@ describe.skipIf(!hasTestDatabase)("connecting Stripe from the setup page", () =>
     expect(result.missingPermissions).toEqual([]);
     expect(calls).toEqual([{ existingId: null, haveSecret: false }]);
 
-    const [row] = await db.select().from(settings);
-    expect(row?.stripeApiKeyEncrypted).not.toContain("rk_");
-    expect(row?.stripeWebhookSecretEncrypted).not.toContain("whsec_");
-    expect(row?.stripeWebhookEndpointId).toBe("we_1");
+    const [row] = await db
+      .select()
+      .from(billingProviderConfigs)
+      .where(eq(billingProviderConfigs.provider, "stripe"));
+    expect(row?.secretsEncrypted).toBeTruthy();
+    expect(row?.secretsEncrypted).not.toContain("rk_");
+    expect(row?.secretsEncrypted).not.toContain("whsec_");
+    expect(row?.config.webhookEndpointId).toBe("we_1");
 
     expect(await readStripeCredentials(db, env)).toMatchObject({
       apiKey: KEY,
@@ -148,7 +145,7 @@ describe.skipIf(!hasTestDatabase)("connecting Stripe from the setup page", () =>
       webhookSecretSource: "database",
       undecryptable: false,
     });
-    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(true);
+    expect((await getAdminOnboardingStatus(db)).billingProviders.stripe).toBe(true);
     const audits = await db
       .select()
       .from(auditEvents)
@@ -174,7 +171,7 @@ describe.skipIf(!hasTestDatabase)("connecting Stripe from the setup page", () =>
       {
         db,
         env,
-        webhookUrl: "http://localhost:3000/api/stripe/webhook",
+        webhookUrl: "http://localhost:3000/api/webhooks/billing/stripe",
         accountFor: () => local.account,
       },
       { apiKey: KEY, actorUserId: "usr_o" },

@@ -3,6 +3,7 @@ import {
   type AppStoreNotificationUrls,
   createAppStoreConnectClient,
 } from "@betterrewards/apple-iap";
+import { billingWebhookUrl } from "../../connector";
 import type { Database } from "../../../db/index";
 import { ServiceError } from "../../../services/errors";
 import { type AppleIapEnv, readAppleIapConfig } from "./config";
@@ -64,7 +65,7 @@ export async function checkAppleNotificationUrls(
   if (!appId) return null;
   const current = await client.getNotificationUrls(appId);
   return {
-    webhookUrl: new URL("/api/webhooks/apple", appUrl).toString(),
+    webhookUrl: billingWebhookUrl(appUrl, "apple_iap"),
     current,
     missing: [
       ...(current.production ? [] : ["production" as const]),

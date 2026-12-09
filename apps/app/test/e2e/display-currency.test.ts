@@ -71,8 +71,7 @@ describe.skipIf(!hasTestDatabase)("display currency", () => {
 
   const jobDeps = (): JobDeps => ({
     db,
-    gateway: null,
-    account: null,
+    promotionCodes: null,
     network: null,
     mailer: null,
     appUrl: null,
@@ -117,7 +116,7 @@ describe.skipIf(!hasTestDatabase)("display currency", () => {
         holdDays: 30,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );

@@ -12,11 +12,9 @@ import {
 } from "~/lib/referral-discount";
 import { AppStoreConnectApiError } from "@betterrewards/apple-iap";
 import { GooglePlayApiError } from "@betterrewards/google-play";
-import {
-  classifyStoreError,
-  googlePlayOfferId,
-  pickPricePoint,
-} from "~/server/services/store-offers";
+import { pickPricePoint } from "~/server/billing/providers/apple-iap/store";
+import { googlePlayOfferId } from "~/server/billing/providers/google-play/store";
+import { classifyStoreError } from "~/server/billing/store";
 
 const months = (n: number) =>
   n === 1

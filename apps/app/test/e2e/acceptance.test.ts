@@ -9,7 +9,7 @@ import {
   payouts,
   referralCodes,
   referrals,
-  stripeEvents,
+  billingEvents,
   users,
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
@@ -94,7 +94,7 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
         holdDays: 30,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: ["prod_pro"],
+        webProductIds: ["prod_pro"],
       },
       "usr_owner",
     );
@@ -188,7 +188,7 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
     expect(await entries()).toHaveLength(1);
 
     // Customer data from Stripe is not retained after processing.
-    const [stored] = await db.select().from(stripeEvents).where(eq(stripeEvents.id, event.id));
+    const [stored] = await db.select().from(billingEvents).where(eq(billingEvents.id, event.id));
     expect(stored).toMatchObject({ status: "processed", payload: null });
   });
 
@@ -289,7 +289,7 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
       clock,
     );
     await expect(deliver(early)).rejects.toThrow(/retrying/);
-    const [failed] = await db.select().from(stripeEvents).where(eq(stripeEvents.id, early.id));
+    const [failed] = await db.select().from(billingEvents).where(eq(billingEvents.id, early.id));
     expect(failed?.status).toBe("failed");
 
     // A customer with no referral yet may be one whose first payment is still on its way

@@ -85,7 +85,7 @@ fi
 docker rm -f "$LISTENER" >/dev/null 2>&1 || true
 # Host network: the app port is published on loopback only (APP_BIND defaults to 127.0.0.1).
 docker run -d --name "$LISTENER" --network host -e STRIPE_API_KEY "$STRIPE_CLI" listen \
-  --forward-to "$forward_to/api/stripe/webhook" \
+  --forward-to "$forward_to/api/webhooks/billing/stripe" \
   --events checkout.session.completed,checkout.session.async_payment_succeeded,invoice.paid,charge.refunded,charge.refund.updated,charge.dispute.created,charge.dispute.closed,customer.subscription.updated,customer.subscription.deleted \
   >/dev/null
 for _ in $(seq 1 30); do

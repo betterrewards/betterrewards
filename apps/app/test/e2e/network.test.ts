@@ -250,7 +250,7 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
           holdDays: 30,
           attributionWindowDays: 60,
           discount: null,
-          eligibleStripeProductIds: [],
+          webProductIds: [],
         },
         "usr_owner",
       );
@@ -725,7 +725,7 @@ describe.skipIf(!hasTestDatabase)(
           holdDays: 30,
           attributionWindowDays: 30,
           discount: null,
-          eligibleStripeProductIds: [],
+          webProductIds: [],
         },
         "usr_owner",
       );

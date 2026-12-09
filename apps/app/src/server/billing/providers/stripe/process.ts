@@ -1,4 +1,5 @@
-import { classifyStripeEventType, type NormalizedPayment } from "@betterrewards/core";
+import type { NormalizedPayment } from "@betterrewards/core";
+import { classifyStripeEventType } from "@betterrewards/stripe";
 import { and, eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
 import {
@@ -15,7 +16,7 @@ import {
   voidReversals,
 } from "../../ledger";
 import type { Database, Transaction as Tx } from "../../../db/index";
-import { clicks, promotionCodes, referrals, stripeEvents } from "../../../db/schema/index";
+import { billingEvents, clicks, promotionCodes, referrals } from "../../../db/schema/index";
 import { recordAttributionCheck } from "../../../services/install";
 import { loadPartnerTerms } from "../../../services/terms";
 import type { StripeGateway } from "./gateway";
@@ -68,7 +69,10 @@ function requireGateway(deps: ProcessDeps): StripeGateway {
  * On success the stored payload is cleared so no Stripe customer data is retained.
  */
 export async function processStripeEvent(deps: ProcessDeps, eventId: string): Promise<Outcome> {
-  const [row] = await deps.db.select().from(stripeEvents).where(eq(stripeEvents.id, eventId));
+  const [row] = await deps.db
+    .select()
+    .from(billingEvents)
+    .where(and(eq(billingEvents.id, eventId), eq(billingEvents.provider, "stripe")));
   if (!row) return { result: "unknown_event" };
   if (row.status === "processed" || row.status === "ignored") return { result: "already_done" };
   const event = row.payload as Stripe.Event | null;
@@ -77,7 +81,7 @@ export async function processStripeEvent(deps: ProcessDeps, eventId: string): Pr
   try {
     const outcome = await dispatch(deps, event);
     await deps.db
-      .update(stripeEvents)
+      .update(billingEvents)
       .set({
         status: outcome.result === "ignored" ? "ignored" : "processed",
         outcome,
@@ -85,13 +89,13 @@ export async function processStripeEvent(deps: ProcessDeps, eventId: string): Pr
         payload: null,
         processedAt: deps.now(),
       })
-      .where(eq(stripeEvents.id, eventId));
+      .where(eq(billingEvents.id, eventId));
     return outcome;
   } catch (error) {
     await deps.db
-      .update(stripeEvents)
+      .update(billingEvents)
       .set({ status: "failed", error: error instanceof Error ? error.message : String(error) })
-      .where(eq(stripeEvents.id, eventId));
+      .where(eq(billingEvents.id, eventId));
     throw error;
   }
 }
@@ -188,7 +192,7 @@ async function resolveReferral(
         .from(promotionCodes)
         .where(
           and(
-            inArray(promotionCodes.stripePromotionCodeId, signals.promotionCodeIds),
+            inArray(promotionCodes.externalId, signals.promotionCodeIds),
             eq(promotionCodes.active, true),
           ),
         )
@@ -233,16 +237,15 @@ async function recordEarning(
   const terms = await loadPartnerTerms(tx, input.referral.partnerId);
   if (!terms) return { result: "skipped", reason: "partner_missing" };
   // Each line is recorded without tax, and counts unless the program pays on other products.
-  const eligible = new Set(terms.program.eligibleStripeProductIds);
+  const eligible = new Set(terms.program.eligibleProductIds);
   const earned = await recordLedgerEarning(tx, {
     referral: input.referral,
     terms,
     payment: input.payment,
     items: input.payment.lineItems.map((line) => ({
-      productId: line.stripeProductId ?? null,
+      productId: line.productId ?? null,
       amount: Math.max(0, line.amount - line.taxAmount),
-      eligible:
-        eligible.size === 0 || line.stripeProductId == null || eligible.has(line.stripeProductId),
+      eligible: eligible.size === 0 || line.productId == null || eligible.has(line.productId),
     })),
     eventId: input.eventId,
     now: deps.now(),
@@ -432,7 +435,7 @@ async function handlePaymentIntentSucceeded(
   };
 
   const productId = pi.metadata?.br_product_id?.trim() || null;
-  const lineItems = [{ amount, taxAmount: 0, stripeProductId: productId }];
+  const lineItems = [{ amount, taxAmount: 0, productId }];
 
   return deps.db.transaction(async (tx) => {
     const { referral, decision } = await resolveReferral(tx, {
@@ -521,10 +524,14 @@ async function handleDisputeClosed(
 
   return deps.db.transaction(async (tx) => {
     const opened = await tx
-      .select({ id: stripeEvents.id, status: stripeEvents.status })
-      .from(stripeEvents)
+      .select({ id: billingEvents.id, status: billingEvents.status })
+      .from(billingEvents)
       .where(
-        and(eq(stripeEvents.objectId, dispute.id), eq(stripeEvents.type, "charge.dispute.created")),
+        and(
+          eq(billingEvents.provider, "stripe"),
+          eq(billingEvents.objectId, dispute.id),
+          eq(billingEvents.eventType, "charge.dispute.created"),
+        ),
       );
     if (!opened.some((event) => event.status === "processed")) {
       // Stripe does not order events: wait for the dispute's opening to be processed first.
@@ -599,12 +606,12 @@ async function handleRefundUpdated(deps: ProcessDeps, refund: RefundPayload): Pr
         ? []
         : (
             await tx
-              .select({ id: stripeEvents.id })
-              .from(stripeEvents)
+              .select({ id: billingEvents.id })
+              .from(billingEvents)
               .where(
                 and(
-                  inArray(stripeEvents.id, sourceIds),
-                  eq(stripeEvents.type, "charge.dispute.created"),
+                  inArray(billingEvents.id, sourceIds),
+                  eq(billingEvents.eventType, "charge.dispute.created"),
                 ),
               )
           ).map((event) => event.id),

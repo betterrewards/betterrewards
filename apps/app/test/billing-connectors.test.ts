@@ -1,7 +1,26 @@
 import { billingProviderSchema } from "@betterrewards/protocol";
 import { describe, expect, it } from "vitest";
+import {
+  BILLING_PROVIDER_PREFERENCE,
+  billingProviderInfo,
+  firstBillingProvider,
+  isAppOnlyBilling,
+  perBillingProvider,
+  primaryBillingProvider,
+  readyBillingProviders,
+} from "~/lib/billing-providers";
 import { isReady } from "~/server/billing/connector";
-import { billingConnector, billingConnectors, perProvider } from "~/server/billing/connectors";
+import {
+  billingConnector,
+  billingConnectorForConversion,
+  billingConnectorForQueue,
+  billingConnectors,
+  isBillingProvider,
+  perProvider,
+} from "~/server/billing/connectors";
+import { queuesAfterRequest } from "~/server/jobs/serverless";
+import { QUEUES } from "~/server/queue";
+import { isCrossProviderCustomerKey } from "~/server/billing/ledger";
 import { defaultBillingPlatforms } from "~/server/billing/platforms";
 import type { JobDeps } from "~/server/jobs/index";
 import {
@@ -54,5 +73,126 @@ describe("billing connector registry", () => {
     expect(isReady({ connected: true, verified: true, mode: "live" })).toBe(true);
     expect(isReady({ connected: true, verified: false, mode: "live" })).toBe(false);
     expect(isReady({ connected: false, verified: true, mode: "sandbox" })).toBe(false);
+  });
+
+  it("exposes unified webhook and mobile conversion capabilities on registered connectors", () => {
+    for (const connector of billingConnectors()) {
+      expect(isBillingProvider(connector.id)).toBe(true);
+      expect(connector.webhook).toHaveProperty("ingest");
+    }
+    expect(isBillingProvider("paddle")).toBe(false);
+    expect(billingConnectorForConversion("ios")?.id).toBe("apple_iap");
+    expect(billingConnectorForConversion("android")?.id).toBe("google_play");
+  });
+
+  it("builds each connector on its client-safe entry", () => {
+    for (const connector of billingConnectors()) {
+      const info = billingProviderInfo(connector.id);
+      expect(connector).toMatchObject({
+        id: info.id,
+        label: info.label,
+        tracking: info.tracking,
+        adminPath: info.adminPath,
+      });
+      expect(connector.defaultPlatforms).toEqual(info.defaultPlatforms);
+    }
+  });
+
+  it("gives every provider the same setup actions", () => {
+    for (const connector of billingConnectors()) {
+      expect(connector.admin).toHaveProperty("view");
+      expect(connector.events).toHaveProperty("list");
+      // A provider with settings validates them with its own schema.
+      expect(connector.admin.save?.input.safeParse({}).success ?? false).toBe(false);
+    }
+    // What each one offers beyond that is declared, not assumed.
+    const offers = perProvider((connector) => ({
+      save: Boolean(connector.admin.save),
+      disconnect: "disconnect" in connector.admin,
+      test: "test" in connector.admin,
+      sync: Boolean(connector.sync),
+      inbox: Boolean(connector.inbox),
+      retry: "retry" in connector.events,
+      promotionCodes: "promotionCodes" in connector,
+    }));
+    expect(offers).toEqual({
+      stripe: {
+        save: true,
+        disconnect: false,
+        test: true,
+        sync: false,
+        inbox: true,
+        retry: true,
+        promotionCodes: true,
+      },
+      apple_iap: {
+        save: true,
+        disconnect: true,
+        test: true,
+        sync: true,
+        inbox: false,
+        retry: false,
+        promotionCodes: false,
+      },
+      google_play: {
+        save: true,
+        disconnect: true,
+        test: true,
+        sync: true,
+        inbox: false,
+        retry: false,
+        promotionCodes: false,
+      },
+      revenuecat: {
+        save: true,
+        disconnect: true,
+        test: false,
+        sync: false,
+        inbox: false,
+        retry: false,
+        promotionCodes: false,
+      },
+    });
+  });
+
+  it("works every connector's event inbox from its own queue, with its follow-ups", () => {
+    const handlers = createJobHandlers({} as JobDeps);
+    for (const connector of billingConnectors()) {
+      if (!connector.inbox) continue;
+      expect(billingConnectorForQueue(connector.inbox.queue)?.id).toBe(connector.id);
+      expect(TICK_QUEUE_ORDER).toContain(connector.inbox.queue);
+      expect(handlers[connector.inbox.queue]).toBeTypeOf("function");
+      expect(queuesAfterRequest(new Set([connector.inbox.queue]))).toEqual(
+        expect.arrayContaining([connector.inbox.queue, ...connector.inbox.followUps]),
+      );
+    }
+    expect(billingConnectorForQueue(QUEUES.stripeEvent)?.id).toBe("stripe");
+    expect(billingConnectorForQueue(QUEUES.notification)).toBeUndefined();
+  });
+
+  it("prefers providers in one order, whatever is connected", () => {
+    expect([...BILLING_PROVIDER_PREFERENCE].toSorted()).toEqual(
+      [...billingProviderSchema.options].toSorted(),
+    );
+    const none = perBillingProvider(() => false);
+    expect(primaryBillingProvider(none)).toBe("stripe");
+    expect(isAppOnlyBilling(none)).toBe(false);
+    const stores = { ...none, apple_iap: true, google_play: true };
+    expect(readyBillingProviders(stores)).toEqual(["apple_iap", "google_play"]);
+    expect(primaryBillingProvider(stores)).toBe("apple_iap");
+    expect(isAppOnlyBilling(stores)).toBe(true);
+    expect(primaryBillingProvider({ ...stores, revenuecat: true })).toBe("revenuecat");
+    expect(primaryBillingProvider({ ...stores, stripe: true })).toBe("stripe");
+    expect(isAppOnlyBilling({ ...stores, stripe: true })).toBe(false);
+    expect(firstBillingProvider("web")).toBe("stripe");
+    expect(firstBillingProvider("app")).toBe("revenuecat");
+  });
+
+  it("detects cross-provider twin customer keys without hardcoding provider names", () => {
+    expect(isCrossProviderCustomerKey("rc:orig_123", "apple:orig_123")).toBe(true);
+    expect(isCrossProviderCustomerKey("apple:orig_123", "rc:orig_123")).toBe(true);
+    expect(isCrossProviderCustomerKey("gplay:tok_old", "gplay:tok_new")).toBe(false);
+    expect(isCrossProviderCustomerKey("rc:orig_123", "apple:orig_999")).toBe(false);
+    expect(isCrossProviderCustomerKey("cus_123", "apple:cus_123")).toBe(false);
   });
 });

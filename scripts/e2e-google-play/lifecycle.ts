@@ -275,7 +275,7 @@ async function readPurchase(token: string) {
 async function deliver(path: string, payload: string) {
   const receivedAt = new Date().toISOString();
   record(RECORD_EVENTS, { receivedAt, path, body: payload });
-  const query = path === "/api/webhooks/google-play" ? `?token=${WEBHOOK_TOKEN}` : "";
+  const query = path === "/api/webhooks/billing/google_play" ? `?token=${WEBHOOK_TOKEN}` : "";
   const response = await fetch(`${APP}${path}${query}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -409,7 +409,7 @@ async function relayOnce() {
       ack.push(ackId);
       continue;
     }
-    const response = await deliver("/api/webhooks/google-play", JSON.stringify(envelope));
+    const response = await deliver("/api/webhooks/billing/google_play", JSON.stringify(envelope));
     notifications.push(`${index} ${type}`);
     console.info(
       `  purchase ${index} (${buyer.purchases[index]?.productId}): ${type} -> ${response.status}`,
@@ -902,7 +902,7 @@ if (!failed && !OBSERVE && !CHARGEBACK && process.env.RECORD_FIXTURE) {
           : "Google Play test subscription bought on a device: app report, upgrade, renewals, a refund with revoke before approval",
       EVENTS_FILE: RECORD_EVENTS,
       GOOGLE_API_FILE: RECORD_GOOGLE_API,
-      WEBHOOK_PATH: `/api/webhooks/google-play,/api/track/conversion,${SYNC_PATH}`,
+      WEBHOOK_PATH: `/api/webhooks/billing/google_play,/api/track/conversion,${SYNC_PATH}`,
       PARTNER_EMAILS: buyer.partner,
       LIVE_DATABASE_URL: process.env.RECORD_DATABASE_URL,
       TEST_DATABASE_URL: process.env.RECORD_DATABASE_URL,

@@ -1,5 +1,5 @@
 import { convertMinorUnits, createId, DISPLAY_CURRENCIES } from "@betterrewards/core";
-import { upsertProductSchema } from "@betterrewards/protocol";
+import { payoutProviderSchema, upsertProductSchema } from "@betterrewards/protocol";
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -11,41 +11,21 @@ import {
 } from "../services/analytics";
 import { adminChecklist, listAuditEvents, listConversions } from "../services/insights";
 import {
-  disconnectAppleIapConfig,
-  getAppleIapPublicView,
-  readAppleIapConfig,
-  saveAppleIapConfig,
-  testAppleIapConnection,
-} from "../billing/providers/apple-iap/config";
+  billingProviderInfo,
+  perBillingProvider,
+  primaryBillingProvider,
+} from "../../lib/billing-providers";
 import {
-  listBillingProviderEvents,
-  syncAppleNotificationHistory,
-} from "../billing/providers/apple-iap/process";
-import { syncGooglePlayReconciliation } from "../billing/providers/google-play/process";
-import {
-  disconnectGooglePlayConfig,
-  getGooglePlayPublicView,
-  readGooglePlayConfig,
-  saveGooglePlayConfig,
-  testGooglePlayConnection,
-} from "../billing/providers/google-play/config";
+  promotionCodeIssuer,
+  readBillingConnections,
+  resolveStoreApis,
+  storeAppIdentifiers,
+  storeConnections,
+} from "../billing/connectors";
 import { getAppLinkSettings, saveAppLinkSettings } from "../services/app-links";
 import { getAppStoreListing, syncAppStoreListing } from "../services/store-info";
-import { readBillingPlatforms, saveBillingPlatforms } from "../billing/platforms";
-import {
-  disconnectRevenueCatConfig,
-  getRevenueCatPublicView,
-  saveRevenueCatConfig,
-} from "../billing/providers/revenuecat/config";
 import { requireOwner, requireStaff } from "../auth/session.server";
-import { getContext, getStripe, invalidateStripe, stripeWebhookUrl } from "../context";
-import { createStripeAccount } from "../billing/providers/stripe/account";
-import { createStripeClient } from "../billing/providers/stripe/gateway";
-import {
-  saveStripeApiKey,
-  saveStripeWebhookSecret,
-  stripeConnectionView,
-} from "../billing/providers/stripe/setup";
+import { getContext } from "../context";
 import {
   addLegacyParams,
   checkShortLink,
@@ -68,15 +48,8 @@ import { payeeCurrency, readDisplayCurrency } from "../services/exchange-rates";
 import { getPayeeDetails, payeeDetailsByUser } from "../services/payees";
 import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
 import { getJobsHealth } from "../services/jobs-health";
-import { checkStripe, importCatalog } from "../services/catalog";
 import { importStoreCatalog, listStoreProducts } from "../services/store-catalog";
 import { enqueueStoreOfferSync, listStoreOffers } from "../services/store-offers";
-import { resolveStoreClients } from "../billing/store-clients";
-import {
-  type AppleNotificationCheck,
-  checkAppleNotificationUrls,
-  listAppleApps,
-} from "../billing/providers/apple-iap/setup";
 import { installCheckCode } from "../services/install";
 import { invitePartners } from "../services/invites";
 import { enqueueNetworkSync, networkInUse } from "../services/network";
@@ -99,18 +72,8 @@ import {
   payoutPreview,
   queueMissingMethodEmails,
 } from "../services/payouts";
-import {
-  disconnectPayoutProvider,
-  generateAndSaveWiseScaKey,
-  getPayoutProvidersView,
-  savePayPalConfig,
-  saveWiseConfig,
-} from "../payout-providers/config";
-import {
-  executeBatchViaProvider,
-  syncSubmittedPayouts,
-  testPayoutProviderConnection,
-} from "../payout-providers/service";
+import { getPayoutProvidersView } from "../payout-providers/registry";
+import { executeBatchViaProvider, syncSubmittedPayouts } from "../payout-providers/service";
 import {
   createProgram,
   listPrograms,
@@ -124,17 +87,15 @@ import {
   countPendingPartners,
   countUnpaidPayouts,
   getSettings,
-  listCatalog,
+  listWebCatalog,
   listEntries,
   listPartners,
   listPayoutBatches,
-  listStripeEvents,
   listWebhooks,
   partnerDetail,
   payableSummary,
 } from "../services/queries";
 import { endpointSecret, OUTBOUND_EVENT_TYPES, sendTestWebhook } from "../services/webhooks";
-import { HANDLED_STRIPE_EVENTS } from "@betterrewards/core";
 
 const analyticsQuerySchema = z.object({
   days: z.coerce
@@ -199,16 +160,17 @@ const durationSchema = programInputSchema.shape.duration;
 export const getOverview = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
   const { db, env } = getContext();
-  const { account } = await getStripe();
   const now = new Date();
-  const [overview, checklist, report, readiness, payoutStats, jobsHealth] = await Promise.all([
-    adminOverview(db, now),
-    adminChecklist(db),
-    analyticsReport(db, { days: 30, now }),
-    getAdminOnboardingStatus(db, env),
-    payoutPreview(db),
-    getJobsHealth(db),
-  ]);
+  const [overview, checklist, report, readiness, payoutStats, jobsHealth, connections] =
+    await Promise.all([
+      adminOverview(db, now),
+      adminChecklist(db),
+      analyticsReport(db, { days: 30, now }),
+      getAdminOnboardingStatus(db, env),
+      payoutPreview(db),
+      getJobsHealth(db),
+      readBillingConnections(db, env),
+    ]);
   return {
     ...overview,
     jobsHealth,
@@ -216,20 +178,15 @@ export const getOverview = createServerFn({ method: "GET" }).handler(async () =>
     payoutBlockedCount: new Set(payoutStats.missingMethod.map((row) => row.partnerId)).size,
     checklist,
     readiness: {
-      stripeDone: readiness.stripeDone,
-      appleDone: readiness.appleDone,
-      googlePlayDone: readiness.googlePlayDone,
-      revenueCatDone: readiness.revenueCatDone,
+      billingProviders: readiness.billingProviders,
       billingDone: readiness.billingDone,
       installDone: readiness.installDone,
       attributionDone: readiness.attributionDone,
       mobileEventsDone: readiness.mobileEventsDone,
       launchReady: readiness.launchReady,
     },
-    stripeConnected: account !== null,
-    appleConnected: readiness.appleDone,
-    googlePlayConnected: readiness.googlePlayDone,
-    revenueCatConnected: readiness.revenueCatDone,
+    /** Saved and switched on (proven or not), per billing provider. */
+    billingConnected: perBillingProvider((provider) => connections[provider].connected),
     topPartners: report.byPartner
       .filter((partner) => partner.clicks > 0 || partner.customers > 0)
       .slice(0, 5),
@@ -304,7 +261,7 @@ export const createPartnerFn = createServerFn({ method: "POST" })
     const ctx = getContext();
     const partnerId = await createPartner(
       ctx.db,
-      (await getStripe()).account,
+      await promotionCodeIssuer(getContext()),
       { ...data, externalId: data.externalId || null },
       user.id,
     );
@@ -342,9 +299,16 @@ export const setPartnerStatusFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
-    await setPartnerStatus(ctx.db, (await getStripe()).account, data.id, data.status, user.id, {
-      reason: data.reason ?? null,
-    });
+    await setPartnerStatus(
+      ctx.db,
+      await promotionCodeIssuer(getContext()),
+      data.id,
+      data.status,
+      user.id,
+      {
+        reason: data.reason ?? null,
+      },
+    );
     if (data.status === "approved") {
       await ctx.jobs.send(
         QUEUES.notification,
@@ -383,15 +347,15 @@ export const addReferralCodeFn = createServerFn({ method: "POST" })
   });
 
 export const mapPromotionCodeFn = createServerFn({ method: "POST" })
-  .validator(id.extend({ stripePromotionCodeId: z.string().regex(/^promo_[A-Za-z0-9]+$/) }))
+  .validator(id.extend({ externalId: z.string().regex(/^promo_[A-Za-z0-9]+$/) }))
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
     await mapPromotionCode(
       ctx.db,
-      (await getStripe()).account,
+      await promotionCodeIssuer(getContext()),
       data.id,
-      data.stripePromotionCodeId,
+      data.externalId,
       user.id,
     );
   });
@@ -401,7 +365,11 @@ export const createPromotionCodeFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireStaff();
     const ctx = getContext();
-    const result = await ensurePromotionCode(ctx.db, (await getStripe()).account, data.id);
+    const result = await ensurePromotionCode(
+      ctx.db,
+      await promotionCodeIssuer(getContext()),
+      data.id,
+    );
     if (!result) {
       throw new ServiceError(
         "not_available",
@@ -418,13 +386,13 @@ export const getPrograms = createServerFn({ method: "GET" }).handler(async () =>
   const ctx = getContext();
   const [programs, catalog, codeIssues] = await Promise.all([
     listPrograms(ctx.db),
-    listCatalog(ctx.db),
+    listWebCatalog(ctx.db),
     programCodeIssues(ctx.db, new Date()),
   ]);
   const [store, offers, stores] = await Promise.all([
     listStoreProducts(ctx.db),
     listStoreOffers(ctx.db),
-    storeConnections(),
+    storeConnections(ctx.db, ctx.env),
   ]);
   return {
     appUrl: ctx.env.APP_URL,
@@ -437,21 +405,16 @@ export const getPrograms = createServerFn({ method: "GET" }).handler(async () =>
     catalog,
     storeCatalog: store,
     stores,
-    stripeConfigured: (await getStripe()).account !== null,
+    /** Programs can get a coupon and partner promotion codes in the payment provider. */
+    promotionCodesAvailable: (await promotionCodeIssuer(ctx)) !== null,
   };
 });
-
-/** Which stores the catalog import and the offer sync can reach. */
-async function storeConnections() {
-  const clients = await resolveStoreClients(getContext().db, getContext().env);
-  return { apple: clients.apple !== null, google: clients.google !== null };
-}
 
 /** Imports the App Store and Google Play subscriptions (whichever are connected). */
 export const importStoreCatalogFn = createServerFn({ method: "POST" }).handler(async () => {
   const user = await requireStaff();
   const ctx = getContext();
-  return importStoreCatalog(ctx.db, await resolveStoreClients(ctx.db, ctx.env), user.id);
+  return importStoreCatalog(ctx.db, await resolveStoreApis(ctx.db, ctx.env), user.id);
 });
 
 /** Retries a program's store offers (failed ones are made again, live ones are kept). */
@@ -468,7 +431,12 @@ export const createProgramFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
-    const programId = await createProgram(ctx.db, (await getStripe()).account, data, user.id);
+    const programId = await createProgram(
+      ctx.db,
+      await promotionCodeIssuer(getContext()),
+      data,
+      user.id,
+    );
     await enqueueNetworkSync(ctx.db, ctx.jobs);
     await enqueueStoreOfferSync(ctx.db, ctx.jobs, programId);
     return programId;
@@ -501,7 +469,7 @@ export const archiveProgramFn = createServerFn({ method: "POST" })
     const ctx = getContext();
     const { changed } = await setProgramArchived(
       ctx.db,
-      (await getStripe()).account,
+      await promotionCodeIssuer(getContext()),
       data.id,
       data.archived,
       user.id,
@@ -559,15 +527,8 @@ export const getAdminNav = createServerFn({ method: "GET" }).handler(async () =>
   const status = await getAdminOnboardingStatus(db, env);
   return {
     // "Integrations" opens the provider the owner actually uses.
-    integrationsHome: status.stripeDone
-      ? ("/admin/stripe" as const)
-      : status.revenueCatDone
-        ? ("/admin/revenuecat" as const)
-        : status.appleDone
-          ? ("/admin/apple" as const)
-          : status.googlePlayDone
-            ? ("/admin/google-play" as const)
-            : ("/admin/stripe" as const),
+    integrationsHome: billingProviderInfo(primaryBillingProvider(status.billingProviders))
+      .adminPath,
     showNetwork: network || networkApplications > 0,
     activePartners,
     pendingPartners,
@@ -584,7 +545,13 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
     listPayoutBatches(ctx.db),
     payableSummary(ctx.db),
     payoutPreview(ctx.db),
-    getPayoutProvidersView(ctx.db, ctx.env, ctx.env.APP_URL),
+    getPayoutProvidersView({
+      db: ctx.db,
+      env: ctx.env,
+      jobs: ctx.jobs,
+      appUrl: ctx.env.APP_URL,
+      canEdit: viewer.role === "owner",
+    }),
   ]);
   const userIds = [
     ...batches.flatMap((batch) => batch.payouts.flatMap((p) => (p.userId ? [p.userId] : []))),
@@ -730,74 +697,14 @@ export const markPayoutFailedFn = createServerFn({ method: "POST" })
     );
   });
 
-// --- Payout Providers (Owner-only configuration & API execution) --------------------------------
-
-export const savePayPalProviderFn = createServerFn({ method: "POST" })
-  .validator(
-    z.object({
-      enabled: z.boolean(),
-      mode: z.enum(["sandbox", "live"]),
-      clientId: z.string().trim().max(256).nullable().optional(),
-      clientSecret: z.string().trim().max(256).nullable().optional(),
-      webhookId: z.string().trim().max(128).nullable().optional(),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const owner = await requireOwner();
-    const ctx = getContext();
-    await savePayPalConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
-    return { ok: true } as const;
-  });
-
-export const saveWiseProviderFn = createServerFn({ method: "POST" })
-  .validator(
-    z.object({
-      enabled: z.boolean(),
-      mode: z.enum(["sandbox", "live"]),
-      apiToken: z.string().trim().max(512).nullable().optional(),
-      profileId: z.string().trim().max(64).nullable().optional(),
-      sourceCurrency: z.string().trim().max(8).nullable().optional(),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const owner = await requireOwner();
-    const ctx = getContext();
-    await saveWiseConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
-    return { ok: true } as const;
-  });
-
-export const generateWiseScaKeyFn = createServerFn({ method: "POST" }).handler(async () => {
-  const owner = await requireOwner();
-  const ctx = getContext();
-  return generateAndSaveWiseScaKey(ctx.db, ctx.env, owner.id);
-});
-
-export const disconnectPayoutProviderFn = createServerFn({ method: "POST" })
-  .validator(z.object({ provider: z.enum(["paypal", "wise"]) }))
-  .handler(async ({ data }) => {
-    const owner = await requireOwner();
-    const ctx = getContext();
-    await disconnectPayoutProvider(ctx.db, ctx.env, data.provider, owner.id);
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
-    return { ok: true } as const;
-  });
-
-export const testPayoutProviderFn = createServerFn({ method: "POST" })
-  .validator(z.object({ provider: z.enum(["paypal", "wise"]) }))
-  .handler(async ({ data }) => {
-    await requireOwner();
-    const ctx = getContext();
-    return testPayoutProviderConnection({ db: ctx.db, env: ctx.env }, data.provider);
-  });
+// --- Payout channels: API execution (setup actions are in fns/providers.ts) -------------------
 
 /** Owner-only: submits eligible pending payouts in a batch through PayPal or Wise API. */
 export const executeBatchPayoutsFn = createServerFn({ method: "POST" })
   .validator(
     z.object({
       batchId: z.string().min(1).max(64),
-      provider: z.enum(["paypal", "wise"]),
+      provider: payoutProviderSchema,
       payoutIds: z.array(z.string().min(1).max(64)).max(500).optional(),
     }),
   )
@@ -827,66 +734,23 @@ export const syncPayoutStatusFn = createServerFn({ method: "POST" })
     );
   });
 
-// --- Stripe -------------------------------------------------------------------------------------
-
-export const getStripeSetup = createServerFn({ method: "GET" }).handler(async () => {
-  const viewer = await requireStaff();
-  const ctx = getContext();
-  const { account, credentials } = await getStripe(ctx);
-  // The first visit runs the read-only check, so the page never asks for what it can find out.
-  if (account) {
-    const [before] = await ctx.db
-      .select({ checkedAt: settings.stripePermissionsCheckedAt })
-      .from(settings);
-    if (!before?.checkedAt) {
-      await checkStripe(ctx.db, account).catch((error: unknown) => {
-        console.warn("[stripe] first permission check failed", error);
-      });
-    }
-  }
-  const [config] = await ctx.db.select().from(settings);
-  const [events, catalog, platforms] = await Promise.all([
-    listStripeEvents(ctx.db, 50),
-    listCatalog(ctx.db),
-    readBillingPlatforms(ctx.db, "stripe"),
-  ]);
-  return {
-    connection: stripeConnectionView(ctx.env.APP_URL, credentials, viewer.role === "owner"),
-    appUrl: ctx.env.APP_URL,
-    businessName: config?.businessName ?? "",
-    webhookUrl: stripeWebhookUrl(ctx.env.APP_URL),
-    requiredEvents: HANDLED_STRIPE_EVENTS,
-    apiKeyConfigured: credentials.apiKey !== null,
-    webhookSecretConfigured: credentials.webhookSecret !== null,
-    permissions: config?.stripePermissions ?? null,
-    checkedAt: config?.stripePermissionsCheckedAt ?? null,
-    events,
-    catalog,
-    platforms,
-  };
-});
-
 /** What the install page needs: the snippet's origin, a test code and the last check. */
 export const getInstallFn = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
   const ctx = getContext();
-  const [[config], programRows, app, apple, googlePlay] = await Promise.all([
+  const [[config], programRows, app, storeApps] = await Promise.all([
     ctx.db.select().from(settings),
     listPrograms(ctx.db),
     getAppLinkSettings(ctx.db),
-    // Only to suggest the app's identifiers; a store connection that cannot be read is skipped.
-    readAppleIapConfig(ctx.db, ctx.env).catch(() => null),
-    readGooglePlayConfig(ctx.db, ctx.env).catch(() => null),
+    // Only to suggest the app's identifiers.
+    storeAppIdentifiers(ctx.db, ctx.env),
   ]);
   return {
     appUrl: ctx.env.APP_URL,
     trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
     appLinks: {
       settings: app,
-      suggested: {
-        iosBundleId: apple?.bundleId ?? null,
-        androidPackageName: googlePlay?.packageName ?? null,
-      },
+      suggested: { iosBundleId: storeApps.ios, androidPackageName: storeApps.android },
       trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
       appUrl: ctx.env.APP_URL,
       canEdit: viewer.role === "owner",
@@ -974,75 +838,6 @@ export const checkShortLinkFn = createServerFn({ method: "POST" }).handler(async
   await requireOwner();
   return checkShortLink(getContext().db, { fetch: globalThis.fetch, now: new Date() });
 });
-
-export const checkStripeFn = createServerFn({ method: "POST" }).handler(async () => {
-  await requireStaff();
-  const ctx = getContext();
-  const { account } = await getStripe(ctx);
-  if (!account) throw new ServiceError("stripe_not_configured", "No Stripe key is set");
-  const report = await checkStripe(ctx.db, account);
-  await enqueueNetworkSync(ctx.db, ctx.jobs);
-  return report;
-});
-
-export const importCatalogFn = createServerFn({ method: "POST" }).handler(async () => {
-  const user = await requireStaff();
-  const ctx = getContext();
-  const { account } = await getStripe(ctx);
-  if (!account) throw new ServiceError("stripe_not_configured", "No Stripe key is set");
-  return importCatalog(ctx.db, account, user.id);
-});
-
-/** Connects Stripe from the setup page: validate, store encrypted, create the webhook. */
-export const saveStripeKeyFn = createServerFn({ method: "POST" })
-  .validator(z.object({ apiKey: z.string().trim().min(1).max(300) }))
-  .handler(async ({ data }) => {
-    const owner = await requireOwner();
-    const ctx = getContext();
-    const webhookUrl = stripeWebhookUrl(ctx.env.APP_URL);
-    try {
-      const account = createStripeAccount(createStripeClient(data.apiKey), webhookUrl);
-      const outcome = await saveStripeApiKey(
-        {
-          db: ctx.db,
-          env: ctx.env,
-          webhookUrl,
-          accountFor: () => account,
-        },
-        { apiKey: data.apiKey, actorUserId: owner.id },
-      );
-      // Best-effort initial catalog import so product filters & onboarding count are ready immediately.
-      await importCatalog(ctx.db, account, owner.id).catch(() => {});
-      await enqueueNetworkSync(ctx.db, ctx.jobs);
-      return outcome;
-    } finally {
-      invalidateStripe();
-    }
-  });
-
-export const saveStripeWebhookSecretFn = createServerFn({ method: "POST" })
-  .validator(z.object({ secret: z.string().trim().min(1).max(300) }))
-  .handler(async ({ data }) => {
-    const owner = await requireOwner();
-    const ctx = getContext();
-    try {
-      await saveStripeWebhookSecret(
-        { db: ctx.db, env: ctx.env },
-        { secret: data.secret, actorUserId: owner.id },
-      );
-      await enqueueNetworkSync(ctx.db, ctx.jobs);
-    } finally {
-      invalidateStripe();
-    }
-    return { ok: true } as const;
-  });
-
-export const retryStripeEventFn = createServerFn({ method: "POST" })
-  .validator(id)
-  .handler(async ({ data }) => {
-    await requireStaff();
-    await getContext().jobs.send(QUEUES.stripeEvent, { eventId: data.id });
-  });
 
 // --- Outbound webhooks --------------------------------------------------------------------------
 
@@ -1200,216 +995,4 @@ export const removeAdminFn = createServerFn({ method: "POST" })
       subjectType: "user",
       subjectId: data.id,
     });
-  });
-
-// --- Apple App Store (iOS StoreKit 2) -----------------------------------------------------------
-
-export const getAppleIapSetupFn = createServerFn({ method: "GET" }).handler(async () => {
-  const viewer = await requireStaff();
-  const ctx = getContext();
-  const [config, platforms, events] = await Promise.all([
-    getAppleIapPublicView(ctx.db, ctx.env, ctx.env.APP_URL),
-    readBillingPlatforms(ctx.db, "apple_iap"),
-    listBillingProviderEvents(ctx.db, "apple_iap", 50),
-  ]);
-  return {
-    config: { ...config, platforms },
-    events,
-    canEdit: viewer.role === "owner",
-  };
-});
-
-export const saveAppleIapConfigFn = createServerFn({ method: "POST" })
-  .validator(
-    z.object({
-      enabled: z.boolean(),
-      mode: z.enum(["sandbox", "live"]),
-      bundleId: z.string().trim().max(255).nullable().optional(),
-      keyId: z.string().trim().max(64).nullable().optional(),
-      issuerId: z.string().trim().max(128).nullable().optional(),
-      privateKeyPem: z.string().trim().max(8192).nullable().optional(),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const owner = await requireOwner();
-    const ctx = getContext();
-    await saveAppleIapConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
-    const cfg = await readAppleIapConfig(ctx.db, ctx.env);
-    let notifications: AppleNotificationCheck | null = null;
-    if (cfg.key && cfg.bundleId && cfg.enabled) {
-      // Best effort, like Stripe's: the catalog is ready when the owner sets up a program, and
-      // the owner hears if Apple keeps no notification history (read only: their URLs stay).
-      await importStoreCatalog(ctx.db, await resolveStoreClients(ctx.db, ctx.env), owner.id).catch(
-        () => null,
-      );
-      notifications = await checkAppleNotificationUrls(ctx.db, ctx.env, ctx.env.APP_URL).catch(
-        () => null,
-      );
-    }
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
-    return { ok: true as const, notifications };
-  });
-
-/** Apps the App Store Connect API key can see, to pick the bundle id. */
-export const listAppleAppsFn = createServerFn({ method: "POST" }).handler(async () => {
-  await requireOwner();
-  const ctx = getContext();
-  return listAppleApps(ctx.db, ctx.env);
-});
-
-export const disconnectAppleIapFn = createServerFn({ method: "POST" }).handler(async () => {
-  const owner = await requireOwner();
-  const ctx = getContext();
-  await disconnectAppleIapConfig(ctx.db, ctx.env, owner.id);
-  await enqueueNetworkSync(ctx.db, ctx.jobs);
-  return { ok: true } as const;
-});
-
-export const testAppleIapConnectionFn = createServerFn({ method: "POST" }).handler(async () => {
-  await requireOwner();
-  const ctx = getContext();
-  return testAppleIapConnection(ctx.db, ctx.env);
-});
-
-export const syncAppleIapHistoryFn = createServerFn({ method: "POST" }).handler(async () => {
-  await requireOwner();
-  const ctx = getContext();
-  return syncAppleNotificationHistory({
-    db: ctx.db,
-    env: ctx.env,
-    jobs: ctx.jobs,
-  });
-});
-
-// --- Google Play Billing (Android) --------------------------------------------------------------
-
-export const getGooglePlaySetupFn = createServerFn({ method: "GET" }).handler(async () => {
-  const viewer = await requireStaff();
-  const ctx = getContext();
-  const canEdit = viewer.role === "owner";
-  const [config, platforms, events] = await Promise.all([
-    getGooglePlayPublicView(ctx.db, ctx.env, ctx.env.APP_URL, canEdit),
-    readBillingPlatforms(ctx.db, "google_play"),
-    listBillingProviderEvents(ctx.db, "google_play", 50),
-  ]);
-  return {
-    config: { ...config, platforms },
-    events,
-    canEdit,
-  };
-});
-
-export const saveGooglePlayConfigFn = createServerFn({ method: "POST" })
-  .validator(
-    z.object({
-      enabled: z.boolean(),
-      mode: z.enum(["sandbox", "live"]),
-      packageName: z.string().trim().max(255).nullable().optional(),
-      serviceAccountJson: z.string().trim().max(16_384).nullable().optional(),
-      webhookToken: z.string().trim().max(256).nullable().optional(),
-      rotateWebhookToken: z.boolean().optional(),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const owner = await requireOwner();
-    const ctx = getContext();
-    await saveGooglePlayConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
-    // Best effort: the base plans are ready when the owner sets up a program.
-    if (data.enabled) {
-      await importStoreCatalog(ctx.db, await resolveStoreClients(ctx.db, ctx.env), owner.id).catch(
-        () => null,
-      );
-    }
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
-    return { ok: true } as const;
-  });
-
-export const disconnectGooglePlayFn = createServerFn({ method: "POST" }).handler(async () => {
-  const owner = await requireOwner();
-  const ctx = getContext();
-  await disconnectGooglePlayConfig(ctx.db, ctx.env, owner.id);
-  await enqueueNetworkSync(ctx.db, ctx.jobs);
-  return { ok: true } as const;
-});
-
-export const testGooglePlayConnectionFn = createServerFn({ method: "POST" }).handler(async () => {
-  await requireOwner();
-  const ctx = getContext();
-  return testGooglePlayConnection(ctx.db, ctx.env);
-});
-
-export const syncGooglePlayFn = createServerFn({ method: "POST" }).handler(async () => {
-  await requireOwner();
-  const ctx = getContext();
-  return syncGooglePlayReconciliation({
-    db: ctx.db,
-    env: ctx.env,
-    jobs: ctx.jobs,
-  });
-});
-
-// --- RevenueCat (iOS + Android) -----------------------------------------------------------------
-
-export const getRevenueCatSetupFn = createServerFn({ method: "GET" }).handler(async () => {
-  const viewer = await requireStaff();
-  const ctx = getContext();
-  const canEdit = viewer.role === "owner";
-  const [config, platforms, events] = await Promise.all([
-    getRevenueCatPublicView(ctx.db, ctx.env, ctx.env.APP_URL, canEdit),
-    readBillingPlatforms(ctx.db, "revenuecat"),
-    listBillingProviderEvents(ctx.db, "revenuecat", 50),
-  ]);
-  return {
-    config: { ...config, platforms },
-    events,
-    canEdit,
-  };
-});
-
-export const saveRevenueCatConfigFn = createServerFn({ method: "POST" })
-  .validator(
-    z.object({
-      enabled: z.boolean(),
-      mode: z.enum(["sandbox", "live"]),
-      webhookSecret: z.string().trim().max(256).nullable().optional(),
-      rotateWebhookSecret: z.boolean().optional(),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const owner = await requireOwner();
-    const ctx = getContext();
-    await saveRevenueCatConfig(ctx.db, ctx.env, { ...data, actorUserId: owner.id });
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
-    return { ok: true } as const;
-  });
-
-export const disconnectRevenueCatFn = createServerFn({ method: "POST" }).handler(async () => {
-  const owner = await requireOwner();
-  const ctx = getContext();
-  await disconnectRevenueCatConfig(ctx.db, ctx.env, owner.id);
-  await enqueueNetworkSync(ctx.db, ctx.jobs);
-  return { ok: true } as const;
-});
-
-/** Platform selection is independent of credentials so environment-managed providers can use it. */
-export const saveBillingPlatformsFn = createServerFn({ method: "POST" })
-  .validator(
-    z.object({
-      provider: z.enum(["stripe", "apple_iap", "google_play", "revenuecat"]),
-      platforms: z
-        .array(z.enum(["web", "ios", "android"]))
-        .min(1)
-        .max(3),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const owner = await requireOwner();
-    const ctx = getContext();
-    const platforms = await saveBillingPlatforms(ctx.db, {
-      provider: data.provider,
-      platforms: data.platforms,
-      actorUserId: owner.id,
-    });
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
-    return { ok: true as const, platforms };
   });

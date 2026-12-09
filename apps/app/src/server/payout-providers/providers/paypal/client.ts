@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import { formatMinorUnits, paypalRecipient } from "@betterrewards/core";
-import { ServiceError } from "../services/errors";
+import { formatMinorUnits } from "@betterrewards/core";
+import { ServiceError } from "../../../services/errors";
 import type {
-  PayPalResolvedConfig,
   PayoutProviderClient,
   ProviderConnectionTestResult,
   ProviderSubmitResult,
@@ -10,7 +9,9 @@ import type {
   ResolvedPayoutInstruction,
   SubmittedPayoutRecord,
   VerifiedProviderWebhookEvent,
-} from "./types";
+} from "../../types";
+import type { PayPalResolvedConfig } from "./config";
+import { paypalRecipient } from "./csv";
 
 const PAYPAL_BASE = {
   sandbox: "https://api-m.sandbox.paypal.com",

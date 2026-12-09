@@ -12,13 +12,13 @@ import { programStoreOffers } from "../db/schema/index";
 type DiscountProgram = {
   id: string;
   discountBps: number | null;
-  stripeCouponId: string | null;
+  couponId: string | null;
   appleOfferId: string | null;
   googlePlayOfferId: string | null;
 };
 
 const hasOwnSource = (program: DiscountProgram) =>
-  Boolean(program.stripeCouponId || program.appleOfferId || program.googlePlayOfferId);
+  Boolean(program.couponId || program.appleOfferId || program.googlePlayOfferId);
 
 /** Ids of the programs whose discount can be given today. */
 export async function liveDiscountProgramIds(

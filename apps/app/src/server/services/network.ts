@@ -50,7 +50,7 @@ import {
   sum,
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import type { BillingConnectorEnv } from "../billing/connector";
+import type { BillingConnectorEnv } from "../billing/connectors";
 import { billingConnectors, readBillingConnections } from "../billing/connectors";
 import { readBillingPlatformsMap } from "../billing/platforms";
 import type { Database } from "../db/index";
@@ -71,11 +71,11 @@ import {
   users,
 } from "../db/schema/index";
 import { DEFAULT_NETWORK_URL, isAllowedNetworkUrl } from "../env";
-import { type PayoutProviderEnv } from "../payout-providers/config";
 import { API_PAYOUT_PROVIDERS, payeeMethodsFor } from "../../lib/payout-channels";
-import { getEnabledPayoutProviders } from "../payout-providers/registry";
+import { getEnabledPayoutProviders, type PayoutProviderEnv } from "../payout-providers/registry";
+import { resolveProviderEnv } from "../provider-env";
 import { type JobSender, QUEUES } from "../queue";
-import type { StripeAccount } from "../billing/providers/stripe/account";
+import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { balances } from "./ledger";
@@ -697,34 +697,7 @@ export async function instanceCapabilitiesSnapshot(
   deps: Pick<NetworkDeps, "authSecret" | "env"> = {},
 ): Promise<InstanceCapabilities> {
   const authSecret = deps.env?.AUTH_SECRET ?? deps.authSecret;
-  const fullEnv = authSecret
-    ? {
-        AUTH_SECRET: authSecret,
-        PREVIOUS_AUTH_SECRET: deps.env?.PREVIOUS_AUTH_SECRET,
-        STRIPE_API_KEY: deps.env?.STRIPE_API_KEY,
-        STRIPE_WEBHOOK_SECRET: deps.env?.STRIPE_WEBHOOK_SECRET,
-        APPLE_IAP_KEY_ID: deps.env?.APPLE_IAP_KEY_ID,
-        APPLE_IAP_ISSUER_ID: deps.env?.APPLE_IAP_ISSUER_ID,
-        APPLE_IAP_BUNDLE_ID: deps.env?.APPLE_IAP_BUNDLE_ID,
-        APPLE_IAP_PRIVATE_KEY: deps.env?.APPLE_IAP_PRIVATE_KEY,
-        APPLE_IAP_MODE: deps.env?.APPLE_IAP_MODE ?? ("sandbox" as const),
-        GOOGLE_PLAY_PACKAGE_NAME: deps.env?.GOOGLE_PLAY_PACKAGE_NAME,
-        GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: deps.env?.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON,
-        GOOGLE_PLAY_WEBHOOK_TOKEN: deps.env?.GOOGLE_PLAY_WEBHOOK_TOKEN,
-        GOOGLE_PLAY_MODE: deps.env?.GOOGLE_PLAY_MODE ?? ("sandbox" as const),
-        REVENUECAT_WEBHOOK_SECRET: deps.env?.REVENUECAT_WEBHOOK_SECRET,
-        REVENUECAT_MODE: deps.env?.REVENUECAT_MODE ?? ("sandbox" as const),
-        PAYPAL_CLIENT_ID: deps.env?.PAYPAL_CLIENT_ID,
-        PAYPAL_CLIENT_SECRET: deps.env?.PAYPAL_CLIENT_SECRET,
-        PAYPAL_WEBHOOK_ID: deps.env?.PAYPAL_WEBHOOK_ID,
-        PAYPAL_MODE: deps.env?.PAYPAL_MODE ?? ("sandbox" as const),
-        WISE_API_TOKEN: deps.env?.WISE_API_TOKEN,
-        WISE_PROFILE_ID: deps.env?.WISE_PROFILE_ID,
-        WISE_SCA_PRIVATE_KEY: deps.env?.WISE_SCA_PRIVATE_KEY,
-        WISE_SOURCE_CURRENCY: deps.env?.WISE_SOURCE_CURRENCY,
-        WISE_MODE: deps.env?.WISE_MODE ?? ("sandbox" as const),
-      }
-    : null;
+  const fullEnv = authSecret ? resolveProviderEnv(authSecret, deps.env) : null;
 
   const [[config], clickReferralCount, platforms, connections] = await Promise.all([
     db.select().from(settings).limit(1),
@@ -1016,7 +989,7 @@ export async function decideNetworkApplication(
   db: Database,
   input: { id: string; decision: "approved" | "rejected"; actorUserId: string },
   now = new Date(),
-  account: StripeAccount | null = null,
+  promotions: PromotionCodeIssuer | null = null,
 ): Promise<{ created: string[] }> {
   if (input.decision === "approved") {
     const [target] = await db
@@ -1049,7 +1022,7 @@ export async function decideNetworkApplication(
     .limit(1);
   if (!known) return { created: [] };
   return {
-    created: await linkApprovedApplications(db, account, {
+    created: await linkApprovedApplications(db, promotions, {
       profileId: application.profileId,
       email: known.email,
       name: known.name,
@@ -1065,7 +1038,7 @@ export async function decideNetworkApplication(
  */
 async function linkApprovedApplications(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   input: { profileId: string; email: string; name: string; now: Date },
 ): Promise<string[]> {
   const approved = await db
@@ -1105,7 +1078,7 @@ async function linkApprovedApplications(
       if (!program || !isProgramOpen(program, input.now)) continue;
       partnerId = await createPartner(
         db,
-        account,
+        promotions,
         {
           name: input.name,
           email: input.email,
@@ -1348,7 +1321,7 @@ async function networkPublicKey(config: NetworkConfig, deps: NetworkDeps): Promi
  */
 export async function completeConsent(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   config: NetworkConfig | null,
   input: { assertion: string; state: string | undefined },
   deps: NetworkDeps = {},
@@ -1385,7 +1358,7 @@ export async function completeConsent(
   }
 
   const email = assertion.email.toLowerCase();
-  const created = await linkApprovedApplications(db, account, {
+  const created = await linkApprovedApplications(db, promotions, {
     profileId: assertion.profileId,
     email,
     name: assertion.displayName,

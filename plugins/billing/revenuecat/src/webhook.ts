@@ -1,29 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
+import { currencyExponent } from "@betterrewards/core";
 
 export const REVENUECAT_REFERRAL_ATTRIBUTE = "betterrewards_referral";
 
 const CLICK_ID_PATTERN = /^clk_[0-9a-f]{32}$/;
-
-const ZERO_DECIMAL_CURRENCIES = new Set([
-  "bif",
-  "clp",
-  "djf",
-  "gnf",
-  "jpy",
-  "kmf",
-  "krw",
-  "mga",
-  "pyg",
-  "rwf",
-  "ugx",
-  "vnd",
-  "vuv",
-  "xaf",
-  "xof",
-  "xpf",
-]);
-
-const THREE_DECIMAL_CURRENCIES = new Set(["bhd", "jod", "kwd", "omr", "tnd"]);
 
 export type RevenueCatSubscriberAttribute = {
   value: string | null;
@@ -241,11 +221,7 @@ export function extractRevenueCatCustomerEmail(event: RevenueCatEvent): string |
 /** Converts a RevenueCat major-unit decimal price into ISO minor units (e.g. $4.99 -> 499, ¥500 -> 500). */
 export function revenueCatAmountToMinor(amount: number, currency: string): number {
   if (!Number.isFinite(amount)) return 0;
-  const code = currency.trim().toLowerCase();
-  const abs = Math.abs(amount);
-  if (ZERO_DECIMAL_CURRENCIES.has(code)) return Math.round(abs);
-  if (THREE_DECIMAL_CURRENCIES.has(code)) return Math.round(abs * 1000);
-  return Math.round(abs * 100);
+  return Math.round(Math.abs(amount) * 10 ** currencyExponent(currency));
 }
 
 /** Primary referral customer key for a RevenueCat subscriber/subscription. */

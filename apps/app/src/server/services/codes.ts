@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index";
 import { partners, promotionCodes, referralCodes } from "../db/schema/index";
-import type { StripeAccount } from "../billing/providers/stripe/account";
+import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 
 // A partner may choose their code when applying. It becomes both the `?via=` referral code
 // (lowercase) and, for programs with a discount, the Stripe promotion code (uppercase). Stripe
@@ -16,7 +16,7 @@ export const customCodeSchema = z
 /** Free across referral codes, promotion codes, other applicants and the Stripe account. */
 export async function isCodeAvailable(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   rawCode: string,
 ): Promise<boolean> {
   const code = rawCode.trim().toLowerCase();
@@ -26,9 +26,9 @@ export async function isCodeAvailable(
     db.$count(partners, sql`lower(${partners.requestedCode}) = ${code}`),
   ]);
   if (referral > 0 || promo > 0 || requested > 0) return false;
-  if (!account) return true;
+  if (!promotions) return true;
   try {
-    return !(await account.isPromotionCodeTaken(code.toUpperCase()));
+    return !(await promotions.isPromotionCodeTaken(code.toUpperCase()));
   } catch (error) {
     // Promotion code access is optional, so a key without it must not block applications.
     console.warn("[codes] could not check the code in Stripe", error);

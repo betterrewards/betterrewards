@@ -19,9 +19,8 @@ import {
   referralCodes,
   referrals,
   settings,
-  stripeEvents,
-  stripePrices,
-  stripeProducts,
+  webPrices,
+  webProducts,
   users,
   webhookDeliveries,
   webhookEndpoints,
@@ -145,7 +144,6 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     newReferrals,
     joinedPartners,
     pendingPartners,
-    recentEvents,
     ledger,
     referralSeries,
     applications,
@@ -164,19 +162,6 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     db.$count(referrals, gte(referrals.createdAt, since)),
     db.$count(partners, and(eq(partners.status, "approved"), gte(partners.createdAt, since))),
     db.$count(partners, eq(partners.status, "pending")),
-    db
-      .select({
-        id: stripeEvents.id,
-        type: stripeEvents.type,
-        status: stripeEvents.status,
-        result: sql<string | null>`${stripeEvents.outcome}->>'result'`,
-        reason: sql<string | null>`${stripeEvents.outcome}->>'reason'`,
-        error: stripeEvents.error,
-        receivedAt: stripeEvents.receivedAt,
-      })
-      .from(stripeEvents)
-      .orderBy(desc(stripeEvents.receivedAt))
-      .limit(8),
     dailyLedger(db, { from: since }),
     dailyReferrals(db, since),
     db
@@ -211,7 +196,7 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
         holdDays: programs.holdDays,
         attributionWindowDays: programs.attributionWindowDays,
         discountBps: programs.discountBps,
-        stripeCouponId: programs.stripeCouponId,
+        couponId: programs.couponId,
         appleOfferId: programs.appleOfferId,
         googlePlayOfferId: programs.googlePlayOfferId,
         networkListed: programs.networkListed,
@@ -266,13 +251,12 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     joinedPartners,
     pendingPartners,
     pendingNetworkApplications,
-    recentEvents,
     applications,
     // The owner sees a discount nothing can give yet marked as not live (see discount-live).
     activePrograms: await (async () => {
       const live = await liveDiscountProgramIds(db, activePrograms);
       return activePrograms.map(
-        ({ stripeCouponId: _c, appleOfferId: _a, googlePlayOfferId: _g, ...p }) => ({
+        ({ couponId: _c, appleOfferId: _a, googlePlayOfferId: _g, ...p }) => ({
           ...p,
           discountLive: live.has(p.id),
         }),
@@ -427,11 +411,11 @@ export async function listEntries(
     ? await db
         .select({
           entryId: commissionEntryItems.entryId,
-          name: stripeProducts.name,
+          name: webProducts.name,
           productId: commissionEntryItems.productId,
         })
         .from(commissionEntryItems)
-        .leftJoin(stripeProducts, eq(stripeProducts.id, commissionEntryItems.productId))
+        .leftJoin(webProducts, eq(webProducts.id, commissionEntryItems.productId))
         .where(
           inArray(
             commissionEntryItems.entryId,
@@ -507,28 +491,11 @@ export async function payableSummary(db: Database) {
     .then((result) => result.rows);
 }
 
-export async function listStripeEvents(db: Database, limit = 50) {
-  return db
-    .select({
-      id: stripeEvents.id,
-      type: stripeEvents.type,
-      status: stripeEvents.status,
-      result: sql<string | null>`${stripeEvents.outcome}->>'result'`,
-      reason: sql<string | null>`${stripeEvents.outcome}->>'reason'`,
-      error: stripeEvents.error,
-      livemode: stripeEvents.livemode,
-      receivedAt: stripeEvents.receivedAt,
-    })
-    .from(stripeEvents)
-    .orderBy(desc(stripeEvents.receivedAt))
-    .limit(limit);
-}
-
 /** Stripe products with their prices (amount and billing period, for discount previews). */
-export async function listCatalog(db: Database) {
+export async function listWebCatalog(db: Database) {
   const [products, prices] = await Promise.all([
-    db.select().from(stripeProducts).orderBy(asc(stripeProducts.name)),
-    db.select().from(stripePrices).orderBy(asc(stripePrices.unitAmount)),
+    db.select().from(webProducts).orderBy(asc(webProducts.name)),
+    db.select().from(webPrices).orderBy(asc(webPrices.unitAmount)),
   ]);
   return products.map((product) => ({
     ...product,
@@ -570,22 +537,13 @@ export async function listWebhooks(db: Database) {
 
 /** The settings page's data. Never the stored (encrypted) Stripe credentials. */
 export async function getSettings(db: Database) {
-  const [stored] = await db.select().from(settings);
-  const row = stored ? withoutStoredSecrets(stored) : undefined;
+  const [row] = await db.select().from(settings);
   const team = await db
     .select({ id: users.id, email: users.email, name: users.name, role: users.role })
     .from(users)
     .where(inArray(users.role, ["owner", "admin"]))
     .orderBy(asc(users.createdAt));
   return { settings: row ?? null, team };
-}
-
-/** Drops the encrypted credential columns, which only the server needs to read. */
-export function withoutStoredSecrets<T extends Record<string, unknown>>(
-  row: T,
-): Omit<T, "stripeApiKeyEncrypted" | "stripeWebhookSecretEncrypted"> {
-  const { stripeApiKeyEncrypted: _key, stripeWebhookSecretEncrypted: _secret, ...rest } = row;
-  return rest;
 }
 
 // ---------------------------------------------------------------------------------------------

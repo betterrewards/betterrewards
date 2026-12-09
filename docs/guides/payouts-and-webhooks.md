@@ -67,8 +67,8 @@ environment variables take precedence when set.
 
 | Channel | Partners can choose | Setup |
 |---|---|---|
-| PayPal Payouts API | PayPal (email or 13-character Payer ID) | Client ID and Secret of a PayPal Business app, Sandbox or Live, **Test connection**. Optional Webhook ID with `https://<APP_URL>/api/webhooks/paypal` registered in the PayPal Developer Dashboard |
-| Wise API | Local bank transfer (USD ACH, EUR IBAN, GBP, AUD, CAD, CNY business SWIFT, other SWIFT; no Wise account needed), Wise email, Alipay (CNY) | API token, Sandbox or Live, business profile id (**Test connection** lists them), and an RSA SCA key pair generated in betterrewards whose public key you upload to Wise. Optional `https://<APP_URL>/api/webhooks/wise` for `transfers#state-change` |
+| PayPal Payouts API | PayPal (email or 13-character Payer ID) | Client ID and Secret of a PayPal Business app, Sandbox or Live, **Test connection**. Optional Webhook ID with `https://<APP_URL>/api/webhooks/payouts/paypal` registered in the PayPal Developer Dashboard |
+| Wise API | Local bank transfer (USD ACH, EUR IBAN, GBP, AUD, CAD, CNY business SWIFT, other SWIFT; no Wise account needed), Wise email, Alipay (CNY) | API token, Sandbox or Live, business profile id (**Test connection** lists them), and an RSA SCA key pair generated in betterrewards whose public key you upload to Wise. Optional `https://<APP_URL>/api/webhooks/payouts/wise` for `transfers#state-change` |
 
 Partners only see the methods the enabled channels can pay. With no channel enabled, every
 method is offered and you pay by hand.

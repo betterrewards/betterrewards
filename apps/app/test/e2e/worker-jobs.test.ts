@@ -11,7 +11,7 @@ import {
   commissionEntries,
   payouts,
   referrals,
-  stripeEvents,
+  billingEvents,
   users,
   webhookDeliveries,
   webhookEndpoints,
@@ -44,8 +44,7 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
 
   const deps = (): JobDeps => ({
     db,
-    gateway: null,
-    account: null,
+    promotionCodes: null,
     network: null,
     mailer: null,
     appUrl: null,
@@ -94,7 +93,7 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
         holdDays: 10,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       "usr_owner",
     );
@@ -209,11 +208,12 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
   });
 
   it("maintenance re-enqueues Stripe events that were never processed", async () => {
-    await db.insert(stripeEvents).values({
+    await db.insert(billingEvents).values({
       id: "evt_stalled",
-      type: "invoice.paid",
-      livemode: false,
-      stripeCreatedAt: clock,
+      eventType: "invoice.paid",
+      provider: "stripe",
+      environment: "Sandbox",
+      providerCreatedAt: clock,
       receivedAt: new Date(clock.getTime() - 10 * 60 * 1000),
     });
     sent.length = 0;

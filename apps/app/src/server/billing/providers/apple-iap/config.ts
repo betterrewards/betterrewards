@@ -1,3 +1,4 @@
+import type { AppleIapEnv } from "./env";
 import {
   AppleAppStoreApiError,
   type AppleEnvironment,
@@ -7,13 +8,13 @@ import {
   normalizePem,
 } from "@betterrewards/apple-iap";
 import type { Database } from "../../../db/index";
-import type { Env } from "../../../env";
 import {
   assertNotManagedByEnvironment,
   configString,
   type ProviderMode,
   providerConfigStore,
 } from "../../../provider-config";
+import { billingWebhookUrl } from "../../connector";
 import { ServiceError } from "../../../services/errors";
 
 // The App Store connection: the app's bundle id and one App Store Connect API Team key (App
@@ -25,16 +26,7 @@ const store = providerConfigStore("billing", "apple_iap");
 
 export type BillingMode = ProviderMode;
 
-export type AppleIapEnv = Pick<
-  Env,
-  | "AUTH_SECRET"
-  | "PREVIOUS_AUTH_SECRET"
-  | "APPLE_IAP_KEY_ID"
-  | "APPLE_IAP_ISSUER_ID"
-  | "APPLE_IAP_BUNDLE_ID"
-  | "APPLE_IAP_PRIVATE_KEY"
-  | "APPLE_IAP_MODE"
->;
+export type { AppleIapEnv };
 
 /** An App Store Connect API Team key. */
 export type AppStoreConnectKey = {
@@ -183,7 +175,7 @@ export async function getAppleIapPublicView(
     hasPrivateKey: Boolean(cfg.privateKeyPem),
     lastSyncedAt: cfg.lastSyncedAt,
     reportConversionUrl: new URL("/api/track/conversion", appUrl).toString(),
-    webhookUrl: new URL("/api/webhooks/apple", appUrl).toString(),
+    webhookUrl: billingWebhookUrl(appUrl, "apple_iap"),
   };
 }
 

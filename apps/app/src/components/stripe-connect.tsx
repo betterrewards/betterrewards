@@ -7,7 +7,7 @@ import { CopyField, Field, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { KEY_PERMISSION_CHECKLIST, stripeRestrictedKeyUrl } from "~/lib/stripe-links";
-import { saveStripeKeyFn, saveStripeWebhookSecretFn } from "~/server/fns/admin";
+import { saveStripeKeyFn, saveStripeWebhookSecretFn } from "~/server/billing/providers/stripe/fns";
 import type {
   StripeConnectionView,
   StripeConnectResult,

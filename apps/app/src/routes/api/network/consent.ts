@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
-import { getContext, getStripe } from "~/server/context";
+import { promotionCodeIssuer } from "~/server/billing/connectors";
+import { getContext } from "~/server/context";
 import { sealSecret } from "~/server/crypto";
 import { QUEUES } from "~/server/queue";
 import { clientIp, tooManyRequests } from "~/server/http";
@@ -40,7 +41,7 @@ export const Route = createFileRoute("/api/network/consent")({
           const config = await resolveNetworkConfig(ctx.db, ctx.env);
           const { email, created, programId } = await completeConsent(
             ctx.db,
-            (await getStripe()).account,
+            await promotionCodeIssuer(getContext()),
             config,
             {
               assertion,

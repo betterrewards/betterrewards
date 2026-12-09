@@ -78,7 +78,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
         holdDays: 30,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: ["prod_pro"],
+        webProductIds: ["prod_pro"],
       },
       "usr_owner",
     );
@@ -115,7 +115,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
   it("attributes a one-time Checkout Session via Customer metadata when the session carries no click id", async () => {
     gateway.customerMetadata.set("cus_checkout_fallback", referralMetadata(clickId));
     gateway.checkoutLineItems.set("cs_fallback", [
-      { amount: 10_000, taxAmount: 1_000, stripeProductId: "prod_pro" },
+      { amount: 10_000, taxAmount: 1_000, productId: "prod_pro" },
     ]);
 
     const outcome = await deliver(
@@ -259,7 +259,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
     // 1. Checkout-owned PaymentIntent arriving BEFORE checkout.session.completed
     gateway.checkoutPaymentIntents.add("pi_from_checkout");
     gateway.checkoutLineItems.set("cs_owned", [
-      { amount: 10_000, taxAmount: 2_000, stripeProductId: "prod_pro" },
+      { amount: 10_000, taxAmount: 2_000, productId: "prod_pro" },
     ]);
 
     const skippedCheckout = await deliver(
@@ -520,7 +520,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
     );
     expect(creditOutcome).toMatchObject({ result: "earned", amount: 400 }); // 20% of 2_000 paid
 
-    // 3. Legacy Stripe API line.price.product fallback respects eligibleStripeProductIds
+    // 3. Legacy Stripe API line.price.product fallback respects webProductIds
     gateway.customerMetadata.set("cus_legacy_line", referralMetadata(clickId));
     gateway.invoicePaymentIntents.set("in_legacy_line", "pi_legacy_line");
     const legacyIneligible = await deliver(

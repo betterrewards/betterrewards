@@ -9,5 +9,5 @@ RevenueCat webhook verification and event normalization for iOS, Android, and Te
    Purchases.setAttributes({ betterrewards_referral: clickId });
    ```
    (Or pass `revenueCat={Purchases}` to `<BetterRewardsProvider>` to sync automatically.)
-2. In the RevenueCat Dashboard (**Integrations → Webhooks**), point a webhook to `https://<your-instance>/api/webhooks/revenuecat` with the `Authorization: Bearer <secret>` header shown in **Integrations → RevenueCat**.
+2. In the RevenueCat Dashboard (**Integrations → Webhooks**), point a webhook to `https://<your-instance>/api/webhooks/billing/revenuecat` with the `Authorization: Bearer <secret>` header shown in **Integrations → RevenueCat**.
 3. RevenueCat delivers `INITIAL_PURCHASE`, `RENEWAL`, `NON_RENEWING_PURCHASE`, `CANCELLATION` (refunds), and `EXPIRATION` events across Apple App Store, Google Play, and Test Store.

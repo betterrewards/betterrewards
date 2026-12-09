@@ -6,11 +6,11 @@ export const DEFAULT_PROGRAM_TERMS: ProgramTerms = {
   duration: { kind: "first_payment" },
   holdDays: 30,
   attributionWindowDays: 30,
-  eligibleStripeProductIds: [],
+  eligibleProductIds: [],
 };
 
 /** The `?via=<code>` query parameter on the SaaS site. */
 export const VIA_QUERY_PARAM = "via";
 
-/** Stripe metadata key the SDK writes the click id under (customer and Checkout Session). */
+/** Metadata key the SDK writes the click id under (checkout / billing customer metadata). */
 export const CLICK_METADATA_KEY = "betterrewards_referral";

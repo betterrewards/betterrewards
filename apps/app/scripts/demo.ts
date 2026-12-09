@@ -11,9 +11,9 @@ import {
   partners,
   payouts,
   programs,
-  stripeEvents,
-  stripePrices,
-  stripeProducts,
+  billingEvents,
+  webPrices,
+  webProducts,
   webhookDeliveries,
   webhookEndpoints,
   referralCodes,
@@ -23,7 +23,10 @@ import {
 } from "../src/server/db/schema/index";
 import { approveDueEntries } from "../src/server/services/ledger";
 import { PERMISSIONS } from "../src/server/billing/providers/stripe/account";
-import { encryptStripeSecret } from "../src/server/billing/providers/stripe/credentials";
+import {
+  stripeConfigStore,
+  writeStripePermissions,
+} from "../src/server/billing/providers/stripe/credentials";
 import { createOwner } from "../src/server/services/owner";
 import { savePayeeDetails } from "../src/server/services/payees";
 import { createPartner } from "../src/server/services/partners";
@@ -64,33 +67,43 @@ async function main() {
       payoutMinimums: { usd: 2_500 },
       autoApprovePartners: false,
       onboardingCompletedAt: now,
-      // As after pasting a working restricted key (never used: the demo makes no Stripe calls).
-      stripePermissions: {
-        keyValid: true,
-        webhookVerified: true,
-        ...Object.fromEntries(PERMISSIONS.map((permission) => [permission.key, true])),
-      },
-      stripePermissionsCheckedAt: now,
-      ...(authSecret
-        ? {
-            stripeApiKeyEncrypted: encryptStripeSecret(
-              authSecret,
-              ["rk", "live", "demo0000000000000000wXyZ"].join("_"),
-            ),
-            stripeApiKeyLast4: "wXyZ",
-            stripeWebhookSecretEncrypted: encryptStripeSecret(
-              authSecret,
-              ["whsec", "demo0000000000000000"].join("_"),
-            ),
-            stripeWebhookEndpointId: "we_1QdemoAcmeAnalytics",
-            stripeCredentialsUpdatedAt: now,
-          }
-        : {}),
     };
     await db
       .insert(settings)
       .values({ id: 1, ...config })
       .onConflictDoUpdate({ target: settings.id, set: config });
+
+    // As after pasting a working restricted key (never used: the demo makes no Stripe calls).
+    const stripePermissions = {
+      keyValid: true,
+      webhookVerified: true,
+      ...Object.fromEntries(PERMISSIONS.map((permission) => [permission.key, true])),
+    };
+    if (authSecret) {
+      await stripeConfigStore.write(
+        db,
+        { AUTH_SECRET: authSecret },
+        {
+          enabled: true,
+          mode: "live",
+          config: {
+            apiKeyLast4: "wXyZ",
+            webhookEndpointId: "we_1QdemoAcmeAnalytics",
+            credentialsUpdatedAt: now.toISOString(),
+            permissions: stripePermissions,
+            permissionsCheckedAt: now.toISOString(),
+          },
+          secrets: {
+            apiKey: ["rk", "live", "demo0000000000000000wXyZ"].join("_"),
+            webhookSecret: ["whsec", "demo0000000000000000"].join("_"),
+          },
+          actorUserId: ownerId,
+          audit: { demo: true },
+        },
+      );
+    } else {
+      await writeStripePermissions(db, stripePermissions, now);
+    }
 
     const proId = await createProgram(
       db,
@@ -104,7 +117,7 @@ async function main() {
         holdDays: 30,
         attributionWindowDays: 30,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
         isDefault: true,
       },
       ownerId,
@@ -121,7 +134,7 @@ async function main() {
         holdDays: 14,
         attributionWindowDays: 60,
         discount: null,
-        eligibleStripeProductIds: [],
+        webProductIds: [],
       },
       ownerId,
     );
@@ -309,11 +322,11 @@ async function main() {
     await approveDueEntries(db, now);
 
     // The Stripe catalog, recent Stripe events and an outbound webhook, for the settings pages.
-    await db.insert(stripeProducts).values([
+    await db.insert(webProducts).values([
       { id: "prod_AcmePro", name: "Acme Pro", active: true },
       { id: "prod_AcmeTeams", name: "Acme Teams", active: true },
     ]);
-    await db.insert(stripePrices).values([
+    await db.insert(webPrices).values([
       {
         id: "price_ProMonthly",
         productId: "prod_AcmePro",
@@ -350,13 +363,14 @@ async function main() {
       "invoice.paid",
       "charge.refunded",
     ];
-    await db.insert(stripeEvents).values(
+    await db.insert(billingEvents).values(
       eventTypes.map((type, index) => {
         const at = new Date(now.getTime() - (index * 5 + 2) * 3_600_000);
         return {
           id: `evt_1QDemo${String(index).padStart(10, "0")}`,
-          type,
-          livemode: true,
+          eventType: type,
+          provider: "stripe" as const,
+          environment: "Production",
           objectId: null,
           status:
             type === "customer.subscription.updated"
@@ -370,7 +384,7 @@ async function main() {
                   ? "earned"
                   : "skipped",
           },
-          stripeCreatedAt: at,
+          providerCreatedAt: at,
           receivedAt: at,
           processedAt: at,
         };

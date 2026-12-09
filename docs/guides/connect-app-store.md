@@ -48,7 +48,7 @@ be using it. Instead, it reads Apple's **Notification History** every 12 hours
 Apple records that history only for an environment with a **Version 2** URL. When the key is
 saved, the instance reads the app's URLs and warns about an environment (production or sandbox)
 that has none. Set one in App Store Connect: your own backend's, or, if nothing else needs it,
-`https://<your instance>/api/webhooks/apple`, which also delivers renewals and refunds in real
+`https://<your instance>/api/webhooks/billing/apple_iap`, which also delivers renewals and refunds in real
 time.
 
 ## Troubleshooting

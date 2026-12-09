@@ -21,7 +21,7 @@ const programInput = (name: string, slug: string) => ({
   holdDays: 30,
   attributionWindowDays: 90,
   discount: null,
-  eligibleStripeProductIds: [] as string[],
+  webProductIds: [] as string[],
 });
 
 describe.skipIf(!hasTestDatabase)("walkthrough fixes", () => {

@@ -12,12 +12,12 @@ import type { WithPlatforms } from "~/server/billing/connector";
 import type { AppleIapPublicView } from "~/server/billing/providers/apple-iap/config";
 import { APP_STORE_CONNECT_KEYS_URL, parseAppleKeyFileName } from "~/lib/store-setup";
 import {
-  disconnectAppleIapFn,
   listAppleAppsFn,
   saveAppleIapConfigFn,
   syncAppleIapHistoryFn,
   testAppleIapConnectionFn,
-} from "~/server/fns/admin";
+} from "~/server/billing/providers/apple-iap/fns";
+import { disconnectBillingProviderFn } from "~/server/fns/providers";
 
 const STOREKIT_SNIPPET = `// 1. Before purchase (@betterrewards/expo):
 const appAccountToken = await br.getAppleAppAccountToken();
@@ -138,7 +138,7 @@ export function AppleIapConnect({
 
   async function handleDisconnect() {
     setTestResult(null);
-    const res = await run(() => disconnectAppleIapFn());
+    const res = await run(() => disconnectBillingProviderFn({ data: { provider: "apple_iap" } }));
     if (res?.ok) {
       setBundleId("");
       setKeyId("");

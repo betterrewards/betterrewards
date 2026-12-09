@@ -50,24 +50,11 @@ export const settings = pgTable(
       .$type<Record<string, number>>()
       .notNull()
       .default(sql`'{}'::jsonb`),
-    /** Result of the last Stripe permission probe, shown on the setup page. */
-    stripePermissions: jsonb("stripe_permissions").$type<Record<string, boolean>>(),
-    stripePermissionsCheckedAt: timestamptz("stripe_permissions_checked_at"),
-    /**
-     * Stripe credentials entered on the setup page (AES-256-GCM, key derived from AUTH_SECRET).
-     * STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET in the environment take precedence.
-     */
-    stripeApiKeyEncrypted: text("stripe_api_key_encrypted"),
-    stripeApiKeyLast4: text("stripe_api_key_last4"),
-    stripeWebhookSecretEncrypted: text("stripe_webhook_secret_encrypted"),
     /**
      * Cloudflare without APP_URL: the address the app was last opened at, so cron ticks (which
      * have no request) can still build links in emails.
      */
     appUrlSeen: text("app_url_seen"),
-    /** The endpoint betterrewards created in Stripe, reused when the key is saved again. */
-    stripeWebhookEndpointId: text("stripe_webhook_endpoint_id"),
-    stripeCredentialsUpdatedAt: timestamptz("stripe_credentials_updated_at"),
     /**
      * Query parameters accepted besides `via`, for links shared before betterrewards.
      * Append-only: removing one would break links already out there.
@@ -173,8 +160,8 @@ export const programs = pgTable(
     discountBps: integer("discount_bps"),
     couponDuration: couponDuration("coupon_duration"),
     couponDurationMonths: integer("coupon_duration_months"),
-    /** Stripe Coupon created for this program when it has a discount. */
-    stripeCouponId: text("stripe_coupon_id"),
+    /** The coupon made in the web payment provider when the program has a discount. */
+    couponId: text("coupon_id"),
     /** Optional Apple StoreKit 2 Promotional Offer / Offer Code identifier shared by this program. */
     appleOfferId: text("apple_offer_id"),
     /** Optional Google Play Developer-Determined Offer identifier shared by this program. */
@@ -218,33 +205,37 @@ export const programs = pgTable(
   ],
 );
 
-/** Stripe Products a program pays on. No rows = every product. */
-export const programEligibleProducts = pgTable(
-  "program_eligible_products",
+/** Web products a program pays on. No rows = every product. */
+export const programWebProducts = pgTable(
+  "program_web_products",
   {
     programId: text("program_id")
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
-    stripeProductId: text("stripe_product_id").notNull(),
+    productId: text("product_id").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.programId, table.stripeProductId] })],
+  (table) => [primaryKey({ columns: [table.programId, table.productId] })],
 );
 
-/** Catalog imported from the owner's Stripe account (Products + Prices: read). */
-export const stripeProducts = pgTable("stripe_products", {
+/**
+ * The web payment provider's catalog (Stripe Products and Prices today), imported through its
+ * connector so programs can pick what they pay on. App Store and Google Play products are in
+ * `store_products`.
+ */
+export const webProducts = pgTable("web_products", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   active: boolean("active").notNull(),
   importedAt: timestamptz("imported_at").notNull().defaultNow(),
 });
 
-export const stripePrices = pgTable(
-  "stripe_prices",
+export const webPrices = pgTable(
+  "web_prices",
   {
     id: text("id").primaryKey(),
     productId: text("product_id")
       .notNull()
-      .references(() => stripeProducts.id, { onDelete: "cascade" }),
+      .references(() => webProducts.id, { onDelete: "cascade" }),
     currency: text("currency").notNull(),
     unitAmount: integer("unit_amount"),
     recurringInterval: text("recurring_interval"),
@@ -252,5 +243,5 @@ export const stripePrices = pgTable(
     active: boolean("active").notNull(),
     importedAt: timestamptz("imported_at").notNull().defaultNow(),
   },
-  (table) => [index("stripe_prices_product_id_idx").on(table.productId)],
+  (table) => [index("web_prices_product_id_idx").on(table.productId)],
 );

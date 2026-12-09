@@ -13,8 +13,7 @@ import { recordAudit } from "../services/audit";
 import { notFound, ServiceError } from "../services/errors";
 import { payeeDetailsByUser } from "../services/payees";
 import { markPayoutFailed, markPayoutPaid } from "../services/payouts";
-import type { PayoutProviderEnv } from "./config";
-import { payoutProvider } from "./registry";
+import { type PayoutProviderEnv, payoutProvider } from "./registry";
 import type {
   PayoutProviderClient,
   ProviderConnectionTestResult,
@@ -34,12 +33,10 @@ export type ProviderServiceDeps = {
 export async function createPayoutProviderClient(
   deps: Pick<ProviderServiceDeps, "db" | "env" | "fetch" | "clientFactory">,
   provider: ApiPayoutProvider,
-  options?: { allowDisabled?: boolean; wiseWebhookPublicKeyPem?: string },
+  options?: { allowDisabled?: boolean },
 ): Promise<PayoutProviderClient> {
   if (deps.clientFactory) return deps.clientFactory(provider);
-  const { enabled, client } = await payoutProvider(provider).open(deps, {
-    webhookPublicKeyPem: options?.wiseWebhookPublicKeyPem,
-  });
+  const { enabled, client } = await payoutProvider(provider).open(deps);
   if (!options?.allowDisabled && !enabled) {
     throw new ServiceError(
       "provider_disabled",
@@ -474,7 +471,7 @@ export async function syncSubmittedPayouts(
   return summary;
 }
 
-/** Verifies and processes an inbound PayPal or Wise webhook with idempotency deduplication. */
+/** Verifies and processes an inbound payout provider webhook with idempotency deduplication. */
 export async function handleProviderWebhook(
   deps: ProviderServiceDeps,
   input: {
@@ -482,13 +479,11 @@ export async function handleProviderWebhook(
     request: Request;
     rawBody: string;
     now?: Date;
-    wiseWebhookPublicKeyPem?: string;
   },
 ): Promise<{ status: "processed" | "duplicate" | "ignored"; payoutId: string | null }> {
   const now = input.now ?? (deps.now ? deps.now() : new Date());
   const client = await createPayoutProviderClient(deps, input.provider, {
     allowDisabled: true,
-    wiseWebhookPublicKeyPem: input.wiseWebhookPublicKeyPem,
   });
   const verified = await client.verifyWebhook(input.request, input.rawBody);
 

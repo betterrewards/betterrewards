@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireOwner, requireStaff } from "../auth/session.server";
-import { getContext, getStripe } from "../context";
+import { promotionCodeIssuer } from "../billing/connectors";
+import { getContext } from "../context";
 import { programs } from "../db/schema/index";
 import { recordAudit } from "../services/audit";
 import { notFound } from "../services/errors";
@@ -98,7 +99,7 @@ export const decideNetworkApplicationFn = createServerFn({ method: "POST" })
       ctx.db,
       { id: data.id, decision: data.decision, actorUserId: user.id },
       new Date(),
-      (await getStripe()).account,
+      await promotionCodeIssuer(getContext()),
     );
     for (const partnerId of created) {
       await ctx.jobs.send(
