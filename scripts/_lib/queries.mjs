@@ -133,7 +133,7 @@ export const auditEventCount = (db, type) =>
 
 /** The settings row's onboarding completion flag ("true"/"false"). */
 export const onboardingCompletedText = (db) =>
-  db("select (onboarding_completed_at is not null)::text from settings");
+  db("select onboarding_completed_at is not null from settings");
 
 /** The saved business name ("" until the brand step saves). */
 export const businessNameSetting = (db) => db("select business_name from settings");

@@ -244,7 +244,7 @@ test.describe.serial("onboarding journeys", () => {
     );
     await owner.getByRole("button", { name: "Finish later, go to the dashboard" }).click();
     await owner.waitForURL(/\/admin\/?$/);
-    check(onboardingCompletedText(db) === "true", "owner onboarding completed");
+    check(onboardingCompletedText(db) === "t", "owner onboarding completed");
     check(auditEventCount(db, "onboarding.admin_completed") === "1", "owner completion audited");
   });
   test("partner: profile, proof, program application", async () => {
