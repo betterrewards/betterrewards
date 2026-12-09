@@ -6,17 +6,18 @@ import {
   parseGooglePlayServiceAccountJson,
 } from "@betterrewards/google-play";
 import type { BillingPlatform } from "@betterrewards/protocol";
-import { eq } from "drizzle-orm";
-import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database } from "../db/index";
-import { billingProviderConfigs } from "../db/schema/index";
 import type { Env } from "../env";
-import { recordAudit } from "../services/audit";
+import {
+  assertNotManagedByEnvironment,
+  configString,
+  providerConfigStore,
+} from "../provider-config";
 import { ServiceError } from "../services/errors";
 import type { BillingMode } from "./apple-config";
 import { readBillingPlatforms } from "./platforms";
 
-const BILLING_SECRET_PURPOSE = "betterrewards:billing-providers";
+const store = providerConfigStore("billing", "google_play");
 
 export type GooglePlayEnv = Pick<
   Env,
@@ -57,35 +58,6 @@ export type GooglePlayPublicView = {
   platforms: BillingPlatform[];
 };
 
-function secretsList(env: Pick<GooglePlayEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">): SecretList {
-  return [env.AUTH_SECRET, env.PREVIOUS_AUTH_SECRET];
-}
-
-function decryptSecrets(
-  env: Pick<GooglePlayEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">,
-  encrypted: string | null | undefined,
-): Record<string, string> {
-  if (!encrypted) return {};
-  const raw = unsealSecret(secretsList(env), BILLING_SECRET_PURPOSE, encrypted);
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === "string") out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function stringField(obj: Record<string, unknown>, key: string): string | null {
-  const val = obj[key];
-  return typeof val === "string" && val.trim().length > 0 ? val.trim() : null;
-}
-
 function hasEnvGooglePlayConfig(env: GooglePlayEnv): boolean {
   return Boolean(
     env.GOOGLE_PLAY_PACKAGE_NAME ||
@@ -107,11 +79,8 @@ export async function readGooglePlayConfig(
   db: Database,
   env: GooglePlayEnv,
 ): Promise<GooglePlayResolvedConfig> {
-  const [row] = await db
-    .select()
-    .from(billingProviderConfigs)
-    .where(eq(billingProviderConfigs.provider, "google_play"));
-  const dbLastSyncedAt = row ? stringField(row.config, "lastSyncedAt") : null;
+  const row = await store.read(db, env);
+  const dbLastSyncedAt = row ? configString(row.config, "lastSyncedAt") : null;
 
   if (hasEnvGooglePlayConfig(env)) {
     const mode: BillingMode = env.GOOGLE_PLAY_MODE ?? "sandbox";
@@ -146,11 +115,11 @@ export async function readGooglePlayConfig(
     };
   }
 
-  const secrets = decryptSecrets(env, row.secretsEncrypted);
-  const packageName = stringField(row.config, "packageName");
+  const secrets = row.secrets;
+  const packageName = configString(row.config, "packageName");
   const serviceAccount = tryParseServiceAccount(secrets.serviceAccountJson);
   const webhookToken = secrets.webhookToken ?? null;
-  const mode: BillingMode = row.mode === "live" ? "live" : "sandbox";
+  const mode: BillingMode = row.mode;
 
   return {
     provider: "google_play",
@@ -160,7 +129,7 @@ export async function readGooglePlayConfig(
     packageName,
     serviceAccount,
     serviceAccountEmail:
-      serviceAccount?.clientEmail ?? stringField(row.config, "serviceAccountEmail"),
+      serviceAccount?.clientEmail ?? configString(row.config, "serviceAccountEmail"),
     webhookToken,
     lastSyncedAt: dbLastSyncedAt,
   };
@@ -209,13 +178,7 @@ export async function saveGooglePlayConfig(
     actorUserId: string;
   },
 ): Promise<void> {
-  if (hasEnvGooglePlayConfig(env)) {
-    throw new ServiceError(
-      "managed_by_environment",
-      "Google Play Billing credentials are managed via environment variables.",
-      409,
-    );
-  }
+  assertNotManagedByEnvironment(hasEnvGooglePlayConfig(env), "Google Play Billing");
 
   const existing = await readGooglePlayConfig(db, env);
   const packageName =
@@ -262,48 +225,19 @@ export async function saveGooglePlayConfig(
     );
   }
 
-  const secretsPayload: Record<string, string> = {};
-  if (serviceAccountJson) secretsPayload.serviceAccountJson = serviceAccountJson;
-  if (webhookToken) secretsPayload.webhookToken = webhookToken;
-
-  const secretsEncrypted =
-    Object.keys(secretsPayload).length > 0
-      ? sealSecret(env.AUTH_SECRET, BILLING_SECRET_PURPOSE, JSON.stringify(secretsPayload))
-      : null;
-
-  const config = {
-    packageName,
-    serviceAccountEmail: serviceAccount?.clientEmail ?? null,
-    ...(existing.lastSyncedAt ? { lastSyncedAt: existing.lastSyncedAt } : {}),
-  };
-
-  await db
-    .insert(billingProviderConfigs)
-    .values({
-      provider: "google_play",
-      enabled: input.enabled && Boolean(packageName && serviceAccount),
-      mode: input.mode,
-      config,
-      secretsEncrypted,
-    })
-    .onConflictDoUpdate({
-      target: billingProviderConfigs.provider,
-      set: {
-        enabled: input.enabled && Boolean(packageName && serviceAccount),
-        mode: input.mode,
-        config,
-        secretsEncrypted,
-        updatedAt: new Date(),
-      },
-    });
-
-  await recordAudit(db, {
-    type: "billing_provider.updated",
+  const enabled = input.enabled && Boolean(packageName && serviceAccount);
+  await store.write(db, env, {
+    enabled,
+    mode: input.mode,
+    config: {
+      packageName,
+      serviceAccountEmail: serviceAccount?.clientEmail ?? null,
+      ...(existing.lastSyncedAt ? { lastSyncedAt: existing.lastSyncedAt } : {}),
+    },
+    secrets: { serviceAccountJson, webhookToken },
     actorUserId: input.actorUserId,
-    subjectType: "billing_provider",
-    subjectId: "google_play",
-    data: {
-      enabled: input.enabled && Boolean(packageName && serviceAccount),
+    audit: {
+      enabled,
       mode: input.mode,
       packageName,
       hasServiceAccount: Boolean(serviceAccount),
@@ -313,31 +247,7 @@ export async function saveGooglePlayConfig(
 
 /** Persists the latest successful Google Play reconciliation timestamp (works for both DB and env configs). */
 export async function touchGooglePlayLastSyncedAt(db: Database, syncedAt: Date): Promise<void> {
-  const iso = syncedAt.toISOString();
-  const [existing] = await db
-    .select()
-    .from(billingProviderConfigs)
-    .where(eq(billingProviderConfigs.provider, "google_play"));
-  if (existing) {
-    await db
-      .update(billingProviderConfigs)
-      .set({
-        config: { ...existing.config, lastSyncedAt: iso },
-        updatedAt: syncedAt,
-      })
-      .where(eq(billingProviderConfigs.provider, "google_play"));
-    return;
-  }
-  await db
-    .insert(billingProviderConfigs)
-    .values({
-      provider: "google_play",
-      enabled: false,
-      mode: "sandbox",
-      config: { lastSyncedAt: iso },
-      secretsEncrypted: null,
-    })
-    .onConflictDoNothing({ target: billingProviderConfigs.provider });
+  await store.patchConfig(db, { lastSyncedAt: syncedAt.toISOString() }, syncedAt);
 }
 
 export async function disconnectGooglePlayConfig(
@@ -345,20 +255,8 @@ export async function disconnectGooglePlayConfig(
   env: GooglePlayEnv,
   actorUserId: string,
 ): Promise<void> {
-  if (hasEnvGooglePlayConfig(env)) {
-    throw new ServiceError(
-      "managed_by_environment",
-      "Google Play Billing credentials are managed via environment variables.",
-      409,
-    );
-  }
-  await db.delete(billingProviderConfigs).where(eq(billingProviderConfigs.provider, "google_play"));
-  await recordAudit(db, {
-    type: "billing_provider.disconnected",
-    actorUserId,
-    subjectType: "billing_provider",
-    subjectId: "google_play",
-  });
+  assertNotManagedByEnvironment(hasEnvGooglePlayConfig(env), "Google Play Billing");
+  await store.remove(db, actorUserId);
 }
 
 export async function testGooglePlayConnection(

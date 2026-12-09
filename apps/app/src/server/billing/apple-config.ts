@@ -7,12 +7,14 @@ import {
   normalizePem,
 } from "@betterrewards/apple-iap";
 import type { BillingPlatform } from "@betterrewards/protocol";
-import { eq } from "drizzle-orm";
-import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database } from "../db/index";
-import { billingProviderConfigs } from "../db/schema/index";
 import type { Env } from "../env";
-import { recordAudit } from "../services/audit";
+import {
+  assertNotManagedByEnvironment,
+  configString,
+  type ProviderMode,
+  providerConfigStore,
+} from "../provider-config";
 import { ServiceError } from "../services/errors";
 import { readBillingPlatforms } from "./platforms";
 
@@ -21,9 +23,9 @@ import { readBillingPlatforms } from "./platforms";
 // history) and App Store Connect API requests (subscriptions, introductory offers, the
 // notification URL).
 
-const BILLING_SECRET_PURPOSE = "betterrewards:billing-providers";
+const store = providerConfigStore("billing", "apple_iap");
 
-export type BillingMode = "sandbox" | "live";
+export type BillingMode = ProviderMode;
 
 export type AppleIapEnv = Pick<
   Env,
@@ -75,35 +77,6 @@ export type AppleIapPublicView = {
   platforms: BillingPlatform[];
 };
 
-function secretsList(env: Pick<AppleIapEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">): SecretList {
-  return [env.AUTH_SECRET, env.PREVIOUS_AUTH_SECRET];
-}
-
-function decryptSecrets(
-  env: Pick<AppleIapEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">,
-  encrypted: string | null | undefined,
-): Record<string, string> {
-  if (!encrypted) return {};
-  const raw = unsealSecret(secretsList(env), BILLING_SECRET_PURPOSE, encrypted);
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === "string") out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function stringField(obj: Record<string, unknown>, key: string): string | null {
-  const val = obj[key];
-  return typeof val === "string" && val.trim().length > 0 ? val.trim() : null;
-}
-
 function toAppleEnvironment(mode: BillingMode): AppleEnvironment {
   return mode === "live" ? "Production" : "Sandbox";
 }
@@ -130,11 +103,8 @@ export async function readAppleIapConfig(
   db: Database,
   env: AppleIapEnv,
 ): Promise<AppleIapResolvedConfig> {
-  const [row] = await db
-    .select()
-    .from(billingProviderConfigs)
-    .where(eq(billingProviderConfigs.provider, "apple_iap"));
-  const dbLastSyncedAt = row ? stringField(row.config, "lastSyncedAt") : null;
+  const row = await store.read(db, env);
+  const dbLastSyncedAt = row ? configString(row.config, "lastSyncedAt") : null;
 
   if (hasEnvAppleConfig(env)) {
     const mode: BillingMode = env.APPLE_IAP_MODE ?? "sandbox";
@@ -176,12 +146,12 @@ export async function readAppleIapConfig(
     };
   }
 
-  const secrets = decryptSecrets(env, row.secretsEncrypted);
-  const bundleId = stringField(row.config, "bundleId");
-  const keyId = stringField(row.config, "keyId");
-  const issuerId = stringField(row.config, "issuerId");
+  const secrets = row.secrets;
+  const bundleId = configString(row.config, "bundleId");
+  const keyId = configString(row.config, "keyId");
+  const issuerId = configString(row.config, "issuerId");
   const privateKeyPem = secrets.privateKeyPem ? normalizePem(secrets.privateKeyPem) : null;
-  const mode: BillingMode = row.mode === "live" ? "live" : "sandbox";
+  const mode = row.mode;
   const key = completeKey(keyId, issuerId, privateKeyPem);
 
   return {
@@ -238,13 +208,7 @@ export async function saveAppleIapConfig(
     actorUserId: string;
   },
 ): Promise<void> {
-  if (hasEnvAppleConfig(env)) {
-    throw new ServiceError(
-      "managed_by_environment",
-      "Apple App Store credentials are managed via environment variables.",
-      409,
-    );
-  }
+  assertNotManagedByEnvironment(hasEnvAppleConfig(env), "Apple App Store");
   const existing = await readAppleIapConfig(db, env);
   const bundleId =
     input.bundleId !== undefined ? input.bundleId?.trim() || null : existing.bundleId;
@@ -267,42 +231,19 @@ export async function saveAppleIapConfig(
     );
   }
 
-  const secretsEncrypted = privateKeyPem
-    ? sealSecret(env.AUTH_SECRET, BILLING_SECRET_PURPOSE, JSON.stringify({ privateKeyPem }))
-    : null;
   const config = {
     bundleId,
     keyId,
     issuerId,
     ...(existing.lastSyncedAt ? { lastSyncedAt: existing.lastSyncedAt } : {}),
   };
-
-  await db
-    .insert(billingProviderConfigs)
-    .values({
-      provider: "apple_iap",
-      enabled: input.enabled && complete,
-      mode: input.mode,
-      config,
-      secretsEncrypted,
-    })
-    .onConflictDoUpdate({
-      target: billingProviderConfigs.provider,
-      set: {
-        enabled: input.enabled && complete,
-        mode: input.mode,
-        config,
-        secretsEncrypted,
-        updatedAt: new Date(),
-      },
-    });
-
-  await recordAudit(db, {
-    type: "billing_provider.updated",
+  await store.write(db, env, {
+    enabled: input.enabled && complete,
+    mode: input.mode,
+    config,
+    secrets: { privateKeyPem },
     actorUserId: input.actorUserId,
-    subjectType: "billing_provider",
-    subjectId: "apple_iap",
-    data: {
+    audit: {
       enabled: input.enabled && Boolean(bundleId),
       mode: input.mode,
       bundleId,
@@ -316,49 +257,13 @@ export async function disconnectAppleIapConfig(
   env: AppleIapEnv,
   actorUserId: string,
 ): Promise<void> {
-  if (hasEnvAppleConfig(env)) {
-    throw new ServiceError(
-      "managed_by_environment",
-      "Apple App Store credentials are managed via environment variables.",
-      409,
-    );
-  }
-  await db.delete(billingProviderConfigs).where(eq(billingProviderConfigs.provider, "apple_iap"));
-  await recordAudit(db, {
-    type: "billing_provider.disconnected",
-    actorUserId,
-    subjectType: "billing_provider",
-    subjectId: "apple_iap",
-  });
+  assertNotManagedByEnvironment(hasEnvAppleConfig(env), "Apple App Store");
+  await store.remove(db, actorUserId);
 }
 
 /** Persists the latest successful Notification History sync timestamp (works for both DB and env configs). */
 export async function touchAppleLastSyncedAt(db: Database, syncedAt: Date): Promise<void> {
-  const iso = syncedAt.toISOString();
-  const [existing] = await db
-    .select()
-    .from(billingProviderConfigs)
-    .where(eq(billingProviderConfigs.provider, "apple_iap"));
-  if (existing) {
-    await db
-      .update(billingProviderConfigs)
-      .set({
-        config: { ...existing.config, lastSyncedAt: iso },
-        updatedAt: syncedAt,
-      })
-      .where(eq(billingProviderConfigs.provider, "apple_iap"));
-    return;
-  }
-  await db
-    .insert(billingProviderConfigs)
-    .values({
-      provider: "apple_iap",
-      enabled: false,
-      mode: "sandbox",
-      config: { lastSyncedAt: iso },
-      secretsEncrypted: null,
-    })
-    .onConflictDoNothing({ target: billingProviderConfigs.provider });
+  await store.patchConfig(db, { lastSyncedAt: syncedAt.toISOString() }, syncedAt);
 }
 
 export type AppleConnectionTestResult = {

@@ -1,0 +1,188 @@
+import { eq } from "drizzle-orm";
+import { sealSecret, unsealSecret } from "./crypto";
+import type { Database } from "./db/index";
+import { billingProviderConfigs, payoutProviderConfigs } from "./db/schema/index";
+import type { Env } from "./env";
+import { recordAudit } from "./services/audit";
+import { ServiceError } from "./services/errors";
+
+/**
+ * Owner-entered provider settings, shared by every integration that keeps them in the database
+ * (App Store, Google Play, RevenueCat, PayPal, Wise): non-secret settings as JSON, secrets as
+ * one JSON object sealed with AES-256-GCM under a key derived from `AUTH_SECRET`. A value sealed
+ * under `PREVIOUS_AUTH_SECRET` still opens, so the secret can be rotated. Environment variables
+ * take precedence; each integration decides when they do.
+ */
+
+export type ProviderMode = "sandbox" | "live";
+
+export type StoredProviderConfig = {
+  enabled: boolean;
+  mode: ProviderMode;
+  /** Non-secret settings (bundle id, package name, profile id, last sync, …). */
+  config: Record<string, unknown>;
+  /** Opened secrets. Empty when none are stored or they no longer open (AUTH_SECRET changed). */
+  secrets: Record<string, string>;
+};
+
+export type ProviderSecretEnv = Pick<Env, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">;
+
+const KINDS = {
+  billing: {
+    // Same columns as `payout_provider_configs`; only the provider names differ.
+    table: billingProviderConfigs,
+    purpose: "betterrewards:billing-providers",
+    subjectType: "billing_provider",
+  },
+  payout: {
+    table: payoutProviderConfigs,
+    purpose: "betterrewards:payout-providers",
+    subjectType: "payout_provider",
+  },
+} as const;
+
+export type ProviderKind = keyof typeof KINDS;
+
+export type ProviderConfigStore = {
+  read(db: Database, env: ProviderSecretEnv): Promise<StoredProviderConfig | null>;
+  /** Replaces the stored settings; `secrets` with no values stores none. Audited. */
+  write(
+    db: Database,
+    env: ProviderSecretEnv,
+    input: {
+      enabled: boolean;
+      mode: ProviderMode;
+      config: Record<string, unknown>;
+      secrets: Record<string, string | null | undefined>;
+      actorUserId: string;
+      /** What the audit event records (never secrets). */
+      audit: Record<string, unknown>;
+    },
+  ): Promise<void>;
+  /** Merges non-secret settings, creating a disabled row when there is none (sync bookkeeping). */
+  patchConfig(db: Database, patch: Record<string, unknown>, now: Date): Promise<void>;
+  /** Deletes the stored settings. Audited. */
+  remove(db: Database, actorUserId: string): Promise<void>;
+};
+
+type ProviderName<K extends ProviderKind> = (typeof KINDS)[K]["table"]["$inferInsert"]["provider"];
+
+/** The stored settings of one provider, e.g. `providerConfigStore("billing", "apple_iap")`. */
+export function providerConfigStore<K extends ProviderKind>(
+  kind: K,
+  provider: ProviderName<K>,
+): ProviderConfigStore {
+  const { table, purpose, subjectType } = KINDS[kind];
+  const name = provider;
+
+  return {
+    async read(db, env) {
+      const [row] = await db.select().from(table).where(eq(table.provider, name));
+      if (!row) return null;
+      return {
+        enabled: row.enabled,
+        mode: row.mode === "live" ? "live" : "sandbox",
+        config: row.config,
+        secrets: openSecrets(env, purpose, row.secretsEncrypted),
+      };
+    },
+
+    async write(db, env, input) {
+      const secrets = Object.fromEntries(
+        Object.entries(input.secrets).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string" && entry[1] !== "",
+        ),
+      );
+      const secretsEncrypted =
+        Object.keys(secrets).length > 0
+          ? sealSecret(env.AUTH_SECRET, purpose, JSON.stringify(secrets))
+          : null;
+      const values = {
+        enabled: input.enabled,
+        mode: input.mode,
+        config: input.config,
+        secretsEncrypted,
+      };
+      await db
+        .insert(table)
+        .values({ provider: name, ...values })
+        .onConflictDoUpdate({ target: table.provider, set: { ...values, updatedAt: new Date() } });
+      await recordAudit(db, {
+        type: `${subjectType}.updated`,
+        actorUserId: input.actorUserId,
+        subjectType,
+        subjectId: provider,
+        data: input.audit,
+      });
+    },
+
+    async patchConfig(db, patch, now) {
+      const [existing] = await db.select().from(table).where(eq(table.provider, name));
+      if (existing) {
+        await db
+          .update(table)
+          .set({ config: { ...existing.config, ...patch }, updatedAt: now })
+          .where(eq(table.provider, name));
+        return;
+      }
+      await db
+        .insert(table)
+        .values({
+          provider: name,
+          enabled: false,
+          mode: "sandbox",
+          config: patch,
+          secretsEncrypted: null,
+        })
+        .onConflictDoNothing({ target: table.provider });
+    },
+
+    async remove(db, actorUserId) {
+      await db.delete(table).where(eq(table.provider, name));
+      await recordAudit(db, {
+        type: `${subjectType}.disconnected`,
+        actorUserId,
+        subjectType,
+        subjectId: provider,
+      });
+    },
+  };
+}
+
+function openSecrets(
+  env: ProviderSecretEnv,
+  purpose: string,
+  encrypted: string | null | undefined,
+): Record<string, string> {
+  if (!encrypted) return {};
+  const raw = unsealSecret([env.AUTH_SECRET, env.PREVIOUS_AUTH_SECRET], purpose, encrypted);
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return {};
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === "string") out[key] = value;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** A trimmed, non-empty string setting, or null. */
+export function configString(config: Record<string, unknown>, key: string): string | null {
+  const value = config[key];
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+/** Refuses to change settings that come from environment variables. */
+export function assertNotManagedByEnvironment(managed: boolean, label: string): void {
+  if (managed) {
+    throw new ServiceError(
+      "managed_by_environment",
+      `${label} credentials are managed via environment variables.`,
+      409,
+    );
+  }
+}

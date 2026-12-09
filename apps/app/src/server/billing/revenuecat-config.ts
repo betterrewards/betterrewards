@@ -1,16 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { BillingPlatform } from "@betterrewards/protocol";
-import { eq } from "drizzle-orm";
-import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database } from "../db/index";
-import { billingProviderConfigs } from "../db/schema/index";
 import type { Env } from "../env";
-import { recordAudit } from "../services/audit";
-import { ServiceError } from "../services/errors";
+import { assertNotManagedByEnvironment, providerConfigStore } from "../provider-config";
 import type { BillingMode } from "./apple-config";
 import { readBillingPlatforms } from "./platforms";
 
-const BILLING_SECRET_PURPOSE = "betterrewards:billing-providers";
+const store = providerConfigStore("billing", "revenuecat");
 
 export type RevenueCatEnv = Pick<
   Env,
@@ -38,30 +34,6 @@ export type RevenueCatPublicView = {
   platforms: BillingPlatform[];
 };
 
-function secretsList(env: Pick<RevenueCatEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">): SecretList {
-  return [env.AUTH_SECRET, env.PREVIOUS_AUTH_SECRET];
-}
-
-function decryptSecrets(
-  env: Pick<RevenueCatEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">,
-  encrypted: string | null | undefined,
-): Record<string, string> {
-  if (!encrypted) return {};
-  const raw = unsealSecret(secretsList(env), BILLING_SECRET_PURPOSE, encrypted);
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === "string") out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
 function hasEnvRevenueCatConfig(env: RevenueCatEnv): boolean {
   return Boolean(env.REVENUECAT_WEBHOOK_SECRET);
 }
@@ -82,10 +54,7 @@ export async function readRevenueCatConfig(
     };
   }
 
-  const [row] = await db
-    .select()
-    .from(billingProviderConfigs)
-    .where(eq(billingProviderConfigs.provider, "revenuecat"));
+  const row = await store.read(db, env);
   if (!row) {
     return {
       provider: "revenuecat",
@@ -96,9 +65,8 @@ export async function readRevenueCatConfig(
     };
   }
 
-  const secrets = decryptSecrets(env, row.secretsEncrypted);
-  const webhookSecret = secrets.webhookSecret ?? null;
-  const mode: BillingMode = row.mode === "live" ? "live" : "sandbox";
+  const webhookSecret = row.secrets.webhookSecret ?? null;
+  const mode: BillingMode = row.mode;
 
   return {
     provider: "revenuecat",
@@ -143,13 +111,7 @@ export async function saveRevenueCatConfig(
     actorUserId: string;
   },
 ): Promise<{ webhookSecret: string }> {
-  if (hasEnvRevenueCatConfig(env)) {
-    throw new ServiceError(
-      "managed_by_environment",
-      "RevenueCat webhook credentials are managed via environment variables.",
-      409,
-    );
-  }
+  assertNotManagedByEnvironment(hasEnvRevenueCatConfig(env), "RevenueCat webhook");
 
   const existing = await readRevenueCatConfig(db, env);
   let webhookSecret = existing.webhookSecret;
@@ -161,41 +123,13 @@ export async function saveRevenueCatConfig(
     webhookSecret = `rc_wh_${randomBytes(24).toString("base64url")}`;
   }
 
-  const secretsEncrypted = sealSecret(
-    env.AUTH_SECRET,
-    BILLING_SECRET_PURPOSE,
-    JSON.stringify({ webhookSecret }),
-  );
-
-  await db
-    .insert(billingProviderConfigs)
-    .values({
-      provider: "revenuecat",
-      enabled: input.enabled,
-      mode: input.mode,
-      config: {},
-      secretsEncrypted,
-    })
-    .onConflictDoUpdate({
-      target: billingProviderConfigs.provider,
-      set: {
-        enabled: input.enabled,
-        mode: input.mode,
-        secretsEncrypted,
-        updatedAt: new Date(),
-      },
-    });
-
-  await recordAudit(db, {
-    type: "billing_provider.updated",
+  await store.write(db, env, {
+    enabled: input.enabled,
+    mode: input.mode,
+    config: {},
+    secrets: { webhookSecret },
     actorUserId: input.actorUserId,
-    subjectType: "billing_provider",
-    subjectId: "revenuecat",
-    data: {
-      enabled: input.enabled,
-      mode: input.mode,
-      hasWebhookSecret: true,
-    },
+    audit: { enabled: input.enabled, mode: input.mode, hasWebhookSecret: true },
   });
 
   return { webhookSecret };
@@ -206,18 +140,6 @@ export async function disconnectRevenueCatConfig(
   env: RevenueCatEnv,
   actorUserId: string,
 ): Promise<void> {
-  if (hasEnvRevenueCatConfig(env)) {
-    throw new ServiceError(
-      "managed_by_environment",
-      "RevenueCat webhook credentials are managed via environment variables.",
-      409,
-    );
-  }
-  await db.delete(billingProviderConfigs).where(eq(billingProviderConfigs.provider, "revenuecat"));
-  await recordAudit(db, {
-    type: "billing_provider.disconnected",
-    actorUserId,
-    subjectType: "billing_provider",
-    subjectId: "revenuecat",
-  });
+  assertNotManagedByEnvironment(hasEnvRevenueCatConfig(env), "RevenueCat webhook");
+  await store.remove(db, actorUserId);
 }

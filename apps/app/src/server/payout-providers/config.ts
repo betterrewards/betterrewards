@@ -4,16 +4,25 @@ import {
   type PayeeMethod,
 } from "@betterrewards/core";
 import { generateKeyPairSync } from "node:crypto";
-import { eq } from "drizzle-orm";
-import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database } from "../db/index";
-import { payoutProviderConfigs } from "../db/schema/index";
 import type { Env } from "../env";
-import { recordAudit } from "../services/audit";
+import {
+  assertNotManagedByEnvironment,
+  configString,
+  providerConfigStore,
+} from "../provider-config";
 import { ServiceError } from "../services/errors";
 import type { PayPalResolvedConfig, ProviderMode, WiseResolvedConfig } from "./types";
 
-const PROVIDER_SECRET_PURPOSE = "betterrewards:payout-providers";
+const stores = {
+  paypal: providerConfigStore("payout", "paypal"),
+  wise: providerConfigStore("payout", "wise"),
+};
+
+const managedByEnvironment = {
+  paypal: (env: PayoutProviderEnv) => Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET),
+  wise: (env: PayoutProviderEnv) => Boolean(env.WISE_API_TOKEN),
+};
 
 export type PayoutProviderEnv = Pick<
   Env,
@@ -30,37 +39,6 @@ export type PayoutProviderEnv = Pick<
   | "WISE_MODE"
 >;
 
-function secretsList(
-  env: Pick<PayoutProviderEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">,
-): SecretList {
-  return [env.AUTH_SECRET, env.PREVIOUS_AUTH_SECRET];
-}
-
-function decryptSecrets(
-  env: Pick<PayoutProviderEnv, "AUTH_SECRET" | "PREVIOUS_AUTH_SECRET">,
-  encrypted: string | null | undefined,
-): Record<string, string> {
-  if (!encrypted) return {};
-  const raw = unsealSecret(secretsList(env), PROVIDER_SECRET_PURPOSE, encrypted);
-  if (!raw) return {};
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return {};
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === "string") out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function stringField(obj: Record<string, unknown>, key: string): string | null {
-  const val = obj[key];
-  return typeof val === "string" && val.trim().length > 0 ? val.trim() : null;
-}
-
 export async function readPayPalConfig(
   db: Database,
   env: PayoutProviderEnv,
@@ -76,10 +54,7 @@ export async function readPayPalConfig(
       webhookId: env.PAYPAL_WEBHOOK_ID ?? null,
     };
   }
-  const [row] = await db
-    .select()
-    .from(payoutProviderConfigs)
-    .where(eq(payoutProviderConfigs.provider, "paypal"));
+  const row = await stores.paypal.read(db, env);
   if (!row) {
     return {
       provider: "paypal",
@@ -91,7 +66,7 @@ export async function readPayPalConfig(
       webhookId: null,
     };
   }
-  const secrets = decryptSecrets(env, row.secretsEncrypted);
+  const { secrets } = row;
   const clientId = secrets.clientId ?? null;
   const clientSecret = secrets.clientSecret ?? null;
   const configured = Boolean(clientId && clientSecret);
@@ -102,7 +77,7 @@ export async function readPayPalConfig(
     source: configured ? "database" : "none",
     clientId,
     clientSecret,
-    webhookId: stringField(row.config, "webhookId"),
+    webhookId: configString(row.config, "webhookId"),
   };
 }
 
@@ -123,10 +98,7 @@ export async function readWiseConfig(
       scaPublicKeyPem: null,
     };
   }
-  const [row] = await db
-    .select()
-    .from(payoutProviderConfigs)
-    .where(eq(payoutProviderConfigs.provider, "wise"));
+  const row = await stores.wise.read(db, env);
   if (!row) {
     return {
       provider: "wise",
@@ -140,9 +112,9 @@ export async function readWiseConfig(
       scaPublicKeyPem: null,
     };
   }
-  const secrets = decryptSecrets(env, row.secretsEncrypted);
+  const { secrets } = row;
   const apiToken = secrets.apiToken ?? null;
-  const profileId = stringField(row.config, "profileId");
+  const profileId = configString(row.config, "profileId");
   const configured = Boolean(apiToken && profileId);
   return {
     provider: "wise",
@@ -151,9 +123,9 @@ export async function readWiseConfig(
     source: apiToken ? "database" : "none",
     apiToken,
     profileId,
-    sourceCurrency: stringField(row.config, "sourceCurrency")?.toUpperCase() ?? null,
+    sourceCurrency: configString(row.config, "sourceCurrency")?.toUpperCase() ?? null,
     scaPrivateKeyPem: secrets.scaPrivateKeyPem ?? null,
-    scaPublicKeyPem: stringField(row.config, "scaPublicKeyPem"),
+    scaPublicKeyPem: configString(row.config, "scaPublicKeyPem"),
   };
 }
 
@@ -242,13 +214,7 @@ export async function savePayPalConfig(
     actorUserId: string;
   },
 ): Promise<void> {
-  if (env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET) {
-    throw new ServiceError(
-      "managed_by_environment",
-      "PayPal credentials are managed via environment variables.",
-      409,
-    );
-  }
+  assertNotManagedByEnvironment(managedByEnvironment.paypal(env), "PayPal");
   const existing = await readPayPalConfig(db, env);
   const clientId = input.clientId?.trim() || existing.clientId;
   const clientSecret = input.clientSecret?.trim() || existing.clientSecret;
@@ -259,42 +225,17 @@ export async function savePayPalConfig(
       400,
     );
   }
-  const secretsEncrypted =
-    clientId && clientSecret
-      ? sealSecret(
-          env.AUTH_SECRET,
-          PROVIDER_SECRET_PURPOSE,
-          JSON.stringify({ clientId, clientSecret }),
-        )
-      : null;
-  const config = {
-    webhookId: input.webhookId !== undefined ? input.webhookId?.trim() || null : existing.webhookId,
-  };
-  await db
-    .insert(payoutProviderConfigs)
-    .values({
-      provider: "paypal",
-      enabled: input.enabled && Boolean(clientId && clientSecret),
-      mode: input.mode,
-      config,
-      secretsEncrypted,
-    })
-    .onConflictDoUpdate({
-      target: payoutProviderConfigs.provider,
-      set: {
-        enabled: input.enabled && Boolean(clientId && clientSecret),
-        mode: input.mode,
-        config,
-        secretsEncrypted,
-        updatedAt: new Date(),
-      },
-    });
-  await recordAudit(db, {
-    type: "payout_provider.updated",
+  await stores.paypal.write(db, env, {
+    enabled: input.enabled && Boolean(clientId && clientSecret),
+    mode: input.mode,
+    config: {
+      webhookId:
+        input.webhookId !== undefined ? input.webhookId?.trim() || null : existing.webhookId,
+    },
+    // Stored only as a pair.
+    secrets: clientId && clientSecret ? { clientId, clientSecret } : {},
     actorUserId: input.actorUserId,
-    subjectType: "payout_provider",
-    subjectId: "paypal",
-    data: { enabled: input.enabled, mode: input.mode },
+    audit: { enabled: input.enabled, mode: input.mode },
   });
 }
 
@@ -312,13 +253,7 @@ export async function saveWiseConfig(
     actorUserId: string;
   },
 ): Promise<void> {
-  if (env.WISE_API_TOKEN) {
-    throw new ServiceError(
-      "managed_by_environment",
-      "Wise credentials are managed via environment variables.",
-      409,
-    );
-  }
+  assertNotManagedByEnvironment(managedByEnvironment.wise(env), "Wise");
   const existing = await readWiseConfig(db, env);
   const apiToken = input.apiToken?.trim() || existing.apiToken;
   const profileId =
@@ -344,44 +279,13 @@ export async function saveWiseConfig(
     );
   }
 
-  const secretsPayload: Record<string, string> = {};
-  if (apiToken) secretsPayload.apiToken = apiToken;
-  if (scaPrivateKeyPem) secretsPayload.scaPrivateKeyPem = scaPrivateKeyPem;
-  const secretsEncrypted =
-    Object.keys(secretsPayload).length > 0
-      ? sealSecret(env.AUTH_SECRET, PROVIDER_SECRET_PURPOSE, JSON.stringify(secretsPayload))
-      : null;
-
-  const config = {
-    profileId,
-    sourceCurrency,
-    scaPublicKeyPem,
-  };
-  await db
-    .insert(payoutProviderConfigs)
-    .values({
-      provider: "wise",
-      enabled: input.enabled && Boolean(apiToken && profileId),
-      mode: input.mode,
-      config,
-      secretsEncrypted,
-    })
-    .onConflictDoUpdate({
-      target: payoutProviderConfigs.provider,
-      set: {
-        enabled: input.enabled && Boolean(apiToken && profileId),
-        mode: input.mode,
-        config,
-        secretsEncrypted,
-        updatedAt: new Date(),
-      },
-    });
-  await recordAudit(db, {
-    type: "payout_provider.updated",
+  await stores.wise.write(db, env, {
+    enabled: input.enabled && Boolean(apiToken && profileId),
+    mode: input.mode,
+    config: { profileId, sourceCurrency, scaPublicKeyPem },
+    secrets: { apiToken, scaPrivateKeyPem },
     actorUserId: input.actorUserId,
-    subjectType: "payout_provider",
-    subjectId: "wise",
-    data: { enabled: input.enabled, mode: input.mode, hasScaKey: Boolean(scaPrivateKeyPem) },
+    audit: { enabled: input.enabled, mode: input.mode, hasScaKey: Boolean(scaPrivateKeyPem) },
   });
 }
 
@@ -414,21 +318,9 @@ export async function disconnectPayoutProvider(
   provider: "paypal" | "wise",
   actorUserId: string,
 ): Promise<void> {
-  if (
-    (provider === "paypal" && env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET) ||
-    (provider === "wise" && env.WISE_API_TOKEN)
-  ) {
-    throw new ServiceError(
-      "managed_by_environment",
-      `${provider} credentials are managed via environment variables.`,
-      409,
-    );
-  }
-  await db.delete(payoutProviderConfigs).where(eq(payoutProviderConfigs.provider, provider));
-  await recordAudit(db, {
-    type: "payout_provider.disconnected",
-    actorUserId,
-    subjectType: "payout_provider",
-    subjectId: provider,
-  });
+  assertNotManagedByEnvironment(
+    managedByEnvironment[provider](env),
+    provider === "paypal" ? "PayPal" : "Wise",
+  );
+  await stores[provider].remove(db, actorUserId);
 }
