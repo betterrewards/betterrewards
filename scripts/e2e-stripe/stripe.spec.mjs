@@ -154,6 +154,8 @@ test.describe.serial("stripe end-to-end money path", () => {
   let program;
   let programId;
   let partnerId;
+  let promoCode;
+  let promoId;
   let referralCode;
   let click;
   let customer;
@@ -276,7 +278,7 @@ test.describe.serial("stripe end-to-end money path", () => {
         `select code || '|' || external_id from promotion_codes where partner_id = '${partnerId}'`,
       ),
     );
-    const [promoCode, promoId] = promo.split("|");
+    [promoCode, promoId] = promo.split("|");
     created.promotionCodes.push(promoId);
     check(
       Boolean(referralCode) && Boolean(promoId),
