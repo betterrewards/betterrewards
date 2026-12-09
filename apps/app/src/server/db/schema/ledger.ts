@@ -45,7 +45,7 @@ export const commissionEntries = pgTable(
     reversesEntryId: text("reverses_entry_id"),
     /** Revenue the earning was computed from (earnings only), minor units. */
     commissionableRevenue: integer("commissionable_revenue"),
-    stripeEventId: text("stripe_event_id"),
+    sourceEventId: text("source_event_id"),
     approvedAt: timestamptz("approved_at"),
     paidAt: timestamptz("paid_at"),
     voidedAt: timestamptz("voided_at"),
@@ -87,7 +87,7 @@ export const commissionEntryItems = pgTable(
       .notNull()
       .references(() => commissionEntries.id),
     position: integer("position").notNull(),
-    stripeProductId: text("stripe_product_id"),
+    productId: text("product_id"),
     /** Line total net of tax, minor units. */
     amount: integer("amount").notNull(),
     /** Whether this line counted toward the commission. */

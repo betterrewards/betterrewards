@@ -151,7 +151,7 @@ async function main() {
           .values({
             id: createId("ref"),
             partnerId,
-            stripeCustomerId:
+            customerKey:
               demoCustomerIds.at((customer - 1) % demoCustomerIds.length) ?? `cus_${customer}`,
             source: "click",
             createdAt,

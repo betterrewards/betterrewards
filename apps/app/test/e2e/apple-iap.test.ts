@@ -330,7 +330,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
       .select()
       .from(commissionEntryItems)
       .where(eq(commissionEntryItems.entryId, entry1!.id));
-    expect(items[0]?.stripeProductId).toBe(`${BUNDLE_ID}.pro.monthly`);
+    expect(items[0]?.productId).toBe(`${BUNDLE_ID}.pro.monthly`);
 
     // Family Sharing copy is ignored cleanly
     const familyRes = await reportAppleConversion({
@@ -445,7 +445,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
     const [refRow] = await db
       .select()
       .from(referrals)
-      .where(eq(referrals.stripeCustomerId, "apple:2000000100000001"));
+      .where(eq(referrals.customerKey, "apple:2000000100000001"));
     expect(refRow?.subscriptionStatus).toBe("expired");
     expect(refRow?.subscriptionEndedAt).not.toBeNull();
 
@@ -1094,10 +1094,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
         .where(eq(mobileAttributionTokens.externalAccountId, externalAccountId));
     }
     async function referralOf(customerKey: string) {
-      const [row] = await db
-        .select()
-        .from(referrals)
-        .where(eq(referrals.stripeCustomerId, customerKey));
+      const [row] = await db.select().from(referrals).where(eq(referrals.customerKey, customerKey));
       return row;
     }
 
@@ -1160,7 +1157,7 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
       .from(referrals)
       .where(eq(referrals.partnerId, alice.partnerId));
     expect(aliceReferrals).toHaveLength(1);
-    expect(aliceReferrals[0]?.stripeCustomerId).toBe(`apple:${otid}#${aliceReferrals[0]?.id}`);
+    expect(aliceReferrals[0]?.customerKey).toBe(`apple:${otid}#${aliceReferrals[0]?.id}`);
     expect(
       await db
         .select()

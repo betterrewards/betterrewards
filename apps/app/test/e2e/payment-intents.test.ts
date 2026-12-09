@@ -200,7 +200,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
     const [ref] = await db
       .select()
       .from(referrals)
-      .where(eq(referrals.stripeCustomerId, "guest:pi_guest_1"));
+      .where(eq(referrals.customerKey, "guest:pi_guest_1"));
     expect(ref).toMatchObject({ partnerId, source: "click", clickId });
 
     const refund = await deliver(

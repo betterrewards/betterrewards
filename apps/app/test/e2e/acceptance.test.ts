@@ -164,7 +164,7 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
     const [referral] = await db.select().from(referrals);
     expect(referral).toMatchObject({
       partnerId,
-      stripeCustomerId: "cus_ada_1",
+      customerKey: "cus_ada_1",
       source: "click",
       clickId,
     });

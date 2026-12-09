@@ -126,7 +126,7 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
     await db.insert(referrals).values({
       id: referralId,
       partnerId,
-      stripeCustomerId: `cus_${createId("t")}`,
+      customerKey: `cus_${createId("t")}`,
       source: "manual",
     });
     const entryId = createId("ent");

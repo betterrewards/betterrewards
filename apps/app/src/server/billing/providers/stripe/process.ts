@@ -172,7 +172,7 @@ async function resolveReferral(
   const [existing] = await tx
     .select()
     .from(referrals)
-    .where(eq(referrals.stripeCustomerId, input.customerKey))
+    .where(eq(referrals.customerKey, input.customerKey))
     .for("update");
   if (existing) return { referral: existing, decision: "existing" };
 
@@ -477,7 +477,7 @@ async function applyReversal(
         ? await tx
             .select({ id: referrals.id })
             .from(referrals)
-            .where(eq(referrals.stripeCustomerId, input.customerId))
+            .where(eq(referrals.customerKey, input.customerId))
         : [];
       const age = deps.now().getTime() - input.occurredAt.getTime();
       const waiting = referral ? age < RETRY_UNMATCHED_MS : age < RETRY_UNREFERRED_MS;
@@ -539,7 +539,7 @@ async function handleDisputeClosed(
 
     const openedIds = new Set(opened.map((event) => event.id));
     const disputeReversals = liveReversals(await listReversals(tx, earning.id)).filter(
-      (entry) => entry.stripeEventId !== null && openedIds.has(entry.stripeEventId),
+      (entry) => entry.sourceEventId !== null && openedIds.has(entry.sourceEventId),
     );
     if (disputeReversals.length === 0) {
       return { result: "skipped", reason: "nothing_to_restore", entryId: earning.id };
@@ -592,7 +592,7 @@ async function handleRefundUpdated(deps: ProcessDeps, refund: RefundPayload): Pr
 
     const reversals = await listReversals(tx, earning.id);
     const sourceIds = reversals.flatMap((entry) =>
-      entry.stripeEventId ? [entry.stripeEventId] : [],
+      entry.sourceEventId ? [entry.sourceEventId] : [],
     );
     const disputeEventIds = new Set(
       sourceIds.length === 0
@@ -613,7 +613,7 @@ async function handleRefundUpdated(deps: ProcessDeps, refund: RefundPayload): Pr
       charge.amount > 0 ? Math.round((earning.amount * refund.amount) / charge.amount) : 0;
     // Refund reversals still counted (a dispute's own reversals are left to the dispute).
     const refundReversals = liveReversals(reversals)
-      .filter((entry) => !(entry.stripeEventId && disputeEventIds.has(entry.stripeEventId)))
+      .filter((entry) => !(entry.sourceEventId && disputeEventIds.has(entry.sourceEventId)))
       // The reversal of this refund's own share first, then the newest.
       .toSorted(
         (a, b) =>
@@ -674,7 +674,7 @@ async function handleSubscription(
           }
         : {}),
     })
-    .where(eq(referrals.stripeCustomerId, customerId))
+    .where(eq(referrals.customerKey, customerId))
     .returning({ id: referrals.id });
   return updated.length > 0
     ? { result: ended ? "subscription_ended" : "subscription_updated", referralId: updated[0]?.id }

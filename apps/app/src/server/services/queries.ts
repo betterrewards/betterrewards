@@ -407,7 +407,7 @@ export async function listEntries(
       partnerId: commissionEntries.partnerId,
       partnerName: partners.name,
       revenue: commissionEntries.commissionableRevenue,
-      customerId: referrals.stripeCustomerId,
+      customerId: referrals.customerKey,
       source: referrals.source,
       // A later payment of a customer who already paid once: a renewal, not a new customer.
       renewal: sql<boolean>`exists (select 1 from commission_entries prior where prior.referral_id = ${commissionEntries.referralId} and prior.kind = 'earning' and prior.created_at < ${commissionEntries.createdAt})`,
@@ -428,10 +428,10 @@ export async function listEntries(
         .select({
           entryId: commissionEntryItems.entryId,
           name: stripeProducts.name,
-          productId: commissionEntryItems.stripeProductId,
+          productId: commissionEntryItems.productId,
         })
         .from(commissionEntryItems)
-        .leftJoin(stripeProducts, eq(stripeProducts.id, commissionEntryItems.stripeProductId))
+        .leftJoin(stripeProducts, eq(stripeProducts.id, commissionEntryItems.productId))
         .where(
           inArray(
             commissionEntryItems.entryId,

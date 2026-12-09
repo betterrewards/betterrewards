@@ -474,7 +474,7 @@ const lastSynced = () =>
  */
 async function syncNow(owner: Page) {
   db(
-    "update referrals set next_sync_at = now() where stripe_customer_id like 'gplay:%' and next_sync_at is not null",
+    "update referrals set next_sync_at = now() where customer_key like 'gplay:%' and next_sync_at is not null",
   );
   await voidedPurchases(true);
   await readPurchase(latest().token);
@@ -801,7 +801,7 @@ try {
       await waitFor(
         "the upgrade's report",
         () =>
-          db(`select stripe_customer_id from referrals where click_id = '${buyer.clickId}'`) ===
+          db(`select customer_key from referrals where click_id = '${buyer.clickId}'`) ===
           `gplay:${upgrade.token}`,
         60_000,
       );

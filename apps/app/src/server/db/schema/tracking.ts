@@ -38,8 +38,9 @@ export const clicks = pgTable(
 export const referralSource = pgEnum("referral_source", ["click", "promotion_code", "manual"]);
 
 /**
- * An attributed Stripe customer. Created on the first attributed checkout or payment; every
- * later payment of the customer resolves here, without cookies.
+ * An attributed customer of any billing provider. Created on the first attributed checkout or
+ * payment; every later payment of the customer resolves here, without cookies. `customer_key` is
+ * the Stripe customer id, or a provider-prefixed key (`apple:…`, `gplay:…`, `rc:…`, `guest:…`).
  */
 export const referrals = pgTable(
   "referrals",
@@ -48,7 +49,7 @@ export const referrals = pgTable(
     partnerId: text("partner_id")
       .notNull()
       .references(() => partners.id),
-    stripeCustomerId: text("stripe_customer_id").notNull().unique(),
+    customerKey: text("customer_key").notNull().unique(),
     source: referralSource("source").notNull(),
     clickId: text("click_id").references(() => clicks.id, { onDelete: "set null" }),
     promotionCodeId: text("promotion_code_id").references(() => promotionCodes.id, {

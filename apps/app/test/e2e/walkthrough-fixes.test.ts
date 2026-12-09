@@ -100,7 +100,7 @@ describe.skipIf(!hasTestDatabase)("walkthrough fixes", () => {
     await db.insert(referrals).values({
       id: "ref_early",
       partnerId,
-      stripeCustomerId: "rc:fan_3",
+      customerKey: "rc:fan_3",
       source: "click",
     });
     const later = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);

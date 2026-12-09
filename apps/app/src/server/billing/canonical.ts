@@ -77,7 +77,7 @@ export type CanonicalBillingEvent =
       environment: string;
       transactionId: string;
       originalTransactionId: string;
-      /** Primary customer/subscription key stored on `referrals.stripe_customer_id`. */
+      /** Primary customer/subscription key stored on `referrals.customer_key`. */
       customerKey: string;
       /** Candidate keys checked when matching an existing referral (primary + linked/aliases). */
       candidateCustomerKeys: readonly string[];
@@ -271,7 +271,7 @@ async function resolveOrCreateReferral(
     const [existing] = await tx
       .select()
       .from(referrals)
-      .where(inArray(referrals.stripeCustomerId, uniqueKeys))
+      .where(inArray(referrals.customerKey, uniqueKeys))
       .for("update");
     if (existing) {
       // A payment after the recorded end means the customer subscribed again. One from before
@@ -306,7 +306,7 @@ async function resolveOrCreateReferral(
           await tx
             .update(referrals)
             .set({
-              stripeCustomerId: `${existing.stripeCustomerId}#${existing.id}`,
+              customerKey: `${existing.customerKey}#${existing.id}`,
               nextSyncAt: null,
               updatedAt: new Date(),
             })
@@ -329,14 +329,14 @@ async function resolveOrCreateReferral(
       }
 
       // Follow plan upgrades/token rotations (e.g. Google Play linkedPurchaseToken A -> B -> C)
-      // by advancing stripeCustomerId to the newest key while preserving rootReferralId.
+      // by advancing customerKey to the newest key while preserving rootReferralId.
       // Cross-provider twin keys (rc:<id> <-> apple:<id>) keep the original customerKey stable.
       const updates: Partial<typeof referrals.$inferInsert> = {};
       const isCrossProviderTwin =
-        (existing.stripeCustomerId.startsWith("rc:") && input.customerKey.startsWith("apple:")) ||
-        (existing.stripeCustomerId.startsWith("apple:") && input.customerKey.startsWith("rc:"));
-      if (existing.stripeCustomerId !== input.customerKey && !isCrossProviderTwin) {
-        updates.stripeCustomerId = input.customerKey;
+        (existing.customerKey.startsWith("rc:") && input.customerKey.startsWith("apple:")) ||
+        (existing.customerKey.startsWith("apple:") && input.customerKey.startsWith("rc:"));
+      if (existing.customerKey !== input.customerKey && !isCrossProviderTwin) {
+        updates.customerKey = input.customerKey;
         if (!existing.rootReferralId) updates.rootReferralId = existing.id;
       }
       if (input.subscriptionExpiresAt !== undefined) {
@@ -413,14 +413,14 @@ export async function applyCanonicalBillingEvent(input: {
     const [existing] = await input.db
       .select()
       .from(referrals)
-      .where(inArray(referrals.stripeCustomerId, uniqueFrom));
+      .where(inArray(referrals.customerKey, uniqueFrom));
     if (!existing) {
       return { result: "skipped", reason: "customer_not_referred", ...event.extraOutcome };
     }
     await input.db
       .update(referrals)
       .set({
-        stripeCustomerId: event.toCustomerKey,
+        customerKey: event.toCustomerKey,
         rootReferralId: existing.rootReferralId ?? existing.id,
         ...(event.subscriptionExpiresAt !== undefined
           ? { subscriptionExpiresAt: event.subscriptionExpiresAt }
@@ -445,7 +445,7 @@ export async function applyCanonicalBillingEvent(input: {
         nextSyncAt: null,
         updatedAt: input.now,
       })
-      .where(inArray(referrals.stripeCustomerId, keys))
+      .where(inArray(referrals.customerKey, keys))
       .returning({ id: referrals.id });
     return updated.length > 0
       ? { result: "subscription_ended", referralId: updated[0]?.id, ...event.extraOutcome }
@@ -466,7 +466,7 @@ export async function applyCanonicalBillingEvent(input: {
         );
       const refundIds = new Set(refunds.map((row) => row.id));
       const reversals = liveReversals(await listReversals(tx, earning.id)).filter(
-        (entry) => entry.stripeEventId !== null && refundIds.has(entry.stripeEventId),
+        (entry) => entry.sourceEventId !== null && refundIds.has(entry.sourceEventId),
       );
       if (reversals.length === 0) {
         return { result: "skipped", reason: "nothing_to_restore", entryId: earning.id };

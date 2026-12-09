@@ -205,7 +205,7 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
       .select()
       .from(commissionEntryItems)
       .where(eq(commissionEntryItems.entryId, entry1!.id));
-    expect(items[0]?.stripeProductId).toBe("murmur_pro_monthly");
+    expect(items[0]?.productId).toBe("murmur_pro_monthly");
 
     // 3. RENEWAL matches existing referral even without subscriber_attributes
     const renewRes = await ingestRevenueCatWebhook({
@@ -317,7 +317,7 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
     const [refRow] = await db
       .select()
       .from(referrals)
-      .where(eq(referrals.stripeCustomerId, "rc:orig_rc_001"));
+      .where(eq(referrals.customerKey, "rc:orig_rc_001"));
     expect(refRow?.subscriptionStatus).toBe("expired");
     expect(await listBillingProviderEvents(db, "revenuecat")).toHaveLength(7);
 
@@ -355,9 +355,7 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
       return ((await res.json()) as { outcome: Record<string, unknown> }).outcome;
     };
     const status = async () =>
-      (
-        await db.select().from(referrals).where(eq(referrals.stripeCustomerId, "rc:orig_rc_late"))
-      )[0];
+      (await db.select().from(referrals).where(eq(referrals.customerKey, "rc:orig_rc_late")))[0];
 
     expect(
       await send({

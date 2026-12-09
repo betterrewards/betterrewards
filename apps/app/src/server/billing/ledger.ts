@@ -203,17 +203,17 @@ export async function insertReferral(
       id,
       ...(input.ownRoot ? { rootReferralId: id } : {}),
       partnerId: input.decision.partnerId,
-      stripeCustomerId: input.customerKey,
+      customerKey: input.customerKey,
       source: input.decision.source,
       clickId: input.decision.clickId,
       ...input.values,
     })
-    .onConflictDoNothing({ target: referrals.stripeCustomerId });
+    .onConflictDoNothing({ target: referrals.customerKey });
 
   const [created] = await tx
     .select()
     .from(referrals)
-    .where(eq(referrals.stripeCustomerId, input.customerKey))
+    .where(eq(referrals.customerKey, input.customerKey))
     .for("update");
   return created ?? null;
 }
@@ -296,7 +296,7 @@ export async function recordEarning(
       ...entryColumns(plan.entry),
       programId: terms.programId,
       commissionableRevenue: plan.commissionableRevenue,
-      stripeEventId: input.eventId,
+      sourceEventId: input.eventId,
     })
     .onConflictDoNothing()
     .returning({ id: commissionEntries.id });
@@ -307,7 +307,7 @@ export async function recordEarning(
       input.items.map((item, position) => ({
         entryId: plan.entry.id,
         position,
-        stripeProductId: item.productId,
+        productId: item.productId,
         amount: item.amount,
         eligible: item.eligible,
       })),
@@ -383,7 +383,7 @@ export async function applyReversal(
     await tx.insert(commissionEntries).values({
       ...entryColumns(plan.entry),
       programId: earning.programId,
-      stripeEventId: input.eventId,
+      sourceEventId: input.eventId,
     });
     return { result: "reversed", entryId: plan.entry.id, amount: plan.entry.amount };
   }

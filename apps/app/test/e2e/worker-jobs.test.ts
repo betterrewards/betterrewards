@@ -113,7 +113,7 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
     referralId = createId("ref");
     await db
       .insert(referrals)
-      .values({ id: referralId, partnerId, stripeCustomerId: "cus_worker", source: "manual" });
+      .values({ id: referralId, partnerId, customerKey: "cus_worker", source: "manual" });
     await db.insert(webhookEndpoints).values({
       id: "whe_test",
       url: "https://hooks.example.com/rewards",

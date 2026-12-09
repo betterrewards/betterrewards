@@ -311,7 +311,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
 
     // Recorded as proof, credited to nobody.
     expect(outcome).toMatchObject({ result: "unattributed", reason: "install_check" });
-    expect(await db.$count(referrals, eq(referrals.stripeCustomerId, "cus_owner_test"))).toBe(0);
+    expect(await db.$count(referrals, eq(referrals.customerKey, "cus_owner_test"))).toBe(0);
     const [config] = await db.select().from(settings);
     expect(config?.attributionVerifiedAt).toBeInstanceOf(Date);
 
@@ -623,7 +623,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       .select()
       .from(referrals)
       .where(eq(referrals.partnerId, membership.id));
-    expect(refRow?.stripeCustomerId).toBe("cus_buyer_1");
+    expect(refRow?.customerKey).toBe("cus_buyer_1");
     const overviewPending = await portalOverview(
       db,
       membership.id,

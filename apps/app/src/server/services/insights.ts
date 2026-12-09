@@ -34,7 +34,7 @@ export async function listConversions(
       partnerId: partners.id,
       partnerName: partners.name,
       programName: programs.name,
-      customerId: referrals.stripeCustomerId,
+      customerId: referrals.customerKey,
       source: referrals.source,
     })
     .from(commissionEntries)
@@ -55,13 +55,13 @@ export async function listConversions(
         .select({
           entryId: commissionEntryItems.entryId,
           position: commissionEntryItems.position,
-          productId: commissionEntryItems.stripeProductId,
+          productId: commissionEntryItems.productId,
           productName: stripeProducts.name,
           amount: commissionEntryItems.amount,
           eligible: commissionEntryItems.eligible,
         })
         .from(commissionEntryItems)
-        .leftJoin(stripeProducts, eq(stripeProducts.id, commissionEntryItems.stripeProductId))
+        .leftJoin(stripeProducts, eq(stripeProducts.id, commissionEntryItems.productId))
         .where(
           inArray(
             commissionEntryItems.entryId,

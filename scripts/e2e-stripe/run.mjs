@@ -165,7 +165,7 @@ const processed = (type, objectId) =>
 /** The ledger rows of a Stripe customer's referral: "kind amount state reason", oldest first. */
 const ledgerOf = (customerId) =>
   db(
-    `select e.kind || ' ' || e.amount || ' ' || e.state || coalesce(' ' || e.void_reason, '') from commission_entries e join referrals r on r.id = e.referral_id where r.stripe_customer_id = '${customerId}' order by e.created_at, e.id`,
+    `select e.kind || ' ' || e.amount || ' ' || e.state || coalesce(' ' || e.void_reason, '') from commission_entries e join referrals r on r.id = e.referral_id where r.customer_key = '${customerId}' order by e.created_at, e.id`,
   )
     .split("\n")
     .filter(Boolean);
@@ -347,7 +347,7 @@ try {
   check(first.startsWith("2500|"), `commission 25% = $25.00 (${first})`);
   check(
     db(
-      `select source from referrals where partner_id = '${partnerId}' and stripe_customer_id = '${customer.id}'`,
+      `select source from referrals where partner_id = '${partnerId}' and customer_key = '${customer.id}'`,
     ) === "click",
     "referral source: click",
   );
@@ -381,12 +381,12 @@ try {
   created.subscriptions.push(subscription.id);
   const second = await waitFor("commission from the subscription", () =>
     db(
-      `select e.amount from commission_entries e join referrals r on r.id = e.referral_id where r.stripe_customer_id = '${promoCustomer.id}' and e.kind = 'earning'`,
+      `select e.amount from commission_entries e join referrals r on r.id = e.referral_id where r.customer_key = '${promoCustomer.id}' and e.kind = 'earning'`,
     ),
   );
   check(second === "1125", `commission 25% of $45.00 after the 10% discount = $11.25 (${second})`);
   check(
-    db(`select source from referrals where stripe_customer_id = '${promoCustomer.id}'`) ===
+    db(`select source from referrals where customer_key = '${promoCustomer.id}'`) ===
       "promotion_code",
     "referral source: promotion code",
   );
@@ -423,7 +423,7 @@ try {
     () => db("select count(*) from audit_events where type = 'referral.self_blocked'") !== "0",
   );
   check(
-    db(`select count(*) from referrals where stripe_customer_id = '${selfCustomer.id}'`) === "0",
+    db(`select count(*) from referrals where customer_key = '${selfCustomer.id}'`) === "0",
     "no referral and no commission for a self-purchase",
   );
 
@@ -746,7 +746,7 @@ try {
       `the trial's $0 invoice is skipped as nothing paid (${trial.customer})`,
     );
     check(
-      db(`select count(*) from referrals where stripe_customer_id = '${trial.customer}'`) === "0",
+      db(`select count(*) from referrals where customer_key = '${trial.customer}'`) === "0",
       `no referral before the first payment (${trial.customer})`,
     );
   }
@@ -801,9 +801,8 @@ try {
   await waitFor(
     "subscription status from customer.subscription.updated",
     () =>
-      db(
-        `select subscription_status from referrals where stripe_customer_id = '${halSub.customer}'`,
-      ) === "active",
+      db(`select subscription_status from referrals where customer_key = '${halSub.customer}'`) ===
+      "active",
   );
   check(true, "customer.subscription.updated keeps the referral's subscription status");
 
@@ -850,7 +849,7 @@ try {
   );
   check(
     db(
-      `select r.click_id is not null from referrals r where r.stripe_customer_id = '${fayTrial.customer}'`,
+      `select r.click_id is not null from referrals r where r.customer_key = '${fayTrial.customer}'`,
     ) === "t",
     "the converted trial is attributed to the click from before the trial",
   );
@@ -863,8 +862,7 @@ try {
   check(
     (await renewals(halTrial.subscription)).length === 0 &&
       ledgerOf(halTrial.customer).length === 0 &&
-      db(`select count(*) from referrals where stripe_customer_id = '${halTrial.customer}'`) ===
-        "0",
+      db(`select count(*) from referrals where customer_key = '${halTrial.customer}'`) === "0",
     "a trial cancelled before it ends is never charged and earns nothing",
   );
 
@@ -894,7 +892,7 @@ try {
     "subscription ended",
     () =>
       db(
-        `select subscription_status || '|' || (subscription_ended_at is not null) from referrals where stripe_customer_id = '${halSub.customer}'`,
+        `select subscription_status || '|' || (subscription_ended_at is not null) from referrals where customer_key = '${halSub.customer}'`,
       ) === "canceled|true",
   );
   check(true, "customer.subscription.deleted records the cancellation on the referral");
@@ -909,7 +907,7 @@ try {
   );
   const maxOutcome = await processed("invoice.paid", maxSecond.id);
   console.info(
-    `  first commission ${db(`select min(e.created_at) from commission_entries e join referrals r on r.id = e.referral_id where r.stripe_customer_id = '${maxSub.customer}'`)}, second renewal event ${db(`select stripe_created_at from stripe_events where type = 'invoice.paid' and object_id = '${maxSecond.id}'`)}`,
+    `  first commission ${db(`select min(e.created_at) from commission_entries e join referrals r on r.id = e.referral_id where r.customer_key = '${maxSub.customer}'`)}, second renewal event ${db(`select stripe_created_at from stripe_events where type = 'invoice.paid' and object_id = '${maxSecond.id}'`)}`,
   );
   check(
     ledgerOf(maxSub.customer).length === 2 && maxOutcome.includes("fixed_duration_elapsed"),

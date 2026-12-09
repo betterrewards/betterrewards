@@ -58,7 +58,7 @@ describe.skipIf(!hasTestDatabase)("database schema", () => {
     await db.insert(referrals).values({
       id: "ref_test",
       partnerId: "ptr_test",
-      stripeCustomerId: "cus_test",
+      customerKey: "cus_test",
       source: "click",
     });
   });
@@ -207,6 +207,15 @@ describe.skipIf(!hasTestDatabase)("database schema", () => {
       expect(
         await pgErrorCode(
           db.update(commissionEntries).set({ amount: 1 }).where(eq(commissionEntries.id, "ent_a")),
+        ),
+      ).toBe("23001");
+      // The event an entry was recorded from (renamed from stripe_event_id) is guarded too.
+      expect(
+        await pgErrorCode(
+          db
+            .update(commissionEntries)
+            .set({ sourceEventId: "evt_other" })
+            .where(eq(commissionEntries.id, "ent_a")),
         ),
       ).toBe("23001");
     });

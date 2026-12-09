@@ -271,7 +271,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       .select()
       .from(commissionEntryItems)
       .where(eq(commissionEntryItems.entryId, entry1!.id));
-    expect(items[0]?.stripeProductId).toBe("murmur_pro_monthly");
+    expect(items[0]?.productId).toBe("murmur_pro_monthly");
 
     // 3. RENEWED on upgraded token (linkedPurchaseToken resolves existing referral!)
     currentOrder = "GPA.1111-2222-3333-44444..0";
@@ -348,7 +348,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     const [refRow] = await db
       .select()
       .from(referrals)
-      .where(eq(referrals.stripeCustomerId, "gplay:gp_tok_upgraded"));
+      .where(eq(referrals.customerKey, "gplay:gp_tok_upgraded"));
     expect(refRow?.subscriptionStatus).toBe("expired");
     expect(refRow?.rootReferralId).toBe(refRow?.id);
     expect(await listBillingProviderEvents(db, "google_play")).toHaveLength(6);
@@ -521,7 +521,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     const [trialRef] = await db
       .select()
       .from(referrals)
-      .where(eq(referrals.stripeCustomerId, "gplay:gp_chain_a"));
+      .where(eq(referrals.customerKey, "gplay:gp_chain_a"));
     expect(trialRef?.partnerId).toBe(partnerId);
     expect(trialRef?.subscriptionExpiresAt?.toISOString()).toBe(trialEnd.toISOString());
     expect(trialRef?.nextSyncAt).not.toBeNull();
@@ -546,7 +546,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       .where(eq(commissionEntries.paymentKey, "gplay:GPA.PROMO-0002"));
     expect(promoEntry?.amount).toBe(99); // floor(499 * 20%) = 99 cents, NOT 199!
 
-    // 3. Multi-hop upgrade chain: A -> B -> C preserves rootReferralId and advances stripeCustomerId!
+    // 3. Multi-hop upgrade chain: A -> B -> C preserves rootReferralId and advances customerKey!
     const hopB = await reportGooglePlayConversion({
       purchaseToken: "gp_chain_b",
       db,
@@ -574,7 +574,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     });
 
     const [upgradedRef] = await db.select().from(referrals).where(eq(referrals.id, trialRef!.id));
-    expect(upgradedRef?.stripeCustomerId).toBe("gplay:gp_chain_c");
+    expect(upgradedRef?.customerKey).toBe("gplay:gp_chain_c");
     expect(upgradedRef?.rootReferralId).toBe(trialRef!.id);
 
     // 4. Reconciliation voidedpurchases.list?type=1 voids pending promoEntry, even when Google
@@ -615,7 +615,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
     currentSubState = "expired_old";
     await db
       .update(referrals)
-      .set({ stripeCustomerId: "gplay:gp_chain_a", nextSyncAt: new Date("2027-02-10T00:00:00Z") })
+      .set({ customerKey: "gplay:gp_chain_a", nextSyncAt: new Date("2027-02-10T00:00:00Z") })
       .where(eq(referrals.id, trialRef!.id));
     const syncExpired = await syncGooglePlayReconciliation({
       db,

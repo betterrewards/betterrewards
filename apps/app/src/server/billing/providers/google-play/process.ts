@@ -652,12 +652,12 @@ export async function syncGooglePlayReconciliation(input: {
   const dueReferrals = await input.db
     .select()
     .from(referrals)
-    .where(and(like(referrals.stripeCustomerId, "gplay:%"), lte(referrals.nextSyncAt, now)))
+    .where(and(like(referrals.customerKey, "gplay:%"), lte(referrals.nextSyncAt, now)))
     .orderBy(asc(referrals.nextSyncAt))
     .limit(MAX_SUBSCRIPTIONS_PER_SYNC);
 
   for (const ref of dueReferrals) {
-    const purchaseToken = ref.stripeCustomerId.slice("gplay:".length);
+    const purchaseToken = ref.customerKey.slice("gplay:".length);
     if (!purchaseToken) continue;
 
     // Stop polling once past Google Play's 60-day post-expiry token validity window.

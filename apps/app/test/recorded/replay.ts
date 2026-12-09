@@ -298,13 +298,13 @@ export async function snapshotLedger(
 ): Promise<ReferralState[]> {
   const referralRows = await rows(
     db,
-    sql`select r.id, r.stripe_customer_id, p.email, r.click_id, r.subscription_status, r.subscription_ended_at is not null as ended
+    sql`select r.id, r.customer_key, p.email, r.click_id, r.subscription_status, r.subscription_ended_at is not null as ended
         from referrals r join partners p on p.id = r.partner_id
         where p.email in (${sql.join(
           partnerEmails.map((email) => sql`${email}`),
           sql`, `,
         )})
-        order by r.stripe_customer_id`,
+        order by r.customer_key`,
   );
   const states: ReferralState[] = [];
   for (const referral of referralRows) {
@@ -314,7 +314,7 @@ export async function snapshotLedger(
           from commission_entries where referral_id = ${referral.id as string}`,
     );
     states.push({
-      customerKey: String(referral.stripe_customer_id),
+      customerKey: String(referral.customer_key),
       partnerEmail: String(referral.email),
       clickId: (referral.click_id as string | null) ?? null,
       subscriptionStatus: (referral.subscription_status as string | null) ?? null,
@@ -717,7 +717,7 @@ export async function replay(
           const job = JSON.parse(event.body) as { dueAll?: boolean };
           if (job.dueAll) {
             await db.execute(
-              sql`update referrals set next_sync_at = ${now} where stripe_customer_id like 'gplay:%' and next_sync_at is not null`,
+              sql`update referrals set next_sync_at = ${now} where customer_key like 'gplay:%' and next_sync_at is not null`,
             );
           }
           const sync = await syncGooglePlayReconciliation({

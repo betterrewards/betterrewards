@@ -283,7 +283,7 @@ describe.skipIf(!hasTestDatabase)("one store payment through two integrations", 
     const matching = await db
       .select()
       .from(referrals)
-      .where(eq(referrals.stripeCustomerId, "apple:2000000888000001"));
+      .where(eq(referrals.customerKey, "apple:2000000888000001"));
     expect(matching).toHaveLength(1);
   });
 });

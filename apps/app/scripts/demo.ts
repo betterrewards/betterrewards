@@ -262,7 +262,7 @@ async function main() {
         .values({
           id: createId("ref"),
           partnerId,
-          stripeCustomerId: `cus_Demo${String(customer).padStart(6, "0")}`,
+          customerKey: `cus_Demo${String(customer).padStart(6, "0")}`,
           source: customer % 3 === 0 ? "promotion_code" : "click",
           createdAt,
         })
