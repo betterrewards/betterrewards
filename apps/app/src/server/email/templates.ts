@@ -830,10 +830,43 @@ export function payoutMethodNeededEmail(input: {
 export function payoutBatchReadyEmail(input: {
   to: string;
   payouts: number;
+  /** Per-currency totals, already formatted for the recipient's locale. */
+  totals?: string[];
   url: string;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  if (locale === "zh") {
+    const who = `${input.payouts} 位推广者`;
+    return message(
+      locale,
+      input.to,
+      `打款批次已准备好：${who}`,
+      [
+        preheader(`本期打款批次已为 ${who}准备好。`),
+        eyebrow("打款"),
+        title(`批次已就绪：${who}。`),
+        paragraph("本期打款批次已准备好，三步完成："),
+        ...(input.totals?.length ? [paragraph(`本批次合计：${input.totals.join(" · ")}。`)] : []),
+        steps([
+          "打开打款页，按收款方式核对金额与账号。",
+          "逐一给推广者转账。",
+          "标记已付，推广者会收到确认邮件。",
+        ]),
+        button("打开打款页", input.url),
+      ],
+      [
+        `打款批次已准备好：${who}。`,
+        ...(input.totals?.length ? [`本批次合计：${input.totals.join(" · ")}。`] : []),
+        "打开打款页，逐一转账后标记已付。",
+        "",
+        `打开打款页：${input.url}`,
+      ],
+    );
+  }
   const who = `${input.payouts} ${input.payouts === 1 ? "partner" : "partners"}`;
   return message(
+    locale,
     input.to,
     `Payout batch ready: ${who}`,
     [
@@ -841,8 +874,9 @@ export function payoutBatchReadyEmail(input: {
       eyebrow("Payouts"),
       title(`Batch ready: ${who}.`),
       paragraph("Your scheduled payout batch is ready. Three steps:"),
+      ...(input.totals?.length ? [paragraph(`Batch total: ${input.totals.join(" · ")}.`)] : []),
       steps([
-        "Download the CSV.",
+        "Open Payouts and check each amount and account, grouped by payout method.",
         "Pay each partner.",
         "Mark them paid — partners get a confirmation email.",
       ]),
@@ -850,7 +884,8 @@ export function payoutBatchReadyEmail(input: {
     ],
     [
       `Payout batch ready: ${who}.`,
-      "Your scheduled payout batch is ready. Download the CSV, pay each partner, then mark them paid.",
+      ...(input.totals?.length ? [`Batch total: ${input.totals.join(" · ")}.`] : []),
+      "Your scheduled payout batch is ready. Pay each partner, then mark them paid.",
       "",
       `Open payouts: ${input.url}`,
     ],

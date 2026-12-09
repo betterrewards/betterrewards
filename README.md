@@ -194,6 +194,9 @@ pnpm db:migrate && pnpm seed       # schema + fictional demo data (owner: owner@
 pnpm demo                          # or the fuller demo in the screenshots (owner@acme.example.com)
 pnpm create-owner you@example.com  # or make yourself the owner
 pnpm dev                           # app on http://localhost:3000 (needs the .env variables)
+pnpm dev:all                       # app + worker together; notification emails, automatic
+                                   # commission approvals and payout batches run in the worker,
+                                   # so `pnpm dev` alone leaves them queued (mailpit shows nothing)
 pnpm test                          # set TEST_DATABASE_URL to include the Postgres tests
 pnpm lint                          # oxlint (type-aware) + oxfmt --check
 pnpm typecheck && pnpm build

@@ -61,9 +61,10 @@ import {
 } from "../services/program-lifecycle";
 import { recordAudit } from "../services/audit";
 import { isOwnBrandLogoUrl } from "../services/branding";
-import { readDisplayCurrency } from "../services/exchange-rates";
+import { payeeCurrency, readDisplayCurrency } from "../services/exchange-rates";
 import { getPayeeDetails, payeeDetailsByUser } from "../services/payees";
 import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
+import { getJobsHealth } from "../services/jobs-health";
 import { checkStripe, importCatalog } from "../services/catalog";
 import { importStoreCatalog, listStoreProducts } from "../services/store-catalog";
 import { enqueueStoreOfferSync, listStoreOffers } from "../services/store-offers";
@@ -197,15 +198,17 @@ export const getOverview = createServerFn({ method: "GET" }).handler(async () =>
   const { db, env } = getContext();
   const { account } = await getStripe();
   const now = new Date();
-  const [overview, checklist, report, readiness, payoutStats] = await Promise.all([
+  const [overview, checklist, report, readiness, payoutStats, jobsHealth] = await Promise.all([
     adminOverview(db, now),
     adminChecklist(db),
     analyticsReport(db, { days: 30, now }),
     getAdminOnboardingStatus(db, env),
     payoutPreview(db),
+    getJobsHealth(db),
   ]);
   return {
     ...overview,
+    jobsHealth,
     payoutReadyCount: new Set(payoutStats.ready.map((row) => row.partnerId)).size,
     payoutBlockedCount: new Set(payoutStats.missingMethod.map((row) => row.partnerId)).size,
     checklist,

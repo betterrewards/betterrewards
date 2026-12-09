@@ -256,9 +256,10 @@ function PortalOverview() {
                     </div>
                     <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">
                       {t("pendingSince", {
-                        date: formatDate(data.partner.createdAt, locale, "UTC"),
+                        date: formatDate(data.partner.createdAt, locale, timeZone),
                         program: data.program.name,
-                      })}
+                      })}{" "}
+                      {t("pendingSla")}
                     </p>
                   </div>
                 </div>
@@ -312,6 +313,31 @@ function PortalOverview() {
                           {t("pendingReservedCodeNone")}
                         </span>
                       )}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-4 border-t pt-2.5">
+                    <dt className="text-muted-foreground">{t("pendingLinkPreview")}</dt>
+                    <dd className="m-0 max-w-[60%] text-right">
+                      <code
+                        aria-disabled="true"
+                        className="block truncate rounded border bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground"
+                      >
+                        {(() => {
+                          try {
+                            const url = new URL(data.program.destinationUrl);
+                            url.searchParams.set(
+                              "via",
+                              (data.partner.requestedCode ?? "yourcode").toLowerCase(),
+                            );
+                            return url.toString();
+                          } catch {
+                            return data.program.destinationUrl;
+                          }
+                        })()}
+                      </code>
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        {t("pendingLinkHint")}
+                      </span>
                     </dd>
                   </div>
                 </dl>
@@ -400,7 +426,11 @@ function PortalOverview() {
   const pending = overview.balances[0]?.pending ?? 0;
   const approvedTotal = overview.balances[0]?.approved ?? 0;
   const processing = overview.payouts
-    .filter((payout) => payout.status === "pending" && payout.currency === primaryCurrency)
+    .filter(
+      (payout) =>
+        (payout.status === "pending" || payout.status === "submitted") &&
+        payout.currency === primaryCurrency,
+    )
     .reduce((sum, payout) => sum + payout.amount, 0);
   const payable = Math.max(0, approvedTotal - processing);
   const paid = overview.balances[0]?.paid ?? 0;
@@ -419,6 +449,10 @@ function PortalOverview() {
     (payable > 0 || isProcessingOnly) && upcoming && !upcoming.belowMinimum ? upcoming : null;
   const conversion =
     overview.clicks > 0 ? ((overview.referrals30 / overview.clicks) * 100).toFixed(2) : "0.00";
+  // A comparison against the previous 30 days is meaningless in the first month.
+  const isNewPartner =
+    new Date(overview.periodTo).getTime() - new Date(data.partner.createdAt).getTime() <
+    30 * 24 * 3600 * 1000;
   const firstName = data.partner.name.split(" ")[0] ?? data.partner.name;
   const rate =
     program.rateType === "percent"
@@ -483,6 +517,11 @@ function PortalOverview() {
           {t("programEnded")}
         </p>
       ) : null}
+      {!data.billingReady ? (
+        <p className="mb-4 rounded-2xl border border-chart-2/50 bg-chart-2/10 p-3 text-sm">
+          {t("preLaunchNotice")}
+        </p>
+      ) : null}
       <SetupChecklist steps={data.checklist} scope="portal" />
       {data.canLinkNetwork ? (
         <a
@@ -512,10 +551,15 @@ function PortalOverview() {
           label={t("clicks")}
           icon={MousePointerClick}
           value={overview.clicks}
-          trend={{
-            change: percentChange(overview.clicks, overview.previousClicks),
-            label: t("vsPrevious"),
-          }}
+          trend={
+            isNewPartner
+              ? undefined
+              : {
+                  change: percentChange(overview.clicks, overview.previousClicks),
+                  label: t("vsPrevious"),
+                }
+          }
+          hint={isNewPartner ? t("newPartnerHint") : undefined}
         />
         <Stat
           label={t("customers")}
@@ -528,10 +572,15 @@ function PortalOverview() {
           label={t("earned30")}
           icon={TrendingUp}
           value={<MoneyTotal total={overview.earned30} />}
-          trend={{
-            change: percentChange(overview.earned30.amount, overview.earnedPrevious.amount),
-            label: t("vsPrevious"),
-          }}
+          trend={
+            isNewPartner
+              ? undefined
+              : {
+                  change: percentChange(overview.earned30.amount, overview.earnedPrevious.amount),
+                  label: t("vsPrevious"),
+                }
+          }
+          hint={isNewPartner ? t("newPartnerHint") : undefined}
         />
         <Stat
           label={t("payable")}

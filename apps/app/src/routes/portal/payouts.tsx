@@ -257,6 +257,7 @@ function PortalPayouts() {
                         href={`/api/payouts/${payout.id}/statement`}
                         target="_blank"
                         rel="noreferrer"
+                        title={t("viewStatementHint")}
                         className="text-xs underline underline-offset-4"
                       >
                         {t("viewStatement")}

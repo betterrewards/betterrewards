@@ -156,6 +156,16 @@ function NetworkPage() {
           ) : (
             <div className="grid gap-4 text-sm">
               <p className="text-muted-foreground">{t("oauthHint", { url: status.networkUrl })}</p>
+              <div className="rounded-lg border bg-muted/30 p-3">
+                <p className="mb-1.5 text-xs font-semibold tracking-wide uppercase">
+                  {t("stepsTitle")}
+                </p>
+                <ol className="m-0 grid list-none gap-1 p-0 text-xs text-muted-foreground">
+                  <li>{t("step1")}</li>
+                  <li>{t("step2")}</li>
+                  <li>{t("step3")}</li>
+                </ol>
+              </div>
               <div>
                 {isOwner ? (
                   <Button asChild>

@@ -264,7 +264,7 @@ export function PartnerProfileForm(props: {
             onChange={(event) => setDisplayName(event.target.value)}
           />
         </Field>
-        <Field label={t("audienceSize")} htmlFor="profile-audience">
+        <Field label={`${t("audienceSize")} (${tc("optional")})`} htmlFor="profile-audience">
           <select
             id="profile-audience"
             className={nativeSelectClass}
@@ -342,8 +342,26 @@ export function PartnerProfileForm(props: {
           {channels.map((channel, index) => (
             <div
               key={channel.rowId}
-              className="grid gap-2 rounded-lg border bg-card p-3 sm:grid-cols-[140px_1fr_130px_auto]"
+              className="grid gap-2 rounded-lg border bg-card p-3 sm:grid-cols-[1fr_140px_130px_auto]"
             >
+              <Input
+                type="url"
+                required={requireDetails && index === 0}
+                placeholder="https://…"
+                aria-label={t("channelUrl")}
+                value={channel.url}
+                onChange={(event) => {
+                  const url = event.target.value;
+                  const detected = kindPicked[index] ? null : detectChannelKind(url);
+                  setChannels((prev) =>
+                    prev.map((item, i) =>
+                      i === index
+                        ? { ...item, url, ...(detected ? { kind: detected } : {}) }
+                        : item,
+                    ),
+                  );
+                }}
+              />
               <select
                 aria-label={t("channelType")}
                 className={nativeSelectClass}

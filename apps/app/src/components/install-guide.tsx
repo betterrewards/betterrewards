@@ -97,6 +97,7 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
   const timeZone = useDisplayTimeZone();
   const router = useRouter();
   const [page, setPage] = useState(data.landingUrl ?? "https://");
+  const [checkoutPath, setCheckoutPath] = useState<"paymentLinks" | "custom">("paymentLinks");
   const [snippetSince, setSnippetSince] = useState<number | null>(null);
   const [paymentSince, setPaymentSince] = useState<number | null>(null);
 
@@ -107,6 +108,14 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
     paymentSince !== null && !reportedSince(data.attributionVerifiedAt, paymentSince);
   const link = testLink(page, data.checkCode);
   const snippet = snippetTag(data.appUrl, data);
+  const isLocalhost = (() => {
+    try {
+      const host = new URL(data.appUrl).hostname;
+      return host === "localhost" || host === "127.0.0.1" || host === "::1";
+    } catch {
+      return false;
+    }
+  })();
 
   // While a check is pending, reload the status until it reports or the watch times out.
   useEffect(() => {
@@ -150,14 +159,55 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
 
   return (
     <div className={framed ? "grid min-w-0 gap-4" : "grid min-w-0 gap-3"}>
-      {section("snippet", t("step1"), t("step1Hint"), <CopyField value={snippet} />)}
+      {section(
+        "snippet",
+        t("step1"),
+        t("step1Hint"),
+        <div className="grid gap-2">
+          <CopyField value={snippet} />
+          {isLocalhost ? (
+            <p className="flex items-start gap-2 rounded-lg border border-chart-2/50 bg-chart-2/10 p-3 text-xs">
+              {t("localhostHint")}
+            </p>
+          ) : null}
+        </div>,
+      )}
       {section(
         "stripe",
         t("step2"),
         t("step2Hint"),
         <div className="grid min-w-0 gap-3">
-          <CodeBlock code={CHECKOUT_SAMPLE} />
-          <CodeBlock code={SIGNUP_SAMPLE} />
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("step2")}>
+            {(
+              [
+                ["paymentLinks", t("pathPaymentLinks")],
+                ["custom", t("pathCustom")],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={checkoutPath === key}
+                size="sm"
+                variant={checkoutPath === key ? "default" : "outline"}
+                onClick={() => setCheckoutPath(key)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          {checkoutPath === "paymentLinks" ? (
+            <p className="rounded-lg border border-chart-3/40 bg-chart-3/10 p-3 text-sm">
+              {t("pathPaymentLinksHint")}
+            </p>
+          ) : (
+            <div className="grid min-w-0 gap-3">
+              <p className="text-xs text-muted-foreground">{t("pathCustomHint")}</p>
+              <CodeBlock code={CHECKOUT_SAMPLE} />
+              <CodeBlock code={SIGNUP_SAMPLE} />
+            </div>
+          )}
         </div>,
       )}
       {section(

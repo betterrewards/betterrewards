@@ -174,6 +174,8 @@ export async function saveStripeWebhookSecret(
 export type StripeConnectionView = {
   apiKeySource: CredentialSource | null;
   apiKeyLast4: string | null;
+  /** Test-mode keys rehearse the whole loop without touching live money. */
+  apiKeyMode: "test" | "live" | null;
   webhookSecretSource: CredentialSource | null;
   /** Saved credentials no longer decrypt (AUTH_SECRET changed): enter them again. */
   undecryptable: boolean;
@@ -188,9 +190,16 @@ export function stripeConnectionView(
   credentials: StripeCredentials,
   canEdit: boolean,
 ): StripeConnectionView {
+  const key = credentials.apiKey ?? "";
   return {
     apiKeySource: credentials.apiKeySource,
     apiKeyLast4: credentials.apiKeyLast4,
+    apiKeyMode:
+      key.startsWith("rk_test_") || key.startsWith("sk_test_")
+        ? "test"
+        : key.startsWith("rk_live_") || key.startsWith("sk_live_")
+          ? "live"
+          : null,
     webhookSecretSource: credentials.webhookSecretSource,
     undecryptable: credentials.undecryptable,
     webhookUrlPublic: isPublicHttpsUrl(appUrl),

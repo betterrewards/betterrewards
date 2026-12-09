@@ -3,7 +3,10 @@ import { Check, Copy, type LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "use-intl";
-import { Button } from "~/components/ui/button";
+import { Button, useHydrated } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+
+export { useHydrated };
 import {
   Dialog,
   DialogContent,
@@ -514,6 +517,8 @@ export function PromptButton(props: {
   size?: "sm" | "default";
   variant?: "default" | "outline" | "ghost";
   disabled?: boolean;
+  /** Single-line field (a reference or short reason) instead of the default multi-line one. */
+  singleLine?: boolean;
   onConfirm: (value: string) => void;
 }) {
   const t = useTranslations("common");
@@ -568,16 +573,28 @@ export function PromptButton(props: {
               ))}
             </div>
           ) : null}
-          <Textarea
-            aria-label={props.fieldLabel}
-            placeholder={props.fieldPlaceholder ?? props.fieldLabel}
-            required={props.required}
-            minLength={props.minLength}
-            rows={3}
-            maxLength={1000}
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-          />
+          {props.singleLine ? (
+            <Input
+              aria-label={props.fieldLabel}
+              placeholder={props.fieldPlaceholder ?? props.fieldLabel}
+              required={props.required}
+              minLength={props.minLength}
+              maxLength={1000}
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          ) : (
+            <Textarea
+              aria-label={props.fieldLabel}
+              placeholder={props.fieldPlaceholder ?? props.fieldLabel}
+              required={props.required}
+              minLength={props.minLength}
+              rows={3}
+              maxLength={1000}
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+            />
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               {t("cancel")}

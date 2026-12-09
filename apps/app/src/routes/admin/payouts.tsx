@@ -30,9 +30,10 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate } from "~/lib/format";
+import { formatDate, formatMoney, useDisplayTimeZone } from "~/lib/format";
 import {
   createPayoutBatchFn,
+  payPartnerNowFn,
   executeBatchPayoutsFn,
   getPayouts,
   markBatchPaidFn,
@@ -275,7 +276,24 @@ function PayoutsPage() {
                         </TableCell>
                         <TableCell>{row.programName}</TableCell>
                         <TableCell className="text-right">
-                          <Money amount={row.amount} currency={row.currency} />
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Money amount={row.amount} currency={row.currency} />
+                            {row.key === "ready" ? (
+                              <CopyInline
+                                value={formatMoney(row.amount, row.currency, locale)}
+                                label={t("copyAmount")}
+                              />
+                            ) : null}
+                          </div>
+                          {"estimate" in row && row.estimate ? (
+                            <div className="text-xs text-muted-foreground">
+                              ≈{" "}
+                              <Money
+                                amount={row.estimate.amount}
+                                currency={row.estimate.currency}
+                              />
+                            </div>
+                          ) : null}
                         </TableCell>
                         <TableCell
                           className={row.key === "ready" ? "text-sm" : "text-sm text-destructive"}
@@ -491,7 +509,24 @@ function PayoutsPage() {
                               </div>
                             </TableCell>
                             <TableCell className="text-right">
-                              <Money amount={payout.amount} currency={payout.currency} />
+                              <div className="flex items-center justify-end gap-1.5">
+                                <Money amount={payout.amount} currency={payout.currency} />
+                                {payout.status === "pending" ? (
+                                  <CopyInline
+                                    value={formatMoney(payout.amount, payout.currency, locale)}
+                                    label={t("copyAmount")}
+                                  />
+                                ) : null}
+                              </div>
+                              {payout.estimate ? (
+                                <div className="text-xs text-muted-foreground">
+                                  ≈{" "}
+                                  <Money
+                                    amount={payout.estimate.amount}
+                                    currency={payout.estimate.currency}
+                                  />
+                                </div>
+                              ) : null}
                             </TableCell>
                             <TableCell>
                               <div className="flex flex-wrap items-center gap-1.5">
@@ -528,6 +563,7 @@ function PayoutsPage() {
                                     description={t("markPaidHint")}
                                     fieldLabel={t("reference")}
                                     fieldPlaceholder={t("referencePlaceholder")}
+                                    singleLine
                                     disabled={pending}
                                     onConfirm={(reference) =>
                                       void run(

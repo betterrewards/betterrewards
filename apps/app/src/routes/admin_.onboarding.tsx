@@ -11,7 +11,7 @@ import {
   Smartphone,
   Sparkles,
 } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { AppleIapConnect } from "~/components/apple-iap-connect";
@@ -277,19 +277,51 @@ function AdminOnboardingPage() {
     return "stripe";
   });
 
+  // Step 2 product form: which providers are primary. Defaults follow what is already
+  // connected (Stripe → web), so returning owners land on the right shape.
+  const [billingForm, setBillingForm] = useState<"web" | "mobile" | "both">(() =>
+    billingProvider === "stripe" ? "web" : "mobile",
+  );
+  const pickBillingForm = (form: "web" | "mobile" | "both") => {
+    setBillingForm(form);
+    if (form === "web") setBillingProvider("stripe");
+    else if (form === "mobile" && billingProvider === "stripe") setBillingProvider("revenuecat");
+  };
+
   // Step 4: Selected tracking platform tab (Web vs Mobile)
-  const [installPlatform, setInstallPlatform] = useState<"web" | "mobile">(() =>
-    !data.status.stripeDone &&
+  // Follows what is connected until the owner picks a tab (billing is often connected after
+  // this component first renders).
+  const [pickedInstallPlatform, setInstallPlatform] = useState<"web" | "mobile" | null>(null);
+  const installPlatform =
+    pickedInstallPlatform ??
+    (!data.status.stripeDone &&
     (data.status.revenueCatDone || data.status.appleDone || data.status.googlePlayDone)
       ? "mobile"
-      : "web",
-  );
+      : "web");
 
   // Step 5: Invite state
   const [inviteText, setInviteText] = useState("");
   const [inviteResult, setInviteResult] = useState<string | null>(null);
 
-  const goTo = (step: AdminOnboardingStep) => void navigate({ search: { step } });
+  const goTo = (step: AdminOnboardingStep) => {
+    // The brand is named in step 1, after the program form's state was made: name the first
+    // program after it ("Lumen Partner Program", join link /join/lumen) and land partners on the
+    // site the owner entered, unless the owner already typed something else.
+    if (step === "program" && !primaryProgram) {
+      const brand = businessName.trim();
+      const site = websiteUrl.trim();
+      setProgramForm((prev) => ({
+        ...prev,
+        name:
+          brand && prev.name === tp("defaultName") ? tp("defaultNameBrand", { brand }) : prev.name,
+        destinationUrl:
+          site && (prev.destinationUrl === "https://" || !prev.destinationUrl.trim())
+            ? site
+            : prev.destinationUrl,
+      }));
+    }
+    void navigate({ search: { step } });
+  };
   const keyName = businessName.trim() ? `betterrewards (${businessName.trim()})` : "betterrewards";
   const connectedBillingNames = [
     data.status.stripeDone && "Stripe",
@@ -372,6 +404,7 @@ function AdminOnboardingPage() {
             {autoApprove ? t("previewAutoApprove") : t("previewManualApprove")}
           </span>
         </div>
+        <p className="mt-2 text-[11px] text-muted-foreground">{t("previewDefaultsNote")}</p>
       </div>
     </Card>
   );
@@ -522,6 +555,11 @@ function AdminOnboardingPage() {
     docsUrl: DOCS.googlePlayGuide,
   };
   const billingProviderCards = [stripeCard, revenueCatCard, appleCard, googlePlayCard] as const;
+  const isPrimaryBilling = (key: string) =>
+    billingForm === "both" || (billingForm === "web" ? key === "stripe" : key !== "stripe");
+  const orderedBillingCards = billingProviderCards.toSorted(
+    (a, b) => Number(isPrimaryBilling(b.key)) - Number(isPrimaryBilling(a.key)),
+  );
   const activeBillingCard =
     billingProvider === "revenuecat"
       ? revenueCatCard
@@ -706,40 +744,78 @@ function AdminOnboardingPage() {
         >
           <p className="mb-4 text-sm text-muted-foreground">{t("billing.description")}</p>
 
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium">{t("billing.formLabel")}</span>
+            {(
+              [
+                ["web", t("billing.formWeb")],
+                ["mobile", t("billing.formMobile")],
+                ["both", t("billing.formBoth")],
+              ] as const
+            ).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                size="sm"
+                aria-pressed={billingForm === key}
+                variant={billingForm === key ? "default" : "outline"}
+                onClick={() => pickBillingForm(key)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+
           <div className="mb-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {billingProviderCards.map((provider) => {
+            {orderedBillingCards.map((provider, index) => {
               const Icon = provider.icon;
               const selected = billingProvider === provider.key;
+              const primary = isPrimaryBilling(provider.key);
+              const firstSecondary =
+                !primary &&
+                (index === 0 || isPrimaryBilling(orderedBillingCards[index - 1]?.key ?? ""));
               return (
-                <button
-                  key={provider.key}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setBillingProvider(provider.key)}
-                  className={`flex cursor-pointer flex-col gap-2 rounded-xl border p-3 text-left transition-colors hover:border-primary/50 ${
-                    selected ? "border-primary bg-secondary/40" : "bg-muted/25 hover:bg-muted/50"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex size-8 items-center justify-center rounded-lg bg-background text-primary">
-                      <Icon className="size-4" aria-hidden />
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                        provider.done
-                          ? "border-chart-3/40 bg-chart-3/10 text-foreground"
-                          : "text-muted-foreground"
-                      }`}
-                    >
-                      {provider.done ? <Check className="size-3 text-chart-3" aria-hidden /> : null}
-                      {provider.done ? t("billing.statusConnected") : t("billing.statusOptional")}
-                    </span>
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold">{provider.title}</div>
-                    <div className="text-xs text-muted-foreground">{provider.subtitle}</div>
-                  </div>
-                </button>
+                <Fragment key={provider.key}>
+                  {firstSecondary ? (
+                    <div className="col-span-full pt-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                      {t("billing.otherWays")}
+                    </div>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setBillingProvider(provider.key)}
+                    className={`flex cursor-pointer flex-col gap-2 rounded-xl border p-3 text-left transition-colors hover:border-primary/50 ${
+                      selected
+                        ? "border-primary bg-secondary/40"
+                        : primary
+                          ? "bg-muted/25 hover:bg-muted/50"
+                          : "opacity-60 hover:bg-muted/50 hover:opacity-100"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex size-8 items-center justify-center rounded-lg bg-background text-primary">
+                        <Icon className="size-4" aria-hidden />
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                          provider.done
+                            ? "border-chart-3/40 bg-chart-3/10 text-foreground"
+                            : "text-muted-foreground"
+                        }`}
+                      >
+                        {provider.done ? (
+                          <Check className="size-3 text-chart-3" aria-hidden />
+                        ) : null}
+                        {provider.done ? t("billing.statusConnected") : t("billing.statusOptional")}
+                      </span>
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold">{provider.title}</div>
+                      <div className="text-xs text-muted-foreground">{provider.subtitle}</div>
+                    </div>
+                  </button>
+                </Fragment>
               );
             })}
           </div>
@@ -978,6 +1054,20 @@ function AdminOnboardingPage() {
                   onChange={(event) => setField("name", event.target.value)}
                 />
               </Field>
+              {primaryProgram ? null : (
+                <Field
+                  label={tp("slug")}
+                  hint={`${tp("slugHint")} /join/${programForm.slug.trim() || "…"}`}
+                >
+                  <Input
+                    maxLength={63}
+                    pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*"
+                    placeholder="partner-program"
+                    value={programForm.slug}
+                    onChange={(event) => setField("slug", event.target.value)}
+                  />
+                </Field>
+              )}
               <Field label={tp("destinationUrl")}>
                 <Input
                   required
@@ -1405,8 +1495,24 @@ const result = await applyCode(code, { externalAccountId: userId });`}
             actions={<StatusBadge state={data.status.payoutsDone ? "active" : "pending"} />}
           >
             <p className="text-sm text-muted-foreground">{t("payouts.description")}</p>
+            <div className="mt-4 rounded-xl border border-chart-3/40 bg-chart-3/10 p-4">
+              <div className="text-sm font-semibold">{t("payouts.manualTitle")}</div>
+              <p className="mt-1 text-sm text-muted-foreground">{t("payouts.manualBody")}</p>
+            </div>
           </Card>
-          <PayoutChannelsPanel providers={data.payoutProviders} isOwner />
+          <details className="rounded-[20px] border bg-card p-5">
+            <summary className="cursor-pointer">
+              <span className="font-display text-xl leading-tight">
+                {t("payouts.automateTitle")}
+              </span>
+              <span className="mt-1 block text-sm font-normal text-muted-foreground">
+                {t("payouts.automateHint")}
+              </span>
+            </summary>
+            <div className="mt-4">
+              <PayoutChannelsPanel providers={data.payoutProviders} isOwner />
+            </div>
+          </details>
           <div className="flex items-center justify-between gap-2 border-t pt-4">
             <Button type="button" variant="outline" onClick={() => goTo("install")}>
               {t("back")}

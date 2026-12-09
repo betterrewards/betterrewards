@@ -129,6 +129,18 @@ export function StripeConnect({ data, keyName }: { data: StripeConnectData; keyN
         ) : !connection.canEdit ? (
           <p className="text-xs text-muted-foreground">{t("ownerOnly")}</p>
         ) : null}
+        {connection.apiKeyMode ? (
+          <p className="mb-2">
+            <span className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase">
+              {connection.apiKeyMode === "test" ? t("testModeBadge") : t("liveModeBadge")}
+            </span>
+          </p>
+        ) : null}
+        {connection.apiKeyMode === "test" && (keySaved || keyFromEnv) ? (
+          <p className="mb-2 rounded-lg border border-chart-2/50 bg-chart-2/10 p-3 text-xs">
+            {t("testRehearsal")}
+          </p>
+        ) : null}
         {keySaved && !replacing ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Notice tone="ok">{t("saved", { last4: connection.apiKeyLast4 ?? "" })}</Notice>

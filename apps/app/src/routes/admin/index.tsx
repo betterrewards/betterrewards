@@ -124,6 +124,21 @@ function Overview() {
       ) : (
         <SetupChecklist steps={data.checklist} scope="admin" />
       )}
+      {data.jobsHealth && (data.jobsHealth.backlogged > 0 || data.jobsHealth.failed > 0) ? (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2.5 rounded-2xl border border-chart-2/50 bg-chart-2/10 px-4 py-3 text-sm"
+        >
+          <AlertTriangle className="mt-0.5 size-4 flex-none text-chart-2" aria-hidden />
+          <p className="m-0">
+            <strong className="font-semibold">{t("jobsAlertTitle")}</strong>{" "}
+            {t("jobsAlertBody", {
+              backlogged: data.jobsHealth.backlogged,
+              failed: data.jobsHealth.failed,
+            })}
+          </p>
+        </div>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           highlight

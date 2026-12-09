@@ -68,6 +68,10 @@ function SettingsPage() {
               );
             }}
           >
+            <div>
+              <h3 className="text-sm font-semibold">{t("sectionBrand")}</h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t("sectionBrandHint")}</p>
+            </div>
             <Field label={t("businessName")} htmlFor="settings-name">
               <Input
                 id="settings-name"
@@ -108,6 +112,7 @@ function SettingsPage() {
                 onChange={(e) => setAbout(e.target.value)}
               />
             </Field>
+            <h3 className="border-t pt-4 text-sm font-semibold">{t("sectionApproval")}</h3>
             <Field label={t("partnerTerms")} hint={t("partnerTermsHint")} htmlFor="settings-terms">
               <Textarea
                 id="settings-terms"
@@ -147,6 +152,27 @@ function SettingsPage() {
               />
               {t("autoApprove")}
             </label>
+            {autoApprove ? null : (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  disabled={!isOwner}
+                  checked={requireProof}
+                  onChange={(e) => setRequireProof(e.target.checked)}
+                />
+                <span>
+                  {t("requireProof")}
+                  <span className="block text-xs text-muted-foreground">
+                    {t("requireProofHint")}
+                  </span>
+                </span>
+              </label>
+            )}
+            <div className="border-t pt-4">
+              <h3 className="text-sm font-semibold">{t("sectionPayouts")}</h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">{t("sectionPayoutsHint")}</p>
+            </div>
             <Field label={t("payoutMinimums")} hint={t("payoutMinimumsHint")}>
               <PayoutMinimumsField value={minimums} onChange={setMinimums} disabled={!isOwner} />
             </Field>

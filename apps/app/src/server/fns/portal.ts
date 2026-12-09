@@ -21,7 +21,12 @@ import {
   partnerNetworkLinkAvailable,
   resolveNetworkConfig,
 } from "../services/network";
-import { getPartnerProfile, isPartnerReviewRequired } from "../services/onboarding";
+import {
+  announceReadyApplications,
+  getAdminOnboardingStatus,
+  getPartnerProfile,
+  isPartnerReviewRequired,
+} from "../services/onboarding";
 import { applyToProgram } from "../services/partners";
 import { getPayeeDetails, payeeInputSchema, savePayeeDetails } from "../services/payees";
 import { getAvailablePayeeMethods } from "../payout-providers/config";
@@ -76,6 +81,10 @@ export const getPortal = createServerFn({ method: "GET" })
     ]);
     const now = new Date();
     const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
+    // Pre-launch: applications are welcome before billing is connected, but no commission can
+    // be recorded until it is — the portal says so instead of letting partners share in vain.
+    const billingReady = (await getAdminOnboardingStatus(ctx.db)).billingDone;
+    const liveDiscounts = await liveDiscountProgramIds(ctx.db, [program]);
     const [checklist, allPrograms] = await Promise.all([
       portalChecklist(ctx.db, {
         partnerIds: memberships.map((row) => row.partner.id),
@@ -99,6 +108,7 @@ export const getPortal = createServerFn({ method: "GET" })
         availablePayeeMethods,
         checklist,
         programOpen,
+        billingReady,
         hasOtherOpenPrograms,
         canLinkNetwork,
         networkProgramsUrl,
@@ -173,6 +183,7 @@ export const getPortal = createServerFn({ method: "GET" })
       availablePayeeMethods,
       checklist,
       programOpen,
+      billingReady,
       hasOtherOpenPrograms,
       canLinkNetwork,
       networkProgramsUrl,

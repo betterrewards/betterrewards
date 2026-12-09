@@ -7,10 +7,14 @@ import { BrandMark, useBrand } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
 import { LetterArt } from "~/components/login-art";
 import { PoweredByFooter } from "~/components/powered-by";
+import { useHydrated } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
 import { safeNextPath } from "~/lib/safe-redirect";
 import { getLoginOptions, getViewer } from "~/server/fns/session";
+
+const noLinkSubscription = () => () => {};
+const readLinkError = () => new URLSearchParams(window.location.search).has("error");
 
 export const Route = createFileRoute("/login")({
   validateSearch: z.object({
@@ -82,13 +86,23 @@ function GoogleMark() {
 function LoginPage() {
   const t = useTranslations("login");
   const options = Route.useLoaderData();
+  // Nobody owns this instance yet: whoever reads this page is setting it up, not a partner.
+  const setup = options.owner !== "present";
   const { next, email: suggestedEmail, linked } = Route.useSearch();
   const brand = useBrand();
+  // Sign-in is client-wired (magic link / social): until hydration the buttons must not
+  // submit natively, which would reload the page and silently send no email.
+  const hydrated = useHydrated();
   const lastMethod = useSyncExternalStore(noSubscription, readLastMethod, () => null);
   const [email, setEmail] = useState(suggestedEmail ?? options.hintEmail ?? "");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const LINK_ERROR = t("linkExpired");
+  // Back from an expired or already used sign-in link (better-auth adds ?error=…): say so,
+  // instead of showing the same form again as if nothing happened.
+  const linkError = useSyncExternalStore(noLinkSubscription, readLinkError, () => false);
+  const shownError = error ?? (linkError && state === "idle" ? LINK_ERROR : null);
   // Only same-app relative paths; blocks "//host", "/\host", and control characters.
   const callbackURL = safeNextPath(next);
 
@@ -177,6 +191,11 @@ function LoginPage() {
                 {t("title")}
               </h1>
               <p className="m-0 text-base leading-relaxed text-muted-foreground">{t("subtitle")}</p>
+              {setup ? (
+                <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+                  {t("setupHint")}
+                </p>
+              ) : null}
             </div>
             {options.owner === "claimable" ? (
               // Never shows OWNER_EMAIL itself: this page is public.
@@ -209,11 +228,11 @@ function LoginPage() {
                 <p className="m-0 rounded-xl bg-secondary/60 px-3.5 py-2.5 text-xs text-muted-foreground">
                   {t("sentHint")}
                 </p>
-                {error ? <p className="m-0 text-sm text-destructive">{error}</p> : null}
+                {shownError ? <p className="m-0 text-sm text-destructive">{shownError}</p> : null}
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <button
                     type="button"
-                    disabled={resendCooldown > 0}
+                    disabled={!hydrated || resendCooldown > 0}
                     onClick={sendMagicLink}
                     className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
                   >
@@ -240,7 +259,8 @@ function LoginPage() {
                   <>
                     <button
                       type="button"
-                      className="relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground bg-card text-base font-semibold transition-colors hover:bg-secondary"
+                      disabled={!hydrated}
+                      className="relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground bg-card text-base font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                       onClick={() => {
                         rememberMethod("google");
                         void authClient.signIn.social({ provider: "google", callbackURL });
@@ -284,13 +304,13 @@ function LoginPage() {
                   />
                   <button
                     type="submit"
-                    disabled={state === "sending"}
+                    disabled={!hydrated || state === "sending"}
                     className="flex h-14 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-primary text-[15px] font-bold tracking-[0.06em] text-primary-foreground uppercase transition-opacity hover:opacity-90 disabled:opacity-60"
                   >
                     {t("send")}
                     <ArrowRight className="size-4" aria-hidden />
                   </button>
-                  {error ? <p className="m-0 text-sm text-destructive">{error}</p> : null}
+                  {shownError ? <p className="m-0 text-sm text-destructive">{shownError}</p> : null}
                   <p className="m-0 text-[13px] leading-relaxed text-muted-foreground">
                     {t("linkNote")}
                   </p>

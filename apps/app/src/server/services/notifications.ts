@@ -496,24 +496,41 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
     case "payout_method_needed": {
       const row = await membership(deps.db, notification.partnerId);
       if (!row) return 0;
+      const locale = await partnerLocale(deps.db, row.partner);
       await mailer.send(
         payoutMethodNeededEmail({
           to: row.partner.email,
           name: row.partner.name,
           programName: row.programName,
-          amount: money(notification.amount, notification.currency),
+          locale,
+          amount: money(notification.amount, notification.currency, locale),
           url: url(`/portal/payouts?program=${row.partner.programId}`),
         }),
       );
       return 1;
     }
     case "payout_batch_ready": {
-      const count = await deps.db.$count(payouts, eq(payouts.batchId, notification.batchId));
-      if (count === 0) return 0;
-      const recipients = await staffEmails(deps.db);
-      for (const to of recipients) {
+      const rows = await deps.db
+        .select({ amount: payouts.amount, currency: payouts.currency })
+        .from(payouts)
+        .where(eq(payouts.batchId, notification.batchId));
+      if (rows.length === 0) return 0;
+      const totalsByCurrency = new Map<string, number>();
+      for (const row of rows) {
+        totalsByCurrency.set(row.currency, (totalsByCurrency.get(row.currency) ?? 0) + row.amount);
+      }
+      const recipients = await staffRecipients(deps.db);
+      for (const { email: to, locale } of recipients) {
         await mailer.send(
-          payoutBatchReadyEmail({ to, payouts: count, url: url("/admin/payouts") }),
+          payoutBatchReadyEmail({
+            to,
+            payouts: rows.length,
+            totals: [...totalsByCurrency.entries()].map(([currency, amount]) =>
+              money(amount, currency, locale),
+            ),
+            url: url("/admin/payouts"),
+            locale,
+          }),
         );
       }
       return recipients.length;
