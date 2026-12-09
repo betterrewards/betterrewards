@@ -27,10 +27,23 @@
 import { execFileSync } from "node:child_process";
 import { createRunner } from "../_lib/runner.mjs";
 import {
+  addPartnerViaUI,
+  createSimpleProgram,
+  signIn as sharedSignIn,
+} from "../_lib/browser-setup.mjs";
+import {
   ledgerTextForClick,
   processedEventCount,
   referralIdForClick,
   subscriptionEventTypes,
+  clickSourceById,
+  commissionsWithClicksDump,
+  partnerIdByEmail,
+  programIdByName,
+  providerEventsDump,
+  referralCodeForPartner,
+  referralCountForPartner,
+  subscriptionStatusForReferral,
 } from "../_lib/queries.mjs";
 import { randomBytes } from "node:crypto";
 import { chromium } from "playwright-core";
@@ -114,25 +127,7 @@ async function mailTo(to, after, subject) {
   });
 }
 
-async function signIn(page, email) {
-  const started = new Date();
-  await page.goto(`${APP}/login`);
-  await page.fill("#email", email);
-  await page.click('button[type="submit"]');
-  await page.waitForSelector("text=/Check your inbox/");
-  const mail = await mailTo(email, started, /sign[- ]in/i);
-  await page.goto(mail.Text.match(/https?:\/\/\S+/)[0]);
-  await page.waitForLoadState("networkidle");
-  check(true, `${email} signed in`);
-}
-
-/** The input of a kit `Field`: the first control next to the label with this exact text. */
-const field = (page, label) =>
-  page
-    .locator(
-      `xpath=(//label[normalize-space()="${label}"]/..//*[self::input or self::select or self::textarea])[1]`,
-    )
-    .first();
+const signIn = (page, email) => sharedSignIn(page, APP, email, mailTo, check);
 
 /** Test Store subscribers this run created, removed at the end when the key allows it. */
 const subscribers = [];
@@ -271,60 +266,50 @@ test.describe.serial("revenuecat end-to-end", () => {
       `update settings set business_name = 'Acme', website_url = 'https://www.saas.example.com/', onboarding_completed_at = now()`,
     );
     await signIn(owner, "owner@acme.example.com");
-    await owner.goto(`${APP}/admin/programs`);
-    await owner.click('button:has-text("New program")');
-    await field(owner, "Name").fill(`${RUN} App`);
-    await field(owner, "Landing page URL").fill("https://www.saas.example.com/");
-    await field(owner, "Percent").fill("30");
-    await field(owner, "Pays on").selectOption("lifetime");
-    await owner.click('summary:has-text("Advanced terms")');
-    await field(owner, "Hold period (days)").fill("30");
-    await owner.locator('form button[type="submit"]').first().click();
-    const programId = await waitFor("program", () =>
-      db(`select id from programs where name = '${RUN} App'`),
-    );
-    await owner.goto(`${APP}/admin/partners`);
-    await owner.click('button:has-text("Add partner")');
-    await owner.fill("#p-name", "Remy Revenue");
-    await owner.fill("#p-email", "remy@example.com");
-    await owner.selectOption("#p-program", programId);
-    await owner.locator('form button[type="submit"]').first().click();
-    partnerId = await waitFor("partner", () =>
-      db(
-        `select id from partners where email = 'remy@example.com' and program_id = '${programId}' and status = 'approved'`,
-      ),
-    );
-    code = db(`select code from referral_codes where partner_id = '${partnerId}' limit 1`);
+    await createSimpleProgram(owner, {
+      appUrl: APP,
+      name: `${RUN} App`,
+      destinationUrl: "https://www.saas.example.com/",
+      percent: "30",
+      paysOn: "lifetime",
+      holdDays: 30,
+    });
+    const programId = await waitFor("program", () => programIdByName(db, `${RUN} App`));
+    await addPartnerViaUI(owner, {
+      appUrl: APP,
+      name: "Remy Revenue",
+      email: "remy@example.com",
+      programId,
+    });
+    partnerId = await waitFor("partner", () => partnerIdByEmail(db, "remy@example.com", programId));
+    code = referralCodeForPartner(db, partnerId);
     check(Boolean(code), `partner Remy with code ${code}`);
 
     // Commissions under a program with no hold are approved by the next scheduled run (every
     // minute here), for the refund after approval.
     ivyCode = "";
     if (WEB) {
-      await owner.goto(`${APP}/admin/programs`);
-      await owner.click('button:has-text("New program")');
-      await field(owner, "Name").fill(`${RUN} App instant`);
-      await field(owner, "Landing page URL").fill("https://www.saas.example.com/");
-      await field(owner, "Percent").fill("30");
-      await field(owner, "Pays on").selectOption("lifetime");
-      await owner.click('summary:has-text("Advanced terms")');
-      await field(owner, "Hold period (days)").fill("0");
-      await owner.locator('form button[type="submit"]').first().click();
+      await createSimpleProgram(owner, {
+        appUrl: APP,
+        name: `${RUN} App instant`,
+        destinationUrl: "https://www.saas.example.com/",
+        percent: "30",
+        paysOn: "lifetime",
+        holdDays: 0,
+      });
       const instantId = await waitFor("program with no hold", () =>
-        db(`select id from programs where name = '${RUN} App instant'`),
+        programIdByName(db, `${RUN} App instant`),
       );
-      await owner.goto(`${APP}/admin/partners`);
-      await owner.click('button:has-text("Add partner")');
-      await owner.fill("#p-name", "Ivy Instant");
-      await owner.fill("#p-email", "ivy@example.com");
-      await owner.selectOption("#p-program", instantId);
-      await owner.locator('form button[type="submit"]').first().click();
+      await addPartnerViaUI(owner, {
+        appUrl: APP,
+        name: "Ivy Instant",
+        email: "ivy@example.com",
+        programId: instantId,
+      });
       const ivyId = await waitFor("partner Ivy", () =>
-        db(
-          `select id from partners where email = 'ivy@example.com' and program_id = '${instantId}' and status = 'approved'`,
-        ),
+        partnerIdByEmail(db, "ivy@example.com", instantId),
       );
-      ivyCode = db(`select code from referral_codes where partner_id = '${ivyId}' limit 1`);
+      ivyCode = referralCodeForPartner(db, ivyId);
       check(Boolean(ivyCode), `partner Ivy with code ${ivyCode}, in a program with no hold`);
     }
   });
@@ -359,7 +344,7 @@ test.describe.serial("revenuecat end-to-end", () => {
       "typed code exchanged for an attribution id",
     );
     check(
-      db(`select source from clicks where id = '${typed.attributionId}'`) === "code",
+      clickSourceById(db, typed.attributionId) === "code",
       "the typed code is recorded as a code, outside the link click funnel",
     );
   });
@@ -387,10 +372,7 @@ test.describe.serial("revenuecat end-to-end", () => {
         `${label}: attributed to Remy, 30% commission pending (${row} on ${revenue})`,
       );
     }
-    check(
-      db(`select count(*) from referrals where partner_id = '${partnerId}'`) === "2",
-      "two referrals for Remy, one per buyer",
-    );
+    check(referralCountForPartner(db, partnerId) === "2", "two referrals for Remy, one per buyer");
   });
   test("Web Billing sandbox: a free trial starts with a $0 INITIAL_PURCHASE", async () => {
     test.skip(!WEB, "condition not met for this run");
@@ -522,8 +504,7 @@ test.describe.serial("revenuecat end-to-end", () => {
     );
     const cancelledEvents = subscriptionEvents(web.cancelled.referralId);
     check(
-      db(`select subscription_status from referrals where id = '${web.cancelled.referralId}'`) ===
-        "expired" &&
+      subscriptionStatusForReferral(db, web.cancelled.referralId) === "expired" &&
         ledgerFor(web.cancelled.attributionId).length === 0 &&
         !cancelledEvents.includes("RENEWAL"),
       `no RENEWAL and no commission; the referral ends (${cancelledEvents.join(", ")})`,
@@ -549,7 +530,7 @@ test.describe.serial("revenuecat end-to-end", () => {
       const earned = eventCount(referralId, "outcome->>'result' = 'earned'");
       const renewals = eventCount(referralId, "event_type = 'RENEWAL'");
       check(
-        db(`select subscription_status from referrals where id = '${referralId}'`) === "expired",
+        subscriptionStatusForReferral(db, referralId) === "expired",
         `${label}: the referral ends, and the late last RENEWAL does not reopen it`,
       );
       check(
@@ -620,16 +601,8 @@ test.describe.serial("revenuecat end-to-end", () => {
         }
       }
       try {
-        console.error(
-          `\n-- RevenueCat events\n${db(
-            "select event_type || ' ' || status || ' ' || coalesce(outcome::text, '') || ' ' || coalesce(error, '') from billing_events where provider = 'revenuecat' order by received_at",
-          )}`,
-        );
-        console.error(
-          `\n-- commissions\n${db(
-            "select r.click_id, e.kind, e.state, e.amount from commission_entries e join referrals r on r.id = e.referral_id order by e.created_at",
-          )}`,
-        );
+        console.error(`\n-- RevenueCat events\n${providerEventsDump(db, "revenuecat")}`);
+        console.error(`\n-- commissions\n${commissionsWithClicksDump(db)}`);
       } catch {}
     }
     await browser.close();

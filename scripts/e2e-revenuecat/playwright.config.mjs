@@ -8,4 +8,5 @@ export default defineConfig({
   workers: 1,
   timeout: 0,
   reporter: [["list"]],
+  use: { actionTimeout: 30_000, navigationTimeout: 60_000 },
 });

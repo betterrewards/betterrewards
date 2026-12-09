@@ -12,7 +12,41 @@
 // The setup wizards are covered once in scripts/e2e-onboarding; this run seeds their result.
 import { execFileSync } from "node:child_process";
 import { createRunner } from "../_lib/runner.mjs";
-import { ledgerTextForCustomer, processedEventOutcome } from "../_lib/queries.mjs";
+import {
+  auditEventCount,
+  commissionSummaryDump,
+  entryCountForPartner,
+  firstCommissionCreatedAt,
+  latestPayoutBatchId,
+  onboardingCompletedText,
+  ledgerTextForCustomer,
+  partnerIdByEmail,
+  payeeDetailsCount,
+  payoutCountForPartner,
+  payoutIdForBatch,
+  payoutSettingsDump,
+  payoutStatusForBatch,
+  referralSubscriptionState,
+  paidEntryCountForPartner,
+  processedEventOutcome,
+  programCouponId,
+  programCouponIdsByNamePrefix,
+  programIdByName,
+  programStatusById,
+  providerCreatedAtForEvent,
+  referralCodeForPartner,
+  referralCountForCustomer,
+  promotionCodeForPartner,
+  referralSourceForCustomer,
+  webProductExists,
+} from "../_lib/queries.mjs";
+import {
+  addPartnerViaUI,
+  createSimpleProgram,
+  field,
+  signIn as sharedSignIn,
+  submitFirstForm,
+} from "../_lib/browser-setup.mjs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { test } from "@playwright/test";
@@ -59,25 +93,7 @@ async function mailTo(to, after, subject) {
   });
 }
 
-async function signIn(page, email) {
-  const started = new Date();
-  await page.goto(`${APP}/login`);
-  await page.fill("#email", email);
-  await page.click('button[type="submit"]');
-  await page.waitForSelector("text=/Check your inbox/");
-  const mail = await mailTo(email, started, /sign[- ]in/i);
-  await page.goto(mail.Text.match(/https?:\/\/\S+/)[0]);
-  await page.waitForLoadState("networkidle");
-  check(true, `${email} signed in`);
-}
-
-/** The input of a kit `Field`: the first control next to the label with this exact text. */
-const field = (page, label) =>
-  page
-    .locator(
-      `xpath=(//label[normalize-space()="${label}"]/..//*[self::input or self::select or self::textarea])[1]`,
-    )
-    .first();
+const signIn = (page, email) => sharedSignIn(page, APP, email, mailTo, check);
 
 /** Ids of the Stripe objects this run created, for cleanup. */
 const created = {
@@ -104,33 +120,23 @@ async function trackClick(code) {
 
 /** Creates a program from the admin form. */
 async function createProgram(page, { name, percent, paysOn, months, holdDays }) {
-  await page.goto(`${APP}/admin/programs`);
-  await page.click('button:has-text("New program")');
-  await field(page, "Name").fill(name);
-  await field(page, "Landing page URL").fill("https://www.saas.example.com/");
-  await field(page, "Percent").fill(String(percent));
-  await field(page, "Pays on").selectOption(paysOn);
-  if (months) await field(page, "Months").fill(String(months));
-  await page.click('summary:has-text("Advanced terms")');
-  await field(page, "Hold period (days)").fill(String(holdDays));
-  await page.locator('form button[type="submit"]').first().click();
-  return waitFor(`program ${name}`, () => db(`select id from programs where name = '${name}'`));
+  await createSimpleProgram(page, {
+    appUrl: APP,
+    name,
+    destinationUrl: "https://www.saas.example.com/",
+    percent,
+    paysOn,
+    months,
+    holdDays,
+  });
+  return waitFor(`program ${name}`, () => programIdByName(db, name));
 }
 
 /** Adds an approved partner to a program from the admin form; returns its id and link code. */
 async function addPartner(page, name, email, programId) {
-  await page.goto(`${APP}/admin/partners`);
-  await page.click('button:has-text("Add partner")');
-  await page.fill("#p-name", name);
-  await page.fill("#p-email", email);
-  await page.selectOption("#p-program", programId);
-  await page.locator('form button[type="submit"]').first().click();
-  const id = await waitFor(`partner ${name}`, () =>
-    db(
-      `select id from partners where email = '${email}' and program_id = '${programId}' and status = 'approved'`,
-    ),
-  );
-  return { id, code: db(`select code from referral_codes where partner_id = '${id}' limit 1`) };
+  await addPartnerViaUI(page, { appUrl: APP, name, email, programId });
+  const id = await waitFor(`partner ${name}`, () => partnerIdByEmail(db, email, programId));
+  return { id, code: referralCodeForPartner(db, id) };
 }
 
 const processed = (type, objectId) =>
@@ -215,27 +221,22 @@ test.describe.serial("stripe end-to-end money path", () => {
     );
     await signIn(owner, "owner@acme.example.com");
     await owner.waitForURL(/\/admin\/?$/);
-    check(
-      db("select onboarding_completed_at is not null from settings") === "t",
-      "owner starts in the dashboard",
-    );
+    check(onboardingCompletedText(db) === "t", "owner starts in the dashboard");
     await owner.goto(`${APP}/admin/stripe`);
     await owner.getByRole("button", { name: "Import products" }).click();
-    await waitFor("catalog import", () =>
-      db(`select id from web_products where id = '${product.id}'`),
-    );
+    await waitFor("catalog import", () => webProductExists(db, product.id));
     check(true, "Stripe product imported into the catalog");
   });
   test("owner: program with a 10% customer discount, partner added", async () => {
     await owner.goto(`${APP}/admin/programs`);
-    await owner.click('button:has-text("New program")');
+    await owner.getByRole("button", { name: "New program" }).click();
     await field(owner, "Name").fill(`${RUN} Pro`);
     await field(owner, "Landing page URL").fill("https://www.saas.example.com/");
     await field(owner, "Percent").fill("25");
     await field(owner, "Pays on").selectOption("lifetime");
-    await owner.click('summary:has-text("Advanced terms")');
+    await owner.locator("summary", { hasText: "Advanced terms" }).click();
     await field(owner, "Hold period (days)").fill("0");
-    await owner.locator('label:has-text("Customer discount") input[type="checkbox"]').check();
+    await owner.getByLabel(/customer discount/i).check();
     await field(owner, "Discount %").fill("10");
     // Products are grouped by billing period, one select per store: add the Stripe product from
     // the first period it shows under (a Stripe product covers all of its periods).
@@ -244,10 +245,8 @@ test.describe.serial("stripe end-to-end money path", () => {
       .locator("select", { has: planOption })
       .first()
       .selectOption((await planOption.first().getAttribute("value")) ?? "");
-    await owner.locator('form button[type="submit"]').first().click();
-    await waitFor("program saved", () =>
-      db(`select coupon_id from programs where name = '${RUN} Pro'`),
-    );
+    await submitFirstForm(owner);
+    await waitFor("program saved", () => programCouponId(db, `${RUN} Pro`));
     program = db(
       `select id || '|' || coalesce(coupon_id, '') from programs where name = '${RUN} Pro'`,
     ).split("|");
@@ -260,24 +259,18 @@ test.describe.serial("stripe end-to-end money path", () => {
       "the coupon only applies to the program's product",
     );
 
-    await owner.goto(`${APP}/admin/partners`);
-    await owner.click('button:has-text("Add partner")');
-    await owner.fill("#p-name", "Erin Example");
-    await owner.fill("#p-email", "erin@example.com");
-    await owner.selectOption("#p-program", programId);
-    await owner.locator('form button[type="submit"]').first().click();
+    await addPartnerViaUI(owner, {
+      appUrl: APP,
+      name: "Erin Example",
+      email: "erin@example.com",
+      programId,
+    });
     await owner.waitForSelector("text=Erin Example");
     partnerId = await waitFor("approved partner", () =>
-      db(
-        `select id from partners where email = 'erin@example.com' and program_id = '${programId}' and status = 'approved'`,
-      ),
+      partnerIdByEmail(db, "erin@example.com", programId),
     );
-    referralCode = db(`select code from referral_codes where partner_id = '${partnerId}' limit 1`);
-    const promo = await waitFor("promotion code", () =>
-      db(
-        `select code || '|' || external_id from promotion_codes where partner_id = '${partnerId}'`,
-      ),
-    );
+    referralCode = referralCodeForPartner(db, partnerId);
+    const promo = await waitFor("promotion code", () => promotionCodeForPartner(db, partnerId));
     [promoCode, promoId] = promo.split("|");
     created.promotionCodes.push(promoId);
     check(
@@ -307,11 +300,14 @@ test.describe.serial("stripe end-to-end money path", () => {
     await partner.waitForURL(/\/portal\/?$/);
     check(true, "existing partner lands in the portal");
     await partner.goto(`${APP}/portal/account?tab=payout`);
-    await partner.waitForSelector("#payee-method");
-    await partner.selectOption("#payee-method", "wise");
-    await partner.fill("#payee-details", "erin@wise.example.com");
-    await partner.click('form:has(#payee-method) button[type="submit"]');
-    await waitFor("payee saved", () => db("select count(*) from payee_details") !== "0", 15_000);
+    await partner.getByLabel("Method", { exact: true }).waitFor();
+    await partner.getByLabel("Method", { exact: true }).selectOption("wise");
+    await partner.getByLabel(/wise email/i).fill("erin@wise.example.com");
+    await partner
+      .locator("form", { has: partner.getByLabel("Method", { exact: true }) })
+      .getByRole("button", { name: "Save", exact: true })
+      .click();
+    await waitFor("payee saved", () => payeeDetailsCount(db) !== "0", 15_000);
     check(true, "payout method saved from the portal");
   });
   test("visitor clicks the link; the SDK writes the click id onto the Stripe customer", async () => {
@@ -400,8 +396,7 @@ test.describe.serial("stripe end-to-end money path", () => {
       `commission 25% of $45.00 after the 10% discount = $11.25 (${second})`,
     );
     check(
-      db(`select source from referrals where customer_key = '${promoCustomer.id}'`) ===
-        "promotion_code",
+      referralSourceForCustomer(db, promoCustomer.id) === "promotion_code",
       "referral source: promotion code",
     );
 
@@ -434,24 +429,24 @@ test.describe.serial("stripe end-to-end money path", () => {
     created.subscriptions.push(selfSubscription.id);
     await waitFor(
       "self-referral blocked",
-      () => db("select count(*) from audit_events where type = 'referral.self_blocked'") !== "0",
+      () => auditEventCount(db, "referral.self_blocked") !== "0",
     );
     check(
-      db(`select count(*) from referrals where customer_key = '${selfCustomer.id}'`) === "0",
+      referralCountForCustomer(db, selfCustomer.id) === "0",
       "no referral and no commission for a self-purchase",
     );
   });
   test("a partner with no payout method is held out of the batch and told", async () => {
-    await owner.goto(`${APP}/admin/partners`);
-    await owner.click('button:has-text("Add partner")');
-    await owner.fill("#p-name", "Nia NoMethod");
-    await owner.fill("#p-email", "nia@example.com");
-    await owner.selectOption("#p-program", programId);
-    await owner.locator('form button[type="submit"]').first().click();
+    await addPartnerViaUI(owner, {
+      appUrl: APP,
+      name: "Nia NoMethod",
+      email: "nia@example.com",
+      programId,
+    });
     niaId = await waitFor("second partner", () =>
-      db("select id from partners where email = 'nia@example.com' and status = 'approved'"),
+      partnerIdByEmail(db, "nia@example.com", programId),
     );
-    const niaCode = db(`select code from referral_codes where partner_id = '${niaId}' limit 1`);
+    const niaCode = referralCodeForPartner(db, niaId);
     const niaClick = await (
       await fetch(`${APP}/api/track/click`, {
         method: "POST",
@@ -475,11 +470,7 @@ test.describe.serial("stripe end-to-end money path", () => {
       "items[0][price]": monthly.id,
     });
     created.subscriptions.push(niaSubscription.id);
-    await waitFor("Nia's commission", () =>
-      db(`select count(*) from commission_entries where partner_id = '${niaId}'`) !== "0"
-        ? "yes"
-        : "",
-    );
+    await waitFor("Nia's commission", () => (entryCountForPartner(db, niaId) !== "0" ? "yes" : ""));
   });
   test("hold period elapses; commissions are approved", async () => {
     await waitFor(
@@ -514,10 +505,8 @@ test.describe.serial("stripe end-to-end money path", () => {
     await owner.goto(`${APP}/admin/payouts`);
     await owner.waitForSelector("tr:has-text('Nia NoMethod') >> text=No payout method");
     check(true, "the batch preview flags the partner with no payout method");
-    await owner.click('button:has-text("Create payout batch")');
-    batchId = await waitFor("payout batch", () =>
-      db("select id from payout_batches order by created_at desc limit 1"),
-    );
+    await owner.getByRole("button", { name: "Create payout batch" }).click();
+    batchId = await waitFor("payout batch", () => latestPayoutBatchId(db));
     await owner.reload();
     const csv = await (
       await owner.request.get(`${APP}/api/admin/payout-batches/${batchId}/csv`)
@@ -529,25 +518,16 @@ test.describe.serial("stripe end-to-end money path", () => {
         row.includes("erin@wise.example.com"),
       "CSV row: $36.25 to Erin via Wise",
     );
-    await owner.click('button:has-text("Mark paid")');
+    await owner.getByRole("button", { name: "Mark paid" }).click();
     await owner
       .locator('[role="dialog"] input, [role="dialog"] textarea')
       .first()
       .fill(`${RUN}-transfer`);
     await owner.click('[role="dialog"] button[type="submit"]');
-    await waitFor(
-      "payout paid",
-      () => db(`select status from payouts where batch_id = '${batchId}'`) === "paid",
-      30_000,
-    );
+    await waitFor("payout paid", () => payoutStatusForBatch(db, batchId) === "paid", 30_000);
+    check(paidEntryCountForPartner(db, partnerId) === "2", "both commissions paid");
     check(
-      db(
-        `select count(*) from commission_entries where partner_id = '${partnerId}' and state = 'paid'`,
-      ) === "2",
-      "both commissions paid",
-    );
-    check(
-      db(`select count(*) from payouts where partner_id = '${niaId}'`) === "0",
+      payoutCountForPartner(db, niaId) === "0",
       "the partner with no payout method is not in the batch",
     );
     await mailTo("nia@example.com", started, /Add a payout method/);
@@ -559,9 +539,9 @@ test.describe.serial("stripe end-to-end money path", () => {
     await partner.goto(`${APP}/portal/payouts`);
     await partner.waitForSelector("text=$36.25");
     check(true, "portal payouts page shows $36.25 paid");
-    await partner.waitForSelector(`td:has-text("${RUN}-transfer")`);
+    await partner.getByRole("cell", { name: `${RUN}-transfer` }).waitFor();
     check(true, "portal shows the payment reference");
-    const payoutId = db(`select id from payouts where batch_id = '${batchId}' limit 1`);
+    const payoutId = payoutIdForBatch(db, batchId);
     const statement = await partner.request.get(`${APP}/api/payouts/${payoutId}/statement`);
     const statementText = await statement.text();
     check(
@@ -591,7 +571,7 @@ test.describe.serial("stripe end-to-end money path", () => {
   test("dashboards show the real money", async () => {
     await partner.goto(`${APP}/portal`);
     const recent = partner.locator("section", {
-      has: partner.locator('h2:has-text("Recent commissions")'),
+      has: partner.getByRole("heading", { name: "Recent commissions" }),
     });
     await recent.locator("text=$25.00").first().waitFor();
     check(
@@ -600,7 +580,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     );
     await owner.goto(`${APP}/admin`);
     const topPartners = owner.locator("section", {
-      has: owner.locator('h2:has-text("Top partners")'),
+      has: owner.getByRole("heading", { name: "Top partners" }),
     });
     await topPartners.locator("tr", { hasText: "Erin Example" }).waitFor();
     check(
@@ -645,11 +625,11 @@ test.describe.serial("stripe end-to-end money path", () => {
     await owner.goto(`${APP}/admin/programs`);
     await owner
       .locator("section", { hasText: `${RUN} Pro` })
-      .locator('button:has-text("Archive")')
+      .getByRole("button", { name: "Archive" })
       .click();
     await waitFor(
       "program archived",
-      () => db(`select status from programs where id = '${programId}'`) === "archived",
+      () => programStatusById(db, programId) === "archived",
       15_000,
     );
     await waitFor(
@@ -772,7 +752,7 @@ test.describe.serial("stripe end-to-end money path", () => {
         `the trial's $0 invoice is skipped as nothing paid (${trial.customer})`,
       );
       check(
-        db(`select count(*) from referrals where customer_key = '${trial.customer}'`) === "0",
+        referralCountForCustomer(db, trial.customer) === "0",
         `no referral before the first payment (${trial.customer})`,
       );
     }
@@ -889,7 +869,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     check(
       (await renewals(halTrial.subscription)).length === 0 &&
         ledgerOf(halTrial.customer).length === 0 &&
-        db(`select count(*) from referrals where customer_key = '${halTrial.customer}'`) === "0",
+        referralCountForCustomer(db, halTrial.customer) === "0",
       "a trial cancelled before it ends is never charged and earns nothing",
     );
   });
@@ -917,10 +897,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     await stripe("DELETE", `/subscriptions/${halSub.subscription}`);
     await waitFor(
       "subscription ended",
-      () =>
-        db(
-          `select subscription_status || '|' || (subscription_ended_at is not null) from referrals where customer_key = '${halSub.customer}'`,
-        ) === "canceled|true",
+      () => referralSubscriptionState(db, halSub.customer) === "canceled|true",
     );
     check(true, "customer.subscription.deleted records the cancellation on the referral");
   });
@@ -934,7 +911,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     );
     const maxOutcome = await processed("invoice.paid", maxSecond.id);
     console.info(
-      `  first commission ${db(`select min(e.created_at) from commission_entries e join referrals r on r.id = e.referral_id where r.customer_key = '${maxSub.customer}'`)}, second renewal event ${db(`select provider_created_at from billing_events where provider = 'stripe' and event_type = 'invoice.paid' and object_id = '${maxSecond.id}'`)}`,
+      `  first commission ${firstCommissionCreatedAt(db, maxSub.customer)}, second renewal event ${providerCreatedAtForEvent(db, "stripe", "invoice.paid", maxSecond.id)}`,
     );
     check(
       ledgerOf(maxSub.customer).length === 2 && maxOutcome.includes("fixed_duration_elapsed"),
@@ -1133,14 +1110,8 @@ test.describe.serial("stripe end-to-end money path", () => {
         }
       }
       try {
-        console.error(
-          `\n-- commissions by partner and state\n${db(
-            "select p.name, e.kind, e.state, sum(e.amount) from commission_entries e join partners p on p.id = e.partner_id group by 1, 2, 3 order by 1",
-          )}`,
-        );
-        console.error(
-          `\n-- payout settings\n${db("select payout_day, payout_minimums from settings")}`,
-        );
+        console.error(`\n-- commissions by partner and state\n${commissionSummaryDump(db)}`);
+        console.error(`\n-- payout settings\n${payoutSettingsDump(db)}`);
       } catch {}
     }
     await browser.close();
@@ -1154,9 +1125,7 @@ test.describe.serial("stripe end-to-end money path", () => {
       await stripe("POST", `/promotion_codes/${id}`, { active: "false" }).catch(() => {});
     // The app creates the coupon, so a run that fails early may not have recorded it yet.
     try {
-      for (const id of db(
-        `select coupon_id from programs where name like '${RUN}%' and coupon_id is not null`,
-      ).split("\n")) {
+      for (const id of programCouponIdsByNamePrefix(db, RUN)) {
         if (id && !created.coupons.includes(id)) created.coupons.push(id);
       }
     } catch {

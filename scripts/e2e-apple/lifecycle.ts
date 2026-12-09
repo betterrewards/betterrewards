@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { createRunner } from "../_lib/runner.mjs";
+import {
+  addPartnerViaUI,
+  createSimpleProgram,
+  signIn as sharedSignIn,
+} from "../_lib/browser-setup.mjs";
+import type { PageLike } from "../_lib/browser-setup.mjs";
 import { failedEventCount } from "../_lib/queries.mjs";
 import { appendFileSync } from "node:fs";
 import { chromium } from "playwright-core";
@@ -34,21 +40,7 @@ import {
 //
 // Notifications of other testers' purchases are verified and dropped unread.
 
-type Page = {
-  goto(url: string): Promise<unknown>;
-  fill(selector: string, value: string): Promise<void>;
-  click(selector: string): Promise<void>;
-  selectOption(selector: string, value: string): Promise<unknown>;
-  waitForSelector(selector: string): Promise<unknown>;
-  waitForLoadState(state: string): Promise<void>;
-  locator(selector: string): {
-    first(): {
-      fill(value: string): Promise<void>;
-      click(): Promise<void>;
-      selectOption(value: string): Promise<unknown>;
-    };
-  };
-};
+type Page = PageLike;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 const text = (value: unknown): string =>
@@ -119,48 +111,24 @@ async function mailTo(to: string, after: Date, subject: RegExp) {
   });
 }
 
-async function signIn(page: Page, email: string) {
-  const started = new Date();
-  await page.goto(`${APP}/login`);
-  await page.fill("#email", email);
-  await page.click('button[type="submit"]');
-  await page.waitForSelector("text=/Check your inbox/");
-  const mail = await mailTo(email, started, /sign[- ]in/i);
-  await page.goto(mail.match(/https?:\/\/\S+/)?.[0] ?? "");
-  await page.waitForLoadState("networkidle");
-  check(true, `${email} signed in`);
-}
-
-/** The input of a kit `Field`: the first control next to the label with this exact text. */
-const field = (page: Page, label: string) =>
-  page
-    .locator(
-      `xpath=(//label[normalize-space()="${label}"]/..//*[self::input or self::select or self::textarea])[1]`,
-    )
-    .first();
+const signIn = (page: Page, email: string) => sharedSignIn(page, APP, email, mailTo, check);
 
 /** A program with a 30% lifetime rate and a 30-day hold, an approved partner, and a click. */
 async function programWithPartner(page: Page) {
   const name = "Ian Apple";
   const email = "ian@example.com";
-  await page.goto(`${APP}/admin/programs`);
-  await page.click('button:has-text("New program")');
-  await field(page, "Name").fill(`${RUN} App`);
-  await field(page, "Landing page URL").fill("https://www.saas.example.com/");
-  await field(page, "Percent").fill("30");
-  await field(page, "Pays on").selectOption("lifetime");
-  await page.click('summary:has-text("Advanced terms")');
-  await field(page, "Hold period (days)").fill("30");
-  await page.locator('form button[type="submit"]').first().click();
+  await createSimpleProgram(page, {
+    appUrl: APP,
+    name: `${RUN} App`,
+    destinationUrl: "https://www.saas.example.com/",
+    percent: "30",
+    paysOn: "lifetime",
+    holdDays: 30,
+  });
   const programId = await waitFor("program", () =>
     db(`select id from programs where name = '${RUN} App'`),
   );
-  await page.goto(`${APP}/admin/partners`);
-  await page.click('button:has-text("Add partner")');
-  await page.fill("#p-name", name);
-  await page.fill("#p-email", email);
-  await page.selectOption("#p-program", programId);
-  await page.locator('form button[type="submit"]').first().click();
+  await addPartnerViaUI(page, { appUrl: APP, name, email, programId });
   const partnerId = await waitFor(`partner ${name}`, () =>
     db(
       `select id from partners where email = '${email}' and program_id = '${programId}' and status = 'approved'`,
