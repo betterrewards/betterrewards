@@ -162,9 +162,17 @@ Inside this monorepo, `verifyWebhookSignature` in `@betterrewards/core` does the
 
 ## Adding a payout provider
 
-PayPal and Wise are built in (`apps/app/src/server/payout-providers`), behind the
-`PayoutAdapter` interface in `packages/core`. Another provider, such as Stripe Connect, implements
-the same interface. Money always moves from the owner's own account, never through betterrewards.
+PayPal and Wise are built in (`apps/app/src/server/payout-providers`). Another provider, such as
+Stripe Connect, is added in four places:
+
+1. its id in `payoutProviderSchema` (`packages/protocol`) and the `payout_provider_configs`
+   provider enum (a migration);
+2. its payee methods in `apps/app/src/lib/payout-channels.ts`;
+3. a `PayoutProviderClient` (test, submit, sync, verify webhooks) next to `paypal.ts` and
+   `wise.ts`, with its settings in `config.ts` (the shared sealed store);
+4. an entry in `server/payout-providers/registry.ts`, plus its webhook route and settings panel.
+
+Money always moves from the owner's own account, never through betterrewards.
 
 ## Notification emails
 

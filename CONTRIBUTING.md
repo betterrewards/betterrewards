@@ -35,7 +35,9 @@ serverless builds locally: `cd apps/app && BR_TARGET=vercel pnpm build` and
 | Change | Place |
 |---|---|
 | A business rule (commission math, durations, ledger transitions, attribution, payouts) | `packages/core`, with a unit test written first |
-| Persistence, billing/payout adapters, orchestration | `apps/app/src/server/services`, `stripe/`, `billing/` or `payout-providers/` |
+| Persistence and orchestration | `apps/app/src/server/services` |
+| A billing provider (settings, event processing, connector) | `apps/app/src/server/billing/providers/<provider>/`, listed in `billing/connectors.ts`; ledger writes go through `billing/ledger.ts` |
+| A payout channel | `apps/app/src/server/payout-providers/` and `src/lib/payout-channels.ts`, listed in `payout-providers/registry.ts` |
 | Client SDKs & provider normalizers | `plugins/clients/` (`web`, `expo`) and `plugins/billing/` (`stripe`, `apple-iap`, `google-play`, `revenuecat`) |
 | UI data access | a server function in `apps/app/src/server/fns`, which checks the role and calls a service |
 | HTTP endpoint | a route in `apps/app/src/routes/api` (or top-level public routes), kept thin: validate, call a service, return |

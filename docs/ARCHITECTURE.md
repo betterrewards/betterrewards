@@ -36,7 +36,9 @@ last tick is stored in `job_ticks`, so late or jittered triggers do not silently
 ## Workspace and plugin layout
 
 `apps/app` holds the UI, server functions, routes, Drizzle schema, services, provider adapters and
-job handlers. `apps/worker` is the long-running process and CLI. `packages/core` is pure business
+job handlers. Each billing provider has its own folder under `server/billing/providers/`
+(`stripe`, `apple-iap`, `google-play`, `revenuecat`) with its settings, event processing and a
+`connector.ts`; see [Billing providers](#billing-providers). `apps/worker` is the long-running process and CLI. `packages/core` is pure business
 logic with no Node, database or framework imports; `packages/protocol` holds the versioned `/v1`
 network wire types. `plugins/clients/` contains the browser and Expo SDKs; `plugins/billing/`
 contains provider-specific verification and normalization. Each plugin is an independent workspace
@@ -65,8 +67,8 @@ path list.
    crossing into another configured domain. The receiving snippet keeps the same cookie lifetime
    and first-/last-click behavior.
 5. The first attributed payment creates a referral. Later payments resolve through the existing
-   referral without another cookie. For non-Stripe providers, the historical
-   `referrals.stripe_customer_id` column stores a provider-prefixed customer key.
+   referral without another cookie. `referrals.customer_key` is the Stripe customer id, or a
+   provider-prefixed key (`apple:…`, `gplay:…`, `rc:…`) for the stores.
 6. Core `decideAttribution` gives precedence to an existing referral, then a mapped promotion code,
    then an unexpired click. New referrals require an approved partner; suspended partners keep
    earning on customers they already referred.
@@ -83,12 +85,22 @@ Environment values take precedence. Database secrets are sealed with AES-256-GCM
 derived from `AUTH_SECRET`; `PREVIOUS_AUTH_SECRET` allows rotation without losing access to saved
 credentials.
 
+Every provider implements the `BillingConnector` interface (`server/billing/connector.ts`): its
+default platforms, which tracking proof the launch checklist asks for, its connection state and,
+for the stores, a scheduled reconciliation. `server/billing/connectors.ts` is the one list of
+them, keyed by the protocol's `BillingProvider`; onboarding, the network capabilities, platform
+defaults and the reconciliation jobs read it rather than naming providers. Owner-entered
+credentials go through one sealed store (`server/provider-config.ts`), shared with the payout
+channels; Stripe keeps its key and webhook secret in `settings`, each overridable on its own.
+
 Stripe's webhook route only verifies, deduplicates and enqueues; the worker processes the stored
 event with retries and clears its payload afterward. Apple, Google Play and RevenueCat translate
 their native payloads or verified API snapshots into `CanonicalBillingEvent` values in
-`server/billing/canonical.ts`. The same code then updates referrals, commissions, reversals,
-subscription state and notifications. Client-supplied amounts, currencies and statuses are never
-trusted.
+`server/billing/canonical.ts`. Both paths write through the same kernel,
+`server/billing/ledger.ts`: creating a referral (attribution, self-referral blocking), recording an
+earning once per payment across every key it has, and reversing or restoring it. Stripe keeps
+only what is Stripe's own (line items, promotion codes, disputes and failed refunds, event
+ordering). Client-supplied amounts, currencies and statuses are never trusted.
 
 Refunds and disputes **reverse** with a negative entry rather than voiding the earning, because a
 failed refund, a won dispute or Apple's `REFUND_REVERSED` can restore it; other stores void a fully
@@ -98,7 +110,8 @@ or a partial refund appears there but not in voided purchases or RTDN.
 `billing_provider_events` records provider event deduplication, processing status and outcome.
 `mobile_attribution_tokens` maps store account identifiers to clicks. Free trials and zero-price
 transactions can lock a referral without creating an earning. Provider-specific ingress and
-reconciliation code lives in `server/billing/` and `plugins/billing/`.
+reconciliation code lives in `server/billing/providers/` and, dependency-free and testable on its
+own, in `plugins/billing/` (signature and JWS verification, payload parsing and classification).
 
 `store_products` holds the App Store subscriptions (App Store Connect API, Team key) and Google
 Play base plans the instance imported, with their billing periods. `program_store_products` is
@@ -157,8 +170,11 @@ before any external call. Deterministic rejections return to pending; uncertain 
 stay submitted for reconciliation, preventing duplicate transfers. Paid payouts queue a signed
 `payout.confirmed` notification keyed by the partner's external id.
 
-Core defines the `PayoutAdapter` extension point; the app's `payout-providers/` adapters implement
-the concrete PayPal and Wise clients.
+Core decides which payee methods a set of channels covers and which channel pays a method
+(`packages/core/src/payouts/channels.ts`). The channels themselves are listed once in
+`apps/app/src/lib/payout-channels.ts`, keyed by the protocol's `PayoutProvider`; each implements
+`PayoutProviderClient` (test, submit, sync, verify webhooks) in `server/payout-providers/` and is
+registered in `registry.ts`.
 
 ## Outbound webhooks
 
