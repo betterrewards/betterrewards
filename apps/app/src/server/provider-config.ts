@@ -45,6 +45,8 @@ export type ProviderKind = keyof typeof KINDS;
 
 export type ProviderConfigStore = {
   read(db: Database, env: ProviderSecretEnv): Promise<StoredProviderConfig | null>;
+  /** Whether it is switched on, without opening secrets (for callers without AUTH_SECRET). */
+  readState(db: Database): Promise<Pick<StoredProviderConfig, "enabled" | "mode"> | null>;
   /** Replaces the stored settings; `secrets` with no values stores none. Audited. */
   write(
     db: Database,
@@ -85,6 +87,14 @@ export function providerConfigStore<K extends ProviderKind>(
         config: row.config,
         secrets: openSecrets(env, purpose, row.secretsEncrypted),
       };
+    },
+
+    async readState(db) {
+      const [row] = await db
+        .select({ enabled: table.enabled, mode: table.mode })
+        .from(table)
+        .where(eq(table.provider, name));
+      return row ? { enabled: row.enabled, mode: row.mode === "live" ? "live" : "sandbox" } : null;
     },
 
     async write(db, env, input) {

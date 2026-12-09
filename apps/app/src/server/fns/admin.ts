@@ -1207,12 +1207,13 @@ export const removeAdminFn = createServerFn({ method: "POST" })
 export const getAppleIapSetupFn = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
   const ctx = getContext();
-  const [config, events] = await Promise.all([
+  const [config, platforms, events] = await Promise.all([
     getAppleIapPublicView(ctx.db, ctx.env, ctx.env.APP_URL),
+    readBillingPlatforms(ctx.db, "apple_iap"),
     listBillingProviderEvents(ctx.db, "apple_iap", 50),
   ]);
   return {
-    config,
+    config: { ...config, platforms },
     events,
     canEdit: viewer.role === "owner",
   };
@@ -1286,12 +1287,13 @@ export const getGooglePlaySetupFn = createServerFn({ method: "GET" }).handler(as
   const viewer = await requireStaff();
   const ctx = getContext();
   const canEdit = viewer.role === "owner";
-  const [config, events] = await Promise.all([
+  const [config, platforms, events] = await Promise.all([
     getGooglePlayPublicView(ctx.db, ctx.env, ctx.env.APP_URL, canEdit),
+    readBillingPlatforms(ctx.db, "google_play"),
     listBillingProviderEvents(ctx.db, "google_play", 50),
   ]);
   return {
-    config,
+    config: { ...config, platforms },
     events,
     canEdit,
   };
@@ -1352,12 +1354,13 @@ export const getRevenueCatSetupFn = createServerFn({ method: "GET" }).handler(as
   const viewer = await requireStaff();
   const ctx = getContext();
   const canEdit = viewer.role === "owner";
-  const [config, events] = await Promise.all([
+  const [config, platforms, events] = await Promise.all([
     getRevenueCatPublicView(ctx.db, ctx.env, ctx.env.APP_URL, canEdit),
+    readBillingPlatforms(ctx.db, "revenuecat"),
     listBillingProviderEvents(ctx.db, "revenuecat", 50),
   ]);
   return {
-    config,
+    config: { ...config, platforms },
     events,
     canEdit,
   };

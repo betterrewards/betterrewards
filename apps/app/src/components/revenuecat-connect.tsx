@@ -4,6 +4,7 @@ import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
 import { Card, CopyField, nativeSelectClass, StatusBadge, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
+import type { WithPlatforms } from "~/server/billing/connector";
 import type { RevenueCatPublicView } from "~/server/billing/providers/revenuecat/config";
 import { disconnectRevenueCatFn, saveRevenueCatConfigFn } from "~/server/fns/admin";
 
@@ -33,7 +34,7 @@ export function RevenueCatConnect({
   canEdit,
   compact = false,
 }: {
-  config: RevenueCatPublicView;
+  config: WithPlatforms<RevenueCatPublicView>;
   canEdit: boolean;
   compact?: boolean;
 }) {

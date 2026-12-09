@@ -108,9 +108,9 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
   return {
     status: { ...status, payoutsDone },
     payoutProviders,
-    appleIap,
-    googlePlay,
-    revenueCat,
+    appleIap: { ...appleIap, platforms: platforms.apple_iap },
+    googlePlay: { ...googlePlay, platforms: platforms.google_play },
+    revenueCat: { ...revenueCat, platforms: platforms.revenuecat },
     appUrl: ctx.env.APP_URL,
     settings: config ?? null,
     stripe: {

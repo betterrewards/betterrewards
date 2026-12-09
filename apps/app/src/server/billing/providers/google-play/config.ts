@@ -5,7 +5,6 @@ import {
   type GooglePlayServiceAccount,
   parseGooglePlayServiceAccountJson,
 } from "@betterrewards/google-play";
-import type { BillingPlatform } from "@betterrewards/protocol";
 import type { Database } from "../../../db/index";
 import type { Env } from "../../../env";
 import {
@@ -15,7 +14,6 @@ import {
 } from "../../../provider-config";
 import { ServiceError } from "../../../services/errors";
 import type { BillingMode } from "../apple-iap/config";
-import { readBillingPlatforms } from "../../platforms";
 
 const store = providerConfigStore("billing", "google_play");
 
@@ -54,8 +52,6 @@ export type GooglePlayPublicView = {
   reportConversionUrl: string;
   /** Full push URL including verification token when viewer is owner, else base endpoint URL. */
   webhookUrl: string;
-  /** Platforms this provider is advertised as covering on betterrewards.network. */
-  platforms: BillingPlatform[];
 };
 
 function hasEnvGooglePlayConfig(env: GooglePlayEnv): boolean {
@@ -141,10 +137,7 @@ export async function getGooglePlayPublicView(
   appUrl: string,
   includeToken: boolean,
 ): Promise<GooglePlayPublicView> {
-  const [cfg, platforms] = await Promise.all([
-    readGooglePlayConfig(db, env),
-    readBillingPlatforms(db, "google_play"),
-  ]);
+  const cfg = await readGooglePlayConfig(db, env);
   const baseWebhookUrl = new URL("/api/webhooks/google-play", appUrl);
   if (includeToken && cfg.webhookToken) {
     baseWebhookUrl.searchParams.set("token", cfg.webhookToken);
@@ -161,7 +154,6 @@ export async function getGooglePlayPublicView(
     lastSyncedAt: cfg.lastSyncedAt,
     reportConversionUrl: new URL("/api/track/conversion", appUrl).toString(),
     webhookUrl: baseWebhookUrl.toString(),
-    platforms,
   };
 }
 

@@ -6,7 +6,6 @@ import {
   createAppStoreConnectClient,
   normalizePem,
 } from "@betterrewards/apple-iap";
-import type { BillingPlatform } from "@betterrewards/protocol";
 import type { Database } from "../../../db/index";
 import type { Env } from "../../../env";
 import {
@@ -16,7 +15,6 @@ import {
   providerConfigStore,
 } from "../../../provider-config";
 import { ServiceError } from "../../../services/errors";
-import { readBillingPlatforms } from "../../platforms";
 
 // The App Store connection: the app's bundle id and one App Store Connect API Team key (App
 // Manager role). The key signs App Store Server API requests (verify purchases, notification
@@ -73,8 +71,6 @@ export type AppleIapPublicView = {
   lastSyncedAt: string | null;
   reportConversionUrl: string;
   webhookUrl: string;
-  /** Platforms this provider is advertised as covering on betterrewards.network. */
-  platforms: BillingPlatform[];
 };
 
 function toAppleEnvironment(mode: BillingMode): AppleEnvironment {
@@ -174,10 +170,7 @@ export async function getAppleIapPublicView(
   env: AppleIapEnv,
   appUrl: string,
 ): Promise<AppleIapPublicView> {
-  const [cfg, platforms] = await Promise.all([
-    readAppleIapConfig(db, env),
-    readBillingPlatforms(db, "apple_iap"),
-  ]);
+  const cfg = await readAppleIapConfig(db, env);
   return {
     enabled: cfg.enabled,
     configured: Boolean(cfg.bundleId),
@@ -191,7 +184,6 @@ export async function getAppleIapPublicView(
     lastSyncedAt: cfg.lastSyncedAt,
     reportConversionUrl: new URL("/api/track/conversion", appUrl).toString(),
     webhookUrl: new URL("/api/webhooks/apple", appUrl).toString(),
-    platforms,
   };
 }
 

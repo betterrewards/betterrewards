@@ -55,13 +55,11 @@ import {
   sum,
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { type AppleIapEnv, readAppleIapConfig } from "../billing/providers/apple-iap/config";
-import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/providers/google-play/config";
+import type { BillingConnectorEnv } from "../billing/connector";
+import { billingConnectors, readBillingConnections } from "../billing/connectors";
 import { readBillingPlatformsMap } from "../billing/platforms";
-import { type RevenueCatEnv, readRevenueCatConfig } from "../billing/providers/revenuecat/config";
 import type { Database } from "../db/index";
 import {
-  billingProviderConfigs,
   clicks,
   commissionEntries,
   networkApplications,
@@ -76,7 +74,6 @@ import {
   referralCodes,
   referrals,
   settings,
-  stripeEvents,
   users,
 } from "../db/schema/index";
 import { DEFAULT_NETWORK_URL, isAllowedNetworkUrl } from "../env";
@@ -87,10 +84,6 @@ import {
 } from "../payout-providers/config";
 import { type JobSender, QUEUES } from "../queue";
 import type { StripeAccount } from "../billing/providers/stripe/account";
-import {
-  readStripeCredentials,
-  type StripeCredentialEnv,
-} from "../billing/providers/stripe/credentials";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { balances } from "./ledger";
@@ -124,9 +117,7 @@ export type NetworkEnv = {
   PREVIOUS_AUTH_SECRET?: string;
 };
 
-export type CapabilitiesEnv = Partial<
-  AppleIapEnv & GooglePlayEnv & PayoutProviderEnv & StripeCredentialEnv & RevenueCatEnv
->;
+export type CapabilitiesEnv = Partial<BillingConnectorEnv & PayoutProviderEnv>;
 
 export type NetworkDeps = {
   fetch?: typeof fetch;
@@ -743,84 +734,27 @@ export async function instanceCapabilitiesSnapshot(
       }
     : null;
 
-  const [[config], stripeEventCount, clickReferralCount, platforms] = await Promise.all([
+  const [[config], clickReferralCount, platforms, connections] = await Promise.all([
     db.select().from(settings).limit(1),
-    db.$count(stripeEvents),
     db.$count(referrals, eq(referrals.source, "click")),
     readBillingPlatformsMap(db),
+    readBillingConnections(db, fullEnv),
   ]);
 
-  const billing: BillingIntegration[] = [];
-
-  // 1. Stripe (Web)
-  const stripeCreds = fullEnv ? await readStripeCredentials(db, fullEnv) : null;
-  const stripeKey = stripeCreds?.apiKey ?? deps.env?.STRIPE_API_KEY ?? null;
-  const stripeConfigured = Boolean(
-    stripeKey || config?.stripeApiKeyEncrypted || config?.stripePermissions?.keyValid === true,
-  );
-  if (stripeConfigured) {
-    const isTestKey = stripeKey
-      ? stripeKey.startsWith("rk_test_") || stripeKey.startsWith("sk_test_")
-      : false;
-    const stripeVerified =
-      config?.stripePermissions?.keyValid === true &&
-      (config.stripePermissions.webhookVerified === true || stripeEventCount > 0);
-    billing.push({
-      provider: "stripe",
-      mode: isTestKey ? "sandbox" : "live",
-      verified: stripeVerified,
-      platforms: platforms.stripe,
-    });
-  }
-
-  // 2. Apple App Store (iOS), Google Play (Android) and RevenueCat (cross-platform)
-  if (fullEnv) {
-    const [apple, googlePlay, revenueCat] = await Promise.all([
-      readAppleIapConfig(db, fullEnv),
-      readGooglePlayConfig(db, fullEnv),
-      readRevenueCatConfig(db, fullEnv),
-    ]);
-    if (apple.enabled) {
-      billing.push({
-        provider: "apple_iap",
-        mode: apple.mode,
-        verified: true,
-        platforms: platforms.apple_iap,
-      });
-    }
-    if (googlePlay.enabled) {
-      billing.push({
-        provider: "google_play",
-        mode: googlePlay.mode,
-        verified: true,
-        platforms: platforms.google_play,
-      });
-    }
-    if (revenueCat.enabled) {
-      billing.push({
-        provider: "revenuecat",
-        mode: revenueCat.mode,
-        verified: true,
-        platforms: platforms.revenuecat,
-      });
-    }
-  } else {
-    const rows = await db
-      .select({
-        provider: billingProviderConfigs.provider,
-        mode: billingProviderConfigs.mode,
-      })
-      .from(billingProviderConfigs)
-      .where(eq(billingProviderConfigs.enabled, true));
-    for (const row of rows) {
-      billing.push({
-        provider: row.provider,
-        mode: row.mode === "live" ? "live" : "sandbox",
-        verified: true,
-        platforms: platforms[row.provider],
-      });
-    }
-  }
+  // 1. Billing: every connected provider, with the platforms it covers.
+  const billing: BillingIntegration[] = billingConnectors().flatMap((connector) => {
+    const connection = connections[connector.id];
+    return connection.connected
+      ? [
+          {
+            provider: connector.id,
+            mode: connection.mode,
+            verified: connection.verified,
+            platforms: platforms[connector.id],
+          },
+        ]
+      : [];
+  });
 
   // 3. Payout channels & partner-visible payout methods
   let paypalEnabled = false;

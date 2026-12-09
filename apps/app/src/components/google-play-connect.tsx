@@ -17,6 +17,7 @@ import {
   PLAY_CONSOLE_URL,
   playConsoleUsersUrl,
 } from "~/lib/store-setup";
+import type { WithPlatforms } from "~/server/billing/connector";
 import type { GooglePlayPublicView } from "~/server/billing/providers/google-play/config";
 import {
   disconnectGooglePlayFn,
@@ -38,7 +39,7 @@ export function GooglePlayConnect({
   canEdit,
   compact = false,
 }: {
-  config: GooglePlayPublicView;
+  config: WithPlatforms<GooglePlayPublicView>;
   canEdit: boolean;
   compact?: boolean;
 }) {

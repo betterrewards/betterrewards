@@ -4,22 +4,9 @@ import type { Database } from "../db/index";
 import { billingProviderPlatforms } from "../db/schema/index";
 import { recordAudit } from "../services/audit";
 import { ServiceError } from "../services/errors";
+import { billingConnector, perProvider } from "./connectors";
 
 export const BILLING_PLATFORMS: readonly BillingPlatform[] = ["web", "ios", "android"];
-export const BILLING_PROVIDERS: readonly BillingProvider[] = [
-  "stripe",
-  "apple_iap",
-  "google_play",
-  "revenuecat",
-];
-
-/** Used until an owner picks platforms, and for connections created before platform reporting. */
-export const DEFAULT_BILLING_PLATFORMS: Record<BillingProvider, readonly BillingPlatform[]> = {
-  stripe: ["web"],
-  apple_iap: ["ios"],
-  google_play: ["android"],
-  revenuecat: ["ios", "android"],
-};
 
 const PLATFORM_SET = new Set<string>(BILLING_PLATFORMS);
 
@@ -28,8 +15,9 @@ export function normalizeBillingPlatforms(input: readonly string[]): BillingPlat
   return BILLING_PLATFORMS.filter((platform) => selected.has(platform));
 }
 
+/** Used until an owner picks platforms, and for connections created before platform reporting. */
 export function defaultBillingPlatforms(provider: BillingProvider): BillingPlatform[] {
-  return [...DEFAULT_BILLING_PLATFORMS[provider]];
+  return [...billingConnector(provider).defaultPlatforms];
 }
 
 /** Reads one provider's platforms; an unset or legacy row falls back to the provider default. */
@@ -45,7 +33,7 @@ export async function readBillingPlatforms(
   return platforms.length > 0 ? platforms : defaultBillingPlatforms(provider);
 }
 
-/** All four providers in one query, for capability snapshots and setup pages. */
+/** Every provider's platforms in one query, for capability snapshots and setup pages. */
 export async function readBillingPlatformsMap(
   db: Database,
 ): Promise<Record<BillingProvider, BillingPlatform[]>> {
@@ -55,18 +43,11 @@ export async function readBillingPlatformsMap(
       platforms: billingProviderPlatforms.platforms,
     })
     .from(billingProviderPlatforms);
-  const map: Record<BillingProvider, BillingPlatform[]> = {
-    stripe: defaultBillingPlatforms("stripe"),
-    apple_iap: defaultBillingPlatforms("apple_iap"),
-    google_play: defaultBillingPlatforms("google_play"),
-    revenuecat: defaultBillingPlatforms("revenuecat"),
-  };
-  for (const provider of BILLING_PROVIDERS) {
-    const row = rows.find((candidate) => candidate.provider === provider);
+  return perProvider((connector) => {
+    const row = rows.find((candidate) => candidate.provider === connector.id);
     const platforms = normalizeBillingPlatforms(row?.platforms ?? []);
-    if (platforms.length > 0) map[provider] = platforms;
-  }
-  return map;
+    return platforms.length > 0 ? platforms : [...connector.defaultPlatforms];
+  });
 }
 
 export async function saveBillingPlatforms(

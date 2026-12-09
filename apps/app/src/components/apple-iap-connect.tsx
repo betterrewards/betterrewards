@@ -8,6 +8,7 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
+import type { WithPlatforms } from "~/server/billing/connector";
 import type { AppleIapPublicView } from "~/server/billing/providers/apple-iap/config";
 import { APP_STORE_CONNECT_KEYS_URL, parseAppleKeyFileName } from "~/lib/store-setup";
 import {
@@ -31,7 +32,7 @@ export function AppleIapConnect({
   canEdit,
   compact = false,
 }: {
-  config: AppleIapPublicView;
+  config: WithPlatforms<AppleIapPublicView>;
   canEdit: boolean;
   compact?: boolean;
 }) {

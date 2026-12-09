@@ -14,12 +14,10 @@ import {
   type ProofAllowedMime,
 } from "../../lib/onboarding";
 import type { SecretList } from "../crypto";
-import { type AppleIapEnv, readAppleIapConfig } from "../billing/providers/apple-iap/config";
-import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/providers/google-play/config";
-import { readRevenueCatConfig, type RevenueCatEnv } from "../billing/providers/revenuecat/config";
+import { type BillingConnectorEnv, isReady } from "../billing/connector";
+import { billingConnectors, readBillingConnections } from "../billing/connectors";
 import type { Database } from "../db/index";
 import {
-  billingProviderConfigs,
   billingProviderEvents,
   partnerProfiles,
   partnerProofFiles,
@@ -28,7 +26,6 @@ import {
   programs,
   referrals,
   settings,
-  stripeEvents,
   users,
 } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
@@ -376,7 +373,7 @@ export async function partnerApplicationReady(db: Database, userId: string): Pro
   return isPartnerProfileComplete({ name, profile, ...rules });
 }
 
-export type BillingStatusEnv = AppleIapEnv & GooglePlayEnv & RevenueCatEnv;
+export type BillingStatusEnv = BillingConnectorEnv;
 
 export type AdminOnboardingStatus = {
   needsOnboarding: boolean;
@@ -412,46 +409,29 @@ export async function getAdminOnboardingStatus(
   const [
     [config],
     activeProgramCount,
-    eventCount,
     clickReferralCount,
     enabledProviderCount,
-    billingStatus,
+    connections,
     mobileEventCount,
   ] = await Promise.all([
     db.select().from(settings),
     db.$count(programs, eq(programs.status, "active")),
-    db.$count(stripeEvents),
     db.$count(referrals, eq(referrals.source, "click")),
     db.$count(payoutProviderConfigs, eq(payoutProviderConfigs.enabled, true)),
-    env
-      ? Promise.all([
-          readAppleIapConfig(db, env),
-          readGooglePlayConfig(db, env),
-          readRevenueCatConfig(db, env),
-        ]).then(([apple, googlePlay, revenueCat]) => ({
-          appleDone: apple.enabled,
-          googlePlayDone: googlePlay.enabled,
-          revenueCatDone: revenueCat.enabled,
-        }))
-      : db
-          .select({ provider: billingProviderConfigs.provider })
-          .from(billingProviderConfigs)
-          .where(eq(billingProviderConfigs.enabled, true))
-          .then((rows) => ({
-            appleDone: rows.some((row) => row.provider === "apple_iap"),
-            googlePlayDone: rows.some((row) => row.provider === "google_play"),
-            revenueCatDone: rows.some((row) => row.provider === "revenuecat"),
-          })),
+    readBillingConnections(db, env ?? null),
     db.$count(billingProviderEvents),
   ]);
   const brandDone = Boolean(config?.businessName.trim() && config.websiteUrl?.trim());
-  // A received event proves the webhook as well as the endpoint probe does (and works with
-  // `stripe listen` locally, where no endpoint exists to probe).
-  const stripeDone =
-    config?.stripePermissions?.keyValid === true &&
-    (config.stripePermissions.webhookVerified === true || eventCount > 0);
-  const { appleDone, googlePlayDone, revenueCatDone } = billingStatus;
-  const billingDone = stripeDone || appleDone || googlePlayDone || revenueCatDone;
+  const ready = (tracking?: "web" | "app") =>
+    billingConnectors().some(
+      (connector) =>
+        (!tracking || connector.tracking === tracking) && isReady(connections[connector.id]),
+    );
+  const stripeDone = isReady(connections.stripe);
+  const appleDone = isReady(connections.apple_iap);
+  const googlePlayDone = isReady(connections.google_play);
+  const revenueCatDone = isReady(connections.revenuecat);
+  const billingDone = ready();
   const programDone = activeProgramCount > 0;
   const installDone = Boolean(config?.installVerifiedAt) || clickReferralCount > 0;
   const attributionDone = Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0;
@@ -460,9 +440,9 @@ export async function getAdminOnboardingStatus(
   // Web snippet & Stripe checkout attribution are required when Stripe is used. App stores need
   // proof too, not just a saved config: an event reached the webhook, and one purchase carried a
   // click (the wizard's test code, or a real referral). Only then is "ready" true.
-  const mobileEnabled = appleDone || googlePlayDone || revenueCatDone;
+  const mobileEnabled = ready("app");
   const mobileEventsDone = mobileEventCount > 0;
-  const webTrackingReady = !stripeDone || (installDone && attributionDone);
+  const webTrackingReady = !ready("web") || (installDone && attributionDone);
   const mobileTrackingReady = !mobileEnabled || (mobileEventsDone && attributionDone);
   const launchReady = requiredComplete && billingDone && webTrackingReady && mobileTrackingReady;
   const completedAt = config?.onboardingCompletedAt ?? null;
