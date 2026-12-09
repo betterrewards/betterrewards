@@ -11,7 +11,7 @@ import {
   referralCodes,
   users,
 } from "../db/schema/index";
-import type { StripeAccount } from "../billing/providers/stripe/account";
+import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { getPartnerProfile } from "./onboarding";
@@ -20,14 +20,18 @@ import { getPayeeDetails } from "./payees";
 
 // What a partner can do with their own account: rename, leave a program, export, delete.
 
-async function turnOffCodes(db: Database, account: StripeAccount | null, partnerIds: string[]) {
+async function turnOffCodes(
+  db: Database,
+  promotions: PromotionCodeIssuer | null,
+  partnerIds: string[],
+) {
   if (partnerIds.length === 0) return;
   const codes = await db
     .select()
     .from(promotionCodes)
     .where(and(inArray(promotionCodes.partnerId, partnerIds), eq(promotionCodes.active, true)));
   for (const code of codes) {
-    if (account) await syncPromotionCode(db, account, code, false);
+    if (promotions) await syncPromotionCode(db, promotions, code, false);
     else
       await db.update(promotionCodes).set({ active: false }).where(eq(promotionCodes.id, code.id));
   }
@@ -50,7 +54,7 @@ export async function renamePartner(db: Database, userId: string, name: string) 
  */
 export async function leaveProgram(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   userId: string,
   programId: string,
   now = new Date(),
@@ -71,7 +75,7 @@ export async function leaveProgram(
       statusChangedAt: now,
     })
     .where(eq(partners.id, partner.id));
-  await turnOffCodes(db, account, [partner.id]);
+  await turnOffCodes(db, promotions, [partner.id]);
   await recordAudit(db, {
     type: "partner.left",
     actorUserId: userId,
@@ -167,7 +171,7 @@ export async function exportAccountData(db: Database, authSecret: SecretList, us
  */
 export async function deleteAccount(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   userId: string,
   now = new Date(),
 ) {
@@ -195,7 +199,7 @@ export async function deleteAccount(
       );
     }
   }
-  await turnOffCodes(db, account, ids);
+  await turnOffCodes(db, promotions, ids);
   await db.transaction(async (tx) => {
     for (const partner of memberships) {
       await tx

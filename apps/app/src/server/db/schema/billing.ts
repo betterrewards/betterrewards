@@ -4,12 +4,14 @@ import { createdAt, timestamptz, updatedAt } from "./columns";
 import { clicks } from "./tracking";
 
 /**
- * Owner-configured billing providers beyond Stripe (Apple App Store IAP, Google Play Billing).
+ * Owner-configured billing providers (Stripe, Apple App Store IAP, Google Play Billing, RevenueCat).
  * Secrets are encrypted at rest with AES-256-GCM (HKDF from AUTH_SECRET).
  * Environment variables take precedence when present.
  */
 export const billingProviderConfigs = pgTable("billing_provider_configs", {
-  provider: text("provider", { enum: ["apple_iap", "google_play", "revenuecat"] }).primaryKey(),
+  provider: text("provider", {
+    enum: ["stripe", "apple_iap", "google_play", "revenuecat"],
+  }).primaryKey(),
   enabled: boolean("enabled").notNull().default(false),
   mode: text("mode", { enum: ["sandbox", "live"] })
     .notNull()
@@ -39,7 +41,11 @@ export const billingProviderPlatforms = pgTable("billing_provider_platforms", {
   updatedAt: updatedAt(),
 });
 
-/** Deduplication and audit log of inbound Apple IAP / Google Play webhook events. */
+/**
+ * Deduplication and audit log of inbound store events (App Store, Google Play, RevenueCat): the
+ * providers that report through `billing/canonical.ts`. Stripe keeps its own log, `stripe_events`,
+ * worked off a queue.
+ */
 export const billingProviderEvents = pgTable(
   "billing_provider_events",
   {
@@ -64,6 +70,8 @@ export const billingProviderEvents = pgTable(
     refundReason: text("refund_reason"),
     /** A partial refund's own amount, without tax; null for a whole refund. */
     refundAmountMinor: integer("refund_amount_minor"),
+    /** True when the provider can later reverse this refund (e.g. Apple REFUND_REVERSED). */
+    refundReversible: boolean("refund_reversible").notNull().default(false),
   },
   (table) => [
     index("billing_provider_events_provider_idx").on(table.provider, table.receivedAt),

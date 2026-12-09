@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Database, Transaction as Tx } from "../db/index";
 import { billingProviderEvents, clicks, referrals } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
@@ -10,6 +10,7 @@ import {
   decideNewReferral,
   findEarningForUpdate,
   insertReferral,
+  isCrossProviderCustomerKey,
   listReversals,
   liveReversals,
   lockPayment,
@@ -22,7 +23,8 @@ import {
 
 const ISO_CURRENCY = /^[a-z]{3}$/;
 
-export type BillingProviderName = "apple_iap" | "google_play" | "revenuecat";
+/** The providers whose events go through this pipeline: those `billing_provider_events` logs. */
+export type BillingProviderName = (typeof billingProviderEvents.$inferSelect)["provider"];
 
 export type CanonicalOutcome = Record<string, unknown> & { result: string };
 
@@ -330,12 +332,12 @@ async function resolveOrCreateReferral(
 
       // Follow plan upgrades/token rotations (e.g. Google Play linkedPurchaseToken A -> B -> C)
       // by advancing customerKey to the newest key while preserving rootReferralId.
-      // Cross-provider twin keys (rc:<id> <-> apple:<id>) keep the original customerKey stable.
+      // Cross-provider twin keys keep the original customerKey stable.
       const updates: Partial<typeof referrals.$inferInsert> = {};
-      const isCrossProviderTwin =
-        (existing.customerKey.startsWith("rc:") && input.customerKey.startsWith("apple:")) ||
-        (existing.customerKey.startsWith("apple:") && input.customerKey.startsWith("rc:"));
-      if (existing.customerKey !== input.customerKey && !isCrossProviderTwin) {
+      if (
+        existing.customerKey !== input.customerKey &&
+        !isCrossProviderCustomerKey(existing.customerKey, input.customerKey)
+      ) {
         updates.customerKey = input.customerKey;
         if (!existing.rootReferralId) updates.rootReferralId = existing.id;
       }
@@ -542,7 +544,7 @@ export async function applyCanonicalBillingEvent(input: {
       };
     }
 
-    // `eligibleStripeProductIds` is scoped to Stripe Catalog products (`prod_*`); store products
+    // `eligibleProductIds` is scoped to Stripe Catalog products (`prod_*`); store products
     // were checked against the program's store selection above. The store product id is still
     // recorded on `commission_entry_items`.
     const earned = await recordEarning(tx, {
@@ -556,7 +558,7 @@ export async function applyCanonicalBillingEvent(input: {
           {
             amount: event.amountMinor,
             taxAmount: Math.min(Math.max(0, event.taxMinor ?? 0), event.amountMinor),
-            stripeProductId: null,
+            productId: null,
           },
         ],
       },
@@ -572,8 +574,8 @@ export async function applyCanonicalBillingEvent(input: {
       .select({
         id: billingProviderEvents.id,
         reason: billingProviderEvents.refundReason,
-        provider: billingProviderEvents.provider,
         amountMinor: billingProviderEvents.refundAmountMinor,
+        reversible: billingProviderEvents.refundReversible,
       })
       .from(billingProviderEvents)
       .where(
@@ -587,8 +589,7 @@ export async function applyCanonicalBillingEvent(input: {
         reason: refund.reason ?? "refund",
         eventId: refund.id,
         now: input.now,
-        reversible:
-          refund.provider === "apple_iap" || refund.reason === "revenuecat_app_store_refund",
+        reversible: refund.reversible,
         refunded:
           refund.amountMinor === null
             ? undefined
@@ -657,6 +658,7 @@ export async function recordAndApplyCanonicalEvent(input: {
             refundedPaymentKey: event.paymentKey,
             refundReason: event.reason,
             refundAmountMinor: event.refunded?.amountMinor ?? null,
+            refundReversible: event.reversible === true,
           }
         : {}),
     })
@@ -693,4 +695,48 @@ export async function recordAndApplyCanonicalEvent(input: {
       .where(eq(billingProviderEvents.id, event.eventId));
     throw error;
   }
+}
+
+export type BillingEventSummary = {
+  id: string;
+  provider: string;
+  eventType: string;
+  environment: string;
+  transactionId: string | null;
+  status: string;
+  result: string | null;
+  reason: string | null;
+  error: string | null;
+  receivedAt: Date;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+export async function listBillingProviderEvents(
+  db: Database,
+  provider: BillingProviderName,
+  limit = 50,
+): Promise<BillingEventSummary[]> {
+  const rows = await db
+    .select()
+    .from(billingProviderEvents)
+    .where(eq(billingProviderEvents.provider, provider))
+    .orderBy(desc(billingProviderEvents.receivedAt))
+    .limit(limit);
+  return rows.map((row) => {
+    const outcome = isRecord(row.outcome) ? row.outcome : null;
+    return {
+      id: row.id,
+      provider: row.provider,
+      eventType: row.eventType,
+      environment: row.environment,
+      transactionId: row.transactionId,
+      status: row.status,
+      result: typeof outcome?.result === "string" ? outcome.result : null,
+      reason: typeof outcome?.reason === "string" ? outcome.reason : null,
+      error: row.error,
+      receivedAt: row.receivedAt,
+    };
+  });
 }

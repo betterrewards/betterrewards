@@ -23,7 +23,10 @@ import {
 } from "../src/server/db/schema/index";
 import { approveDueEntries } from "../src/server/services/ledger";
 import { PERMISSIONS } from "../src/server/billing/providers/stripe/account";
-import { encryptStripeSecret } from "../src/server/billing/providers/stripe/credentials";
+import {
+  stripeConfigStore,
+  writeStripePermissions,
+} from "../src/server/billing/providers/stripe/credentials";
 import { createOwner } from "../src/server/services/owner";
 import { savePayeeDetails } from "../src/server/services/payees";
 import { createPartner } from "../src/server/services/partners";
@@ -64,33 +67,43 @@ async function main() {
       payoutMinimums: { usd: 2_500 },
       autoApprovePartners: false,
       onboardingCompletedAt: now,
-      // As after pasting a working restricted key (never used: the demo makes no Stripe calls).
-      stripePermissions: {
-        keyValid: true,
-        webhookVerified: true,
-        ...Object.fromEntries(PERMISSIONS.map((permission) => [permission.key, true])),
-      },
-      stripePermissionsCheckedAt: now,
-      ...(authSecret
-        ? {
-            stripeApiKeyEncrypted: encryptStripeSecret(
-              authSecret,
-              ["rk", "live", "demo0000000000000000wXyZ"].join("_"),
-            ),
-            stripeApiKeyLast4: "wXyZ",
-            stripeWebhookSecretEncrypted: encryptStripeSecret(
-              authSecret,
-              ["whsec", "demo0000000000000000"].join("_"),
-            ),
-            stripeWebhookEndpointId: "we_1QdemoAcmeAnalytics",
-            stripeCredentialsUpdatedAt: now,
-          }
-        : {}),
     };
     await db
       .insert(settings)
       .values({ id: 1, ...config })
       .onConflictDoUpdate({ target: settings.id, set: config });
+
+    // As after pasting a working restricted key (never used: the demo makes no Stripe calls).
+    const stripePermissions = {
+      keyValid: true,
+      webhookVerified: true,
+      ...Object.fromEntries(PERMISSIONS.map((permission) => [permission.key, true])),
+    };
+    if (authSecret) {
+      await stripeConfigStore.write(
+        db,
+        { AUTH_SECRET: authSecret },
+        {
+          enabled: true,
+          mode: "live",
+          config: {
+            apiKeyLast4: "wXyZ",
+            webhookEndpointId: "we_1QdemoAcmeAnalytics",
+            credentialsUpdatedAt: now.toISOString(),
+            permissions: stripePermissions,
+            permissionsCheckedAt: now.toISOString(),
+          },
+          secrets: {
+            apiKey: ["rk", "live", "demo0000000000000000wXyZ"].join("_"),
+            webhookSecret: ["whsec", "demo0000000000000000"].join("_"),
+          },
+          actorUserId: ownerId,
+          audit: { demo: true },
+        },
+      );
+    } else {
+      await writeStripePermissions(db, stripePermissions, now);
+    }
 
     const proId = await createProgram(
       db,

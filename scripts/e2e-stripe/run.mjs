@@ -1071,7 +1071,7 @@ try {
         SCENARIO:
           "Stripe order lifecycle: test clock renewals under each duration, trials, refunds, cancellation, dispute",
         EVENTS_FILE: process.env.RECORD_EVENTS,
-        WEBHOOK_PATH: "/api/stripe/webhook",
+        WEBHOOK_PATH: "/api/webhooks/billing/stripe",
         SINCE: lifecycleStartedAt,
         PARTNER_EMAILS: "hal@example.com,fay@example.com,max@example.com",
         LIVE_DATABASE_URL: process.env.RECORD_DATABASE_URL,

@@ -1,4 +1,5 @@
-import { classifyStripeEventType, type NormalizedPayment } from "@betterrewards/core";
+import type { NormalizedPayment } from "@betterrewards/core";
+import { classifyStripeEventType } from "@betterrewards/stripe";
 import { and, eq, inArray } from "drizzle-orm";
 import type Stripe from "stripe";
 import {
@@ -233,16 +234,15 @@ async function recordEarning(
   const terms = await loadPartnerTerms(tx, input.referral.partnerId);
   if (!terms) return { result: "skipped", reason: "partner_missing" };
   // Each line is recorded without tax, and counts unless the program pays on other products.
-  const eligible = new Set(terms.program.eligibleStripeProductIds);
+  const eligible = new Set(terms.program.eligibleProductIds);
   const earned = await recordLedgerEarning(tx, {
     referral: input.referral,
     terms,
     payment: input.payment,
     items: input.payment.lineItems.map((line) => ({
-      productId: line.stripeProductId ?? null,
+      productId: line.productId ?? null,
       amount: Math.max(0, line.amount - line.taxAmount),
-      eligible:
-        eligible.size === 0 || line.stripeProductId == null || eligible.has(line.stripeProductId),
+      eligible: eligible.size === 0 || line.productId == null || eligible.has(line.productId),
     })),
     eventId: input.eventId,
     now: deps.now(),
@@ -432,7 +432,7 @@ async function handlePaymentIntentSucceeded(
   };
 
   const productId = pi.metadata?.br_product_id?.trim() || null;
-  const lineItems = [{ amount, taxAmount: 0, stripeProductId: productId }];
+  const lineItems = [{ amount, taxAmount: 0, productId }];
 
   return deps.db.transaction(async (tx) => {
     const { referral, decision } = await resolveReferral(tx, {

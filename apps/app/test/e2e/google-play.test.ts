@@ -17,10 +17,8 @@ import {
   reportGooglePlayConversion,
   syncGooglePlayReconciliation,
 } from "~/server/billing/providers/google-play/process";
-import {
-  bindMobileAttributionToken,
-  listBillingProviderEvents,
-} from "~/server/billing/providers/apple-iap/process";
+import { listBillingProviderEvents } from "~/server/billing/canonical";
+import { bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
 import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,
@@ -75,7 +73,7 @@ function rtdnRequest(
   token = WEBHOOK_TOKEN,
 ): Request {
   return new Request(
-    `https://rewards.example.com/api/webhooks/google-play?token=${encodeURIComponent(token)}`,
+    `https://rewards.example.com/api/webhooks/billing/google_play?token=${encodeURIComponent(token)}`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -1344,7 +1342,7 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       env: BASE_ENV,
       jobs,
       request: new Request(
-        `https://rewards.example.com/api/webhooks/google-play?token=${WEBHOOK_TOKEN}`,
+        `https://rewards.example.com/api/webhooks/billing/google_play?token=${WEBHOOK_TOKEN}`,
         { method: "POST", body: "x".repeat(1024 * 1024 + 1) },
       ),
     });

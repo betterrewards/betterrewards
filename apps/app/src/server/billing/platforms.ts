@@ -4,7 +4,7 @@ import type { Database } from "../db/index";
 import { billingProviderPlatforms } from "../db/schema/index";
 import { recordAudit } from "../services/audit";
 import { ServiceError } from "../services/errors";
-import { billingConnector, perProvider } from "./connectors";
+import { billingProviderInfo, perBillingProvider } from "../../lib/billing-providers";
 
 export const BILLING_PLATFORMS: readonly BillingPlatform[] = ["web", "ios", "android"];
 
@@ -17,7 +17,7 @@ export function normalizeBillingPlatforms(input: readonly string[]): BillingPlat
 
 /** Used until an owner picks platforms, and for connections created before platform reporting. */
 export function defaultBillingPlatforms(provider: BillingProvider): BillingPlatform[] {
-  return [...billingConnector(provider).defaultPlatforms];
+  return [...billingProviderInfo(provider).defaultPlatforms];
 }
 
 /** Reads one provider's platforms; an unset or legacy row falls back to the provider default. */
@@ -43,10 +43,10 @@ export async function readBillingPlatformsMap(
       platforms: billingProviderPlatforms.platforms,
     })
     .from(billingProviderPlatforms);
-  return perProvider((connector) => {
-    const row = rows.find((candidate) => candidate.provider === connector.id);
+  return perBillingProvider((provider) => {
+    const row = rows.find((candidate) => candidate.provider === provider);
     const platforms = normalizeBillingPlatforms(row?.platforms ?? []);
-    return platforms.length > 0 ? platforms : [...connector.defaultPlatforms];
+    return platforms.length > 0 ? platforms : defaultBillingPlatforms(provider);
   });
 }
 

@@ -159,8 +159,8 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
         now: () => now,
         gateway: {
           listCheckoutLineItems: async () => [
-            { amount: 8000, taxAmount: 0, stripeProductId: "prod_pro" },
-            { amount: 2000, taxAmount: 0, stripeProductId: "prod_other" },
+            { amount: 8000, taxAmount: 0, productId: "prod_pro" },
+            { amount: 2000, taxAmount: 0, productId: "prod_other" },
           ],
         } as never,
       },

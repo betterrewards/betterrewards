@@ -20,7 +20,7 @@ import type { Database } from "../../../db/index";
 import { commissionEntries, mobileAttributionTokens, referrals } from "../../../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
 import type { JobSender } from "../../../queue";
-import { verifyAndBindConversionAttribution } from "../apple-iap/process";
+import { verifyAndBindConversionAttribution } from "../../mobile-attribution";
 import {
   type CanonicalBillingEvent,
   type CanonicalOutcome,

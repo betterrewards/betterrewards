@@ -346,7 +346,7 @@ try {
   step("RevenueCat: a webhook integration to this instance");
   const webhook = await rcV2("POST", "/integrations/webhooks", {
     name: RUN,
-    url: `${TUNNEL}/api/webhooks/revenuecat`,
+    url: `${TUNNEL}/api/webhooks/billing/revenuecat`,
     authorization_header: `Bearer ${WEBHOOK_SECRET}`,
     environment: "sandbox",
   });
@@ -602,7 +602,7 @@ try {
           ? "RevenueCat Test Store renewals to expiry, Web Billing trials, refunds and a cancelled trial"
           : "RevenueCat Test Store renewals to expiry",
         EVENTS_FILE: process.env.RECORD_EVENTS,
-        WEBHOOK_PATH: "/api/webhooks/revenuecat",
+        WEBHOOK_PATH: "/api/webhooks/billing/revenuecat",
         PARTNER_EMAILS: "remy@example.com,ivy@example.com",
         LIVE_DATABASE_URL: process.env.RECORD_DATABASE_URL,
         TEST_DATABASE_URL: process.env.RECORD_DATABASE_URL,

@@ -54,21 +54,17 @@ import { Route as ApiNetworkSsoRouteImport } from './routes/api/network/sso'
 import { Route as ApiPartnerProofsIdRouteImport } from './routes/api/partner-proofs/$id'
 import { Route as ApiPortalExportRouteImport } from './routes/api/portal/export'
 import { Route as ApiPortalProofsRouteImport } from './routes/api/portal/proofs'
-import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ApiTrackAttributionRouteImport } from './routes/api/track/attribution'
 import { Route as ApiTrackBindRouteImport } from './routes/api/track/bind'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackConversionRouteImport } from './routes/api/track/conversion'
-import { Route as ApiWebhooksAppleRouteImport } from './routes/api/webhooks/apple'
-import { Route as ApiWebhooksGooglePlayRouteImport } from './routes/api/webhooks/google-play'
-import { Route as ApiWebhooksPaypalRouteImport } from './routes/api/webhooks/paypal'
-import { Route as ApiWebhooksRevenuecatRouteImport } from './routes/api/webhooks/revenuecat'
-import { Route as ApiWebhooksWiseRouteImport } from './routes/api/webhooks/wise'
 import { Route as ApiAdminCommissionsCsvRouteImport } from './routes/api/admin/commissions/csv'
 import { Route as ApiAdminConversionsCsvRouteImport } from './routes/api/admin/conversions/csv'
 import { Route as ApiNetworkOauthCallbackRouteImport } from './routes/api/network/oauth/callback'
 import { Route as ApiNetworkOauthStartRouteImport } from './routes/api/network/oauth/start'
 import { Route as ApiPayoutsPayoutIdStatementRouteImport } from './routes/api/payouts/$payoutId/statement'
+import { Route as ApiWebhooksBillingProviderRouteImport } from './routes/api/webhooks/billing/$provider'
+import { Route as ApiWebhooksPayoutsProviderRouteImport } from './routes/api/webhooks/payouts/$provider'
 import { Route as ApiAdminPayoutBatchesBatchIdCsvRouteImport } from './routes/api/admin/payout-batches/$batchId/csv'
 import { Route as ApiAdminPayoutBatchesBatchIdPaypalRouteImport } from './routes/api/admin/payout-batches/$batchId/paypal'
 import { Route as ApiNetworkV1PartnersProfileIdSummaryRouteImport } from './routes/api/network/v1/partners/$profileId/summary'
@@ -298,11 +294,6 @@ const ApiPortalProofsRoute = ApiPortalProofsRouteImport.update({
   path: '/api/portal/proofs',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
-  id: '/api/stripe/webhook',
-  path: '/api/stripe/webhook',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiTrackAttributionRoute = ApiTrackAttributionRouteImport.update({
   id: '/api/track/attribution',
   path: '/api/track/attribution',
@@ -321,31 +312,6 @@ const ApiTrackClickRoute = ApiTrackClickRouteImport.update({
 const ApiTrackConversionRoute = ApiTrackConversionRouteImport.update({
   id: '/api/track/conversion',
   path: '/api/track/conversion',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWebhooksAppleRoute = ApiWebhooksAppleRouteImport.update({
-  id: '/api/webhooks/apple',
-  path: '/api/webhooks/apple',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWebhooksGooglePlayRoute = ApiWebhooksGooglePlayRouteImport.update({
-  id: '/api/webhooks/google-play',
-  path: '/api/webhooks/google-play',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWebhooksPaypalRoute = ApiWebhooksPaypalRouteImport.update({
-  id: '/api/webhooks/paypal',
-  path: '/api/webhooks/paypal',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWebhooksRevenuecatRoute = ApiWebhooksRevenuecatRouteImport.update({
-  id: '/api/webhooks/revenuecat',
-  path: '/api/webhooks/revenuecat',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiWebhooksWiseRoute = ApiWebhooksWiseRouteImport.update({
-  id: '/api/webhooks/wise',
-  path: '/api/webhooks/wise',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminCommissionsCsvRoute = ApiAdminCommissionsCsvRouteImport.update({
@@ -372,6 +338,18 @@ const ApiPayoutsPayoutIdStatementRoute =
   ApiPayoutsPayoutIdStatementRouteImport.update({
     id: '/api/payouts/$payoutId/statement',
     path: '/api/payouts/$payoutId/statement',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiWebhooksBillingProviderRoute =
+  ApiWebhooksBillingProviderRouteImport.update({
+    id: '/api/webhooks/billing/$provider',
+    path: '/api/webhooks/billing/$provider',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiWebhooksPayoutsProviderRoute =
+  ApiWebhooksPayoutsProviderRouteImport.update({
+    id: '/api/webhooks/payouts/$provider',
+    path: '/api/webhooks/payouts/$provider',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiAdminPayoutBatchesBatchIdCsvRoute =
@@ -438,22 +416,18 @@ export interface FileRoutesByFullPath {
   '/api/partner-proofs/$id': typeof ApiPartnerProofsIdRoute
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
-  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
   '/api/track/bind': typeof ApiTrackBindRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
-  '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
-  '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
-  '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
-  '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
-  '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
   '/api/network/oauth/callback': typeof ApiNetworkOauthCallbackRoute
   '/api/network/oauth/start': typeof ApiNetworkOauthStartRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
+  '/api/webhooks/billing/$provider': typeof ApiWebhooksBillingProviderRoute
+  '/api/webhooks/payouts/$provider': typeof ApiWebhooksPayoutsProviderRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
   '/api/network/v1/partners/$profileId/summary': typeof ApiNetworkV1PartnersProfileIdSummaryRoute
@@ -501,22 +475,18 @@ export interface FileRoutesByTo {
   '/api/partner-proofs/$id': typeof ApiPartnerProofsIdRoute
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
-  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
   '/api/track/bind': typeof ApiTrackBindRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
-  '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
-  '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
-  '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
-  '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
-  '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
   '/api/network/oauth/callback': typeof ApiNetworkOauthCallbackRoute
   '/api/network/oauth/start': typeof ApiNetworkOauthStartRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
+  '/api/webhooks/billing/$provider': typeof ApiWebhooksBillingProviderRoute
+  '/api/webhooks/payouts/$provider': typeof ApiWebhooksPayoutsProviderRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
   '/api/network/v1/partners/$profileId/summary': typeof ApiNetworkV1PartnersProfileIdSummaryRoute
@@ -567,22 +537,18 @@ export interface FileRoutesById {
   '/api/partner-proofs/$id': typeof ApiPartnerProofsIdRoute
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
-  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
   '/api/track/bind': typeof ApiTrackBindRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
-  '/api/webhooks/apple': typeof ApiWebhooksAppleRoute
-  '/api/webhooks/google-play': typeof ApiWebhooksGooglePlayRoute
-  '/api/webhooks/paypal': typeof ApiWebhooksPaypalRoute
-  '/api/webhooks/revenuecat': typeof ApiWebhooksRevenuecatRoute
-  '/api/webhooks/wise': typeof ApiWebhooksWiseRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
   '/api/network/oauth/callback': typeof ApiNetworkOauthCallbackRoute
   '/api/network/oauth/start': typeof ApiNetworkOauthStartRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
+  '/api/webhooks/billing/$provider': typeof ApiWebhooksBillingProviderRoute
+  '/api/webhooks/payouts/$provider': typeof ApiWebhooksPayoutsProviderRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
   '/api/network/v1/partners/$profileId/summary': typeof ApiNetworkV1PartnersProfileIdSummaryRoute
@@ -634,22 +600,18 @@ export interface FileRouteTypes {
     | '/api/partner-proofs/$id'
     | '/api/portal/export'
     | '/api/portal/proofs'
-    | '/api/stripe/webhook'
     | '/api/track/attribution'
     | '/api/track/bind'
     | '/api/track/click'
     | '/api/track/conversion'
-    | '/api/webhooks/apple'
-    | '/api/webhooks/google-play'
-    | '/api/webhooks/paypal'
-    | '/api/webhooks/revenuecat'
-    | '/api/webhooks/wise'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
     | '/api/network/oauth/callback'
     | '/api/network/oauth/start'
     | '/api/payouts/$payoutId/statement'
+    | '/api/webhooks/billing/$provider'
+    | '/api/webhooks/payouts/$provider'
     | '/api/admin/payout-batches/$batchId/csv'
     | '/api/admin/payout-batches/$batchId/paypal'
     | '/api/network/v1/partners/$profileId/summary'
@@ -697,22 +659,18 @@ export interface FileRouteTypes {
     | '/api/partner-proofs/$id'
     | '/api/portal/export'
     | '/api/portal/proofs'
-    | '/api/stripe/webhook'
     | '/api/track/attribution'
     | '/api/track/bind'
     | '/api/track/click'
     | '/api/track/conversion'
-    | '/api/webhooks/apple'
-    | '/api/webhooks/google-play'
-    | '/api/webhooks/paypal'
-    | '/api/webhooks/revenuecat'
-    | '/api/webhooks/wise'
     | '/admin/partners'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
     | '/api/network/oauth/callback'
     | '/api/network/oauth/start'
     | '/api/payouts/$payoutId/statement'
+    | '/api/webhooks/billing/$provider'
+    | '/api/webhooks/payouts/$provider'
     | '/api/admin/payout-batches/$batchId/csv'
     | '/api/admin/payout-batches/$batchId/paypal'
     | '/api/network/v1/partners/$profileId/summary'
@@ -762,22 +720,18 @@ export interface FileRouteTypes {
     | '/api/partner-proofs/$id'
     | '/api/portal/export'
     | '/api/portal/proofs'
-    | '/api/stripe/webhook'
     | '/api/track/attribution'
     | '/api/track/bind'
     | '/api/track/click'
     | '/api/track/conversion'
-    | '/api/webhooks/apple'
-    | '/api/webhooks/google-play'
-    | '/api/webhooks/paypal'
-    | '/api/webhooks/revenuecat'
-    | '/api/webhooks/wise'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
     | '/api/network/oauth/callback'
     | '/api/network/oauth/start'
     | '/api/payouts/$payoutId/statement'
+    | '/api/webhooks/billing/$provider'
+    | '/api/webhooks/payouts/$provider'
     | '/api/admin/payout-batches/$batchId/csv'
     | '/api/admin/payout-batches/$batchId/paypal'
     | '/api/network/v1/partners/$profileId/summary'
@@ -805,21 +759,17 @@ export interface RootRouteChildren {
   ApiPartnerProofsIdRoute: typeof ApiPartnerProofsIdRoute
   ApiPortalExportRoute: typeof ApiPortalExportRoute
   ApiPortalProofsRoute: typeof ApiPortalProofsRoute
-  ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
   ApiTrackAttributionRoute: typeof ApiTrackAttributionRoute
   ApiTrackBindRoute: typeof ApiTrackBindRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackConversionRoute: typeof ApiTrackConversionRoute
-  ApiWebhooksAppleRoute: typeof ApiWebhooksAppleRoute
-  ApiWebhooksGooglePlayRoute: typeof ApiWebhooksGooglePlayRoute
-  ApiWebhooksPaypalRoute: typeof ApiWebhooksPaypalRoute
-  ApiWebhooksRevenuecatRoute: typeof ApiWebhooksRevenuecatRoute
-  ApiWebhooksWiseRoute: typeof ApiWebhooksWiseRoute
   ApiAdminCommissionsCsvRoute: typeof ApiAdminCommissionsCsvRoute
   ApiAdminConversionsCsvRoute: typeof ApiAdminConversionsCsvRoute
   ApiNetworkOauthCallbackRoute: typeof ApiNetworkOauthCallbackRoute
   ApiNetworkOauthStartRoute: typeof ApiNetworkOauthStartRoute
   ApiPayoutsPayoutIdStatementRoute: typeof ApiPayoutsPayoutIdStatementRoute
+  ApiWebhooksBillingProviderRoute: typeof ApiWebhooksBillingProviderRoute
+  ApiWebhooksPayoutsProviderRoute: typeof ApiWebhooksPayoutsProviderRoute
   ApiAdminPayoutBatchesBatchIdCsvRoute: typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   ApiAdminPayoutBatchesBatchIdPaypalRoute: typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
   ApiNetworkV1PartnersProfileIdSummaryRoute: typeof ApiNetworkV1PartnersProfileIdSummaryRoute
@@ -1142,13 +1092,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPortalProofsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/stripe/webhook': {
-      id: '/api/stripe/webhook'
-      path: '/api/stripe/webhook'
-      fullPath: '/api/stripe/webhook'
-      preLoaderRoute: typeof ApiStripeWebhookRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/track/attribution': {
       id: '/api/track/attribution'
       path: '/api/track/attribution'
@@ -1175,41 +1118,6 @@ declare module '@tanstack/react-router' {
       path: '/api/track/conversion'
       fullPath: '/api/track/conversion'
       preLoaderRoute: typeof ApiTrackConversionRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/webhooks/apple': {
-      id: '/api/webhooks/apple'
-      path: '/api/webhooks/apple'
-      fullPath: '/api/webhooks/apple'
-      preLoaderRoute: typeof ApiWebhooksAppleRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/webhooks/google-play': {
-      id: '/api/webhooks/google-play'
-      path: '/api/webhooks/google-play'
-      fullPath: '/api/webhooks/google-play'
-      preLoaderRoute: typeof ApiWebhooksGooglePlayRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/webhooks/paypal': {
-      id: '/api/webhooks/paypal'
-      path: '/api/webhooks/paypal'
-      fullPath: '/api/webhooks/paypal'
-      preLoaderRoute: typeof ApiWebhooksPaypalRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/webhooks/revenuecat': {
-      id: '/api/webhooks/revenuecat'
-      path: '/api/webhooks/revenuecat'
-      fullPath: '/api/webhooks/revenuecat'
-      preLoaderRoute: typeof ApiWebhooksRevenuecatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/webhooks/wise': {
-      id: '/api/webhooks/wise'
-      path: '/api/webhooks/wise'
-      fullPath: '/api/webhooks/wise'
-      preLoaderRoute: typeof ApiWebhooksWiseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/commissions/csv': {
@@ -1245,6 +1153,20 @@ declare module '@tanstack/react-router' {
       path: '/api/payouts/$payoutId/statement'
       fullPath: '/api/payouts/$payoutId/statement'
       preLoaderRoute: typeof ApiPayoutsPayoutIdStatementRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/billing/$provider': {
+      id: '/api/webhooks/billing/$provider'
+      path: '/api/webhooks/billing/$provider'
+      fullPath: '/api/webhooks/billing/$provider'
+      preLoaderRoute: typeof ApiWebhooksBillingProviderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/webhooks/payouts/$provider': {
+      id: '/api/webhooks/payouts/$provider'
+      path: '/api/webhooks/payouts/$provider'
+      fullPath: '/api/webhooks/payouts/$provider'
+      preLoaderRoute: typeof ApiWebhooksPayoutsProviderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/payout-batches/$batchId/csv': {
@@ -1361,21 +1283,17 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPartnerProofsIdRoute: ApiPartnerProofsIdRoute,
   ApiPortalExportRoute: ApiPortalExportRoute,
   ApiPortalProofsRoute: ApiPortalProofsRoute,
-  ApiStripeWebhookRoute: ApiStripeWebhookRoute,
   ApiTrackAttributionRoute: ApiTrackAttributionRoute,
   ApiTrackBindRoute: ApiTrackBindRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackConversionRoute: ApiTrackConversionRoute,
-  ApiWebhooksAppleRoute: ApiWebhooksAppleRoute,
-  ApiWebhooksGooglePlayRoute: ApiWebhooksGooglePlayRoute,
-  ApiWebhooksPaypalRoute: ApiWebhooksPaypalRoute,
-  ApiWebhooksRevenuecatRoute: ApiWebhooksRevenuecatRoute,
-  ApiWebhooksWiseRoute: ApiWebhooksWiseRoute,
   ApiAdminCommissionsCsvRoute: ApiAdminCommissionsCsvRoute,
   ApiAdminConversionsCsvRoute: ApiAdminConversionsCsvRoute,
   ApiNetworkOauthCallbackRoute: ApiNetworkOauthCallbackRoute,
   ApiNetworkOauthStartRoute: ApiNetworkOauthStartRoute,
   ApiPayoutsPayoutIdStatementRoute: ApiPayoutsPayoutIdStatementRoute,
+  ApiWebhooksBillingProviderRoute: ApiWebhooksBillingProviderRoute,
+  ApiWebhooksPayoutsProviderRoute: ApiWebhooksPayoutsProviderRoute,
   ApiAdminPayoutBatchesBatchIdCsvRoute: ApiAdminPayoutBatchesBatchIdCsvRoute,
   ApiAdminPayoutBatchesBatchIdPaypalRoute:
     ApiAdminPayoutBatchesBatchIdPaypalRoute,

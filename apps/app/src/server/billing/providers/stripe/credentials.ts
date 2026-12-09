@@ -1,12 +1,13 @@
-import { sealSecret, unsealSecret } from "../../../crypto";
 import type { Database } from "../../../db/index";
-import { settings } from "../../../db/schema/index";
+import { configString, providerConfigStore } from "../../../provider-config";
 export { isPublicHttpsUrl } from "../../../url-safety";
 
 // The owner's Stripe credentials: the restricted API key and the webhook signing secret.
-// Environment variables win, so infrastructure-as-code setups keep working unchanged. Otherwise
-// the values pasted on the setup page are used, encrypted at rest with a key derived from
-// AUTH_SECRET: a database dump alone does not reveal them.
+// Stored in the unified `billing_provider_configs` table (`provider = "stripe"`), encrypted at
+// rest with AES-256-GCM under a key derived from AUTH_SECRET. Environment variables win, so
+// infrastructure-as-code setups keep working unchanged.
+
+export const stripeConfigStore = providerConfigStore("billing", "stripe");
 
 export type CredentialSource = "environment" | "database";
 
@@ -23,6 +24,11 @@ export type StripeCredentials = {
   undecryptable: boolean;
 };
 
+export type StripePermissionState = {
+  permissions: Record<string, boolean> | null;
+  checkedAt: Date | null;
+};
+
 export type StripeCredentialEnv = {
   AUTH_SECRET: string;
   PREVIOUS_AUTH_SECRET?: string | undefined;
@@ -34,43 +40,52 @@ export type StripeCredentialEnv = {
 export const RESTRICTED_KEY_PATTERN = /^rk_(live|test)_[A-Za-z0-9]{10,}$/;
 export const WEBHOOK_SECRET_PATTERN = /^whsec_[A-Za-z0-9+/=_-]{10,}$/;
 
-const STRIPE_SECRET_PURPOSE = "betterrewards:stripe-credentials";
-
-export function encryptStripeSecret(authSecret: string, plaintext: string): string {
-  return sealSecret(authSecret, STRIPE_SECRET_PURPOSE, plaintext);
+export function extractStripePermissions(config: Record<string, unknown>): StripePermissionState {
+  const rawPerms = config.permissions;
+  let permissions: Record<string, boolean> | null = null;
+  if (typeof rawPerms === "object" && rawPerms !== null && !Array.isArray(rawPerms)) {
+    const out: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(rawPerms)) {
+      if (typeof value === "boolean") out[key] = value;
+    }
+    if (Object.keys(out).length > 0) permissions = out;
+  }
+  const checkedRaw = configString(config, "permissionsCheckedAt");
+  const checkedAt = checkedRaw ? new Date(checkedRaw) : null;
+  return {
+    permissions,
+    checkedAt: checkedAt && !Number.isNaN(checkedAt.getTime()) ? checkedAt : null,
+  };
 }
 
-/** Null when the value cannot be decrypted (for example after AUTH_SECRET changed). */
-export function decryptStripeSecret(
-  authSecret: string,
-  value: string,
-  previousAuthSecret?: string,
-): string | null {
-  return unsealSecret([authSecret, previousAuthSecret], STRIPE_SECRET_PURPOSE, value);
+export async function readStripePermissions(db: Database): Promise<StripePermissionState> {
+  const state = await stripeConfigStore.readState(db);
+  return state ? extractStripePermissions(state.config) : { permissions: null, checkedAt: null };
+}
+
+export async function writeStripePermissions(
+  db: Database,
+  permissions: Record<string, boolean> | null,
+  checkedAt: Date | null = new Date(),
+): Promise<void> {
+  const now = checkedAt ?? new Date();
+  await stripeConfigStore.patchConfig(
+    db,
+    {
+      permissions,
+      permissionsCheckedAt: checkedAt ? checkedAt.toISOString() : null,
+    },
+    now,
+  );
 }
 
 export async function readStripeCredentials(
-  db: Pick<Database, "select">,
+  db: Database,
   env: StripeCredentialEnv,
 ): Promise<StripeCredentials> {
-  const [row] = await db
-    .select({
-      apiKey: settings.stripeApiKeyEncrypted,
-      last4: settings.stripeApiKeyLast4,
-      webhookSecret: settings.stripeWebhookSecretEncrypted,
-      endpointId: settings.stripeWebhookEndpointId,
-    })
-    .from(settings);
-  const storedKey = row?.apiKey
-    ? decryptStripeSecret(env.AUTH_SECRET, row.apiKey, env.PREVIOUS_AUTH_SECRET)
-    : null;
-  const storedSecret = row?.webhookSecret
-    ? decryptStripeSecret(env.AUTH_SECRET, row.webhookSecret, env.PREVIOUS_AUTH_SECRET)
-    : null;
-  const undecryptable =
-    (Boolean(row?.apiKey) && storedKey === null) ||
-    (Boolean(row?.webhookSecret) && storedSecret === null);
-
+  const row = await stripeConfigStore.read(db, env);
+  const storedKey = row?.secrets.apiKey ?? null;
+  const storedSecret = row?.secrets.webhookSecret ?? null;
   const apiKey = env.STRIPE_API_KEY ?? storedKey;
   const webhookSecret = env.STRIPE_WEBHOOK_SECRET ?? storedSecret;
   return {
@@ -83,7 +98,7 @@ export async function readStripeCredentials(
       : storedSecret
         ? "database"
         : null,
-    webhookEndpointId: row?.endpointId ?? null,
-    undecryptable,
+    webhookEndpointId: row ? configString(row.config, "webhookEndpointId") : null,
+    undecryptable: Boolean(row?.undecryptable),
   };
 }

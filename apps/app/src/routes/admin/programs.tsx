@@ -477,7 +477,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
                 </label>
                 <p className="text-xs text-muted-foreground">{t("discountHint")}</p>
                 <p className="text-xs text-muted-foreground">
-                  {props.data.stripeConfigured
+                  {props.data.promotionCodesAvailable
                     ? t("discountAppHint")
                     : `${t("discountWithoutStripe")} ${t("discountAppHint")}`}
                 </p>

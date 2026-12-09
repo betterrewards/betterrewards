@@ -14,7 +14,7 @@ import {
   programs,
   storeProducts,
 } from "../db/schema/index";
-import type { StripeAccount } from "../billing/providers/stripe/account";
+import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { durationColumns, rateColumns } from "./terms";
@@ -237,7 +237,7 @@ export async function getProgramBySlug(db: Database, slug: string) {
  */
 export async function createProgram(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   input: ProgramInput,
   actorUserId: string | null,
 ) {
@@ -249,8 +249,8 @@ export async function createProgram(
   // Checked first: a Stripe coupon cannot be taken back if the insert then fails.
   const slug = await resolveSlug(db, input.slug, input.name, id);
   const stripeCouponId =
-    input.discount && account
-      ? await account.createCoupon({
+    input.discount && promotions
+      ? await promotions.createCoupon({
           name: input.name,
           percentOff: input.discount.bps / 100,
           duration: input.discount.duration,

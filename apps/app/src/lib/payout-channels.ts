@@ -25,7 +25,7 @@ export const API_PAYOUT_PROVIDERS: readonly ApiPayoutProvider[] = payoutProvider
 /** Which API channels the owner has switched on. */
 export type EnabledPayoutProviders = Record<ApiPayoutProvider, boolean>;
 
-/** One value per API channel. */
+/** One value per API channel, compile-time checked for every PayoutProvider. */
 export function perPayoutProvider<T>(
   fn: (provider: ApiPayoutProvider) => T,
 ): Record<ApiPayoutProvider, T> {
@@ -57,6 +57,11 @@ export function channelForPayeeMethod(
   enabled: EnabledPayoutProviders,
 ): ApiPayoutProvider | "manual" {
   return providerForPayeeMethod(method, enabledChannels(enabled));
+}
+
+/** Canonical webhook URL for a registered payout channel. */
+export function payoutWebhookUrl(appUrl: string, provider: ApiPayoutProvider): string {
+  return new URL(`/api/webhooks/payouts/${provider}`, appUrl).toString();
 }
 
 /** Whether a channel can pay a payee method at all. */

@@ -1,4 +1,5 @@
 import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
+import type { BillingProvider } from "@betterrewards/protocol";
 import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -55,9 +56,17 @@ import {
   type AdminOnboardingStep,
 } from "~/lib/onboarding";
 import {
-  checkStripeFn,
+  BILLING_PROVIDER_PREFERENCE,
+  billingProviderInfo,
+  firstBillingProvider,
+  isAppOnlyBilling,
+  primaryBillingProvider,
+  readyBillingProviders,
+} from "~/lib/billing-providers";
+import { API_PAYOUT_PROVIDERS, payoutChannel } from "~/lib/payout-channels";
+import { checkStripeFn, importCatalogFn } from "~/server/billing/providers/stripe/fns";
+import {
   createProgramFn,
-  importCatalogFn,
   invitePartnersFn,
   updateProgramFn,
   updateSettingsFn,
@@ -85,12 +94,19 @@ export const Route = createFileRoute("/admin_/onboarding")({
   component: AdminOnboardingPage,
 });
 
+const billingTracking = (provider: BillingProvider) => billingProviderInfo(provider).tracking;
+
+/** Each billing provider's card text in the `onboarding.admin.billing.providers` messages. */
+const BILLING_CARD_TEXT = {
+  stripe: "stripe",
+  apple_iap: "apple",
+  google_play: "googlePlay",
+  revenuecat: "revenueCat",
+} as const satisfies Record<BillingProvider, string>;
+
 type StepStatus = {
   brandDone: boolean;
-  stripeDone: boolean;
-  appleDone: boolean;
-  googlePlayDone: boolean;
-  revenueCatDone: boolean;
+  billingProviders: Record<BillingProvider, boolean>;
   billingDone: boolean;
   programDone: boolean;
   installDone: boolean;
@@ -103,9 +119,8 @@ function defaultStep(status: StepStatus): AdminOnboardingStep {
   if (!status.brandDone) return "brand";
   if (!status.billingDone && !status.programDone) return "billing";
   if (!status.programDone) return "program";
-  const mobileOnly =
-    !status.stripeDone && (status.appleDone || status.googlePlayDone || status.revenueCatDone);
-  if (mobileOnly ? !status.mobileEventsDone : !status.installDone) return "install";
+  const appOnly = isAppOnlyBilling(status.billingProviders);
+  if (appOnly ? !status.mobileEventsDone : !status.installDone) return "install";
   if (!status.attributionDone) return "install";
   return "launch";
 }
@@ -259,7 +274,7 @@ function AdminOnboardingPage() {
     months: programForm.discountMonths,
   };
   const programPeriods = selectedPeriods(
-    data.stripe.catalog,
+    data.billing.stripe.catalog,
     programForm.eligible,
     data.storeCatalog,
     programForm.storeProducts,
@@ -268,36 +283,29 @@ function AdminOnboardingPage() {
     setProgramForm((prev) => ({ ...prev, [key]: value }));
 
   // Step 2: Selected optional billing provider tab
-  const [billingProvider, setBillingProvider] = useState<
-    "stripe" | "revenuecat" | "apple" | "google_play"
-  >(() => {
-    if (!data.status.stripeDone && data.status.revenueCatDone) return "revenuecat";
-    if (!data.status.stripeDone && data.status.appleDone) return "apple";
-    if (!data.status.stripeDone && data.status.googlePlayDone) return "google_play";
-    return "stripe";
-  });
+  const bp = data.status.billingProviders;
+  const [billingProvider, setBillingProvider] = useState<BillingProvider>(() =>
+    primaryBillingProvider(bp),
+  );
 
   // Step 2 product form: which providers are primary. Defaults follow what is already
   // connected (Stripe → web), so returning owners land on the right shape.
   const [billingForm, setBillingForm] = useState<"web" | "mobile" | "both">(() =>
-    billingProvider === "stripe" ? "web" : "mobile",
+    billingTracking(billingProvider) === "web" ? "web" : "mobile",
   );
   const pickBillingForm = (form: "web" | "mobile" | "both") => {
     setBillingForm(form);
-    if (form === "web") setBillingProvider("stripe");
-    else if (form === "mobile" && billingProvider === "stripe") setBillingProvider("revenuecat");
+    if (form === "web") setBillingProvider(firstBillingProvider("web"));
+    else if (form === "mobile" && billingTracking(billingProvider) === "web") {
+      setBillingProvider(firstBillingProvider("app"));
+    }
   };
 
   // Step 4: Selected tracking platform tab (Web vs Mobile)
   // Follows what is connected until the owner picks a tab (billing is often connected after
   // this component first renders).
   const [pickedInstallPlatform, setInstallPlatform] = useState<"web" | "mobile" | null>(null);
-  const installPlatform =
-    pickedInstallPlatform ??
-    (!data.status.stripeDone &&
-    (data.status.revenueCatDone || data.status.appleDone || data.status.googlePlayDone)
-      ? "mobile"
-      : "web");
+  const installPlatform = pickedInstallPlatform ?? (isAppOnlyBilling(bp) ? "mobile" : "web");
 
   // Step 5: Invite state
   const [inviteText, setInviteText] = useState("");
@@ -323,15 +331,13 @@ function AdminOnboardingPage() {
     void navigate({ search: { step } });
   };
   const keyName = businessName.trim() ? `betterrewards (${businessName.trim()})` : "betterrewards";
-  const connectedBillingNames = [
-    data.status.stripeDone && "Stripe",
-    data.status.revenueCatDone && "RevenueCat",
-    data.status.appleDone && "Apple App Store",
-    data.status.googlePlayDone && "Google Play",
-  ].filter((name): name is string => Boolean(name));
-  const mobileOnlyBilling =
-    !data.status.stripeDone &&
-    (data.status.revenueCatDone || data.status.appleDone || data.status.googlePlayDone);
+  const connectedBillingNames = readyBillingProviders(bp).map(
+    (provider) => billingProviderInfo(provider).label,
+  );
+  const mobileOnlyBilling = isAppOnlyBilling(bp);
+  const enabledPayoutChannels = API_PAYOUT_PROVIDERS.filter(
+    (provider) => data.payoutProviders[provider].enabled,
+  ).map((provider) => `${payoutChannel(provider).label} API`);
   const trackingStepDone = mobileOnlyBilling
     ? data.status.mobileEventsDone && data.status.attributionDone
     : data.status.installDone && data.status.attributionDone;
@@ -522,52 +528,22 @@ function AdminOnboardingPage() {
         ]),
   ];
 
-  const stripeCard = {
-    key: "stripe" as const,
-    icon: CreditCard,
-    title: t("billing.providers.stripe.title"),
-    subtitle: t("billing.providers.stripe.subtitle"),
-    done: data.status.stripeDone,
-    docsUrl: DOCS.stripeGuide,
-  };
-  const revenueCatCard = {
-    key: "revenuecat" as const,
-    icon: Smartphone,
-    title: t("billing.providers.revenueCat.title"),
-    subtitle: t("billing.providers.revenueCat.subtitle"),
-    done: data.status.revenueCatDone,
-    docsUrl: DOCS.revenueCatGuide,
-  };
-  const appleCard = {
-    key: "apple" as const,
-    icon: Smartphone,
-    title: t("billing.providers.apple.title"),
-    subtitle: t("billing.providers.apple.subtitle"),
-    done: data.status.appleDone,
-    docsUrl: DOCS.appleIapGuide,
-  };
-  const googlePlayCard = {
-    key: "google_play" as const,
-    icon: Smartphone,
-    title: t("billing.providers.googlePlay.title"),
-    subtitle: t("billing.providers.googlePlay.subtitle"),
-    done: data.status.googlePlayDone,
-    docsUrl: DOCS.googlePlayGuide,
-  };
-  const billingProviderCards = [stripeCard, revenueCatCard, appleCard, googlePlayCard] as const;
-  const isPrimaryBilling = (key: string) =>
-    billingForm === "both" || (billingForm === "web" ? key === "stripe" : key !== "stripe");
+  const billingCard = (provider: BillingProvider) => ({
+    key: provider,
+    icon: billingTracking(provider) === "web" ? CreditCard : Smartphone,
+    title: t(`billing.providers.${BILLING_CARD_TEXT[provider]}.title`),
+    subtitle: t(`billing.providers.${BILLING_CARD_TEXT[provider]}.subtitle`),
+    done: bp[provider],
+    docsUrl: billingProviderInfo(provider).docsUrl,
+  });
+  const billingProviderCards = BILLING_PROVIDER_PREFERENCE.map(billingCard);
+  const isPrimaryBilling = (key: BillingProvider) =>
+    billingForm === "both" ||
+    (billingForm === "web" ? billingTracking(key) === "web" : billingTracking(key) !== "web");
   const orderedBillingCards = billingProviderCards.toSorted(
     (a, b) => Number(isPrimaryBilling(b.key)) - Number(isPrimaryBilling(a.key)),
   );
-  const activeBillingCard =
-    billingProvider === "revenuecat"
-      ? revenueCatCard
-      : billingProvider === "apple"
-        ? appleCard
-        : billingProvider === "google_play"
-          ? googlePlayCard
-          : stripeCard;
+  const activeBillingCard = billingCard(billingProvider);
 
   return (
     <OnboardingFrame
@@ -771,9 +747,8 @@ function AdminOnboardingPage() {
               const Icon = provider.icon;
               const selected = billingProvider === provider.key;
               const primary = isPrimaryBilling(provider.key);
-              const firstSecondary =
-                !primary &&
-                (index === 0 || isPrimaryBilling(orderedBillingCards[index - 1]?.key ?? ""));
+              const previous = orderedBillingCards[index - 1];
+              const firstSecondary = !primary && (!previous || isPrimaryBilling(previous.key));
               return (
                 <Fragment key={provider.key}>
                   {firstSecondary ? (
@@ -834,11 +809,11 @@ function AdminOnboardingPage() {
             <>
               <StripeConnect
                 data={{
-                  connection: data.stripe.connection,
-                  webhookUrl: data.stripe.webhookUrl,
+                  connection: data.billing.stripe.connection,
+                  webhookUrl: data.billing.stripe.webhookUrl,
                   appUrl: data.appUrl,
-                  requiredEvents: data.stripe.requiredEvents,
-                  platforms: data.stripe.platforms,
+                  requiredEvents: data.billing.stripe.requiredEvents,
+                  platforms: data.billing.stripe.platforms,
                 }}
                 keyName={keyName}
               />
@@ -848,28 +823,32 @@ function AdminOnboardingPage() {
                 <ul className="m-0 mb-3 grid list-none gap-1.5 p-0 text-sm">
                   <li className="flex items-center justify-between">
                     <span className="text-xs">{tsc("statusKey")}</span>
-                    <StatusBadge state={data.stripe.apiKeyConfigured ? "active" : "pending"} />
+                    <StatusBadge
+                      state={data.billing.stripe.apiKeyConfigured ? "active" : "pending"}
+                    />
                   </li>
                   <li className="flex items-center justify-between">
                     <span className="text-xs">{tsc("statusSecret")}</span>
                     <StatusBadge
-                      state={data.stripe.webhookSecretConfigured ? "active" : "pending"}
+                      state={data.billing.stripe.webhookSecretConfigured ? "active" : "pending"}
                     />
                   </li>
                   <li className="flex items-center justify-between">
                     <span className="text-xs">{t("stripe.statusKeyValid")}</span>
                     <StatusBadge
-                      state={data.stripe.permissions?.keyValid === true ? "active" : "pending"}
+                      state={
+                        data.billing.stripe.permissions?.keyValid === true ? "active" : "pending"
+                      }
                     />
                   </li>
                   <li className="flex items-center justify-between">
                     <span className="text-xs">{t("stripe.statusWebhook")}</span>
-                    <StatusBadge state={data.status.stripeDone ? "active" : "pending"} />
+                    <StatusBadge state={bp.stripe ? "active" : "pending"} />
                   </li>
                   <li className="flex items-center justify-between">
                     <span className="text-xs">{t("stripe.catalogLoaded")}</span>
                     <span className="font-mono text-xs font-medium">
-                      {data.stripe.catalogCount}
+                      {data.billing.stripe.catalog.length}
                     </span>
                   </li>
                 </ul>
@@ -878,10 +857,10 @@ function AdminOnboardingPage() {
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={pending || !data.stripe.apiKeyConfigured}
+                    disabled={pending || !data.billing.stripe.apiKeyConfigured}
                     onClick={() =>
                       void run(async () => {
-                        if (data.stripe.apiKeyConfigured) await checkStripeFn();
+                        if (data.billing.stripe.apiKeyConfigured) await checkStripeFn();
                       })
                     }
                   >
@@ -891,20 +870,20 @@ function AdminOnboardingPage() {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    disabled={pending || !data.stripe.apiKeyConfigured}
+                    disabled={pending || !data.billing.stripe.apiKeyConfigured}
                     onClick={() => void run(() => importCatalogFn(), tst("importCatalog"))}
                   >
                     {tst("importCatalog")}
                   </Button>
                 </div>
-                {data.stripe.permissions ? (
+                {data.billing.stripe.permissions ? (
                   <details className="mt-3 rounded-lg border bg-muted/30 p-3 text-xs">
                     <summary className="cursor-pointer text-muted-foreground">
                       {tst("permissions")} ·{" "}
-                      {formatDateTime(data.stripe.checkedAt, locale, timeZone)}
+                      {formatDateTime(data.billing.stripe.checkedAt, locale, timeZone)}
                     </summary>
                     <div className="mt-2 grid gap-1 sm:grid-cols-2">
-                      {Object.entries(data.stripe.permissions).map(([key, granted]) => (
+                      {Object.entries(data.billing.stripe.permissions).map(([key, granted]) => (
                         <div key={key} className="flex items-center justify-between gap-2">
                           <code className="truncate">{key}</code>
                           <StatusBadge state={granted ? "active" : "failed"} />
@@ -916,11 +895,11 @@ function AdminOnboardingPage() {
               </div>
             </>
           ) : billingProvider === "revenuecat" ? (
-            <RevenueCatConnect config={data.revenueCat} canEdit compact />
-          ) : billingProvider === "apple" ? (
-            <AppleIapConnect config={data.appleIap} canEdit compact />
+            <RevenueCatConnect config={data.billing.revenuecat} canEdit compact />
+          ) : billingProvider === "apple_iap" ? (
+            <AppleIapConnect config={data.billing.apple_iap} canEdit compact />
           ) : (
-            <GooglePlayConnect config={data.googlePlay} canEdit compact />
+            <GooglePlayConnect config={data.billing.google_play} canEdit compact />
           )}
 
           {!data.status.billingDone ? (
@@ -1161,7 +1140,7 @@ function AdminOnboardingPage() {
 
               <div className="sm:col-span-2">
                 <ProgramProductsField
-                  stripeCatalog={data.stripe.catalog}
+                  stripeCatalog={data.billing.stripe.catalog}
                   storeCatalog={data.storeCatalog}
                   stores={data.stores}
                   eligible={programForm.eligible}
@@ -1184,7 +1163,7 @@ function AdminOnboardingPage() {
                       {tp("discount")}
                     </label>
                     <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
-                    {data.stripe.apiKeyConfigured ? null : data.stores.apple ||
+                    {data.billing.stripe.apiKeyConfigured ? null : data.stores.apple ||
                       data.stores.google ? (
                       <p className="text-xs text-muted-foreground">{tp("discountWithoutStripe")}</p>
                     ) : (
@@ -1211,7 +1190,7 @@ function AdminOnboardingPage() {
                       <p className="text-xs text-muted-foreground">{tp("productsLockHint")}</p>
                       <DiscountPreview
                         form={discountForm}
-                        stripeCatalog={data.stripe.catalog}
+                        stripeCatalog={data.billing.stripe.catalog}
                         eligible={programForm.eligible}
                         storeCatalog={data.storeCatalog}
                         selection={programForm.storeProducts}
@@ -1355,11 +1334,11 @@ function AdminOnboardingPage() {
                   code={`// app/_layout.tsx
 import { Linking } from "react-native";
 import * as SecureStore from "expo-secure-store";
-${data.status.revenueCatDone ? 'import Purchases from "react-native-purchases";\n' : ""}import { BetterRewardsProvider } from "@betterrewards/expo";
+${bp.revenuecat ? 'import Purchases from "react-native-purchases";\n' : ""}import { BetterRewardsProvider } from "@betterrewards/expo";
 
 export default function RootLayout() {
   return (
-    <BetterRewardsProvider linking={Linking} storage={SecureStore}${data.status.revenueCatDone ? " revenueCat={Purchases}" : ""}>
+    <BetterRewardsProvider linking={Linking} storage={SecureStore}${bp.revenuecat ? " revenueCat={Purchases}" : ""}>
       <Stack />
     </BetterRewardsProvider>
   );
@@ -1377,7 +1356,7 @@ export default function RootLayout() {
 import { useBetterRewards } from "@betterrewards/expo";
 
 const { applyCode } = useBetterRewards();
-// userId = the id your app gives the store${data.status.revenueCatDone ? " (RevenueCat appUserID)" : " (appAccountToken / obfuscatedAccountId)"}
+// userId = the id your app gives the store${bp.revenuecat ? " (RevenueCat appUserID)" : " (appAccountToken / obfuscatedAccountId)"}
 const result = await applyCode(code, { externalAccountId: userId });`}
                 />
               </div>
@@ -1575,13 +1554,8 @@ const result = await applyCode(code, { externalAccountId: userId });`}
                 <span className="text-muted-foreground">
                   {t("launch.payoutChannelsLabel")}:{" "}
                   <strong className="font-medium text-foreground">
-                    {data.payoutProviders.paypal.enabled || data.payoutProviders.wise.enabled
-                      ? [
-                          data.payoutProviders.paypal.enabled && "PayPal API",
-                          data.payoutProviders.wise.enabled && "Wise API",
-                        ]
-                          .filter(Boolean)
-                          .join(" + ")
+                    {enabledPayoutChannels.length > 0
+                      ? enabledPayoutChannels.join(" + ")
                       : t("launch.payoutChannelsManual")}
                   </strong>
                 </span>

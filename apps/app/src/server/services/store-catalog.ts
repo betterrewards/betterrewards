@@ -123,7 +123,7 @@ async function saveProducts(db: Database, provider: StoreProvider, products: Imp
 /** Imports the App Store and Google Play subscription catalogs (whichever are connected). */
 export async function importStoreCatalog(
   db: Database,
-  clients: StoreClients,
+  clients: Partial<StoreClients>,
   actorUserId: string | null,
 ): Promise<StoreCatalogImport> {
   const result: StoreCatalogImport = {

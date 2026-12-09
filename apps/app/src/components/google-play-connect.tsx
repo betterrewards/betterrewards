@@ -20,11 +20,11 @@ import {
 import type { WithPlatforms } from "~/server/billing/connector";
 import type { GooglePlayPublicView } from "~/server/billing/providers/google-play/config";
 import {
-  disconnectGooglePlayFn,
   saveGooglePlayConfigFn,
   syncGooglePlayFn,
   testGooglePlayConnectionFn,
-} from "~/server/fns/admin";
+} from "~/server/billing/providers/google-play/fns";
+import { disconnectBillingProviderFn } from "~/server/fns/providers";
 
 const PLAY_BILLING_SNIPPET = `// 1. Before purchase (@betterrewards/expo):
 const obfuscatedId = await br.getGooglePlayObfuscatedAccountId(); // clk_... (36 chars)
@@ -111,7 +111,7 @@ export function GooglePlayConnect({
 
   async function handleDisconnect() {
     setTestResult(null);
-    const res = await run(() => disconnectGooglePlayFn());
+    const res = await run(() => disconnectBillingProviderFn({ data: { provider: "google_play" } }));
     if (res?.ok) {
       setPackageName("");
       setServiceAccountJson("");
@@ -383,9 +383,7 @@ export function GooglePlayConnect({
                 disabled={pending}
                 onClick={() =>
                   void run(() =>
-                    saveGooglePlayConfigFn({
-                      data: { enabled, mode, rotateWebhookToken: true },
-                    }),
+                    saveGooglePlayConfigFn({ data: { enabled, mode, rotateWebhookToken: true } }),
                   )
                 }
               >

@@ -1,23 +1,23 @@
 import type { Database } from "../../../db/index";
-import { settings } from "../../../db/schema/index";
+import { recordAudit } from "../../../services/audit";
+import { savePermissionReport } from "./catalog";
+import { ServiceError } from "../../../services/errors";
 import { PERMISSIONS, type StripeAccount } from "./account";
 import {
-  encryptStripeSecret,
+  type CredentialSource,
   isPublicHttpsUrl,
   readStripeCredentials,
   RESTRICTED_KEY_PATTERN,
-  type CredentialSource,
   type StripeCredentialEnv,
   type StripeCredentials,
+  stripeConfigStore,
   WEBHOOK_SECRET_PATTERN,
 } from "./credentials";
-import { recordAudit } from "../../../services/audit";
-import { savePermissionReport } from "../../../services/catalog";
-import { ServiceError } from "../../../services/errors";
 
 // Connecting Stripe from the setup page, without touching environment variables or
 // redeploying: the owner pastes a restricted key, betterrewards checks it, stores it encrypted
-// and (with Webhook Endpoints: Write) creates its own webhook endpoint and keeps the secret.
+// in `billing_provider_configs` and (with Webhook Endpoints: Write) creates its own webhook
+// endpoint and keeps the secret.
 
 /** What happened to the webhook when a key was saved. */
 export type WebhookSetup =
@@ -41,15 +41,6 @@ export type StripeConnectResult = {
   /** Labels of required permissions the key lacks (the key still works for the rest). */
   missingPermissions: string[];
 };
-
-type SettingsValues = Partial<typeof settings.$inferInsert>;
-
-async function upsertSettings(db: Database, values: SettingsValues) {
-  await db
-    .insert(settings)
-    .values({ id: 1, ...values })
-    .onConflictDoUpdate({ target: settings.id, set: values });
-}
 
 type SetupDeps = {
   db: Database;
@@ -89,13 +80,13 @@ export async function saveStripeApiKey(
     throw new ServiceError("invalid_key", "Stripe did not accept this key", 400);
   }
 
-  const before = await readStripeCredentials(db, env);
+  const [before, stored] = await Promise.all([
+    readStripeCredentials(db, env),
+    stripeConfigStore.read(db, env),
+  ]);
   const now = new Date();
-  await upsertSettings(db, {
-    stripeApiKeyEncrypted: encryptStripeSecret(env.AUTH_SECRET, apiKey),
-    stripeApiKeyLast4: apiKey.slice(-4),
-    stripeCredentialsUpdatedAt: now,
-  });
+  let dbWebhookSecret = before.webhookSecretSource === "database" ? before.webhookSecret : null;
+  let webhookEndpointId = before.webhookEndpointId;
 
   let webhook: WebhookSetup;
   if (env.STRIPE_WEBHOOK_SECRET) {
@@ -109,13 +100,28 @@ export async function saveStripeApiKey(
     });
     webhook = ensured.status;
     if (ensured.status === "created") {
-      await upsertSettings(db, {
-        stripeWebhookSecretEncrypted: encryptStripeSecret(env.AUTH_SECRET, ensured.secret),
-        stripeWebhookEndpointId: ensured.id,
-        stripeCredentialsUpdatedAt: now,
-      });
+      dbWebhookSecret = ensured.secret;
+      webhookEndpointId = ensured.id;
     }
   }
+
+  const mode = apiKey.startsWith("rk_test_") || apiKey.startsWith("sk_test_") ? "sandbox" : "live";
+  await stripeConfigStore.write(db, env, {
+    enabled: true,
+    mode,
+    config: {
+      ...stored?.config,
+      apiKeyLast4: apiKey.slice(-4),
+      webhookEndpointId,
+      credentialsUpdatedAt: now.toISOString(),
+    },
+    secrets: {
+      apiKey,
+      ...(dbWebhookSecret ? { webhookSecret: dbWebhookSecret } : {}),
+    },
+    actorUserId: input.actorUserId,
+    audit: { last4: apiKey.slice(-4), mode, webhook },
+  });
 
   await savePermissionReport(
     db,
@@ -125,8 +131,8 @@ export async function saveStripeApiKey(
   await recordAudit(db, {
     type: "stripe.key_saved",
     actorUserId: input.actorUserId,
-    subjectType: "settings",
-    subjectId: "1",
+    subjectType: "billing_provider",
+    subjectId: "stripe",
     data: { last4: apiKey.slice(-4), livemode: report.livemode, webhook },
   });
 
@@ -156,17 +162,36 @@ export async function saveStripeWebhookSecret(
   if (!WEBHOOK_SECRET_PATTERN.test(secret)) {
     throw new ServiceError("invalid_secret", "A webhook signing secret starts with whsec_", 400);
   }
-  await upsertSettings(deps.db, {
-    stripeWebhookSecretEncrypted: encryptStripeSecret(deps.env.AUTH_SECRET, secret),
-    // A pasted secret belongs to an endpoint the owner manages, not one betterrewards made.
-    stripeWebhookEndpointId: null,
-    stripeCredentialsUpdatedAt: new Date(),
+  const [before, stored] = await Promise.all([
+    readStripeCredentials(deps.db, deps.env),
+    stripeConfigStore.read(deps.db, deps.env),
+  ]);
+  const dbApiKey = before.apiKeySource === "database" ? before.apiKey : null;
+  const mode =
+    dbApiKey?.startsWith("rk_test_") || dbApiKey?.startsWith("sk_test_")
+      ? "sandbox"
+      : (stored?.mode ?? "live");
+  await stripeConfigStore.write(deps.db, deps.env, {
+    enabled: Boolean(dbApiKey || stored?.enabled),
+    mode,
+    config: {
+      ...stored?.config,
+      // A pasted secret belongs to an endpoint the owner manages, not one betterrewards made.
+      webhookEndpointId: null,
+      credentialsUpdatedAt: new Date().toISOString(),
+    },
+    secrets: {
+      ...(dbApiKey ? { apiKey: dbApiKey } : {}),
+      webhookSecret: secret,
+    },
+    actorUserId: input.actorUserId,
+    audit: { webhookSecretSaved: true },
   });
   await recordAudit(deps.db, {
     type: "stripe.webhook_secret_saved",
     actorUserId: input.actorUserId,
-    subjectType: "settings",
-    subjectId: "1",
+    subjectType: "billing_provider",
+    subjectId: "stripe",
   });
 }
 

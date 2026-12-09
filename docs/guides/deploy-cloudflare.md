@@ -146,7 +146,7 @@ pnpm --filter @betterrewards/app deploy:cf
 
 This builds the Worker (`BR_TARGET=cloudflare`) into `apps/app/dist` and runs `wrangler deploy`.
 Open your domain, sign in with the owner email and follow the setup steps. The Stripe step creates
-the webhook endpoint at `https://<your domain>/api/stripe/webhook` for you.
+the webhook endpoint at `https://<your domain>/api/webhooks/billing/stripe` for you.
 
 Logs: `npx wrangler tail`, or Workers → betterrewards → Logs in the dashboard. A cron tick that
 did something logs `[jobs] tick: …`.

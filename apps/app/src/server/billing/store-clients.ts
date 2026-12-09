@@ -1,13 +1,18 @@
-import { type AppStoreConnectClient, createAppStoreConnectClient } from "@betterrewards/apple-iap";
-import { createGooglePlayClient, type GooglePlayCatalogClient } from "@betterrewards/google-play";
 import type { Database } from "../db/index";
 import { type AppleIapEnv, readAppleIapConfig } from "./providers/apple-iap/config";
+import { type AppleStoreClient, appleStoreClient } from "./providers/apple-iap/store-client";
 import { type GooglePlayEnv, readGooglePlayConfig } from "./providers/google-play/config";
+import { googlePlayStoreClient } from "./providers/google-play/store-client";
+import type { GooglePlayCatalogClient } from "@betterrewards/google-play";
 
-/** The store APIs the catalog import and the offer sync use; null where not connected. */
+/**
+ * The store APIs the catalog import and the offer sync use (an App Store and Google Play
+ * feature: both mirror a program's discount into their own kind of offer); null where not
+ * connected. Each store builds its own client in its provider folder.
+ */
 export type StoreClients = {
   /** Needs the App Store Connect API key and the app's bundle id. */
-  apple: { client: AppStoreConnectClient; bundleId: string } | null;
+  apple: AppleStoreClient | null;
   /** The Play service account (Play Console: manage store presence, to write offers). */
   google: GooglePlayCatalogClient | null;
 };
@@ -20,50 +25,32 @@ export async function resolveStoreClients(
   options: { fetch?: typeof fetch; now?: () => Date } = {},
 ): Promise<StoreClients> {
   const [apple, google] = await Promise.all([
-    readAppleIapConfig(db, env),
-    readGooglePlayConfig(db, env),
+    appleStoreClient(db, env, options),
+    googlePlayStoreClient(db, env, options),
   ]);
-  return {
-    apple:
-      apple.key && apple.bundleId
-        ? {
-            bundleId: apple.bundleId,
-            client: createAppStoreConnectClient({
-              ...apple.key,
-              fetch: options.fetch,
-              now: options.now,
-            }),
-          }
-        : null,
-    google:
-      google.packageName && google.serviceAccount
-        ? createGooglePlayClient({
-            packageName: google.packageName,
-            serviceAccount: google.serviceAccount,
-            fetch: options.fetch,
-            now: options.now,
-          })
-        : null,
-  };
+  return { apple, google };
 }
 
-const mode = (value: string | undefined) =>
-  value === "live" || value === "sandbox" ? value : undefined;
-const read = (name: string) => process.env[name] || undefined;
+/**
+ * The app's identifiers as the stores' connections know them, to suggest on the app link page.
+ * A store connection that cannot be read is skipped.
+ */
+export async function storeAppIdentifiers(
+  db: Database,
+  env: StoreClientsEnv,
+): Promise<{ iosBundleId: string | null; androidPackageName: string | null }> {
+  const [apple, google] = await Promise.all([
+    readAppleIapConfig(db, env).catch(() => null),
+    readGooglePlayConfig(db, env).catch(() => null),
+  ]);
+  return { iosBundleId: apple?.bundleId ?? null, androidPackageName: google?.packageName ?? null };
+}
 
-/** Store env vars from process.env, for the worker (the app reads them through getEnv). */
-export function storeClientsEnvFromProcess(authSecret: string): StoreClientsEnv {
-  return {
-    AUTH_SECRET: authSecret,
-    PREVIOUS_AUTH_SECRET: read("PREVIOUS_AUTH_SECRET"),
-    APPLE_IAP_KEY_ID: read("APPLE_IAP_KEY_ID"),
-    APPLE_IAP_ISSUER_ID: read("APPLE_IAP_ISSUER_ID"),
-    APPLE_IAP_BUNDLE_ID: read("APPLE_IAP_BUNDLE_ID"),
-    APPLE_IAP_PRIVATE_KEY: read("APPLE_IAP_PRIVATE_KEY"),
-    APPLE_IAP_MODE: mode(read("APPLE_IAP_MODE")),
-    GOOGLE_PLAY_PACKAGE_NAME: read("GOOGLE_PLAY_PACKAGE_NAME"),
-    GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: read("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"),
-    GOOGLE_PLAY_WEBHOOK_TOKEN: read("GOOGLE_PLAY_WEBHOOK_TOKEN"),
-    GOOGLE_PLAY_MODE: mode(read("GOOGLE_PLAY_MODE")),
-  };
+/** Which stores the catalog import and the offer sync can reach. */
+export async function storeConnections(
+  db: Database,
+  env: StoreClientsEnv,
+): Promise<{ apple: boolean; google: boolean }> {
+  const clients = await resolveStoreClients(db, env);
+  return { apple: clients.apple !== null, google: clients.google !== null };
 }

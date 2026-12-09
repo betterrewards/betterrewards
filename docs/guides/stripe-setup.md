@@ -80,7 +80,7 @@ missing write grant shows up the first time a coupon or code is created.
 
 Stripe Dashboard → Developers → Webhooks → **Add endpoint**:
 
-- **URL:** `<APP_URL>/api/stripe/webhook`, for example `https://rewards.example.com/api/stripe/webhook`.
+- **URL:** `<APP_URL>/api/webhooks/billing/stripe`, for example `https://rewards.example.com/api/webhooks/billing/stripe`.
   The exact URL is shown on the Stripe page in the admin UI.
 - **Events:**
   - `checkout.session.completed`
@@ -114,7 +114,7 @@ Attribution needs the click id on the Checkout Session or the customer. See
 ## Local testing with the Stripe CLI
 
 ```sh
-stripe listen --forward-to localhost:3000/api/stripe/webhook   # prints a whsec_… for .env
+stripe listen --forward-to localhost:3000/api/webhooks/billing/stripe   # prints a whsec_… for .env
 stripe trigger checkout.session.completed
 ```
 

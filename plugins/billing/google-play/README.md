@@ -16,7 +16,7 @@ purchases backed by a self-hosted [betterrewards](../../../README.md) instance.
    for renewal, reads `voidedpurchases.list` (the 29-day window Google retains), and checks
    `orders.get` for pending commissions so refunds without revoke (`REFUNDED`) and Play Console
    partial refunds (`PARTIALLY_REFUNDED`, reversed proportionally) are reconciled too. No Cloud
-   Pub/Sub is needed; an optional Push Subscription to `/api/webhooks/google-play?token=…` delivers
+   Pub/Sub is needed; an optional Push Subscription to `/api/webhooks/billing/google_play?token=…` delivers
    Real-Time Developer Notifications in seconds.
 
 Partner discounts use a Developer-Determined Offer per program and base plan, returned to the

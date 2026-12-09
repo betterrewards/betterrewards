@@ -15,7 +15,7 @@ by a self-hosted [betterrewards](../../../README.md) instance.
    **Get Notification History** to reconcile renewals (`DID_RENEW`), refunds and revocations
    (`REFUND` / `REVOKE`, reversing pending commissions; `REFUND_REVERSED` restores a reversed
    commission) and expirations. Your own App Store Server Notification URL stays as it is; an
-   optional real-time V2 webhook at `/api/webhooks/apple` is also supported.
+   optional real-time V2 webhook at `/api/webhooks/billing/apple_iap` is also supported.
 
 Referred subscribers get their discount from a second subscription product (a "referral
 product") whose introductory offer is the program's discount, returned to the paywall per product

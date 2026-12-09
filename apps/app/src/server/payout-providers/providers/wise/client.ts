@@ -1,7 +1,6 @@
 import { createHash, createSign, createVerify } from "node:crypto";
-import { currencyExponent } from "@betterrewards/core";
-import { ServiceError } from "../services/errors";
-import { formatApiDecimal } from "./paypal";
+import { currencyExponent, formatMinorUnits } from "@betterrewards/core";
+import { ServiceError } from "../../../services/errors";
 import type {
   PayoutProviderClient,
   ProviderBalance,
@@ -11,8 +10,8 @@ import type {
   ResolvedPayoutInstruction,
   SubmittedPayoutRecord,
   VerifiedProviderWebhookEvent,
-  WiseResolvedConfig,
-} from "./types";
+} from "../../types";
+import type { WiseResolvedConfig } from "./config";
 
 const WISE_BASE = {
   sandbox: "https://api.wise-sandbox.com",
@@ -524,7 +523,7 @@ export function createWisePayoutClient(
         const payoutCurrency = item.currency.toUpperCase();
         const sourceCurrency = config.sourceCurrency || payoutCurrency;
         const targetCurrency = recipientSpec.targetCurrency;
-        const amountMajor = Number(formatApiDecimal(item.amount, item.currency));
+        const amountMajor = Number(formatMinorUnits(item.amount, item.currency));
 
         // 1. Quote: omit `payOut` so Wise picks the right recipient rail; balance funding happens at step 4.
         let quoteId: string;

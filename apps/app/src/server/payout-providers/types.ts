@@ -1,30 +1,11 @@
 import type { PayeeMethod } from "@betterrewards/core";
 import type { ApiPayoutProvider } from "../../lib/payout-channels";
 import type { StructuredPayee } from "../../lib/payee-structured";
+import type { Database } from "../db/index";
+import type { ProviderAdmin, ProviderAdminDeps } from "../provider-admin";
+import type { ProviderMode } from "../provider-config";
 
-export type ProviderMode = "sandbox" | "live";
-
-export type PayPalResolvedConfig = {
-  provider: "paypal";
-  enabled: boolean;
-  mode: ProviderMode;
-  source: "environment" | "database" | "none";
-  clientId: string | null;
-  clientSecret: string | null;
-  webhookId: string | null;
-};
-
-export type WiseResolvedConfig = {
-  provider: "wise";
-  enabled: boolean;
-  mode: ProviderMode;
-  source: "environment" | "database" | "none";
-  apiToken: string | null;
-  profileId: string | null;
-  sourceCurrency: string | null;
-  scaPrivateKeyPem: string | null;
-  scaPublicKeyPem: string | null;
-};
+export type { ProviderMode };
 
 export type ResolvedPayoutInstruction = {
   payoutId: string;
@@ -127,3 +108,30 @@ export interface PayoutProviderClient {
   syncPayout(record: SubmittedPayoutRecord): Promise<ProviderSyncResult>;
   verifyWebhook(request: Request, rawBody: string): Promise<VerifiedProviderWebhookEvent>;
 }
+
+/**
+ * What every API payout channel offers the payout service and the setup page: whether it is
+ * switched on, a client (`PayoutProviderClient`: test, submit, sync, verify webhooks) and the
+ * same owner actions as a billing connector (`ProviderAdmin`). Each channel implements it in
+ * `providers/<provider>/provider.ts` and is listed once in `registry.ts`. The client-safe half
+ * (name, payee methods) is its entry in `lib/payout-channels.ts`. `Env` is the part of the
+ * environment the channel reads.
+ */
+export type PayoutProviderModule<Env = PayoutEnvBase> = {
+  id: ApiPayoutProvider;
+  /** Switched on with usable credentials. */
+  isEnabled(db: Database, env: Env): Promise<boolean>;
+  /** The channel's client, with whether it is switched on. */
+  open(deps: {
+    db: Database;
+    env: Env;
+    fetch?: typeof fetch;
+  }): Promise<{ enabled: boolean; client: PayoutProviderClient }>;
+  /** The setup card. Its view says whether the channel is on (for the payee methods offered). */
+  admin: ProviderAdmin<Env> & {
+    view(deps: ProviderAdminDeps<Env>): Promise<{ enabled: boolean }>;
+  };
+};
+
+/** The secrets every channel's environment carries (stored credentials are encrypted). */
+export type PayoutEnvBase = { AUTH_SECRET: string; PREVIOUS_AUTH_SECRET?: string | undefined };

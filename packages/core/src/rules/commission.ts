@@ -23,16 +23,16 @@ export type CommissionAmount = {
 
 /**
  * Revenue a commission is computed from: eligible line items, net of tax, never negative.
- * Lines without a Stripe Product id (e.g. a Checkout fallback total) are always eligible.
+ * Lines without a product id (e.g. a fallback total) are always eligible.
  */
 export function calculateCommissionableRevenue(
   lineItems: readonly RevenueLineItem[],
-  eligibleStripeProductIds: readonly string[],
+  eligibleProductIds: readonly string[],
 ): number {
-  const filter = eligibleStripeProductIds.length > 0 ? new Set(eligibleStripeProductIds) : null;
+  const filter = eligibleProductIds.length > 0 ? new Set(eligibleProductIds) : null;
   let total = 0;
   for (const line of lineItems) {
-    if (filter && line.stripeProductId != null && !filter.has(line.stripeProductId)) continue;
+    if (filter && line.productId != null && !filter.has(line.productId)) continue;
     // Credit lines (a proration's unused time, a credit note) count against the charge, so an
     // upgrade earns on what it charges rather than on the new plan's full line.
     total += line.amount - line.taxAmount;

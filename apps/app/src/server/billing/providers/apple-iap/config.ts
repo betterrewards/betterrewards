@@ -14,6 +14,7 @@ import {
   type ProviderMode,
   providerConfigStore,
 } from "../../../provider-config";
+import { billingWebhookUrl } from "../../connector";
 import { ServiceError } from "../../../services/errors";
 
 // The App Store connection: the app's bundle id and one App Store Connect API Team key (App
@@ -183,7 +184,7 @@ export async function getAppleIapPublicView(
     hasPrivateKey: Boolean(cfg.privateKeyPem),
     lastSyncedAt: cfg.lastSyncedAt,
     reportConversionUrl: new URL("/api/track/conversion", appUrl).toString(),
-    webhookUrl: new URL("/api/webhooks/apple", appUrl).toString(),
+    webhookUrl: billingWebhookUrl(appUrl, "apple_iap"),
   };
 }
 

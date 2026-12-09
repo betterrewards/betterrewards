@@ -32,11 +32,11 @@ import {
   markBatchPaid,
   markPayoutFailed,
   payoutBatchCsv,
-  payoutBatchPaypalCsv,
   payoutPreview,
   queueMissingMethodEmails,
 } from "~/server/services/payouts";
 import { upcomingPayout } from "~/server/services/payout-timeline";
+import { payoutBatchPaypalCsv } from "~/server/payout-providers/providers/paypal/batch-file";
 import { listEntries } from "~/server/services/queries";
 import { expectedPayoutDate } from "@betterrewards/core";
 import { createProgram } from "~/server/services/programs";
@@ -137,9 +137,7 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
         db,
         now: () => now,
         gateway: {
-          listCheckoutLineItems: async () => [
-            { amount: 10_000, taxAmount: 0, stripeProductId: null },
-          ],
+          listCheckoutLineItems: async () => [{ amount: 10_000, taxAmount: 0, productId: null }],
         } as never,
       },
       eventId,

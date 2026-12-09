@@ -14,23 +14,28 @@ import {
   settings,
   users,
 } from "~/server/db/schema/index";
+import { savePayPalConfig } from "~/server/payout-providers/providers/paypal/config";
+import {
+  generateAndSaveWiseScaKey,
+  readWiseConfig,
+  saveWiseConfig,
+} from "~/server/payout-providers/providers/wise/config";
+import { clearPayPalTokenCache } from "~/server/payout-providers/providers/paypal/client";
+import {
+  createWisePayoutClient,
+  payoutIdToWiseUuid,
+} from "~/server/payout-providers/providers/wise/client";
 import {
   disconnectPayoutProvider,
-  generateAndSaveWiseScaKey,
+  getAvailablePayeeMethods,
   type PayoutProviderEnv,
-  readWiseConfig,
-  savePayPalConfig,
-  saveWiseConfig,
-} from "~/server/payout-providers/config";
-import { clearPayPalTokenCache } from "~/server/payout-providers/paypal";
-import { getAvailablePayeeMethods } from "~/server/payout-providers/registry";
+} from "~/server/payout-providers/registry";
 import {
   executeBatchViaProvider,
   handleProviderWebhook,
   syncSubmittedPayouts,
   testPayoutProviderConnection,
 } from "~/server/payout-providers/service";
-import { payoutIdToWiseUuid } from "~/server/payout-providers/wise";
 import type { JobSender } from "~/server/queue";
 import { createPartner } from "~/server/services/partners";
 import { getPayeeDetails, savePayeeDetails } from "~/server/services/payees";
@@ -273,7 +278,11 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
     });
 
     // 3. Owner disconnects Wise and enables ONLY PayPal -> only paypal available
-    await disconnectPayoutProvider(db, BASE_ENV, "wise", "usr_owner");
+    await disconnectPayoutProvider(
+      { db, env: BASE_ENV, jobs, appUrl: "https://app.example.com", canEdit: true },
+      "wise",
+      "usr_owner",
+    );
     await savePayPalConfig(db, BASE_ENV, {
       enabled: true,
       mode: "sandbox",
@@ -419,7 +428,7 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
       },
     });
     const makePpReq = () =>
-      new Request("https://app.example.com/api/webhooks/paypal", {
+      new Request("https://app.example.com/api/webhooks/payouts/paypal", {
         method: "POST",
         headers: {
           "paypal-transmission-id": "tx-1",
@@ -705,25 +714,32 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
         current_state: "outgoing_payment_sent",
       },
     });
-    const badReq = new Request("https://app.example.com/api/webhooks/wise", {
+    const badReq = new Request("https://app.example.com/api/webhooks/payouts/wise", {
       method: "POST",
       headers: { "x-delivery-id": "del-bad", "x-signature-sha256": "invalid-sig" },
       body: sentBody,
     });
+    const wiseWebhookDeps = {
+      db,
+      env: BASE_ENV,
+      jobs,
+      fetch: mockWiseFetch,
+      clientFactory: async () =>
+        createWisePayoutClient(await readWiseConfig(db, BASE_ENV), {
+          fetch: mockWiseFetch,
+          webhookPublicKeyPem: wiseWebhookKeys.publicKey,
+        }),
+    };
     await expect(
-      handleProviderWebhook(
-        { db, env: BASE_ENV, jobs, fetch: mockWiseFetch },
-        {
-          provider: "wise",
-          request: badReq,
-          rawBody: sentBody,
-          now: NOW,
-          wiseWebhookPublicKeyPem: wiseWebhookKeys.publicKey,
-        },
-      ),
+      handleProviderWebhook(wiseWebhookDeps, {
+        provider: "wise",
+        request: badReq,
+        rawBody: sentBody,
+        now: NOW,
+      }),
     ).rejects.toMatchObject({ status: 401 });
 
-    const sentReq = new Request("https://app.example.com/api/webhooks/wise", {
+    const sentReq = new Request("https://app.example.com/api/webhooks/payouts/wise", {
       method: "POST",
       headers: {
         "x-delivery-id": "del-bank-paid",
@@ -731,16 +747,12 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
       },
       body: sentBody,
     });
-    const sentRes = await handleProviderWebhook(
-      { db, env: BASE_ENV, jobs, fetch: mockWiseFetch },
-      {
-        provider: "wise",
-        request: sentReq,
-        rawBody: sentBody,
-        now: NOW,
-        wiseWebhookPublicKeyPem: wiseWebhookKeys.publicKey,
-      },
-    );
+    const sentRes = await handleProviderWebhook(wiseWebhookDeps, {
+      provider: "wise",
+      request: sentReq,
+      rawBody: sentBody,
+      now: NOW,
+    });
     expect(sentRes).toEqual({ status: "processed", payoutId: bankPayout.id });
     expect((await db.select().from(payouts).where(eq(payouts.id, bankPayout.id)))[0]).toMatchObject(
       { status: "paid", reference: `wise:${bankSubmitted!.providerPayoutId}` },
@@ -754,7 +766,7 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
         current_state: "bounced_back",
       },
     });
-    const bouncedReq = new Request("https://app.example.com/api/webhooks/wise", {
+    const bouncedReq = new Request("https://app.example.com/api/webhooks/payouts/wise", {
       method: "POST",
       headers: {
         "x-delivery-id": "del-alipay-bounced",
@@ -762,16 +774,12 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
       },
       body: bouncedBody,
     });
-    const bouncedRes = await handleProviderWebhook(
-      { db, env: BASE_ENV, jobs, fetch: mockWiseFetch },
-      {
-        provider: "wise",
-        request: bouncedReq,
-        rawBody: bouncedBody,
-        now: NOW,
-        wiseWebhookPublicKeyPem: wiseWebhookKeys.publicKey,
-      },
-    );
+    const bouncedRes = await handleProviderWebhook(wiseWebhookDeps, {
+      provider: "wise",
+      request: bouncedReq,
+      rawBody: bouncedBody,
+      now: NOW,
+    });
     expect(bouncedRes).toEqual({ status: "processed", payoutId: alipayPayout.id });
     expect(
       (await db.select().from(payouts).where(eq(payouts.id, alipayPayout.id)))[0]?.status,

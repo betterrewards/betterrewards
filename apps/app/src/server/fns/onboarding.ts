@@ -1,23 +1,20 @@
-import { HANDLED_STRIPE_EVENTS, isProgramOpen } from "@betterrewards/core";
+import { isProgramOpen } from "@betterrewards/core";
 import { createServerFn } from "@tanstack/react-start";
 import { asc, desc, eq } from "drizzle-orm";
+import { billingProviderInfo, perBillingProvider } from "../../lib/billing-providers";
 import { partnerShortLink } from "../../lib/links";
 import { requireOwner, requireStaff, requireUser } from "../auth/session.server";
-import { getAppleIapPublicView } from "../billing/providers/apple-iap/config";
-import { getGooglePlayPublicView } from "../billing/providers/google-play/config";
-import { readBillingPlatformsMap } from "../billing/platforms";
-import { getRevenueCatPublicView } from "../billing/providers/revenuecat/config";
-import { getContext, getStripe, stripeWebhookUrl } from "../context";
+import { readBillingViews } from "../billing/connectors";
+import { storeConnections } from "../billing/store-clients";
+import { getContext } from "../context";
 import { clicks, programs, settings } from "../db/schema/index";
 import { partnerAgreement } from "../services/branding";
-import { checkStripe } from "../services/catalog";
 import { installCheckCode } from "../services/install";
 import {
   oauthNetworkOrigin,
   partnerNetworkLinkAvailable,
   resolveNetworkConfig,
 } from "../services/network";
-import { stripeConnectionView } from "../billing/providers/stripe/setup";
 import {
   announceReadyApplications,
   completeAdminOnboarding,
@@ -30,12 +27,11 @@ import {
 } from "../services/onboarding";
 import { getPayeeDetails } from "../services/payees";
 import { API_PAYOUT_PROVIDERS } from "../../lib/payout-channels";
-import { getPayoutProvidersView } from "../payout-providers/config";
-import { getAvailablePayeeMethods } from "../payout-providers/registry";
+import { getAvailablePayeeMethods, getPayoutProvidersView } from "../payout-providers/registry";
 import { listPrograms } from "../services/programs";
 import { listStoreProducts } from "../services/store-catalog";
 import { listStoreOffers } from "../services/store-offers";
-import { listCatalog, partnersForUser, portalOverview } from "../services/queries";
+import { partnersForUser, portalOverview } from "../services/queries";
 
 // --- Product (Owner) onboarding -----------------------------------------------------------------
 
@@ -45,10 +41,10 @@ export const getAdminOnboardingStatusFn = createServerFn({ method: "GET" }).hand
     return {
       needsOnboarding: false,
       brandDone: true,
-      stripeDone: true,
-      appleDone: false,
-      googlePlayDone: false,
-      revenueCatDone: false,
+      // Admins skip the wizard: shown as set up for the web.
+      billingProviders: perBillingProvider(
+        (provider) => billingProviderInfo(provider).tracking === "web",
+      ),
       billingDone: true,
       programDone: true,
       installDone: true,
@@ -67,66 +63,29 @@ export const getAdminOnboardingStatusFn = createServerFn({ method: "GET" }).hand
 export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(async () => {
   await requireOwner();
   const ctx = getContext();
-  const { account, credentials } = await getStripe(ctx);
-  if (account) {
-    const [before] = await ctx.db
-      .select({ checkedAt: settings.stripePermissionsCheckedAt })
-      .from(settings);
-    if (!before?.checkedAt) {
-      await checkStripe(ctx.db, account).catch((error: unknown) => {
-        console.warn("[stripe] onboarding permission check failed", error);
-      });
-    }
-  }
-  const [
-    status,
-    [config],
-    programRows,
-    catalog,
-    net,
-    payoutProviders,
-    appleIap,
-    googlePlay,
-    revenueCat,
-    platforms,
-    storeCatalog,
-    storeOffers,
-  ] = await Promise.all([
-    getAdminOnboardingStatus(ctx.db, ctx.env),
-    ctx.db.select().from(settings),
-    listPrograms(ctx.db),
-    listCatalog(ctx.db),
-    resolveNetworkConfig(ctx.db, ctx.env),
-    getPayoutProvidersView(ctx.db, ctx.env, ctx.env.APP_URL),
-    getAppleIapPublicView(ctx.db, ctx.env, ctx.env.APP_URL),
-    getGooglePlayPublicView(ctx.db, ctx.env, ctx.env.APP_URL, true),
-    getRevenueCatPublicView(ctx.db, ctx.env, ctx.env.APP_URL, true),
-    readBillingPlatformsMap(ctx.db),
-    listStoreProducts(ctx.db),
-    listStoreOffers(ctx.db),
-  ]);
+  const deps = { db: ctx.db, env: ctx.env, jobs: ctx.jobs, appUrl: ctx.env.APP_URL, canEdit: true };
+  // The billing views first: Stripe's runs its first permission check, which the status reads.
+  const billing = await readBillingViews(deps);
+  const [status, [config], programRows, net, payoutProviders, storeCatalog, storeOffers, stores] =
+    await Promise.all([
+      getAdminOnboardingStatus(ctx.db, ctx.env),
+      ctx.db.select().from(settings),
+      listPrograms(ctx.db),
+      resolveNetworkConfig(ctx.db, ctx.env),
+      getPayoutProvidersView(deps),
+      listStoreProducts(ctx.db),
+      listStoreOffers(ctx.db),
+      storeConnections(ctx.db, ctx.env),
+    ]);
   const activePrograms = programRows.filter((program) => program.status === "active");
   const payoutsDone = API_PAYOUT_PROVIDERS.some((provider) => payoutProviders[provider].enabled);
   return {
     status: { ...status, payoutsDone },
     payoutProviders,
-    appleIap: { ...appleIap, platforms: platforms.apple_iap },
-    googlePlay: { ...googlePlay, platforms: platforms.google_play },
-    revenueCat: { ...revenueCat, platforms: platforms.revenuecat },
+    /** Every billing provider's setup view, keyed by provider. */
+    billing,
     appUrl: ctx.env.APP_URL,
     settings: config ?? null,
-    stripe: {
-      webhookUrl: stripeWebhookUrl(ctx.env.APP_URL),
-      requiredEvents: HANDLED_STRIPE_EVENTS,
-      connection: stripeConnectionView(ctx.env.APP_URL, credentials, true),
-      apiKeyConfigured: credentials.apiKey !== null,
-      webhookSecretConfigured: credentials.webhookSecret !== null,
-      permissions: config?.stripePermissions ?? null,
-      checkedAt: config?.stripePermissionsCheckedAt ?? null,
-      catalogCount: catalog.length,
-      catalog,
-      platforms: platforms.stripe,
-    },
     activePrograms: activePrograms.map((program) => ({
       id: program.id,
       slug: program.slug,
@@ -153,10 +112,7 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
     })),
     storeCatalog,
     storeOffers,
-    stores: {
-      apple: appleIap.hasPrivateKey && Boolean(appleIap.bundleId),
-      google: googlePlay.configured,
-    },
+    stores,
     install: {
       appUrl: ctx.env.APP_URL,
       checkCode: installCheckCode(ctx.env.AUTH_SECRET),

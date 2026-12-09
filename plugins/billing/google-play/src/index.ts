@@ -38,31 +38,11 @@ export {
   verifyGooglePlayWebhookToken,
 } from "./rtdn";
 
+import { currencyExponent } from "@betterrewards/core";
 import type { GooglePlayMoney } from "./client";
 
 /** Google Play Billing `obfuscatedAccountId` allows up to 64 characters. */
 export const MAX_OBFUSCATED_ACCOUNT_ID_LENGTH = 64;
-
-const ZERO_DECIMAL_CURRENCIES = new Set([
-  "bif",
-  "clp",
-  "djf",
-  "gnf",
-  "jpy",
-  "kmf",
-  "krw",
-  "mga",
-  "pyg",
-  "rwf",
-  "ugx",
-  "vnd",
-  "vuv",
-  "xaf",
-  "xof",
-  "xpf",
-]);
-
-const THREE_DECIMAL_CURRENCIES = new Set(["bhd", "jod", "kwd", "omr", "tnd"]);
 
 /** Subset of Google Play Real-Time Developer Notification (RTDN) subscription notification types. */
 export const GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION = {
@@ -107,10 +87,7 @@ export function googlePlayCustomerKey(purchaseToken: string): string {
  * matching Stripe / ISO 4217 conventions (e.g. 9_990_000 USD -> 999 cents, 1_000_000_000 JPY -> 1000 yen).
  */
 export function googlePlayMicrosToMinor(priceAmountMicros: number, currency = "usd"): number {
-  const code = currency.trim().toLowerCase();
-  if (ZERO_DECIMAL_CURRENCIES.has(code)) return Math.round(priceAmountMicros / 1_000_000);
-  if (THREE_DECIMAL_CURRENCIES.has(code)) return Math.round(priceAmountMicros / 1_000);
-  return Math.round(priceAmountMicros / 10_000);
+  return Math.round(priceAmountMicros / 10 ** (6 - currencyExponent(currency)));
 }
 
 /**
@@ -121,14 +98,8 @@ export function googlePlayMoneyToMinor(money: GooglePlayMoney): number {
   const units = Number(money.units ?? "0");
   const nanos = money.nanos ?? 0;
   if (!Number.isFinite(units) || !Number.isFinite(nanos)) return 0;
-  const code = money.currencyCode.trim().toLowerCase();
-  if (ZERO_DECIMAL_CURRENCIES.has(code)) {
-    return Math.round(units + nanos / 1_000_000_000);
-  }
-  if (THREE_DECIMAL_CURRENCIES.has(code)) {
-    return Math.round(units * 1000 + nanos / 1_000_000);
-  }
-  return Math.round(units * 100 + nanos / 10_000_000);
+  const exp = currencyExponent(money.currencyCode);
+  return Math.round(units * 10 ** exp + nanos / 10 ** (9 - exp));
 }
 
 /**

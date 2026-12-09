@@ -1,8 +1,9 @@
 import { notInArray, sql } from "drizzle-orm";
-import type { Database } from "../db/index";
-import { settings, stripePrices, stripeProducts } from "../db/schema/index";
-import type { PermissionReport, StripeAccount } from "../billing/providers/stripe/account";
-import { recordAudit } from "./audit";
+import type { Database } from "../../../db/index";
+import { stripePrices, stripeProducts } from "../../../db/schema/index";
+import { recordAudit } from "../../../services/audit";
+import type { PermissionReport, StripeAccount } from "./account";
+import { writeStripePermissions } from "./credentials";
 
 /** Imports Stripe Products and Prices (read) so programs can select eligible products. */
 export async function importCatalog(
@@ -70,14 +71,15 @@ export async function savePermissionReport(
   report: PermissionReport,
   overrides: { webhookVerified?: boolean } = {},
 ) {
-  await db.update(settings).set({
-    stripePermissions: {
+  await writeStripePermissions(
+    db,
+    {
       ...report.permissions,
       keyValid: report.keyValid,
       webhookVerified:
         overrides.webhookVerified ??
         (report.webhook?.found === true && report.webhook.missingEvents.length === 0),
     },
-    stripePermissionsCheckedAt: new Date(),
-  });
+    new Date(),
+  );
 }

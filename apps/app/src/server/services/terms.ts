@@ -75,7 +75,7 @@ export function programTermsFromRow(row: ProgramRow, eligibleProductIds: string[
     duration,
     holdDays: row.holdDays,
     attributionWindowDays: row.attributionWindowDays,
-    eligibleStripeProductIds: eligibleProductIds,
+    eligibleProductIds,
   };
 }
 

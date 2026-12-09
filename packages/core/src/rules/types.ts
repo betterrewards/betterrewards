@@ -24,18 +24,18 @@ export type CommissionRule = {
 export type ProgramTerms = CommissionRule & {
   /** Days a click can still be attributed to a payment. */
   attributionWindowDays: number;
-  /** Stripe Product ids this program pays on. Empty = every product. */
-  eligibleStripeProductIds: readonly string[];
+  /** Product ids this program pays on. Empty = every product. */
+  eligibleProductIds: readonly string[];
 };
 
 /** Per-partner override; any field left out inherits the program's value. */
 export type PartnerOverride = Partial<CommissionRule>;
 
 export type RevenueLineItem = {
-  /** Post-discount line total in minor units (tax-inclusive when Stripe reports it so). */
+  /** Post-discount line total in minor units (tax-inclusive when reported so). */
   amount: number;
   taxAmount: number;
-  stripeProductId?: string | null;
+  productId?: string | null;
 };
 
 export type ValidationIssue = { path: string; message: string };

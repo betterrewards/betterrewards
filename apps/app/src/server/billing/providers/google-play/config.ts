@@ -10,10 +10,11 @@ import type { Env } from "../../../env";
 import {
   assertNotManagedByEnvironment,
   configString,
+  type ProviderMode,
   providerConfigStore,
 } from "../../../provider-config";
+import { billingWebhookUrl } from "../../connector";
 import { ServiceError } from "../../../services/errors";
-import type { BillingMode } from "../apple-iap/config";
 
 const store = providerConfigStore("billing", "google_play");
 
@@ -30,7 +31,7 @@ export type GooglePlayEnv = Pick<
 export type GooglePlayResolvedConfig = {
   provider: "google_play";
   enabled: boolean;
-  mode: BillingMode;
+  mode: ProviderMode;
   source: "environment" | "database" | "none";
   packageName: string | null;
   serviceAccount: GooglePlayServiceAccount | null;
@@ -42,7 +43,7 @@ export type GooglePlayResolvedConfig = {
 export type GooglePlayPublicView = {
   enabled: boolean;
   configured: boolean;
-  mode: BillingMode;
+  mode: ProviderMode;
   source: "environment" | "database" | "none";
   packageName: string | null;
   serviceAccountEmail: string | null;
@@ -79,7 +80,7 @@ export async function readGooglePlayConfig(
   const dbLastSyncedAt = row ? configString(row.config, "lastSyncedAt") : null;
 
   if (hasEnvGooglePlayConfig(env)) {
-    const mode: BillingMode = env.GOOGLE_PLAY_MODE ?? "sandbox";
+    const mode: ProviderMode = env.GOOGLE_PLAY_MODE ?? "sandbox";
     const packageName = env.GOOGLE_PLAY_PACKAGE_NAME ?? null;
     const serviceAccount = tryParseServiceAccount(env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON);
     const webhookToken = env.GOOGLE_PLAY_WEBHOOK_TOKEN ?? null;
@@ -115,7 +116,7 @@ export async function readGooglePlayConfig(
   const packageName = configString(row.config, "packageName");
   const serviceAccount = tryParseServiceAccount(secrets.serviceAccountJson);
   const webhookToken = secrets.webhookToken ?? null;
-  const mode: BillingMode = row.mode;
+  const mode: ProviderMode = row.mode;
 
   return {
     provider: "google_play",
@@ -138,7 +139,7 @@ export async function getGooglePlayPublicView(
   includeToken: boolean,
 ): Promise<GooglePlayPublicView> {
   const cfg = await readGooglePlayConfig(db, env);
-  const baseWebhookUrl = new URL("/api/webhooks/google-play", appUrl);
+  const baseWebhookUrl = new URL(billingWebhookUrl(appUrl, "google_play"));
   if (includeToken && cfg.webhookToken) {
     baseWebhookUrl.searchParams.set("token", cfg.webhookToken);
   }
@@ -162,7 +163,7 @@ export async function saveGooglePlayConfig(
   env: GooglePlayEnv,
   input: {
     enabled: boolean;
-    mode: BillingMode;
+    mode: ProviderMode;
     packageName?: string | null;
     serviceAccountJson?: string | null;
     webhookToken?: string | null;
@@ -255,7 +256,7 @@ export async function testGooglePlayConnection(
   db: Database,
   env: GooglePlayEnv,
   options: { fetch?: typeof fetch } = {},
-): Promise<{ authenticated: true; packageName: string; mode: BillingMode }> {
+): Promise<{ authenticated: true; packageName: string; mode: ProviderMode }> {
   const cfg = await readGooglePlayConfig(db, env);
   if (!cfg.packageName || !cfg.serviceAccount) {
     throw new ServiceError(

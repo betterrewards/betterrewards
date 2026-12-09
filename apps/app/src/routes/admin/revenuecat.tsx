@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
-import { getRevenueCatSetupFn } from "~/server/fns/admin";
+import { getRevenueCatSetupFn } from "~/server/billing/providers/revenuecat/fns";
 
 export const Route = createFileRoute("/admin/revenuecat")({
   loader: () => getRevenueCatSetupFn(),

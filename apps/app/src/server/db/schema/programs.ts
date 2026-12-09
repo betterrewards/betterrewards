@@ -50,24 +50,11 @@ export const settings = pgTable(
       .$type<Record<string, number>>()
       .notNull()
       .default(sql`'{}'::jsonb`),
-    /** Result of the last Stripe permission probe, shown on the setup page. */
-    stripePermissions: jsonb("stripe_permissions").$type<Record<string, boolean>>(),
-    stripePermissionsCheckedAt: timestamptz("stripe_permissions_checked_at"),
-    /**
-     * Stripe credentials entered on the setup page (AES-256-GCM, key derived from AUTH_SECRET).
-     * STRIPE_API_KEY / STRIPE_WEBHOOK_SECRET in the environment take precedence.
-     */
-    stripeApiKeyEncrypted: text("stripe_api_key_encrypted"),
-    stripeApiKeyLast4: text("stripe_api_key_last4"),
-    stripeWebhookSecretEncrypted: text("stripe_webhook_secret_encrypted"),
     /**
      * Cloudflare without APP_URL: the address the app was last opened at, so cron ticks (which
      * have no request) can still build links in emails.
      */
     appUrlSeen: text("app_url_seen"),
-    /** The endpoint betterrewards created in Stripe, reused when the key is saved again. */
-    stripeWebhookEndpointId: text("stripe_webhook_endpoint_id"),
-    stripeCredentialsUpdatedAt: timestamptz("stripe_credentials_updated_at"),
     /**
      * Query parameters accepted besides `via`, for links shared before betterrewards.
      * Append-only: removing one would break links already out there.

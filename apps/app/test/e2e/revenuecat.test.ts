@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { listBillingProviderEvents } from "~/server/billing/providers/apple-iap/process";
+import { listBillingProviderEvents } from "~/server/billing/canonical";
 import {
   disconnectRevenueCatConfig,
   readRevenueCatConfig,
@@ -41,7 +41,7 @@ function rcRequest(
 ): Request {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (authHeader !== null) headers.authorization = authHeader;
-  return new Request("https://rewards.example.com/api/webhooks/revenuecat", {
+  return new Request("https://rewards.example.com/api/webhooks/billing/revenuecat", {
     method: "POST",
     headers,
     body: JSON.stringify({ api_version: "1.0", event }),
@@ -998,7 +998,7 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
       db,
       env: BASE_ENV,
       jobs,
-      request: new Request("https://rewards.example.com/api/webhooks/revenuecat", {
+      request: new Request("https://rewards.example.com/api/webhooks/billing/revenuecat", {
         method: "POST",
         headers: { authorization: `Bearer ${WEBHOOK_SECRET}` },
         body: "x".repeat(1024 * 1024 + 1),

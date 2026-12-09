@@ -137,7 +137,7 @@ describe.skipIf(!hasTestDatabase)("connecting the App Store with one Team key", 
         client: owned.client,
       }),
     ).toEqual({
-      webhookUrl: "https://rewards.example.com/api/webhooks/apple",
+      webhookUrl: "https://rewards.example.com/api/webhooks/billing/apple_iap",
       current: { ...NONE, production: "https://api.example.com/apple", productionVersion: "V2" },
       missing: ["sandbox"],
     });

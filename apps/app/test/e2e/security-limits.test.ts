@@ -3,7 +3,6 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAuth, recipientKey } from "~/server/auth/auth";
 import type { Database } from "~/server/db/index";
-import { settings } from "~/server/db/schema/index";
 import type { EmailMessage } from "~/server/email/mailer";
 import { parseEnv } from "~/server/env";
 import { getSettings } from "~/server/services/queries";
@@ -100,15 +99,10 @@ describe.skipIf(!hasTestDatabase)("sign-in links and stored secrets", () => {
     expect(recipientKey("victim@example.com")).not.toContain("victim");
   });
 
-  it("never sends the stored Stripe credentials to the settings page", async () => {
-    await db.update(settings).set({
-      stripeApiKeyEncrypted: "iv.ciphertext",
-      stripeWebhookSecretEncrypted: "iv.ciphertext",
-      stripeApiKeyLast4: "abcd",
-    });
+  it("never stores or exposes Stripe credentials on the settings row", async () => {
     const { settings: row } = await getSettings(db);
     expect(row).not.toHaveProperty("stripeApiKeyEncrypted");
     expect(row).not.toHaveProperty("stripeWebhookSecretEncrypted");
-    expect(row?.stripeApiKeyLast4).toBe("abcd");
+    expect(row).not.toHaveProperty("secretsEncrypted");
   });
 });

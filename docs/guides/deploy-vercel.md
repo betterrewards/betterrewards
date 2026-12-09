@@ -138,7 +138,7 @@ Preview at a separate Neon branch) so previews never work the production queues.
 Deploy. Then Settings → Domains: add your host (and `TRACKING_DOMAIN` if you use short links)
 and redeploy; `APP_URL` follows the production domain unless you set it. Open your domain, sign
 in with the owner email and follow the setup steps. The Stripe step creates the webhook endpoint
-at `https://<your domain>/api/stripe/webhook` for you.
+at `https://<your domain>/api/webhooks/billing/stripe` for you.
 
 Check background jobs: `npx vercel schedules invoke betterrewards-jobs` runs the schedule now
 (through Vercel, with the `CRON_SECRET` header), and the function logs show

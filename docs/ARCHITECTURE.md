@@ -10,7 +10,7 @@ not hold funds itself.
  visitor ─?via=─▶ SaaS site ─br.js─ POST /api/track/click ─┐
  visitor ──────▶ tracking domain/<code> ──302──────────────┤
  mobile app ── POST /api/track/attribution / conversion ───┤
- Stripe ────── POST /api/stripe/webhook ───────────────────┤
+ Stripe ────── POST /api/webhooks/billing/stripe ──────────┤
  Apple / Google / RevenueCat ─ verified events ───────────┼─▶ apps/app
  PayPal / Wise ─ verified payout webhooks ────────────────┤        │
  owner / admin / partner ── UI + API ────────────────────┘        ▼
@@ -85,16 +85,35 @@ Environment values take precedence. Database secrets are sealed with AES-256-GCM
 derived from `AUTH_SECRET`; `PREVIOUS_AUTH_SECRET` allows rotation without losing access to saved
 credentials.
 
-Every provider implements the `BillingConnector` interface (`server/billing/connector.ts`): its
-default platforms, which tracking proof the launch checklist asks for, its connection state and,
-for the stores, a scheduled reconciliation. `server/billing/connectors.ts` is the one list of
-them, keyed by the protocol's `BillingProvider`; onboarding, the network capabilities, platform
-defaults and the reconciliation jobs read it rather than naming providers. Owner-entered
-credentials go through one sealed store (`server/provider-config.ts`), shared with the payout
-channels; Stripe keeps its key and webhook secret in `settings`, each overridable on its own.
+Every provider implements the `BillingConnector` interface (`server/billing/connector.ts`) on top
+of its client-safe entry in `lib/billing-providers.ts` (name, tracking proof, default platforms,
+setup page, guide): its connection state, its setup page (`admin`), recent events, webhook and
+mobile conversion ingress, and the optional capabilities it has: an event `inbox` worked off a
+queue (Stripe), a scheduled `sync` (the stores) and `promotionCodes` (Stripe).
+`server/billing/connectors.ts` is the one list of them, keyed by the protocol's `BillingProvider`;
+onboarding, the setup pages, the network capabilities, webhook/conversion routing, the jobs and
+core services read it rather than naming providers. Core services (programs, partners, codes,
+account lifecycle) see a program's coupon and partner promotion codes only as the
+`PromotionCodeIssuer` port (`server/billing/promotion-codes.ts`), resolved through the registry.
 
-Stripe's webhook route only verifies, deduplicates and enqueues; the worker processes the stored
-event with retries and clears its payload afterward. Apple, Google Play and RevenueCat translate
+Billing connectors and payout channels answer the same setup contract, `ProviderAdmin`
+(`server/provider-admin.ts`): the page's view, saving settings validated by the provider's own
+schema, disconnecting and testing. Each provider's `fns.ts` declares its server functions as
+one-liners over the shared actions in `server/provider-actions.ts`, which infer the provider's own
+types; actions whose result is the same for all (disconnect, event retry, platforms) are
+dispatched by id in `server/fns/providers.ts`. A provider folder holds `connector.ts` (or
+`provider.ts`), `config.ts`, `schema.ts` (client-safe form input), `fns.ts` and its processing
+code; nothing outside `server/billing/` and `server/payout-providers/` imports a provider folder
+(`test/repo-invariants.test.ts`). Owner-entered credentials for every billing provider (including
+Stripe) and payout channel go through one sealed store (`server/provider-config.ts`).
+
+Adding a billing provider: its id in `packages/protocol`, its entry in `lib/billing-providers.ts`,
+its folder, one line in `connectors.ts` (and its `Env` there), its setup page and component, and
+its messages.
+
+Stripe's webhook route only verifies, deduplicates and enqueues into `stripe_events`; its connector's
+`inbox` processes the stored event from the `stripe-event` queue with retries and clears its payload
+afterward. Apple, Google Play and RevenueCat translate
 their native payloads or verified API snapshots into `CanonicalBillingEvent` values in
 `server/billing/canonical.ts`. Both paths write through the same kernel,
 `server/billing/ledger.ts`: creating a referral (attribution, self-referral blocking), recording an
@@ -172,9 +191,12 @@ stay submitted for reconciliation, preventing duplicate transfers. Paid payouts 
 
 Core decides which payee methods a set of channels covers and which channel pays a method
 (`packages/core/src/payouts/channels.ts`). The channels themselves are listed once in
-`apps/app/src/lib/payout-channels.ts`, keyed by the protocol's `PayoutProvider`; each implements
-`PayoutProviderClient` (test, submit, sync, verify webhooks) in `server/payout-providers/` and is
-registered in `registry.ts`.
+`apps/app/src/lib/payout-channels.ts`, keyed by the protocol's `PayoutProvider`; each lives in its
+own folder under `server/payout-providers/providers/` (`paypal`, `wise`), implements
+`PayoutProviderModule` (`types.ts`: whether it is on, a `PayoutProviderClient` to test, submit,
+sync and verify webhooks, and the same `ProviderAdmin` setup contract as a billing connector) and
+is registered in `registry.ts`. The manual PayPal batch file lives with PayPal too
+(`providers/paypal/batch-file.ts`).
 
 ## Outbound webhooks
 

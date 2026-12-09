@@ -6,7 +6,8 @@ import { partnerShortLink } from "../../lib/links";
 import { upcomingPayout } from "../services/payout-timeline";
 import { balances } from "../services/ledger";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
-import { getContext, getStripe } from "../context";
+import { promotionCodeIssuer } from "../billing/connectors";
+import { getContext } from "../context";
 import { programs, settings } from "../db/schema/index";
 import { deleteAccount, leaveProgram, renamePartner } from "../services/account";
 import { partnerAgreement } from "../services/branding";
@@ -322,7 +323,11 @@ export const checkCodeFn = createServerFn({ method: "GET" })
       throw new ServiceError("rate_limited", "Too many checks; try again soon", 429);
     return {
       valid: true,
-      available: await isCodeAvailable(ctx.db, (await getStripe()).account, parsed.data),
+      available: await isCodeAvailable(
+        ctx.db,
+        await promotionCodeIssuer(getContext()),
+        parsed.data,
+      ),
     };
   });
 
@@ -438,7 +443,7 @@ export const applyFn = createServerFn({ method: "POST" })
     if (!limit.allowed) {
       throw new ServiceError("rate_limited", "Too many applications; try again soon", 429);
     }
-    const partner = await applyToProgram(ctx.db, (await getStripe()).account, {
+    const partner = await applyToProgram(ctx.db, await promotionCodeIssuer(getContext()), {
       userId: user.id,
       email: user.email,
       programSlug: data.programSlug,
@@ -578,7 +583,7 @@ export const leaveProgramFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireUser();
     const ctx = getContext();
-    await leaveProgram(ctx.db, (await getStripe()).account, user.id, data.programId);
+    await leaveProgram(ctx.db, await promotionCodeIssuer(getContext()), user.id, data.programId);
   });
 
 export const deleteAccountFn = createServerFn({ method: "POST" }).handler(async () => {
@@ -588,6 +593,6 @@ export const deleteAccountFn = createServerFn({ method: "POST" }).handler(async 
   if (!limit.allowed) {
     throw new ServiceError("rate_limited", "Too many requests; try again later", 429);
   }
-  await deleteAccount(ctx.db, (await getStripe()).account, user.id);
+  await deleteAccount(ctx.db, await promotionCodeIssuer(getContext()), user.id);
   return { ok: true } as const;
 });

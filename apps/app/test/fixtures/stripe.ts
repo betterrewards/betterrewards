@@ -27,7 +27,7 @@ export function stripeEvent(type: string, object: Record<string, unknown>, creat
 
 export function signedRequest(
   event: object,
-  url = "http://localhost:3000/api/stripe/webhook",
+  url = "http://localhost:3000/api/webhooks/billing/stripe",
 ): Request {
   const payload = JSON.stringify(event);
   const header = stripe.webhooks.generateTestHeaderString({ payload, secret: TEST_WEBHOOK_SECRET });

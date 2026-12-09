@@ -51,6 +51,9 @@ importers:
       '@betterrewards/revenuecat':
         specifier: workspace:*
         version: link:../../plugins/billing/revenuecat
+      '@betterrewards/stripe':
+        specifier: workspace:*
+        version: link:../../plugins/billing/stripe
       '@tanstack/react-router':
         specifier: 1.170.46
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -206,11 +209,23 @@ importers:
         specifier: workspace:*
         version: link:../../plugins/billing/stripe
 
-  plugins/billing/apple-iap: {}
+  plugins/billing/apple-iap:
+    dependencies:
+      '@betterrewards/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
 
-  plugins/billing/google-play: {}
+  plugins/billing/google-play:
+    dependencies:
+      '@betterrewards/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
 
-  plugins/billing/revenuecat: {}
+  plugins/billing/revenuecat:
+    dependencies:
+      '@betterrewards/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
 
   plugins/billing/stripe: {}
 

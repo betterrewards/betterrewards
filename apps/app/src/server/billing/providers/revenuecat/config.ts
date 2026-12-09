@@ -1,8 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { Database } from "../../../db/index";
 import type { Env } from "../../../env";
-import { assertNotManagedByEnvironment, providerConfigStore } from "../../../provider-config";
-import type { BillingMode } from "../apple-iap/config";
+import { billingWebhookUrl } from "../../connector";
+import {
+  assertNotManagedByEnvironment,
+  type ProviderMode,
+  providerConfigStore,
+} from "../../../provider-config";
 
 const store = providerConfigStore("billing", "revenuecat");
 
@@ -14,7 +18,7 @@ export type RevenueCatEnv = Pick<
 export type RevenueCatResolvedConfig = {
   provider: "revenuecat";
   enabled: boolean;
-  mode: BillingMode;
+  mode: ProviderMode;
   source: "environment" | "database" | "none";
   webhookSecret: string | null;
 };
@@ -22,7 +26,7 @@ export type RevenueCatResolvedConfig = {
 export type RevenueCatPublicView = {
   enabled: boolean;
   configured: boolean;
-  mode: BillingMode;
+  mode: ProviderMode;
   source: "environment" | "database" | "none";
   hasWebhookSecret: boolean;
   /** Authorization header value (`Bearer <secret>`) shown only to instance owners. */
@@ -39,7 +43,7 @@ export async function readRevenueCatConfig(
   env: RevenueCatEnv,
 ): Promise<RevenueCatResolvedConfig> {
   if (hasEnvRevenueCatConfig(env)) {
-    const mode: BillingMode = env.REVENUECAT_MODE ?? "sandbox";
+    const mode: ProviderMode = env.REVENUECAT_MODE ?? "sandbox";
     const webhookSecret = env.REVENUECAT_WEBHOOK_SECRET ?? null;
     return {
       provider: "revenuecat",
@@ -62,7 +66,7 @@ export async function readRevenueCatConfig(
   }
 
   const webhookSecret = row.secrets.webhookSecret ?? null;
-  const mode: BillingMode = row.mode;
+  const mode: ProviderMode = row.mode;
 
   return {
     provider: "revenuecat",
@@ -80,7 +84,7 @@ export async function getRevenueCatPublicView(
   includeSecret: boolean,
 ): Promise<RevenueCatPublicView> {
   const cfg = await readRevenueCatConfig(db, env);
-  const webhookUrl = new URL("/api/webhooks/revenuecat", appUrl).toString();
+  const webhookUrl = billingWebhookUrl(appUrl, "revenuecat");
   return {
     enabled: cfg.enabled,
     configured: Boolean(cfg.webhookSecret),
@@ -97,7 +101,7 @@ export async function saveRevenueCatConfig(
   env: RevenueCatEnv,
   input: {
     enabled: boolean;
-    mode: BillingMode;
+    mode: ProviderMode;
     webhookSecret?: string | null;
     rotateWebhookSecret?: boolean;
     actorUserId: string;

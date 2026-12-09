@@ -18,7 +18,7 @@ import {
   settings,
   users,
 } from "../db/schema/index";
-import type { StripeAccount } from "../billing/providers/stripe/account";
+import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { normalizeCode } from "../tracking/clicks";
 import { recordAudit } from "./audit";
 import { partnerAgreement } from "./branding";
@@ -78,14 +78,14 @@ const programClosed = () =>
  */
 export async function syncPromotionCode(
   db: Database,
-  account: StripeAccount,
+  promotions: PromotionCodeIssuer,
   code: { id: string; stripePromotionCodeId: string },
   active: boolean,
 ): Promise<boolean> {
   try {
-    await account.setPromotionCodeActive(code.stripePromotionCodeId, active);
+    await promotions.setPromotionCodeActive(code.stripePromotionCodeId, active);
   } catch (error) {
-    const inStripe = await account
+    const inStripe = await promotions
       .promotionCodeActive(code.stripePromotionCodeId)
       .catch(() => undefined);
     // A code deleted in Stripe counts as off.
@@ -104,11 +104,11 @@ export async function syncPromotionCode(
 /** Turns all of an approved partner's codes back on, including ones mapped from Stripe. */
 export async function reopenPartnerCodes(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   partnerId: string,
   now = new Date(),
 ): Promise<void> {
-  if (!account) return;
+  if (!promotions) return;
   const [row] = await db
     .select({ partner: partners, program: programs })
     .from(partners)
@@ -119,7 +119,7 @@ export async function reopenPartnerCodes(
     .select()
     .from(promotionCodes)
     .where(and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.active, false)));
-  for (const code of closed) await syncPromotionCode(db, account, code, true);
+  for (const code of closed) await syncPromotionCode(db, promotions, code, true);
 }
 
 /**
@@ -129,7 +129,7 @@ export async function reopenPartnerCodes(
  */
 export async function ensurePromotionCode(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   partnerId: string,
   now = new Date(),
 ): Promise<{ code: string } | null> {
@@ -149,13 +149,13 @@ export async function ensurePromotionCode(
       and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.programId, row.program.id)),
     );
   if (existing) {
-    if (!existing.active && account) await syncPromotionCode(db, account, existing, true);
+    if (!existing.active && promotions) await syncPromotionCode(db, promotions, existing, true);
     return { code: existing.code };
   }
-  if (!account) return null;
+  if (!promotions) return null;
 
   const referralCode = await ensureReferralCode(db, row.partner);
-  const promo = await account.createPromotionCode({
+  const promo = await promotions.createPromotionCode({
     couponId: row.program.stripeCouponId,
     code: referralCode.toUpperCase(),
     metadata: { betterrewards_partner_id: partnerId },
@@ -175,7 +175,7 @@ export async function ensurePromotionCode(
 /** Partner sign-up from the public join page (the user is already signed in). */
 export async function applyToProgram(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   input: {
     userId: string;
     email: string;
@@ -217,7 +217,7 @@ export async function applyToProgram(
   }
   const terms = agreement ? { termsAcceptedAt: now, termsVersion: agreement.version } : {};
   const customCode = input.customCode?.trim() || null;
-  if (customCode && !(await isCodeAvailable(db, account, customCode))) {
+  if (customCode && !(await isCodeAvailable(db, promotions, customCode))) {
     throw new ServiceError("code_taken", "That code is already taken");
   }
 
@@ -250,8 +250,8 @@ export async function applyToProgram(
     });
     if (status === "approved") {
       await ensureReferralCode(db, rejoined);
-      await reopenPartnerCodes(db, account, rejoined.id, now);
-      await ensurePromotionCode(db, account, rejoined.id, now);
+      await reopenPartnerCodes(db, promotions, rejoined.id, now);
+      await ensurePromotionCode(db, promotions, rejoined.id, now);
     }
     return rejoined;
   }
@@ -290,14 +290,14 @@ export async function applyToProgram(
     }
     throw error;
   }
-  if (status === "approved") await ensurePromotionCode(db, account, partner.id);
+  if (status === "approved") await ensurePromotionCode(db, promotions, partner.id);
   return partner;
 }
 
 /** A partner added by the owner. They can sign in later with the same email. */
 export async function createPartner(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   input: {
     name: string;
     email: string;
@@ -353,7 +353,7 @@ export async function createPartner(
     }
     throw error;
   }
-  if (input.approve) await ensurePromotionCode(db, account, id, now);
+  if (input.approve) await ensurePromotionCode(db, promotions, id, now);
   return id;
 }
 
@@ -364,7 +364,7 @@ export async function createPartner(
  */
 export async function setPartnerStatus(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   partnerId: string,
   status: Exclude<PartnerStatus, "pending">,
   actorUserId: string,
@@ -411,8 +411,8 @@ export async function setPartnerStatus(
   });
 
   if (status === "approved") {
-    await reopenPartnerCodes(db, account, partnerId, now);
-    await ensurePromotionCode(db, account, partnerId, now);
+    await reopenPartnerCodes(db, promotions, partnerId, now);
+    await ensurePromotionCode(db, promotions, partnerId, now);
     return;
   }
   const codes = await db
@@ -420,7 +420,7 @@ export async function setPartnerStatus(
     .from(promotionCodes)
     .where(and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.active, true)));
   for (const code of codes) {
-    if (account) await syncPromotionCode(db, account, code, false);
+    if (promotions) await syncPromotionCode(db, promotions, code, false);
     else
       await db.update(promotionCodes).set({ active: false }).where(eq(promotionCodes.id, code.id));
   }
@@ -505,15 +505,15 @@ export async function addReferralCode(
 /** Map a promotion code the owner created in Stripe to a partner (Promotion codes: read). */
 export async function mapPromotionCode(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   partnerId: string,
   stripePromotionCodeId: string,
   actorUserId: string,
 ): Promise<void> {
-  if (!account) throw new ServiceError("stripe_not_configured", "STRIPE_API_KEY is not set");
+  if (!promotions) throw new ServiceError("stripe_not_configured", "STRIPE_API_KEY is not set");
   const [partner] = await db.select().from(partners).where(eq(partners.id, partnerId));
   if (!partner) throw notFound("Partner");
-  const promo = await account.retrievePromotionCode(stripePromotionCodeId);
+  const promo = await promotions.retrievePromotionCode(stripePromotionCodeId);
   if (!promo)
     throw new ServiceError("unknown_promotion_code", "Promotion code not found in Stripe");
   await db

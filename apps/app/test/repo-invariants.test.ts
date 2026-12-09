@@ -75,6 +75,47 @@ describe("workspace boundaries", () => {
     const names = dirs.map((path) => (JSON.parse(read(path)) as { name: string }).name);
     expect(new Set(names).size).toBe(names.length);
   });
+
+  it("keeps billing and payout providers isolated from sibling provider folders", () => {
+    const roots = [
+      join(root, "apps/app/src/server/billing/providers"),
+      join(root, "apps/app/src/server/payout-providers/providers"),
+    ];
+    const violations: string[] = [];
+    for (const base of roots) {
+      const providers = readdirSync(base).filter((entry) =>
+        statSync(join(base, entry)).isDirectory(),
+      );
+      for (const provider of providers) {
+        const siblings = providers.filter((other) => other !== provider);
+        for (const file of walk(join(base, provider), (path) => path.endsWith(".ts"))) {
+          const source = read(file);
+          for (const sibling of siblings) {
+            if (new RegExp(`from\\s+["']\\.\\./${sibling}(?:/|["'])`).test(source)) {
+              violations.push(`${rel(file)} imports sibling provider ${sibling}`);
+            }
+          }
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+});
+
+describe("integration boundaries", () => {
+  // Core code reaches billing providers and payout channels only through their registries
+  // (`billing/connectors.ts`, `payout-providers/registry.ts`) and the ports they implement, so a
+  // provider changes in its own folder. Its own pages (components, routes) may import it.
+  it("keeps provider folders out of core server code", () => {
+    const providerFolder = /from\s+["'][^"']*(?:billing\/providers|payout-providers\/providers)\//;
+    const core = walk(join(root, "apps/app/src/server"), (path) => path.endsWith(".ts")).filter(
+      (file) =>
+        !rel(file).startsWith("apps/app/src/server/billing/") &&
+        !rel(file).startsWith("apps/app/src/server/payout-providers/"),
+    );
+    const offenders = core.filter((file) => providerFolder.test(read(file))).map(rel);
+    expect(offenders).toEqual([]);
+  });
 });
 
 describe("generated files", () => {

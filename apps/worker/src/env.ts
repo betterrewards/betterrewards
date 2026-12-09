@@ -1,4 +1,5 @@
 import { scheduleEnvShape } from "@betterrewards/app/jobs";
+import { providerEnvShape } from "@betterrewards/app/provider-env";
 import { z } from "zod";
 
 const optional = z
@@ -11,8 +12,8 @@ export const workerEnvSchema = z.object({
   DATABASE_URL: z.string().min(1),
   /** Same secret as the app: outbound webhook secrets are derived from it. */
   AUTH_SECRET: z.string().min(32),
-  /** Owner's restricted key, for reads during Stripe event processing. */
-  STRIPE_API_KEY: optional,
+  /** Billing & payout provider credentials + PREVIOUS_AUTH_SECRET, shared with apps/app. */
+  ...providerEnvShape,
   /** How many jobs of one queue run at the same time in this process. */
   WORKER_CONCURRENCY: z.coerce.number().int().positive().max(64).default(4),
   /** Optional betterrewards.network connection (empty NETWORK_PRIVATE_KEY = off). */

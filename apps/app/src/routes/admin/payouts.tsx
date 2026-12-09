@@ -1,4 +1,10 @@
-import { type ApiPayoutProvider, channelForPayeeMethod } from "~/lib/payout-channels";
+import {
+  API_PAYOUT_PROVIDERS,
+  type ApiPayoutProvider,
+  channelForPayeeMethod,
+  payoutChannel,
+  perPayoutProvider,
+} from "~/lib/payout-channels";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, Copy, Mail, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
@@ -112,10 +118,10 @@ function PayoutsPage() {
     totals: { currency: string; amount: number }[];
   } | null>(null);
 
-  const enabledProviders = {
-    paypal: providers.paypal.enabled,
-    wise: providers.wise.enabled,
-  };
+  const enabledProviders = perPayoutProvider((provider) => providers[provider].enabled);
+  const enabledChannelLabels = API_PAYOUT_PROVIDERS.filter(
+    (provider) => enabledProviders[provider],
+  ).map((provider) => payoutChannel(provider).label);
   const readyTotals = summarizeTotals(preview.ready);
   const readyPartnerCount = new Set(preview.ready.map((row) => row.partnerId)).size;
   const heldRows = [...preview.missingMethod, ...preview.belowMinimum];
@@ -142,11 +148,9 @@ function PayoutsPage() {
               onClick={() => setTab("channels")}
             >
               {t("tabChannels")}
-              {providers.paypal.enabled || providers.wise.enabled ? (
+              {enabledChannelLabels.length > 0 ? (
                 <span className="ml-1.5 rounded-full bg-background/20 px-1.5 text-[10px]">
-                  {[providers.paypal.enabled && "PayPal", providers.wise.enabled && "Wise"]
-                    .filter(Boolean)
-                    .join(" + ")}
+                  {enabledChannelLabels.join(" + ")}
                 </span>
               ) : null}
             </Button>
@@ -371,16 +375,16 @@ function PayoutsPage() {
           ) : (
             <div className="grid gap-4">
               {data.batches.map((batch) => {
-                const paypalEligible = batch.payouts.filter(
-                  (p) =>
-                    p.status === "pending" &&
-                    channelForPayeeMethod(p.payoutMethod, enabledProviders) === "paypal",
-                );
-                const wiseEligible = batch.payouts.filter(
-                  (p) =>
-                    p.status === "pending" &&
-                    channelForPayeeMethod(p.payoutMethod, enabledProviders) === "wise",
-                );
+                const eligibleByProvider = API_PAYOUT_PROVIDERS.map((provider) => ({
+                  provider,
+                  label: payoutChannel(provider).label,
+                  mode: providers[provider].mode,
+                  items: batch.payouts.filter(
+                    (p) =>
+                      p.status === "pending" &&
+                      channelForPayeeMethod(p.payoutMethod, enabledProviders) === provider,
+                  ),
+                }));
                 const submittedCount = batch.payouts.filter((p) => p.status === "submitted").length;
 
                 return (
@@ -390,42 +394,29 @@ function PayoutsPage() {
                     actions={
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge state={batch.status} />
-                        {isOwner && paypalEligible.length > 0 ? (
-                          <Button
-                            size="sm"
-                            disabled={pending}
-                            onClick={() =>
-                              setConfirmSend({
-                                batchId: batch.id,
-                                provider: "paypal",
-                                mode: providers.paypal.mode,
-                                count: paypalEligible.length,
-                                totals: summarizeTotals(paypalEligible),
-                              })
-                            }
-                          >
-                            <Send className="mr-1.5 size-3.5" aria-hidden />
-                            {t("payViaPayPal", { count: paypalEligible.length })}
-                          </Button>
-                        ) : null}
-                        {isOwner && wiseEligible.length > 0 ? (
-                          <Button
-                            size="sm"
-                            disabled={pending}
-                            onClick={() =>
-                              setConfirmSend({
-                                batchId: batch.id,
-                                provider: "wise",
-                                mode: providers.wise.mode,
-                                count: wiseEligible.length,
-                                totals: summarizeTotals(wiseEligible),
-                              })
-                            }
-                          >
-                            <Send className="mr-1.5 size-3.5" aria-hidden />
-                            {t("payViaWise", { count: wiseEligible.length })}
-                          </Button>
-                        ) : null}
+                        {isOwner
+                          ? eligibleByProvider
+                              .filter(({ items }) => items.length > 0)
+                              .map(({ provider, label, mode, items }) => (
+                                <Button
+                                  key={provider}
+                                  size="sm"
+                                  disabled={pending}
+                                  onClick={() =>
+                                    setConfirmSend({
+                                      batchId: batch.id,
+                                      provider,
+                                      mode,
+                                      count: items.length,
+                                      totals: summarizeTotals(items),
+                                    })
+                                  }
+                                >
+                                  <Send className="mr-1.5 size-3.5" aria-hidden />
+                                  {t("payViaProvider", { provider: label, count: items.length })}
+                                </Button>
+                              ))
+                          : null}
                         {submittedCount > 0 ? (
                           <Button
                             size="sm"
@@ -642,7 +633,7 @@ function PayoutsPage() {
             <DialogTitle>
               {confirmSend
                 ? t("confirmApiSendTitle", {
-                    provider: confirmSend.provider === "paypal" ? "PayPal" : "Wise",
+                    provider: payoutChannel(confirmSend.provider).label,
                     count: confirmSend.count,
                   })
                 : ""}

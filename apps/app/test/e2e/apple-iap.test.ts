@@ -14,10 +14,10 @@ import {
   readAppleIapConfig,
   saveAppleIapConfig,
 } from "~/server/billing/providers/apple-iap/config";
+import { listBillingProviderEvents } from "~/server/billing/canonical";
+import { bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
 import {
-  bindMobileAttributionToken,
   ingestAppleWebhook,
-  listBillingProviderEvents,
   reportAppleConversion,
   syncAppleNotificationHistory,
 } from "~/server/billing/providers/apple-iap/process";
@@ -67,7 +67,7 @@ const BASE_ENV: AppleIapEnv = {
 };
 
 function appleWebhookRequest(body: string): Request {
-  return new Request("https://rewards.example.com/api/webhooks/apple", {
+  return new Request("https://rewards.example.com/api/webhooks/billing/apple_iap", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { providerEnvShape } from "./provider-env";
 import { currentScope } from "./runtime";
 
 // Every secret and deployment setting comes from the environment (never from the database).
@@ -59,16 +60,6 @@ export const envSchema = z
     /** Signs sessions and derived tokens. At least 32 characters. */
     AUTH_SECRET: z.string().min(32),
     /**
-     * Previous AUTH_SECRET kept temporarily during secret rotation so stored encrypted
-     * credentials (Stripe keys, partner payee details, OAuth network keys) remain readable.
-     */
-    PREVIOUS_AUTH_SECRET: z
-      .string()
-      .trim()
-      .min(32)
-      .optional()
-      .or(z.literal("").transform(() => undefined)),
-    /**
      * One-click deploys, where nobody can run `create-owner`: the first person to sign in with
      * this address becomes the owner, as long as the instance has none.
      */
@@ -79,53 +70,7 @@ export const envSchema = z
       .pipe(z.email())
       .optional()
       .or(z.literal("").transform(() => undefined)),
-    /** Owner's own Stripe restricted key (rk_...). Optional so the app can boot before setup. */
-    STRIPE_API_KEY: optionalString,
-    /** Signing secret of the owner's webhook endpoint (whsec_...). */
-    STRIPE_WEBHOOK_SECRET: optionalString,
-    /**
-     * Optional App Store connection (overrides the database config when set): the bundle id and
-     * an App Store Connect API Team key (App Manager role): Key ID, Issuer ID, .p8 contents.
-     */
-    APPLE_IAP_KEY_ID: optionalString,
-    APPLE_IAP_ISSUER_ID: optionalString,
-    APPLE_IAP_BUNDLE_ID: optionalString,
-    APPLE_IAP_PRIVATE_KEY: optionalString,
-    APPLE_IAP_MODE: z
-      .enum(["sandbox", "live", ""])
-      .optional()
-      .transform((v) => (v ? v : undefined)),
-    /** Optional Google Play Billing credentials (override database config when set). */
-    GOOGLE_PLAY_PACKAGE_NAME: optionalString,
-    GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: optionalString,
-    GOOGLE_PLAY_WEBHOOK_TOKEN: optionalString,
-    GOOGLE_PLAY_MODE: z
-      .enum(["sandbox", "live", ""])
-      .optional()
-      .transform((v) => (v ? v : undefined)),
-    /** Optional RevenueCat webhook credentials (override database config when set). */
-    REVENUECAT_WEBHOOK_SECRET: optionalString,
-    REVENUECAT_MODE: z
-      .enum(["sandbox", "live", ""])
-      .optional()
-      .transform((v) => (v ? v : undefined)),
-    /** Optional PayPal Payouts API credentials (override database config when set). */
-    PAYPAL_CLIENT_ID: optionalString,
-    PAYPAL_CLIENT_SECRET: optionalString,
-    PAYPAL_WEBHOOK_ID: optionalString,
-    PAYPAL_MODE: z
-      .enum(["sandbox", "live", ""])
-      .optional()
-      .transform((v) => (v ? v : undefined)),
-    /** Optional Wise Business API credentials (override database config when set). */
-    WISE_API_TOKEN: optionalString,
-    WISE_PROFILE_ID: optionalString,
-    WISE_SCA_PRIVATE_KEY: optionalString,
-    WISE_SOURCE_CURRENCY: optionalString,
-    WISE_MODE: z
-      .enum(["sandbox", "live", ""])
-      .optional()
-      .transform((v) => (v ? v : undefined)),
+    ...providerEnvShape,
     GOOGLE_CLIENT_ID: optionalString,
     GOOGLE_CLIENT_SECRET: optionalString,
     /**

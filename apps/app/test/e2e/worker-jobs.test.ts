@@ -44,8 +44,7 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
 
   const deps = (): JobDeps => ({
     db,
-    gateway: null,
-    account: null,
+    promotionCodes: null,
     network: null,
     mailer: null,
     appUrl: null,

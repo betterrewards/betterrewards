@@ -3,7 +3,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-o
 import type { Database } from "../db/index";
 import { partners, programs, promotionCodes } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
-import type { StripeAccount } from "../billing/providers/stripe/account";
+import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { ensurePromotionCode, reopenPartnerCodes, syncPromotionCode } from "./partners";
@@ -14,8 +14,12 @@ import { ensurePromotionCode, reopenPartnerCodes, syncPromotionCode } from "./pa
 const CLOSED_PARTNER_STATUSES = ["suspended", "rejected"] as const;
 
 /** Turns off a closed program's active Stripe codes. Failures stay active for the next sweep. */
-async function deactivateCodes(db: Database, account: StripeAccount | null, programId: string) {
-  if (!account) return 0;
+async function deactivateCodes(
+  db: Database,
+  promotions: PromotionCodeIssuer | null,
+  programId: string,
+) {
+  if (!promotions) return 0;
   const codes = await db
     .select({
       id: promotionCodes.id,
@@ -25,14 +29,14 @@ async function deactivateCodes(db: Database, account: StripeAccount | null, prog
     .where(and(eq(promotionCodes.programId, programId), eq(promotionCodes.active, true)));
   let deactivated = 0;
   for (const code of codes) {
-    if (await syncPromotionCode(db, account, code, false)) deactivated++;
+    if (await syncPromotionCode(db, promotions, code, false)) deactivated++;
   }
   return deactivated;
 }
 
 export async function setProgramArchived(
   db: Database,
-  account: StripeAccount | null,
+  promotions: PromotionCodeIssuer | null,
   programId: string,
   archived: boolean,
   actorUserId: string | null,
@@ -61,7 +65,7 @@ export async function setProgramArchived(
     subjectId: programId,
   });
   if (archived) {
-    await deactivateCodes(db, account, programId);
+    await deactivateCodes(db, promotions, programId);
     return { changed: true };
   }
   const approved = await db
@@ -69,9 +73,9 @@ export async function setProgramArchived(
     .from(partners)
     .where(and(eq(partners.programId, programId), eq(partners.status, "approved")));
   for (const partner of approved) {
-    await reopenPartnerCodes(db, account, partner.id, now);
+    await reopenPartnerCodes(db, promotions, partner.id, now);
     try {
-      await ensurePromotionCode(db, account, partner.id, now);
+      await ensurePromotionCode(db, promotions, partner.id, now);
     } catch (error) {
       console.error(`[programs] could not create a promotion code for ${partner.id}`, error);
     }
@@ -99,7 +103,11 @@ export async function queueProgramEndedEmails(db: Database, jobs: JobSender, pro
  * Scheduled: archives programs past their end date, and retries any Stripe code whose state
  * disagrees with its program or partner. A default program that ended stops being the default.
  */
-export async function sweepPrograms(db: Database, account: StripeAccount | null, now: Date) {
+export async function sweepPrograms(
+  db: Database,
+  promotions: PromotionCodeIssuer | null,
+  now: Date,
+) {
   const ended = await db
     .update(programs)
     .set({ status: "archived", isDefault: false })
@@ -117,7 +125,7 @@ export async function sweepPrograms(db: Database, account: StripeAccount | null,
 
   let deactivated = 0;
   let reactivated = 0;
-  if (account) {
+  if (promotions) {
     const code = {
       id: promotionCodes.id,
       stripePromotionCodeId: promotionCodes.stripePromotionCodeId,
@@ -137,7 +145,7 @@ export async function sweepPrograms(db: Database, account: StripeAccount | null,
         ),
       );
     for (const row of shouldBeOff) {
-      if (await syncPromotionCode(db, account, row, false)) deactivated++;
+      if (await syncPromotionCode(db, promotions, row, false)) deactivated++;
     }
     const shouldBeOn = await db
       .select(code)
@@ -153,7 +161,7 @@ export async function sweepPrograms(db: Database, account: StripeAccount | null,
         ),
       );
     for (const row of shouldBeOn) {
-      if (await syncPromotionCode(db, account, row, true)) reactivated++;
+      if (await syncPromotionCode(db, promotions, row, true)) reactivated++;
     }
   }
   return {

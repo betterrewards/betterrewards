@@ -1,33 +1,16 @@
-import { HANDLED_STRIPE_EVENTS } from "@betterrewards/core";
+import { HANDLED_STRIPE_EVENTS } from "@betterrewards/stripe";
 import { Stripe } from "stripe";
+import type { PromotionCodeIssuer } from "../../promotion-codes";
 
 /**
  * Stripe calls made on the owner's behalf outside webhook processing: permission checks for
  * the setup page, catalog import, and (with Coupons/Promotion codes: Write) creating the
- * program coupon and partner promotion codes. Behind an interface so tests use a fake.
+ * program coupon and partner promotion codes, which is the `PromotionCodeIssuer` the rest of
+ * the app sees. Behind an interface so tests use a fake.
  */
-export interface StripeAccount {
+export interface StripeAccount extends PromotionCodeIssuer {
   checkPermissions(): Promise<PermissionReport>;
   listCatalog(): Promise<CatalogProduct[]>;
-  createCoupon(input: {
-    name: string;
-    percentOff: number;
-    duration: "once" | "forever" | "repeating";
-    durationInMonths: number | null;
-    /** Limits the discount to these Stripe products. Empty = every product. */
-    appliesToProducts: readonly string[];
-  }): Promise<string>;
-  createPromotionCode(input: {
-    couponId: string;
-    code: string;
-    metadata: Record<string, string>;
-  }): Promise<{ id: string; code: string }>;
-  setPromotionCodeActive(id: string, active: boolean): Promise<void>;
-  /** Whether an active promotion code with this text exists in the account (case-insensitive). */
-  isPromotionCodeTaken(code: string): Promise<boolean>;
-  retrievePromotionCode(id: string): Promise<{ id: string; code: string; couponId: string } | null>;
-  /** Whether the code is on in Stripe; null if it no longer exists. Needs read access only. */
-  promotionCodeActive(id: string): Promise<boolean | null>;
   /**
    * Makes sure Stripe sends the handled events to this instance's webhook URL, creating the
    * endpoint when needed (Webhook Endpoints: Write). Stripe reveals a signing secret only at

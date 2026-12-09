@@ -6,9 +6,6 @@ import { networkConfig } from "@betterrewards/app/network";
 import { createOwner } from "@betterrewards/app/owner";
 import { generateKeyPairStrings } from "@betterrewards/protocol";
 import { createBoss, ensureQueues, QUEUES, type QueueName } from "@betterrewards/app/queue";
-import { createStripeClient, createStripeGateway } from "@betterrewards/app/stripe";
-import { createStripeAccount } from "@betterrewards/app/stripe-account";
-import { readStripeCredentials } from "@betterrewards/app/stripe-credentials";
 import type { PgBoss } from "pg-boss";
 import { parseWorkerEnv, type WorkerEnv } from "./env";
 
@@ -98,9 +95,6 @@ async function work(env: WorkerEnv): Promise<void> {
 
   const deps: JobDeps = {
     db,
-    // Filled (and kept current) by refreshStripe: the key may be pasted on the setup page.
-    gateway: null,
-    account: null,
     jobs: { send: (name, data, options) => boss.send(name, data, options ?? {}) },
     authSecret: env.AUTH_SECRET,
     fetch: globalThis.fetch,
@@ -119,29 +113,6 @@ async function work(env: WorkerEnv): Promise<void> {
     env,
   };
 
-  // The Stripe key comes from STRIPE_API_KEY or from the setup page (stored encrypted), and
-  // can change while the worker runs. Re-read it at most every 15 seconds, before each job.
-  let stripeCheckedAt = 0;
-  let stripeKey: string | null = null;
-  async function refreshStripe(): Promise<void> {
-    if (Date.now() - stripeCheckedAt < 15_000) return;
-    stripeCheckedAt = Date.now();
-    const { apiKey } = await readStripeCredentials(db, env);
-    if (apiKey === stripeKey) return;
-    stripeKey = apiKey;
-    const client = apiKey ? createStripeClient(apiKey) : null;
-    deps.gateway = client ? createStripeGateway(client) : null;
-    // The webhook URL is only used by the setup page's check, which the worker never runs.
-    deps.account = client ? createStripeAccount(client, "") : null;
-  }
-  await refreshStripe();
-  const withStripe =
-    <A extends unknown[], R>(handler: (...args: A) => Promise<R>) =>
-    async (...args: A): Promise<R> => {
-      await refreshStripe();
-      return handler(...args);
-    };
-
   // Payments and emails may run a few at a time; the scheduled jobs one at a time.
   const options = { localConcurrency: env.WORKER_CONCURRENCY };
   const concurrent = new Set<QueueName>([QUEUES.stripeEvent, QUEUES.notification]);
@@ -150,7 +121,9 @@ async function work(env: WorkerEnv): Promise<void> {
     await boss.work<object>(
       name,
       concurrent.has(name) ? options : {},
-      withStripe(async ([job]) => (job ? handlers[name](job.data) : null)),
+      // Billing connectors read their credentials per job (cached briefly): a key pasted on the
+      // setup page reaches the worker without a restart.
+      async ([job]) => (job ? handlers[name](job.data) : null),
     );
   }
 

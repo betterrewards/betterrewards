@@ -115,7 +115,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
   it("attributes a one-time Checkout Session via Customer metadata when the session carries no click id", async () => {
     gateway.customerMetadata.set("cus_checkout_fallback", referralMetadata(clickId));
     gateway.checkoutLineItems.set("cs_fallback", [
-      { amount: 10_000, taxAmount: 1_000, stripeProductId: "prod_pro" },
+      { amount: 10_000, taxAmount: 1_000, productId: "prod_pro" },
     ]);
 
     const outcome = await deliver(
@@ -259,7 +259,7 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
     // 1. Checkout-owned PaymentIntent arriving BEFORE checkout.session.completed
     gateway.checkoutPaymentIntents.add("pi_from_checkout");
     gateway.checkoutLineItems.set("cs_owned", [
-      { amount: 10_000, taxAmount: 2_000, stripeProductId: "prod_pro" },
+      { amount: 10_000, taxAmount: 2_000, productId: "prod_pro" },
     ]);
 
     const skippedCheckout = await deliver(

@@ -92,6 +92,23 @@ export function samePaymentKeys(paymentKey: string): string[] {
 }
 
 /**
+ * Whether two provider-prefixed customer keys refer to the same underlying subscription through
+ * different integrations (e.g. `rc:<id>` vs `apple:<id>`). Keeps the original key stable instead
+ * of thrashing `referrals.customer_key` between integrations.
+ */
+export function isCrossProviderCustomerKey(existingKey: string, incomingKey: string): boolean {
+  const existingSep = existingKey.indexOf(":");
+  const incomingSep = incomingKey.indexOf(":");
+  if (existingSep <= 0 || incomingSep <= 0) return false;
+  const existingPrefix = existingKey.slice(0, existingSep);
+  const incomingPrefix = incomingKey.slice(0, incomingSep);
+  return (
+    existingPrefix !== incomingPrefix &&
+    existingKey.slice(existingSep + 1) === incomingKey.slice(incomingSep + 1)
+  );
+}
+
+/**
  * Serializes a payment's earning and its refunds: providers do not order their deliveries, and
  * without the lock a refund could look for the earning while a concurrent delivery is still
  * recording it, and both would miss each other. Every key of one payment takes the same lock.

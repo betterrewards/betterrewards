@@ -1,19 +1,21 @@
 import { isPayoutDay } from "@betterrewards/core";
-import { and, eq, lt } from "drizzle-orm";
 import type { Database } from "../db/index";
-import { settings, stripeEvents } from "../db/schema/index";
+import { settings } from "../db/schema/index";
 import { type JobSender, QUEUES, type QueueName } from "../queue";
 import { pruneRateLimits } from "../rate-limit";
-import { installCheckClickId } from "../services/install";
 import { refreshExchangeRates } from "../services/exchange-rates";
 import { syncAppStoreListing } from "../services/store-info";
 import { approveDue } from "../services/ledger";
-import { billingConnectors } from "../billing/connectors";
+import {
+  billingConnectorForQueue,
+  billingConnectors,
+  promotionCodeIssuer,
+} from "../billing/connectors";
+import type { BillingJobDeps } from "../billing/connector";
+import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { syncSubmittedPayouts } from "../payout-providers/service";
 import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
-import type { StripeGateway } from "../billing/providers/stripe/gateway";
-import { processStripeEvent } from "../billing/providers/stripe/process";
 import type { Mailer } from "../email/mailer";
 import {
   type CapabilitiesEnv,
@@ -26,12 +28,8 @@ import {
 import { sendNotification } from "../services/notifications";
 import { queueProgramEndedEmails, sweepPrograms } from "../services/program-lifecycle";
 import { enqueueStoreOfferSync, syncProgramStoreOffers } from "../services/store-offers";
-import {
-  resolveStoreClients,
-  type StoreClients,
-  storeClientsEnvFromProcess,
-} from "../billing/store-clients";
-import type { StripeAccount } from "../billing/providers/stripe/account";
+import { resolveProviderEnv } from "../provider-env";
+import { resolveStoreClients, type StoreClients } from "../billing/store-clients";
 import type { JobHandlers } from "./tick";
 
 // Job handlers, run by apps/worker in Docker and by the cron tick on Cloudflare. Kept here so
@@ -39,9 +37,6 @@ import type { JobHandlers } from "./tick";
 
 export type JobDeps = {
   db: Database;
-  gateway: StripeGateway | null;
-  /** Coupon and promotion code writes. Null without STRIPE_API_KEY. */
-  account: StripeAccount | null;
   jobs: JobSender;
   authSecret: string;
   fetch: typeof fetch;
@@ -55,41 +50,24 @@ export type JobDeps = {
   env?: CapabilitiesEnv;
   /** Store APIs for the offer sync; resolved from the provider configs when absent (tests inject fakes). */
   storeClients?: StoreClients;
+  /** Coupon and promotion code writes; resolved from the billing connectors when absent. */
+  promotionCodes?: PromotionCodeIssuer | null;
 };
 
-export async function runStripeEventJob(deps: JobDeps, eventId: string) {
-  const outcome = await processStripeEvent(
-    {
-      db: deps.db,
-      gateway: deps.gateway,
-      now: deps.now,
-      installCheckClickId: installCheckClickId(deps.authSecret),
-    },
-    eventId,
-  );
-  if (outcome.result === "earned" && typeof outcome.entryId === "string") {
-    await deps.jobs.send(
-      QUEUES.notification,
-      { type: "commission_earned", entryId: outcome.entryId },
-      { singletonKey: `earned:${outcome.entryId}` },
-    );
-  }
-  if (outcome.result === "reversed" && typeof outcome.entryId === "string") {
-    const [event] = await deps.db
-      .select({ type: stripeEvents.type })
-      .from(stripeEvents)
-      .where(eq(stripeEvents.id, eventId));
-    await deps.jobs.send(
-      QUEUES.notification,
-      {
-        type: "commission_reversed",
-        entryId: outcome.entryId,
-        reason: event?.type.startsWith("charge.dispute") ? "dispute" : "refund",
-      },
-      { singletonKey: `reversed:${outcome.entryId}` },
-    );
-  }
-  return outcome;
+/** What a billing connector's queue work runs with: the whole provider environment. */
+function billingJobDeps(deps: JobDeps): BillingJobDeps<ReturnType<typeof resolveProviderEnv>> {
+  return {
+    db: deps.db,
+    env: resolveProviderEnv(deps.authSecret, deps.env),
+    jobs: deps.jobs,
+    fetch: deps.fetch,
+    now: deps.now,
+  };
+}
+
+async function promotionCodes(deps: JobDeps): Promise<PromotionCodeIssuer | null> {
+  if (deps.promotionCodes !== undefined) return deps.promotionCodes;
+  return promotionCodeIssuer({ db: deps.db, env: resolveProviderEnv(deps.authSecret, deps.env) });
 }
 
 export async function runApproveDueJob(deps: JobDeps) {
@@ -130,25 +108,7 @@ export async function runPayoutScheduleJob(deps: JobDeps) {
 export async function runPayoutSyncJob(deps: JobDeps) {
   return syncSubmittedPayouts({
     db: deps.db,
-    env: {
-      AUTH_SECRET: deps.authSecret,
-      PREVIOUS_AUTH_SECRET: undefined,
-      PAYPAL_CLIENT_ID: process.env.PAYPAL_CLIENT_ID || undefined,
-      PAYPAL_CLIENT_SECRET: process.env.PAYPAL_CLIENT_SECRET || undefined,
-      PAYPAL_WEBHOOK_ID: process.env.PAYPAL_WEBHOOK_ID || undefined,
-      PAYPAL_MODE:
-        process.env.PAYPAL_MODE === "live" || process.env.PAYPAL_MODE === "sandbox"
-          ? process.env.PAYPAL_MODE
-          : undefined,
-      WISE_API_TOKEN: process.env.WISE_API_TOKEN || undefined,
-      WISE_PROFILE_ID: process.env.WISE_PROFILE_ID || undefined,
-      WISE_SCA_PRIVATE_KEY: process.env.WISE_SCA_PRIVATE_KEY || undefined,
-      WISE_SOURCE_CURRENCY: process.env.WISE_SOURCE_CURRENCY || undefined,
-      WISE_MODE:
-        process.env.WISE_MODE === "live" || process.env.WISE_MODE === "sandbox"
-          ? process.env.WISE_MODE
-          : undefined,
-    },
+    env: resolveProviderEnv(deps.authSecret, deps.env),
     jobs: deps.jobs,
     fetch: deps.fetch,
     now: deps.now,
@@ -156,19 +116,14 @@ export async function runPayoutSyncJob(deps: JobDeps) {
 }
 
 /**
- * Runs a billing provider's periodic reconciliation (App Store notification history, Google Play
- * voided purchases and renewals): whichever connector owns the queue.
+ * Runs a billing connector's queue work: its periodic reconciliation (App Store notification
+ * history, Google Play voided purchases and renewals) or its event inbox (Stripe events).
  */
-export async function runBillingSyncJob(deps: JobDeps, queue: QueueName) {
-  const connector = billingConnectors().find((candidate) => candidate.sync?.queue === queue);
-  if (!connector?.sync) throw new Error(`no billing connector reconciles ${queue}`);
-  return connector.sync.run({
-    db: deps.db,
-    authSecret: deps.authSecret,
-    jobs: deps.jobs,
-    fetch: deps.fetch,
-    now: deps.now,
-  });
+export async function runBillingQueueJob(deps: JobDeps, queue: QueueName, data: unknown) {
+  const connector = billingConnectorForQueue(queue);
+  if (connector?.inbox?.queue === queue) return connector.inbox.process(billingJobDeps(deps), data);
+  if (connector?.sync?.queue === queue) return connector.sync.run(billingJobDeps(deps));
+  throw new Error(`no billing connector works ${queue}`);
 }
 
 /** Refreshes the display currency's reference rates daily; nothing is fetched until one is chosen. */
@@ -193,27 +148,15 @@ export async function runWebhookDeliveryJob(deps: JobDeps) {
   });
 }
 
-/**
- * Re-enqueues Stripe events that were recorded but never picked up (e.g. the enqueue failed).
- * Failed events are retried by pg-boss and then left for a manual retry from the admin UI.
- */
+/** Re-enqueues billing events recorded but never picked up; prunes rate limits and nonces. */
 export async function runMaintenanceJob(deps: JobDeps) {
-  const stale = await deps.db
-    .select({ id: stripeEvents.id })
-    .from(stripeEvents)
-    .where(
-      and(
-        eq(stripeEvents.status, "received"),
-        lt(stripeEvents.receivedAt, new Date(deps.now().getTime() - 5 * 60 * 1000)),
-      ),
-    )
-    .limit(100);
-  for (const event of stale) {
-    await deps.jobs.send(QUEUES.stripeEvent, { eventId: event.id }, { singletonKey: event.id });
+  let requeued = 0;
+  for (const connector of billingConnectors()) {
+    if (connector.inbox) requeued += await connector.inbox.requeueStale(billingJobDeps(deps));
   }
   await pruneRateLimits(deps.db, deps.now());
   await pruneNetworkNonces(deps.db, deps.now());
-  return { requeued: stale.length };
+  return { requeued };
 }
 
 async function activeNetworkConfig(deps: JobDeps): Promise<NetworkConfig | null> {
@@ -245,7 +188,7 @@ export async function runNetworkSyncJob(deps: JobDeps) {
 
 /** Closes programs past their end date. */
 export async function runProgramSweepJob(deps: JobDeps) {
-  const result = await sweepPrograms(deps.db, deps.account, deps.now());
+  const result = await sweepPrograms(deps.db, await promotionCodes(deps), deps.now());
   for (const programId of result.endedProgramIds) {
     await queueProgramEndedEmails(deps.db, deps.jobs, programId);
     // Their store offers come down too.
@@ -261,7 +204,7 @@ export async function runStoreOfferSyncJob(deps: JobDeps, data: unknown) {
   if (typeof programId !== "string") throw new Error("store-offer-sync job without a programId");
   const clients =
     deps.storeClients ??
-    (await resolveStoreClients(deps.db, storeClientsEnvFromProcess(deps.authSecret), {
+    (await resolveStoreClients(deps.db, resolveProviderEnv(deps.authSecret, deps.env), {
       fetch: deps.fetch,
       now: deps.now,
     }));
@@ -289,24 +232,16 @@ export async function runNetworkReportJob(deps: JobDeps) {
   });
 }
 
-function stripeEventId(data: unknown): string {
-  if (typeof data === "object" && data !== null && "eventId" in data) {
-    const { eventId } = data;
-    if (typeof eventId === "string") return eventId;
-  }
-  throw new Error("stripe-event job without an eventId");
-}
-
 /** Which handler runs each queue's jobs. */
 export function createJobHandlers(deps: JobDeps): JobHandlers {
   return {
-    [QUEUES.stripeEvent]: (data) => runStripeEventJob(deps, stripeEventId(data)),
+    [QUEUES.stripeEvent]: (data) => runBillingQueueJob(deps, QUEUES.stripeEvent, data),
     [QUEUES.approveDue]: () => runApproveDueJob(deps),
     [QUEUES.payoutBatch]: () => runPayoutBatchJob(deps),
     [QUEUES.payoutSchedule]: () => runPayoutScheduleJob(deps),
     [QUEUES.payoutSync]: () => runPayoutSyncJob(deps),
-    [QUEUES.appleIapSync]: () => runBillingSyncJob(deps, QUEUES.appleIapSync),
-    [QUEUES.googlePlaySync]: () => runBillingSyncJob(deps, QUEUES.googlePlaySync),
+    [QUEUES.appleIapSync]: (data) => runBillingQueueJob(deps, QUEUES.appleIapSync, data),
+    [QUEUES.googlePlaySync]: (data) => runBillingQueueJob(deps, QUEUES.googlePlaySync, data),
     [QUEUES.exchangeRates]: () => runExchangeRatesJob(deps),
     [QUEUES.storeInfoSync]: () => runStoreInfoSyncJob(deps),
     [QUEUES.webhookDelivery]: () => runWebhookDeliveryJob(deps),

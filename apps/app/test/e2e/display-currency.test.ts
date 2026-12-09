@@ -71,8 +71,7 @@ describe.skipIf(!hasTestDatabase)("display currency", () => {
 
   const jobDeps = (): JobDeps => ({
     db,
-    gateway: null,
-    account: null,
+    promotionCodes: null,
     network: null,
     mailer: null,
     appUrl: null,

@@ -1,3 +1,4 @@
+import { currencyExponent } from "@betterrewards/core";
 import type { AppleDecodedTransaction } from "./jws";
 
 export {
@@ -55,29 +56,6 @@ export {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLICK_ID_PATTERN = /^clk_([0-9a-f]{32})$/;
-
-/** ISO 4217 zero-decimal currencies (1 minor unit = 1 major unit = 1000 milliunits). */
-const ZERO_DECIMAL_CURRENCIES = new Set([
-  "bif",
-  "clp",
-  "djf",
-  "gnf",
-  "jpy",
-  "kmf",
-  "krw",
-  "mga",
-  "pyg",
-  "rwf",
-  "ugx",
-  "vnd",
-  "vuv",
-  "xaf",
-  "xof",
-  "xpf",
-]);
-
-/** ISO 4217 three-decimal currencies (1 minor unit = 1/1000 major unit = 1 milliunit). */
-const THREE_DECIMAL_CURRENCIES = new Set(["bhd", "jod", "kwd", "omr", "tnd"]);
 
 export type AppleNotificationType =
   | "TEST"
@@ -137,10 +115,7 @@ export function appleCustomerKey(originalTransactionId: string): string {
  * Stripe / ISO 4217 conventions (e.g. 9990 USD -> 999 cents, 1000000 JPY -> 1000 yen).
  */
 export function appleMilliunitsToMinor(priceMilliunits: number, currency = "usd"): number {
-  const code = currency.trim().toLowerCase();
-  if (ZERO_DECIMAL_CURRENCIES.has(code)) return Math.round(priceMilliunits / 1000);
-  if (THREE_DECIMAL_CURRENCIES.has(code)) return Math.round(priceMilliunits);
-  return Math.round(priceMilliunits / 10);
+  return Math.round(priceMilliunits / 10 ** (3 - currencyExponent(currency)));
 }
 
 /** Maps an App Store Server Notification V2 type (and subtype) into a ledger action. */

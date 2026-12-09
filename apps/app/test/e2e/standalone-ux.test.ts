@@ -15,6 +15,7 @@ import {
   webhookDeliveries,
   webhookEndpoints,
 } from "~/server/db/schema/index";
+import { writeStripePermissions } from "~/server/billing/providers/stripe/credentials";
 import { getAdminOnboardingStatus } from "~/server/services/onboarding";
 import { applyToProgram, createPartner, setPartnerStatus } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
@@ -121,15 +122,11 @@ describe.skipIf(!hasTestDatabase)("standalone UX fixes", () => {
   });
 
   it("counts Stripe as connected once the permission check verifies the webhook", async () => {
-    await db.update(settings).set({
-      stripePermissions: { keyValid: true, webhookVerified: false },
-    });
-    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(false);
+    await writeStripePermissions(db, { keyValid: true, webhookVerified: false });
+    expect((await getAdminOnboardingStatus(db)).billingProviders.stripe).toBe(false);
 
-    await db.update(settings).set({
-      stripePermissions: { keyValid: true, webhookVerified: true },
-    });
-    expect((await getAdminOnboardingStatus(db)).stripeDone).toBe(true);
+    await writeStripePermissions(db, { keyValid: true, webhookVerified: true });
+    expect((await getAdminOnboardingStatus(db)).billingProviders.stripe).toBe(true);
   });
 
   it("filters partners by search query (name, email, code) and programId", async () => {
