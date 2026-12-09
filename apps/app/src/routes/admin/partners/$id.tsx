@@ -18,7 +18,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { EntriesTable } from "~/components/entries-table";
-import { formatDate } from "~/lib/format";
+import { formatDate, useDisplayTimeZone } from "~/lib/format";
 import { partnerShortLink } from "~/lib/links";
 import {
   addReferralCodeFn,
@@ -40,6 +40,7 @@ function PartnerPage() {
   const tpp = useTranslations("partnerProfile");
   const tc = useTranslations("common");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { partner, program } = data;
   const { run, pending } = useAction();
@@ -486,8 +487,8 @@ function PartnerPage() {
 
       <p className="mt-3 text-xs text-muted-foreground">
         {isPending
-          ? t("appliedOn", { date: formatDate(partner.createdAt, locale, "UTC") })
-          : t("joinedOn", { date: formatDate(partner.createdAt, locale, "UTC") })}
+          ? t("appliedOn", { date: formatDate(partner.createdAt, locale, timeZone) })
+          : t("joinedOn", { date: formatDate(partner.createdAt, locale, timeZone) })}
       </p>
     </>
   );

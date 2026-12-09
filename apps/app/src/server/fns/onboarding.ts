@@ -19,6 +19,7 @@ import {
 } from "../services/network";
 import { stripeConnectionView } from "../services/stripe-setup";
 import {
+  announceReadyApplications,
   completeAdminOnboarding,
   completePartnerOnboarding,
   getAdminOnboardingStatus,
@@ -50,6 +51,7 @@ export const getAdminOnboardingStatusFn = createServerFn({ method: "GET" }).hand
       programDone: true,
       installDone: true,
       attributionDone: true,
+      mobileEventsDone: true,
       payoutsDone: true,
       requiredComplete: true,
       launchReady: true,
@@ -191,6 +193,7 @@ export const getPartnerOnboardingStatusFn = createServerFn({ method: "GET" }).ha
     return {
       needsOnboarding: false,
       reviewRequired: false,
+      requireProof: false,
       profileDone: true,
       programDone: true,
       payoutDone: true,
@@ -356,7 +359,10 @@ export const savePartnerProfileFn = createServerFn({ method: "POST" })
   .validator(partnerProfileInputSchema)
   .handler(async ({ data }) => {
     const user = await requireUser();
-    await savePartnerProfile(getContext().db, user.id, data);
+    const ctx = getContext();
+    await savePartnerProfile(ctx.db, user.id, data);
+    // The owner hears about an application only once it has what they need to decide.
+    await announceReadyApplications(ctx.db, ctx.jobs, user.id);
     return { ok: true } as const;
   });
 

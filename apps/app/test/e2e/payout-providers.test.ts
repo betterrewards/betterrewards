@@ -264,7 +264,8 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
     );
     const savedAlipay = await getPayeeDetails(db, AUTH_SECRET, "usr_filter");
     expect(savedAlipay?.method).toBe("alipay");
-    expect(savedAlipay?.details).toContain("Alipay (CNY)");
+    // The method is shown next to it ("Alipay (CNY)"), so the summary is the account itself.
+    expect(savedAlipay?.details).toBe("13800138000 · San Zhang");
     expect(savedAlipay?.structured).toMatchObject({
       kind: "alipay",
       legalNamePinyin: "San Zhang",

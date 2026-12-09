@@ -167,7 +167,7 @@ function PartnerOnboardingPage() {
         ? tpr("firstPayment")
         : program.durationKind === "lifetime"
           ? tpr("lifetime")
-          : `${program.durationMonths} ${tpr("months")}`;
+          : tpr("monthsCount", { months: Number(program.durationMonths) });
     return `${rate} · ${duration}`;
   };
 
@@ -193,7 +193,7 @@ function PartnerOnboardingPage() {
             initialProfile={data.profile}
             submitLabel={t("saveAndContinue")}
             requireDetails={data.status.reviewRequired}
-            requireProof={data.status.reviewRequired}
+            requireProof={data.status.requireProof}
             onSaved={() => {
               // Partners who applied on the join page skip straight past the program step.
               void router

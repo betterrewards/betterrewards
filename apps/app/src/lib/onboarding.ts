@@ -10,15 +10,47 @@ export const CHANNEL_KINDS = [
   "linkedin",
   "podcast",
   "community",
+  "xiaohongshu",
+  "douyin",
+  "bilibili",
+  "wechat",
+  "wechat_channels",
+  "weibo",
+  "zhihu",
   "other",
 ] as const;
 
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];
 
+/** Platforms most Chinese-speaking creators post on: listed first in Chinese. */
+const CHINESE_CHANNELS: readonly ChannelKind[] = [
+  "xiaohongshu",
+  "douyin",
+  "bilibili",
+  "wechat",
+  "wechat_channels",
+  "weibo",
+  "zhihu",
+];
+
+/** The channel choices in the order a reader of `locale` looks for them. */
+export function channelKindsFor(locale: string): ChannelKind[] {
+  const chinese = CHANNEL_KINDS.filter((kind) => CHINESE_CHANNELS.includes(kind));
+  const rest = CHANNEL_KINDS.filter((kind) => !CHINESE_CHANNELS.includes(kind) && kind !== "other");
+  return [...(locale.startsWith("zh") ? [...chinese, ...rest] : [...rest, ...chinese]), "other"];
+}
+
 const CHANNEL_HOSTS: [ChannelKind, RegExp][] = [
   ["youtube", /(^|\.)(youtube\.com|youtu\.be)$/],
   ["x", /(^|\.)(x\.com|twitter\.com)$/],
   ["tiktok", /(^|\.)tiktok\.com$/],
+  ["xiaohongshu", /(^|\.)(xiaohongshu\.com|xhslink\.com)$/],
+  ["douyin", /(^|\.)(douyin\.com|iesdouyin\.com)$/],
+  ["bilibili", /(^|\.)(bilibili\.com|b23\.tv)$/],
+  ["wechat_channels", /(^|\.)channels\.weixin\.qq\.com$/],
+  ["wechat", /(^|\.)(mp\.weixin\.qq\.com|weixin\.qq\.com)$/],
+  ["weibo", /(^|\.)(weibo\.com|weibo\.cn)$/],
+  ["zhihu", /(^|\.)zhihu\.com$/],
   ["instagram", /(^|\.)instagram\.com$/],
   ["linkedin", /(^|\.)linkedin\.com$/],
   [

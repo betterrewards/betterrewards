@@ -186,8 +186,11 @@ export function button(label: string, url: string, accent: string = C.cobalt): s
 }
 
 /** "Button not working?" plain link, for sign-in emails. */
-export function fallbackLink(url: string): string {
-  return `<p style="margin:18px 0 6px;font-family:${FONT.sans};font-size:13px;line-height:18px;color:${C.muted}">Button not working? Paste this link into your browser:</p>
+export function fallbackLink(
+  url: string,
+  label = "Button not working? Paste this link into your browser:",
+): string {
+  return `<p style="margin:18px 0 6px;font-family:${FONT.sans};font-size:13px;line-height:18px;color:${C.muted}">${e(label)}</p>
 <p style="margin:0 0 6px;padding:10px 12px;background:${C.page};border-radius:10px;font-family:${FONT.mono};font-size:12px;line-height:18px;color:${C.ink};word-break:break-all">${e(url)}</p>`;
 }
 
@@ -219,7 +222,10 @@ export function renderEmailShell(opts: {
   brand: EmailBrand;
   html: string;
   subject?: string;
+  /** The recipient's language: the footer and `<html lang>` follow it. */
+  locale?: "en" | "zh";
 }): string {
+  const zh = opts.locale === "zh";
   const name = opts.brand.name?.trim() || "";
   const site = opts.brand.website?.trim() || "";
   const poweredBy = opts.brand.poweredBy !== false;
@@ -237,12 +243,12 @@ export function renderEmailShell(opts: {
 
   const footer = [
     poweredBy
-      ? `<p style="margin:0;font-family:${FONT.sans};font-size:14px;line-height:22px;color:${C.muted}">Partner program powered by <a href="https://betterrewards.network" style="font-family:${FONT.serif};font-size:18px;color:${C.ink};text-decoration:underline;text-decoration-color:${C.lineStrong};text-underline-offset:3px">betterrewards.network</a></p>`
+      ? `<p style="margin:0;font-family:${FONT.sans};font-size:14px;line-height:22px;color:${C.muted}">${zh ? "推广计划由 " : "Partner program powered by "}<a href="https://betterrewards.network" style="font-family:${FONT.serif};font-size:18px;color:${C.ink};text-decoration:underline;text-decoration-color:${C.lineStrong};text-underline-offset:3px">betterrewards.network</a>${zh ? " 提供支持" : ""}</p>`
       : "",
   ].join("");
 
   return `<!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="${zh ? "zh-CN" : "en"}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

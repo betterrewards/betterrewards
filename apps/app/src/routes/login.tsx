@@ -142,15 +142,19 @@ function LoginPage() {
           </div>
           <div className="hidden max-w-[520px] flex-col gap-5 lg:flex">
             <span className="text-xs font-medium tracking-[0.3em] uppercase">
-              {brand.name ? t("heroEyebrowBrand", { name: brand.name }) : t("heroEyebrow")}
+              {setup
+                ? t("setupEyebrow")
+                : brand.name
+                  ? t("heroEyebrowBrand", { name: brand.name })
+                  : t("heroEyebrow")}
             </span>
             <p className="m-0 font-display text-[clamp(56px,5.6vw,80px)] leading-[0.9] tracking-[-0.015em]">
-              {t("heroTitle1")}
+              {setup ? t("setupTitle1") : t("heroTitle1")}
               <br />
-              {t("heroTitle2")}
+              {setup ? t("setupTitle2") : t("heroTitle2")}
             </p>
             <p className="m-0 max-w-[420px] text-base leading-relaxed">
-              {options.google ? t("heroLead") : t("heroLeadEmail")}
+              {setup ? t("setupLead") : options.google ? t("heroLead") : t("heroLeadEmail")}
             </p>
           </div>
           <div className="mt-auto hidden items-center justify-between gap-6 rounded-full bg-[#16321c]/80 py-3 pr-6 pl-5 text-[11px] font-medium tracking-[0.16em] uppercase lg:flex">

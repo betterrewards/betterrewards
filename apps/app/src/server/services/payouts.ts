@@ -135,7 +135,15 @@ export async function queueMissingMethodEmails(
  */
 export async function createPayoutBatch(
   db: Database,
-  input: { actorUserId: string | null; now: Date },
+  input: {
+    actorUserId: string | null;
+    now: Date;
+    /**
+     * Pays just this partner, even below the minimum payout: the owner's call ("pay anyway"),
+     * e.g. a creator who is leaving or a first payout to build trust.
+     */
+    onlyPartnerId?: string;
+  },
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
     // Serialize batch creation so two runs cannot claim the same entries.
@@ -147,8 +155,12 @@ export async function createPayoutBatch(
       ...new Set(entries.map((entry) => entry.partnerId)),
     ]);
     const plan = buildPayoutBatch({
-      entries: entries.filter((entry) => canBePaid.has(entry.partnerId)),
-      minimumByCurrency: config?.payoutMinimums ?? {},
+      entries: entries.filter(
+        (entry) =>
+          canBePaid.has(entry.partnerId) &&
+          (!input.onlyPartnerId || entry.partnerId === input.onlyPartnerId),
+      ),
+      minimumByCurrency: input.onlyPartnerId ? {} : (config?.payoutMinimums ?? {}),
     });
     if (plan.payouts.length === 0) return null;
 
@@ -172,7 +184,11 @@ export async function createPayoutBatch(
       actorUserId: input.actorUserId,
       subjectType: "payout_batch",
       subjectId: batchId,
-      data: { payouts: plan.payouts.length, carriedOver: plan.carriedOver },
+      data: {
+        payouts: plan.payouts.length,
+        carriedOver: plan.carriedOver,
+        ...(input.onlyPartnerId ? { onlyPartnerId: input.onlyPartnerId, belowMinimum: true } : {}),
+      },
     });
     return batchId;
   });

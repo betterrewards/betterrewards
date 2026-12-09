@@ -75,6 +75,21 @@ export async function runStripeEventJob(deps: JobDeps, eventId: string) {
       { singletonKey: `earned:${outcome.entryId}` },
     );
   }
+  if (outcome.result === "reversed" && typeof outcome.entryId === "string") {
+    const [event] = await deps.db
+      .select({ type: stripeEvents.type })
+      .from(stripeEvents)
+      .where(eq(stripeEvents.id, eventId));
+    await deps.jobs.send(
+      QUEUES.notification,
+      {
+        type: "commission_reversed",
+        entryId: outcome.entryId,
+        reason: event?.type.startsWith("charge.dispute") ? "dispute" : "refund",
+      },
+      { singletonKey: `reversed:${outcome.entryId}` },
+    );
+  }
   return outcome;
 }
 

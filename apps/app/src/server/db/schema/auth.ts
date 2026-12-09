@@ -14,6 +14,8 @@ export const users = pgTable("users", {
   image: text("image"),
   role: userRole("role").notNull().default("partner"),
   onboardingCompletedAt: timestamptz("onboarding_completed_at"),
+  /** The language the person last used the app in ("en" | "zh"): their emails follow it. */
+  locale: text("locale"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

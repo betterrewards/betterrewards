@@ -109,7 +109,7 @@ function ProgramsPage() {
                     ? t("firstPayment")
                     : program.durationKind === "lifetime"
                       ? t("lifetime")
-                      : `${program.durationMonths} ${t("months")}`}
+                      : t("monthsCount", { months: Number(program.durationMonths) })}
                 </dd>
               </div>
               <div>

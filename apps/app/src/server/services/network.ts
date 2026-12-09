@@ -1,3 +1,4 @@
+import { liveDiscountProgramIds, shownDiscountBps } from "./discount-live";
 import { randomBytes } from "node:crypto";
 import {
   availablePayeeMethods,
@@ -619,6 +620,7 @@ export async function listingsToPublish(db: Database, at = new Date()): Promise<
     )
     .orderBy(asc(programs.createdAt))
     .limit(100);
+  const liveDiscounts = await liveDiscountProgramIds(db, rows);
   return rows.map((program) => ({
     programId: program.id,
     name: program.name,
@@ -637,7 +639,8 @@ export async function listingsToPublish(db: Database, at = new Date()): Promise<
         : { kind: program.durationKind },
     holdDays: program.holdDays,
     attributionWindowDays: program.attributionWindowDays,
-    discountBps: program.discountBps && program.discountBps > 0 ? program.discountBps : null,
+    // Only a discount checkout can give is listed (see discount-live).
+    discountBps: shownDiscountBps(program, liveDiscounts),
     appleOffer: Boolean(program.appleOfferId?.trim()),
     googlePlayOffer: Boolean(program.googlePlayOfferId?.trim()),
     landingUrl: program.destinationUrl,

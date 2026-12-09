@@ -25,7 +25,7 @@ const SNIPPET_WATCH_MS = 2 * 60_000;
 const PAYMENT_WATCH_MS = 15 * 60_000;
 const POLL_MS = 3000;
 
-function CodeBlock({ code }: { code: string }) {
+export function CodeBlock({ code }: { code: string }) {
   const tc = useTranslations("common");
   const [copied, setCopied] = useState(false);
   return (

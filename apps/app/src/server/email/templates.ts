@@ -1,3 +1,4 @@
+import type { Locale } from "../../i18n/messages";
 import type { EmailMessage } from "./mailer";
 import {
   button,
@@ -16,14 +17,20 @@ import {
 } from "./email-ui";
 
 /*
- * Transactional emails. `html` is the inside of the card: brandEmail() (./brand) puts it in
- * the shell from ./email-ui (the company's logo and name, the footer) before it is sent.
+ * Transactional emails, in the recipient's language (English or Chinese). `html` is the inside
+ * of the card: brandEmail() (./brand) puts it in the shell from ./email-ui (the company's logo
+ * and name, the footer) before it is sent.
  */
 
-const longDate = (date: Date) =>
-  new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(date);
+const DATE_FORMATS: Record<Locale, Intl.DateTimeFormat> = {
+  en: new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }),
+  zh: new Intl.DateTimeFormat("zh-CN", { dateStyle: "long", timeZone: "UTC" }),
+};
+
+export const longDate = (date: Date, locale: Locale = "en") => DATE_FORMATS[locale].format(date);
 
 function message(
+  locale: Locale,
   to: string,
   subject: string,
   html: string[],
@@ -34,11 +41,13 @@ function message(
     subject,
     html: html.filter(Boolean).join("\n"),
     text: text.filter((l): l is string => typeof l === "string").join("\n"),
+    locale,
   };
 }
 
 /** Plain-text version of label/value rows. */
-const textRows = (items: Row[]) => items.map((r) => `${r.label}: ${r.value}`);
+const textRows = (items: Row[], locale: Locale) =>
+  items.map((r) => `${r.label}${locale === "zh" ? "：" : ": "}${r.value}`);
 
 /** Sign-in email for better-auth's magic link plugin. Keep the expiry in sync with the plugin. */
 export function magicLinkEmail(input: {
@@ -47,10 +56,40 @@ export function magicLinkEmail(input: {
   expiresInMinutes: number;
   /** The company running this instance, once the owner has named it. */
   brandName?: string;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
   const brandName = input.brandName?.trim();
+  if (locale === "zh") {
+    const expiry = `链接只能使用一次，${input.expiresInMinutes} 分钟内有效。`;
+    const subject = brandName ? `登录 ${brandName}` : "你的登录链接";
+    return message(
+      locale,
+      input.to,
+      subject,
+      [
+        preheader(`你的登录链接。${expiry}`),
+        eyebrow("登录"),
+        title(brandName ? `登录 ${brandName}。` : "你的登录链接。"),
+        paragraph(`点击下面的按钮即可登录。${expiry}`),
+        button("登录", input.url),
+        fallbackLink(input.url, "按钮打不开？把这个链接复制到浏览器里打开："),
+        finePrint("不是你本人操作？忽略这封邮件即可，没有这个链接谁也登录不了。"),
+      ],
+      [
+        subject,
+        "",
+        `打开下面的链接即可登录。${expiry}`,
+        "",
+        input.url,
+        "",
+        "不是你本人操作？忽略这封邮件即可。",
+      ],
+    );
+  }
   const expiry = `It works once and expires in ${input.expiresInMinutes} minutes.`;
   return message(
+    locale,
     input.to,
     brandName ? `Sign in to ${brandName}` : "Your sign-in link",
     [
@@ -76,14 +115,34 @@ export function magicLinkEmail(input: {
   );
 }
 
-/** To the owner and admins: someone applied through the join page. */
+/** To the owner and admins: someone applied through the join page and finished their profile. */
 export function partnerAppliedEmail(input: {
   to: string;
   partnerName: string;
   programName: string;
   url: string;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  if (locale === "zh") {
+    return message(
+      locale,
+      input.to,
+      `新的推广者申请：${input.partnerName}`,
+      [
+        preheader(`${input.partnerName} 申请加入 ${input.programName}。`),
+        eyebrow("新申请", "sun"),
+        title(`${input.partnerName} 想加入。`),
+        paragraph(
+          `${input.partnerName} 申请加入 ${input.programName}，资料已填写完整。通过后对方会立刻拿到推广链接。`,
+        ),
+        button("审核申请", input.url),
+      ],
+      [`${input.partnerName} 申请加入 ${input.programName}。`, "", `审核申请：${input.url}`],
+    );
+  }
   return message(
+    locale,
     input.to,
     `New partner application: ${input.partnerName}`,
     [
@@ -108,9 +167,32 @@ export function networkApplicationsEmail(input: {
   to: string;
   count: number;
   url: string;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  if (locale === "zh") {
+    return message(
+      locale,
+      input.to,
+      `来自网络目录的 ${input.count} 份新推广者申请`,
+      [
+        preheader(`来自网络目录的 ${input.count} 份新推广者申请。`),
+        eyebrow("来自网络目录", "sun"),
+        title(`${input.count} 份新申请。`),
+        paragraph("推广者在目录里找到了你公开的推广计划并提交了申请。"),
+        callout("你通过申请、对方同意后，才会共享邮箱。", "info"),
+        button("审核申请", input.url),
+      ],
+      [
+        `来自网络目录的 ${input.count} 份新推广者申请。你通过申请、对方同意后，才会共享邮箱。`,
+        "",
+        `审核申请：${input.url}`,
+      ],
+    );
+  }
   const n = input.count === 1 ? "application" : "applications";
   return message(
+    locale,
     input.to,
     `${input.count} new partner ${n} from the network`,
     [
@@ -139,33 +221,93 @@ export function partnerApprovedEmail(input: {
   referralLink?: string | null;
   shortLink?: string | null;
   promotionCode?: string | null;
+  /** The partner's own code, to type into the app when the program sells in an app. */
+  referralCode?: string | null;
+  /** The program's terms in a few words, e.g. "20% · 12 months". */
+  terms?: string | null;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  const zh = locale === "zh";
   const details: Row[] = [
-    ...(input.referralLink
-      ? [
-          {
-            label: "Your referral link",
-            value: input.referralLink,
-            kind: "link" as const,
-            href: input.referralLink,
-          },
-        ]
-      : []),
+    ...(input.terms ? [{ label: zh ? "佣金" : "Commission", value: input.terms }] : []),
     ...(input.shortLink
       ? [
           {
-            label: "Short link",
+            label: zh ? "推广链接（推荐用这个）" : "Your link (use this one)",
             value: input.shortLink,
             kind: "link" as const,
             href: input.shortLink,
           },
         ]
       : []),
-    ...(input.promotionCode
-      ? [{ label: "Code for your audience", value: input.promotionCode, kind: "code" as const }]
+    ...(input.referralLink
+      ? [
+          {
+            label: input.shortLink
+              ? zh
+                ? "网页链接"
+                : "Website link"
+              : zh
+                ? "你的推广链接"
+                : "Your referral link",
+            value: input.referralLink,
+            kind: "link" as const,
+            href: input.referralLink,
+          },
+        ]
       : []),
+    ...(input.promotionCode
+      ? [
+          {
+            label: zh ? "粉丝专属优惠码" : "Code for your audience",
+            value: input.promotionCode,
+            kind: "code" as const,
+          },
+        ]
+      : input.referralCode
+        ? [
+            {
+              label: zh ? "你的推荐码" : "Your referral code",
+              value: input.referralCode,
+              kind: "code" as const,
+            },
+          ]
+        : []),
   ];
+  if (zh) {
+    return message(
+      locale,
+      input.to,
+      `欢迎加入 ${input.programName}`,
+      [
+        preheader(`你已通过审核，${input.programName} 批准了你的推广者账号。`),
+        eyebrow("审核通过", "success"),
+        title(`欢迎加入 ${input.programName}。`),
+        paragraph(
+          `${input.name}，你好！${input.programName} 已通过你的申请。下面这些可以直接分享：`,
+        ),
+        rows(details),
+        paragraph(
+          "下一步：发一条带链接的内容，第一位粉丝付款后你会收到邮件。用这个邮箱登录即可随时查看点击、佣金和打款。",
+          {
+            muted: true,
+            size: 15,
+          },
+        ),
+        button("打开推广者门户", input.url),
+      ],
+      [
+        `${input.name}，你好！${input.programName} 已通过你的申请。`,
+        ...textRows(details, locale),
+        "用这个邮箱登录即可查看点击、佣金和打款。",
+        "",
+        `打开推广者门户：${input.url}`,
+      ],
+    );
+  }
   return message(
+    locale,
     input.to,
     `Welcome to ${input.programName}`,
     [
@@ -176,15 +318,15 @@ export function partnerApprovedEmail(input: {
         `Hi ${input.name}, ${input.programName} approved your partner account. Here’s what to share:`,
       ),
       rows(details),
-      paragraph("Sign in with this email to see your clicks, commissions and payouts.", {
-        muted: true,
-        size: 15,
-      }),
+      paragraph(
+        "Next: post something with your link. You get an email when your first customer pays. Sign in with this email to see your clicks, commissions and payouts.",
+        { muted: true, size: 15 },
+      ),
       button("Open your partner portal", input.url),
     ],
     [
       `Hi ${input.name}, you're in: ${input.programName} approved your partner account.`,
-      ...textRows(details),
+      ...textRows(details, locale),
       "Sign in with this email to see your clicks, commissions and payouts.",
       "",
       `Open your partner portal: ${input.url}`,
@@ -198,8 +340,29 @@ export function partnerRejectedEmail(input: {
   name: string;
   programName: string;
   reason?: string | null;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  if (locale === "zh") {
+    return message(
+      locale,
+      input.to,
+      `你对 ${input.programName} 的申请结果`,
+      [
+        preheader(`${input.programName} 的申请有了结果。`),
+        eyebrow("申请结果"),
+        title("这次没有通过。"),
+        paragraph(`${input.name}，你好。${input.programName} 暂时没有通过你的推广者申请。`),
+        input.reason ? quote(input.reason, `${input.programName} 的说明`) : "",
+      ],
+      [
+        `${input.name}，你好。${input.programName} 暂时没有通过你的推广者申请。`,
+        input.reason ? `说明：${input.reason}` : null,
+      ],
+    );
+  }
   return message(
+    locale,
     input.to,
     `Your application to ${input.programName}`,
     [
@@ -225,10 +388,49 @@ export function partnerInvitedEmail(input: {
   businessName: string;
   programName: string;
   url: string;
+  /** The program's terms in a few words, e.g. "20% · 12 months". */
+  terms?: string | null;
+  /** What the audience gets, e.g. "10% off the first month". */
+  discount?: string | null;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
   const from = input.businessName || input.programName;
+  const zh = locale === "zh";
+  const details: Row[] = [
+    ...(input.terms ? [{ label: zh ? "佣金" : "Commission", value: input.terms }] : []),
+    ...(input.discount
+      ? [{ label: zh ? "粉丝优惠" : "Your audience gets", value: input.discount }]
+      : []),
+  ];
+  if (zh) {
+    const hi = input.name ? `${input.name}，你好！` : "你好！";
+    return message(
+      locale,
+      input.to,
+      `${from} 邀请你加入推广计划`,
+      [
+        preheader(`把 ${from} 推荐给你的受众，按成交拿佣金。`),
+        eyebrow("邀请", "sun"),
+        title(`${from} 邀请你。`),
+        paragraph(
+          `${hi}${from} 邀请你加入「${input.programName}」推广计划，推荐来的客户付款后你就能拿佣金。`,
+        ),
+        details.length > 0 ? rows(details) : "",
+        button("查看计划并申请", input.url),
+        finePrint("你收到这封邮件，是因为对方添加了你的邮箱。如果与你无关，忽略即可。"),
+      ],
+      [
+        `${hi}${from} 邀请你加入「${input.programName}」推广计划，推荐来的客户付款后你就能拿佣金。`,
+        ...textRows(details, locale),
+        "",
+        `查看计划并申请：${input.url}`,
+      ],
+    );
+  }
   const hi = `Hi${input.name ? ` ${input.name}` : ""}`;
   return message(
+    locale,
     input.to,
     `${from} invited you to its partner program`,
     [
@@ -238,6 +440,7 @@ export function partnerInvitedEmail(input: {
       paragraph(
         `${hi}, ${from} would like you to join the ${input.programName} partner program and earn commission on the customers you refer.`,
       ),
+      details.length > 0 ? rows(details) : "",
       button("See the program", input.url),
       finePrint(
         "You got this email because they added your address. If it isn’t for you, you can ignore it.",
@@ -245,6 +448,7 @@ export function partnerInvitedEmail(input: {
     ],
     [
       `${hi}, ${from} would like you to join the ${input.programName} partner program and earn commission on the customers you refer.`,
+      ...textRows(details, locale),
       "See the terms and apply here. You got this email because they added your address.",
       "",
       `See the program: ${input.url}`,
@@ -260,34 +464,93 @@ export function commissionEarnedEmail(input: {
   amount: string;
   /** "now", "soon" (no hold, approved at the next sweep), or the day the hold ends. */
   payable: "now" | "soon" | { on: Date };
-  /** The payout it lands in, when the owner pays on a fixed day. */
+  /** The payout it lands in, when the owner pays on a fixed day and the minimum is reached. */
   paidOn?: Date | null;
+  /** The minimum payout not reached yet, e.g. "$100.00": no payout date can be promised. */
+  belowMinimum?: string | null;
   /** The partner has not said how to be paid yet. */
   needsPayoutMethod?: boolean;
   url: string;
   payoutMethodUrl?: string;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  const methodUrl = input.payoutMethodUrl ?? input.url;
+  const paidOn = input.belowMinimum ? null : input.paidOn;
+  if (locale === "zh") {
+    const payable =
+      input.payable === "now"
+        ? "现在"
+        : input.payable === "soon"
+          ? "很快"
+          : longDate(input.payable.on, locale);
+    const details: Row[] = [
+      {
+        label: typeof input.payable === "object" ? "冻结期结束后可结算" : "可结算",
+        value: payable,
+      },
+      ...(paidOn ? [{ label: "预计打款日", value: longDate(paidOn, locale) }] : []),
+      ...(input.belowMinimum ? [{ label: "最低打款额", value: input.belowMinimum }] : []),
+    ];
+    return message(
+      locale,
+      input.to,
+      `你从 ${input.programName} 赚到了 ${input.amount}`,
+      [
+        preheader(`你推荐给 ${input.programName} 的客户刚刚付款了。`),
+        eyebrow("新佣金", "success"),
+        highlight({
+          label: "你赚到了",
+          value: input.amount,
+          note: `来自 ${input.programName} 的新客户`,
+        }),
+        paragraph(`${input.name}，你好！你推荐给 ${input.programName} 的一位新客户刚刚付款了。`),
+        rows(details),
+        input.belowMinimum
+          ? paragraph(`可结算余额达到 ${input.belowMinimum} 后会在下一次打款中付给你。`, {
+              muted: true,
+              size: 15,
+            })
+          : "",
+        input.needsPayoutMethod
+          ? callout(`请在打款前告诉 ${input.programName} 怎么给你打款。`, "warn", {
+              label: "填写收款方式",
+              url: methodUrl,
+            })
+          : "",
+        button("查看佣金", input.url),
+      ],
+      [
+        `${input.name}，你好！你推荐给 ${input.programName} 的一位新客户刚刚付款了，你赚到了 ${input.amount}。`,
+        ...textRows(details, locale),
+        input.needsPayoutMethod ? `请在打款前填写收款方式：${methodUrl}` : null,
+        "",
+        `查看佣金：${input.url}`,
+      ],
+    );
+  }
   const payable =
     input.payable === "now"
       ? "Now"
       : input.payable === "soon"
         ? "Shortly"
-        : longDate(input.payable.on);
+        : longDate(input.payable.on, locale);
   const payableText =
     input.payable === "now"
       ? "It is already payable."
       : input.payable === "soon"
         ? "It becomes payable shortly."
-        : `It becomes payable on ${longDate(input.payable.on)}, after the program's hold period.`;
+        : `It becomes payable on ${longDate(input.payable.on, locale)}, after the program's hold period.`;
   const details: Row[] = [
     {
       label: typeof input.payable === "object" ? "Payable after the hold" : "Payable",
       value: payable,
     },
-    ...(input.paidOn ? [{ label: "Expected payout", value: longDate(input.paidOn) }] : []),
+    ...(paidOn ? [{ label: "Expected payout", value: longDate(paidOn, locale) }] : []),
+    ...(input.belowMinimum ? [{ label: "Minimum payout", value: input.belowMinimum }] : []),
   ];
-  const methodUrl = input.payoutMethodUrl ?? input.url;
   return message(
+    locale,
     input.to,
     `You earned ${input.amount} from ${input.programName}`,
     [
@@ -300,6 +563,12 @@ export function commissionEarnedEmail(input: {
       }),
       paragraph(`Hi ${input.name}, a new customer you referred to ${input.programName} just paid.`),
       rows(details),
+      input.belowMinimum
+        ? paragraph(
+            `You are paid in the next payout once your payable balance reaches ${input.belowMinimum}.`,
+            { muted: true, size: 15 },
+          )
+        : "",
       input.needsPayoutMethod
         ? callout(`Tell ${input.programName} how to pay you before then.`, "warn", {
             label: "Add a payout method",
@@ -311,10 +580,70 @@ export function commissionEarnedEmail(input: {
     [
       `Hi ${input.name}, a new customer you referred to ${input.programName} just paid. You earned ${input.amount}.`,
       payableText,
-      input.paidOn ? `It is expected in the payout on ${longDate(input.paidOn)}.` : null,
+      paidOn ? `It is expected in the payout on ${longDate(paidOn, locale)}.` : null,
+      input.belowMinimum
+        ? `You are paid once your payable balance reaches ${input.belowMinimum}.`
+        : null,
       input.needsPayoutMethod
         ? `Tell ${input.programName} how to pay you before then: ${methodUrl}`
         : null,
+      "",
+      `See your commissions: ${input.url}`,
+    ],
+  );
+}
+
+/** A referred customer was refunded or disputed: part or all of a commission was taken back. */
+export function commissionReversedEmail(input: {
+  to: string;
+  name: string;
+  programName: string;
+  /** What was taken back, e.g. "$11.99". */
+  amount: string;
+  /** "refund" or "dispute". */
+  reason: "refund" | "dispute";
+  url: string;
+  locale?: Locale;
+}): EmailMessage {
+  const locale = input.locale ?? "en";
+  if (locale === "zh") {
+    const why = input.reason === "dispute" ? "发起了拒付" : "申请了退款";
+    return message(
+      locale,
+      input.to,
+      `${input.programName}：一笔佣金因客户${input.reason === "dispute" ? "拒付" : "退款"}被扣回`,
+      [
+        preheader(`你推荐的一位客户${why}，对应的 ${input.amount} 佣金已扣回。`),
+        eyebrow("佣金扣回", "danger"),
+        highlight({ label: "扣回", value: `-${input.amount}`, note: `客户${why}` }),
+        paragraph(
+          `${input.name}，你好。你推荐给 ${input.programName} 的一位客户${why}，这笔付款对应的佣金已从你的余额中扣回。这是正常情况，冻结期就是为此设置的。`,
+        ),
+        button("查看佣金明细", input.url),
+      ],
+      [
+        `${input.name}，你好。你推荐给 ${input.programName} 的一位客户${why}，对应的 ${input.amount} 佣金已扣回。`,
+        "",
+        `查看佣金明细：${input.url}`,
+      ],
+    );
+  }
+  const why = input.reason === "dispute" ? "disputed the payment" : "was refunded";
+  return message(
+    locale,
+    input.to,
+    `${input.programName}: a commission was reversed after a ${input.reason}`,
+    [
+      preheader(`A customer you referred ${why}, so ${input.amount} was taken back.`),
+      eyebrow("Commission reversed", "danger"),
+      highlight({ label: "Taken back", value: `-${input.amount}`, note: `the customer ${why}` }),
+      paragraph(
+        `Hi ${input.name}, a customer you referred to ${input.programName} ${why}, so the commission on that payment was taken back from your balance. This is what the hold period is for.`,
+      ),
+      button("See your commissions", input.url),
+    ],
+    [
+      `Hi ${input.name}, a customer you referred to ${input.programName} ${why}, so ${input.amount} was taken back.`,
       "",
       `See your commissions: ${input.url}`,
     ],
@@ -328,9 +657,34 @@ export function commissionsApprovedEmail(input: {
   count: number;
   balance: string;
   url: string;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  if (locale === "zh") {
+    const what = input.count === 1 ? "1 笔佣金" : `${input.count} 笔佣金`;
+    return message(
+      locale,
+      input.to,
+      `佣金已确认：可结算 ${input.balance}`,
+      [
+        preheader(`${input.programName} 的 ${what}已过冻结期。`),
+        eyebrow("可以结算了", "success"),
+        highlight({ label: "可结算余额", value: input.balance, note: `${what}已过冻结期` }),
+        paragraph(
+          `${input.name}，你好！${input.programName} 的 ${what}已过冻结期，你现在的可结算余额是 ${input.balance}。`,
+        ),
+        button("查看什么时候打款", input.url),
+      ],
+      [
+        `${input.name}，你好！${input.programName} 的 ${what}已过冻结期，可结算余额为 ${input.balance}。`,
+        "",
+        `查看什么时候打款：${input.url}`,
+      ],
+    );
+  }
   const what = input.count === 1 ? "A commission" : `${input.count} commissions`;
   return message(
+    locale,
     input.to,
     `Commissions approved: ${input.balance} payable`,
     [
@@ -361,8 +715,36 @@ export function payoutFailedEmail(input: {
   programName: string;
   error: string | null;
   url: string;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  if (locale === "zh") {
+    return message(
+      locale,
+      input.to,
+      `你的 ${input.amount} 打款没有成功`,
+      [
+        preheader("钱仍在你的余额里，请检查收款方式。"),
+        eyebrow("打款失败", "danger"),
+        title("这次打款没有成功。"),
+        paragraph(
+          `${input.name}，你好。${input.programName} 给你的 ${input.amount} 打款没有完成，钱仍在你的余额里。`,
+        ),
+        input.error ? callout(`原因：${input.error}`, "danger") : "",
+        paragraph("检查一下收款方式，下次打款会再给你。", { muted: true, size: 15 }),
+        button("检查收款方式", input.url),
+      ],
+      [
+        `${input.name}，你好。${input.programName} 给你的 ${input.amount} 打款没有完成，钱仍在你的余额里。`,
+        input.error ? `原因：${input.error}` : null,
+        "请检查收款方式。",
+        "",
+        `检查收款方式：${input.url}`,
+      ],
+    );
+  }
   return message(
+    locale,
     input.to,
     `Your payout of ${input.amount} did not go through`,
     [
@@ -395,8 +777,32 @@ export function payoutMethodNeededEmail(input: {
   programName: string;
   amount: string;
   url: string;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  if (locale === "zh") {
+    return message(
+      locale,
+      input.to,
+      `填写收款方式，领取 ${input.amount}`,
+      [
+        preheader(`${input.programName} 准备给你打款 ${input.amount}。`),
+        eyebrow("需要你操作", "sun"),
+        highlight({ label: "待打款", value: input.amount, note: `来自 ${input.programName}` }),
+        paragraph(
+          `${input.name}，你好！${input.programName} 准备给你打款，但还不知道怎么付给你。填好收款方式，下次打款就会包含你。`,
+        ),
+        button("填写收款方式", input.url),
+      ],
+      [
+        `${input.name}，你好！${input.programName} 准备给你打款 ${input.amount}，但你还没有填写收款方式。`,
+        "",
+        `填写收款方式：${input.url}`,
+      ],
+    );
+  }
   return message(
+    locale,
     input.to,
     `Add a payout method to receive ${input.amount}`,
     [
@@ -457,8 +863,36 @@ export function programEndedEmail(input: {
   name: string;
   programName: string;
   url: string;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  if (locale === "zh") {
+    return message(
+      locale,
+      input.to,
+      `${input.programName} 已结束`,
+      [
+        preheader("你的链接和优惠码已失效，已赚到的佣金照常支付。"),
+        eyebrow("计划已结束"),
+        title(`${input.programName} 已结束。`),
+        paragraph(`${input.name}，你好。${input.programName} 推广计划已经结束。`),
+        callout("你的链接和优惠码已经失效，请停止分享。", "warn"),
+        paragraph("已经推荐来的客户仍按计划条款给你计佣，已赚到的佣金照常支付。", {
+          muted: true,
+          size: 15,
+        }),
+        button("打开推广者门户", input.url),
+      ],
+      [
+        `${input.name}，你好。${input.programName} 推广计划已经结束，你的链接和优惠码已失效，请停止分享。`,
+        "已经推荐来的客户仍按条款计佣，已赚到的佣金照常支付。",
+        "",
+        `打开推广者门户：${input.url}`,
+      ],
+    );
+  }
   return message(
+    locale,
     input.to,
     `${input.programName} has ended`,
     [
@@ -492,9 +926,42 @@ export function payoutPaidEmail(input: {
   amount: string;
   programName: string;
   reference: string | null;
+  /** How it was paid, e.g. "Alipay (CNY) · 138****0000". */
+  method?: string | null;
   url: string;
+  locale?: Locale;
 }): EmailMessage {
+  const locale = input.locale ?? "en";
+  const zh = locale === "zh";
+  const details: Row[] = [
+    ...(input.method ? [{ label: zh ? "收款方式" : "Paid to", value: input.method }] : []),
+    ...(input.reference
+      ? [{ label: zh ? "付款凭证号" : "Reference", value: input.reference, kind: "mono" as const }]
+      : []),
+  ];
+  if (zh) {
+    return message(
+      locale,
+      input.to,
+      `已打款：${input.amount}`,
+      [
+        preheader(`${input.programName} 已把你的 ${input.amount} 打款标记为已付。`),
+        eyebrow("已打款", "success"),
+        highlight({ label: "已付给你", value: input.amount, note: `来自 ${input.programName}` }),
+        paragraph(`${input.name}，你好！${input.programName} 已给你打款并标记为已付。`),
+        details.length > 0 ? rows(details) : "",
+        button("查看打款记录与结算单", input.url),
+      ],
+      [
+        `${input.name}，你好！${input.programName} 给你的 ${input.amount} 打款已标记为已付。`,
+        ...textRows(details, locale),
+        "",
+        `查看打款记录：${input.url}`,
+      ],
+    );
+  }
   return message(
+    locale,
     input.to,
     `Payout sent: ${input.amount}`,
     [
@@ -502,12 +969,12 @@ export function payoutPaidEmail(input: {
       eyebrow("Payout sent", "success"),
       highlight({ label: "Paid to you", value: input.amount, note: `by ${input.programName}` }),
       paragraph(`Hi ${input.name}, your payout for ${input.programName} was marked as paid.`),
-      input.reference ? rows([{ label: "Reference", value: input.reference, kind: "mono" }]) : "",
+      details.length > 0 ? rows(details) : "",
       button("See your payouts", input.url),
     ],
     [
       `Hi ${input.name}, your payout of ${input.amount} for ${input.programName} was marked as paid.`,
-      input.reference ? `Reference: ${input.reference}` : null,
+      ...textRows(details, locale),
       "",
       `See your payouts: ${input.url}`,
     ],

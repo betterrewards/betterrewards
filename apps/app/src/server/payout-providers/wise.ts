@@ -178,6 +178,13 @@ function wiseRecipientPayload(
         400,
       );
     }
+    if (!alipay.city?.trim() || !alipay.firstLine?.trim() || !alipay.postCode?.trim()) {
+      throw new ServiceError(
+        "missing_structured_details",
+        "Wise needs the partner's address for Alipay: ask them to add street, city and postal code",
+        400,
+      );
+    }
     return {
       targetCurrency: "CNY",
       body: {

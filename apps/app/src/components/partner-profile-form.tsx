@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { ExternalLink, FileText, Plus, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { useTranslations } from "use-intl";
+import { useLocale, useTranslations } from "use-intl";
 import { Field, nativeSelectClass, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -10,6 +10,7 @@ import { Textarea } from "~/components/ui/textarea";
 import {
   AUDIENCE_SIZES,
   CHANNEL_KINDS,
+  channelKindsFor,
   detectChannelKind,
   PROOF_MAX_BYTES,
   PROOF_MAX_FILES,
@@ -54,11 +55,12 @@ export function PartnerProfileForm(props: {
   submitLabel: string;
   /** Bio and at least one channel (the owner reviews applications by hand). Default true. */
   requireDetails?: boolean;
-  /** At least one proof file or link. Default true; only meaningful with requireDetails. */
+  /** At least one proof file or link (the owner's choice). Only meaningful with requireDetails. */
   requireProof?: boolean;
   onSaved?: () => void;
 }) {
   const t = useTranslations("partnerProfile");
+  const locale = useLocale();
   const tc = useTranslations("common");
   const router = useRouter();
   const { run, pending } = useAction();
@@ -104,15 +106,15 @@ export function PartnerProfileForm(props: {
 
   const hasProof = proofFiles.length > 0 || validProofLinks.length > 0;
   const requireDetails = props.requireDetails ?? true;
-  const requireProof = requireDetails && (props.requireProof ?? true);
+  const requireProof = requireDetails && (props.requireProof ?? false);
 
   const displayNameError = attemptedSubmit && !displayName.trim() ? t("displayNameRequired") : null;
   const websiteError =
     attemptedSubmit && websiteUrl.trim() && !isValidHttpUrl(websiteUrl.trim())
       ? t("urlInvalid")
       : null;
-  const bioError =
-    attemptedSubmit && requireDetails && bio.trim().length < 10 ? t("bioRequired") : null;
+  // The bio is optional: the channel link tells the company more than a sentence would.
+  const bioError = null;
   const hasInvalidChannelUrl = validChannels.some((channel) => !isValidHttpUrl(channel.url));
   const channelError = attemptedSubmit
     ? hasInvalidChannelUrl
@@ -220,10 +222,6 @@ export function PartnerProfileForm(props: {
           document.getElementById("profile-website")?.focus();
           return;
         }
-        if (requireDetails && bio.trim().length < 10) {
-          document.getElementById("profile-bio")?.focus();
-          return;
-        }
         if (hasInvalidChannelUrl || (requireDetails && validChannels.length === 0)) {
           channelsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
           return;
@@ -299,18 +297,10 @@ export function PartnerProfileForm(props: {
         />
       </Field>
 
-      <Field
-        label={t("bio")}
-        hint={t("bioHint")}
-        required={requireDetails}
-        error={bioError}
-        htmlFor="profile-bio"
-      >
+      <Field label={t("bio")} hint={t("bioHint")} error={bioError} htmlFor="profile-bio">
         <Textarea
           id="profile-bio"
-          required={requireDetails}
           aria-invalid={Boolean(bioError)}
-          minLength={requireDetails ? 10 : undefined}
           maxLength={1500}
           rows={3}
           placeholder={t("bioPlaceholder")}
@@ -371,30 +361,12 @@ export function PartnerProfileForm(props: {
                   );
                 }}
               >
-                {CHANNEL_KINDS.map((kind) => (
+                {channelKindsFor(locale).map((kind) => (
                   <option key={kind} value={kind}>
                     {t(`channelKinds.${kind}`)}
                   </option>
                 ))}
               </select>
-              <Input
-                type="url"
-                required={requireDetails && index === 0}
-                placeholder="https://…"
-                aria-label={t("channelUrl")}
-                value={channel.url}
-                onChange={(event) => {
-                  const url = event.target.value;
-                  const detected = kindPicked[index] ? null : detectChannelKind(url);
-                  setChannels((prev) =>
-                    prev.map((item, i) =>
-                      i === index
-                        ? { ...item, url, ...(detected ? { kind: detected } : {}) }
-                        : item,
-                    ),
-                  );
-                }}
-              />
               <Input
                 maxLength={60}
                 placeholder={t("followersPlaceholder")}

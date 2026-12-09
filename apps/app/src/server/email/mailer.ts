@@ -10,6 +10,8 @@ export type EmailMessage = {
   html: string;
   /** Replaces EMAIL_FROM's display name, so emails come from the company (see brandEmail). */
   senderName?: string;
+  /** The recipient's language; the shell's footer follows it. English when unset. */
+  locale?: "en" | "zh";
 };
 
 export type Mailer = {
@@ -31,14 +33,17 @@ export function smtpTransportOptions(env: SmtpEnv): SMTPTransport.Options {
 }
 
 /** The part of a nodemailer Transporter the mailer uses; tests pass a fake. */
+/** What a transport sends: the message without the shell-only fields (sender name, locale). */
+const content = ({ to, subject, text, html }: EmailMessage) => ({ to, subject, text, html });
+
 export type MailTransport = {
   sendMail(mail: SendMailOptions): Promise<unknown>;
 };
 
 export function createMailer(transport: MailTransport, from: string): Mailer {
   return {
-    async send({ senderName, ...message }) {
-      await transport.sendMail({ from: senderFor(from, senderName), ...message });
+    async send(message) {
+      await transport.sendMail({ from: senderFor(from, message.senderName), ...content(message) });
     },
   };
 }
@@ -47,11 +52,16 @@ export function createSmtpMailer(env: SmtpEnv & Pick<Env, "EMAIL_FROM">): Mailer
   // Loaded on first send: nodemailer is Node-only and unused on Cloudflare.
   let transport: Promise<MailTransport> | undefined;
   return {
-    async send({ senderName, ...message }) {
+    async send(message) {
       transport ??= import("nodemailer").then(({ createTransport }) =>
         createTransport(smtpTransportOptions(env)),
       );
-      await (await transport).sendMail({ from: senderFor(env.EMAIL_FROM, senderName), ...message });
+      await (
+        await transport
+      ).sendMail({
+        from: senderFor(env.EMAIL_FROM, message.senderName),
+        ...content(message),
+      });
     },
   };
 }
@@ -107,8 +117,11 @@ export function senderFor(from: string, name: string | undefined): string {
 /** Cloudflare Email Service through the Worker's `send_email` binding. */
 export function createCloudflareMailer(binding: EmailBinding, from: string): Mailer {
   return {
-    async send({ senderName, ...message }) {
-      await binding.send({ ...message, from: parseSender(senderFor(from, senderName)) });
+    async send(message) {
+      await binding.send({
+        ...content(message),
+        from: parseSender(senderFor(from, message.senderName)),
+      });
     },
   };
 }

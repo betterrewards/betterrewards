@@ -140,7 +140,8 @@ describe.skipIf(!hasTestDatabase)("memberships, payee details and notifications"
       await sendNotification(deps, { type: "partner_approved", partnerId: pro.partner.id }),
     ).toBe(1);
     expect(sent.at(-1)).toMatchObject({ to: "pat@example.com", subject: "Welcome to Pro" });
-    expect(sent.at(-1)?.text).toContain(`/portal?program=${pro.program.id}`);
+    // The welcome email opens the links page: the link, code and caption to post.
+    expect(sent.at(-1)?.text).toContain(`/portal/links?program=${pro.program.id}`);
 
     await db.execute("insert into payout_batches (id) values ('pob_1')");
     await db.insert(payouts).values({

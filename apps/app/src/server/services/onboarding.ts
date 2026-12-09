@@ -20,6 +20,7 @@ import { readRevenueCatConfig, type RevenueCatEnv } from "../billing/revenuecat-
 import type { Database } from "../db/index";
 import {
   billingProviderConfigs,
+  billingProviderEvents,
   partnerProfiles,
   partnerProofFiles,
   partners,
@@ -30,6 +31,7 @@ import {
   stripeEvents,
   users,
 } from "../db/schema/index";
+import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { getPayeeDetails } from "./payees";
@@ -169,14 +171,8 @@ export async function savePartnerProfile(
   input: PartnerProfileInput,
 ): Promise<void> {
   const parsed = partnerProfileInputSchema.parse(input);
+  // The bio is optional: the channel link tells the owner more than a sentence would.
   if (await isPartnerReviewRequired(db)) {
-    if (parsed.bio.length < MIN_BIO_LENGTH) {
-      throw new ServiceError(
-        "bio_required",
-        `Tell the company about yourself in at least ${MIN_BIO_LENGTH} characters`,
-        400,
-      );
-    }
     if (parsed.channels.length < 1) {
       throw new ServiceError("channel_required", "Add at least one channel you promote on", 400);
     }
@@ -302,31 +298,82 @@ export async function getPartnerProofFile(db: Database, fileId: string) {
   return file ?? null;
 }
 
-const MIN_BIO_LENGTH = 10;
-
 /** Applications wait for the owner (no auto-approve): only then do profile and proof matter. */
 export async function isPartnerReviewRequired(db: Database): Promise<boolean> {
-  const [config] = await db.select({ autoApprove: settings.autoApprovePartners }).from(settings);
-  return !(config?.autoApprove ?? false);
+  return (await partnerReviewRules(db)).reviewRequired;
+}
+
+/** What an application needs before the owner is asked to review it. */
+export async function partnerReviewRules(
+  db: Database,
+): Promise<{ reviewRequired: boolean; requireProof: boolean }> {
+  const [config] = await db
+    .select({
+      autoApprove: settings.autoApprovePartners,
+      requireProof: settings.requirePartnerProof,
+    })
+    .from(settings);
+  const reviewRequired = !(config?.autoApprove ?? false);
+  return { reviewRequired, requireProof: reviewRequired && (config?.requireProof ?? false) };
 }
 
 /**
- * With manual review the owner needs a bio, a channel and proof to decide. With auto-approve
- * nobody reads them, so a display name is enough and the partner gets their link sooner.
+ * With manual review the owner needs to see where the partner posts: a name and one channel
+ * (the channel link already shows the audience). Proof is asked for only when the owner turned
+ * it on. With auto-approve nobody reads any of it, so a display name is enough.
  */
 export function isPartnerProfileComplete(input: {
   name: string;
   profile: PartnerProfileView | null;
   reviewRequired: boolean;
+  requireProof?: boolean;
 }): boolean {
   const { name, profile } = input;
   if (!name.trim()) return false;
   if (!input.reviewRequired) return true;
   if (!profile) return false;
-  if (profile.bio.trim().length < MIN_BIO_LENGTH) return false;
   if (profile.channels.length < 1) return false;
-  if (profile.proofLinks.length < 1 && profile.proofFiles.length < 1) return false;
+  if (input.requireProof && profile.proofLinks.length < 1 && profile.proofFiles.length < 1) {
+    return false;
+  }
   return true;
+}
+
+/**
+ * Tells the owner about the user's pending applications once their profile is complete, so the
+ * "new application" email never points at a half-filled application. Safe to call repeatedly:
+ * the job key is per application.
+ */
+export async function announceReadyApplications(
+  db: Database,
+  jobs: JobSender,
+  userId: string,
+): Promise<number> {
+  if (!(await partnerApplicationReady(db, userId))) return 0;
+  const pending = (await partnersForUser(db, userId)).filter(
+    (row) => row.partner.status === "pending" && !row.partner.leftAt,
+  );
+  for (const { partner } of pending) {
+    await jobs.send(
+      QUEUES.notification,
+      { type: "partner_applied", partnerId: partner.id },
+      { singletonKey: `applied:${partner.id}:${partner.statusChangedAt?.getTime() ?? 0}` },
+    );
+  }
+  return pending.length;
+}
+
+/** A pending application is ready for the owner once the profile it needs is filled in. */
+export async function partnerApplicationReady(db: Database, userId: string): Promise<boolean> {
+  const [[user], profile, rules] = await Promise.all([
+    db.select({ name: users.name }).from(users).where(eq(users.id, userId)),
+    getPartnerProfile(db, userId),
+    partnerReviewRules(db),
+  ]);
+  const memberships = await partnersForUser(db, userId);
+  const name =
+    user?.name.trim() || (memberships.find((row) => row.partner.name.trim())?.partner.name ?? "");
+  return isPartnerProfileComplete({ name, profile, ...rules });
 }
 
 export type BillingStatusEnv = AppleIapEnv & GooglePlayEnv & RevenueCatEnv;
@@ -345,8 +392,10 @@ export type AdminOnboardingStatus = {
   billingDone: boolean;
   programDone: boolean;
   installDone: boolean;
-  /** A payment reached Stripe carrying a click id (the install check's, or a real one). */
+  /** A payment arrived carrying a click id (the install check's, or a real one), any provider. */
   attributionDone: boolean;
+  /** Some App Store / Google Play / RevenueCat event reached this instance: the webhook works. */
+  mobileEventsDone: boolean;
   /** Optional: at least one API payout provider (PayPal or Wise) is enabled. */
   payoutsDone: boolean;
   /** Brand and program: the minimum to leave the wizard. */
@@ -367,6 +416,7 @@ export async function getAdminOnboardingStatus(
     clickReferralCount,
     enabledProviderCount,
     billingStatus,
+    mobileEventCount,
   ] = await Promise.all([
     db.select().from(settings),
     db.$count(programs, eq(programs.status, "active")),
@@ -392,6 +442,7 @@ export async function getAdminOnboardingStatus(
             googlePlayDone: rows.some((row) => row.provider === "google_play"),
             revenueCatDone: rows.some((row) => row.provider === "revenuecat"),
           })),
+    db.$count(billingProviderEvents),
   ]);
   const brandDone = Boolean(config?.businessName.trim() && config.websiteUrl?.trim());
   // A received event proves the webhook as well as the endpoint probe does (and works with
@@ -406,10 +457,14 @@ export async function getAdminOnboardingStatus(
   const attributionDone = Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0;
   const payoutsDone = enabledProviderCount > 0;
   const requiredComplete = brandDone && programDone;
-  // Web snippet & Stripe checkout attribution are required when Stripe is used; mobile-only
-  // apps (Apple IAP / Google Play / RevenueCat) can earn via native SDK tokens without a web snippet.
+  // Web snippet & Stripe checkout attribution are required when Stripe is used. App stores need
+  // proof too, not just a saved config: an event reached the webhook, and one purchase carried a
+  // click (the wizard's test code, or a real referral). Only then is "ready" true.
+  const mobileEnabled = appleDone || googlePlayDone || revenueCatDone;
+  const mobileEventsDone = mobileEventCount > 0;
   const webTrackingReady = !stripeDone || (installDone && attributionDone);
-  const launchReady = requiredComplete && billingDone && webTrackingReady;
+  const mobileTrackingReady = !mobileEnabled || (mobileEventsDone && attributionDone);
+  const launchReady = requiredComplete && billingDone && webTrackingReady && mobileTrackingReady;
   const completedAt = config?.onboardingCompletedAt ?? null;
   const needsOnboarding = completedAt === null;
   return {
@@ -423,6 +478,7 @@ export async function getAdminOnboardingStatus(
     programDone,
     installDone,
     attributionDone,
+    mobileEventsDone,
     payoutsDone,
     requiredComplete,
     launchReady,
@@ -454,8 +510,10 @@ export async function completeAdminOnboarding(
 
 export type PartnerOnboardingStatus = {
   needsOnboarding: boolean;
-  /** Manual review: the profile needs a bio, a channel and proof. */
+  /** Manual review: the profile needs a channel (and proof, when `requireProof`). */
   reviewRequired: boolean;
+  /** The owner also asks for proof (a screenshot, media kit or stats link). */
+  requireProof: boolean;
   profileDone: boolean;
   programDone: boolean;
   /** Optional during onboarding: only needed before the first payout. */
@@ -474,14 +532,15 @@ export async function getPartnerOnboardingStatus(
   userId: string,
   now = new Date(),
 ): Promise<PartnerOnboardingStatus> {
-  const [[user], profile, memberships, payee, allPrograms, reviewRequired] = await Promise.all([
+  const [[user], profile, memberships, payee, allPrograms, rules] = await Promise.all([
     db.select().from(users).where(eq(users.id, userId)),
     getPartnerProfile(db, userId),
     partnersForUser(db, userId),
     getPayeeDetails(db, authSecret, userId),
     db.select().from(programs).orderBy(asc(programs.createdAt)),
-    isPartnerReviewRequired(db),
+    partnerReviewRules(db),
   ]);
+  const { reviewRequired, requireProof } = rules;
   if (!user) throw notFound("Account");
   const openPrograms = allPrograms.filter((program) =>
     isProgramOpen({ status: program.status, endsAt: program.endsAt }, now),
@@ -489,7 +548,7 @@ export async function getPartnerOnboardingStatus(
   // The join page's application form already asks for a name: count it.
   const name =
     user.name.trim() || (memberships.find((row) => row.partner.name.trim())?.partner.name ?? "");
-  const profileDone = isPartnerProfileComplete({ name, profile, reviewRequired });
+  const profileDone = isPartnerProfileComplete({ name, profile, reviewRequired, requireProof });
   const activeMemberships = memberships.filter(
     (row) => !row.partner.leftAt && row.partner.status !== "rejected",
   );
@@ -504,6 +563,7 @@ export async function getPartnerOnboardingStatus(
   return {
     needsOnboarding,
     reviewRequired,
+    requireProof,
     profileDone,
     programDone,
     payoutDone,

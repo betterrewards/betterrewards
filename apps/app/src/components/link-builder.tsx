@@ -1,4 +1,4 @@
-import { Download, Mail, Share2 } from "lucide-react";
+import { Check, Copy, Download, ImageDown, Mail, Share2 } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -74,10 +74,15 @@ function QrCode({
       >
         <path d={path} fill="#111" />
       </svg>
-      <Button type="button" variant="outline" size="sm" onClick={downloadSvg}>
-        <Download className="size-3.5" aria-hidden />
-        {downloadLabel}
-      </Button>
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => downloadQrPng(value)}>
+          <Download className="size-3.5" aria-hidden />
+          {downloadLabel}
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={downloadSvg}>
+          SVG
+        </Button>
+      </div>
     </div>
   );
 }
@@ -112,9 +117,9 @@ export function LinkBuilder({ baseLink }: { baseLink: string }) {
       {"url" in result ? (
         <div className="mt-4 flex flex-wrap items-start justify-between gap-6 border-t pt-4">
           <div className="grid min-w-0 flex-1 basis-64 gap-3">
-            <div>
+            <div className="min-w-0">
               <div className="mb-1 text-xs text-muted-foreground">{t("yourLink")}</div>
-              <div data-testid="built-link">
+              <div data-testid="built-link" className="min-w-0">
                 <CopyField value={result.url} />
               </div>
             </div>

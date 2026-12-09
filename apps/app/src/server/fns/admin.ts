@@ -1,4 +1,4 @@
-import { createId, DISPLAY_CURRENCIES } from "@betterrewards/core";
+import { convertMinorUnits, createId, DISPLAY_CURRENCIES } from "@betterrewards/core";
 import { upsertProductSchema } from "@betterrewards/protocol";
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq } from "drizzle-orm";
@@ -78,7 +78,7 @@ import { invitePartners } from "../services/invites";
 import { enqueueNetworkSync, networkInUse } from "../services/network";
 import { notFound } from "@tanstack/react-router";
 import { ServiceError } from "../services/errors";
-import { voidEntry } from "../services/ledger";
+import { approveEntryNow, voidEntry } from "../services/ledger";
 import {
   addReferralCode,
   createPartner,
@@ -217,6 +217,7 @@ export const getOverview = createServerFn({ method: "GET" }).handler(async () =>
       billingDone: readiness.billingDone,
       installDone: readiness.installDone,
       attributionDone: readiness.attributionDone,
+      mobileEventsDone: readiness.mobileEventsDone,
       launchReady: readiness.launchReady,
     },
     stripeConnected: account !== null,
@@ -526,6 +527,16 @@ export const voidEntryFn = createServerFn({ method: "POST" })
     await voidEntry(getContext().db, data.id, data.reason, user.id);
   });
 
+/** Owner only: makes a pending earning payable now (recorded in the audit log). */
+export const approveEntryNowFn = createServerFn({ method: "POST" })
+  .validator(id)
+  .handler(async ({ data }) => {
+    const user = await requireOwner();
+    const ctx = getContext();
+    const { partnerId } = await approveEntryNow(ctx.db, data.id, user.id);
+    await ctx.jobs.send(QUEUES.notification, { type: "commissions_approved", partnerId, count: 1 });
+  });
+
 /** What the admin menu needs: which optional pages to show and what waits for action. */
 export const getAdminNav = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
@@ -539,7 +550,18 @@ export const getAdminNav = createServerFn({ method: "GET" }).handler(async () =>
       payoutPreview(db),
       countUnpaidPayouts(db),
     ]);
+  const status = await getAdminOnboardingStatus(db, env);
   return {
+    // "Integrations" opens the provider the owner actually uses.
+    integrationsHome: status.stripeDone
+      ? ("/admin/stripe" as const)
+      : status.revenueCatDone
+        ? ("/admin/revenuecat" as const)
+        : status.appleDone
+          ? ("/admin/apple" as const)
+          : status.googlePlayDone
+            ? ("/admin/google-play" as const)
+            : ("/admin/stripe" as const),
     showNetwork: network || networkApplications > 0,
     activePartners,
     pendingPartners,
@@ -571,6 +593,15 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
     userId ? (detailsByUser.get(userId)?.details ?? null) : null;
   const hasStructuredFor = (userId: string | null) =>
     userId ? Boolean(detailsByUser.get(userId)?.structured) : false;
+  // What the owner sends when the partner is paid in another currency (Alipay: CNY).
+  const display = await readDisplayCurrency(ctx.db, { refresh: false });
+  const estimateFor = (userId: string | null, amount: number, currency: string) => {
+    const payee = userId ? detailsByUser.get(userId) : undefined;
+    const to = payee ? payeeCurrency(payee) : null;
+    if (!to || to === currency.toLowerCase()) return null;
+    const converted = convertMinorUnits(amount, currency, to, display.rates);
+    return converted === null ? null : { amount: converted, currency: to };
+  };
   return {
     viewerRole: viewer.role,
     providers,
@@ -578,6 +609,7 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
       ...batch,
       payouts: batch.payouts.map(({ userId, ...payout }) => ({
         ...payout,
+        estimate: estimateFor(userId, payout.amount, payout.currency),
         payoutDetails: detailsFor(userId),
         hasStructured: hasStructuredFor(userId),
       })),
@@ -587,6 +619,7 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
       ...preview,
       ready: preview.ready.map(({ userId, ...row }) => ({
         ...row,
+        estimate: estimateFor(userId, row.amount, row.currency),
         payoutDetails: detailsFor(userId),
       })),
       missingMethod: preview.missingMethod.map(({ userId: _u, ...row }) => row),
@@ -603,6 +636,19 @@ export const createPayoutBatchFn = createServerFn({ method: "POST" }).handler(as
   await queueMissingMethodEmails(ctx.db, ctx.jobs, now);
   return batchId;
 });
+
+/** Owner only: a payout for one partner now, even below the minimum payout ("pay anyway"). */
+export const payPartnerNowFn = createServerFn({ method: "POST" })
+  .validator(z.object({ partnerId: z.string().min(1).max(64) }))
+  .handler(async ({ data }) => {
+    const user = await requireOwner();
+    const ctx = getContext();
+    return createPayoutBatch(ctx.db, {
+      actorUserId: user.id,
+      now: new Date(),
+      onlyPartnerId: data.partnerId,
+    });
+  });
 
 /** Sends payout-method reminder emails to partners with approved balances missing a method. */
 export const remindMissingPayoutMethodsFn = createServerFn({ method: "POST" })
@@ -1090,6 +1136,8 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
       about: upsertProductSchema.shape.about,
       partnerTerms: z.string().trim().max(20_000).nullable(),
       autoApprovePartners: z.boolean(),
+      /** Left out, it stays as it is (the setup wizard does not ask). */
+      requirePartnerProof: z.boolean().optional(),
       payoutMinimums: z.record(z.string().regex(/^[a-z]{3}$/), z.number().int().min(0)),
       payoutDay: z.number().int().min(1).max(28).nullable(),
       /** Left out, it stays as it is. */

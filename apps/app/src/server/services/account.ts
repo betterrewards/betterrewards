@@ -229,3 +229,11 @@ export async function deleteAccount(
     await tx.delete(users).where(eq(users.id, userId));
   });
 }
+
+/** Stores the language the person uses the app in, so their emails follow it. Writes only on change. */
+export async function rememberUserLocale(db: Database, userId: string, locale: "en" | "zh") {
+  await db
+    .update(users)
+    .set({ locale })
+    .where(and(eq(users.id, userId), sql`${users.locale} is distinct from ${locale}`));
+}

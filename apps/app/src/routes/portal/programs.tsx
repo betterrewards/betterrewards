@@ -35,7 +35,7 @@ function PortalPrograms() {
         ? tp("firstPayment")
         : program.durationKind === "lifetime"
           ? tp("lifetime")
-          : `${program.durationMonths} ${tp("months")}`;
+          : tp("monthsCount", { months: Number(program.durationMonths) });
     return `${rate} · ${duration}`;
   };
   return (

@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, maskCustomerId } from "~/lib/format";
+import { formatDate, maskCustomerId, useDisplayTimeZone } from "~/lib/format";
 
 export type EntryRow = {
   id: string;
@@ -25,6 +25,8 @@ export type EntryRow = {
   revenue?: number | null;
   customerId?: string | null;
   products?: string[];
+  /** A later payment of an earlier customer. */
+  renewal?: boolean;
 };
 
 /** Ledger entries; shared by the admin commissions page, partner detail and the portal. */
@@ -38,6 +40,7 @@ export function EntriesTable(props: {
   const tc = useTranslations("common");
   const tp = useTranslations("portal");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const [page, setPage] = useState(0);
   if (props.entries.length === 0) return <Empty>{t("empty")}</Empty>;
   const pageSize = props.pageSize && props.pageSize > 0 ? props.pageSize : null;
@@ -65,11 +68,20 @@ export function EntriesTable(props: {
         <TableBody>
           {visible.map((entry) => (
             <TableRow key={entry.id}>
-              <TableCell>{formatDate(entry.createdAt, locale, "UTC")}</TableCell>
+              <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
               {props.showPartner ? <TableCell>{entry.partnerName}</TableCell> : null}
               <TableCell>{entry.kind === "earning" ? t("earning") : t("reversal")}</TableCell>
               <TableCell>
-                <div>{entry.products?.join(", ") || t("payment")}</div>
+                <div>
+                  {entry.kind === "reversal"
+                    ? t("refunded")
+                    : entry.renewal
+                      ? t("renewalPayment")
+                      : t("firstPayment")}
+                  {entry.products?.length ? (
+                    <span className="text-muted-foreground"> · {entry.products.join(", ")}</span>
+                  ) : null}
+                </div>
                 <div className="text-xs text-muted-foreground">
                   {entry.customerId ? maskCustomerId(entry.customerId) : ""}
                   {entry.revenue != null && entry.kind === "earning" ? (

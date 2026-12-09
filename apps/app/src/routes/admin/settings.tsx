@@ -19,11 +19,13 @@ export const Route = createFileRoute("/admin/settings")({
 function SettingsPage() {
   const t = useTranslations("settings");
   const tc = useTranslations("common");
+  const tn = useTranslations("nav");
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
   const isOwner = data.viewerRole === "owner";
   const [businessName, setBusinessName] = useState(data.settings?.businessName ?? "");
   const [autoApprove, setAutoApprove] = useState(data.settings?.autoApprovePartners ?? false);
+  const [requireProof, setRequireProof] = useState(data.settings?.requirePartnerProof ?? false);
   const [minimums, setMinimums] = useState<Record<string, number>>(
     data.settings?.payoutMinimums ?? {},
   );
@@ -55,6 +57,7 @@ function SettingsPage() {
                       about: about.trim() || null,
                       partnerTerms: partnerTerms.trim() || null,
                       autoApprovePartners: autoApprove,
+                      requirePartnerProof: requireProof,
                       payoutMinimums: minimums,
                       payoutDay: payoutDay ? Number(payoutDay) : null,
                       displayCurrency:
@@ -176,7 +179,9 @@ function SettingsPage() {
               <li key={member.id} className="flex items-center justify-between gap-2">
                 <span>
                   {member.email}{" "}
-                  <span className="text-xs text-muted-foreground">({member.role})</span>
+                  <span className="text-xs text-muted-foreground">
+                    ({tn(`roles.${member.role === "owner" ? "owner" : "admin"}`)})
+                  </span>
                 </span>
                 {isOwner && member.role === "admin" ? (
                   <Button

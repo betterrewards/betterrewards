@@ -32,7 +32,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney, percentChange } from "~/lib/format";
+import { formatDate, formatMoney, percentChange, useDisplayTimeZone } from "~/lib/format";
 import type { PartnerChannel, PartnerProofLink } from "~/lib/onboarding";
 import { getOverview, setPartnerStatusFn } from "~/server/fns/admin";
 
@@ -55,6 +55,7 @@ function Overview() {
   const t = useTranslations("overview");
   const tp = useTranslations("programs");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
 
@@ -236,7 +237,7 @@ function Overview() {
                       </div>
                     </div>
                     <span className="flex-none font-mono text-[11px] text-muted-foreground">
-                      {formatDate(application.createdAt, locale, "UTC")}
+                      {formatDate(application.createdAt, locale, timeZone)}
                     </span>
                   </div>
                   {application.note ? (
@@ -320,7 +321,11 @@ function Overview() {
                     ],
                     [
                       t("programDiscount"),
-                      program.discountBps ? `${program.discountBps / 100}%` : t("noDiscount"),
+                      program.discountBps
+                        ? program.discountLive
+                          ? `${program.discountBps / 100}%`
+                          : t("discountNotLive", { percent: program.discountBps / 100 })
+                        : t("noDiscount"),
                     ],
                     [t("programWindow"), t("days", { days: program.attributionWindowDays })],
                     [t("programHold"), t("days", { days: program.holdDays })],
@@ -344,7 +349,7 @@ function Overview() {
                   ? tp("firstPayment")
                   : program.durationKind === "lifetime"
                     ? tp("lifetime")
-                    : `${program.durationMonths} ${tp("months")}`}
+                    : tp("monthsCount", { months: Number(program.durationMonths) })}
                 {program.networkListed ? ` · ${t("listed")}` : ""}
               </p>
               {otherPrograms.length > 0 ? (
@@ -551,10 +556,12 @@ function NotReadyAlert({
     billingDone: boolean;
     installDone: boolean;
     attributionDone: boolean;
+    mobileEventsDone: boolean;
   };
 }) {
   const t = useTranslations("overview");
   const tl = useTranslations("onboarding.admin.launch.readiness");
+  const mobile = readiness.revenueCatDone || readiness.appleDone || readiness.googlePlayDone;
   const connectedNames = [
     readiness.stripeDone && "Stripe",
     readiness.revenueCatDone && "RevenueCat",
@@ -575,7 +582,23 @@ function NotReadyAlert({
           { key: "attribution", label: tl("attribution"), done: readiness.attributionDone },
         ]
       : []),
+    ...(mobile
+      ? [
+          { key: "mobileEvents", label: tl("mobileEvents"), done: readiness.mobileEventsDone },
+          ...(readiness.stripeDone
+            ? []
+            : [
+                {
+                  key: "mobileAttribution",
+                  label: tl("mobileAttribution"),
+                  done: readiness.attributionDone,
+                },
+              ]),
+        ]
+      : []),
   ];
+  // App-only: the setup wizard's tracking step has the app code and the test code.
+  const mobileTest = mobile && !readiness.stripeDone && readiness.billingDone;
   const target = !readiness.billingDone ? "/admin/stripe" : "/admin/install";
   return (
     <div
@@ -602,7 +625,11 @@ function NotReadyAlert({
         </div>
       </div>
       <Button asChild size="sm">
-        <Link to={target}>
+        <Link
+          {...(mobileTest
+            ? { to: "/admin/onboarding", search: { step: "install" } }
+            : { to: target })}
+        >
           {t("notReadyCta")}
           <ArrowRight className="size-4" aria-hidden />
         </Link>

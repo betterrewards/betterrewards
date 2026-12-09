@@ -197,6 +197,13 @@
       "when": 1797294522061,
       "tag": "0027_store_catalog_offers",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797380922061,
+      "tag": "0028_user_locale_partner_proof",
+      "breakpoints": true
     }
   ]
 }

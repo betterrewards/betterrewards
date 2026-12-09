@@ -1,3 +1,4 @@
+import { liveDiscountProgramIds } from "./discount-live";
 import { nextPayoutDate } from "@betterrewards/core";
 import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
@@ -210,6 +211,9 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
         holdDays: programs.holdDays,
         attributionWindowDays: programs.attributionWindowDays,
         discountBps: programs.discountBps,
+        stripeCouponId: programs.stripeCouponId,
+        appleOfferId: programs.appleOfferId,
+        googlePlayOfferId: programs.googlePlayOfferId,
         networkListed: programs.networkListed,
       })
       .from(programs)
@@ -264,7 +268,16 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     pendingNetworkApplications,
     recentEvents,
     applications,
-    activePrograms,
+    // The owner sees a discount nothing can give yet marked as not live (see discount-live).
+    activePrograms: await (async () => {
+      const live = await liveDiscountProgramIds(db, activePrograms);
+      return activePrograms.map(
+        ({ stripeCouponId: _c, appleOfferId: _a, googlePlayOfferId: _g, ...p }) => ({
+          ...p,
+          discountLive: live.has(p.id),
+        }),
+      );
+    })(),
     businessName: settingsRows[0]?.businessName ?? "",
     payoutMinimums: settingsRows[0]?.payoutMinimums ?? {},
     periodFrom: since,
@@ -396,6 +409,8 @@ export async function listEntries(
       revenue: commissionEntries.commissionableRevenue,
       customerId: referrals.stripeCustomerId,
       source: referrals.source,
+      // A later payment of a customer who already paid once: a renewal, not a new customer.
+      renewal: sql<boolean>`exists (select 1 from commission_entries prior where prior.referral_id = ${commissionEntries.referralId} and prior.kind = 'earning' and prior.created_at < ${commissionEntries.createdAt})`,
     })
     .from(commissionEntries)
     .innerJoin(partners, eq(partners.id, commissionEntries.partnerId))
@@ -681,6 +696,11 @@ export async function portalOverview(
     payoutMinimums: settingsRows[0]?.payoutMinimums ?? {},
     periodFrom: since,
     periodTo: now,
-    greeting: now.getHours() < 12 ? "morning" : now.getHours() < 18 ? "afternoon" : "evening",
+    greeting:
+      now.getHours() >= 5 && now.getHours() < 12
+        ? "morning"
+        : now.getHours() >= 12 && now.getHours() < 18
+          ? "afternoon"
+          : "evening",
   };
 }

@@ -27,7 +27,7 @@ import {
   StatusBadge,
   useAction,
 } from "~/components/kit";
-import { InstallGuide } from "~/components/install-guide";
+import { CodeBlock, InstallGuide } from "~/components/install-guide";
 import { LinkSettings } from "~/components/link-settings";
 import { StripeConnect } from "~/components/stripe-connect";
 import { OnboardingFrame, type OnboardingStepItem } from "~/components/onboarding-frame";
@@ -46,6 +46,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { DOCS } from "~/lib/docs";
+import { describeDiscount } from "~/lib/referral-discount";
 import { formatDateTime, formatMoney, useDisplayTimeZone } from "~/lib/format";
 import { isDisplayableLogoUrl } from "~/lib/logo";
 import {
@@ -94,6 +95,7 @@ type StepStatus = {
   programDone: boolean;
   installDone: boolean;
   attributionDone: boolean;
+  mobileEventsDone: boolean;
 };
 
 /** Resumes at the first unfinished step, in the order the stepper shows. */
@@ -103,7 +105,8 @@ function defaultStep(status: StepStatus): AdminOnboardingStep {
   if (!status.programDone) return "program";
   const mobileOnly =
     !status.stripeDone && (status.appleDone || status.googlePlayDone || status.revenueCatDone);
-  if (!mobileOnly && (!status.installDone || !status.attributionDone)) return "install";
+  if (mobileOnly ? !status.mobileEventsDone : !status.installDone) return "install";
+  if (!status.attributionDone) return "install";
   return "launch";
 }
 
@@ -204,7 +207,7 @@ function AdminOnboardingPage() {
   const [payoutDay, setPayoutDay] = useState(String(data.settings?.payoutDay ?? "1"));
   const savedMinimums = data.settings?.payoutMinimums ?? {};
   const [minimums, setMinimums] = useState<Record<string, number>>(
-    Object.keys(savedMinimums).length > 0 ? savedMinimums : { usd: 10000 },
+    Object.keys(savedMinimums).length > 0 ? savedMinimums : { usd: 2500 },
   );
 
   // Step 3: First program, prefilled from the existing one so its terms stay editable.
@@ -297,8 +300,9 @@ function AdminOnboardingPage() {
   const mobileOnlyBilling =
     !data.status.stripeDone &&
     (data.status.revenueCatDone || data.status.appleDone || data.status.googlePlayDone);
-  const trackingStepDone =
-    (data.status.installDone && data.status.attributionDone) || mobileOnlyBilling;
+  const trackingStepDone = mobileOnlyBilling
+    ? data.status.mobileEventsDone && data.status.attributionDone
+    : data.status.installDone && data.status.attributionDone;
 
   const steps: OnboardingStepItem[] = [
     { key: "brand", label: t("steps.brand"), done: data.status.brandDone, required: true },
@@ -391,7 +395,7 @@ function AdminOnboardingPage() {
             ? tp("firstPayment")
             : programForm.durationKind === "lifetime"
               ? tp("lifetime")
-              : `${programForm.months} ${tp("months")}`}
+              : tp("monthsCount", { months: Number(programForm.months) })}
         </p>
         {programForm.description.trim() ? (
           <p className="mt-2 text-xs text-muted-foreground">{programForm.description}</p>
@@ -408,7 +412,9 @@ function AdminOnboardingPage() {
           {programForm.discount ? (
             <div className="flex justify-between">
               <dt className="text-muted-foreground">{tp("discount")}</dt>
-              <dd className="m-0 font-medium">{programForm.discountPercent}% OFF</dd>
+              <dd className="m-0 font-medium">
+                {describeDiscount(discountTerms(discountForm), locale === "zh" ? "zh" : "en")}
+              </dd>
             </div>
           ) : null}
         </dl>
@@ -455,9 +461,15 @@ function AdminOnboardingPage() {
     ...(mobileOnlyBilling
       ? [
           {
-            key: "mobileReady",
-            label: t("launch.readiness.mobileReady"),
-            done: true,
+            key: "mobileEvents",
+            label: t("launch.readiness.mobileEvents"),
+            done: data.status.mobileEventsDone,
+            step: "install" as const,
+          },
+          {
+            key: "mobileAttribution",
+            label: t("launch.readiness.mobileAttribution"),
+            done: data.status.attributionDone,
             step: "install" as const,
           },
         ]
@@ -1082,8 +1094,15 @@ function AdminOnboardingPage() {
                       {tp("discount")}
                     </label>
                     <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
-                    {data.stripe.apiKeyConfigured ? null : (
+                    {data.stripe.apiKeyConfigured ? null : data.stores.apple ||
+                      data.stores.google ? (
                       <p className="text-xs text-muted-foreground">{tp("discountWithoutStripe")}</p>
+                    ) : (
+                      // Nothing connected can give a discount (RevenueCat only reports purchases):
+                      // say so, rather than promise one partners would then advertise.
+                      <p className="rounded-md border border-chart-2/50 bg-chart-2/10 p-2 text-xs">
+                        {tp("discountNoSource")}
+                      </p>
                     )}
                   </div>
                   {programForm.discount ? (
@@ -1160,17 +1179,6 @@ function AdminOnboardingPage() {
                       <option value="first_click">{tp("firstClick")}</option>
                     </select>
                   </Field>
-                  {primaryProgram ? null : (
-                    <Field label={tp("slug")} hint={tp("slugHint")}>
-                      <Input
-                        maxLength={63}
-                        pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*"
-                        placeholder="partner-program"
-                        value={programForm.slug}
-                        onChange={(event) => setField("slug", event.target.value)}
-                      />
-                    </Field>
-                  )}
                 </div>
               </details>
             </div>
@@ -1203,7 +1211,7 @@ function AdminOnboardingPage() {
       {currentStep === "install" ? (
         <Card
           title={t("install.title")}
-          actions={<StatusBadge state={trackingStepDone ? "active" : "pending"} />}
+          actions={<StatusBadge state={trackingStepDone ? "verified" : "pending"} />}
         >
           <p className="mb-4 text-sm text-muted-foreground">{t("install.description")}</p>
           <div className="mb-4 flex flex-wrap gap-2">
@@ -1238,39 +1246,96 @@ function AdminOnboardingPage() {
               </details>
             </>
           ) : (
-            <div className="grid gap-3">
-              {data.status.revenueCatDone || data.status.appleDone || data.status.googlePlayDone ? (
-                <p className="flex items-start gap-2 rounded-lg border border-chart-3/40 bg-chart-3/10 p-3 text-xs">
-                  <Check className="mt-0.5 size-4 flex-none text-chart-3" aria-hidden />
-                  {t("install.mobileReadyHint")}
-                </p>
-              ) : null}
+            <div className="grid min-w-0 gap-3">
+              <p className="m-0 text-xs text-muted-foreground">{t("install.mobileIntro")}</p>
 
               <div className="rounded-lg border p-3">
                 <div className="mb-2 text-sm font-medium">{t("install.mobileStep1")}</div>
-                <pre className="m-0 overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs leading-relaxed">
-                  {`npm install @betterrewards/expo
+                <CodeBlock
+                  code={`npx expo install @betterrewards/expo expo-secure-store
 
-import Purchases from "react-native-purchases"; // optional if using RevenueCat
-import { BetterRewardsProvider } from "@betterrewards/expo";
-
-export default function App() {
-  return (
-    <BetterRewardsProvider endpoint="${data.appUrl}" revenueCat={Purchases}>
-      <RootNavigator />
-    </BetterRewardsProvider>
-  );
-}`}
-                </pre>
+// app.config.ts → plugins
+["@betterrewards/expo", { instanceUrl: "${data.appUrl}" }]`}
+                />
               </div>
 
               <div className="rounded-lg border p-3">
                 <div className="mb-2 text-sm font-medium">{t("install.mobileStep2")}</div>
-                <pre className="m-0 overflow-x-auto rounded-md border bg-muted p-3 font-mono text-xs leading-relaxed">
-                  {`// RevenueCat: already synced automatically via revenueCat={Purchases} above!
-// Or without RevenueCat (native StoreKit 2 / Play Billing):
-const { appAccountToken, obfuscatedAccountId } = await br.getPurchaseAttribution();`}
-                </pre>
+                <CodeBlock
+                  code={`// app/_layout.tsx
+import { Linking } from "react-native";
+import * as SecureStore from "expo-secure-store";
+${data.status.revenueCatDone ? 'import Purchases from "react-native-purchases";\n' : ""}import { BetterRewardsProvider } from "@betterrewards/expo";
+
+export default function RootLayout() {
+  return (
+    <BetterRewardsProvider linking={Linking} storage={SecureStore}${data.status.revenueCatDone ? " revenueCat={Purchases}" : ""}>
+      <Stack />
+    </BetterRewardsProvider>
+  );
+}`}
+                />
+              </div>
+
+              <div className="rounded-lg border p-3">
+                <div className="mb-2 text-sm font-medium">{t("install.mobileStep3")}</div>
+                <p className="mb-2 mt-0 text-xs text-muted-foreground">
+                  {t("install.mobileStep3Hint")}
+                </p>
+                <CodeBlock
+                  code={`// components/Paywall.tsx: a "partner code" box on your paywall
+import { useBetterRewards } from "@betterrewards/expo";
+
+const { applyCode } = useBetterRewards();
+// userId = the id your app gives the store${data.status.revenueCatDone ? " (RevenueCat appUserID)" : " (appAccountToken / obfuscatedAccountId)"}
+const result = await applyCode(code, { externalAccountId: userId });`}
+                />
+              </div>
+
+              <div className="rounded-lg border p-3">
+                <div className="mb-1 flex items-center justify-between gap-2 text-sm font-medium">
+                  {t("install.mobileStep4")}
+                  <StatusBadge
+                    state={
+                      data.status.mobileEventsDone && data.status.attributionDone
+                        ? "verified"
+                        : "pending"
+                    }
+                  />
+                </div>
+                <p className="mb-2 mt-0 text-xs text-muted-foreground">
+                  {t("install.mobileStep4Hint")}
+                </p>
+                <div className="mb-3">
+                  <CodeBlock code={data.install.checkCode} />
+                </div>
+                <ul className="m-0 grid list-none gap-1 p-0 text-xs">
+                  <li className="flex items-center gap-1.5">
+                    {data.status.mobileEventsDone ? (
+                      <Check className="size-3.5 text-chart-3" aria-hidden />
+                    ) : (
+                      <Circle className="size-3.5 text-muted-foreground" aria-hidden />
+                    )}
+                    {t("launch.readiness.mobileEvents")}
+                  </li>
+                  <li className="flex items-center gap-1.5">
+                    {data.status.attributionDone ? (
+                      <Check className="size-3.5 text-chart-3" aria-hidden />
+                    ) : (
+                      <Circle className="size-3.5 text-muted-foreground" aria-hidden />
+                    )}
+                    {t("launch.readiness.mobileAttribution")}
+                  </li>
+                </ul>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="mt-3"
+                  onClick={() => void router.invalidate()}
+                >
+                  {t("install.recheck")}
+                </Button>
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -1352,7 +1417,7 @@ const { appAccountToken, obfuscatedAccountId } = await br.getPurchaseAttribution
                 <ArrowRight className="size-4" aria-hidden />
               </Button>
             ) : (
-              <Button type="button" variant="outline" onClick={() => goTo("launch")}>
+              <Button type="button" onClick={() => goTo("launch")}>
                 {t("payouts.skipManual")}
                 <ArrowRight className="size-4" aria-hidden />
               </Button>

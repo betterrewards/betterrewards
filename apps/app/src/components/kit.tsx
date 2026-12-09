@@ -317,6 +317,7 @@ const STATE_TONES: Record<string, Tone> = {
   open: "pending",
   approved: "info",
   active: "good",
+  verified: "good",
   paid: "good",
   processed: "good",
   succeeded: "good",

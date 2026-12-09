@@ -16,8 +16,11 @@ import {
 } from "../db/schema/index";
 import { brandEmail } from "../email/brand";
 import type { Mailer } from "../email/mailer";
+import type { Locale } from "../../i18n/messages";
+import { describeDiscount } from "../../lib/referral-discount";
 import {
   commissionEarnedEmail,
+  commissionReversedEmail,
   commissionsApprovedEmail,
   networkApplicationsEmail,
   partnerAppliedEmail,
@@ -32,6 +35,7 @@ import {
 } from "../email/templates";
 import { partnerShortLink } from "../../lib/links";
 import { getBranding } from "./branding";
+import { programDiscountLive } from "./discount-live";
 
 // Notification emails, queued by request handlers and sent by the worker (QUEUES.notification),
 // so a slow or failing mail server never blocks a request and sends are retried.
@@ -46,8 +50,15 @@ export const notificationSchema = z.discriminatedUnion("type", [
     programId: z.string(),
     email: z.email(),
     name: z.string().nullable(),
+    /** The inviter's language: the invitee has no account yet. */
+    locale: z.enum(["en", "zh"]).optional(),
   }),
   z.object({ type: z.literal("commission_earned"), entryId: z.string() }),
+  z.object({
+    type: z.literal("commission_reversed"),
+    entryId: z.string(),
+    reason: z.enum(["refund", "dispute"]).default("refund"),
+  }),
   z.object({
     type: z.literal("commissions_approved"),
     partnerId: z.string(),
@@ -74,12 +85,76 @@ export type NotifyDeps = {
   trackingDomain?: string | null;
 };
 
-async function staffEmails(db: Database): Promise<string[]> {
-  const rows = await db
-    .select({ email: users.email })
+const asLocale = (value: string | null | undefined): Locale | null =>
+  value === "zh" || value === "en" ? value : null;
+
+/** The owner's language: what the instance speaks to someone whose own language is unknown. */
+async function instanceLocale(db: Database): Promise<Locale> {
+  const [owner] = await db
+    .select({ locale: users.locale })
     .from(users)
-    .where(inArray(users.role, ["owner", "admin"]));
-  return rows.map((row) => row.email);
+    .where(eq(users.role, "owner"))
+    .limit(1);
+  return asLocale(owner?.locale) ?? "en";
+}
+
+/** The language a partner last used the app in (by account, else by email), else the instance's. */
+async function partnerLocale(
+  db: Database,
+  partner: { userId: string | null; email: string },
+): Promise<Locale> {
+  const [row] = await db
+    .select({ locale: users.locale })
+    .from(users)
+    .where(
+      partner.userId
+        ? eq(users.id, partner.userId)
+        : sql`lower(${users.email}) = ${partner.email.toLowerCase()}`,
+    )
+    .limit(1);
+  return asLocale(row?.locale) ?? (await instanceLocale(db));
+}
+
+async function staffRecipients(db: Database): Promise<{ email: string; locale: Locale }[]> {
+  const [rows, fallback] = await Promise.all([
+    db
+      .select({ email: users.email, locale: users.locale })
+      .from(users)
+      .where(inArray(users.role, ["owner", "admin"])),
+    instanceLocale(db),
+  ]);
+  return rows.map((row) => ({ email: row.email, locale: asLocale(row.locale) ?? fallback }));
+}
+
+type TermsRow = {
+  rateType: "percent" | "flat";
+  rateBps: number | null;
+  rateAmount: number | null;
+  rateCurrency: string | null;
+  durationKind: "first_payment" | "fixed_months" | "lifetime";
+  durationMonths: number | null;
+};
+
+/** "20% · 12 months" / "20% · 12 个月", "$50.00 · first payment" / "US$50.00 · 仅首次付款". */
+export function termsText(program: TermsRow, locale: Locale): string {
+  const zh = locale === "zh";
+  const rate =
+    program.rateType === "percent"
+      ? `${(program.rateBps ?? 0) / 100}%`
+      : money(program.rateAmount ?? 0, program.rateCurrency ?? "usd", locale);
+  const duration =
+    program.durationKind === "first_payment"
+      ? zh
+        ? "仅首次付款"
+        : "first payment"
+      : program.durationKind === "fixed_months"
+        ? zh
+          ? `${program.durationMonths} 个月`
+          : `${program.durationMonths} months`
+        : zh
+          ? "每一笔付款"
+          : "every payment";
+  return `${rate} · ${duration}`;
 }
 
 async function membership(db: Database, partnerId: string) {
@@ -91,6 +166,12 @@ async function membership(db: Database, partnerId: string) {
         status: programs.status,
         endsAt: programs.endsAt,
         destinationUrl: programs.destinationUrl,
+        rateType: programs.rateType,
+        rateBps: programs.rateBps,
+        rateAmount: programs.rateAmount,
+        rateCurrency: programs.rateCurrency,
+        durationKind: programs.durationKind,
+        durationMonths: programs.durationMonths,
       },
     })
     .from(partners)
@@ -99,10 +180,10 @@ async function membership(db: Database, partnerId: string) {
   return row ?? null;
 }
 
-/** "$120.00", "€35.50", as the portal shows money (en-US, the emails' language). */
-const money = (amount: number, currency: string) => {
+/** "$120.00", "€35.50" / "US$120.00", as the portal shows money in the recipient's language. */
+const money = (amount: number, currency: string, locale: Locale = "en") => {
   try {
-    return new Intl.NumberFormat("en-US", {
+    return new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en-US", {
       style: "currency",
       currency: currency.toUpperCase(),
     }).format(Number(formatMinorUnits(amount, currency)));
@@ -142,7 +223,12 @@ async function startingKit(
       code.code,
     );
   }
-  return { referralLink, shortLink, promotionCode: promo?.code ?? null };
+  return {
+    referralLink,
+    shortLink,
+    promotionCode: promo?.code ?? null,
+    referralCode: code?.code ?? null,
+  };
 }
 
 /** Returns how many emails were sent. */
@@ -156,24 +242,30 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
     case "partner_applied": {
       const row = await membership(deps.db, notification.partnerId);
       if (!row || row.partner.status !== "pending") return 0;
-      const recipients = await staffEmails(deps.db);
-      for (const to of recipients) {
+      const recipients = await staffRecipients(deps.db);
+      for (const { email: to, locale } of recipients) {
         await mailer.send(
           partnerAppliedEmail({
             to,
             partnerName: row.partner.name,
             programName: row.programName,
             url: url(`/admin/partners/${row.partner.id}`),
+            locale,
           }),
         );
       }
       return recipients.length;
     }
     case "network_applications": {
-      const recipients = await staffEmails(deps.db);
-      for (const to of recipients) {
+      const recipients = await staffRecipients(deps.db);
+      for (const { email: to, locale } of recipients) {
         await mailer.send(
-          networkApplicationsEmail({ to, count: notification.count, url: url("/admin/network") }),
+          networkApplicationsEmail({
+            to,
+            count: notification.count,
+            url: url("/admin/network"),
+            locale,
+          }),
         );
       }
       return recipients.length;
@@ -184,12 +276,15 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
       if (!row || row.partner.status !== "approved" || !isProgramOpen(row.program, new Date())) {
         return 0;
       }
+      const locale = await partnerLocale(deps.db, row.partner);
       await mailer.send(
         partnerApprovedEmail({
           to: row.partner.email,
           name: row.partner.name,
           programName: row.programName,
-          url: url(`/portal?program=${row.partner.programId}`),
+          url: url(`/portal/links?program=${row.partner.programId}`),
+          terms: termsText(row.program, locale),
+          locale,
           ...(await startingKit(
             deps.db,
             row.partner.id,
@@ -209,6 +304,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           name: row.partner.name,
           programName: row.programName,
           reason: row.partner.statusReason,
+          locale: await partnerLocale(deps.db, row.partner),
         }),
       );
       return 1;
@@ -220,6 +316,8 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         .where(eq(programs.id, notification.programId));
       if (!program || !isProgramOpen(program, new Date())) return 0;
       const [config] = await deps.db.select().from(settings);
+      const locale = notification.locale ?? (await instanceLocale(deps.db));
+      const discountLive = await programDiscountLive(deps.db, program);
       await mailer.send(
         partnerInvitedEmail({
           to: notification.email,
@@ -227,6 +325,19 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           businessName: config?.businessName ?? "",
           programName: program.name,
           url: url(`/join/${program.slug}`),
+          terms: termsText(program, locale),
+          discount:
+            discountLive && program.discountBps && program.couponDuration
+              ? describeDiscount(
+                  {
+                    percentOff: program.discountBps / 100,
+                    duration: program.couponDuration,
+                    months: program.couponDurationMonths,
+                  },
+                  locale,
+                )
+              : null,
+          locale,
         }),
       );
       return 1;
@@ -252,22 +363,45 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
       if (first?.id !== entry.id) return 0;
       const row = await membership(deps.db, entry.partnerId);
       if (!row) return 0;
-      const [[config], payee] = await Promise.all([
-        deps.db.select({ payoutDay: settings.payoutDay }).from(settings),
+      const [[config], payee, [unpaid]] = await Promise.all([
+        deps.db
+          .select({ payoutDay: settings.payoutDay, minimums: settings.payoutMinimums })
+          .from(settings),
         row.partner.userId
           ? deps.db
               .select({ userId: payeeDetails.userId })
               .from(payeeDetails)
               .where(eq(payeeDetails.userId, row.partner.userId))
           : Promise.resolve([]),
+        // What the partner will have to be paid in this currency, this commission included.
+        deps.db
+          .select({ amount: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::int` })
+          .from(commissionEntries)
+          .leftJoin(payoutItems, eq(payoutItems.entryId, commissionEntries.id))
+          .where(
+            and(
+              eq(commissionEntries.partnerId, entry.partnerId),
+              eq(commissionEntries.currency, entry.currency),
+              inArray(commissionEntries.state, ["pending", "approved"]),
+              sql`${payoutItems.entryId} is null`,
+            ),
+          ),
       ]);
       const clears = entry.state === "pending" ? entry.availableAt : new Date();
+      const locale = await partnerLocale(deps.db, row.partner);
+      const minimum = config?.minimums?.[entry.currency] ?? 0;
+      const belowMinimum =
+        minimum > 0 && (unpaid?.amount ?? 0) < minimum
+          ? money(minimum, entry.currency, locale)
+          : null;
       await mailer.send(
         commissionEarnedEmail({
           to: row.partner.email,
           name: row.partner.name,
           programName: row.programName,
-          amount: money(entry.amount, entry.currency),
+          amount: money(entry.amount, entry.currency, locale),
+          belowMinimum,
+          locale,
           payable:
             entry.state !== "pending"
               ? "now"
@@ -278,6 +412,28 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           needsPayoutMethod: payee.length === 0,
           url: url(`/portal/payouts?program=${row.partner.programId}`),
           payoutMethodUrl: url(`/portal/account?program=${row.partner.programId}`),
+        }),
+      );
+      return 1;
+    }
+    case "commission_reversed": {
+      const [entry] = await deps.db
+        .select()
+        .from(commissionEntries)
+        .where(eq(commissionEntries.id, notification.entryId));
+      if (!entry || entry.kind !== "reversal" || entry.state === "void") return 0;
+      const row = await membership(deps.db, entry.partnerId);
+      if (!row) return 0;
+      const locale = await partnerLocale(deps.db, row.partner);
+      await mailer.send(
+        commissionReversedEmail({
+          to: row.partner.email,
+          name: row.partner.name,
+          programName: row.programName,
+          amount: money(Math.abs(entry.amount), entry.currency, locale),
+          reason: notification.reason,
+          url: url(`/portal/payouts?program=${row.partner.programId}`),
+          locale,
         }),
       );
       return 1;
@@ -301,14 +457,16 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         )
         .groupBy(commissionEntries.currency);
       if (balances.length === 0) return 0;
+      const locale = await partnerLocale(deps.db, row.partner);
       await mailer.send(
         commissionsApprovedEmail({
           to: row.partner.email,
           name: row.partner.name,
           programName: row.programName,
           count: notification.count,
-          balance: balances.map((b) => money(b.amount, b.currency)).join(" + "),
+          balance: balances.map((b) => money(b.amount, b.currency, locale)).join(" + "),
           url: url(`/portal/payouts?program=${row.partner.programId}`),
+          locale,
         }),
       );
       return 1;
@@ -321,11 +479,13 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         .innerJoin(programs, eq(programs.id, partners.programId))
         .where(eq(payouts.id, notification.payoutId));
       if (!row || row.payout.status !== "failed") return 0;
+      const locale = await partnerLocale(deps.db, row.partner);
       await mailer.send(
         payoutFailedEmail({
           to: row.partner.email,
           name: row.partner.name,
-          amount: money(row.payout.amount, row.payout.currency),
+          locale,
+          amount: money(row.payout.amount, row.payout.currency, locale),
           programName: row.programName,
           error: row.payout.error,
           url: url(`/portal/payouts?program=${row.partner.programId}`),
@@ -367,6 +527,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         programEndedEmail({
           to: row.partner.email,
           name: row.partner.name,
+          locale: await partnerLocale(deps.db, row.partner),
           programName: row.programName,
           url: url(`/portal?program=${row.partner.programId}`),
         }),
@@ -381,11 +542,13 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         .innerJoin(programs, eq(programs.id, partners.programId))
         .where(eq(payouts.id, notification.payoutId));
       if (!row || row.payout.status !== "paid") return 0;
+      const locale = await partnerLocale(deps.db, row.partner);
       await mailer.send(
         payoutPaidEmail({
           to: row.partner.email,
           name: row.partner.name,
-          amount: money(row.payout.amount, row.payout.currency),
+          locale,
+          amount: money(row.payout.amount, row.payout.currency, locale),
           programName: row.programName,
           reference: row.payout.reference,
           url: url(`/portal/payouts?program=${row.partner.programId}`),

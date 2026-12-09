@@ -1,3 +1,4 @@
+import { readLocale } from "../../i18n/locale.server";
 import { createHash, createHmac } from "node:crypto";
 import { createId } from "@betterrewards/core";
 import { betterAuth } from "better-auth";
@@ -131,6 +132,7 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
                 url,
                 expiresInMinutes: MAGIC_LINK_EXPIRES_IN_SECONDS / 60,
                 brandName: brand.name,
+                locale: requestLocale(),
               }),
               brand,
             ),
@@ -144,6 +146,16 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
 }
 
 export type Auth = ReturnType<typeof createAuth>;
+
+/** The sign-in email speaks the language of the page it was asked from. */
+function requestLocale(): "en" | "zh" {
+  try {
+    return readLocale();
+  } catch {
+    // Outside a request (tests, scripts): English.
+    return "en";
+  }
+}
 
 export type Role = "owner" | "admin" | "partner";
 

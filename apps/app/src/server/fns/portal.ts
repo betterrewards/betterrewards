@@ -37,6 +37,8 @@ import {
   portalOverview,
 } from "../services/queries";
 import { QUEUES } from "../queue";
+import { estimateInCurrency, payeeCurrency } from "../services/exchange-rates";
+import { liveDiscountProgramIds, shownDiscountBps } from "../services/discount-live";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 
 // Partner portal and the public join page.
@@ -112,10 +114,12 @@ export const getPortal = createServerFn({ method: "GET" })
           durationMonths: program.durationMonths,
           holdDays: program.holdDays,
           attributionWindowDays: program.attributionWindowDays,
-          discountBps: program.discountBps,
+          discountBps: shownDiscountBps(program, liveDiscounts),
+          destinationUrl: program.destinationUrl,
         },
         nextPayoutOn: null,
         upcoming: null,
+        payoutEstimate: null,
         trackingDomain: null,
         overview: null,
         entries: [],
@@ -148,6 +152,17 @@ export const getPortal = createServerFn({ method: "GET" })
         ]),
       ),
     });
+    // Paid in another currency (Alipay pays CNY): roughly what the balance comes to there.
+    const payoutCurrency = payee ? payeeCurrency(payee) : null;
+    const balanceTotal = overview.balances[0];
+    const payoutEstimate = balanceTotal
+      ? await estimateInCurrency(
+          ctx.db,
+          balanceTotal.approved + balanceTotal.pending,
+          balanceTotal.currency,
+          payoutCurrency,
+        )
+      : null;
     const code = overview.codes[0] ?? null;
     const destination = new URL(program.destinationUrl);
     if (code) destination.searchParams.set("via", code);
@@ -172,12 +187,13 @@ export const getPortal = createServerFn({ method: "GET" })
         durationMonths: program.durationMonths,
         holdDays: program.holdDays,
         attributionWindowDays: program.attributionWindowDays,
-        discountBps: program.discountBps,
+        discountBps: shownDiscountBps(program, liveDiscounts),
         destinationUrl: program.destinationUrl,
         promoNotes: program.promoNotes,
       },
       nextPayoutOn: config?.payoutDay ? nextPayoutDate(config.payoutDay, now) : null,
       upcoming,
+      payoutEstimate,
       trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
       overview,
       entries,
@@ -246,6 +262,7 @@ export const getPortalPrograms = createServerFn({ method: "GET" }).handler(async
     : memberships.map((row) => row.program);
   const statusByProgram = new Map(memberships.map((row) => [row.program.id, row.partner.status]));
   const agreement = await partnerAgreement(ctx.db);
+  const liveDiscounts = await liveDiscountProgramIds(ctx.db, rows);
   const net = await resolveNetworkConfig(ctx.db, ctx.env);
   const isLinked = memberships.some((row) => row.partner.networkProfileId);
   return {
@@ -273,7 +290,7 @@ export const getPortalPrograms = createServerFn({ method: "GET" }).handler(async
         durationKind: program.durationKind,
         durationMonths: program.durationMonths,
         holdDays: program.holdDays,
-        discountBps: program.discountBps,
+        discountBps: shownDiscountBps(program, liveDiscounts),
         endsAt: program.endsAt,
         open: isProgramOpen({ status: program.status, endsAt: program.endsAt }, now),
         status: statusByProgram.get(program.id) ?? null,
@@ -333,6 +350,9 @@ export const getJoinPage = createServerFn({ method: "GET" })
         attributionModel: programs.attributionModel,
         destinationUrl: programs.destinationUrl,
         discountBps: programs.discountBps,
+        stripeCouponId: programs.stripeCouponId,
+        appleOfferId: programs.appleOfferId,
+        googlePlayOfferId: programs.googlePlayOfferId,
         description: programs.description,
         status: programs.status,
         endsAt: programs.endsAt,
@@ -348,18 +368,26 @@ export const getJoinPage = createServerFn({ method: "GET" })
     }
     const user = await currentUser();
     const existing = user ? await partnerForUserInProgram(ctx.db, user.id, program.id) : null;
-    const [[config], agreement, capabilities, priceContext] = await Promise.all([
+    const [[config], agreement, capabilities, priceContext, liveDiscounts] = await Promise.all([
       ctx.db.select().from(settings),
       partnerAgreement(ctx.db),
       readPublicInstanceCapabilities(ctx.db, ctx.env),
       readPublicPriceContext(ctx.db),
+      liveDiscountProgramIds(ctx.db, [program]),
     ]);
     const defaultEstimatePrice = pickDefaultEstimatePrice(
       priceContext.prices,
       priceContext.eligibleByProgram.get(program.id) ?? [],
     );
+    const {
+      stripeCouponId: _coupon,
+      appleOfferId: _apple,
+      googlePlayOfferId: _play,
+      ...shown
+    } = program;
     return {
-      program,
+      // A discount nothing can give yet is not promised (see discount-live).
+      program: { ...shown, discountBps: shownDiscountBps(program, liveDiscounts) },
       viewer: user ? { email: user.email, name: user.name, role: user.role } : null,
       // Someone who left can apply again.
       partnerStatus: existing && !existing.partner.leftAt ? existing.partner.status : null,
@@ -408,14 +436,17 @@ export const applyFn = createServerFn({ method: "POST" })
       customCode: data.customCode ?? null,
       acceptedTerms: data.acceptedTerms ?? false,
     });
-    // Staff hear about pending applications; auto-approved partners get their welcome email.
-    await ctx.jobs.send(
-      QUEUES.notification,
-      partner.status === "approved"
-        ? { type: "partner_approved", partnerId: partner.id }
-        : { type: "partner_applied", partnerId: partner.id },
-      { singletonKey: `applied:${partner.id}:${partner.statusChangedAt?.getTime() ?? Date.now()}` },
-    );
+    // Auto-approved partners get their welcome email. Staff hear about a pending application
+    // once the profile it needs is complete (now, or when the partner saves it).
+    if (partner.status === "approved") {
+      await ctx.jobs.send(
+        QUEUES.notification,
+        { type: "partner_approved", partnerId: partner.id },
+        { singletonKey: `applied:${partner.id}:${partner.statusChangedAt?.getTime() ?? 0}` },
+      );
+    } else {
+      await announceReadyApplications(ctx.db, ctx.jobs, user.id);
+    }
     if (partner.status === "approved") await enqueueNetworkSync(ctx.db, ctx.jobs);
     return { status: partner.status };
   });
@@ -430,6 +461,7 @@ export const getPublicDirectoryFn = createServerFn({ method: "GET" }).handler(as
     readPublicInstanceCapabilities(ctx.db, ctx.env),
     readPublicPriceContext(ctx.db),
   ]);
+  const liveDiscounts = await liveDiscountProgramIds(ctx.db, rows);
   const openPrograms = rows
     .filter((program) => isProgramOpen({ status: program.status, endsAt: program.endsAt }, now))
     .map((program) => ({
@@ -447,7 +479,7 @@ export const getPublicDirectoryFn = createServerFn({ method: "GET" }).handler(as
       holdDays: program.holdDays,
       attributionWindowDays: program.attributionWindowDays,
       attributionModel: program.attributionModel,
-      discountBps: program.discountBps,
+      discountBps: shownDiscountBps(program, liveDiscounts),
       endsAt: program.endsAt,
       defaultEstimatePrice: pickDefaultEstimatePrice(
         priceContext.prices,

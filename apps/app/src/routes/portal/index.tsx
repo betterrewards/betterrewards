@@ -40,7 +40,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney, percentChange } from "~/lib/format";
+import { formatDate, formatMoney, percentChange, useDisplayTimeZone } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { getPortal } from "~/server/fns/portal";
 
@@ -57,7 +57,8 @@ type Entry = PortalData["entries"][number];
 
 const noSubscription = () => () => {};
 const browserHour = () => new Date().getHours();
-const greetingFor = (hour: number) => (hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening");
+const greetingFor = (hour: number) =>
+  hour >= 5 && hour < 12 ? "morning" : hour >= 12 && hour < 18 ? "afternoon" : "evening";
 
 const COMMISSION_FILTERS = [
   { key: "all", label: "filterAll" },
@@ -94,6 +95,7 @@ function RecentCommissions(props: {
 }) {
   const t = useTranslations("portal");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const [filter, setFilter] = useState<(typeof COMMISSION_FILTERS)[number]["key"]>("all");
   const [page, setPage] = useState(0);
   const rows =
@@ -139,7 +141,7 @@ function RecentCommissions(props: {
             <TableBody>
               {visible.map((entry) => (
                 <TableRow key={entry.id}>
-                  <TableCell>{formatDate(entry.createdAt, locale, "UTC")}</TableCell>
+                  <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
                   <TableCell>
                     <div>{props.programName}</div>
                     {entry.products.length > 0 ? (
@@ -215,6 +217,7 @@ function PortalOverview() {
   const t = useTranslations("portal");
   const tp = useTranslations("programs");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const [metric, setMetric] = useState<Metric>("earnings");
   const hour = useSyncExternalStore(noSubscription, browserHour, () => null);
@@ -230,7 +233,7 @@ function PortalOverview() {
         ? tp("firstPayment")
         : data.program.durationKind === "lifetime"
           ? tp("lifetime")
-          : `${data.program.durationMonths} ${tp("months")}`;
+          : tp("monthsCount", { months: Number(data.program.durationMonths) });
     return (
       <>
         <PageHeader
@@ -426,7 +429,7 @@ function PortalOverview() {
       ? tp("firstPayment")
       : program.durationKind === "lifetime"
         ? tp("lifetime")
-        : `${program.durationMonths} ${tp("months")}`;
+        : tp("monthsCount", { months: Number(program.durationMonths) });
   const series =
     metric === "earnings"
       ? overview.earnings

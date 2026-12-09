@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
 import { THEME_BOOT_SCRIPT } from "~/components/theme";
 import { Toaster } from "~/components/ui/sonner";
+import { FormValidation } from "~/components/form-validation";
 import { useResolvedLocale } from "~/i18n/client-locale";
 import { getLocale } from "~/i18n/locale";
 import { MESSAGES } from "~/i18n/messages";
@@ -57,6 +58,7 @@ function RootComponent() {
     <IntlProvider locale={locale} messages={MESSAGES[locale]} timeZone="UTC">
       <Outlet />
       <Toaster />
+      <FormValidation />
     </IntlProvider>
   );
 }

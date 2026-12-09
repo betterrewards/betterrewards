@@ -256,7 +256,7 @@ function JoinPage() {
             />
           </div>
 
-          <aside className="min-w-0 lg:sticky lg:top-6">
+          <aside id="apply" className="min-w-0 scroll-mt-6 lg:sticky lg:top-6">
             <div className="rounded-2xl border bg-card p-6 shadow-sm">
               <h2 className="font-display text-2xl leading-tight text-foreground">
                 {tp("joinCardHeading")}
@@ -350,7 +350,7 @@ function JoinPage() {
                       </p>
                     </div>
                     <InlineJoinSignIn
-                      callbackURL={`/join/${slug}`}
+                      callbackURL={`/join/${slug}#apply`}
                       googleEnabled={googleEnabled}
                       autoApprove={autoApprove}
                       previewOnly
@@ -358,7 +358,7 @@ function JoinPage() {
                   </div>
                 ) : !viewer ? (
                   <InlineJoinSignIn
-                    callbackURL={`/join/${slug}`}
+                    callbackURL={`/join/${slug}#apply`}
                     googleEnabled={googleEnabled}
                     autoApprove={autoApprove}
                   />

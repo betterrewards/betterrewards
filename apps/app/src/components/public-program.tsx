@@ -11,12 +11,15 @@ import {
   ShieldCheck,
   Wallet,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage, formatMoney } from "~/lib/format";
 import { cn } from "~/lib/utils";
+
+const noLinkSubscription = () => () => {};
+const readLinkError = () => new URLSearchParams(window.location.search).has("error");
 
 export type PublicProgramItem = {
   id: string;
@@ -575,6 +578,11 @@ export function InlineJoinSignIn(props: {
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [resendCooldown, setResendCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const LINK_ERROR = tl("linkExpired");
+  // Back from an expired or already used sign-in link (better-auth adds ?error=…): say so,
+  // instead of showing the same form again as if nothing happened.
+  const linkError = useSyncExternalStore(noLinkSubscription, readLinkError, () => false);
+  const shownError = error ?? (linkError && state === "idle" ? LINK_ERROR : null);
 
   useEffect(() => {
     if (resendCooldown <= 0) return undefined;
@@ -617,7 +625,7 @@ export function InlineJoinSignIn(props: {
           </div>
         </div>
         <p className="m-0 text-xs text-muted-foreground">{tl("sentHint")}</p>
-        {error ? <p className="m-0 text-xs text-destructive">{error}</p> : null}
+        {shownError ? <p className="m-0 text-xs text-destructive">{shownError}</p> : null}
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
             type="button"
@@ -697,7 +705,7 @@ export function InlineJoinSignIn(props: {
           {props.autoApprove ? t("inlineStartInstant") : t("inlineStartApply")}
           <ArrowRight className="size-4" aria-hidden />
         </button>
-        {error ? <p className="m-0 text-xs text-destructive">{error}</p> : null}
+        {shownError ? <p className="m-0 text-xs text-destructive">{shownError}</p> : null}
         <p className="m-0 text-xs leading-relaxed text-muted-foreground">{t("inlineEmailNote")}</p>
       </form>
     </div>

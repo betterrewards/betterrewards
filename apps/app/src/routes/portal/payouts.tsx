@@ -184,26 +184,39 @@ function PortalPayouts() {
                 : t("nextPayoutManual")}
             </p>
           ) : null}
+          {data.payoutEstimate ? (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("payoutEstimate", {
+                amount: formatMoney(
+                  data.payoutEstimate.amount,
+                  data.payoutEstimate.currency,
+                  locale,
+                ),
+                date: data.payoutEstimate.rateDate ?? "",
+              })}
+            </p>
+          ) : null}
           {upcoming ? (
             <p
               data-testid="upcoming-payout"
               className={hasPayable ? "mt-1 text-sm text-muted-foreground" : "mt-4 text-sm"}
             >
-              {upcoming.paidOn
-                ? t("upcomingLine", {
-                    amount: formatMoney(upcoming.amount, upcoming.currency, locale),
-                    payable: formatDate(upcoming.payableOn, locale, "UTC"),
-                    paid: formatDate(upcoming.paidOn, locale, "UTC"),
-                  })
-                : t("upcomingLineManual", {
-                    amount: formatMoney(upcoming.amount, upcoming.currency, locale),
-                    payable: formatDate(upcoming.payableOn, locale, "UTC"),
-                  })}
               {upcoming.belowMinimum
-                ? ` ${t("upcomingBelowMinimum", {
+                ? t("upcomingLineBelowMinimum", {
+                    amount: formatMoney(upcoming.amount, upcoming.currency, locale),
+                    payable: formatDate(upcoming.payableOn, locale, "UTC"),
                     minimum: formatMoney(upcoming.minimum, upcoming.currency, locale),
-                  })}`
-                : ""}
+                  })
+                : upcoming.paidOn
+                  ? t("upcomingLine", {
+                      amount: formatMoney(upcoming.amount, upcoming.currency, locale),
+                      payable: formatDate(upcoming.payableOn, locale, "UTC"),
+                      paid: formatDate(upcoming.paidOn, locale, "UTC"),
+                    })
+                  : t("upcomingLineManual", {
+                      amount: formatMoney(upcoming.amount, upcoming.currency, locale),
+                      payable: formatDate(upcoming.payableOn, locale, "UTC"),
+                    })}
             </p>
           ) : null}
         </Card>

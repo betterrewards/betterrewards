@@ -6,7 +6,7 @@ import { AdminMoneyTabs } from "~/components/admin-sub-nav";
 import { EntriesTable } from "~/components/entries-table";
 import { Card, PageHeader, PromptButton, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
-import { getEntries, voidEntryFn } from "~/server/fns/admin";
+import { approveEntryNowFn, getEntries, voidEntryFn } from "~/server/fns/admin";
 
 const STATES = ["pending", "approved", "paid", "void"] as const;
 const DEFAULT_LIMIT = 200;
@@ -75,19 +75,39 @@ function CommissionsPage() {
           showPartner
           actions={(entry) =>
             entry.state === "pending" || entry.state === "approved" ? (
-              <PromptButton
-                label={t("void")}
-                title={t("voidTitle")}
-                description={t("voidHint")}
-                fieldLabel={t("voidReason")}
-                required
-                minLength={3}
-                variant="ghost"
-                disabled={pending}
-                onConfirm={(reason) =>
-                  void run(() => voidEntryFn({ data: { id: entry.id, reason } }))
-                }
-              />
+              <div className="flex justify-end gap-1">
+                {entry.state === "pending" && entry.kind === "earning" ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={pending}
+                    title={t("approveNowHint")}
+                    onClick={() => {
+                      if (!window.confirm(t("approveNowConfirm"))) return;
+                      void run(
+                        () => approveEntryNowFn({ data: { id: entry.id } }),
+                        t("approvedNowToast"),
+                      );
+                    }}
+                  >
+                    {t("approveNow")}
+                  </Button>
+                ) : null}
+                <PromptButton
+                  label={t("void")}
+                  title={t("voidTitle")}
+                  description={t("voidHint")}
+                  fieldLabel={t("voidReason")}
+                  required
+                  minLength={3}
+                  variant="ghost"
+                  disabled={pending}
+                  onConfirm={(reason) =>
+                    void run(() => voidEntryFn({ data: { id: entry.id, reason } }))
+                  }
+                />
+              </div>
             ) : null
           }
         />

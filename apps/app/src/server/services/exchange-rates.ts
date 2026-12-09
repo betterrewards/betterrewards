@@ -148,3 +148,34 @@ export const inReportCurrency = (
 /** One amount in the report currency; null without a rate. */
 export const toReportCurrency = (report: ReportCurrency, amount: number, currency: string) =>
   convertMinorUnits(amount, currency, report.currency, report.rates);
+
+/**
+ * The currency a payout method pays out in, when it is fixed and known: Alipay pays CNY, a
+ * structured local bank account its own currency. Null when it follows the commission.
+ */
+export function payeeCurrency(payee: {
+  method: string;
+  structured?: { kind: string; currency?: string } | null;
+}): string | null {
+  if (payee.method === "alipay") return "cny";
+  const currency = payee.structured?.currency;
+  return currency && /^[A-Z]{3}$/.test(currency) ? currency.toLowerCase() : null;
+}
+
+/**
+ * About how much `amount` comes to in the partner's payout currency, at the stored reference
+ * rates (no refresh: it is an estimate on a page). Null when the currencies match or no rate.
+ */
+export async function estimateInCurrency(
+  db: Database,
+  amount: number,
+  from: string,
+  to: string | null,
+): Promise<{ amount: number; currency: string; rateDate: string | null } | null> {
+  if (!to || to === from.toLowerCase() || amount <= 0) return null;
+  const display = await readDisplayCurrency(db, { refresh: false });
+  const converted = convertMinorUnits(amount, from, to, display.rates);
+  return converted === null
+    ? null
+    : { amount: converted, currency: to, rateDate: display.rateDate };
+}

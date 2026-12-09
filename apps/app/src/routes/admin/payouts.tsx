@@ -96,6 +96,7 @@ function PayoutsPage() {
   const tc = useTranslations("common");
   const tp = useTranslations("portal");
   const locale = useLocale();
+  const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
   const { run, pending } = useAction();
   const { preview, providers } = data;
@@ -311,7 +312,25 @@ function PayoutsPage() {
                               </Button>
                             </div>
                           ) : (
-                            t("belowMinimum")
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span>{t("belowMinimum")}</span>
+                              {isOwner ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={pending}
+                                  onClick={() =>
+                                    void run(
+                                      () => payPartnerNowFn({ data: { partnerId: row.partnerId } }),
+                                      t("batchCreatedToast", { count: 1 }),
+                                    )
+                                  }
+                                >
+                                  {t("payAnyway")}
+                                </Button>
+                              ) : null}
+                            </div>
                           )}
                         </TableCell>
                       </TableRow>
@@ -349,7 +368,7 @@ function PayoutsPage() {
                 return (
                   <Card
                     key={batch.id}
-                    title={formatDate(batch.createdAt, locale, "UTC")}
+                    title={formatDate(batch.createdAt, locale, timeZone)}
                     actions={
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusBadge state={batch.status} />

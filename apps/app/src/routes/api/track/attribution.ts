@@ -14,6 +14,8 @@ import {
   tooManyRequests,
 } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
+import { constantTimeEqual } from "~/server/crypto";
+import { installCheckClickId, installCheckCode } from "~/server/services/install";
 import { findActiveCode, recordCodeAttribution, referralForClick } from "~/server/tracking/clicks";
 
 const bodySchema = z
@@ -64,6 +66,31 @@ export const Route = createFileRoute("/api/track/attribution")({
             400,
             "invalid_request",
             "Expected { code, platform?, externalAccountId? } (platform is required when externalAccountId is set)",
+            { headers: cors },
+          );
+        }
+
+        // The owner's mobile install check: the test code from the setup wizard, typed into the
+        // app's paywall. It records no click; a Sandbox purchase carrying its click id proves the
+        // whole path (app → store → webhook) without crediting anyone.
+        if (
+          constantTimeEqual(
+            parsed.data.code.trim().toLowerCase(),
+            installCheckCode(ctx.env.AUTH_SECRET),
+          )
+        ) {
+          const clickId = installCheckClickId(ctx.env.AUTH_SECRET);
+          return json(
+            {
+              installCheck: true,
+              attributionId: clickId,
+              clickId,
+              appAccountToken: clickIdToAppAccountToken(clickId),
+              obfuscatedAccountId: clickId,
+              expiresInDays: 1,
+              attribution: "last_click",
+              referral: null,
+            },
             { headers: cors },
           );
         }

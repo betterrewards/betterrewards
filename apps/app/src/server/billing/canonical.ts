@@ -675,6 +675,14 @@ export async function applyCanonicalBillingEvent(input: {
         })) ?? { result: "skipped", reason: "no_earning_for_payment" }
       );
     });
+    if (outcome.result === "reversed" && typeof outcome.entryId === "string") {
+      // App stores have refunds, not disputes.
+      await input.jobs.send(
+        QUEUES.notification,
+        { type: "commission_reversed", entryId: outcome.entryId, reason: "refund" },
+        { singletonKey: `reversed:${outcome.entryId}` },
+      );
+    }
     return { ...outcome, ...event.extraOutcome };
   }
 

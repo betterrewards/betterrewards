@@ -30,6 +30,48 @@ export async function approveDue(db: Database, now: Date) {
 }
 
 /**
+ * The owner approves a pending earning before its hold ends (a trusted partner, a refund window
+ * that has passed in practice). It becomes payable now; a later refund no longer reverses it,
+ * which is why the audit log records who did it.
+ */
+export async function approveEntryNow(
+  db: Database,
+  entryId: string,
+  actorUserId: string,
+): Promise<{ partnerId: string }> {
+  const [entry] = await db
+    .select()
+    .from(commissionEntries)
+    .where(eq(commissionEntries.id, entryId));
+  if (!entry) throw notFound("Entry");
+  if (entry.state !== "pending" || entry.kind !== "earning") {
+    throw new ServiceError("invalid_state", "Only a pending earning can be approved early");
+  }
+  await db.transaction(async (tx) => {
+    await tx
+      .update(commissionEntries)
+      .set({ state: "approved" })
+      .where(and(eq(commissionEntries.id, entryId), eq(commissionEntries.state, "pending")));
+    // A refund already recorded against it moves with it: approving the earning alone would
+    // make money payable that the customer got back.
+    await tx
+      .update(commissionEntries)
+      .set({ state: "approved" })
+      .where(
+        and(eq(commissionEntries.reversesEntryId, entryId), eq(commissionEntries.state, "pending")),
+      );
+    await recordAudit(tx, {
+      type: "commission.approved_early",
+      actorUserId,
+      subjectType: "commission_entry",
+      subjectId: entryId,
+      data: { amount: entry.amount, currency: entry.currency, holdEndedAt: entry.availableAt },
+    });
+  });
+  return { partnerId: entry.partnerId };
+}
+
+/**
  * Manual void of an approved entry (e.g. confirmed fraud). Refunds never do this (Q4).
  * Pending entries can be voided too; paid entries cannot (the money has moved).
  */

@@ -101,7 +101,7 @@ function AdminLayout() {
           items: [
             { to: "/admin/analytics", label: t("analytics"), icon: BarChart3 },
             {
-              to: "/admin/stripe",
+              to: counts.integrationsHome,
               label: t("integrations"),
               icon: Plug,
               badge: counts.networkApplications,
@@ -110,6 +110,8 @@ function AdminLayout() {
                   ? t("badges.networkApplications", { count: counts.networkApplications })
                   : undefined,
               includes: [
+                "/admin/stripe",
+                "/admin/revenuecat",
                 "/admin/apple",
                 "/admin/google-play",
                 "/admin/install",

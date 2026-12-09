@@ -102,7 +102,7 @@ export function PayoutMinimumsField(props: {
             size="sm"
             variant="outline"
             disabled={props.disabled}
-            onClick={() => update([...rows, { currency: nextCurrency, amount: "100" }])}
+            onClick={() => update([...rows, { currency: nextCurrency, amount: "25" }])}
           >
             <Plus className="size-3.5" aria-hidden />
             {t("addCurrency")}

@@ -20,6 +20,7 @@ export function brandEmail(message: EmailMessage, brand: EmailBrand): EmailMessa
     brand: { name, logoUrl, website, poweredBy: true },
     html: message.html,
     subject: message.subject,
+    locale: message.locale,
   });
   if (!name) return { ...message, html };
   return {

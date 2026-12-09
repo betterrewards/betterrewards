@@ -22,7 +22,8 @@ export const Route = createFileRoute("/api/admin/payout-batches/$batchId/csv")({
           ctx.env.PREVIOUS_AUTH_SECRET,
         ]).catch(() => null);
         if (!csv) return errorResponse(404, "not_found", "Payout batch not found");
-        return new Response(csv, {
+        // A byte-order mark so Excel reads the UTF-8 (names in Chinese, accents) correctly.
+        return new Response(`\uFEFF${csv}`, {
           headers: {
             "content-type": "text/csv; charset=utf-8",
             "content-disposition": `attachment; filename="payouts-${params.batchId}.csv"`,

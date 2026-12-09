@@ -183,9 +183,10 @@ export const structuredAlipaySchema = z.object({
       (val) => z.email().safeParse(val).success || /^\+?\d{7,18}$/.test(val.replace(/[\s-]+/g, "")),
       "Enter a valid Alipay email or phone number",
     ),
-  city: z.string().trim().min(1, "Enter city (Pinyin, e.g. Shanghai)").max(100),
-  firstLine: z.string().trim().min(2, "Enter street address (English/Pinyin)").max(200),
-  postCode: z.string().trim().min(2, "Enter postal code").max(20),
+  // Only Wise's automated Alipay transfers need the address; paid by hand, it can stay empty.
+  city: z.string().trim().max(100).optional(),
+  firstLine: z.string().trim().max(200).optional(),
+  postCode: z.string().trim().max(20).optional(),
   dateOfBirth: z
     .string()
     .trim()
@@ -208,7 +209,8 @@ function maskTail(value: string, visible = 4): string {
 /** Concise human-readable summary stored alongside structured details (for CSV, UI copy, statements). */
 export function formatStructuredPayeeSummary(structured: StructuredPayee): string {
   if (structured.kind === "alipay") {
-    return `Alipay (CNY) · ${structured.alipayId} · ${structured.legalNamePinyin}`;
+    // The method already reads "Alipay (CNY)" wherever this is shown.
+    return `${structured.alipayId} · ${structured.legalNamePinyin}`;
   }
   switch (structured.currency) {
     case "USD":

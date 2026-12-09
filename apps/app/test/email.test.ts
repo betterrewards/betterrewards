@@ -12,7 +12,12 @@ import {
 } from "~/server/email/mailer";
 import { brandEmail } from "~/server/email/brand";
 import type { EmailBinding } from "~/server/runtime";
-import { magicLinkEmail, partnerApprovedEmail } from "~/server/email/templates";
+import {
+  commissionEarnedEmail,
+  commissionReversedEmail,
+  magicLinkEmail,
+  partnerApprovedEmail,
+} from "~/server/email/templates";
 
 describe("smtpTransportOptions", () => {
   it("omits auth when no credentials are configured", () => {
@@ -239,7 +244,68 @@ describe("branded emails", () => {
     expect(mail.html).toContain("overflow-wrap:anywhere");
     expect(mail.html).not.toContain("word-break:break-all");
     expect(mail.html).toContain("https://go.acme.example.com/r/visualstudio");
-    expect(mail.text).toContain("Short link: https://go.acme.example.com/r/visualstudio");
+    // The short link comes first: it opens the app on phones.
+    expect(mail.text).toContain(
+      "Your link (use this one): https://go.acme.example.com/r/visualstudio",
+    );
+    expect(mail.text).toContain("Website link: https://acme.example.com/?via=visualstudio");
     expect(mail.text).toContain("Code for your audience: VISUAL20");
+  });
+
+  it("writes every email in the recipient's language", () => {
+    const signIn = magicLinkEmail({
+      to: "pat@example.com",
+      url: "https://rewards.acme.example.com/verify",
+      expiresInMinutes: 10,
+      brandName: "Acme",
+      locale: "zh",
+    });
+    expect(signIn.subject).toBe("登录 Acme");
+    expect(signIn.locale).toBe("zh");
+    expect(signIn.text).toContain("10 分钟内有效");
+    const welcome = partnerApprovedEmail({
+      to: "pat@example.com",
+      name: "小鹿",
+      programName: "Lumen 创作者计划",
+      url: "https://rewards.acme.example.com/portal/links",
+      referralLink: "https://lumen.example/?via=xiaolu",
+      referralCode: "xiaolu",
+      terms: "20% · 12 个月",
+      locale: "zh",
+    });
+    expect(welcome.subject).toBe("欢迎加入 Lumen 创作者计划");
+    expect(welcome.text).toContain("佣金：20% · 12 个月");
+    expect(welcome.text).toContain("你的推荐码：xiaolu");
+    const shell = brandEmail(welcome, { name: "Lumen", logoUrl: null, websiteUrl: null });
+    expect(shell.html).toContain('<html lang="zh-CN"');
+    expect(shell.html).toContain("提供支持");
+  });
+
+  it("tells the partner when a refund takes a commission back", () => {
+    const mail = commissionReversedEmail({
+      to: "pat@example.com",
+      name: "Pat",
+      programName: "Acme Pro",
+      amount: "$11.99",
+      reason: "refund",
+      url: "https://rewards.acme.example.com/portal/payouts",
+    });
+    expect(mail.subject).toBe("Acme Pro: a commission was reversed after a refund");
+    expect(mail.text).toContain("$11.99 was taken back");
+  });
+
+  it("promises no payout date while the balance is under the minimum", () => {
+    const mail = commissionEarnedEmail({
+      to: "pat@example.com",
+      name: "Pat",
+      programName: "Acme Pro",
+      amount: "$1.99",
+      payable: { on: new Date("2027-01-07T00:00:00Z") },
+      paidOn: new Date("2027-02-01T00:00:00Z"),
+      belowMinimum: "$25.00",
+      url: "https://rewards.acme.example.com/portal/payouts",
+    });
+    expect(mail.text).not.toContain("Expected payout");
+    expect(mail.text).toContain("once your payable balance reaches $25.00");
   });
 });

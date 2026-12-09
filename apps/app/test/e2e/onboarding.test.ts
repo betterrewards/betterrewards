@@ -5,6 +5,7 @@ import type { Database } from "~/server/db/index";
 import {
   auditEvents,
   billingProviderConfigs,
+  billingProviderEvents,
   commissionEntries,
   partnerProfiles,
   partnerProofFiles,
@@ -17,7 +18,11 @@ import {
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { deleteAccount, exportAccountData } from "~/server/services/account";
-import { installCheckClickId, recordInstallCheck } from "~/server/services/install";
+import {
+  installCheckClickId,
+  recordAttributionCheck,
+  recordInstallCheck,
+} from "~/server/services/install";
 import { approveDueEntries } from "~/server/services/ledger";
 import {
   completeAdminOnboarding,
@@ -147,8 +152,9 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       launchReady: false,
     });
 
-    // Optional mobile-only billing (Apple IAP or Google Play) makes the instance launch-ready
-    // without requiring Stripe or web snippet verification.
+    // Mobile-only billing (Apple IAP or Google Play) needs no Stripe or web snippet, but a saved
+    // config alone is not "ready": a store event must arrive and one purchase must carry a
+    // click (the wizard's test code), or partners would be told their links work when not.
     await db.insert(billingProviderConfigs).values({
       provider: "apple_iap",
       enabled: true,
@@ -160,6 +166,25 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       appleDone: true,
       googlePlayDone: false,
       billingDone: true,
+      mobileEventsDone: false,
+      launchReady: false,
+    });
+    await db.insert(billingProviderEvents).values({
+      id: "apple:test-event",
+      provider: "apple_iap",
+      eventType: "TEST",
+      environment: "Sandbox",
+      status: "processed",
+    });
+    expect(await getAdminOnboardingStatus(db)).toMatchObject({
+      mobileEventsDone: true,
+      attributionDone: false,
+      launchReady: false,
+    });
+    await recordAttributionCheck(db, new Date());
+    expect(await getAdminOnboardingStatus(db)).toMatchObject({
+      mobileEventsDone: true,
+      attributionDone: true,
       launchReady: true,
     });
     await db.insert(billingProviderConfigs).values({
@@ -183,7 +208,8 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       launchReady: false,
     });
 
-    // RevenueCat alone also counts as mobile billing and makes the instance launch-ready.
+    // RevenueCat alone also counts as mobile billing; the events and test purchase above
+    // still stand, so it is launch-ready too.
     await db.insert(billingProviderConfigs).values({
       provider: "revenuecat",
       enabled: true,
@@ -197,6 +223,8 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       launchReady: true,
     });
     await db.delete(billingProviderConfigs);
+    await db.delete(billingProviderEvents);
+    await db.update(settings).set({ attributionVerifiedAt: null });
 
     await completeAdminOnboarding(db, "usr_owner");
     const done = await getAdminOnboardingStatus(db);
@@ -340,7 +368,8 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       }),
     ).rejects.toMatchObject({ code: "unsupported_file_type" });
 
-    // Save channels & bio WITHOUT proof -> still incomplete!
+    // The owner asks for proof: channels & bio WITHOUT proof -> still incomplete!
+    await db.update(settings).set({ requirePartnerProof: true });
     await savePartnerProfile(db, "usr_creator", {
       displayName: "Creator Jane",
       bio: "Weekly SaaS newsletter and YouTube reviews for developers.",
@@ -353,9 +382,21 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       proofLinks: [],
     });
     const withoutProof = await getPartnerOnboardingStatus(db, SECRET, "usr_creator");
-    expect(withoutProof).toMatchObject({ reviewRequired: true, profileDone: false });
+    expect(withoutProof).toMatchObject({
+      reviewRequired: true,
+      requireProof: true,
+      profileDone: false,
+    });
 
-    // Manual review needs at least one channel and a bio.
+    // Without the proof setting, a name and one channel are enough (the bio is optional).
+    await db.update(settings).set({ requirePartnerProof: false });
+    expect(await getPartnerOnboardingStatus(db, SECRET, "usr_creator")).toMatchObject({
+      requireProof: false,
+      profileDone: true,
+    });
+    await db.update(settings).set({ requirePartnerProof: true });
+
+    // Manual review needs at least one channel.
     await expect(
       savePartnerProfile(db, "usr_creator", {
         displayName: "Creator Jane",
@@ -363,7 +404,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
         channels: [],
         proofLinks: [],
       }),
-    ).rejects.toMatchObject({ code: "bio_required" });
+    ).rejects.toMatchObject({ code: "channel_required" });
 
     // Upload a real PNG analytics screenshot -> Step 1 becomes complete!
     const uploaded = await uploadPartnerProofFile(db, "usr_creator", {

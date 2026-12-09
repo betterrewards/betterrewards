@@ -159,9 +159,9 @@ function alipayDraftFrom(structured: StructuredPayee | null, fallbackName: strin
     return {
       legalNamePinyin: structured.legalNamePinyin,
       alipayId: structured.alipayId,
-      city: structured.city,
-      firstLine: structured.firstLine,
-      postCode: structured.postCode,
+      city: structured.city ?? "",
+      firstLine: structured.firstLine ?? "",
+      postCode: structured.postCode ?? "",
       dateOfBirth: structured.dateOfBirth ?? "",
     };
   }
@@ -692,11 +692,11 @@ export function PayeeMethodFields(props: {
               />
             </Field>
           </div>
+          <p className="m-0 text-xs text-muted-foreground">{t("alipayAddressHint")}</p>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={t("streetAddress")} htmlFor={`${props.idPrefix}-alipay-street`}>
               <Input
                 id={`${props.idPrefix}-alipay-street`}
-                required
                 placeholder="100 Nanjing Road"
                 value={alipay.firstLine}
                 onChange={(e) => updateAlipay({ firstLine: e.target.value })}
@@ -705,7 +705,6 @@ export function PayeeMethodFields(props: {
             <Field label={t("city")} htmlFor={`${props.idPrefix}-alipay-city`}>
               <Input
                 id={`${props.idPrefix}-alipay-city`}
-                required
                 placeholder="Shanghai"
                 value={alipay.city}
                 onChange={(e) => updateAlipay({ city: e.target.value })}
@@ -714,7 +713,6 @@ export function PayeeMethodFields(props: {
             <Field label={t("postCode")} htmlFor={`${props.idPrefix}-alipay-zip`}>
               <Input
                 id={`${props.idPrefix}-alipay-zip`}
-                required
                 placeholder="200001"
                 value={alipay.postCode}
                 onChange={(e) => updateAlipay({ postCode: e.target.value })}

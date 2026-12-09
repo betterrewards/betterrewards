@@ -16,7 +16,10 @@ export const Route = createFileRoute("/portal")({
       const onboarding = await getPartnerOnboardingStatusFn();
       approved = onboarding.hasApprovedProgram;
       canDiscover = onboarding.hasApprovedProgram && onboarding.hasOtherOpenPrograms;
-      if (onboarding.needsOnboarding) {
+      // Only an unfinished application sends the partner back to the wizard. One who applied
+      // and closed the tab before its summary step goes straight in, e.g. from the welcome
+      // email's "get your link".
+      if (onboarding.needsOnboarding && !onboarding.requiredComplete) {
         // Keep the program the partner came from (the join page links here with ?program=).
         const search: Record<string, unknown> = location.search;
         const program = typeof search.program === "string" ? search.program : undefined;

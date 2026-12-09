@@ -2,7 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 import { Card, CopyField, Empty, PageHeader } from "~/components/kit";
-import { LinkBuilder } from "~/components/link-builder";
+import { useBrand } from "~/components/brand";
+import { LinkBuilder, ShareKit } from "~/components/link-builder";
 import { NoMembership } from "~/components/no-membership";
 import { ProgramSwitcher } from "~/components/portal";
 import { getPortal } from "~/server/fns/portal";
@@ -19,6 +20,7 @@ function PortalLinks() {
   const t = useTranslations("portal");
   const tc = useTranslations("common");
   const data = Route.useLoaderData();
+  const brand = useBrand();
 
   if (!data) return <NoMembership />;
   return (
@@ -34,6 +36,16 @@ function PortalLinks() {
         </Card>
       ) : (
         <>
+          {data.links ? (
+            <div className="mb-4">
+              <ShareKit
+                product={brand.name || data.program.name}
+                link={data.links.short ?? data.links.via}
+                code={data.overview.codes[0] ?? null}
+                discountPercent={data.program.discountBps ? data.program.discountBps / 100 : null}
+              />
+            </div>
+          ) : null}
           <Card title={t("yourLink")}>
             <div className="grid gap-2">
               {data.links ? <CopyField value={data.links.via} /> : <Empty>{tc("none")}</Empty>}

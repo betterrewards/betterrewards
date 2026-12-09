@@ -36,6 +36,11 @@ export const settings = pgTable(
     /** New partner sign-ups are approved without owner review. */
     autoApprovePartners: boolean("auto_approve_partners").notNull().default(false),
     /**
+     * Manual review also asks applicants for proof (a screenshot, media kit or stats link).
+     * Off: a name and one channel are enough, and proof stays optional.
+     */
+    requirePartnerProof: boolean("require_partner_proof").notNull().default(false),
+    /**
      * The owner's display currency (lowercase ISO 4217): reports and totals are converted into
      * it at reference rates; commissions and payouts keep their own currency. Null until chosen.
      */

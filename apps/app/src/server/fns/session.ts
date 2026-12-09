@@ -5,12 +5,19 @@ import { getContext } from "../context";
 import { unsealSecret } from "../crypto";
 import { getBranding } from "../services/branding";
 import { hasOwner } from "../services/owner";
+import { readLocale } from "../../i18n/locale.server";
+import { rememberUserLocale } from "../services/account";
 
 const LOGIN_HINT_COOKIE = "br_login_hint";
 const LOGIN_HINT_PURPOSE = "betterrewards:login-hint";
 
 /** For route guards: who is signed in (no data beyond what the UI shows). */
-export const getViewer = createServerFn({ method: "GET" }).handler(async () => currentUser());
+export const getViewer = createServerFn({ method: "GET" }).handler(async () => {
+  const user = await currentUser();
+  // Emails follow the language the person uses the app in (see notifications).
+  if (user) await rememberUserLocale(getContext().db, user.id, readLocale());
+  return user;
+});
 
 /** The company running this instance, shown to everyone on every page. */
 export const getBrand = createServerFn({ method: "GET" }).handler(async () =>
