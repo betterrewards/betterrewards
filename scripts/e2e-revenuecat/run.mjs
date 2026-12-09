@@ -25,6 +25,7 @@
 //
 // Without REVENUECAT_WEB_PURCHASE_LINK the Web Billing steps are skipped. See README.md.
 import { execFileSync } from "node:child_process";
+import { createRunner } from "../_lib/runner.mjs";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -60,30 +61,11 @@ for (const [name, value] of Object.entries({
   if (!value) throw new Error(`${name} is required`);
 }
 
-const db = (query) =>
-  execFileSync(
-    "docker",
-    ["exec", PG, "psql", "-U", "betterrewards", "-d", "betterrewards", "-tAc", query],
-    { env: process.env },
-  )
-    .toString()
-    .trim();
-
-const check = (cond, message) => {
-  if (!cond) throw new Error(`FAILED: ${message}`);
-  console.info(`  ok: ${message}`);
-};
-const step = (name) => console.info(`\n== ${name}`);
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function waitFor(what, fn, timeoutMs = 180_000) {
-  const start = Date.now();
-  for (;;) {
-    const value = await fn();
-    if (value) return value;
-    if (Date.now() - start > timeoutMs) throw new Error(`Timed out waiting for ${what}`);
-    await sleep(5000);
-  }
-}
+const { db, check, step, sleep, waitFor } = createRunner({
+  postgresContainer: PG,
+  pollMs: 5000,
+  timeoutMs: 180_000,
+});
 
 /** RevenueCat REST v1 with the Test Store public key, as the SDK calls it. */
 async function rcV1(method, path, body) {

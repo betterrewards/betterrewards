@@ -140,6 +140,20 @@ describe("integration boundaries", () => {
     expect(offenders).toEqual([]);
   });
 
+  // The scripts share their psql/polling plumbing from scripts/_lib/runner.mjs; a private
+  // copy of db()/waitFor/check() in one script is how the table renames drifted apart.
+  it("keeps e2e scripts on the shared runner helpers", () => {
+    const offenders: string[] = [];
+    for (const file of walk(join(root, "scripts"), (path) => /\.(?:mjs|ts)$/.test(path))) {
+      if (rel(file).startsWith("scripts/_lib/")) continue;
+      const source = read(file);
+      if (/const db = \(query/.test(source)) offenders.push(`${rel(file)} defines its own db()`);
+      if (/async function waitFor/.test(source))
+        offenders.push(`${rel(file)} defines its own waitFor()`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
   // Same blind spot for imports: the payouts sandbox scripts imported
   // `payout-providers/paypal` after it moved to `providers/paypal/client`.
   it("keeps e2e script relative imports resolvable", () => {

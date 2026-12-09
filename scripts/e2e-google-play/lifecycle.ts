@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createRunner } from "../_lib/runner.mjs";
 import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import {
@@ -109,35 +110,11 @@ const env = readGoogleEnv();
 const api = await createGoogleApi(env);
 const pkg = encodeURIComponent(env.packageName);
 
-const db = (query: string) =>
-  execFileSync("docker", [
-    "exec",
-    PG,
-    "psql",
-    "-U",
-    "betterrewards",
-    "-d",
-    "betterrewards",
-    "-tAc",
-    query,
-  ])
-    .toString()
-    .trim();
-const check = (cond: unknown, message: string) => {
-  if (!cond) throw new Error(`FAILED: ${message}`);
-  console.info(`  ok: ${message}`);
-};
-const step = (name: string) => console.info(`\n== ${name}`);
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-async function waitFor<T>(what: string, fn: () => T | Promise<T>, timeoutMs = 180_000) {
-  const start = Date.now();
-  for (;;) {
-    const value = await fn();
-    if (value) return value;
-    if (Date.now() - start > timeoutMs) throw new Error(`Timed out waiting for ${what}`);
-    await sleep(5000);
-  }
-}
+const { db, check, step, sleep, waitFor } = createRunner({
+  postgresContainer: PG,
+  pollMs: 5000,
+  timeoutMs: 180_000,
+});
 
 /** A JSON response body as a record ({} when it is not an object). */
 async function body(response: Response): Promise<Record<string, unknown>> {

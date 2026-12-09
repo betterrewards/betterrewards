@@ -3,8 +3,8 @@
 // Apple/Google credentials, RevenueCat's generated webhook secret, the first program, the web
 // install check, manual payouts and launch; then the partner wizard through profile + proof,
 // application, owner approval, payout method, approved links, link tracking and the portal.
-import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { createRunner } from "../_lib/runner.mjs";
 
 const require = createRequire(`${process.env.PLAYWRIGHT_DIR ?? process.cwd()}/node_modules/`);
 const { chromium } = require("playwright-core");
@@ -15,30 +15,11 @@ const PG = process.env.POSTGRES_CONTAINER ?? "br-e2e-onboarding-postgres-1";
 const PARTNER_EMAIL = "pat@example.com";
 const LANDING = "https://www.saas.example.com/";
 
-const db = (query) =>
-  execFileSync(
-    "docker",
-    ["exec", PG, "psql", "-U", "betterrewards", "-d", "betterrewards", "-tAc", query],
-    { env: process.env },
-  )
-    .toString()
-    .trim();
-
-const check = (cond, message) => {
-  if (!cond) throw new Error(`FAILED: ${message}`);
-  console.info(`  ok: ${message}`);
-};
-const step = (name) => console.info(`\n== ${name}`);
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function waitFor(what, fn, timeoutMs = 120_000) {
-  const start = Date.now();
-  for (;;) {
-    const value = await fn();
-    if (value) return value;
-    if (Date.now() - start > timeoutMs) throw new Error(`Timed out waiting for ${what}`);
-    await sleep(1000);
-  }
-}
+const { db, check, step, sleep, waitFor } = createRunner({
+  postgresContainer: PG,
+  pollMs: 1000,
+  timeoutMs: 120_000,
+});
 
 async function mailTo(to, after, subject) {
   return waitFor(`mail to ${to} (${subject})`, async () => {

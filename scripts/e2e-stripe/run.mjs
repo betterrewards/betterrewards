@@ -11,6 +11,7 @@
 // Stripe object it creates is named `br-e2e-…` and cleaned up at the end. See README.md.
 // The setup wizards are covered once in scripts/e2e-onboarding; this run seeds their result.
 import { execFileSync } from "node:child_process";
+import { createRunner } from "../_lib/runner.mjs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
@@ -24,32 +25,11 @@ const PG = process.env.POSTGRES_CONTAINER ?? "br-e2e-postgres-1";
 const RUN = `br-e2e-${Date.now().toString(36)}`;
 if (!/^(sk|rk)_test_/.test(KEY)) throw new Error("STRIPE_API_KEY must be a test-mode key");
 
-const db = (query) =>
-  execFileSync(
-    "docker",
-    ["exec", PG, "psql", "-U", "betterrewards", "-d", "betterrewards", "-tAc", query],
-    {
-      env: process.env,
-    },
-  )
-    .toString()
-    .trim();
-
-const check = (cond, message) => {
-  if (!cond) throw new Error(`FAILED: ${message}`);
-  console.info(`  ok: ${message}`);
-};
-const step = (name) => console.info(`\n== ${name}`);
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function waitFor(what, fn, timeoutMs = 180_000) {
-  const start = Date.now();
-  for (;;) {
-    const value = await fn();
-    if (value) return value;
-    if (Date.now() - start > timeoutMs) throw new Error(`Timed out waiting for ${what}`);
-    await sleep(3000);
-  }
-}
+const { db, check, step, sleep, waitFor } = createRunner({
+  postgresContainer: PG,
+  pollMs: 3000,
+  timeoutMs: 180_000,
+});
 
 /** Stripe API call (form encoded). */
 async function stripe(method, path, params = {}) {
