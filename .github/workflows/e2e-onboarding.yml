@@ -36,13 +36,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
-      - name: Playwright library (drives the runner's Chrome)
-        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
+          cache: pnpm
+      - name: Install dependencies (playwright-core drives the runner's Chrome)
+        run: pnpm install --frozen-lockfile
       - name: Onboarding end-to-end
         env:
-          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
           CHROMIUM: /usr/bin/google-chrome
         run: scripts/e2e-onboarding/ci.sh

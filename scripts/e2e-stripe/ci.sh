@@ -3,7 +3,7 @@
 # starts the compose stack and the webhook forwarder, runs scripts/e2e-stripe/run.mjs, prints
 # logs on failure and removes everything. Needs a test-mode key in STRIPE_API_KEY.
 #
-#   STRIPE_API_KEY=rk_test_… PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> \
+#   STRIPE_API_KEY=rk_test_… \
 #     CHROMIUM=<chrome binary> scripts/e2e-stripe/ci.sh
 #
 # SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running. RECORD_FIXTURE=<path> also

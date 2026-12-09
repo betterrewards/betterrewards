@@ -89,14 +89,10 @@ jobs:
         env:
           WAIT_MINUTES: ${{ inputs.wait_minutes }}
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/discover.ts
-      - name: Playwright library (drives the runner's Chrome)
-        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'chargeback' || env.TASK == 'observe')
-        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
       - name: Google Play lifecycle with a license tester's purchases
         if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'chargeback' || env.TASK == 'observe')
         env:
           PURCHASE_WAIT_MINUTES: ${{ inputs.wait_minutes }}
-          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
           CHROMIUM: /usr/bin/google-chrome
           LIFECYCLE_MODE: ${{ env.TASK == 'lifecycle' && 'rtdn' || env.TASK }}
           RECORD_FIXTURE: ${{ runner.temp }}/fixture/${{ env.TASK == 'lifecycle' && 'google-play' || format('google-play-{0}', env.TASK) }}.json.gz

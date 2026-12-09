@@ -6,7 +6,7 @@
 #
 #   GOOGLE_PLAY_PACKAGE_NAME=… GOOGLE_PLAY_SERVICE_ACCOUNT_JSON='{…}' \
 #   GOOGLE_PLAY_RTDN_SUBSCRIPTION=projects/<p>/subscriptions/<s> \
-#   PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> CHROMIUM=<chrome binary> \
+#   CHROMIUM=<chrome binary> \
 #   scripts/e2e-google-play/lifecycle.sh
 #
 # SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running. RECORD_FIXTURE=<path> also

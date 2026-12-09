@@ -13,10 +13,7 @@
 import { execFileSync } from "node:child_process";
 import { createRunner } from "../_lib/runner.mjs";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
-
-const require = createRequire(`${process.env.PLAYWRIGHT_DIR ?? process.cwd()}/node_modules/`);
-const { chromium } = require("playwright-core");
+import { chromium } from "playwright-core";
 
 const APP = process.env.APP_URL ?? "http://localhost:3200";
 const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8225";

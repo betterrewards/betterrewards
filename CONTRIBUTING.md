@@ -54,6 +54,7 @@ The suite is a pyramid: many fast unit tests, a broad integration layer against 
 recorded-replay layer for provider lifecycles, and a thin live-sandbox layer on top. Assert on
 observable effects (ledger rows, outcomes) through the helpers in `apps/app/test/helpers`
 (tenancy/seed factories and ledger readers), not on internal return shapes or table/column names.
+See [TESTING.md](TESTING.md) for how each layer works, the authoring rules and the coverage ratchet.
 
 - `packages/core/test`, `packages/protocol/test`, `plugins/*/test`: fast unit tests for every rule.
 - `apps/app/test/db`: schema, constraints and ledger triggers against Postgres.

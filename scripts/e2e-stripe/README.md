@@ -34,8 +34,7 @@ Stripe CLI (Docker image, no login), starts the compose stack (`br-e2e`) and the
 forwarder, creates the owner, runs `run.mjs`, prints logs on failure and removes it all.
 
 ```sh
-STRIPE_API_KEY=rk_test_… PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> \
-  CHROMIUM=<chrome binary> scripts/e2e-stripe/ci.sh
+STRIPE_API_KEY=rk_test_… CHROMIUM=<chrome binary> scripts/e2e-stripe/ci.sh
 # SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running.
 ```
 

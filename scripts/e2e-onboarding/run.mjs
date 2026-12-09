@@ -3,11 +3,9 @@
 // Apple/Google credentials, RevenueCat's generated webhook secret, the first program, the web
 // install check, manual payouts and launch; then the partner wizard through profile + proof,
 // application, owner approval, payout method, approved links, link tracking and the portal.
-import { createRequire } from "node:module";
 import { createRunner } from "../_lib/runner.mjs";
 
-const require = createRequire(`${process.env.PLAYWRIGHT_DIR ?? process.cwd()}/node_modules/`);
-const { chromium } = require("playwright-core");
+import { chromium } from "playwright-core";
 
 const APP = process.env.APP_URL ?? "http://localhost:3201";
 const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8226";
@@ -36,9 +34,9 @@ async function mailTo(to, after, subject) {
 async function signIn(page, email) {
   const started = new Date();
   await page.goto(`${APP}/login`);
-  await page.fill("#email", email);
-  await page.click('button[type="submit"]');
-  await page.waitForSelector("text=/Check your inbox/");
+  await page.getByLabel("Email address", { exact: true }).fill(email);
+  await page.getByRole("button", { name: "Email me a link" }).click();
+  await page.getByText(/Check your inbox/).waitFor();
   const mail = await mailTo(email, started, /sign[- ]in/i);
   await page.goto(mail.Text.match(/https?:\/\/\S+/)[0]);
   await page.waitForLoadState("networkidle");
@@ -72,9 +70,9 @@ try {
   await sleep(300);
   check(owner.url().includes("/admin/onboarding"), "brand step blocks an empty submit");
 
-  await owner.fill("#ob-name", "Acme Analytics");
-  await owner.fill("#ob-website", LANDING);
-  await owner.fill("#ob-about", "Privacy-first analytics for product teams.");
+  await field(owner, "Product name").fill("Acme Analytics");
+  await field(owner, "Website").fill(LANDING);
+  await field(owner, "About your product").fill("Privacy-first analytics for product teams.");
   await owner.click('form button[type="submit"]:has-text("Save & continue")');
   await owner.waitForURL(/step=billing/);
   const savedBrand = await waitFor(
@@ -135,7 +133,7 @@ try {
       ) === "web,ios"
     );
   });
-  await owner.locator('form:has(#rc-enabled) button[type="submit"]').click();
+  await owner.getByRole("button", { name: "Enable & generate webhook secret" }).click();
   await waitFor("RevenueCat configured", () => {
     return (
       db("select enabled::text from billing_provider_configs where provider = 'revenuecat'") ===
@@ -154,15 +152,17 @@ try {
     "App Store is not Android",
   );
   check(!(await owner.getByTestId("billing-platform-web").isChecked()), "App Store is not Web");
-  await owner.fill("#apple-bundle-id", "com.acme.ios");
-  await owner.setInputFiles("#apple-key-file", {
+  await owner.getByLabel("4. Your app", { exact: true }).fill("com.acme.ios");
+  await owner.getByLabel("2. Upload the .p8 file", { exact: true }).setInputFiles({
     name: "AuthKey_ABCDE12345.p8",
     mimeType: "application/octet-stream",
     buffer: Buffer.from("placeholder-apple-p8-for-onboarding-e2e"),
   });
   await owner.getByText("ABCDE12345").first().waitFor();
-  await owner.fill("#apple-issuer-id", "00000000-0000-0000-0000-000000000000");
-  await owner.locator('form:has(#apple-bundle-id) button[type="submit"]').click();
+  await owner
+    .getByLabel("3. Issuer ID", { exact: true })
+    .fill("00000000-0000-0000-0000-000000000000");
+  await owner.getByRole("button", { name: "Save", exact: true }).click();
   await waitFor("Apple IAP configured", () => {
     return (
       db("select enabled::text from billing_provider_configs where provider = 'apple_iap'") ===
@@ -183,16 +183,15 @@ try {
     "Google Play defaults to Android",
   );
   check(!(await owner.getByTestId("billing-platform-ios").isChecked()), "Google Play is not iOS");
-  await owner.fill("#gplay-package", "com.acme.android");
-  await owner.fill(
-    "#gplay-sa",
+  await owner.getByLabel("Android Package Name", { exact: true }).fill("com.acme.android");
+  await owner.getByLabel("Google Cloud Service Account JSON", { exact: true }).fill(
     JSON.stringify({
       type: "service_account",
       client_email: "play@acme.iam.gserviceaccount.com",
       private_key: "placeholder-google-private-key",
     }),
   );
-  await owner.locator('form:has(#gplay-package) button[type="submit"]').click();
+  await owner.getByRole("button", { name: "Save", exact: true }).click();
   await waitFor("Google Play configured", () => {
     return (
       db("select enabled::text from billing_provider_configs where provider = 'google_play'") ===

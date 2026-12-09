@@ -6,7 +6,7 @@
 # so no public URL is needed and the app's notification URLs stay as they are.
 #
 #   APPLE_IAP_KEY_ID=… APPLE_IAP_ISSUER_ID=… APPLE_IAP_BUNDLE_ID=… APPLE_IAP_PRIVATE_KEY='…' \
-#   PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> CHROMIUM=<chrome binary> \
+#   CHROMIUM=<chrome binary> \
 #   scripts/e2e-apple/lifecycle.sh
 #
 # LIFECYCLE_MODE=live (default) or followup (see lifecycle.ts). SKIP_BUILD=1 reuses the image;

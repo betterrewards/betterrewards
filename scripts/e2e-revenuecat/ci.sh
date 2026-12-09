@@ -5,7 +5,7 @@
 # webhook integration), prints logs on failure and removes everything.
 #
 #   REVENUECAT_TEST_PUBLIC_API_KEY=test_… REVENUECAT_V2_SECRET_KEY=sk_… \
-#   REVENUECAT_PROJECT_ID=proj… PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> \
+#   REVENUECAT_PROJECT_ID=proj… \
 #   CHROMIUM=<chrome binary> scripts/e2e-revenuecat/ci.sh
 #
 # TASK=check stops after the first purchases (default: lifecycle, see run.mjs). SKIP_BUILD=1

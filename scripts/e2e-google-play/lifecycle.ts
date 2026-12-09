@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createRunner } from "../_lib/runner.mjs";
 import { appendFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { chromium } from "playwright-core";
 import {
   createGoogleApi,
   isRecord,
@@ -67,19 +67,6 @@ type Page = {
     };
   };
 };
-
-type Browser = {
-  newContext(options: object): Promise<{ newPage(): Promise<Page> }>;
-  close(): Promise<void>;
-};
-type Launcher = { chromium: { launch(options: object): Promise<Browser> } };
-const isLauncher = (value: unknown): value is Launcher =>
-  isRecord(value) && isRecord(value.chromium);
-/** playwright-core, installed by the runner outside the workspace. */
-const playwright: unknown = createRequire(
-  `${process.env.PLAYWRIGHT_DIR ?? process.cwd()}/node_modules/`,
-)("playwright-core");
-if (!isLauncher(playwright)) throw new Error("playwright-core is not installed in PLAYWRIGHT_DIR");
 
 const APP = process.env.APP_URL ?? "http://localhost:3400";
 const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8425";
@@ -476,7 +463,7 @@ async function syncNow(owner: Page) {
 
 // ---- The run --------------------------------------------------------------------------------
 
-const browser = await playwright.chromium.launch({ executablePath: process.env.CHROMIUM });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 let failed = false;
 let cancelled = false;
 try {

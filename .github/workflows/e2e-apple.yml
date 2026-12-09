@@ -77,14 +77,10 @@ jobs:
       - name: Run Apple App Store Sandbox E2E
         if: steps.key.outputs.present == 'true' && env.TASK == 'check'
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-apple/apple-sandbox.ts
-      - name: Playwright library (drives the runner's Chrome)
-        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'followup')
-        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
       - name: App Store lifecycle with a TestFlight purchase
         if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'followup')
         env:
           WAIT_MINUTES: ${{ inputs.wait_minutes }}
-          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
           CHROMIUM: /usr/bin/google-chrome
           LIFECYCLE_MODE: ${{ env.TASK == 'followup' && 'followup' || 'live' }}
           ORIGINAL_TRANSACTION_ID: ${{ inputs.original_transaction_id }}

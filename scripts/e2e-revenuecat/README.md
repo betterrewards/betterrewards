@@ -52,7 +52,7 @@ In the RevenueCat project:
 ```sh
 REVENUECAT_TEST_PUBLIC_API_KEY=test_… REVENUECAT_V2_SECRET_KEY=sk_… REVENUECAT_PROJECT_ID=proj… \
 REVENUECAT_WEB_PURCHASE_LINK=https://pay.rev.cat/sandbox/… \
-PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> CHROMIUM=<chrome binary> \
+CHROMIUM=<chrome binary> \
   scripts/e2e-revenuecat/ci.sh
 # TASK=check stops after the first purchases; SKIP_BUILD=1 reuses the image; KEEP=1 leaves the
 # stack running.

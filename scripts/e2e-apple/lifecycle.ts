@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createRunner } from "../_lib/runner.mjs";
 import { appendFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { chromium } from "playwright-core";
 import {
   type AppleDecodedTransaction,
   type AppleNotificationPayload,
@@ -48,24 +48,12 @@ type Page = {
     };
   };
 };
-type Browser = {
-  newContext(options: object): Promise<{ newPage(): Promise<Page> }>;
-  close(): Promise<void>;
-};
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 const text = (value: unknown): string =>
   typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
 const records = (value: unknown): Record<string, unknown>[] =>
   Array.isArray(value) ? value.filter(isRecord) : [];
-type Launcher = { chromium: { launch(options: object): Promise<Browser> } };
-const isLauncher = (value: unknown): value is Launcher =>
-  isRecord(value) && isRecord(value.chromium);
-/** playwright-core, installed by the runner outside the workspace. */
-const playwright: unknown = createRequire(
-  `${process.env.PLAYWRIGHT_DIR ?? process.cwd()}/node_modules/`,
-)("playwright-core");
-if (!isLauncher(playwright)) throw new Error("playwright-core is not installed in PLAYWRIGHT_DIR");
 
 const APP = process.env.APP_URL ?? "http://localhost:3500";
 const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8435";
@@ -337,7 +325,7 @@ async function reportAsTheApp(transaction: AppleDecodedTransaction, clickId: str
 
 // ---- The run --------------------------------------------------------------------------------
 
-const browser = await playwright.chromium.launch({ executablePath: process.env.CHROMIUM });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 let failed = false;
 try {
   step("owner: a 30% lifetime program with a 30-day hold, and a partner");

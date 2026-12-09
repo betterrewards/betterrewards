@@ -74,13 +74,9 @@ jobs:
       - name: Install dependencies (the replay fixture recorder)
         if: steps.key.outputs.present == 'true'
         run: pnpm install --frozen-lockfile
-      - name: Playwright library (drives the runner's Chrome)
-        if: steps.key.outputs.present == 'true'
-        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
       - name: RevenueCat end-to-end
         if: steps.key.outputs.present == 'true'
         env:
-          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
           CHROMIUM: /usr/bin/google-chrome
           # A replay fixture comes from a whole lifecycle only.
           RECORD_FIXTURE: ${{ env.TASK == 'lifecycle' && format('{0}/fixture/revenuecat.json.gz', runner.temp) || '' }}

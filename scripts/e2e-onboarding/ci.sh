@@ -5,12 +5,11 @@
 # generates its own webhook secret locally, and payouts stay manual. Stripe's tab and platform
 # picker are covered here; its real connection is covered by scripts/e2e-stripe.
 #
-#   PLAYWRIGHT_DIR=<dir with node_modules/playwright-core> CHROMIUM=<chrome> scripts/e2e-onboarding/ci.sh
+#   CHROMIUM=<chrome> scripts/e2e-onboarding/ci.sh   (needs `pnpm install` for playwright-core)
 #
 # SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running.
 set -euo pipefail
 
-: "${PLAYWRIGHT_DIR:?Set PLAYWRIGHT_DIR to a directory containing node_modules/playwright-core}"
 : "${CHROMIUM:?Set CHROMIUM to a Chrome/Chromium binary}"
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
