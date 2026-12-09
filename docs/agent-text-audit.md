@@ -29,7 +29,7 @@ Claim classification for `AGENTS.md`, the only text injected unconditionally:
 - **Mechanically enforceable, converted and deleted:** append-only ledger (DB triggers +
   `db/schema.test.ts` + `core/ledger.test.ts`); serverless request scope
   (`repo-invariants.test.ts`); client payment trust (recorded/e2e billing tests); encrypted secrets
-  and rotation (`security.test.ts`, `e2e/stripe-credentials.test.ts`); bilingual UI (key-parity and
+  and rotation (`security.test.ts`, `integration/stripe-credentials.test.ts`); bilingual UI (key-parity and
   inline-text ratchet); migrations (CI diff + journal test); route tree (CI diff + banner test);
   fictional fixtures (gitleaks plus the test-domain ratchet).
 - **Irreducible judgment:** no money custody; new money semantics need a decision record. The

@@ -35,7 +35,7 @@ Each story names the test that covers it. Paths are relative to the repository r
   turned off, its approved partners are emailed and it leaves the directory; customers already
   referred keep earning. It takes no new members until it is restored, and restoring turns its
   codes back on, including codes mapped from Stripe.
-  *(`apps/app/test/e2e/program-rules.test.ts`, `scripts/e2e-stripe`)*
+  *(`apps/app/test/integration/program-rules.test.ts`, `scripts/e2e-stripe`)*
 
 ### Partners
 
@@ -52,7 +52,7 @@ Each story names the test that covers it. Paths are relative to the repository r
 ### Revenue and commissions
 
 - **O12.** When a referred customer pays, a pending commission is created from the eligible,
-  net-of-tax revenue. *(`apps/app/test/e2e/acceptance.test.ts` step 3; `rules.test.ts`)*
+  net-of-tax revenue. *(`apps/app/test/integration/acceptance.test.ts` step 3; `rules.test.ts`)*
 - **O13.** A redeemed partner promotion code wins over a click from another partner.
   *(`attribution.test.ts`)*
 - **O14.** A click outside the attribution window, a forged or unknown click id, or a click for a
@@ -85,7 +85,7 @@ Each story names the test that covers it. Paths are relative to the repository r
   *(`payout-providers.test.ts`)*
 - **O24.** As the owner, my own system receives a signed `payout.confirmed` when a payout is
   marked paid, keyed by the partner's external id, retried until it answers 2xx.
-  *(`apps/app/test/e2e/worker-jobs.test.ts`)*
+  *(`apps/app/test/integration/worker-jobs.test.ts`)*
 
 ### Insight
 

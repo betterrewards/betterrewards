@@ -21,7 +21,7 @@ commission, cancelling the subscription records the end on the referral, and a d
 payment's `invoice.paid`; winning it (test mode's `winning_evidence`) voids the reversal.
 
 Hosted Checkout is not part of this run: Stripe shows an hCaptcha challenge to automated
-browsers. `checkout.session.completed` attribution is covered by `apps/app/test/e2e`.
+browsers. `checkout.session.completed` attribution is covered by `apps/app/test/integration`.
 
 Every Stripe object it creates is named `br-e2e-<run>` and removed or deactivated at the end
 (invoices, charges and refunds cannot be deleted in Stripe and stay in test data). The Stripe

@@ -50,11 +50,17 @@ adding a note to this file.
 
 ## Tests
 
-- `packages/core/test`: fast unit tests for every rule.
+The suite is a pyramid: many fast unit tests, a broad integration layer against real Postgres, a
+recorded-replay layer for provider lifecycles, and a thin live-sandbox layer on top. Assert on
+observable effects (ledger rows, outcomes) through the helpers in `apps/app/test/helpers`
+(tenancy/seed factories and ledger readers), not on internal return shapes or table/column names.
+
+- `packages/core/test`, `packages/protocol/test`, `plugins/*/test`: fast unit tests for every rule.
 - `apps/app/test/db`: schema, constraints and ledger triggers against Postgres.
-- `apps/app/test/e2e`: the acceptance flow and the worker jobs.
+- `apps/app/test/integration`: the acceptance flows and the worker jobs, in-process against a
+  throwaway Postgres database created by `test/helpers/test-db.ts`.
 - `apps/app/test/recorded`: deterministic replay of recorded provider lifecycles (`scripts/e2e-*`
-  drive live sandbox runs).
+  drive live sandbox runs; they are smoke checks against real provider sandboxes, not the gate).
 
 ## Commits
 
