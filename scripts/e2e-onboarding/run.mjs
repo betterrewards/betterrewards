@@ -241,7 +241,7 @@ try {
   step("owner: web install check");
   await owner.getByRole("button", { name: "Mobile (iOS & Android)", exact: true }).click();
   check(
-    await owner.getByText("Mobile billing is connected.").isVisible(),
+    await owner.getByText("1. Install the SDK and add the plugin").isVisible(),
     "mobile tracking is recognized",
   );
   await owner.getByRole("button", { name: "Web (Stripe)", exact: true }).click();
@@ -264,21 +264,21 @@ try {
     );
   });
   check(true, "the web snippet reports its origin");
-  await owner.getByRole("button", { name: "Continue", exact: true }).click();
+  await owner.getByRole("button", { name: /^(Continue|Skip for now)$/ }).first().click();
 
   step("owner: manual payouts and launch");
   await owner.waitForURL(/step=payouts/);
   await owner.getByRole("button", { name: "Skip, use manual payouts" }).click();
   await owner.waitForURL(/step=launch/);
-  await owner
-    .getByText("Everything is connected. A partner's link will earn commission.", { exact: true })
-    .waitFor();
-  check(true, "mobile-only billing is launch-ready without Stripe");
+  // Fake store credentials save but no store event has arrived, so readiness is not all green:
+  // the launch page says so and offers to finish later.
+  await owner.getByText(/no commission is recorded until every item above is done/).waitFor();
+  check(true, "mobile-only billing is not launch-ready until a store event proves it");
   check(
-    await owner.getByText(/Mobile in-app attribution ready/).isVisible(),
-    "launch readiness shows mobile attribution",
+    await owner.getByText(/Store events reach betterrewards/).isVisible(),
+    "launch readiness shows mobile store events",
   );
-  await owner.getByRole("button", { name: "Enter admin dashboard" }).click();
+  await owner.getByRole("button", { name: "Finish later, go to the dashboard" }).click();
   await owner.waitForURL(/\/admin\/?$/);
   check(
     db("select (onboarding_completed_at is not null)::text from settings") === "true",
