@@ -18,6 +18,7 @@ on:
       - "apps/app/src/server/services/payouts.ts"
       - "packages/core/src/payouts/**"
       - "scripts/e2e-payouts/**"
+      - "scripts/_lib/**"
       - ".github/workflows/e2e-payouts.yml"
 
 permissions:

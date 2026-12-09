@@ -32,6 +32,7 @@ on:
       - "apps/app/src/server/billing/**"
       - "apps/app/src/routes/api/track/conversion.ts"
       - "scripts/e2e-apple/**"
+      - "scripts/_lib/**"
       - ".github/workflows/e2e-apple.yml"
 
 permissions:

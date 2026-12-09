@@ -21,6 +21,7 @@ on:
       - "apps/app/src/components/stripe-connect.tsx"
       - "apps/app/src/components/partner-profile-form.tsx"
       - "scripts/e2e-onboarding/**"
+      - "scripts/_lib/**"
       - ".github/workflows/e2e-onboarding.yml"
 
 permissions:

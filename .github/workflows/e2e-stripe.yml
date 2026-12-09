@@ -24,6 +24,7 @@ on:
       - "plugins/billing/stripe/**"
       - "plugins/clients/web/**"
       - "scripts/e2e-stripe/**"
+      - "scripts/_lib/**"
       - ".github/workflows/e2e-stripe.yml"
 
 permissions:

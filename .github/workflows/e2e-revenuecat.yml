@@ -31,6 +31,7 @@ on:
       - "apps/app/src/server/billing/revenuecat-*.ts"
       - "apps/app/src/routes/api/webhooks/revenuecat.ts"
       - "scripts/e2e-revenuecat/**"
+      - "scripts/_lib/**"
       - ".github/workflows/e2e-revenuecat.yml"
 
 permissions:
