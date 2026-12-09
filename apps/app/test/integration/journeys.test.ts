@@ -44,6 +44,7 @@ import { payoutStatement, statementHtml } from "~/server/services/statement";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { channelFromUrl, recordClick } from "~/server/tracking/clicks";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { seedUser } from "../helpers/factories";
 
 const SECRET = "x".repeat(32);
 
@@ -147,7 +148,7 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_owner", email: "owner@example.com", role: "owner" });
+    await seedUser(db);
     await db
       .insert(settings)
       .values({ id: 1, businessName: "Acme" })

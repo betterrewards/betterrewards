@@ -7,10 +7,8 @@ import {
   recordAndApplyCanonicalEvent,
 } from "~/server/billing/canonical";
 import type { Database } from "~/server/db/index";
-import { commissionEntries, referralCodes, referrals, users } from "~/server/db/schema/index";
+import { commissionEntries, referralCodes, referrals } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
-import { createPartner } from "~/server/services/partners";
-import { createProgram } from "~/server/services/programs";
 import { ingestStripeWebhook } from "~/server/billing/providers/stripe/ingest";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
@@ -24,6 +22,7 @@ import {
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
 const NOW = new Date("2026-06-01T12:00:00.000Z");
 
@@ -86,28 +85,17 @@ describe.skipIf(!hasTestDatabase)("one store payment through two integrations", 
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_owner", email: "owner@example.com", role: "owner" });
-    const programId = await createProgram(
-      db,
-      null,
-      {
-        name: "App",
-        destinationUrl: "https://app.example.com/",
-        rate: { type: "percent", bps: 3000 },
-        duration: { kind: "lifetime" },
-        holdDays: 30,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
-    const partnerId = await createPartner(
-      db,
-      null,
-      { name: "Twin Paths", email: "twin@example.com", programId, externalId: null, approve: true },
-      "usr_owner",
-    );
+    await seedUser(db);
+    const programId = await createProgramForTest(db, {
+      name: "App",
+      destinationUrl: "https://app.example.com/",
+      rate: { type: "percent", bps: 3000 },
+      webProductIds: [],
+    });
+    const partnerId = await createPartnerForTest(db, programId, {
+      name: "Twin Paths",
+      email: "twin@example.com",
+    });
     const [code] = await db
       .select()
       .from(referralCodes)

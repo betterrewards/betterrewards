@@ -3,20 +3,16 @@ import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
-  commissionEntries,
   commissionEntryEvents,
   payoutBatches,
   payouts,
   referralCodes,
   referrals,
   billingEvents,
-  users,
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { approveDueEntries } from "~/server/services/ledger";
-import { createPartner } from "~/server/services/partners";
 import { createPayoutBatch, markPayoutPaid, payoutBatchCsv } from "~/server/services/payouts";
-import { createProgram } from "~/server/services/programs";
 import { ingestStripeWebhook } from "~/server/billing/providers/stripe/ingest";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
@@ -30,6 +26,8 @@ import {
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
+import { ledgerOf } from "../helpers/ledger";
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = new Date("2026-03-01T12:00:00.000Z");
@@ -74,42 +72,20 @@ describe.skipIf(!hasTestDatabase)("acceptance: referral to paid payout", () => {
     return processStripeEvent(deps(), queued[0]?.data.eventId ?? "");
   }
 
-  const entries = () =>
-    db.select().from(commissionEntries).orderBy(asc(commissionEntries.createdAt));
+  const entries = () => ledgerOf(db);
 
   let partnerId = "";
   let clickId = "";
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_owner", email: "owner@example.com", role: "owner" });
-    const programId = await createProgram(
-      db,
-      null,
-      {
-        name: "Partners",
-        destinationUrl: "https://saas.example.com/",
-        rate: { type: "percent", bps: 2000 },
-        duration: { kind: "lifetime" },
-        holdDays: 30,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: ["prod_pro"],
-      },
-      "usr_owner",
-    );
-    partnerId = await createPartner(
-      db,
-      null,
-      {
-        name: "Ada Example",
-        email: "ada@example.com",
-        programId,
-        externalId: "ext-ada",
-        approve: true,
-      },
-      "usr_owner",
-    );
+    await seedUser(db);
+    const programId = await createProgramForTest(db);
+    partnerId = await createPartnerForTest(db, programId, {
+      name: "Ada Example",
+      email: "ada@example.com",
+      externalId: "ext-ada",
+    });
   });
 
   afterAll(async () => {

@@ -2,7 +2,7 @@ import { referralMetadata } from "@betterrewards/sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import { commissionEntries, referralCodes, users } from "~/server/db/schema/index";
+import { referralCodes } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { approveDueEntries } from "~/server/services/ledger";
 import { createPartner } from "~/server/services/partners";
@@ -20,6 +20,8 @@ import {
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { seedUser } from "../helpers/factories";
+import { ledgerOf as readLedger } from "../helpers/ledger";
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = new Date("2026-05-01T12:00:00.000Z");
@@ -107,8 +109,8 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
   }
 
   /** The payment's earning, then its reversals: "kind amount state [reason]". */
-  const ledgerOf = async (paymentIntent: string) => {
-    const rows = await db.select().from(commissionEntries);
+  const ledgerOfForPayment = async (paymentIntent: string) => {
+    const rows = await readLedger(db);
     const earning = rows.find((row) => row.kind === "earning" && row.paymentKey === paymentIntent);
     const text = (row: (typeof rows)[number]) =>
       `${row.kind} ${row.amount} ${row.state}${row.voidReason ? ` ${row.voidReason}` : ""}`;
@@ -123,7 +125,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_owner", email: "owner@example.com", role: "owner" });
+    await seedUser(db);
     const programId = await createProgram(
       db,
       null,
@@ -181,7 +183,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
       result: "skipped",
       reason: "dispute_lost",
     });
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -1000 pending",
     ]);
@@ -191,7 +193,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
     const pay = await payment();
     await open("dp_won", pay);
     expect(await deliver(close("dp_won", pay, "won"))).toMatchObject({ result: "restored" });
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -1000 void dispute_won",
     ]);
@@ -205,12 +207,12 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
   it("a won partial dispute voids the part it reversed", async () => {
     const pay = await payment();
     await open("dp_part", pay, 2_500);
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -500 pending",
     ]);
     await deliver(close("dp_part", pay, "won", 2_500));
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -500 void dispute_won",
     ]);
@@ -238,7 +240,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
       ),
     ).toMatchObject({ result: "skipped", reason: "already_reversed" });
     await deliver(close("dp_refund", pay, "won"));
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -1000 void dispute_won",
       "reversal -200 pending",
@@ -260,7 +262,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
     expect(await processStripeEvent({ db, gateway, now: () => clock }, closed.id)).toMatchObject({
       result: "restored",
     });
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -1000 void dispute_won",
     ]);
@@ -271,12 +273,12 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
     await open("dp_slow", pay);
     clock = new Date(clock.getTime() + 31 * DAY);
     await approveDueEntries(db, clock);
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 approved",
       "reversal -1000 approved",
     ]);
     await deliver(close("dp_slow", pay, "won"));
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 approved",
       "reversal -1000 void dispute_won",
     ]);
@@ -326,7 +328,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
   it("a full refund reverses the commission, and its failure brings it back", async () => {
     const pay = await payment();
     expect(await refundCharge(pay, 5_000)).toMatchObject({ result: "reversed", amount: -1_000 });
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -1000 pending",
     ]);
@@ -338,7 +340,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
     expect(await refundUpdated("re_full_failed", pay, 5_000, "failed", 0)).toMatchObject({
       result: "restored",
     });
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -1000 void refund_failed",
     ]);
@@ -348,7 +350,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
     const pay = await payment();
     await refundCharge(pay, 1_000);
     await refundCharge(pay, 2_500);
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -200 pending",
       "reversal -300 pending",
@@ -357,7 +359,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
     expect(await refundUpdated("re_second", pay, 1_500, "canceled", 1_000)).toMatchObject({
       result: "restored",
     });
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -200 pending",
       "reversal -300 void refund_canceled",
@@ -375,7 +377,7 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
     clock = new Date(clock.getTime() + 31 * DAY);
     await approveDueEntries(db, clock);
     await refundUpdated("re_late", pay, 5_000, "failed", 0);
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 approved",
       "reversal -1000 void refund_failed",
     ]);
@@ -385,13 +387,13 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
     const pay = await payment();
     await refundCharge(pay, 1_000);
     await open("dp_refund_fail", pay, 4_000);
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -200 pending",
       "reversal -800 pending",
     ]);
     await refundUpdated("re_disputed", pay, 1_000, "failed", 0);
-    expect(await ledgerOf(pay.paymentIntent)).toEqual([
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
       "earning 1000 pending",
       "reversal -200 void refund_failed",
       "reversal -800 pending",
@@ -410,6 +412,6 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
       result: "skipped",
       reason: "nothing_to_restore",
     });
-    expect(await ledgerOf(pay.paymentIntent)).toEqual(["earning 1000 approved"]);
+    expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual(["earning 1000 approved"]);
   });
 });

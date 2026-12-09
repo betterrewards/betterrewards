@@ -2,17 +2,9 @@ import { referralMetadata } from "@betterrewards/sdk";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import {
-  commissionEntries,
-  referralCodes,
-  referrals,
-  settings,
-  users,
-} from "~/server/db/schema/index";
+import { commissionEntries, referralCodes, referrals, settings } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { installCheckClickId } from "~/server/services/install";
-import { createPartner } from "~/server/services/partners";
-import { createProgram } from "~/server/services/programs";
 import { ingestStripeWebhook } from "~/server/billing/providers/stripe/ingest";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
@@ -28,6 +20,7 @@ import {
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
 const AUTH_SECRET = "p".repeat(32);
 const T0 = new Date("2026-04-01T12:00:00.000Z");
@@ -66,34 +59,12 @@ describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent 
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_owner", email: "owner@example.com", role: "owner" });
-    const programId = await createProgram(
-      db,
-      null,
-      {
-        name: "One-time & Elements",
-        destinationUrl: "https://saas.example.com/",
-        rate: { type: "percent", bps: 2000 },
-        duration: { kind: "lifetime" },
-        holdDays: 30,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: ["prod_pro"],
-      },
-      "usr_owner",
-    );
-    partnerId = await createPartner(
-      db,
-      null,
-      {
-        name: "Grace Elements",
-        email: "grace@example.com",
-        programId,
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
+    await seedUser(db);
+    const programId = await createProgramForTest(db, { name: "One-time & Elements" });
+    partnerId = await createPartnerForTest(db, programId, {
+      name: "Grace Elements",
+      email: "grace@example.com",
+    });
     const [code] = await db
       .select()
       .from(referralCodes)

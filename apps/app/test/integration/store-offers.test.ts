@@ -28,7 +28,6 @@ import {
   programStoreOffers,
   referralCodes,
   storeProducts,
-  users,
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { createPartner } from "~/server/services/partners";
@@ -39,6 +38,7 @@ import { listStoreOffers, syncProgramStoreOffers } from "~/server/services/store
 import { storeProductEligible } from "~/server/services/terms";
 import { findActiveCode, liveStoreOffers, recordClick } from "~/server/tracking/clicks";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { seedUser } from "../helpers/factories";
 
 const NOW = new Date("2026-12-08T12:00:00Z");
 
@@ -267,7 +267,7 @@ describe.skipIf(!hasTestDatabase)("store catalog and referral offers", () => {
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_o", email: "owner@example.com", role: "owner" });
+    await seedUser(db, { id: "usr_o" });
   });
 
   afterAll(async () => {

@@ -12,7 +12,6 @@ import {
   payouts,
   referrals,
   billingEvents,
-  users,
   webhookDeliveries,
   webhookEndpoints,
 } from "~/server/db/schema/index";
@@ -28,6 +27,7 @@ import { markPayoutPaid } from "~/server/services/payouts";
 import { createProgram } from "~/server/services/programs";
 import { endpointSecret } from "~/server/services/webhooks";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { seedUser } from "../helpers/factories";
 
 const DAY = 24 * 60 * 60 * 1000;
 const AUTH_SECRET = "y".repeat(40);
@@ -81,7 +81,7 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_owner", email: "owner@example.com", role: "owner" });
+    await seedUser(db);
     const programId = await createProgram(
       db,
       null,

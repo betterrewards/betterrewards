@@ -210,7 +210,9 @@ type ReplayTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 /**
  * Inserts recorded rows. Only the recorded columns that still exist are written, so columns
  * added since the fixture was recorded take their defaults (json_populate_recordset alone would
- * make them null, which a NOT NULL column rejects), and keys of dropped columns are ignored.
+ * make them null, which a NOT NULL column rejects). A recorded key the schema no longer has is
+ * a rename or a drop: fail loudly naming it instead of silently writing the column's default,
+ * and re-record (or rewrite) the fixture — see scripts/e2e-record.
  */
 async function insertRecordedRows(
   tx: ReplayTransaction,
@@ -221,9 +223,26 @@ async function insertRecordedRows(
     sql`select column_name from information_schema.columns where table_schema = current_schema() and table_name = ${table}`,
   );
   const known = new Set(existing.rows.map((row) => row.column_name));
-  const columns = [...new Set(records.flatMap((row) => Object.keys(row)))].filter((name) =>
-    known.has(name),
-  );
+  const recorded = [...new Set(records.flatMap((row) => Object.keys(row)))];
+  // Columns dropped before the fixtures were last rewritten (the settings stripe_* columns
+  // moved to billing_provider_configs in 0030). Anything else unknown is a rename that must
+  // not silently lose the recorded values.
+  const ignored = new Set([
+    "stripe_permissions",
+    "stripe_permissions_checked_at",
+    "stripe_api_key_encrypted",
+    "stripe_api_key_last4",
+    "stripe_webhook_secret_encrypted",
+    "stripe_webhook_endpoint_id",
+    "stripe_credentials_updated_at",
+  ]);
+  const unknown = recorded.filter((name) => !known.has(name) && !ignored.has(name));
+  if (unknown.length > 0) {
+    throw new Error(
+      `recorded fixture for ${table} has columns the schema no longer has: ${unknown.join(", ")} (renamed or dropped — re-record the fixture)`,
+    );
+  }
+  const columns = recorded.filter((name) => known.has(name));
   const list = sql.join(
     columns.map((name) => sql.identifier(name)),
     sql`, `,

@@ -12,8 +12,8 @@ import {
   listAppleApps,
 } from "~/server/billing/providers/apple-iap/setup";
 import type { Database } from "~/server/db/index";
-import { users } from "~/server/db/schema/index";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { seedUser } from "../helpers/factories";
 
 const ENV: AppleIapEnv = {
   AUTH_SECRET: "a".repeat(32),
@@ -62,7 +62,7 @@ describe.skipIf(!hasTestDatabase)("connecting the App Store with one Team key", 
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_o", email: "owner@example.com", role: "owner" });
+    await seedUser(db, { id: "usr_o" });
   });
 
   afterAll(async () => {

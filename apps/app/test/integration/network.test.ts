@@ -61,6 +61,7 @@ import {
 import { createPartner } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { seedUser } from "../helpers/factories";
 
 const NETWORK = "http://127.0.0.1:3101";
 const APP_URL = "https://rewards.saas.example.com";
@@ -227,7 +228,7 @@ describe.skipIf(!hasTestDatabase)("network connection (instance side)", () => {
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_owner", email: "owner@example.com", role: "owner" });
+    await seedUser(db);
     instanceKeys = await generateKeyPairStrings();
     networkKeys = await generateKeyPairStrings();
     network = fakeNetwork(await importPrivateKey(networkKeys.privateKey), networkKeys.publicKey);

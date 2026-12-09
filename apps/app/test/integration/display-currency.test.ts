@@ -5,7 +5,7 @@ import {
   recordAndApplyCanonicalEvent,
 } from "~/server/billing/canonical";
 import type { Database } from "~/server/db/index";
-import { commissionEntries, referralCodes, settings, users } from "~/server/db/schema/index";
+import { commissionEntries, referralCodes, settings } from "~/server/db/schema/index";
 import { type JobDeps, runExchangeRatesJob } from "~/server/jobs/index";
 import type { JobSender } from "~/server/queue";
 import { analyticsReport } from "~/server/services/analytics";
@@ -14,11 +14,10 @@ import {
   parseEcbDailyRates,
   readReportCurrency,
 } from "~/server/services/exchange-rates";
-import { createPartner } from "~/server/services/partners";
-import { createProgram } from "~/server/services/programs";
 import { adminOverview, portalOverview } from "~/server/services/queries";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
 const NOW = new Date("2026-06-10T12:00:00.000Z");
 
@@ -104,28 +103,17 @@ describe.skipIf(!hasTestDatabase)("display currency", () => {
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_owner", email: "owner@example.com", role: "owner" });
-    const programId = await createProgram(
-      db,
-      null,
-      {
-        name: "Worldwide",
-        destinationUrl: "https://app.example.com/",
-        rate: { type: "percent", bps: 3000 },
-        duration: { kind: "lifetime" },
-        holdDays: 30,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
-    partnerId = await createPartner(
-      db,
-      null,
-      { name: "Glo Bal", email: "glo@example.com", programId, externalId: null, approve: true },
-      "usr_owner",
-    );
+    await seedUser(db);
+    const programId = await createProgramForTest(db, {
+      name: "Worldwide",
+      destinationUrl: "https://app.example.com/",
+      rate: { type: "percent", bps: 3000 },
+      webProductIds: [],
+    });
+    partnerId = await createPartnerForTest(db, programId, {
+      name: "Glo Bal",
+      email: "glo@example.com",
+    });
     const [code] = await db
       .select()
       .from(referralCodes)
