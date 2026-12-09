@@ -29,7 +29,9 @@ import {
   savePartnerProfile,
 } from "../services/onboarding";
 import { getPayeeDetails } from "../services/payees";
-import { getAvailablePayeeMethods, getPayoutProvidersView } from "../payout-providers/config";
+import { API_PAYOUT_PROVIDERS } from "../../lib/payout-channels";
+import { getPayoutProvidersView } from "../payout-providers/config";
+import { getAvailablePayeeMethods } from "../payout-providers/registry";
 import { listPrograms } from "../services/programs";
 import { listStoreProducts } from "../services/store-catalog";
 import { listStoreOffers } from "../services/store-offers";
@@ -104,7 +106,7 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
     listStoreOffers(ctx.db),
   ]);
   const activePrograms = programRows.filter((program) => program.status === "active");
-  const payoutsDone = payoutProviders.paypal.enabled || payoutProviders.wise.enabled;
+  const payoutsDone = API_PAYOUT_PROVIDERS.some((provider) => payoutProviders[provider].enabled);
   return {
     status: { ...status, payoutsDone },
     payoutProviders,

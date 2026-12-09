@@ -1,5 +1,11 @@
-import { type ApiPayoutProvider, providerForPayeeMethod } from "@betterrewards/core";
 import { and, eq, inArray } from "drizzle-orm";
+import {
+  API_PAYOUT_PROVIDERS,
+  type ApiPayoutProvider,
+  channelPays,
+  isApiPayoutProvider,
+  payoutChannel,
+} from "../../lib/payout-channels";
 import type { Database } from "../db/index";
 import { partners, payoutProviderEvents, payouts, programs, settings } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
@@ -7,14 +13,13 @@ import { recordAudit } from "../services/audit";
 import { notFound, ServiceError } from "../services/errors";
 import { payeeDetailsByUser } from "../services/payees";
 import { markPayoutFailed, markPayoutPaid } from "../services/payouts";
-import { type PayoutProviderEnv, readPayPalConfig, readWiseConfig } from "./config";
-import { createPayPalPayoutClient } from "./paypal";
+import type { PayoutProviderEnv } from "./config";
+import { payoutProvider } from "./registry";
 import type {
   PayoutProviderClient,
   ProviderConnectionTestResult,
   ResolvedPayoutInstruction,
 } from "./types";
-import { createWisePayoutClient } from "./wise";
 
 export type ProviderServiceDeps = {
   db: Database;
@@ -32,21 +37,17 @@ export async function createPayoutProviderClient(
   options?: { allowDisabled?: boolean; wiseWebhookPublicKeyPem?: string },
 ): Promise<PayoutProviderClient> {
   if (deps.clientFactory) return deps.clientFactory(provider);
-  if (provider === "paypal") {
-    const config = await readPayPalConfig(deps.db, deps.env);
-    if (!options?.allowDisabled && !config.enabled) {
-      throw new ServiceError("provider_disabled", "PayPal payouts are not enabled", 400);
-    }
-    return createPayPalPayoutClient(config, { fetch: deps.fetch });
-  }
-  const config = await readWiseConfig(deps.db, deps.env);
-  if (!options?.allowDisabled && !config.enabled) {
-    throw new ServiceError("provider_disabled", "Wise payouts are not enabled", 400);
-  }
-  return createWisePayoutClient(config, {
-    fetch: deps.fetch,
+  const { enabled, client } = await payoutProvider(provider).open(deps, {
     webhookPublicKeyPem: options?.wiseWebhookPublicKeyPem,
   });
+  if (!options?.allowDisabled && !enabled) {
+    throw new ServiceError(
+      "provider_disabled",
+      `${payoutChannel(provider).label} payouts are not enabled`,
+      400,
+    );
+  }
+  return client;
 }
 
 export async function testPayoutProviderConnection(
@@ -89,10 +90,6 @@ export async function executeBatchViaProvider(
 ): Promise<ExecuteProviderPayoutSummary> {
   const now = input.now ?? (deps.now ? deps.now() : new Date());
   const client = await createPayoutProviderClient(deps, input.provider);
-  const enabledFlag = {
-    paypal: input.provider === "paypal",
-    wise: input.provider === "wise",
-  };
 
   // Resolve payout + partner + decrypted payee details.
   const rows = await deps.db
@@ -136,7 +133,7 @@ export async function executeBatchViaProvider(
   for (const row of rows) {
     const payee = row.userId ? payees.get(row.userId) : undefined;
     if (!payee || !payee.details) continue;
-    if (providerForPayeeMethod(payee.method, enabledFlag) !== input.provider) continue;
+    if (!channelPays(input.provider, payee.method)) continue;
     candidates.push({
       payoutId: row.payoutId,
       batchId: row.batchId,
@@ -401,7 +398,10 @@ export async function syncSubmittedPayouts(
     .where(
       options.payoutId
         ? eq(payouts.id, options.payoutId)
-        : and(eq(payouts.status, "submitted"), inArray(payouts.provider, ["paypal", "wise"])),
+        : and(
+            eq(payouts.status, "submitted"),
+            inArray(payouts.provider, [...API_PAYOUT_PROVIDERS]),
+          ),
     );
 
   if (options.payoutId && rows.length === 0) throw notFound("Payout");
@@ -411,7 +411,7 @@ export async function syncSubmittedPayouts(
 
   for (const row of rows) {
     if (row.status !== "submitted") continue;
-    if (row.provider !== "paypal" && row.provider !== "wise") continue;
+    if (!isApiPayoutProvider(row.provider)) continue;
     summary.checked += 1;
     try {
       let client = clients.get(row.provider);

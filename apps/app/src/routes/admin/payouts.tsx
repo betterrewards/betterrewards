@@ -1,4 +1,4 @@
-import { type ApiPayoutProvider, providerForPayeeMethod } from "@betterrewards/core";
+import { type ApiPayoutProvider, channelForPayeeMethod } from "~/lib/payout-channels";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, Copy, Mail, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
@@ -374,12 +374,12 @@ function PayoutsPage() {
                 const paypalEligible = batch.payouts.filter(
                   (p) =>
                     p.status === "pending" &&
-                    providerForPayeeMethod(p.payoutMethod, enabledProviders) === "paypal",
+                    channelForPayeeMethod(p.payoutMethod, enabledProviders) === "paypal",
                 );
                 const wiseEligible = batch.payouts.filter(
                   (p) =>
                     p.status === "pending" &&
-                    providerForPayeeMethod(p.payoutMethod, enabledProviders) === "wise",
+                    channelForPayeeMethod(p.payoutMethod, enabledProviders) === "wise",
                 );
                 const submittedCount = batch.payouts.filter((p) => p.status === "submitted").length;
 

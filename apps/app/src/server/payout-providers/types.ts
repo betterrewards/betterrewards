@@ -1,4 +1,5 @@
-import type { ApiPayoutProvider, PayeeMethod } from "@betterrewards/core";
+import type { PayeeMethod } from "@betterrewards/core";
+import type { ApiPayoutProvider } from "../../lib/payout-channels";
 import type { StructuredPayee } from "../../lib/payee-structured";
 
 export type ProviderMode = "sandbox" | "live";

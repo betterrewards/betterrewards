@@ -1,9 +1,6 @@
-import {
-  availablePayeeMethods,
-  type EnabledPayoutProviders,
-  type PayeeMethod,
-} from "@betterrewards/core";
+import type { PayeeMethod } from "@betterrewards/core";
 import { generateKeyPairSync } from "node:crypto";
+import { type ApiPayoutProvider, payeeMethodsFor, payoutChannel } from "../../lib/payout-channels";
 import type { Database } from "../db/index";
 import type { Env } from "../env";
 import {
@@ -19,7 +16,7 @@ const stores = {
   wise: providerConfigStore("payout", "wise"),
 };
 
-const managedByEnvironment = {
+const managedByEnvironment: Record<ApiPayoutProvider, (env: PayoutProviderEnv) => boolean> = {
   paypal: (env: PayoutProviderEnv) => Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET),
   wise: (env: PayoutProviderEnv) => Boolean(env.WISE_API_TOKEN),
 };
@@ -129,21 +126,6 @@ export async function readWiseConfig(
   };
 }
 
-export async function getEnabledPayoutProviders(
-  db: Database,
-  env: PayoutProviderEnv,
-): Promise<EnabledPayoutProviders> {
-  const [paypal, wise] = await Promise.all([readPayPalConfig(db, env), readWiseConfig(db, env)]);
-  return { paypal: paypal.enabled, wise: wise.enabled };
-}
-
-export async function getAvailablePayeeMethods(
-  db: Database,
-  env: PayoutProviderEnv,
-): Promise<readonly PayeeMethod[]> {
-  return availablePayeeMethods(await getEnabledPayoutProviders(db, env));
-}
-
 export type PayoutProvidersPublicView = {
   paypal: {
     enabled: boolean;
@@ -198,7 +180,7 @@ export async function getPayoutProvidersView(
       scaPublicKeyPem: wise.scaPublicKeyPem,
       webhookUrl: new URL("/api/webhooks/wise", appUrl).toString(),
     },
-    availableMethods: availablePayeeMethods(enabled),
+    availableMethods: payeeMethodsFor(enabled),
   };
 }
 
@@ -315,12 +297,9 @@ export async function generateAndSaveWiseScaKey(
 export async function disconnectPayoutProvider(
   db: Database,
   env: PayoutProviderEnv,
-  provider: "paypal" | "wise",
+  provider: ApiPayoutProvider,
   actorUserId: string,
 ): Promise<void> {
-  assertNotManagedByEnvironment(
-    managedByEnvironment[provider](env),
-    provider === "paypal" ? "PayPal" : "Wise",
-  );
+  assertNotManagedByEnvironment(managedByEnvironment[provider](env), payoutChannel(provider).label);
   await stores[provider].remove(db, actorUserId);
 }

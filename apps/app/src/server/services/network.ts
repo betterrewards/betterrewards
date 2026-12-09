@@ -1,11 +1,6 @@
 import { liveDiscountProgramIds, shownDiscountBps } from "./discount-live";
 import { randomBytes } from "node:crypto";
-import {
-  availablePayeeMethods,
-  createId,
-  isProgramOpen,
-  nextPayoutDate,
-} from "@betterrewards/core";
+import { createId, isProgramOpen, nextPayoutDate } from "@betterrewards/core";
 import { partnerShortLink } from "../../lib/links";
 import { constantTimeEqual, type SecretList, sealSecret, unsealSecret } from "../crypto";
 import {
@@ -67,7 +62,6 @@ import {
   networkNonces,
   partners,
   payeeDetails,
-  payoutProviderConfigs,
   payouts,
   programs,
   promotionCodes,
@@ -77,11 +71,9 @@ import {
   users,
 } from "../db/schema/index";
 import { DEFAULT_NETWORK_URL, isAllowedNetworkUrl } from "../env";
-import {
-  type PayoutProviderEnv,
-  readPayPalConfig,
-  readWiseConfig,
-} from "../payout-providers/config";
+import { type PayoutProviderEnv } from "../payout-providers/config";
+import { API_PAYOUT_PROVIDERS, payeeMethodsFor } from "../../lib/payout-channels";
+import { getEnabledPayoutProviders } from "../payout-providers/registry";
 import { type JobSender, QUEUES } from "../queue";
 import type { StripeAccount } from "../billing/providers/stripe/account";
 import { recordAudit } from "./audit";
@@ -756,28 +748,11 @@ export async function instanceCapabilitiesSnapshot(
       : [];
   });
 
-  // 3. Payout channels & partner-visible payout methods
-  let paypalEnabled = false;
-  let wiseEnabled = false;
-  if (fullEnv) {
-    const [paypal, wise] = await Promise.all([
-      readPayPalConfig(db, fullEnv),
-      readWiseConfig(db, fullEnv),
-    ]);
-    paypalEnabled = paypal.enabled;
-    wiseEnabled = wise.enabled;
-  } else {
-    const rows = await db
-      .select({ provider: payoutProviderConfigs.provider })
-      .from(payoutProviderConfigs)
-      .where(eq(payoutProviderConfigs.enabled, true));
-    paypalEnabled = rows.some((row) => row.provider === "paypal");
-    wiseEnabled = rows.some((row) => row.provider === "wise");
-  }
-  const automatedProviders: PayoutProvider[] = [
-    ...(paypalEnabled ? (["paypal"] as const) : []),
-    ...(wiseEnabled ? (["wise"] as const) : []),
-  ];
+  // 2. Payout channels & partner-visible payout methods
+  const enabledPayouts = await getEnabledPayoutProviders(db, fullEnv);
+  const automatedProviders: PayoutProvider[] = API_PAYOUT_PROVIDERS.filter(
+    (provider) => enabledPayouts[provider],
+  );
 
   return {
     billing,
@@ -786,7 +761,7 @@ export async function instanceCapabilitiesSnapshot(
       webAttributionVerified: Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0,
     },
     payouts: {
-      methods: [...availablePayeeMethods({ paypal: paypalEnabled, wise: wiseEnabled })],
+      methods: [...payeeMethodsFor(enabledPayouts)],
       automatedProviders,
       payoutDay: config?.payoutDay ?? null,
     },

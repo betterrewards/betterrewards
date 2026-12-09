@@ -8,7 +8,7 @@ export * from "./earning";
 export * from "./ledger/entries";
 export * from "./ledger/states";
 export * from "./ledger/types";
-export * from "./payouts/adapter";
+export * from "./payouts/channels";
 export * from "./payouts/batch";
 export * from "./payouts/csv";
 export * from "./payouts/schedule";

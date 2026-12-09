@@ -29,7 +29,7 @@ import {
 } from "../services/onboarding";
 import { applyToProgram } from "../services/partners";
 import { getPayeeDetails, payeeInputSchema, savePayeeDetails } from "../services/payees";
-import { getAvailablePayeeMethods } from "../payout-providers/config";
+import { getAvailablePayeeMethods } from "../payout-providers/registry";
 import {
   pickDefaultEstimatePrice,
   readPublicInstanceCapabilities,

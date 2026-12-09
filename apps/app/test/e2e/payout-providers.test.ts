@@ -17,13 +17,13 @@ import {
 import {
   disconnectPayoutProvider,
   generateAndSaveWiseScaKey,
-  getAvailablePayeeMethods,
   type PayoutProviderEnv,
   readWiseConfig,
   savePayPalConfig,
   saveWiseConfig,
 } from "~/server/payout-providers/config";
 import { clearPayPalTokenCache } from "~/server/payout-providers/paypal";
+import { getAvailablePayeeMethods } from "~/server/payout-providers/registry";
 import {
   executeBatchViaProvider,
   handleProviderWebhook,
