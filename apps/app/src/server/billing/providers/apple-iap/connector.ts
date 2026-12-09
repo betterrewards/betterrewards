@@ -18,7 +18,7 @@ import {
 } from "./config";
 import { ingestAppleWebhook, reportAppleConversion, syncAppleNotificationHistory } from "./process";
 import { type AppleNotificationCheck, checkAppleNotificationUrls } from "./setup";
-import { appleStoreClient } from "./store-client";
+import { appleStore } from "./store";
 
 const iosConversionSchema = z.object({
   platform: z.literal("ios"),
@@ -53,8 +53,8 @@ export const appleIapConnector = {
       if (cfg.key && cfg.bundleId && cfg.enabled) {
         // Best effort, like Stripe's: the catalog is ready when the owner sets up a program, and
         // the owner hears if Apple keeps no notification history (read only: their URLs stay).
-        const apple = await appleStoreClient(db, env);
-        await importStoreCatalog(db, { apple }, actorUserId).catch(() => null);
+        const api = await appleStore.open(db, env);
+        if (api) await importStoreCatalog(db, { apple_iap: api }, actorUserId).catch(() => null);
         notifications = await checkAppleNotificationUrls(db, env, appUrl).catch(() => null);
       }
       return { ok: true as const, notifications };
@@ -65,6 +65,7 @@ export const appleIapConnector = {
   events: {
     list: (db, limit) => listBillingEvents(db, "apple_iap", limit),
   },
+  store: appleStore,
   webhook: {
     rateLimit: "billingWebhook",
     rateLimitKey: "apple",

@@ -15,7 +15,13 @@ import {
   perBillingProvider,
   primaryBillingProvider,
 } from "../../lib/billing-providers";
-import { promotionCodeIssuer, readBillingConnections } from "../billing/connectors";
+import {
+  promotionCodeIssuer,
+  readBillingConnections,
+  resolveStoreApis,
+  storeAppIdentifiers,
+  storeConnections,
+} from "../billing/connectors";
 import { getAppLinkSettings, saveAppLinkSettings } from "../services/app-links";
 import { getAppStoreListing, syncAppStoreListing } from "../services/store-info";
 import { requireOwner, requireStaff } from "../auth/session.server";
@@ -44,11 +50,6 @@ import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboard
 import { getJobsHealth } from "../services/jobs-health";
 import { importStoreCatalog, listStoreProducts } from "../services/store-catalog";
 import { enqueueStoreOfferSync, listStoreOffers } from "../services/store-offers";
-import {
-  resolveStoreClients,
-  storeAppIdentifiers,
-  storeConnections,
-} from "../billing/store-clients";
 import { installCheckCode } from "../services/install";
 import { invitePartners } from "../services/invites";
 import { enqueueNetworkSync, networkInUse } from "../services/network";
@@ -413,7 +414,7 @@ export const getPrograms = createServerFn({ method: "GET" }).handler(async () =>
 export const importStoreCatalogFn = createServerFn({ method: "POST" }).handler(async () => {
   const user = await requireStaff();
   const ctx = getContext();
-  return importStoreCatalog(ctx.db, await resolveStoreClients(ctx.db, ctx.env), user.id);
+  return importStoreCatalog(ctx.db, await resolveStoreApis(ctx.db, ctx.env), user.id);
 });
 
 /** Retries a program's store offers (failed ones are made again, live ones are kept). */
@@ -749,7 +750,7 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
     trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
     appLinks: {
       settings: app,
-      suggested: storeApps,
+      suggested: { iosBundleId: storeApps.ios, androidPackageName: storeApps.android },
       trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
       appUrl: ctx.env.APP_URL,
       canEdit: viewer.role === "owner",

@@ -1163,8 +1163,8 @@ function AdminOnboardingPage() {
                       {tp("discount")}
                     </label>
                     <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
-                    {data.billing.stripe.apiKeyConfigured ? null : data.stores.apple ||
-                      data.stores.google ? (
+                    {data.billing.stripe.apiKeyConfigured ? null : data.stores.apple_iap ||
+                      data.stores.google_play ? (
                       <p className="text-xs text-muted-foreground">{tp("discountWithoutStripe")}</p>
                     ) : (
                       // Nothing connected can give a discount (RevenueCat only reports purchases):

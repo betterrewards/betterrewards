@@ -19,7 +19,9 @@ import {
   type CanonicalBillingEvent,
   recordAndApplyCanonicalEvent,
 } from "~/server/billing/canonical";
-import type { StoreClients } from "~/server/billing/store-clients";
+import { appleStoreApi } from "~/server/billing/providers/apple-iap/store";
+import { googlePlayStoreApi } from "~/server/billing/providers/google-play/store";
+import type { StoreApis } from "~/server/billing/store";
 import type { Database } from "~/server/db/index";
 import {
   programs,
@@ -240,12 +242,14 @@ describe.skipIf(!hasTestDatabase)("store catalog and referral offers", () => {
   let drop: () => Promise<void>;
   const apple = fakeAppStore();
   const play = fakePlay();
-  const clients: StoreClients = {
-    apple: { client: apple.client, bundleId: "com.example.app" },
-    google: play.client,
-  };
-  const sync = (programId: string, over: Partial<StoreClients> = {}) =>
-    syncProgramStoreOffers({ db, clients: { ...clients, ...over }, now: () => NOW }, programId);
+  // A sync reads Play's catalog once, so each run gets fresh store APIs, as the job does.
+  const storeApis = (): StoreApis => ({
+    apple_iap: appleStoreApi({ client: apple.client, bundleId: "com.example.app" }),
+    google_play: googlePlayStoreApi(play.client),
+  });
+  const clients = storeApis();
+  const sync = (programId: string, over: StoreApis = {}) =>
+    syncProgramStoreOffers({ db, apis: { ...storeApis(), ...over }, now: () => NOW }, programId);
 
   /** Store product ids by `provider productId[:basePlanId]`. */
   const ids = async () =>
@@ -300,9 +304,9 @@ describe.skipIf(!hasTestDatabase)("store catalog and referral offers", () => {
     });
 
     // A store that refuses keeps its catalog; the other still imports.
-    const broken: StoreClients = {
-      apple: { client: apple.client, bundleId: "com.example.other" },
-      google: play.client,
+    const broken: StoreApis = {
+      apple_iap: appleStoreApi({ client: apple.client, bundleId: "com.example.other" }),
+      google_play: googlePlayStoreApi(play.client),
     };
     const again = await importStoreCatalog(db, broken, "usr_o");
     expect(again.imported).toEqual({ apple_iap: null, google_play: 3 });
@@ -500,7 +504,7 @@ describe.skipIf(!hasTestDatabase)("store catalog and referral offers", () => {
       "usr_o",
     );
     // No App Store Connect key: Play still syncs, the App Store row says why it did not.
-    const results = await sync(programId, { apple: null });
+    const results = await sync(programId, { apple_iap: undefined });
     expect(results.find((r) => r.provider === "google_play")?.status).toBe("active");
     expect(results.find((r) => r.provider === "apple_iap")).toMatchObject({
       status: "failed",
@@ -532,7 +536,7 @@ describe.skipIf(!hasTestDatabase)("store catalog and referral offers", () => {
       },
       "usr_o",
     );
-    await sync(programId, { apple: null, google: refusing });
+    await sync(programId, { apple_iap: undefined, google_play: googlePlayStoreApi(refusing) });
     expect((await reasons())[1]).toEqual(["google_play", "failed", "permission"]);
     // The offer made for the earlier terms came down before the new one was refused.
     expect(play.offers.get("pro/monthly/br-limits-2000-3")?.state).toBe("INACTIVE");

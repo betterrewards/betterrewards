@@ -1,11 +1,18 @@
 import type { BillingProvider } from "@betterrewards/protocol";
-import { BILLING_PROVIDERS, perBillingProvider } from "../../lib/billing-providers";
+import { appStoreFor, BILLING_PROVIDERS, perBillingProvider } from "../../lib/billing-providers";
 import type { Database } from "../db/index";
 import type { QueueName } from "../queue";
 import type { ProviderAdminDeps } from "../provider-admin";
 import type { BillingConnection, BillingConnector, WithPlatforms } from "./connector";
 import { readBillingPlatformsMap } from "./platforms";
 import type { PromotionCodeIssuer } from "./promotion-codes";
+import {
+  perStoreProvider,
+  STORE_PROVIDERS,
+  type StoreApis,
+  type StoreOffers,
+  type StoreProvider,
+} from "./store";
 import type { AppleIapEnv } from "./providers/apple-iap/config";
 import { appleIapConnector } from "./providers/apple-iap/connector";
 import type { GooglePlayEnv } from "./providers/google-play/config";
@@ -124,4 +131,52 @@ export async function readBillingViews(
     google_play: { ...google_play, platforms: platforms.google_play },
     revenuecat: { ...revenuecat, platforms: platforms.revenuecat },
   };
+}
+
+/** A store's offer semantics (which product an offer goes on, its plan), from its connector. */
+export function storeOffers(provider: StoreProvider): StoreOffers {
+  const { store } = CONNECTORS[provider];
+  return store.offers;
+}
+
+/** The APIs of the stores whose connection is set up. */
+export async function resolveStoreApis(
+  db: Database,
+  env: BillingConnectorEnv,
+  options: { fetch?: typeof fetch; now?: () => Date } = {},
+): Promise<StoreApis> {
+  const entries = await Promise.all(
+    STORE_PROVIDERS.map(async (provider) => {
+      const api = await CONNECTORS[provider].store.open(db, env, options);
+      return api ? [{ provider, api }] : [];
+    }),
+  );
+  const apis: StoreApis = {};
+  for (const { provider, api } of entries.flat()) apis[provider] = api;
+  return apis;
+}
+
+/** Which stores the catalog import and the offer sync can reach. */
+export async function storeConnections(
+  db: Database,
+  env: BillingConnectorEnv,
+): Promise<Record<StoreProvider, boolean>> {
+  const apis = await resolveStoreApis(db, env);
+  return perStoreProvider((provider) => Boolean(apis[provider]));
+}
+
+/**
+ * The app's identifiers as the stores' connections know them, per platform, to suggest on the
+ * app link page. A store connection that cannot be read is skipped.
+ */
+export async function storeAppIdentifiers(
+  db: Database,
+  env: BillingConnectorEnv,
+): Promise<Record<"ios" | "android", string | null>> {
+  const read = async (platform: "ios" | "android") => {
+    const store = STORE_PROVIDERS.find((provider) => provider === appStoreFor(platform));
+    return store ? CONNECTORS[store].store.appIdentifier(db, env).catch(() => null) : null;
+  };
+  const [ios, android] = await Promise.all([read("ios"), read("android")]);
+  return { ios, android };
 }

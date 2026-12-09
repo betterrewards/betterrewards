@@ -1,3 +1,4 @@
+import { storeOffers } from "../billing/connectors";
 import {
   type CommissionDuration,
   type CommissionRate,
@@ -190,7 +191,11 @@ async function assertStoreSelection(db: Executor, selection: StoreSelection) {
     if (!product) throw new ServiceError("unknown_store_product", "Import the store catalog again");
     if (!row.referralProductId) continue;
     const referral = known.get(row.referralProductId);
-    if (product.provider !== "apple_iap" || referral?.provider !== "apple_iap") {
+    // Only a store whose offers go on a separate referral product (the App Store) takes one.
+    if (
+      !storeOffers(product.provider).usesReferralProduct ||
+      referral?.provider !== product.provider
+    ) {
       throw new ServiceError(
         "invalid_referral_product",
         "Only App Store products have a referral product",

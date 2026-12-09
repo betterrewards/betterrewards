@@ -5,6 +5,7 @@ import type { ProviderAdmin } from "../provider-admin";
 import type { ProviderMode } from "../provider-config";
 import type { JobSender, QueueName } from "../queue";
 import type { PromotionCodeIssuer } from "./promotion-codes";
+import type { StoreCapability } from "./store";
 
 /**
  * What every billing integration offers the rest of the app. Each provider implements it in
@@ -55,6 +56,8 @@ export type BillingConnector<Env = BillingEnvBase> = BillingProviderInfo & {
     queue: QueueName;
     run(deps: BillingJobDeps<Env>): Promise<object>;
   };
+  /** An app store: its subscription catalog and the offers that mirror a program's discount. */
+  store?: StoreCapability<Env>;
   /** The program coupon and partner promotion codes, when this provider keeps them. */
   promotionCodes?(deps: { db: Database; env: Env }): Promise<PromotionCodeIssuer | null>;
 };

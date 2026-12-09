@@ -22,6 +22,8 @@ export type BillingProviderInfo<P extends BillingProvider = BillingProvider> = {
   tracking: "web" | "app";
   /** Platforms advertised until the owner picks (`billing_provider_platforms`). */
   defaultPlatforms: readonly BillingPlatform[];
+  /** The app store this provider is, for that platform's apps (null: not a store). */
+  appStore: "ios" | "android" | null;
   /** The provider's setup page in the admin. */
   adminPath: "/admin/stripe" | "/admin/apple" | "/admin/google-play" | "/admin/revenuecat";
   docsUrl: string;
@@ -34,6 +36,7 @@ const PROVIDERS: { readonly [P in BillingProvider]: BillingProviderInfo<P> } = {
     shortLabel: "Stripe",
     tracking: "web",
     defaultPlatforms: ["web"],
+    appStore: null,
     adminPath: "/admin/stripe",
     docsUrl: DOCS.stripeGuide,
   },
@@ -43,6 +46,7 @@ const PROVIDERS: { readonly [P in BillingProvider]: BillingProviderInfo<P> } = {
     shortLabel: "iOS",
     tracking: "app",
     defaultPlatforms: ["ios"],
+    appStore: "ios",
     adminPath: "/admin/apple",
     docsUrl: DOCS.appleIapGuide,
   },
@@ -52,6 +56,7 @@ const PROVIDERS: { readonly [P in BillingProvider]: BillingProviderInfo<P> } = {
     shortLabel: "Android",
     tracking: "app",
     defaultPlatforms: ["android"],
+    appStore: "android",
     adminPath: "/admin/google-play",
     docsUrl: DOCS.googlePlayGuide,
   },
@@ -61,6 +66,7 @@ const PROVIDERS: { readonly [P in BillingProvider]: BillingProviderInfo<P> } = {
     shortLabel: "RevenueCat",
     tracking: "app",
     defaultPlatforms: ["ios", "android"],
+    appStore: null,
     adminPath: "/admin/revenuecat",
     docsUrl: DOCS.revenueCatGuide,
   },
@@ -109,6 +115,11 @@ export function perBillingProvider<T>(
 
 /** Which providers are ready (connected and proven), per provider. */
 export type BillingReadiness = Record<BillingProvider, boolean>;
+
+/** The app store of a platform's apps. */
+export function appStoreFor(platform: "ios" | "android"): BillingProvider | undefined {
+  return BILLING_PROVIDERS.find((provider) => PROVIDERS[provider].appStore === platform);
+}
 
 /** The ready providers, most preferred first. */
 export function readyBillingProviders(ready: BillingReadiness): BillingProvider[] {

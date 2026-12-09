@@ -10,6 +10,7 @@ import {
   billingConnectorForQueue,
   billingConnectors,
   promotionCodeIssuer,
+  resolveStoreApis,
 } from "../billing/connectors";
 import type { BillingJobDeps } from "../billing/connector";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
@@ -29,7 +30,7 @@ import { sendNotification } from "../services/notifications";
 import { queueProgramEndedEmails, sweepPrograms } from "../services/program-lifecycle";
 import { enqueueStoreOfferSync, syncProgramStoreOffers } from "../services/store-offers";
 import { resolveProviderEnv } from "../provider-env";
-import { resolveStoreClients, type StoreClients } from "../billing/store-clients";
+import type { StoreApis } from "../billing/store";
 import type { JobHandlers } from "./tick";
 
 // Job handlers, run by apps/worker in Docker and by the cron tick on Cloudflare. Kept here so
@@ -49,7 +50,7 @@ export type JobDeps = {
   /** Optional provider env for reporting accurate instance capabilities to betterrewards.network. */
   env?: CapabilitiesEnv;
   /** Store APIs for the offer sync; resolved from the provider configs when absent (tests inject fakes). */
-  storeClients?: StoreClients;
+  storeApis?: StoreApis;
   /** Coupon and promotion code writes; resolved from the billing connectors when absent. */
   promotionCodes?: PromotionCodeIssuer | null;
 };
@@ -202,13 +203,13 @@ export async function runStoreOfferSyncJob(deps: JobDeps, data: unknown) {
   const programId =
     typeof data === "object" && data !== null && "programId" in data ? data.programId : null;
   if (typeof programId !== "string") throw new Error("store-offer-sync job without a programId");
-  const clients =
-    deps.storeClients ??
-    (await resolveStoreClients(deps.db, resolveProviderEnv(deps.authSecret, deps.env), {
+  const apis =
+    deps.storeApis ??
+    (await resolveStoreApis(deps.db, resolveProviderEnv(deps.authSecret, deps.env), {
       fetch: deps.fetch,
       now: deps.now,
     }));
-  const results = await syncProgramStoreOffers({ db: deps.db, clients, now: deps.now }, programId);
+  const results = await syncProgramStoreOffers({ db: deps.db, apis, now: deps.now }, programId);
   return { offers: results.length, failed: results.filter((r) => r.status === "failed").length };
 }
 

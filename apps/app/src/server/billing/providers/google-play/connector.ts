@@ -16,7 +16,7 @@ import {
   saveGooglePlayConfig,
   testGooglePlayConnection,
 } from "./config";
-import { googlePlayStoreClient } from "./store-client";
+import { googlePlayStore } from "./store";
 import {
   ingestGooglePlayWebhook,
   reportGooglePlayConversion,
@@ -52,8 +52,8 @@ export const googlePlayConnector = {
       await saveGooglePlayConfig(db, env, { ...input, actorUserId });
       // Best effort: the base plans are ready when the owner sets up a program.
       if (input.enabled) {
-        const google = await googlePlayStoreClient(db, env);
-        await importStoreCatalog(db, { google }, actorUserId).catch(() => null);
+        const api = await googlePlayStore.open(db, env);
+        if (api) await importStoreCatalog(db, { google_play: api }, actorUserId).catch(() => null);
       }
       return { ok: true as const };
     }),
@@ -63,6 +63,7 @@ export const googlePlayConnector = {
   events: {
     list: (db, limit) => listBillingEvents(db, "google_play", limit),
   },
+  store: googlePlayStore,
   webhook: {
     rateLimit: "billingWebhook",
     rateLimitKey: "google-play",

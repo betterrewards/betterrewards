@@ -14,6 +14,7 @@ import {
   stripePeriod,
 } from "~/lib/referral-discount";
 import { importStoreCatalogFn, syncStoreOffersFn } from "~/server/fns/admin";
+import type { StoreProvider } from "~/server/billing/store";
 import type { StoreOfferView } from "~/server/services/store-offers";
 
 // The products a program pays on and discounts (Stripe, App Store, Google Play), its customer
@@ -222,7 +223,7 @@ function PickerRow(props: {
 export function ProgramProductsField(props: {
   webCatalog: WebCatalogProduct[];
   storeCatalog: StoreCatalogProduct[];
-  stores: { apple: boolean; google: boolean };
+  stores: Record<StoreProvider, boolean>;
   eligible: string[];
   onEligible: (ids: string[]) => void;
   /** A Stripe coupon pins the Stripe products. */
@@ -382,15 +383,15 @@ export function ProgramProductsField(props: {
         {props.webCatalog.length === 0 ? <p>{t("allProducts")}</p> : null}
         {props.eligible.length > 0 ? <p>{t("stripeWholeProduct")}</p> : null}
         {anyAppleChosen ? <p>{t("referralProductHint")}</p> : null}
-        {!props.stores.apple ? <p>{t("appleNotConnected")}</p> : null}
-        {!props.stores.google ? <p>{t("googleNotConnected")}</p> : null}
-        {props.stores.apple || props.stores.google ? (
+        {!props.stores.apple_iap ? <p>{t("appleNotConnected")}</p> : null}
+        {!props.stores.google_play ? <p>{t("googleNotConnected")}</p> : null}
+        {props.stores.apple_iap || props.stores.google_play ? (
           props.storeCatalog.length === 0 ? (
             <p>{t("noStoreProducts")}</p>
           ) : null
         ) : null}
       </div>
-      {props.stores.apple || props.stores.google ? (
+      {props.stores.apple_iap || props.stores.google_play ? (
         <div>
           <Button
             type="button"

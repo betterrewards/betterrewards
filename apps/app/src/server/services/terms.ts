@@ -1,3 +1,4 @@
+import { STORE_PROVIDERS } from "../billing/store";
 import type {
   AttributionPartner,
   CommissionDuration,
@@ -167,7 +168,8 @@ export async function storeProductEligible(
   provider: string,
   productId: string,
 ): Promise<boolean> {
-  if (provider !== "apple_iap" && provider !== "google_play") return true;
+  const store = STORE_PROVIDERS.find((candidate) => candidate === provider);
+  if (!store) return true;
   const selected = await db
     .select({
       productId: storeProducts.productId,
@@ -175,9 +177,7 @@ export async function storeProductEligible(
     })
     .from(programStoreProducts)
     .innerJoin(storeProducts, eq(storeProducts.id, programStoreProducts.storeProductId))
-    .where(
-      and(eq(programStoreProducts.programId, programId), eq(storeProducts.provider, provider)),
-    );
+    .where(and(eq(programStoreProducts.programId, programId), eq(storeProducts.provider, store)));
   if (selected.length === 0) return true;
   if (selected.some((row) => row.productId === productId)) return true;
   const referralIds = selected
