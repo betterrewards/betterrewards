@@ -1,26 +1,24 @@
-import {
-  createId,
-  decideAttribution,
-  isSelfReferral,
-  type LedgerEntry,
-  planEarning,
-  planReversal,
-} from "@betterrewards/core";
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Database, Transaction as Tx } from "../db/index";
-import {
-  billingProviderEvents,
-  clicks,
-  commissionEntries,
-  commissionEntryItems,
-  partners as partnerTable,
-  referrals,
-  users,
-} from "../db/schema/index";
+import { billingProviderEvents, clicks, referrals } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "../services/audit";
 import { installCheckClickId, recordAttributionCheck } from "../services/install";
-import { loadAttributionPartners, loadPartnerTerms, storeProductEligible } from "../services/terms";
+import { loadPartnerTerms, storeProductEligible } from "../services/terms";
+import {
+  applyReversal,
+  decideNewReferral,
+  findEarningForUpdate,
+  insertReferral,
+  listReversals,
+  liveReversals,
+  lockPayment,
+  type NewReferralDecision,
+  type ReferralRow,
+  recordEarning,
+  samePaymentKeys,
+  voidReversals,
+} from "./ledger";
 
 const ISO_CURRENCY = /^[a-z]{3}$/;
 
@@ -169,73 +167,6 @@ export type CanonicalBillingEvent =
       extraOutcome?: Record<string, unknown>;
     };
 
-function entryColumns(entry: LedgerEntry) {
-  return {
-    id: entry.id,
-    partnerId: entry.partnerId,
-    referralId: entry.referralId,
-    kind: entry.kind,
-    amount: entry.amount,
-    currency: entry.currency,
-    availableAt: entry.availableAt,
-    paymentKey: entry.paymentKey,
-    reversesEntryId: entry.reversesEntryId,
-    createdAt: entry.createdAt,
-  };
-}
-
-function toLedgerEntry(row: typeof commissionEntries.$inferSelect): LedgerEntry {
-  return {
-    id: row.id,
-    partnerId: row.partnerId,
-    referralId: row.referralId,
-    kind: row.kind,
-    amount: row.amount,
-    currency: row.currency,
-    state: row.state,
-    availableAt: row.availableAt,
-    paymentKey: row.paymentKey,
-    reversesEntryId: row.reversesEntryId,
-    createdAt: row.createdAt,
-  };
-}
-
-/**
- * Serializes a payment's earning and its refunds: stores do not order their deliveries, and
- * without the lock a refund could look for the earning while a concurrent delivery is still
- * recording it, and both would miss each other.
- */
-async function lockPayment(tx: Tx, paymentKey: string): Promise<void> {
-  const key = storePaymentId(paymentKey) ?? paymentKey;
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
-}
-
-/** The store's own order or transaction id inside a payment key, for keys that carry one. */
-function storePaymentId(paymentKey: string): string | null {
-  if (paymentKey.startsWith("pi_")) return `store:${paymentKey}`;
-  const separator = paymentKey.indexOf(":");
-  const prefix = paymentKey.slice(0, separator);
-  const id = paymentKey.slice(separator + 1);
-  return separator > 0 && id && ["rc", "gplay", "apple"].includes(prefix) ? `store:${id}` : null;
-}
-
-/**
- * The keys one store payment can have: RevenueCat reports a Google Play, App Store, or Stripe
- * purchase under the store's own order, transaction, or PaymentIntent id, so with both
- * integrations connected the same payment earns once and a refund through either reverses it.
- */
-export function samePaymentKeys(paymentKey: string): string[] {
-  if (paymentKey.startsWith("pi_")) return [paymentKey, `rc:${paymentKey}`];
-  const id = storePaymentId(paymentKey)?.slice("store:".length);
-  if (!id) return [paymentKey];
-  if (paymentKey.startsWith("rc:")) {
-    return id.startsWith("pi_")
-      ? [paymentKey, id, `gplay:${id}`, `apple:${id}`]
-      : [paymentKey, `gplay:${id}`, `apple:${id}`];
-  }
-  return [paymentKey, `rc:${id}`];
-}
-
 /** Reverses (or voids, while pending) the earning for a refunded payment, if it is recorded. */
 async function reverseEarning(
   tx: Tx,
@@ -248,22 +179,9 @@ async function reverseEarning(
     reversible?: boolean;
   },
 ): Promise<CanonicalOutcome | null> {
-  const [earning] = await tx
-    .select()
-    .from(commissionEntries)
-    .where(
-      and(
-        eq(commissionEntries.kind, "earning"),
-        inArray(commissionEntries.paymentKey, samePaymentKeys(input.paymentKey)),
-      ),
-    )
-    .for("update");
+  const earning = await findEarningForUpdate(tx, input.paymentKey);
   if (!earning) return null;
-
-  const reversals = await tx
-    .select()
-    .from(commissionEntries)
-    .where(eq(commissionEntries.reversesEntryId, earning.id));
+  const reversals = await listReversals(tx, earning.id);
 
   // A partial refund reverses its share of the commission. Cumulative amounts append only what
   // is missing; an incremental one adds its own share to what is already reversed (its event is
@@ -280,32 +198,15 @@ async function reverseEarning(
           (revenue > 0 ? Math.round((earning.amount * input.refunded.amountMinor) / revenue) : 0),
       }
     : { chargeAmount: revenue, reversedAmount: input.refunded?.amountMinor ?? revenue };
-  const plan = planReversal({
-    earning: toLedgerEntry(earning),
-    existingReversals: reversals.map(toLedgerEntry),
+  return applyReversal(tx, {
+    earning,
+    reversals,
     ...share,
-    now: input.now,
     voidWhenFull: !input.reversible,
+    eventId: input.eventId,
+    voidReason: input.reason,
+    now: input.now,
   });
-  if (plan.action === "none") {
-    return { result: "skipped", reason: plan.reason, entryId: earning.id };
-  }
-  if (plan.action === "reverse") {
-    await tx.insert(commissionEntries).values({
-      ...entryColumns(plan.entry),
-      programId: earning.programId,
-      stripeEventId: input.eventId,
-    });
-    return { result: "reversed", entryId: plan.entry.id, amount: plan.entry.amount };
-  }
-
-  await tx
-    .update(commissionEntries)
-    .set({ state: "void", voidReason: input.reason })
-    .where(
-      and(inArray(commissionEntries.id, plan.entryIds), eq(commissionEntries.state, "pending")),
-    );
-  return { result: "voided", entryIds: plan.entryIds };
 }
 
 /** Device and store clocks drift: a binding this soon after a purchase still counts as before it. */
@@ -324,79 +225,28 @@ type ReferralInput = {
   installCheckId: string | null;
 };
 
-type NewReferralDecision = {
-  partnerId: string;
-  source: "click" | "promotion_code";
-  clickId: string | null;
-};
-
-/** Whether the buyer is the partner themselves (by email), recording the block when so. */
-async function isBlockedSelfReferral(
-  tx: Tx,
-  input: ReferralInput,
-  decision: NewReferralDecision,
-): Promise<boolean> {
-  const customerEmail = input.attribution?.customerEmail?.trim() || null;
-  if (!customerEmail) return false;
-  const [person] = await tx
-    .select({ email: partnerTable.email, accountEmail: users.email })
-    .from(partnerTable)
-    .leftJoin(users, eq(users.id, partnerTable.userId))
-    .where(eq(partnerTable.id, decision.partnerId));
-  if (
-    !person ||
-    !isSelfReferral(customerEmail, [
-      person.email,
-      ...(person.accountEmail ? [person.accountEmail] : []),
-    ])
-  ) {
-    return false;
-  }
-  await recordAudit(tx, {
-    type: "referral.self_blocked",
-    subjectType: "partner",
-    subjectId: decision.partnerId,
-    data: { source: decision.source, provider: input.provider },
-  });
-  return true;
-}
-
-async function insertReferral(
-  tx: Tx,
-  input: ReferralInput,
-  decision: NewReferralDecision,
-): Promise<typeof referrals.$inferSelect | null> {
-  const refId = createId("ref");
-  await tx
-    .insert(referrals)
-    .values({
-      id: refId,
-      rootReferralId: refId,
-      partnerId: decision.partnerId,
-      stripeCustomerId: input.customerKey,
-      source: decision.source,
-      clickId: decision.clickId,
+/** Store keys rotate (plan changes, linked tokens), so a store referral starts its own lineage. */
+function insertStoreReferral(tx: Tx, input: ReferralInput, decision: NewReferralDecision) {
+  return insertReferral(tx, {
+    customerKey: input.customerKey,
+    decision,
+    ownRoot: true,
+    values: {
       promotionCodeId: null,
       subscriptionStatus: input.isOneTime ? null : "active",
       subscriptionExpiresAt: input.subscriptionExpiresAt ?? null,
       nextSyncAt: input.nextSyncAt ?? null,
-    })
-    .onConflictDoNothing({ target: referrals.stripeCustomerId });
-
-  const [created] = await tx
-    .select()
-    .from(referrals)
-    .where(eq(referrals.stripeCustomerId, input.customerKey))
-    .for("update");
-  return created ?? null;
+    },
+  });
 }
 
 async function resolveOrCreateReferral(
   tx: Tx,
   input: ReferralInput,
-): Promise<{ referral: typeof referrals.$inferSelect | null; decision: string }> {
+): Promise<{ referral: ReferralRow | null; decision: string }> {
   const clickId = input.attribution?.clickId ?? null;
   const promoPartnerId = input.attribution?.promotionCodePartnerId ?? null;
+  const customerEmail = input.attribution?.customerEmail;
   const [click] = clickId
     ? await tx
         .select({ clickId: clicks.id, partnerId: clicks.partnerId, createdAt: clicks.createdAt })
@@ -444,15 +294,14 @@ async function resolveOrCreateReferral(
         existing.subscriptionEndedAt &&
         claimedAt.getTime() > existing.subscriptionEndedAt.getTime()
       ) {
-        const partners = await loadAttributionPartners(tx, [usableClick.partnerId]);
-        const decision = decideAttribution({
-          existingReferral: null,
-          promotionCodePartnerId: null,
+        const next = await decideNewReferral(tx, {
+          provider: input.provider,
           click: usableClick,
-          partners,
+          promotionCodePartnerId: null,
+          customerEmail,
           occurredAt: input.occurredAt,
         });
-        if (decision.kind === "new" && !(await isBlockedSelfReferral(tx, input, decision))) {
+        if (next.kind === "new") {
           // Free the customer key for the new referral; the old row stays for its commissions.
           await tx
             .update(referrals)
@@ -462,7 +311,7 @@ async function resolveOrCreateReferral(
               updatedAt: new Date(),
             })
             .where(eq(referrals.id, existing.id));
-          const created = await insertReferral(tx, input, decision);
+          const created = await insertStoreReferral(tx, input, next.decision);
           await recordAudit(tx, {
             type: "referral.reattributed",
             subjectType: "referral",
@@ -471,8 +320,8 @@ async function resolveOrCreateReferral(
               provider: input.provider,
               previousReferralId: existing.id,
               previousPartnerId: existing.partnerId,
-              partnerId: decision.partnerId,
-              clickId: decision.clickId,
+              partnerId: next.decision.partnerId,
+              clickId: next.decision.clickId,
             },
           });
           return { referral: created, decision: "reattributed_click" };
@@ -519,25 +368,16 @@ async function resolveOrCreateReferral(
     return { referral: null, decision: click ? "click_after_purchase" : "no_signal" };
   }
 
-  const partnerIds = [promoPartnerId, usableClick?.partnerId].filter((id): id is string =>
-    Boolean(id),
-  );
-  const partners = await loadAttributionPartners(tx, partnerIds);
-  const decision = decideAttribution({
-    existingReferral: null,
-    promotionCodePartnerId: promoPartnerId,
+  const next = await decideNewReferral(tx, {
+    provider: input.provider,
     click: usableClick,
-    partners,
+    promotionCodePartnerId: promoPartnerId,
+    customerEmail,
     occurredAt: input.occurredAt,
   });
-  if (decision.kind !== "new") {
-    return { referral: null, decision: decision.kind === "none" ? decision.reason : decision.kind };
-  }
-  if (await isBlockedSelfReferral(tx, input, decision)) {
-    return { referral: null, decision: "self_referral" };
-  }
-  const created = await insertReferral(tx, input, decision);
-  return { referral: created, decision: `new_${decision.source}` };
+  if (next.kind !== "new") return { referral: null, decision: next.reason };
+  const created = await insertStoreReferral(tx, input, next.decision);
+  return { referral: created, decision: `new_${next.decision.source}` };
 }
 
 /**
@@ -615,45 +455,24 @@ export async function applyCanonicalBillingEvent(input: {
   if (event.kind === "transaction.refund_reversed") {
     const outcome = await input.db.transaction(async (tx): Promise<CanonicalOutcome> => {
       await lockPayment(tx, event.paymentKey);
-      const keys = samePaymentKeys(event.paymentKey);
-      const [earning] = await tx
-        .select()
-        .from(commissionEntries)
-        .where(
-          and(eq(commissionEntries.kind, "earning"), inArray(commissionEntries.paymentKey, keys)),
-        )
-        .for("update");
+      const earning = await findEarningForUpdate(tx, event.paymentKey);
       if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
       // The reversals the payment's refunds appended, unless paid out already.
       const refunds = await tx
         .select({ id: billingProviderEvents.id })
         .from(billingProviderEvents)
-        .where(inArray(billingProviderEvents.refundedPaymentKey, keys));
+        .where(
+          inArray(billingProviderEvents.refundedPaymentKey, samePaymentKeys(event.paymentKey)),
+        );
       const refundIds = new Set(refunds.map((row) => row.id));
-      const reversals = (
-        await tx
-          .select()
-          .from(commissionEntries)
-          .where(eq(commissionEntries.reversesEntryId, earning.id))
-      ).filter(
-        (entry) =>
-          (entry.state === "pending" || entry.state === "approved") &&
-          entry.stripeEventId !== null &&
-          refundIds.has(entry.stripeEventId),
+      const reversals = liveReversals(await listReversals(tx, earning.id)).filter(
+        (entry) => entry.stripeEventId !== null && refundIds.has(entry.stripeEventId),
       );
       if (reversals.length === 0) {
         return { result: "skipped", reason: "nothing_to_restore", entryId: earning.id };
       }
       const ids = reversals.map((entry) => entry.id);
-      await tx
-        .update(commissionEntries)
-        .set({ state: "void", voidReason: "refund_reversed" })
-        .where(
-          and(
-            inArray(commissionEntries.id, ids),
-            inArray(commissionEntries.state, ["pending", "approved"]),
-          ),
-        );
+      await voidReversals(tx, ids, "refund_reversed");
       return { result: "restored", entryId: earning.id, voidedReversals: ids };
     });
     return { ...outcome, ...event.extraOutcome };
@@ -723,23 +542,12 @@ export async function applyCanonicalBillingEvent(input: {
       };
     }
 
-    const [first] = await tx
-      .select({ createdAt: commissionEntries.createdAt })
-      .from(commissionEntries)
-      .where(
-        and(
-          eq(commissionEntries.referralId, referral.id),
-          eq(commissionEntries.kind, "earning"),
-          ne(commissionEntries.state, "void"),
-        ),
-      )
-      .orderBy(asc(commissionEntries.createdAt))
-      .limit(1);
-
     // `eligibleStripeProductIds` is scoped to Stripe Catalog products (`prod_*`); store products
     // were checked against the program's store selection above. The store product id is still
     // recorded on `commission_entry_items`.
-    const plan = planEarning({
+    const earned = await recordEarning(tx, {
+      referral,
+      terms,
       payment: {
         paymentKey: event.paymentKey,
         currency,
@@ -752,62 +560,12 @@ export async function applyCanonicalBillingEvent(input: {
           },
         ],
       },
-      partnerId: terms.partnerId,
-      partnerStatus: terms.status,
-      referralId: referral.id,
-      firstEarnedAt: first?.createdAt,
-      program: terms.program,
-      override: terms.override,
+      items: [{ productId: event.productId, amount: event.amountMinor, eligible: true }],
+      eventId: event.eventId,
       now: input.now,
     });
-    if (plan.action === "skip") {
-      return { result: "skipped", reason: plan.reason, referralId: referral.id, decision };
-    }
-
-    await lockPayment(tx, event.paymentKey);
-    const [other] = await tx
-      .select({ id: commissionEntries.id, paymentKey: commissionEntries.paymentKey })
-      .from(commissionEntries)
-      .where(
-        and(
-          eq(commissionEntries.kind, "earning"),
-          inArray(
-            commissionEntries.paymentKey,
-            samePaymentKeys(event.paymentKey).filter((key) => key !== event.paymentKey),
-          ),
-        ),
-      );
-    if (other) {
-      return {
-        result: "skipped",
-        reason: "earned_through_another_integration",
-        entryId: other.id,
-        paymentKey: other.paymentKey,
-        referralId: referral.id,
-        decision,
-      };
-    }
-    const inserted = await tx
-      .insert(commissionEntries)
-      .values({
-        ...entryColumns(plan.entry),
-        programId: terms.programId,
-        commissionableRevenue: plan.commissionableRevenue,
-        stripeEventId: event.eventId,
-      })
-      .onConflictDoNothing()
-      .returning({ id: commissionEntries.id });
-    if (inserted.length === 0) {
-      return { result: "skipped", reason: "already_earned", referralId: referral.id, decision };
-    }
-
-    await tx.insert(commissionEntryItems).values({
-      entryId: plan.entry.id,
-      position: 0,
-      stripeProductId: event.productId,
-      amount: event.amountMinor,
-      eligible: true,
-    });
+    const entry = earned.entry;
+    if (!entry) return { ...earned.outcome, referralId: referral.id, decision };
 
     // Refunds (including multiple partial refunds) may have been delivered before their payment.
     const priorRefunds = await tx
@@ -843,9 +601,9 @@ export async function applyCanonicalBillingEvent(input: {
 
     return {
       result: "earned",
-      entryId: plan.entry.id,
-      amount: plan.entry.amount,
-      currency: plan.entry.currency,
+      entryId: entry.id,
+      amount: entry.amount,
+      currency: entry.currency,
       referralId: referral.id,
       decision,
       ...(refunded ? { refunded } : {}),
