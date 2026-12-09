@@ -8,12 +8,12 @@
     "./db": "./src/server/db/index.ts",
     "./jobs": "./src/server/jobs/index.ts",
     "./queue": "./src/server/queue.ts",
-    "./stripe": "./src/server/stripe/gateway.ts",
+    "./stripe": "./src/server/billing/providers/stripe/gateway.ts",
     "./owner": "./src/server/services/owner.ts",
     "./network": "./src/server/services/network.ts",
     "./mailer": "./src/server/email/mailer.ts",
-    "./stripe-account": "./src/server/stripe/account.ts",
-    "./stripe-credentials": "./src/server/stripe/credentials.ts"
+    "./stripe-account": "./src/server/billing/providers/stripe/account.ts",
+    "./stripe-credentials": "./src/server/billing/providers/stripe/credentials.ts"
   },
   "scripts": {
     "dev": "node scripts/copy-snippet.mjs && vite dev",

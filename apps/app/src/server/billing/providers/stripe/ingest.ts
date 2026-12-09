@@ -1,8 +1,8 @@
 import type Stripe from "stripe";
-import type { Database } from "../db/index";
-import { stripeEvents } from "../db/schema/index";
-import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
-import { type JobSender, QUEUES } from "../queue";
+import type { Database } from "../../../db/index";
+import { stripeEvents } from "../../../db/schema/index";
+import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
+import { type JobSender, QUEUES } from "../../../queue";
 
 const MAX_STRIPE_WEBHOOK_BYTES = 2 * 1024 * 1024;
 

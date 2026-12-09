@@ -1,6 +1,6 @@
 import type { RevenueLineItem } from "@betterrewards/core";
-import type { StripeGateway } from "~/server/stripe/gateway";
-import { createStripeClient } from "~/server/stripe/gateway";
+import type { StripeGateway } from "~/server/billing/providers/stripe/gateway";
+import { createStripeClient } from "~/server/billing/providers/stripe/gateway";
 
 // Synthetic Stripe test-mode events (no real account data), signed exactly like Stripe signs
 // webhook deliveries, so the real signature verification runs in tests.

@@ -16,27 +16,27 @@ import {
   parseGooglePlayServiceAccountJson,
 } from "@betterrewards/google-play";
 import { Stripe } from "stripe";
-import type { AppleIapEnv } from "../../src/server/billing/apple-config";
+import type { AppleIapEnv } from "../../src/server/billing/providers/apple-iap/config";
 import {
   ingestAppleWebhook,
   reportAppleConversion,
   syncAppleNotificationHistory,
-} from "../../src/server/billing/apple-process";
-import type { GooglePlayEnv } from "../../src/server/billing/google-play-config";
+} from "../../src/server/billing/providers/apple-iap/process";
+import type { GooglePlayEnv } from "../../src/server/billing/providers/google-play/config";
 import {
   ingestGooglePlayWebhook,
   reportGooglePlayConversion,
   syncGooglePlayReconciliation,
-} from "../../src/server/billing/google-play-process";
-import type { RevenueCatEnv } from "../../src/server/billing/revenuecat-config";
-import { ingestRevenueCatWebhook } from "../../src/server/billing/revenuecat-process";
+} from "../../src/server/billing/providers/google-play/process";
+import type { RevenueCatEnv } from "../../src/server/billing/providers/revenuecat/config";
+import { ingestRevenueCatWebhook } from "../../src/server/billing/providers/revenuecat/process";
 import type { Database } from "../../src/server/db/index";
 import type { JobSender } from "../../src/server/queue";
 import { installCheckClickId } from "../../src/server/services/install";
 import { approveDue } from "../../src/server/services/ledger";
-import { createStripeGateway } from "../../src/server/stripe/gateway";
-import { ingestStripeWebhook } from "../../src/server/stripe/ingest";
-import { processStripeEvent } from "../../src/server/stripe/process";
+import { createStripeGateway } from "../../src/server/billing/providers/stripe/gateway";
+import { ingestStripeWebhook } from "../../src/server/billing/providers/stripe/ingest";
+import { processStripeEvent } from "../../src/server/billing/providers/stripe/process";
 
 // Replays billing webhooks recorded from a real provider (scripts/e2e-stripe,
 // scripts/e2e-revenuecat, scripts/e2e-google-play and scripts/e2e-apple record them, see

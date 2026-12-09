@@ -6,16 +6,16 @@ import {
   parseGooglePlayServiceAccountJson,
 } from "@betterrewards/google-play";
 import type { BillingPlatform } from "@betterrewards/protocol";
-import type { Database } from "../db/index";
-import type { Env } from "../env";
+import type { Database } from "../../../db/index";
+import type { Env } from "../../../env";
 import {
   assertNotManagedByEnvironment,
   configString,
   providerConfigStore,
-} from "../provider-config";
-import { ServiceError } from "../services/errors";
-import type { BillingMode } from "./apple-config";
-import { readBillingPlatforms } from "./platforms";
+} from "../../../provider-config";
+import { ServiceError } from "../../../services/errors";
+import type { BillingMode } from "../apple-iap/config";
+import { readBillingPlatforms } from "../../platforms";
 
 const store = providerConfigStore("billing", "google_play");
 

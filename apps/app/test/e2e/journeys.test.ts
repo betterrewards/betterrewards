@@ -41,7 +41,7 @@ import { listEntries } from "~/server/services/queries";
 import { expectedPayoutDate } from "@betterrewards/core";
 import { createProgram } from "~/server/services/programs";
 import { payoutStatement, statementHtml } from "~/server/services/statement";
-import { processStripeEvent } from "~/server/stripe/process";
+import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { channelFromUrl, recordClick } from "~/server/tracking/clicks";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
 

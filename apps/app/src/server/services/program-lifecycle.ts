@@ -3,7 +3,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-o
 import type { Database } from "../db/index";
 import { partners, programs, promotionCodes } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
-import type { StripeAccount } from "../stripe/account";
+import type { StripeAccount } from "../billing/providers/stripe/account";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { ensurePromotionCode, reopenPartnerCodes, syncPromotionCode } from "./partners";

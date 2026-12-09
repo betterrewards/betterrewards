@@ -18,7 +18,7 @@ import {
   settings,
   users,
 } from "../db/schema/index";
-import type { StripeAccount } from "../stripe/account";
+import type { StripeAccount } from "../billing/providers/stripe/account";
 import { normalizeCode } from "../tracking/clicks";
 import { recordAudit } from "./audit";
 import { partnerAgreement } from "./branding";

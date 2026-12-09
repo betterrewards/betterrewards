@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
-import { ingestAppleWebhook } from "~/server/billing/apple-process";
+import { ingestAppleWebhook } from "~/server/billing/providers/apple-iap/process";
 import { getContext } from "~/server/context";
 import { clientIp, tooManyRequests } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";

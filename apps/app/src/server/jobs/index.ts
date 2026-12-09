@@ -8,13 +8,13 @@ import { installCheckClickId } from "../services/install";
 import { refreshExchangeRates } from "../services/exchange-rates";
 import { syncAppStoreListing } from "../services/store-info";
 import { approveDue } from "../services/ledger";
-import { syncAppleNotificationHistory } from "../billing/apple-process";
-import { syncGooglePlayReconciliation } from "../billing/google-play-process";
+import { syncAppleNotificationHistory } from "../billing/providers/apple-iap/process";
+import { syncGooglePlayReconciliation } from "../billing/providers/google-play/process";
 import { syncSubmittedPayouts } from "../payout-providers/service";
 import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
-import type { StripeGateway } from "../stripe/gateway";
-import { processStripeEvent } from "../stripe/process";
+import type { StripeGateway } from "../billing/providers/stripe/gateway";
+import { processStripeEvent } from "../billing/providers/stripe/process";
 import type { Mailer } from "../email/mailer";
 import {
   type CapabilitiesEnv,
@@ -32,7 +32,7 @@ import {
   type StoreClients,
   storeClientsEnvFromProcess,
 } from "../billing/store-clients";
-import type { StripeAccount } from "../stripe/account";
+import type { StripeAccount } from "../billing/providers/stripe/account";
 import type { JobHandlers } from "./tick";
 
 // Job handlers, run by apps/worker in Docker and by the cron tick on Cloudflare. Kept here so

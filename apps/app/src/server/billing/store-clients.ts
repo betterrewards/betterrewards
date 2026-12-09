@@ -1,8 +1,8 @@
 import { type AppStoreConnectClient, createAppStoreConnectClient } from "@betterrewards/apple-iap";
 import { createGooglePlayClient, type GooglePlayCatalogClient } from "@betterrewards/google-play";
 import type { Database } from "../db/index";
-import { type AppleIapEnv, readAppleIapConfig } from "./apple-config";
-import { type GooglePlayEnv, readGooglePlayConfig } from "./google-play-config";
+import { type AppleIapEnv, readAppleIapConfig } from "./providers/apple-iap/config";
+import { type GooglePlayEnv, readGooglePlayConfig } from "./providers/google-play/config";
 
 /** The store APIs the catalog import and the offer sync use; null where not connected. */
 export type StoreClients = {

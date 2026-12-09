@@ -55,10 +55,10 @@ import {
   sum,
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { type AppleIapEnv, readAppleIapConfig } from "../billing/apple-config";
-import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/google-play-config";
+import { type AppleIapEnv, readAppleIapConfig } from "../billing/providers/apple-iap/config";
+import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/providers/google-play/config";
 import { readBillingPlatformsMap } from "../billing/platforms";
-import { type RevenueCatEnv, readRevenueCatConfig } from "../billing/revenuecat-config";
+import { type RevenueCatEnv, readRevenueCatConfig } from "../billing/providers/revenuecat/config";
 import type { Database } from "../db/index";
 import {
   billingProviderConfigs,
@@ -86,8 +86,11 @@ import {
   readWiseConfig,
 } from "../payout-providers/config";
 import { type JobSender, QUEUES } from "../queue";
-import type { StripeAccount } from "../stripe/account";
-import { readStripeCredentials, type StripeCredentialEnv } from "../stripe/credentials";
+import type { StripeAccount } from "../billing/providers/stripe/account";
+import {
+  readStripeCredentials,
+  type StripeCredentialEnv,
+} from "../billing/providers/stripe/credentials";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { balances } from "./ledger";

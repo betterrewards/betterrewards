@@ -13,11 +13,11 @@ import {
   type ReferralRow,
   recordEarning as recordLedgerEarning,
   voidReversals,
-} from "../billing/ledger";
-import type { Database, Transaction as Tx } from "../db/index";
-import { clicks, promotionCodes, referrals, stripeEvents } from "../db/schema/index";
-import { recordAttributionCheck } from "../services/install";
-import { loadPartnerTerms } from "../services/terms";
+} from "../../ledger";
+import type { Database, Transaction as Tx } from "../../../db/index";
+import { clicks, promotionCodes, referrals, stripeEvents } from "../../../db/schema/index";
+import { recordAttributionCheck } from "../../../services/install";
+import { loadPartnerTerms } from "../../../services/terms";
 import type { StripeGateway } from "./gateway";
 import { promotionCodeIdsFromDiscounts } from "./gateway";
 import {

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { bindMobileAttributionToken } from "~/server/billing/apple-process";
+import { bindMobileAttributionToken } from "~/server/billing/providers/apple-iap/process";
 import { constantTimeEqual } from "~/server/crypto";
 import { getContext } from "~/server/context";
 import {

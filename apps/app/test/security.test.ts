@@ -5,7 +5,10 @@ import { BodyTooLargeError, readBodyBytes, readBodyText, readJson } from "~/serv
 import { securityHeaderDefaults, withSecurityHeaders } from "~/server/security-headers";
 import { decryptNetworkSecret, encryptNetworkSecret } from "~/server/services/network";
 import { decryptPayeeDetails, encryptPayeeDetails } from "~/server/services/payees";
-import { decryptStripeSecret, encryptStripeSecret } from "~/server/stripe/credentials";
+import {
+  decryptStripeSecret,
+  encryptStripeSecret,
+} from "~/server/billing/providers/stripe/credentials";
 import {
   assertSafeOutboundUrl,
   isPrivateOrReservedIp,

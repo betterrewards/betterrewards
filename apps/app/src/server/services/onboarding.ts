@@ -14,9 +14,9 @@ import {
   type ProofAllowedMime,
 } from "../../lib/onboarding";
 import type { SecretList } from "../crypto";
-import { type AppleIapEnv, readAppleIapConfig } from "../billing/apple-config";
-import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/google-play-config";
-import { readRevenueCatConfig, type RevenueCatEnv } from "../billing/revenuecat-config";
+import { type AppleIapEnv, readAppleIapConfig } from "../billing/providers/apple-iap/config";
+import { type GooglePlayEnv, readGooglePlayConfig } from "../billing/providers/google-play/config";
+import { readRevenueCatConfig, type RevenueCatEnv } from "../billing/providers/revenuecat/config";
 import type { Database } from "../db/index";
 import {
   billingProviderConfigs,

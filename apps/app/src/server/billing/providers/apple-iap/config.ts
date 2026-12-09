@@ -7,16 +7,16 @@ import {
   normalizePem,
 } from "@betterrewards/apple-iap";
 import type { BillingPlatform } from "@betterrewards/protocol";
-import type { Database } from "../db/index";
-import type { Env } from "../env";
+import type { Database } from "../../../db/index";
+import type { Env } from "../../../env";
 import {
   assertNotManagedByEnvironment,
   configString,
   type ProviderMode,
   providerConfigStore,
-} from "../provider-config";
-import { ServiceError } from "../services/errors";
-import { readBillingPlatforms } from "./platforms";
+} from "../../../provider-config";
+import { ServiceError } from "../../../services/errors";
+import { readBillingPlatforms } from "../../platforms";
 
 // The App Store connection: the app's bundle id and one App Store Connect API Team key (App
 // Manager role). The key signs App Store Server API requests (verify purchases, notification

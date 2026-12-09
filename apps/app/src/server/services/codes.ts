@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../db/index";
 import { partners, promotionCodes, referralCodes } from "../db/schema/index";
-import type { StripeAccount } from "../stripe/account";
+import type { StripeAccount } from "../billing/providers/stripe/account";
 
 // A partner may choose their code when applying. It becomes both the `?via=` referral code
 // (lowercase) and, for programs with a discount, the Stripe promotion code (uppercase). Stripe

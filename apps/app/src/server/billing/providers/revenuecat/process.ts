@@ -13,12 +13,12 @@ import {
   verifyRevenueCatAuthHeader,
 } from "@betterrewards/revenuecat";
 import { and, desc, inArray } from "drizzle-orm";
-import type { Database } from "../db/index";
-import { mobileAttributionTokens } from "../db/schema/index";
-import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
-import type { JobSender } from "../queue";
-import { type CanonicalBillingEvent, recordAndApplyCanonicalEvent } from "./canonical";
-import { readRevenueCatConfig, type RevenueCatEnv } from "./revenuecat-config";
+import type { Database } from "../../../db/index";
+import { mobileAttributionTokens } from "../../../db/schema/index";
+import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
+import type { JobSender } from "../../../queue";
+import { type CanonicalBillingEvent, recordAndApplyCanonicalEvent } from "../../canonical";
+import { readRevenueCatConfig, type RevenueCatEnv } from "./config";
 
 const MAX_REVENUECAT_WEBHOOK_BYTES = 1024 * 1024;
 const ISO_CURRENCY = /^[a-z]{3}$/;

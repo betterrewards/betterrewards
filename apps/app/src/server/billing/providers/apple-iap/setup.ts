@@ -3,9 +3,9 @@ import {
   type AppStoreNotificationUrls,
   createAppStoreConnectClient,
 } from "@betterrewards/apple-iap";
-import type { Database } from "../db/index";
-import { ServiceError } from "../services/errors";
-import { type AppleIapEnv, readAppleIapConfig } from "./apple-config";
+import type { Database } from "../../../db/index";
+import { ServiceError } from "../../../services/errors";
+import { type AppleIapEnv, readAppleIapConfig } from "./config";
 
 // Setup help that needs the App Store Connect API key: picking the app, and checking that App
 // Store Server Notifications are on. The instance never changes the app's notification URLs:

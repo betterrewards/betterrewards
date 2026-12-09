@@ -6,8 +6,11 @@ import {
   getAppleIapPublicView,
   readAppleIapConfig,
   saveAppleIapConfig,
-} from "~/server/billing/apple-config";
-import { checkAppleNotificationUrls, listAppleApps } from "~/server/billing/apple-setup";
+} from "~/server/billing/providers/apple-iap/config";
+import {
+  checkAppleNotificationUrls,
+  listAppleApps,
+} from "~/server/billing/providers/apple-iap/setup";
 import type { Database } from "~/server/db/index";
 import { users } from "~/server/db/schema/index";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";

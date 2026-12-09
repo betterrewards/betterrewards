@@ -4,7 +4,7 @@ import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
 import { Card, CopyField, nativeSelectClass, StatusBadge, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
-import type { RevenueCatPublicView } from "~/server/billing/revenuecat-config";
+import type { RevenueCatPublicView } from "~/server/billing/providers/revenuecat/config";
 import { disconnectRevenueCatFn, saveRevenueCatConfigFn } from "~/server/fns/admin";
 
 const REVENUECAT_EXPO_SNIPPET = `// Expo / React Native (@betterrewards/expo + react-native-purchases)

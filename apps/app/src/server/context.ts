@@ -7,9 +7,16 @@ import { type Env, getEnv } from "./env";
 import { createBoss, ensureQueues, type JobSender, QUEUES, withBoss } from "./queue";
 import { currentScope, isServerless, noteQueuedJob, onVercel, type RequestScope } from "./runtime";
 import { type NetworkConfig, networkConfig } from "./services/network";
-import { createStripeAccount, type StripeAccount } from "./stripe/account";
-import { readStripeCredentials, type StripeCredentials } from "./stripe/credentials";
-import { createStripeClient, createStripeGateway, type StripeGateway } from "./stripe/gateway";
+import { createStripeAccount, type StripeAccount } from "./billing/providers/stripe/account";
+import {
+  readStripeCredentials,
+  type StripeCredentials,
+} from "./billing/providers/stripe/credentials";
+import {
+  createStripeClient,
+  createStripeGateway,
+  type StripeGateway,
+} from "./billing/providers/stripe/gateway";
 
 /**
  * What request handlers use. In Docker: process-wide singletons, created on first use. On

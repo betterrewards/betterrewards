@@ -22,8 +22,8 @@ import {
   users,
 } from "../src/server/db/schema/index";
 import { approveDueEntries } from "../src/server/services/ledger";
-import { PERMISSIONS } from "../src/server/stripe/account";
-import { encryptStripeSecret } from "../src/server/stripe/credentials";
+import { PERMISSIONS } from "../src/server/billing/providers/stripe/account";
+import { encryptStripeSecret } from "../src/server/billing/providers/stripe/credentials";
 import { createOwner } from "../src/server/services/owner";
 import { savePayeeDetails } from "../src/server/services/payees";
 import { createPartner } from "../src/server/services/partners";

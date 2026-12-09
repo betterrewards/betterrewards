@@ -41,8 +41,8 @@ import { savePayeeDetails } from "~/server/services/payees";
 import { createPayoutBatch, markPayoutPaid, payoutPreview } from "~/server/services/payouts";
 import { createProgram } from "~/server/services/programs";
 import { portalOverview } from "~/server/services/queries";
-import { ingestStripeWebhook } from "~/server/stripe/ingest";
-import { processStripeEvent } from "~/server/stripe/process";
+import { ingestStripeWebhook } from "~/server/billing/providers/stripe/ingest";
+import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
 import {
   FakeStripeGateway,

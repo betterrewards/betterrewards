@@ -11,8 +11,8 @@ import { commissionEntries, referralCodes, referrals, users } from "~/server/db/
 import type { JobSender } from "~/server/queue";
 import { createPartner } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
-import { ingestStripeWebhook } from "~/server/stripe/ingest";
-import { processStripeEvent } from "~/server/stripe/process";
+import { ingestStripeWebhook } from "~/server/billing/providers/stripe/ingest";
+import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
 import {
   chargeRefunded,

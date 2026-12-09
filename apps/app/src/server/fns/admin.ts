@@ -16,16 +16,19 @@ import {
   readAppleIapConfig,
   saveAppleIapConfig,
   testAppleIapConnection,
-} from "../billing/apple-config";
-import { listBillingProviderEvents, syncAppleNotificationHistory } from "../billing/apple-process";
-import { syncGooglePlayReconciliation } from "../billing/google-play-process";
+} from "../billing/providers/apple-iap/config";
+import {
+  listBillingProviderEvents,
+  syncAppleNotificationHistory,
+} from "../billing/providers/apple-iap/process";
+import { syncGooglePlayReconciliation } from "../billing/providers/google-play/process";
 import {
   disconnectGooglePlayConfig,
   getGooglePlayPublicView,
   readGooglePlayConfig,
   saveGooglePlayConfig,
   testGooglePlayConnection,
-} from "../billing/google-play-config";
+} from "../billing/providers/google-play/config";
 import { getAppLinkSettings, saveAppLinkSettings } from "../services/app-links";
 import { getAppStoreListing, syncAppStoreListing } from "../services/store-info";
 import { readBillingPlatforms, saveBillingPlatforms } from "../billing/platforms";
@@ -33,16 +36,16 @@ import {
   disconnectRevenueCatConfig,
   getRevenueCatPublicView,
   saveRevenueCatConfig,
-} from "../billing/revenuecat-config";
+} from "../billing/providers/revenuecat/config";
 import { requireOwner, requireStaff } from "../auth/session.server";
 import { getContext, getStripe, invalidateStripe, stripeWebhookUrl } from "../context";
-import { createStripeAccount } from "../stripe/account";
-import { createStripeClient } from "../stripe/gateway";
+import { createStripeAccount } from "../billing/providers/stripe/account";
+import { createStripeClient } from "../billing/providers/stripe/gateway";
 import {
   saveStripeApiKey,
   saveStripeWebhookSecret,
   stripeConnectionView,
-} from "../services/stripe-setup";
+} from "../billing/providers/stripe/setup";
 import {
   addLegacyParams,
   checkShortLink,
@@ -73,7 +76,7 @@ import {
   type AppleNotificationCheck,
   checkAppleNotificationUrls,
   listAppleApps,
-} from "../billing/apple-setup";
+} from "../billing/providers/apple-iap/setup";
 import { installCheckCode } from "../services/install";
 import { invitePartners } from "../services/invites";
 import { enqueueNetworkSync, networkInUse } from "../services/network";

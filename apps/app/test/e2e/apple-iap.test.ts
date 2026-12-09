@@ -13,14 +13,14 @@ import {
   disconnectAppleIapConfig,
   readAppleIapConfig,
   saveAppleIapConfig,
-} from "~/server/billing/apple-config";
+} from "~/server/billing/providers/apple-iap/config";
 import {
   bindMobileAttributionToken,
   ingestAppleWebhook,
   listBillingProviderEvents,
   reportAppleConversion,
   syncAppleNotificationHistory,
-} from "~/server/billing/apple-process";
+} from "~/server/billing/providers/apple-iap/process";
 import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,

@@ -8,7 +8,10 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { KEY_PERMISSION_CHECKLIST, stripeRestrictedKeyUrl } from "~/lib/stripe-links";
 import { saveStripeKeyFn, saveStripeWebhookSecretFn } from "~/server/fns/admin";
-import type { StripeConnectionView, StripeConnectResult } from "~/server/services/stripe-setup";
+import type {
+  StripeConnectionView,
+  StripeConnectResult,
+} from "~/server/billing/providers/stripe/setup";
 
 export type StripeConnectData = {
   connection: StripeConnectionView;

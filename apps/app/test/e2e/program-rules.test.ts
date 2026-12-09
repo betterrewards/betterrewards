@@ -38,8 +38,8 @@ import {
   sweepPrograms,
 } from "~/server/services/program-lifecycle";
 import { createProgram, updateProgram } from "~/server/services/programs";
-import type { StripeAccount } from "~/server/stripe/account";
-import { processStripeEvent } from "~/server/stripe/process";
+import type { StripeAccount } from "~/server/billing/providers/stripe/account";
+import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import {
   closedProgramForCode,
   findActiveCode,

@@ -11,16 +11,16 @@ import {
   type GooglePlayEnv,
   readGooglePlayConfig,
   saveGooglePlayConfig,
-} from "~/server/billing/google-play-config";
+} from "~/server/billing/providers/google-play/config";
 import {
   ingestGooglePlayWebhook,
   reportGooglePlayConversion,
   syncGooglePlayReconciliation,
-} from "~/server/billing/google-play-process";
+} from "~/server/billing/providers/google-play/process";
 import {
   bindMobileAttributionToken,
   listBillingProviderEvents,
-} from "~/server/billing/apple-process";
+} from "~/server/billing/providers/apple-iap/process";
 import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,

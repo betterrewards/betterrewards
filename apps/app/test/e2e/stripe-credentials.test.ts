@@ -3,19 +3,19 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import { auditEvents, settings, users } from "~/server/db/schema/index";
 import { getAdminOnboardingStatus } from "~/server/services/onboarding";
-import { saveStripeApiKey, saveStripeWebhookSecret } from "~/server/services/stripe-setup";
+import { saveStripeApiKey, saveStripeWebhookSecret } from "~/server/billing/providers/stripe/setup";
 import {
   PERMISSIONS,
   type EnsureWebhookResult,
   type PermissionKey,
   type StripeAccount,
-} from "~/server/stripe/account";
+} from "~/server/billing/providers/stripe/account";
 import {
   decryptStripeSecret,
   encryptStripeSecret,
   isPublicHttpsUrl,
   readStripeCredentials,
-} from "~/server/stripe/credentials";
+} from "~/server/billing/providers/stripe/credentials";
 import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
 
 const SECRET = "s".repeat(32);

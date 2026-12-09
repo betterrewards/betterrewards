@@ -3,10 +3,10 @@ import { createServerFn } from "@tanstack/react-start";
 import { asc, desc, eq } from "drizzle-orm";
 import { partnerShortLink } from "../../lib/links";
 import { requireOwner, requireStaff, requireUser } from "../auth/session.server";
-import { getAppleIapPublicView } from "../billing/apple-config";
-import { getGooglePlayPublicView } from "../billing/google-play-config";
+import { getAppleIapPublicView } from "../billing/providers/apple-iap/config";
+import { getGooglePlayPublicView } from "../billing/providers/google-play/config";
 import { readBillingPlatformsMap } from "../billing/platforms";
-import { getRevenueCatPublicView } from "../billing/revenuecat-config";
+import { getRevenueCatPublicView } from "../billing/providers/revenuecat/config";
 import { getContext, getStripe, stripeWebhookUrl } from "../context";
 import { clicks, programs, settings } from "../db/schema/index";
 import { partnerAgreement } from "../services/branding";
@@ -17,7 +17,7 @@ import {
   partnerNetworkLinkAvailable,
   resolveNetworkConfig,
 } from "../services/network";
-import { stripeConnectionView } from "../services/stripe-setup";
+import { stripeConnectionView } from "../billing/providers/stripe/setup";
 import {
   announceReadyApplications,
   completeAdminOnboarding,

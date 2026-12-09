@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { reportAppleConversion } from "~/server/billing/apple-process";
-import { reportGooglePlayConversion } from "~/server/billing/google-play-process";
+import { reportAppleConversion } from "~/server/billing/providers/apple-iap/process";
+import { reportGooglePlayConversion } from "~/server/billing/providers/google-play/process";
 import { getContext } from "~/server/context";
 import {
   clientIp,

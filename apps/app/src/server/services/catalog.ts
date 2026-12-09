@@ -1,7 +1,7 @@
 import { notInArray, sql } from "drizzle-orm";
 import type { Database } from "../db/index";
 import { settings, stripePrices, stripeProducts } from "../db/schema/index";
-import type { PermissionReport, StripeAccount } from "../stripe/account";
+import type { PermissionReport, StripeAccount } from "../billing/providers/stripe/account";
 import { recordAudit } from "./audit";
 
 /** Imports Stripe Products and Prices (read) so programs can select eligible products. */

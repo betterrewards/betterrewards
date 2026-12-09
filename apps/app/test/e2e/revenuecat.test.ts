@@ -1,13 +1,13 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { listBillingProviderEvents } from "~/server/billing/apple-process";
+import { listBillingProviderEvents } from "~/server/billing/providers/apple-iap/process";
 import {
   disconnectRevenueCatConfig,
   readRevenueCatConfig,
   type RevenueCatEnv,
   saveRevenueCatConfig,
-} from "~/server/billing/revenuecat-config";
-import { ingestRevenueCatWebhook } from "~/server/billing/revenuecat-process";
+} from "~/server/billing/providers/revenuecat/config";
+import { ingestRevenueCatWebhook } from "~/server/billing/providers/revenuecat/process";
 import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,

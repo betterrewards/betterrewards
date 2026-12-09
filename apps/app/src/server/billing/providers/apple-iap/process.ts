@@ -15,22 +15,22 @@ import {
   verifyAppleTransactionJws,
 } from "@betterrewards/apple-iap";
 import { and, desc, eq } from "drizzle-orm";
-import { constantTimeEqual } from "../crypto";
-import type { Database } from "../db/index";
-import { billingProviderEvents, clicks, mobileAttributionTokens } from "../db/schema/index";
-import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
-import type { JobSender } from "../queue";
+import { constantTimeEqual } from "../../../crypto";
+import type { Database } from "../../../db/index";
+import { billingProviderEvents, clicks, mobileAttributionTokens } from "../../../db/schema/index";
+import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
+import type { JobSender } from "../../../queue";
 import {
   type AppleIapEnv,
   type AppleIapResolvedConfig,
   readAppleIapConfig,
   touchAppleLastSyncedAt,
-} from "./apple-config";
+} from "./config";
 import {
   type CanonicalBillingEvent,
   type CanonicalOutcome,
   recordAndApplyCanonicalEvent,
-} from "./canonical";
+} from "../../canonical";
 
 const INITIAL_HISTORY_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 const OVERLAP_WINDOW_MS = 10 * 60 * 1000;

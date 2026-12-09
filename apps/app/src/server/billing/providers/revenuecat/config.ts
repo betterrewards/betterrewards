@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
 import type { BillingPlatform } from "@betterrewards/protocol";
-import type { Database } from "../db/index";
-import type { Env } from "../env";
-import { assertNotManagedByEnvironment, providerConfigStore } from "../provider-config";
-import type { BillingMode } from "./apple-config";
-import { readBillingPlatforms } from "./platforms";
+import type { Database } from "../../../db/index";
+import type { Env } from "../../../env";
+import { assertNotManagedByEnvironment, providerConfigStore } from "../../../provider-config";
+import type { BillingMode } from "../apple-iap/config";
+import { readBillingPlatforms } from "../../platforms";
 
 const store = providerConfigStore("billing", "revenuecat");
 

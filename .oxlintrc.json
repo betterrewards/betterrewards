@@ -89,7 +89,7 @@
       }
     },
     {
-      "files": ["**/test/**", "apps/app/src/server/stripe/**"],
+      "files": ["**/test/**", "apps/app/src/server/billing/providers/stripe/**"],
       "rules": {
         "typescript/no-unsafe-type-assertion": "off",
         "typescript/no-non-null-assertion": "off"

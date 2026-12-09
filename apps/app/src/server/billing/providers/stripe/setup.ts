@@ -1,6 +1,6 @@
-import type { Database } from "../db/index";
-import { settings } from "../db/schema/index";
-import { PERMISSIONS, type StripeAccount } from "../stripe/account";
+import type { Database } from "../../../db/index";
+import { settings } from "../../../db/schema/index";
+import { PERMISSIONS, type StripeAccount } from "./account";
 import {
   encryptStripeSecret,
   isPublicHttpsUrl,
@@ -10,10 +10,10 @@ import {
   type StripeCredentialEnv,
   type StripeCredentials,
   WEBHOOK_SECRET_PATTERN,
-} from "../stripe/credentials";
-import { recordAudit } from "./audit";
-import { savePermissionReport } from "./catalog";
-import { ServiceError } from "./errors";
+} from "./credentials";
+import { recordAudit } from "../../../services/audit";
+import { savePermissionReport } from "../../../services/catalog";
+import { ServiceError } from "../../../services/errors";
 
 // Connecting Stripe from the setup page, without touching environment variables or
 // redeploying: the owner pastes a restricted key, betterrewards checks it, stores it encrypted

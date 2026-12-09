@@ -3,7 +3,7 @@ import { getRequestIP } from "@tanstack/react-start/server";
 import { getContext, getStripe } from "~/server/context";
 import { clientIp, tooManyRequests } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
-import { ingestStripeWebhook } from "~/server/stripe/ingest";
+import { ingestStripeWebhook } from "~/server/billing/providers/stripe/ingest";
 
 // Stripe webhook endpoint for the owner's own account. Verify, record, enqueue, return 200.
 export const Route = createFileRoute("/api/stripe/webhook")({

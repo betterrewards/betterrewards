@@ -16,22 +16,22 @@ import {
 } from "@betterrewards/google-play";
 import { isClickId } from "@betterrewards/sdk";
 import { and, asc, eq, like, lte } from "drizzle-orm";
-import type { Database } from "../db/index";
-import { commissionEntries, mobileAttributionTokens, referrals } from "../db/schema/index";
-import { BodyTooLargeError, errorResponse, json, readBodyText } from "../http";
-import type { JobSender } from "../queue";
-import { verifyAndBindConversionAttribution } from "./apple-process";
+import type { Database } from "../../../db/index";
+import { commissionEntries, mobileAttributionTokens, referrals } from "../../../db/schema/index";
+import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
+import type { JobSender } from "../../../queue";
+import { verifyAndBindConversionAttribution } from "../apple-iap/process";
 import {
   type CanonicalBillingEvent,
   type CanonicalOutcome,
   recordAndApplyCanonicalEvent,
-} from "./canonical";
+} from "../../canonical";
 import {
   type GooglePlayEnv,
   type GooglePlayResolvedConfig,
   readGooglePlayConfig,
   touchGooglePlayLastSyncedAt,
-} from "./google-play-config";
+} from "./config";
 
 const MAX_GOOGLE_PLAY_WEBHOOK_BYTES = 1024 * 1024;
 /** Google keeps voided purchases for 30 days; each run reads all but a margin of them. */

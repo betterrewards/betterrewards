@@ -17,7 +17,7 @@ import {
   PLAY_CONSOLE_URL,
   playConsoleUsersUrl,
 } from "~/lib/store-setup";
-import type { GooglePlayPublicView } from "~/server/billing/google-play-config";
+import type { GooglePlayPublicView } from "~/server/billing/providers/google-play/config";
 import {
   disconnectGooglePlayFn,
   saveGooglePlayConfigFn,
