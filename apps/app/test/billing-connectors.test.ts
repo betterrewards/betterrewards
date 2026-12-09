@@ -1,5 +1,7 @@
 import { billingProviderSchema } from "@betterrewards/protocol";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Database } from "~/server/db/index";
+import { createTestDatabase } from "./helpers/test-db";
 import {
   BILLING_PROVIDER_PREFERENCE,
   billingProviderInfo,
@@ -186,6 +188,56 @@ describe("billing connector registry", () => {
     expect(isAppOnlyBilling({ ...stores, stripe: true })).toBe(false);
     expect(firstBillingProvider("web")).toBe("stripe");
     expect(firstBillingProvider("app")).toBe("revenuecat");
+  });
+
+  // The DB-backed half of the conformance contract: against an empty database and an
+  // environment with no credentials, every connector reports the same safe defaults
+  // through its public surface, so callers never special-case an unconfigured provider.
+  describe("against an empty database", () => {
+    let db: Database;
+    let drop: () => Promise<void>;
+    const env = { AUTH_SECRET: "a".repeat(32) };
+    const jobs = { send: async () => "job" };
+
+    beforeAll(async () => {
+      ({ db, drop } = await createTestDatabase());
+    });
+    afterAll(async () => {
+      await drop?.();
+    });
+
+    it("reports not connected and no events through the shared surface", async () => {
+      for (const connector of billingConnectors()) {
+        const connection = await connector.connection(db, null);
+        // Stores report verified once saved, so readiness (connected && verified) is the
+        // shared contract: nothing configured must never read as ready.
+        expect(connection.connected).toBe(false);
+        expect(isReady(connection)).toBe(false);
+        expect(["sandbox", "live"]).toContain(connection.mode);
+        expect(await connector.events.list(db, 5)).toEqual([]);
+      }
+    });
+
+    it("renders every setup view offline when nothing is configured", async () => {
+      for (const connector of billingConnectors()) {
+        const view = await connector.admin.view({
+          db,
+          env,
+          jobs,
+          appUrl: "https://example.com",
+          canEdit: true,
+        });
+        expect(view).toBeTypeOf("object");
+        expect(JSON.stringify(view)).not.toContain("a".repeat(32));
+      }
+    });
+
+    it("opens no store API when no store is configured", async () => {
+      for (const connector of billingConnectors()) {
+        if (!connector.store) continue;
+        expect(await connector.store.open(db, env, {})).toBeNull();
+      }
+    });
   });
 
   it("detects cross-provider twin customer keys without hardcoding provider names", () => {

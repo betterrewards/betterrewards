@@ -37,10 +37,9 @@ import {
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { approveDue } from "~/server/services/ledger";
-import { createPartner } from "~/server/services/partners";
-import { createProgram } from "~/server/services/programs";
 import { findActiveCode, recordClick, referralForClick } from "~/server/tracking/clicks";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
 import {
   APPLE_CONVERSION_PATH,
   APPLE_SYNC_PATH,
@@ -113,7 +112,7 @@ function makeFakeAppleClient(input: {
   };
 }
 
-describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
+describe("Apple App Store IAP end-to-end", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let programId: string;
@@ -137,21 +136,13 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
       .values({ id: "usr_owner", email: "owner@example.com", name: "Owner", role: "owner" })
       .onConflictDoNothing();
     await db.insert(settings).values({ id: 1, businessName: "Murmur" }).onConflictDoNothing();
-    programId = await createProgram(
-      db,
-      null,
-      {
-        name: "Murmur Pro",
-        destinationUrl: "https://murmur.app/",
-        rate: { type: "percent", bps: 2000 }, // 20%
-        duration: { kind: "lifetime" },
-        holdDays: 14,
-        attributionWindowDays: 90,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
+    programId = await createProgramForTest(db, {
+      name: "Murmur Pro",
+      destinationUrl: "https://murmur.app/",
+      holdDays: 14,
+      attributionWindowDays: 90,
+      webProductIds: [],
+    });
   });
 
   afterAll(async () => {
@@ -168,18 +159,10 @@ describe.skipIf(!hasTestDatabase)("Apple App Store IAP end-to-end", () => {
   });
 
   async function seedPartnerAndClick(code: string) {
-    const partnerId = await createPartner(
-      db,
-      null,
-      {
-        programId,
-        name: code,
-        email: `${code}@example.com`,
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
+    const partnerId = await createPartnerForTest(db, programId, {
+      name: code,
+      email: `${code}@example.com`,
+    });
     const activeCode = await findActiveCode(db, code);
     expect(activeCode).not.toBeNull();
     const clickId = await recordClick(db, {

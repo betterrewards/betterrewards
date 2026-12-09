@@ -33,15 +33,14 @@ import {
 import type { JobSender } from "~/server/queue";
 import { analyticsReport } from "~/server/services/analytics";
 import { approveDue } from "~/server/services/ledger";
-import { createPartner } from "~/server/services/partners";
-import { createProgram } from "~/server/services/programs";
 import {
   findActiveCode,
   recordClick,
   recordCodeAttribution,
   referralForClick,
 } from "~/server/tracking/clicks";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
 
 const AUTH_SECRET = "g".repeat(32);
 const PACKAGE_NAME = "com.hardhackerlabs.murmur";
@@ -89,7 +88,7 @@ function rtdnRequest(
   );
 }
 
-describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
+describe("Google Play Billing end-to-end", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let programId: string;
@@ -110,22 +109,14 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       .values({ id: "usr_owner", email: "owner@example.com", name: "Owner", role: "owner" })
       .onConflictDoNothing();
     await db.insert(settings).values({ id: 1, businessName: "Murmur" }).onConflictDoNothing();
-    programId = await createProgram(
-      db,
-      null,
-      {
-        name: "Murmur Pro Android",
-        destinationUrl: "https://murmur.app/",
-        rate: { type: "percent", bps: 2000 }, // 20%
-        duration: { kind: "lifetime" },
-        holdDays: 14,
-        attributionWindowDays: 90,
-        discount: null,
-        googlePlayOfferId: "partner-20-off",
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
+    programId = await createProgramForTest(db, {
+      name: "Murmur Pro Android",
+      destinationUrl: "https://murmur.app/",
+      holdDays: 14,
+      attributionWindowDays: 90,
+      googlePlayOfferId: "partner-20-off",
+      webProductIds: [],
+    });
   });
 
   afterAll(async () => {
@@ -142,18 +133,10 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
   });
 
   async function seedPartnerAndClick(code: string) {
-    const partnerId = await createPartner(
-      db,
-      null,
-      {
-        programId,
-        name: code,
-        email: `${code}@example.com`,
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
+    const partnerId = await createPartnerForTest(db, programId, {
+      name: code,
+      email: `${code}@example.com`,
+    });
     const activeCode = await findActiveCode(db, code);
     expect(activeCode).not.toBeNull();
     const clickId = await recordClick(db, {
@@ -987,18 +970,10 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
   });
 
   it("separates coupon/code attribution (source='code') from link click conversion funnel metrics", async () => {
-    const partnerId = await createPartner(
-      db,
-      null,
-      {
-        programId,
-        name: "CodeOnlyPartner",
-        email: "codeonly@example.com",
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
+    const partnerId = await createPartnerForTest(db, programId, {
+      name: "CodeOnlyPartner",
+      email: "codeonly@example.com",
+    });
     const activeCode = await findActiveCode(db, "codeonlypartner");
     expect(activeCode).not.toBeNull();
 
@@ -1163,33 +1138,18 @@ describe.skipIf(!hasTestDatabase)("Google Play Billing end-to-end", () => {
       actorUserId: "usr_owner",
     });
 
-    const fixedProgramId = await createProgram(
-      db,
-      null,
-      {
-        name: "Fixed 1 Month Android",
-        destinationUrl: "https://murmur.app/",
-        rate: { type: "percent", bps: 2000 },
-        duration: { kind: "fixed_months", months: 1 },
-        holdDays: 14,
-        attributionWindowDays: 90,
-        discount: null,
-        webProductIds: ["prod_stripe_only"],
-      },
-      "usr_owner",
-    );
-    const fixedPartnerId = await createPartner(
-      db,
-      null,
-      {
-        programId: fixedProgramId,
-        name: "FixedPartner",
-        email: "fixedgp@example.com",
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
+    const fixedProgramId = await createProgramForTest(db, {
+      name: "Fixed 1 Month Android",
+      destinationUrl: "https://murmur.app/",
+      duration: { kind: "fixed_months", months: 1 },
+      holdDays: 14,
+      attributionWindowDays: 90,
+      webProductIds: ["prod_stripe_only"],
+    });
+    const fixedPartnerId = await createPartnerForTest(db, fixedProgramId, {
+      name: "FixedPartner",
+      email: "fixedgp@example.com",
+    });
     const activeCode = await findActiveCode(db, "fixedpartner");
     const clickId = await recordClick(db, {
       code: activeCode!,

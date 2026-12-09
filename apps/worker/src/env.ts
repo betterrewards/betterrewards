@@ -1,4 +1,5 @@
 import { scheduleEnvShape } from "@betterrewards/app/jobs";
+import { createResendMailer, createSmtpMailer, type Mailer } from "@betterrewards/app/mailer";
 import { providerEnvShape } from "@betterrewards/app/provider-env";
 import { z } from "zod";
 
@@ -44,6 +45,28 @@ export const workerEnvSchema = z.object({
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+
+/** Notification emails; null (skipped) when the worker has no way to send them. */
+export function workerMailer(env: WorkerEnv): Mailer | null {
+  if (!env.EMAIL_FROM) return null;
+  if (env.EMAIL_TRANSPORT === "resend") {
+    return env.RESEND_API_KEY ? createResendMailer(env.RESEND_API_KEY, env.EMAIL_FROM) : null;
+  }
+  if (env.EMAIL_TRANSPORT === "cloudflare") {
+    console.warn("[worker] EMAIL_TRANSPORT=cloudflare only works on Cloudflare; emails skipped");
+    return null;
+  }
+  return env.SMTP_HOST
+    ? createSmtpMailer({
+        SMTP_HOST: env.SMTP_HOST,
+        SMTP_PORT: env.SMTP_PORT,
+        SMTP_SECURE: env.SMTP_SECURE ?? env.SMTP_PORT === 465,
+        SMTP_USER: env.SMTP_USER,
+        SMTP_PASSWORD: env.SMTP_PASSWORD,
+        EMAIL_FROM: env.EMAIL_FROM,
+      })
+    : null;
+}
 
 export function parseWorkerEnv(source: Record<string, string | undefined>): WorkerEnv {
   const result = workerEnvSchema.safeParse(source);

@@ -16,7 +16,7 @@ import {
 } from "~/server/services/exchange-rates";
 import { adminOverview, portalOverview } from "~/server/services/queries";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
 const NOW = new Date("2026-06-10T12:00:00.000Z");
@@ -52,7 +52,7 @@ describe("ECB daily rates", () => {
  * changes how reports add them up: converted at the ECB rates, with currencies it has no rate for
  * listed apart. Before one is chosen, totals use the most common currency and list the others.
  */
-describe.skipIf(!hasTestDatabase)("display currency", () => {
+describe("display currency", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let clickId = "";

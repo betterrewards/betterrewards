@@ -11,10 +11,10 @@ import {
   users,
 } from "~/server/db/schema/index";
 import { getAppLinkSettings, saveAppLinkSettings } from "~/server/services/app-links";
-import { createPartner } from "~/server/services/partners";
 import { createProgram, updateProgram } from "~/server/services/programs";
 import { handleTrackingHost } from "~/server/tracking/redirect";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { createPartnerForTest } from "../helpers/factories";
 
 const FINGERPRINT =
   "14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5";
@@ -51,7 +51,7 @@ const APP = {
   appUrlScheme: "acme",
 };
 
-describe.skipIf(!hasTestDatabase)("short links for the owner's app", () => {
+describe("short links for the owner's app", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let ctx: AppContext;
@@ -101,11 +101,11 @@ describe.skipIf(!hasTestDatabase)("short links for the owner's app", () => {
       .values({ id: "usr_o", email: "owner@acme.test", name: "Owner", role: "owner" });
     await db.update(settings).set({ businessName: "Acme" }).where(eq(settings.id, 1));
     programId = await createProgram(db, null, TERMS, "usr_o");
-    const partnerId = await createPartner(
+    const partnerId = await createPartnerForTest(
       db,
-      null,
-      { name: "Ada Reviews", email: "ada@example.com", programId, externalId: null, approve: true },
-      "usr_o",
+      programId,
+      { name: "Ada Reviews", email: "ada@example.com" },
+      { actorUserId: "usr_o" },
     );
     const [row] = await db
       .select()

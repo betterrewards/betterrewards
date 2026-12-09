@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { Stripe } from "stripe";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 import {
   type Delivery,
   inOrder,
@@ -49,7 +49,7 @@ type DbSlot = {
   loadedSetup: RecordedFixture["setup"] | null;
 };
 
-describe.skipIf(!hasTestDatabase || files.length === 0)("recorded provider webhooks", () => {
+describe.skipIf(files.length === 0)("recorded provider webhooks", () => {
   const poolSize = Math.min(5, Math.max(1, files.length));
   const idle: DbSlot[] = [];
   const waiters: Array<(slot: DbSlot) => void> = [];

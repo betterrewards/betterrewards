@@ -21,7 +21,7 @@ import {
   stripeEvent,
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
 const NOW = new Date("2026-06-01T12:00:00.000Z");
@@ -31,7 +31,7 @@ const NOW = new Date("2026-06-01T12:00:00.000Z");
  * transaction id. With RevenueCat and the store's own integration both connected, the same
  * payment arrives twice: it must earn once, and a refund through either must reverse it.
  */
-describe.skipIf(!hasTestDatabase)("one store payment through two integrations", () => {
+describe("one store payment through two integrations", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let clickId = "";

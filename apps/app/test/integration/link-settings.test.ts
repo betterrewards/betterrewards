@@ -16,7 +16,6 @@ import {
   saveOutboundDomains,
   saveShortLinkTemplate,
 } from "~/server/services/link-settings";
-import { createPartner, setPartnerStatus } from "~/server/services/partners";
 import { createProgram, updateProgram } from "~/server/services/programs";
 import {
   findActiveCode,
@@ -26,7 +25,9 @@ import {
 } from "~/server/tracking/clicks";
 import { eq } from "drizzle-orm";
 import { detectChannelKind } from "~/lib/onboarding";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { setPartnerStatus } from "~/server/services/partners";
+import { createPartnerForTest } from "../helpers/factories";
 
 describe("channel detection", () => {
   it("names the platform from a channel URL, and nothing for unknown hosts", () => {
@@ -134,7 +135,7 @@ const viaRef: typeof fetch = async (input) => {
   });
 };
 
-describe.skipIf(!hasTestDatabase)("referral link settings", () => {
+describe("referral link settings", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const now = new Date();
@@ -237,17 +238,11 @@ describe.skipIf(!hasTestDatabase)("referral link settings", () => {
       { ...terms, attributionModel: "first_click" },
       "usr_o",
     );
-    const partnerId = await createPartner(
+    const partnerId = await createPartnerForTest(
       db,
-      null,
-      {
-        name: "Alice Reviews",
-        email: "alice@example.com",
-        programId,
-        externalId: null,
-        approve: true,
-      },
-      "usr_o",
+      programId,
+      { name: "Alice Reviews", email: "alice@example.com" },
+      { actorUserId: "usr_o" },
     );
     const [row] = await db
       .select()

@@ -8,7 +8,7 @@ import { applyMigrations, installQueues, MIGRATIONS } from "~/server/db/setup";
 import { parseEnv, withPlatformDefaults } from "~/server/env";
 import { QUEUES } from "~/server/queue";
 import { claimOwnerFromEnv, createOwner } from "~/server/services/owner";
-import { createTestDatabase, hasTestDatabase, MIGRATIONS_FOLDER } from "../helpers/test-db";
+import { createTestDatabase, MIGRATIONS_FOLDER } from "../helpers/test-db";
 
 const baseEnv = {
   APP_URL: "http://localhost:3000",
@@ -53,7 +53,7 @@ describe("one-click deploy settings", () => {
   });
 });
 
-describe.skipIf(!hasTestDatabase)("database setup on serverless deployments", () => {
+describe("database setup on serverless deployments", () => {
   let db: Database;
   let url: string;
   let drop: () => Promise<void>;

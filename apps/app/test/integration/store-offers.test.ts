@@ -30,15 +30,14 @@ import {
   storeProducts,
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
-import { createPartner } from "~/server/services/partners";
 import { setProgramArchived } from "~/server/services/program-lifecycle";
 import { createProgram, updateProgram } from "~/server/services/programs";
 import { importStoreCatalog } from "~/server/services/store-catalog";
 import { listStoreOffers, syncProgramStoreOffers } from "~/server/services/store-offers";
 import { storeProductEligible } from "~/server/services/terms";
 import { findActiveCode, liveStoreOffers, recordClick } from "~/server/tracking/clicks";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
-import { seedUser } from "../helpers/factories";
+import { createTestDatabase } from "../helpers/test-db";
+import { createPartnerForTest, seedUser } from "../helpers/factories";
 
 const NOW = new Date("2026-12-08T12:00:00Z");
 
@@ -237,7 +236,7 @@ const TERMS = {
   webProductIds: [],
 };
 
-describe.skipIf(!hasTestDatabase)("store catalog and referral offers", () => {
+describe("store catalog and referral offers", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const apple = fakeAppStore();
@@ -590,11 +589,11 @@ describe.skipIf(!hasTestDatabase)("store catalog and referral offers", () => {
     expect(await storeProductEligible(db, programId, "apple_iap", "pro_yearly")).toBe(false);
     expect(await storeProductEligible(db, programId, "revenuecat", "anything")).toBe(true);
 
-    const partnerId = await createPartner(
+    const partnerId = await createPartnerForTest(
       db,
-      null,
-      { name: "Ada Reviews", email: "ada@example.com", programId, externalId: null, approve: true },
-      "usr_o",
+      programId,
+      { name: "Ada Reviews", email: "ada@example.com" },
+      { actorUserId: "usr_o" },
     );
     const [code] = await db
       .select()

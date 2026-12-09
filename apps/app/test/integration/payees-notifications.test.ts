@@ -4,16 +4,16 @@ import type { Database } from "~/server/db/index";
 import { payeeDetails, payouts, settings, users } from "~/server/db/schema/index";
 import type { EmailMessage } from "~/server/email/mailer";
 import { sendNotification } from "~/server/services/notifications";
-import { applyToProgram, createPartner } from "~/server/services/partners";
 import {
   decryptPayeeDetails,
   encryptPayeeDetails,
   getPayeeDetails,
   savePayeeDetails,
 } from "~/server/services/payees";
-import { createProgram } from "~/server/services/programs";
 import { partnersForUser } from "~/server/services/queries";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { applyToProgram } from "~/server/services/partners";
+import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
 
 const SECRET = "s".repeat(40);
 
@@ -27,28 +27,18 @@ describe("payee details encryption", () => {
   });
 });
 
-describe.skipIf(!hasTestDatabase)("memberships, payee details and notifications", () => {
+describe("memberships, payee details and notifications", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const sent: EmailMessage[] = [];
   const mailer = { send: async (message: EmailMessage) => void sent.push(message) };
   const program = (name: string, slug: string) =>
-    createProgram(
-      db,
-      null,
-      {
-        name,
-        slug,
-        destinationUrl: "https://www.saas.example.com/",
-        rate: { type: "percent", bps: 2000 },
-        duration: { kind: "lifetime" },
-        holdDays: 30,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
+    createProgramForTest(db, {
+      name,
+      slug,
+      destinationUrl: "https://www.saas.example.com/",
+      webProductIds: [],
+    });
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
@@ -72,27 +62,11 @@ describe.skipIf(!hasTestDatabase)("memberships, payee details and notifications"
     const rows = await partnersForUser(db, "usr_pat");
     expect(rows.map((row) => row.program.name)).toEqual(["Pro", "Teams"]);
     await expect(
-      createPartner(
-        db,
-        null,
-        {
-          name: "Pat",
-          email: "PAT@example.com",
-          programId: pro.programId,
-          externalId: null,
-          approve: true,
-        },
-        "usr_owner",
-      ),
+      createPartnerForTest(db, pro.programId, { name: "Pat", email: "PAT@example.com" }),
     ).rejects.toMatchObject({ code: "duplicate" });
     // A membership the owner (or the network link) creates later joins the same account.
     const agency = await program("Agency", "agency");
-    await createPartner(
-      db,
-      null,
-      { name: "Pat", email: "pat@example.com", programId: agency, externalId: null, approve: true },
-      "usr_owner",
-    );
+    await createPartnerForTest(db, agency, { name: "Pat", email: "pat@example.com" });
     expect((await partnersForUser(db, "usr_pat")).map((row) => row.program.name)).toEqual([
       "Pro",
       "Teams",

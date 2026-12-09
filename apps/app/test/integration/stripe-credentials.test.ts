@@ -15,7 +15,7 @@ import {
   readStripeCredentials,
 } from "~/server/billing/providers/stripe/credentials";
 import { sealSecret, unsealSecret } from "~/server/crypto";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 
 const SECRET = "s".repeat(32);
 const KEY = ["rk", "test", "51Abcdefghijklmnopqrstuvwxyz0123"].join("_"); // split so secret scanners skip the fake key
@@ -78,7 +78,7 @@ function fakeAccount(options: {
   return { account, calls };
 }
 
-describe.skipIf(!hasTestDatabase)("connecting Stripe from the setup page", () => {
+describe("connecting Stripe from the setup page", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const env = { AUTH_SECRET: SECRET };

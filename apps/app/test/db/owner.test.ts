@@ -3,9 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import { users } from "~/server/db/schema/index";
 import { createOwner, hasOwner } from "~/server/services/owner";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 
-describe.skipIf(!hasTestDatabase)("create-owner", () => {
+describe("create-owner", () => {
   let db: Database;
   let drop: () => Promise<void>;
 

@@ -17,11 +17,11 @@ import {
 } from "~/server/db/schema/index";
 import { writeStripePermissions } from "~/server/billing/providers/stripe/credentials";
 import { getAdminOnboardingStatus } from "~/server/services/onboarding";
-import { applyToProgram, createPartner, setPartnerStatus } from "~/server/services/partners";
-import { createProgram } from "~/server/services/programs";
 import { listPartners } from "~/server/services/queries";
 import { endpointSecret, sendTestWebhook } from "~/server/services/webhooks";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
+import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
 
 const SECRET = "s".repeat(32);
 
@@ -34,7 +34,7 @@ describe("flat override major/minor unit conversion", () => {
   });
 });
 
-describe.skipIf(!hasTestDatabase)("standalone UX fixes", () => {
+describe("standalone UX fixes", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let programA: string;
@@ -47,36 +47,20 @@ describe.skipIf(!hasTestDatabase)("standalone UX fixes", () => {
       .insert(users)
       .values({ id: "usr_owner", email: "owner@example.com", name: "Owner", role: "owner" });
     await db.update(settings).set({ businessName: "Acme" });
-    programA = await createProgram(
-      db,
-      null,
-      {
-        name: "Core Program",
-        destinationUrl: "https://acme.example.com",
-        rate: { type: "percent", bps: 2000 },
-        duration: { kind: "lifetime" },
-        holdDays: 14,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
-    programB = await createProgram(
-      db,
-      null,
-      {
-        name: "Enterprise Program",
-        destinationUrl: "https://acme.example.com/enterprise",
-        rate: { type: "flat", amount: 5000, currency: "usd" },
-        duration: { kind: "first_payment" },
-        holdDays: 30,
-        attributionWindowDays: 60,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
+    programA = await createProgramForTest(db, {
+      name: "Core Program",
+      destinationUrl: "https://acme.example.com",
+      holdDays: 14,
+      webProductIds: [],
+    });
+    programB = await createProgramForTest(db, {
+      name: "Enterprise Program",
+      destinationUrl: "https://acme.example.com/enterprise",
+      rate: { type: "flat", amount: 5000, currency: "usd" },
+      duration: { kind: "first_payment" },
+      attributionWindowDays: 60,
+      webProductIds: [],
+    });
     const [row] = await db.select().from(programs).where(eq(programs.id, programA));
     slugA = row?.slug ?? "";
   });
@@ -130,30 +114,15 @@ describe.skipIf(!hasTestDatabase)("standalone UX fixes", () => {
   });
 
   it("filters partners by search query (name, email, code) and programId", async () => {
-    const p1 = await createPartner(
-      db,
-      null,
-      {
-        name: "Alice Creator",
-        email: "alice@creator.test",
-        programId: programA,
-        externalId: "ext_alice",
-        approve: true,
-      },
-      "usr_owner",
-    );
-    const p2 = await createPartner(
-      db,
-      null,
-      {
-        name: "Bob Enterprise",
-        email: "bob@ent.test",
-        programId: programB,
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
+    const p1 = await createPartnerForTest(db, programA, {
+      name: "Alice Creator",
+      email: "alice@creator.test",
+      externalId: "ext_alice",
+    });
+    const p2 = await createPartnerForTest(db, programB, {
+      name: "Bob Enterprise",
+      email: "bob@ent.test",
+    });
 
     const byProgram = await listPartners(db, { programId: programB });
     expect(byProgram.map((row) => row.id)).toEqual([p2]);

@@ -26,7 +26,6 @@ import { installCheckCode, recordInstallCheck } from "~/server/services/install"
 import { invitePartners, parseInviteLines } from "~/server/services/invites";
 import { approveDue } from "~/server/services/ledger";
 import { sendNotification } from "~/server/services/notifications";
-import { applyToProgram, createPartner, setPartnerStatus } from "~/server/services/partners";
 import { getPayeeDetails, savePayeeDetails } from "~/server/services/payees";
 import {
   markBatchPaid,
@@ -43,12 +42,13 @@ import { createProgram } from "~/server/services/programs";
 import { payoutStatement, statementHtml } from "~/server/services/statement";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { channelFromUrl, recordClick } from "~/server/tracking/clicks";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
-import { seedUser } from "../helpers/factories";
+import { createTestDatabase } from "../helpers/test-db";
+import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
+import { createPartnerForTest, seedUser } from "../helpers/factories";
 
 const SECRET = "x".repeat(32);
 
-describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
+describe("partner and owner journeys", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const now = new Date();
@@ -75,19 +75,18 @@ describe.skipIf(!hasTestDatabase)("partner and owner journeys", () => {
   let programId = "";
 
   async function user(id: string, email: string) {
-    await db.insert(users).values({ id, email, role: "partner", name: id });
+    await seedUser(db, { id, email, role: "partner", name: id });
   }
   async function partnerFor(
     email: string,
     userId: string | null,
     externalId: string | null = null,
   ) {
-    const id = await createPartner(
-      db,
-      null,
-      { name: email.split("@")[0] ?? email, email, programId, externalId, approve: true },
-      "usr_owner",
-    );
+    const id = await createPartnerForTest(db, programId, {
+      name: email.split("@")[0] ?? email,
+      email,
+      externalId,
+    });
     if (userId) await db.update(partners).set({ userId }).where(eq(partners.id, id));
     return id;
   }

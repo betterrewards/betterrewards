@@ -1,17 +1,68 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
+import { inject } from "vitest";
 import { closeDatabase, createDatabase, type Database, runMigrations } from "~/server/db/index";
+
+declare module "vitest" {
+  interface ProvidedContext {
+    testDatabaseUrl: string;
+  }
+}
 
 export const MIGRATIONS_FOLDER = fileURLToPath(
   new URL("../../src/server/db/migrations", import.meta.url),
 );
 
-/** Integration tests need a Postgres server; they are skipped when TEST_DATABASE_URL is unset. */
-export const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-export const hasTestDatabase = Boolean(testDatabaseUrl);
+/**
+ * Integration tests need a Postgres server. CI sets TEST_DATABASE_URL to its service
+ * container; locally test/global-setup.ts starts a throwaway Docker Postgres and provides
+ * the URL through Vitest's inject channel, so the suite never silently skips.
+ *
+ * Resolved lazily at database-creation time, not at import time: test-file collection can
+ * run in a worker spawned before global setup finished, so an import-time read races it
+ * and randomly skips suites. Missing URL is a loud failure, never a skip.
+ */
+let resolvedTestDatabaseUrl: string | undefined;
+function resolveTestDatabaseUrlOnce(): string | undefined {
+  if (resolvedTestDatabaseUrl) return resolvedTestDatabaseUrl;
+  if (process.env.TEST_DATABASE_URL) {
+    resolvedTestDatabaseUrl = process.env.TEST_DATABASE_URL;
+    return resolvedTestDatabaseUrl;
+  }
+  // Workers spawned before global setup finished miss both process.env and provide();
+  // the setup's handoff file is written by setup before it completes.
+  try {
+    const fromFile = readFileSync(join(tmpdir(), "betterrewards-test-pg-url"), "utf8").trim();
+    if (fromFile) resolvedTestDatabaseUrl = fromFile;
+  } catch {
+    // No handoff file yet (setup still starting the container).
+  }
+  if (resolvedTestDatabaseUrl) return resolvedTestDatabaseUrl;
+  try {
+    resolvedTestDatabaseUrl = inject("testDatabaseUrl");
+  } catch {
+    return undefined;
+  }
+  return resolvedTestDatabaseUrl;
+}
+
+/**
+ * Waits (briefly) for global setup to publish the URL: a worker can reach its first
+ * beforeAll while setup is still starting the container, and failing that race is worse
+ * than waiting for it.
+ */
+async function resolveTestDatabaseUrl(): Promise<string | undefined> {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const url = resolveTestDatabaseUrlOnce();
+    if (url) return url;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return resolveTestDatabaseUrlOnce();
+}
 
 const TEMPLATE_LOCK_KEY = 884_210_917;
 let cachedTemplateName: string | null = null;
@@ -104,7 +155,12 @@ export async function createTestDatabase(options: { migrate?: boolean } = {}): P
   url: string;
   drop: () => Promise<void>;
 }> {
-  if (!testDatabaseUrl) throw new Error("TEST_DATABASE_URL is not set");
+  const testDatabaseUrl = await resolveTestDatabaseUrl();
+  if (!testDatabaseUrl) {
+    throw new Error(
+      "No test database URL: set TEST_DATABASE_URL or run via the app Vitest project (its global setup provides one, starting Docker Postgres when needed).",
+    );
+  }
   const name = `br_test_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
 
   if (options.migrate === false) {

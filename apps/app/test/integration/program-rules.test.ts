@@ -46,7 +46,8 @@ import {
   promotionCodeForClick,
 } from "~/server/tracking/clicks";
 import { programEndedPage } from "~/server/tracking/redirect";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { seedUser } from "../helpers/factories";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -90,7 +91,7 @@ function fakeAccount() {
   return { account, coupons, active, takenInStripe, access };
 }
 
-describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () => {
+describe("program lifecycle, codes and insights", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const stripe = fakeAccount();
@@ -342,7 +343,7 @@ describe.skipIf(!hasTestDatabase)("program lifecycle, codes and insights", () =>
     expect(referral?.code).toBe("kimreviews");
     expect(promo?.code).toBe("KIMREVIEWS");
 
-    await db.insert(users).values({ id: "usr_lee", email: "lee@example.com", role: "partner" });
+    await seedUser(db, { id: "usr_lee", email: "lee@example.com", role: "partner" });
     await expect(
       applyToProgram(db, stripe.account, {
         userId: "usr_lee",

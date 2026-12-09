@@ -7,7 +7,7 @@ import type { EmailMessage } from "~/server/email/mailer";
 import { parseEnv } from "~/server/env";
 import { getSettings } from "~/server/services/queries";
 import { createPinnedFetch, guardedLookup } from "~/server/url-safety";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 
 type Looked = { error: NodeJS.ErrnoException | null; address: unknown; family?: number };
 
@@ -56,7 +56,7 @@ describe("outbound connections (DNS rebinding)", () => {
   });
 });
 
-describe.skipIf(!hasTestDatabase)("sign-in links and stored secrets", () => {
+describe("sign-in links and stored secrets", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const sent: EmailMessage[] = [];

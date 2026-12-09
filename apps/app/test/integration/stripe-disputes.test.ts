@@ -5,8 +5,6 @@ import type { Database } from "~/server/db/index";
 import { referralCodes } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { approveDueEntries } from "~/server/services/ledger";
-import { createPartner } from "~/server/services/partners";
-import { createProgram } from "~/server/services/programs";
 import { ingestStripeWebhook } from "~/server/billing/providers/stripe/ingest";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
@@ -19,8 +17,8 @@ import {
   stripeEvent,
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
-import { seedUser } from "../helpers/factories";
+import { createTestDatabase } from "../helpers/test-db";
+import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 import { ledgerOf as readLedger } from "../helpers/ledger";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -47,7 +45,7 @@ const dispute = (
  * dispute opened after approval changes nothing (Q4). A refund that fails or is cancelled gives
  * its share back the same way.
  */
-describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
+describe("Stripe disputes and failed refunds", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let clock = T0;
@@ -126,27 +124,11 @@ describe.skipIf(!hasTestDatabase)("Stripe disputes and failed refunds", () => {
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
     await seedUser(db);
-    const programId = await createProgram(
-      db,
-      null,
-      {
-        name: "Partners",
-        destinationUrl: "https://saas.example.com/",
-        rate: { type: "percent", bps: 2000 },
-        duration: { kind: "lifetime" },
-        holdDays: 30,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
-    const partnerId = await createPartner(
-      db,
-      null,
-      { name: "Dee Spute", email: "dee@example.com", programId, externalId: null, approve: true },
-      "usr_owner",
-    );
+    const programId = await createProgramForTest(db, { webProductIds: [] });
+    const partnerId = await createPartnerForTest(db, programId, {
+      name: "Dee Spute",
+      email: "dee@example.com",
+    });
     const [code] = await db
       .select()
       .from(referralCodes)

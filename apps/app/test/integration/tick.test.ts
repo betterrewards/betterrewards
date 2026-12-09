@@ -4,11 +4,11 @@ import { claimTickWindow } from "~/server/jobs/serverless";
 import { type JobHandlers, runTick } from "~/server/jobs/tick";
 import { createBoss, ensureQueues, QUEUES, type QueueName, withBoss } from "~/server/queue";
 import type { Database } from "~/server/db/index";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 
 // The Cloudflare cron tick against real pg-boss tables: the same queues the Docker worker uses.
 
-describe.skipIf(!hasTestDatabase)("job tick (Cloudflare background work)", () => {
+describe("job tick (Cloudflare background work)", () => {
   let url: string;
   let db: Database;
   let drop: () => Promise<void>;

@@ -11,7 +11,7 @@ import {
   settings,
   billingEvents,
 } from "~/server/db/schema/index";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 
 const codeOf = (value: unknown): string | undefined =>
   typeof value === "object" && value !== null && "code" in value && typeof value.code === "string"
@@ -29,7 +29,7 @@ async function pgErrorCode(promise: Promise<unknown>): Promise<string | undefine
   return undefined;
 }
 
-describe.skipIf(!hasTestDatabase)("database schema", () => {
+describe("database schema", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const availableAt = new Date("2026-07-15T00:00:00.000Z");

@@ -6,9 +6,10 @@ import type { JobSender } from "~/server/queue";
 import { liveDiscountProgramIds } from "~/server/services/discount-live";
 import { approveEntryNow } from "~/server/services/ledger";
 import { announceReadyApplications, savePartnerProfile } from "~/server/services/onboarding";
-import { applyToProgram, createPartner } from "~/server/services/partners";
 import { createProgram } from "~/server/services/programs";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { applyToProgram } from "~/server/services/partners";
+import { createPartnerForTest, seedUser } from "../helpers/factories";
 
 // Behaviour added after the walkthrough of the owner and partner journeys.
 
@@ -24,7 +25,7 @@ const programInput = (name: string, slug: string) => ({
   webProductIds: [] as string[],
 });
 
-describe.skipIf(!hasTestDatabase)("walkthrough fixes", () => {
+describe("walkthrough fixes", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const sentJobs: { queue: string; data: unknown }[] = [];
@@ -37,7 +38,7 @@ describe.skipIf(!hasTestDatabase)("walkthrough fixes", () => {
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
-    await db.insert(users).values({ id: "usr_owner", email: "owner@lumen.example", role: "owner" });
+    await seedUser(db, { id: "usr_owner", email: "owner@lumen.example", role: "owner" });
     await db.update(settings).set({ businessName: "Lumen" });
   });
   afterAll(async () => drop?.());
@@ -91,12 +92,10 @@ describe.skipIf(!hasTestDatabase)("walkthrough fixes", () => {
 
   it("approving early takes the refund already recorded against it along", async () => {
     const programId = await createProgram(db, null, programInput("Early", "early"), "usr_owner");
-    const partnerId = await createPartner(
-      db,
-      null,
-      { name: "Pat", email: "pat@example.com", programId, externalId: null, approve: true },
-      "usr_owner",
-    );
+    const partnerId = await createPartnerForTest(db, programId, {
+      name: "Pat",
+      email: "pat@example.com",
+    });
     await db.insert(referrals).values({
       id: "ref_early",
       partnerId,

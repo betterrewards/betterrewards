@@ -5,7 +5,7 @@ import { programs, users } from "~/server/db/schema/index";
 import { saveAppLinkSettings } from "~/server/services/app-links";
 import { createProgram, updateProgram } from "~/server/services/programs";
 import { getAppStoreListing, syncAppStoreListing } from "~/server/services/store-info";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 
 const now = () => new Date("2026-12-06T12:00:00Z");
 
@@ -48,7 +48,7 @@ const appStore: typeof fetch = async (input) => {
   });
 };
 
-describe.skipIf(!hasTestDatabase)("App Store listing and program discounts", () => {
+describe("App Store listing and program discounts", () => {
   let db: Database;
   let drop: () => Promise<void>;
 

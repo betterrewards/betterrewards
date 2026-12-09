@@ -22,17 +22,15 @@ import {
   runPayoutBatchJob,
   runWebhookDeliveryJob,
 } from "~/server/jobs/index";
-import { createPartner } from "~/server/services/partners";
 import { markPayoutPaid } from "~/server/services/payouts";
-import { createProgram } from "~/server/services/programs";
 import { endpointSecret } from "~/server/services/webhooks";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
-import { seedUser } from "../helpers/factories";
+import { createTestDatabase } from "../helpers/test-db";
+import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
 const DAY = 24 * 60 * 60 * 1000;
 const AUTH_SECRET = "y".repeat(40);
 
-describe.skipIf(!hasTestDatabase)("worker jobs", () => {
+describe("worker jobs", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let clock = new Date("2026-05-01T00:00:00.000Z");
@@ -82,33 +80,18 @@ describe.skipIf(!hasTestDatabase)("worker jobs", () => {
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
     await seedUser(db);
-    const programId = await createProgram(
-      db,
-      null,
-      {
-        name: "Bounty",
-        destinationUrl: "https://saas.example.com/",
-        rate: { type: "flat", amount: 2_500, currency: "eur" },
-        duration: { kind: "first_payment" },
-        holdDays: 10,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
-    partnerId = await createPartner(
-      db,
-      null,
-      {
-        name: "Lin Example",
-        email: "lin@example.com",
-        programId,
-        externalId: "acct-77",
-        approve: true,
-      },
-      "usr_owner",
-    );
+    const programId = await createProgramForTest(db, {
+      name: "Bounty",
+      rate: { type: "flat", amount: 2_500, currency: "eur" },
+      duration: { kind: "first_payment" },
+      holdDays: 10,
+      webProductIds: [],
+    });
+    partnerId = await createPartnerForTest(db, programId, {
+      name: "Lin Example",
+      email: "lin@example.com",
+      externalId: "acct-77",
+    });
     referralId = createId("ref");
     await db
       .insert(referrals)

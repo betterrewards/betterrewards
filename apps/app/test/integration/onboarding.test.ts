@@ -39,7 +39,6 @@ import {
 import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
 import { savePayeeDetails } from "~/server/services/payees";
 import { createPayoutBatch, markPayoutPaid, payoutPreview } from "~/server/services/payouts";
-import { createProgram } from "~/server/services/programs";
 import { portalOverview } from "~/server/services/queries";
 import { writeStripePermissions } from "~/server/billing/providers/stripe/credentials";
 import { ingestStripeWebhook } from "~/server/billing/providers/stripe/ingest";
@@ -53,7 +52,8 @@ import {
   stripeEvent,
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { createProgramForTest, seedUser } from "../helpers/factories";
 
 const SECRET = "o".repeat(32);
 
@@ -73,7 +73,7 @@ describe("proof file magic-byte detection", () => {
   });
 });
 
-describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => {
+describe("product and partner onboarding flows", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let programSlug: string;
@@ -116,21 +116,13 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
       code: "onboarding_incomplete",
     });
 
-    const programId = await createProgram(
-      db,
-      null,
-      {
-        name: "Acme Partners",
-        destinationUrl: "https://acme.example.com",
-        rate: { type: "percent", bps: 2000 },
-        duration: { kind: "fixed_months", months: 12 },
-        holdDays: 14,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
+    const programId = await createProgramForTest(db, {
+      name: "Acme Partners",
+      destinationUrl: "https://acme.example.com",
+      duration: { kind: "fixed_months", months: 12 },
+      holdDays: 14,
+      webProductIds: [],
+    });
     const [program] = await db.select().from(programs).where(eq(programs.id, programId));
     programSlug = program?.slug ?? "";
 
@@ -349,7 +341,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
   });
 
   it("requires profile, proof and a program under manual review; the payout method is optional", async () => {
-    await db.insert(users).values({
+    await seedUser(db, {
       id: "usr_creator",
       email: "creator@example.com",
       name: "",
@@ -514,7 +506,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
     });
 
     // --- Path A: Manual approval flow (default) ---
-    await db.insert(users).values({
+    await seedUser(db, {
       id: "usr_earner",
       email: "earner@example.com",
       name: "",
@@ -676,12 +668,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
 
     // --- Path B: Auto-approve enabled -> a name is enough, no proof or payout up front ---
     await db.update(settings).set({ autoApprovePartners: true });
-    await db.insert(users).values({
-      id: "usr_auto",
-      email: "auto@example.com",
-      name: "",
-      role: "partner",
-    });
+    await seedUser(db, { id: "usr_auto", email: "auto@example.com", name: "", role: "partner" });
     await savePartnerProfile(db, "usr_auto", {
       displayName: "Auto Creator",
       bio: "",
@@ -751,7 +738,7 @@ describe.skipIf(!hasTestDatabase)("product and partner onboarding flows", () => 
 
   it("guides an auto-approved join-page partner through payout & link test before finishing onboarding", async () => {
     await db.update(settings).set({ autoApprovePartners: true });
-    await db.insert(users).values({
+    await seedUser(db, {
       id: "usr_joiner",
       email: "joiner@example.com",
       name: "",

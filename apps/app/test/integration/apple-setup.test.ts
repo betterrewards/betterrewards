@@ -12,7 +12,7 @@ import {
   listAppleApps,
 } from "~/server/billing/providers/apple-iap/setup";
 import type { Database } from "~/server/db/index";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 import { seedUser } from "../helpers/factories";
 
 const ENV: AppleIapEnv = {
@@ -56,7 +56,7 @@ const NONE: AppStoreNotificationUrls = {
   sandboxVersion: null,
 };
 
-describe.skipIf(!hasTestDatabase)("connecting the App Store with one Team key", () => {
+describe("connecting the App Store with one Team key", () => {
   let db: Database;
   let drop: () => Promise<void>;
 

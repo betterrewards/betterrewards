@@ -37,11 +37,10 @@ import {
   testPayoutProviderConnection,
 } from "~/server/payout-providers/service";
 import type { JobSender } from "~/server/queue";
-import { createPartner } from "~/server/services/partners";
 import { getPayeeDetails, savePayeeDetails } from "~/server/services/payees";
 import { createPayoutBatch, payoutPreview } from "~/server/services/payouts";
-import { createProgram } from "~/server/services/programs";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { createPartnerForTest, createProgramForTest } from "../helpers/factories";
 
 const AUTH_SECRET = "s".repeat(32);
 const BASE_ENV: PayoutProviderEnv = {
@@ -88,7 +87,7 @@ const flaky500Fetch: typeof fetch = async (input) => {
   return Response.json({ message: "Upstream gateway timeout" }, { status: 504 });
 };
 
-describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner channels", () => {
+describe("PayPal & Wise API payouts and dynamic partner channels", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let programId: string;
@@ -114,18 +113,10 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
     amount: number;
   }) {
     await seedUser(opts.userId, opts.email);
-    const partnerId = await createPartner(
-      db,
-      null,
-      {
-        programId,
-        name: opts.email.split("@")[0]!,
-        email: opts.email,
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
+    const partnerId = await createPartnerForTest(db, programId, {
+      name: opts.email.split("@")[0]!,
+      email: opts.email,
+    });
     await db.update(partners).set({ userId: opts.userId }).where(eq(partners.id, partnerId));
     const referralId = createId("ref");
     await db.insert(referrals).values({
@@ -160,21 +151,12 @@ describe.skipIf(!hasTestDatabase)("PayPal & Wise API payouts and dynamic partner
     drop = setup.drop;
     await seedUser("usr_owner", "owner@example.com", "owner");
     await db.insert(settings).values({ id: 1, businessName: "Acme SaaS" }).onConflictDoNothing();
-    programId = await createProgram(
-      db,
-      null,
-      {
-        name: "Pro",
-        destinationUrl: "https://acme.example.com/",
-        rate: { type: "percent", bps: 2000 },
-        duration: { kind: "lifetime" },
-        holdDays: 0,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
+    programId = await createProgramForTest(db, {
+      name: "Pro",
+      destinationUrl: "https://acme.example.com/",
+      holdDays: 0,
+      webProductIds: [],
+    });
   });
 
   beforeEach(async () => {

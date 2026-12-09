@@ -19,13 +19,13 @@ import {
   stripeEvent,
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
 const AUTH_SECRET = "p".repeat(32);
 const T0 = new Date("2026-04-01T12:00:00.000Z");
 
-describe.skipIf(!hasTestDatabase)("one-time checkout fallback and PaymentIntent support", () => {
+describe("one-time checkout fallback and PaymentIntent support", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const gateway = new FakeStripeGateway();

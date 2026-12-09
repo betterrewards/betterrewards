@@ -1,13 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { closeDatabase, createDatabase, runMigrations } from "@betterrewards/app/db";
 import { createJobHandlers, type JobDeps, jobSchedules } from "@betterrewards/app/jobs";
-import { createResendMailer, createSmtpMailer, type Mailer } from "@betterrewards/app/mailer";
 import { networkConfig } from "@betterrewards/app/network";
 import { createOwner } from "@betterrewards/app/owner";
 import { generateKeyPairStrings } from "@betterrewards/protocol";
 import { createBoss, ensureQueues, QUEUES, type QueueName } from "@betterrewards/app/queue";
 import type { PgBoss } from "pg-boss";
-import { parseWorkerEnv, type WorkerEnv } from "./env";
+import { parseWorkerEnv, workerMailer, type WorkerEnv } from "./env";
 
 // Commands (same Docker image as the app):
 //   node worker/index.mjs migrate                               apply migrations, then exit
@@ -35,28 +34,6 @@ async function migrate(databaseUrl: string): Promise<void> {
     await boss.stop({ graceful: false });
   }
   console.info("[migrate] database is up to date");
-}
-
-/** Notification emails; null (skipped) when the worker has no way to send them. */
-function workerMailer(env: WorkerEnv): Mailer | null {
-  if (!env.EMAIL_FROM) return null;
-  if (env.EMAIL_TRANSPORT === "resend") {
-    return env.RESEND_API_KEY ? createResendMailer(env.RESEND_API_KEY, env.EMAIL_FROM) : null;
-  }
-  if (env.EMAIL_TRANSPORT === "cloudflare") {
-    console.warn("[worker] EMAIL_TRANSPORT=cloudflare only works on Cloudflare; emails skipped");
-    return null;
-  }
-  return env.SMTP_HOST
-    ? createSmtpMailer({
-        SMTP_HOST: env.SMTP_HOST,
-        SMTP_PORT: env.SMTP_PORT,
-        SMTP_SECURE: env.SMTP_SECURE ?? env.SMTP_PORT === 465,
-        SMTP_USER: env.SMTP_USER,
-        SMTP_PASSWORD: env.SMTP_PASSWORD,
-        EMAIL_FROM: env.EMAIL_FROM,
-      })
-    : null;
 }
 
 /** Sets the instance owner. They then sign in at APP_URL with a magic link or Google. */

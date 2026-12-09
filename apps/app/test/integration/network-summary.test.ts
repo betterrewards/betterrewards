@@ -13,34 +13,24 @@ import {
   users,
 } from "~/server/db/schema/index";
 import { getPartnerSummaryForNetwork } from "~/server/services/network";
-import { createPartner } from "~/server/services/partners";
-import { createProgram } from "~/server/services/programs";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
 
 const NOW = new Date("2026-06-10T08:00:00.000Z");
 const PROFILE_ID = "pro_summary";
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * 24 * 60 * 60 * 1000);
 
-describe.skipIf(!hasTestDatabase)("network real-time partner summary", () => {
+describe("network real-time partner summary", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let partnerId: string;
   let secondPartnerId: string;
 
   async function createMembership(programId: string) {
-    const id = await createPartner(
-      db,
-      null,
-      {
-        name: "Summary Partner",
-        email: "summary@example.com",
-        programId,
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-      NOW,
-    );
+    const id = await createPartnerForTest(db, programId, {
+      name: "Summary Partner",
+      email: "summary@example.com",
+    });
     await db.update(partners).set({ networkProfileId: PROFILE_ID }).where(eq(partners.id, id));
     return id;
   }
@@ -89,21 +79,12 @@ describe.skipIf(!hasTestDatabase)("network real-time partner summary", () => {
         set: { payoutDay: 5, payoutMinimums: { usd: 5000, eur: 500 } },
       });
     const program = (name: string) =>
-      createProgram(
-        db,
-        null,
-        {
-          name,
-          destinationUrl: "https://acme.example.com/",
-          rate: { type: "percent", bps: 2000 },
-          duration: { kind: "lifetime" },
-          holdDays: 0,
-          attributionWindowDays: 30,
-          discount: null,
-          webProductIds: [],
-        },
-        "usr_owner",
-      );
+      createProgramForTest(db, {
+        name,
+        destinationUrl: "https://acme.example.com/",
+        holdDays: 0,
+        webProductIds: [],
+      });
     const programId = await program("Summary Program");
     const secondProgramId = await program("Second Summary Program");
     partnerId = await createMembership(programId);

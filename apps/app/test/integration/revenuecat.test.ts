@@ -20,10 +20,9 @@ import {
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { approveDue } from "~/server/services/ledger";
-import { createPartner } from "~/server/services/partners";
-import { createProgram } from "~/server/services/programs";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
 
 const AUTH_SECRET = "r".repeat(32);
 const WEBHOOK_SECRET = "rc_wh_test_secret_123456";
@@ -48,7 +47,7 @@ function rcRequest(
   });
 }
 
-describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
+describe("RevenueCat billing end-to-end", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let programId: string;
@@ -68,21 +67,13 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
       .values({ id: "usr_owner", email: "owner@example.com", name: "Owner", role: "owner" })
       .onConflictDoNothing();
     await db.insert(settings).values({ id: 1, businessName: "Murmur" }).onConflictDoNothing();
-    programId = await createProgram(
-      db,
-      null,
-      {
-        name: "Murmur Pro Mobile",
-        destinationUrl: "https://murmur.app/",
-        rate: { type: "percent", bps: 2000 }, // 20%
-        duration: { kind: "lifetime" },
-        holdDays: 14,
-        attributionWindowDays: 90,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
+    programId = await createProgramForTest(db, {
+      name: "Murmur Pro Mobile",
+      destinationUrl: "https://murmur.app/",
+      holdDays: 14,
+      attributionWindowDays: 90,
+      webProductIds: [],
+    });
   });
 
   afterAll(async () => {
@@ -95,18 +86,10 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
   });
 
   async function seedPartnerAndClick(code: string) {
-    const partnerId = await createPartner(
-      db,
-      null,
-      {
-        programId,
-        name: code,
-        email: `${code}@example.com`,
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
+    const partnerId = await createPartnerForTest(db, programId, {
+      name: code,
+      email: `${code}@example.com`,
+    });
     const activeCode = await findActiveCode(db, code);
     expect(activeCode).not.toBeNull();
     const clickId = await recordClick(db, {
@@ -896,33 +879,18 @@ describe.skipIf(!hasTestDatabase)("RevenueCat billing end-to-end", () => {
     ).toMatchObject({ result: "restored" });
 
     // 3. first_payment program: if first payment is voided by a full refund, next payment still earns
-    const firstProgramId = await createProgram(
-      db,
-      null,
-      {
-        name: "First Payment RC",
-        destinationUrl: "https://murmur.app/",
-        rate: { type: "percent", bps: 2000 },
-        duration: { kind: "first_payment" },
-        holdDays: 14,
-        attributionWindowDays: 90,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
-    const fpPartnerId = await createPartner(
-      db,
-      null,
-      {
-        programId: firstProgramId,
-        name: "FPRefund",
-        email: "fprefund@example.com",
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
+    const firstProgramId = await createProgramForTest(db, {
+      name: "First Payment RC",
+      destinationUrl: "https://murmur.app/",
+      duration: { kind: "first_payment" },
+      holdDays: 14,
+      attributionWindowDays: 90,
+      webProductIds: [],
+    });
+    const fpPartnerId = await createPartnerForTest(db, firstProgramId, {
+      name: "FPRefund",
+      email: "fprefund@example.com",
+    });
     const fpCode = await findActiveCode(db, "fprefund");
     const fpClickId = await recordClick(db, {
       code: fpCode!,

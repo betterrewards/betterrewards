@@ -16,10 +16,8 @@ import {
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { approveDueEntries, balances } from "~/server/services/ledger";
-import { createPartner } from "~/server/services/partners";
 import { savePayeeDetails } from "~/server/services/payees";
 import { payoutPreview } from "~/server/services/payouts";
-import { createProgram } from "~/server/services/programs";
 import { ingestStripeWebhook } from "~/server/billing/providers/stripe/ingest";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
@@ -32,7 +30,8 @@ import {
   stripeEvent,
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
-import { createTestDatabase, hasTestDatabase } from "../helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
+import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
 
 const SECRET = "m".repeat(32);
 
@@ -56,7 +55,7 @@ describe("Stripe restricted key links", () => {
  * a flat rate is paid as set, in its own currency. Payouts are per currency, with per-currency
  * minimums.
  */
-describe.skipIf(!hasTestDatabase)("multi-currency payments keep their currency", () => {
+describe("multi-currency payments keep their currency", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const gateway = new FakeStripeGateway();
@@ -92,61 +91,27 @@ describe.skipIf(!hasTestDatabase)("multi-currency payments keep their currency",
     ]);
     await db.update(settings).set({ payoutMinimums: { usd: 10_000, jpy: 5_000 } });
 
-    const percentProgram = await createProgram(
-      db,
-      null,
-      {
-        name: "Global Percent",
-        destinationUrl: "https://fx.example.com",
-        rate: { type: "percent", bps: 2000 },
-        duration: { kind: "lifetime" },
-        holdDays: 30,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
-    const flatProgram = await createProgram(
-      db,
-      null,
-      {
-        name: "Global Flat USD",
-        destinationUrl: "https://fx.example.com/flat",
-        rate: { type: "flat", amount: 2_500, currency: "usd" },
-        duration: { kind: "first_payment" },
-        holdDays: 30,
-        attributionWindowDays: 30,
-        discount: null,
-        webProductIds: [],
-      },
-      "usr_owner",
-    );
+    const percentProgram = await createProgramForTest(db, {
+      name: "Global Percent",
+      destinationUrl: "https://fx.example.com",
+      webProductIds: [],
+    });
+    const flatProgram = await createProgramForTest(db, {
+      name: "Global Flat USD",
+      destinationUrl: "https://fx.example.com/flat",
+      rate: { type: "flat", amount: 2_500, currency: "usd" },
+      duration: { kind: "first_payment" },
+      webProductIds: [],
+    });
 
-    percentPartnerId = await createPartner(
-      db,
-      null,
-      {
-        name: "Global Creator",
-        email: "p1@fx.test",
-        programId: percentProgram,
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
-    flatPartnerId = await createPartner(
-      db,
-      null,
-      {
-        name: "Bounty Creator",
-        email: "p2@fx.test",
-        programId: flatProgram,
-        externalId: null,
-        approve: true,
-      },
-      "usr_owner",
-    );
+    percentPartnerId = await createPartnerForTest(db, percentProgram, {
+      name: "Global Creator",
+      email: "p1@fx.test",
+    });
+    flatPartnerId = await createPartnerForTest(db, flatProgram, {
+      name: "Bounty Creator",
+      email: "p2@fx.test",
+    });
     await savePayeeDetails(db, SECRET, "usr_p1", { method: "wise", details: "p1@wise.test" });
     await savePayeeDetails(db, SECRET, "usr_p2", { method: "wise", details: "p2@wise.test" });
   });

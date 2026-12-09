@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseWorkerEnv } from "../src/env";
+import { parseWorkerEnv, workerMailer } from "../src/env";
 
 const base = { DATABASE_URL: "postgres://localhost/db", AUTH_SECRET: "x".repeat(32) };
 
@@ -42,5 +42,40 @@ describe("parseWorkerEnv", () => {
     expect(env.PAYPAL_CLIENT_ID).toBe("pp_id");
     expect(env.WISE_API_TOKEN).toBe("wise_tok");
     expect(env.WISE_MODE).toBeUndefined();
+  });
+});
+
+describe("workerMailer", () => {
+  it("skips mail when no sender or no usable transport is configured", () => {
+    expect(workerMailer(parseWorkerEnv({ ...base, RESEND_API_KEY: "re_test" }))).toBeNull();
+    expect(
+      workerMailer(
+        parseWorkerEnv({ ...base, EMAIL_FROM: "a@example.com", EMAIL_TRANSPORT: "resend" }),
+      ),
+    ).toBeNull();
+    expect(
+      workerMailer(
+        parseWorkerEnv({ ...base, EMAIL_FROM: "a@example.com", EMAIL_TRANSPORT: "cloudflare" }),
+      ),
+    ).toBeNull();
+    expect(workerMailer(parseWorkerEnv({ ...base, EMAIL_FROM: "a@example.com" }))).toBeNull();
+  });
+
+  it("builds a mailer for resend and smtp configurations", () => {
+    expect(
+      workerMailer(
+        parseWorkerEnv({
+          ...base,
+          EMAIL_FROM: "a@example.com",
+          EMAIL_TRANSPORT: "resend",
+          RESEND_API_KEY: "re_test",
+        }),
+      ),
+    ).not.toBeNull();
+    expect(
+      workerMailer(
+        parseWorkerEnv({ ...base, EMAIL_FROM: "a@example.com", SMTP_HOST: "smtp.example.com" }),
+      ),
+    ).not.toBeNull();
   });
 });
