@@ -251,8 +251,10 @@ test.describe.serial("stripe end-to-end money path", () => {
       .selectOption((await planOption.first().getAttribute("value")) ?? "");
     await submitFirstForm(owner);
     await waitFor("program saved", async () => programCouponId(db, `${RUN} Pro`));
-    program = await db(
-      `select id || '|' || coalesce(coupon_id, '') from programs where name = '${RUN} Pro'`,
+    program = (
+      await db(
+        `select id || '|' || coalesce(coupon_id, '') from programs where name = '${RUN} Pro'`,
+      )
     ).split("|");
     programId = program[0];
     check(Boolean(program[1]), "Stripe coupon created for the program discount");

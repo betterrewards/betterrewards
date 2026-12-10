@@ -367,7 +367,7 @@ test.describe.serial("revenuecat end-to-end", () => {
     for (const { label, buyer } of buyers) {
       await waitFor(
         `INITIAL_PURCHASE for the ${label}`,
-        async () => ledgerFor(buyer.attributionId).length > 0,
+        async () => (await ledgerFor(buyer.attributionId)).length > 0,
       );
       const [row] = await ledgerFor(buyer.attributionId);
       const revenue = Number(
@@ -438,7 +438,7 @@ test.describe.serial("revenuecat end-to-end", () => {
     for (const { label, buyer } of buyers) {
       await waitFor(
         `a RENEWAL for the ${label}`,
-        async () => ledgerFor(buyer.attributionId).length >= 2,
+        async () => (await ledgerFor(buyer.attributionId)).length >= 2,
         12 * 60_000,
       );
       check(true, `${label}: the renewal earns a second commission, without the device`);
@@ -450,7 +450,7 @@ test.describe.serial("revenuecat end-to-end", () => {
       const buyer = web[label];
       await waitFor(
         `the ${label} buyer's trial to convert`,
-        async () => ledgerFor(buyer.attributionId).length > 0,
+        async () => (await ledgerFor(buyer.attributionId)).length > 0,
         12 * 60_000,
       );
       const [row] = await ledgerFor(buyer.attributionId);
@@ -472,7 +472,8 @@ test.describe.serial("revenuecat end-to-end", () => {
     );
     await waitFor(
       "the refund's CANCELLATION",
-      async () => ledgerFor(web.refunded.attributionId).at(-1)?.endsWith(" void revenuecat_refund"),
+      async () =>
+        (await ledgerFor(web.refunded.attributionId)).at(-1)?.endsWith(" void revenuecat_refund"),
       10 * 60_000,
     );
     const refundedRows = await ledgerFor(web.refunded.attributionId);
@@ -485,7 +486,7 @@ test.describe.serial("revenuecat end-to-end", () => {
     test.skip(!WEB, "condition not met for this run");
     await waitFor(
       "Ivy's commission approved",
-      async () => ledgerFor(web.approved.attributionId)[0]?.endsWith(" approved"),
+      async () => (await ledgerFor(web.approved.attributionId))[0]?.endsWith(" approved"),
       5 * 60_000,
     );
     const approvedBefore = await ledgerFor(web.approved.attributionId);
@@ -495,7 +496,7 @@ test.describe.serial("revenuecat end-to-end", () => {
     );
     await waitFor(
       "the refund's CANCELLATION",
-      async () => subscriptionEvents(web.approved.referralId).includes("CANCELLATION"),
+      async () => (await subscriptionEvents(web.approved.referralId)).includes("CANCELLATION"),
       10 * 60_000,
     );
     await sleep(15_000);
@@ -510,7 +511,7 @@ test.describe.serial("revenuecat end-to-end", () => {
     test.skip(!WEB, "condition not met for this run");
     await waitFor(
       "EXPIRATION of the cancelled trial",
-      async () => eventCount(web.cancelled.referralId, "event_type = 'EXPIRATION'") > 0,
+      async () => (await eventCount(web.cancelled.referralId, "event_type = 'EXPIRATION'")) > 0,
       10 * 60_000,
     );
     const cancelledEvents = await subscriptionEvents(web.cancelled.referralId);
@@ -530,7 +531,7 @@ test.describe.serial("revenuecat end-to-end", () => {
       const referralId = await referralOf(buyer.attributionId);
       await waitFor(
         `EXPIRATION for the ${label}`,
-        async () => eventCount(referralId, "event_type = 'EXPIRATION'") > 0,
+        async () => (await eventCount(referralId, "event_type = 'EXPIRATION'")) > 0,
         Math.max(60_000, deadline - Date.now()),
       );
     }

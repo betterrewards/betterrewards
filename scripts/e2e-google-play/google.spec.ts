@@ -20,8 +20,9 @@ import { test } from "@playwright/test";
 
 test.describe.serial("google play sandbox checks", () => {
   let client: ReturnType<typeof createGooglePlayClient>;
+  let packageName: string;
   test.beforeAll(async () => {
-    const packageName = process.env.GOOGLE_PLAY_PACKAGE_NAME?.trim();
+    packageName = process.env.GOOGLE_PLAY_PACKAGE_NAME?.trim() ?? "";
     const saFile = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_FILE?.trim();
     const rawJson =
       process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON?.trim() ||
