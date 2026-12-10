@@ -92,6 +92,14 @@ describe("memberships, payee details and notifications", () => {
   });
 
   it("emails staff about applications and partners about approval and payouts", async () => {
+    // Own membership (idempotent), independent of the join-multiple-programs test.
+    await applyToProgram(db, null, {
+      userId: "usr_pat",
+      email: "pat@example.com",
+      name: "Pat",
+      note: null,
+      programSlug: "pro",
+    });
     const [pro] = await partnersForUser(db, "usr_pat");
     if (!pro) throw new Error("membership");
     const deps = { db, mailer, appUrl: "https://rewards.example.com" };
@@ -141,7 +149,26 @@ describe("memberships, payee details and notifications", () => {
       websiteUrl: "https://podwise.example.com",
     };
     await db.insert(settings).values(brand).onConflictDoUpdate({ target: settings.id, set: brand });
-    expect(await sendNotification(deps, { type: "payout_paid", payoutId: "pay_1" })).toBe(1);
+    await applyToProgram(db, null, {
+      userId: "usr_pat",
+      email: "pat@example.com",
+      name: "Pat",
+      note: null,
+      programSlug: "pro",
+    });
+    const [membership] = await partnersForUser(db, "usr_pat");
+    if (!membership) throw new Error("membership");
+    await db.execute("insert into payout_batches (id) values ('pob_brand')");
+    await db.insert(payouts).values({
+      id: "pay_brand",
+      batchId: "pob_brand",
+      partnerId: membership.partner.id,
+      currency: "usd",
+      amount: 500,
+      status: "paid",
+      reference: "ref-brand",
+    });
+    expect(await sendNotification(deps, { type: "payout_paid", payoutId: "pay_brand" })).toBe(1);
     const email = sent.at(-1);
     expect(email?.senderName).toBe("Podwise");
     expect(email?.html).toContain('<img src="https://podwise.example.com/logo.png"');

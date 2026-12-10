@@ -36,6 +36,9 @@ importers:
       oxlint-tsgolint:
         specifier: 7.0.2008
         version: 7.0.2008
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       playwright-core:
         specifier: 1.63.0
         version: 1.63.0

@@ -76,6 +76,6 @@ echo "== running the Google Play lifecycle"
 : > "$WORK/events.jsonl"
 : > "$WORK/google-api.jsonl"
 cd "$ROOT/apps/app"
-RECORD_EVENTS="$WORK/events.jsonl" RECORD_GOOGLE_API="$WORK/google-api.jsonl" \
+TEST_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55443/betterrewards RECORD_EVENTS="$WORK/events.jsonl" RECORD_GOOGLE_API="$WORK/google-api.jsonl" \
   RECORD_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55443/betterrewards \
   pnpm exec tsx ../../scripts/e2e-google-play/lifecycle.ts

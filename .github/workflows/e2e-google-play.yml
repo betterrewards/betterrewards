@@ -81,7 +81,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run Google Play E2E
         if: steps.key.outputs.present == 'true' && env.TASK == 'check'
-        run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/google-play-sandbox.ts
+        run: pnpm exec playwright test --config scripts/e2e-google-play/playwright.config.ts
       - name: Readiness probe for the lifecycle run (read-only)
         if: steps.key.outputs.present == 'true' && env.TASK == 'check'
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/probe.ts

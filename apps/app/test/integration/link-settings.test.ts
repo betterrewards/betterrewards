@@ -193,6 +193,7 @@ describe("referral link settings", () => {
     expect((await getLinkSettings(db)).shortLinkVerifiedAt).toBeInstanceOf(Date);
 
     // A legacy parameter counts too; changing the format needs a new check.
+    await addLegacyParams(db, { params: ["ref"], actorUserId: "usr_o" });
     expect(await checkShortLink(db, { fetch: viaRef, now })).toMatchObject({ ok: true });
     await saveShortLinkTemplate(db, {
       template: "https://acme.example/go/{code}",

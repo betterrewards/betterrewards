@@ -26,12 +26,14 @@ import { test } from "@playwright/test";
 
 const APP = process.env.APP_URL ?? "http://localhost:3201";
 const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8226";
-const PG = process.env.POSTGRES_CONTAINER ?? "br-e2e-onboarding-postgres-1";
+const DATABASE_URL =
+  process.env.TEST_DATABASE_URL ??
+  "postgres://betterrewards:betterrewards@localhost:55442/betterrewards";
 const PARTNER_EMAIL = "pat@example.com";
 const LANDING = "https://www.saas.example.com/";
 
 const { db, check, sleep, waitFor } = createRunner({
-  postgresContainer: PG,
+  connectionString: DATABASE_URL,
   pollMs: 1000,
   timeoutMs: 120_000,
 });
@@ -81,7 +83,7 @@ test.describe.serial("onboarding journeys", () => {
     await field(owner, "About your product").fill("Privacy-first analytics for product teams.");
     await owner.click('form button[type="submit"]:has-text("Save & continue")');
     await owner.waitForURL(/step=billing/);
-    const savedBrand = await waitFor("brand saved", () => businessNameSetting(db), 15_000);
+    const savedBrand = await waitFor("brand saved", async () => businessNameSetting(db), 15_000);
     check(savedBrand === "Acme Analytics", `brand saved (${savedBrand})`);
   });
   test("owner: billing tabs, platform defaults and platform selection", async () => {
@@ -97,13 +99,13 @@ test.describe.serial("onboarding journeys", () => {
     check(!(await owner.getByTestId("billing-platform-ios").isChecked()), "Stripe is not iOS");
     await owner.getByTestId("billing-platform-ios").check();
     await owner.getByTestId("billing-platforms-save-stripe").click();
-    await waitFor("Stripe platforms", () => {
-      return providerPlatforms(db, "stripe") === "web,ios";
+    await waitFor("Stripe platforms", async () => {
+      return (await providerPlatforms(db, "stripe")) === "web,ios";
     });
     await owner.getByTestId("billing-platform-ios").uncheck();
     await owner.getByTestId("billing-platforms-save-stripe").click();
-    await waitFor("Stripe platforms restored", () => {
-      return providerPlatforms(db, "stripe") === "web";
+    await waitFor("Stripe platforms restored", async () => {
+      return (await providerPlatforms(db, "stripe")) === "web";
     });
 
     // RevenueCat: iOS + Android by default, then the owner changes it to Web + iOS.
@@ -123,12 +125,12 @@ test.describe.serial("onboarding journeys", () => {
     await owner.getByTestId("billing-platform-web").check();
     await owner.getByTestId("billing-platform-android").uncheck();
     await owner.getByTestId("billing-platforms-save-revenuecat").click();
-    await waitFor("RevenueCat platforms", () => {
-      return providerPlatforms(db, "revenuecat") === "web,ios";
+    await waitFor("RevenueCat platforms", async () => {
+      return (await providerPlatforms(db, "revenuecat")) === "web,ios";
     });
     await owner.getByRole("button", { name: "Enable & generate webhook secret" }).click();
-    await waitFor("RevenueCat configured", () => {
-      return providerEnabledText(db, "revenuecat") === "true";
+    await waitFor("RevenueCat configured", async () => {
+      return (await providerEnabledText(db, "revenuecat")) === "true";
     });
     check(true, "RevenueCat enabled with a generated webhook secret");
 
@@ -153,12 +155,12 @@ test.describe.serial("onboarding journeys", () => {
       .getByLabel("3. Issuer ID", { exact: true })
       .fill("00000000-0000-0000-0000-000000000000");
     await owner.getByRole("button", { name: "Save", exact: true }).click();
-    await waitFor("Apple IAP configured", () => {
-      return providerEnabledText(db, "apple_iap") === "true";
+    await waitFor("Apple IAP configured", async () => {
+      return (await providerEnabledText(db, "apple_iap")) === "true";
     });
     check(true, "Apple App Store saved");
     check(
-      providerConfigValue(db, "apple_iap", "keyId") === "ABCDE12345",
+      (await providerConfigValue(db, "apple_iap", "keyId")) === "ABCDE12345",
       "Key ID read from the uploaded file name",
     );
 
@@ -178,13 +180,13 @@ test.describe.serial("onboarding journeys", () => {
       }),
     );
     await owner.getByRole("button", { name: "Save", exact: true }).click();
-    await waitFor("Google Play configured", () => {
-      return providerEnabledText(db, "google_play") === "true";
+    await waitFor("Google Play configured", async () => {
+      return (await providerEnabledText(db, "google_play")) === "true";
     });
     check(true, "Google Play saved");
     await owner.getByText("3 connected", { exact: true }).waitFor();
     check(
-      enabledProvidersCsv(db) === "apple_iap,google_play,revenuecat",
+      (await enabledProvidersCsv(db)) === "apple_iap,google_play,revenuecat",
       "three non-Stripe providers are connected",
     );
   });
@@ -196,7 +198,7 @@ test.describe.serial("onboarding journeys", () => {
     await field(owner, "Percent").fill("25");
     await owner.click('button:has-text("Create program & continue")');
     await owner.waitForURL(/step=install/);
-    const programSlug = firstProgramSlug(db);
+    const programSlug = await firstProgramSlug(db);
     check(Boolean(programSlug), `program created (${programSlug})`);
   });
   test("owner: web install check", async () => {
@@ -214,8 +216,8 @@ test.describe.serial("onboarding journeys", () => {
     // Chromium's private-network rules when it tries to call localhost.
     await owner.goto(`${APP}/api/health?via=${encodeURIComponent(checkCode)}`);
     await owner.setContent(`<script async src="/v1/br.js"></script><h1>Install test</h1>`);
-    await waitFor("install check recorded", () => {
-      return installVerifiedText(db) === "true";
+    await waitFor("install check recorded", async () => {
+      return (await installVerifiedText(db)) === "true";
     });
     await owner.goto(`${APP}/admin/onboarding?step=install`);
     await owner.getByRole("button", { name: "Web (Stripe)", exact: true }).click();
@@ -244,8 +246,11 @@ test.describe.serial("onboarding journeys", () => {
     );
     await owner.getByRole("button", { name: "Finish later, go to the dashboard" }).click();
     await owner.waitForURL(/\/admin\/?$/);
-    check(onboardingCompletedText(db) === "t", "owner onboarding completed");
-    check(auditEventCount(db, "onboarding.admin_completed") === "1", "owner completion audited");
+    check((await onboardingCompletedText(db)) === "true", "owner onboarding completed");
+    check(
+      (await auditEventCount(db, "onboarding.admin_completed")) === "1",
+      "owner completion audited",
+    );
   });
   test("partner: profile, proof, program application", async () => {
     await signIn(partner, PARTNER_EMAIL);
@@ -264,8 +269,8 @@ test.describe.serial("onboarding journeys", () => {
       mimeType: "image/png",
       buffer: SAMPLE_PNG,
     });
-    await waitFor("partner proof uploaded", () => {
-      return partnerProofCount(db) === "1";
+    await waitFor("partner proof uploaded", async () => {
+      return (await partnerProofCount(db)) === "1";
     });
     check(true, "partner proof file uploaded");
     await partner.click('form button[type="submit"]:has-text("Save & continue")');
@@ -273,7 +278,7 @@ test.describe.serial("onboarding journeys", () => {
     await partner.click('button:has-text("Apply & continue")');
     await partner.waitForURL(/step=payout/);
     check(
-      partnerStatusByEmail(db, PARTNER_EMAIL) === "pending",
+      (await partnerStatusByEmail(db, PARTNER_EMAIL)) === "pending",
       "application submitted for review",
     );
   });
@@ -281,8 +286,8 @@ test.describe.serial("onboarding journeys", () => {
     await owner.goto(`${APP}/admin/partners`);
     const partnerRow = owner.locator("tr", { hasText: PARTNER_EMAIL });
     await partnerRow.getByRole("button", { name: "Approve", exact: true }).click();
-    await waitFor("partner approved", () => {
-      return partnerStatusByEmail(db, PARTNER_EMAIL) === "approved";
+    await waitFor("partner approved", async () => {
+      return (await partnerStatusByEmail(db, PARTNER_EMAIL)) === "approved";
     });
     check(true, "owner approves the application");
   });
@@ -303,8 +308,8 @@ test.describe.serial("onboarding journeys", () => {
     const testPage = await partner.context().newPage();
     await testPage.goto(`${APP}/api/health?via=${encodeURIComponent(linkCode)}`);
     await testPage.setContent(`<script async src="/v1/br.js"></script><h1>Landing page</h1>`);
-    await waitFor("partner link click", () => {
-      return clickCountForPartnerEmail(db, PARTNER_EMAIL) !== "0";
+    await waitFor("partner link click", async () => {
+      return (await clickCountForPartnerEmail(db, PARTNER_EMAIL)) !== "0";
     });
     await testPage.close();
     await partner.reload();
@@ -313,7 +318,7 @@ test.describe.serial("onboarding journeys", () => {
     await partner.getByRole("button", { name: "Enter partner portal" }).click();
     await partner.waitForURL(/\/portal\/?$/);
     check(
-      userOnboardingCompletedText(db, PARTNER_EMAIL) === "true",
+      (await userOnboardingCompletedText(db, PARTNER_EMAIL)) === "true",
       "partner onboarding completed",
     );
     await mailTo(PARTNER_EMAIL, started, /approved|welcome/i);

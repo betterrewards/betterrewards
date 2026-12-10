@@ -52,7 +52,9 @@ import { fileURLToPath } from "node:url";
 
 const APP = process.env.APP_URL ?? "http://localhost:3300";
 const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8325";
-const PG = process.env.POSTGRES_CONTAINER ?? "br-e2e-rc-postgres-1";
+const DATABASE_URL =
+  process.env.TEST_DATABASE_URL ??
+  "postgres://betterrewards:betterrewards@localhost:55442/betterrewards";
 const TUNNEL = process.env.TUNNEL_URL ?? "";
 const PUBLIC_KEY = process.env.REVENUECAT_TEST_PUBLIC_API_KEY ?? "";
 const SECRET_KEY = process.env.REVENUECAT_V2_SECRET_KEY ?? "";
@@ -79,7 +81,7 @@ for (const [name, value] of Object.entries({
 }
 
 const { db, check, sleep, waitFor } = createRunner({
-  postgresContainer: PG,
+  connectionString: DATABASE_URL,
   pollMs: 5000,
   timeoutMs: 180_000,
 });
@@ -159,10 +161,12 @@ async function subscribe(label, attributionId) {
   return { appUserId, attributionId };
 }
 
-const ledgerFor = (attributionId) => ledgerTextForClick(db, attributionId);
-const referralOf = (attributionId) => referralIdForClick(db, attributionId);
-const eventCount = (referralId, where) => processedEventCount(db, "revenuecat", referralId, where);
-const subscriptionEvents = (referralId) => subscriptionEventTypes(db, "revenuecat", referralId);
+const ledgerFor = async (attributionId) => ledgerTextForClick(db, attributionId);
+const referralOf = async (attributionId) => referralIdForClick(db, attributionId);
+const eventCount = async (referralId, where) =>
+  processedEventCount(db, "revenuecat", referralId, where);
+const subscriptionEvents = async (referralId) =>
+  subscriptionEventTypes(db, "revenuecat", referralId);
 
 /** Pages the Web Billing purchases ran in, printed when a run fails. */
 const webPages = [];
@@ -262,7 +266,7 @@ test.describe.serial("revenuecat end-to-end", () => {
     if (testInfo.status !== testInfo.expectedStatus) failed = true;
   });
   test("owner: a 30% lifetime program with a 30-day hold, and a partner", async () => {
-    db(
+    await db(
       `update settings set business_name = 'Acme', website_url = 'https://www.saas.example.com/', onboarding_completed_at = now()`,
     );
     await signIn(owner, "owner@acme.example.com");
@@ -274,15 +278,17 @@ test.describe.serial("revenuecat end-to-end", () => {
       paysOn: "lifetime",
       holdDays: 30,
     });
-    const programId = await waitFor("program", () => programIdByName(db, `${RUN} App`));
+    const programId = await waitFor("program", async () => programIdByName(db, `${RUN} App`));
     await addPartnerViaUI(owner, {
       appUrl: APP,
       name: "Remy Revenue",
       email: "remy@example.com",
       programId,
     });
-    partnerId = await waitFor("partner", () => partnerIdByEmail(db, "remy@example.com", programId));
-    code = referralCodeForPartner(db, partnerId);
+    partnerId = await waitFor("partner", async () =>
+      partnerIdByEmail(db, "remy@example.com", programId),
+    );
+    code = await referralCodeForPartner(db, partnerId);
     check(Boolean(code), `partner Remy with code ${code}`);
 
     // Commissions under a program with no hold are approved by the next scheduled run (every
@@ -297,8 +303,9 @@ test.describe.serial("revenuecat end-to-end", () => {
         paysOn: "lifetime",
         holdDays: 0,
       });
-      const instantId = await waitFor("program with no hold", () =>
-        programIdByName(db, `${RUN} App instant`),
+      const instantId = await waitFor(
+        "program with no hold",
+        async () => await programIdByName(db, `${RUN} App instant`),
       );
       await addPartnerViaUI(owner, {
         appUrl: APP,
@@ -306,10 +313,11 @@ test.describe.serial("revenuecat end-to-end", () => {
         email: "ivy@example.com",
         programId: instantId,
       });
-      const ivyId = await waitFor("partner Ivy", () =>
-        partnerIdByEmail(db, "ivy@example.com", instantId),
+      const ivyId = await waitFor(
+        "partner Ivy",
+        async () => await partnerIdByEmail(db, "ivy@example.com", instantId),
       );
-      ivyCode = referralCodeForPartner(db, ivyId);
+      ivyCode = await referralCodeForPartner(db, ivyId);
       check(Boolean(ivyCode), `partner Ivy with code ${ivyCode}, in a program with no hold`);
     }
   });
@@ -344,7 +352,7 @@ test.describe.serial("revenuecat end-to-end", () => {
       "typed code exchanged for an attribution id",
     );
     check(
-      clickSourceById(db, typed.attributionId) === "code",
+      (await clickSourceById(db, typed.attributionId)) === "code",
       "the typed code is recorded as a code, outside the link click funnel",
     );
   });
@@ -359,11 +367,11 @@ test.describe.serial("revenuecat end-to-end", () => {
     for (const { label, buyer } of buyers) {
       await waitFor(
         `INITIAL_PURCHASE for the ${label}`,
-        () => ledgerFor(buyer.attributionId).length > 0,
+        async () => ledgerFor(buyer.attributionId).length > 0,
       );
-      const [row] = ledgerFor(buyer.attributionId);
+      const [row] = await ledgerFor(buyer.attributionId);
       const revenue = Number(
-        db(
+        await db(
           `select e.commissionable_revenue from commission_entries e join referrals r on r.id = e.referral_id where r.click_id = '${buyer.attributionId}' order by e.created_at limit 1`,
         ),
       );
@@ -372,7 +380,10 @@ test.describe.serial("revenuecat end-to-end", () => {
         `${label}: attributed to Remy, 30% commission pending (${row} on ${revenue})`,
       );
     }
-    check(referralCountForPartner(db, partnerId) === "2", "two referrals for Remy, one per buyer");
+    check(
+      (await referralCountForPartner(db, partnerId)) === "2",
+      "two referrals for Remy, one per buyer",
+    );
   });
   test("Web Billing sandbox: a free trial starts with a $0 INITIAL_PURCHASE", async () => {
     test.skip(!WEB, "condition not met for this run");
@@ -398,18 +409,18 @@ test.describe.serial("revenuecat end-to-end", () => {
     for (const [label, buyer] of Object.entries(web)) {
       const referralId = await waitFor(
         `INITIAL_PURCHASE for the ${label} buyer`,
-        () => {
-          const id = referralOf(buyer.attributionId);
-          return id && eventCount(id, "event_type = 'INITIAL_PURCHASE'") > 0 ? id : "";
+        async () => {
+          const id = await referralOf(buyer.attributionId);
+          return id && (await eventCount(id, "event_type = 'INITIAL_PURCHASE'")) > 0 ? id : "";
         },
         240_000,
       );
       buyer.referralId = referralId;
       check(
-        eventCount(
+        (await eventCount(
           referralId,
           "outcome->>'reason' = 'nothing_paid' and outcome->>'periodType' = 'TRIAL'",
-        ) === 1 && ledgerFor(buyer.attributionId).length === 0,
+        )) === 1 && (await ledgerFor(buyer.attributionId).length) === 0,
         `${label}: the trial is attributed but earns nothing`,
       );
     }
@@ -427,7 +438,7 @@ test.describe.serial("revenuecat end-to-end", () => {
     for (const { label, buyer } of buyers) {
       await waitFor(
         `a RENEWAL for the ${label}`,
-        () => ledgerFor(buyer.attributionId).length >= 2,
+        async () => ledgerFor(buyer.attributionId).length >= 2,
         12 * 60_000,
       );
       check(true, `${label}: the renewal earns a second commission, without the device`);
@@ -439,10 +450,10 @@ test.describe.serial("revenuecat end-to-end", () => {
       const buyer = web[label];
       await waitFor(
         `the ${label} buyer's trial to convert`,
-        () => ledgerFor(buyer.attributionId).length > 0,
+        async () => ledgerFor(buyer.attributionId).length > 0,
         12 * 60_000,
       );
-      const [row] = ledgerFor(buyer.attributionId);
+      const [row] = await ledgerFor(buyer.attributionId);
       // Ivy's program has no hold: the approval job may approve her commission at once.
       check(
         (label === "approved"
@@ -461,10 +472,10 @@ test.describe.serial("revenuecat end-to-end", () => {
     );
     await waitFor(
       "the refund's CANCELLATION",
-      () => ledgerFor(web.refunded.attributionId).at(-1)?.endsWith(" void revenuecat_refund"),
+      async () => ledgerFor(web.refunded.attributionId).at(-1)?.endsWith(" void revenuecat_refund"),
       10 * 60_000,
     );
-    const refundedRows = ledgerFor(web.refunded.attributionId);
+    const refundedRows = await ledgerFor(web.refunded.attributionId);
     check(
       refundedRows.slice(0, -1).every((row) => row.endsWith(" pending")),
       `the refunded payment's commission is void, earlier ones stay (${refundedRows.join(", ")})`,
@@ -474,21 +485,21 @@ test.describe.serial("revenuecat end-to-end", () => {
     test.skip(!WEB, "condition not met for this run");
     await waitFor(
       "Ivy's commission approved",
-      () => ledgerFor(web.approved.attributionId)[0]?.endsWith(" approved"),
+      async () => ledgerFor(web.approved.attributionId)[0]?.endsWith(" approved"),
       5 * 60_000,
     );
-    const approvedBefore = ledgerFor(web.approved.attributionId);
+    const approvedBefore = await ledgerFor(web.approved.attributionId);
     await rcV2(
       "POST",
       `/subscriptions/${await webSubscriptionId(web.approved.appUserId)}/actions/refund`,
     );
     await waitFor(
       "the refund's CANCELLATION",
-      () => subscriptionEvents(web.approved.referralId).includes("CANCELLATION"),
+      async () => subscriptionEvents(web.approved.referralId).includes("CANCELLATION"),
       10 * 60_000,
     );
     await sleep(15_000);
-    const approvedAfter = ledgerFor(web.approved.attributionId);
+    const approvedAfter = await ledgerFor(web.approved.attributionId);
     check(
       approvedAfter.length === approvedBefore.length &&
         approvedAfter.every((row) => !row.startsWith("reversal") && !row.includes(" void")),
@@ -499,13 +510,13 @@ test.describe.serial("revenuecat end-to-end", () => {
     test.skip(!WEB, "condition not met for this run");
     await waitFor(
       "EXPIRATION of the cancelled trial",
-      () => eventCount(web.cancelled.referralId, "event_type = 'EXPIRATION'") > 0,
+      async () => eventCount(web.cancelled.referralId, "event_type = 'EXPIRATION'") > 0,
       10 * 60_000,
     );
-    const cancelledEvents = subscriptionEvents(web.cancelled.referralId);
+    const cancelledEvents = await subscriptionEvents(web.cancelled.referralId);
     check(
-      subscriptionStatusForReferral(db, web.cancelled.referralId) === "expired" &&
-        ledgerFor(web.cancelled.attributionId).length === 0 &&
+      (await subscriptionStatusForReferral(db, web.cancelled.referralId)) === "expired" &&
+        (await ledgerFor(web.cancelled.attributionId).length) === 0 &&
         !cancelledEvents.includes("RENEWAL"),
       `no RENEWAL and no commission; the referral ends (${cancelledEvents.join(", ")})`,
     );
@@ -516,21 +527,21 @@ test.describe.serial("revenuecat end-to-end", () => {
     // after the EXPIRATION, which must still earn but not reopen the subscription.
     const deadline = purchasedAt + 45 * 60_000;
     for (const { label, buyer } of buyers) {
-      const referralId = referralOf(buyer.attributionId);
+      const referralId = await referralOf(buyer.attributionId);
       await waitFor(
         `EXPIRATION for the ${label}`,
-        () => eventCount(referralId, "event_type = 'EXPIRATION'") > 0,
+        async () => eventCount(referralId, "event_type = 'EXPIRATION'") > 0,
         Math.max(60_000, deadline - Date.now()),
       );
     }
     await sleep(90_000);
     for (const { label, buyer } of buyers) {
-      const referralId = referralOf(buyer.attributionId);
-      const rows = ledgerFor(buyer.attributionId);
-      const earned = eventCount(referralId, "outcome->>'result' = 'earned'");
-      const renewals = eventCount(referralId, "event_type = 'RENEWAL'");
+      const referralId = await referralOf(buyer.attributionId);
+      const rows = await ledgerFor(buyer.attributionId);
+      const earned = await eventCount(referralId, "outcome->>'result' = 'earned'");
+      const renewals = await eventCount(referralId, "event_type = 'RENEWAL'");
       check(
-        subscriptionStatusForReferral(db, referralId) === "expired",
+        (await subscriptionStatusForReferral(db, referralId)) === "expired",
         `${label}: the referral ends, and the late last RENEWAL does not reopen it`,
       );
       check(
@@ -543,9 +554,9 @@ test.describe.serial("revenuecat end-to-end", () => {
     }
 
     check(
-      db(
+      (await db(
         "select count(*) from billing_events where provider = 'revenuecat' and status = 'failed'",
-      ) === "0",
+      )) === "0",
       "no RevenueCat webhook failed",
     );
 
@@ -601,8 +612,8 @@ test.describe.serial("revenuecat end-to-end", () => {
         }
       }
       try {
-        console.error(`\n-- RevenueCat events\n${providerEventsDump(db, "revenuecat")}`);
-        console.error(`\n-- commissions\n${commissionsWithClicksDump(db)}`);
+        console.error(`\n-- RevenueCat events\n${await providerEventsDump(db, "revenuecat")}`);
+        console.error(`\n-- commissions\n${await commissionsWithClicksDump(db)}`);
       } catch {}
     }
     await browser.close();

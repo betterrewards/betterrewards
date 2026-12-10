@@ -1,5 +1,5 @@
 import { createClickId } from "@betterrewards/core";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
@@ -82,11 +82,18 @@ describe("partner and owner journeys", () => {
     userId: string | null,
     externalId: string | null = null,
   ) {
-    const id = await createPartnerForTest(db, programId, {
-      name: email.split("@")[0] ?? email,
-      email,
-      externalId,
-    });
+    // Idempotent per email: several tests need the same member to exist, in any order.
+    const [existing] = await db
+      .select({ id: partners.id })
+      .from(partners)
+      .where(and(eq(partners.programId, programId), eq(partners.email, email)));
+    const id =
+      existing?.id ??
+      (await createPartnerForTest(db, programId, {
+        name: email.split("@")[0] ?? email,
+        email,
+        externalId,
+      }));
     if (userId) await db.update(partners).set({ userId }).where(eq(partners.id, id));
     return id;
   }
@@ -482,6 +489,7 @@ describe("partner and owner journeys", () => {
       invalid: ["not an email"],
     });
     queued.length = 0;
+    await partnerFor("welcome@example.com", null);
     const result = await invitePartners(db, jobs, {
       programId,
       text: "new@example.com\nwelcome@example.com\nbad",

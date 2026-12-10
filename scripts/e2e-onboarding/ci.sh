@@ -61,5 +61,5 @@ curl -fsS -o /dev/null http://localhost:3201/api/health
 echo "== running the onboarding journeys"
 APP_URL=http://localhost:3201 \
 MAILPIT_URL=http://localhost:8226 \
-POSTGRES_CONTAINER=br-e2e-onboarding-postgres-1 \
+TEST_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55442/betterrewards \
   "$ROOT/node_modules/.bin/playwright" test --config "$ROOT/scripts/e2e-onboarding/playwright.config.mjs"

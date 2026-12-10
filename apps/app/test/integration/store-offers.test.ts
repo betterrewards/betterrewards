@@ -269,6 +269,8 @@ describe("store catalog and referral offers", () => {
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
     await seedUser(db, { id: "usr_o" });
+    // Catalog first: dependent tests look products up by name, in any order.
+    await importStoreCatalog(db, clients, "usr_o");
   });
 
   afterAll(async () => {

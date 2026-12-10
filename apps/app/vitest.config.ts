@@ -12,8 +12,10 @@ export default defineProject({
   test: {
     name: "app",
     ...(hermetic ? { maxWorkers: 8 } : {}),
-    // Vitest requires a unique groupOrder when projects disagree on maxWorkers.
-    sequence: { groupOrder: 1 },
+    // Shuffled order every run: tests must be independent of declaration order.
+    // A failure names its seed (Vitest prints it) so it can be reproduced.
+    // Vitest also requires a unique groupOrder when projects disagree on maxWorkers.
+    sequence: { shuffle: true, groupOrder: 1 },
     include: ["test/**/*.test.ts"],
     // DB-backed flows against a fresh Postgres legitimately exceed the 5s default
     // under parallel load; recorded replay sets its own longer timeouts.

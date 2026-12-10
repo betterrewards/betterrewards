@@ -1,13 +1,15 @@
 export interface Runner {
-  db: (query: string) => string;
+  db: (query: string) => Promise<string>;
+  dbRows: <T = Record<string, unknown>>(query: string) => Promise<T[]>;
   check: (cond: unknown, message: string) => void;
   step: (name: string) => void;
   sleep: (ms: number) => Promise<void>;
   waitFor: <T>(what: string, fn: () => T | Promise<T>, timeoutMs?: number) => Promise<T>;
+  close: () => Promise<void>;
 }
 
 export interface RunnerOptions {
-  postgresContainer?: string;
+  connectionString?: string;
   pollMs?: number;
   timeoutMs?: number;
 }

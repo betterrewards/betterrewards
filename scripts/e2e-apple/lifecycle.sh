@@ -76,6 +76,6 @@ echo "== running the App Store lifecycle"
 : > "$WORK/events.jsonl"
 : > "$WORK/apple-api.jsonl"
 cd "$ROOT/apps/app"
-RECORD_EVENTS="$WORK/events.jsonl" RECORD_APPLE_API="$WORK/apple-api.jsonl" \
+TEST_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55453/betterrewards RECORD_EVENTS="$WORK/events.jsonl" RECORD_APPLE_API="$WORK/apple-api.jsonl" \
   RECORD_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55453/betterrewards \
   pnpm exec tsx ../../scripts/e2e-apple/lifecycle.ts

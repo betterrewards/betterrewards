@@ -175,8 +175,9 @@ describe("database schema", () => {
     });
 
     it("allows only one earning per Stripe payment", async () => {
+      await db.insert(commissionEntries).values(earning("ent_dup1", "pi_dup"));
       expect(
-        await pgErrorCode(db.insert(commissionEntries).values(earning("ent_dup", "pi_a"))),
+        await pgErrorCode(db.insert(commissionEntries).values(earning("ent_dup2", "pi_dup"))),
       ).toBe("23505");
     });
 
@@ -195,19 +196,21 @@ describe("database schema", () => {
           }),
         ),
       ).toBe("23514");
+      await db.insert(commissionEntries).values(earning("ent_rev_target", "pi_rev_target"));
       await db.insert(commissionEntries).values({
         ...earning("ent_rev_ok", "unused"),
         kind: "reversal",
         amount: -500,
         paymentKey: null,
-        reversesEntryId: "ent_a",
+        reversesEntryId: "ent_rev_target",
       });
     });
 
     it("refuses changes to anything but the state", async () => {
+      await db.insert(commissionEntries).values(earning("ent_c", "pi_c"));
       expect(
         await pgErrorCode(
-          db.update(commissionEntries).set({ amount: 1 }).where(eq(commissionEntries.id, "ent_a")),
+          db.update(commissionEntries).set({ amount: 1 }).where(eq(commissionEntries.id, "ent_c")),
         ),
       ).toBe("23001");
       // The event an entry was recorded from (renamed from stripe_event_id) is guarded too.
@@ -216,44 +219,51 @@ describe("database schema", () => {
           db
             .update(commissionEntries)
             .set({ sourceEventId: "evt_other" })
-            .where(eq(commissionEntries.id, "ent_a")),
+            .where(eq(commissionEntries.id, "ent_c")),
         ),
       ).toBe("23001");
     });
 
     it("moves state forward, stamps it, and logs the transition", async () => {
+      await db.insert(commissionEntries).values(earning("ent_d", "pi_d"));
       await db
         .update(commissionEntries)
         .set({ state: "approved" })
-        .where(eq(commissionEntries.id, "ent_a"));
+        .where(eq(commissionEntries.id, "ent_d"));
       const [row] = await db
         .select()
         .from(commissionEntries)
-        .where(eq(commissionEntries.id, "ent_a"));
+        .where(eq(commissionEntries.id, "ent_d"));
       expect(row?.state).toBe("approved");
       expect(row?.approvedAt).toBeInstanceOf(Date);
 
       const events = await db
         .select()
         .from(commissionEntryEvents)
-        .where(eq(commissionEntryEvents.entryId, "ent_a"));
+        .where(eq(commissionEntryEvents.entryId, "ent_d"));
       expect(events.map((e) => e.toState)).toEqual(["pending", "approved"]);
     });
 
     it("refuses backward transitions", async () => {
+      await db.insert(commissionEntries).values(earning("ent_back", "pi_back"));
+      await db
+        .update(commissionEntries)
+        .set({ state: "approved" })
+        .where(eq(commissionEntries.id, "ent_back"));
       expect(
         await pgErrorCode(
           db
             .update(commissionEntries)
             .set({ state: "pending" })
-            .where(eq(commissionEntries.id, "ent_a")),
+            .where(eq(commissionEntries.id, "ent_back")),
         ),
       ).toBe("23514");
     });
 
     it("refuses deletes and truncation", async () => {
+      await db.insert(commissionEntries).values(earning("ent_del", "pi_del"));
       expect(
-        await pgErrorCode(db.delete(commissionEntries).where(eq(commissionEntries.id, "ent_a"))),
+        await pgErrorCode(db.delete(commissionEntries).where(eq(commissionEntries.id, "ent_del"))),
       ).toBe("23001");
       expect(await pgErrorCode(db.execute(sql`truncate commission_entries cascade`))).toBe("23001");
     });

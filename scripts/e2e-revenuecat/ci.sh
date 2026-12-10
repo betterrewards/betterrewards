@@ -124,6 +124,7 @@ curl -fsS -o /dev/null "$tunnel_url/api/health"
 
 echo "== running the RevenueCat path"
 TUNNEL_URL="$tunnel_url" REVENUECAT_WEBHOOK_SECRET="$webhook_secret" \
-  RECORD_EVENTS="$WORK/events.jsonl" \
+  TEST_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55442/betterrewards \
+RECORD_EVENTS="$WORK/events.jsonl" \
   RECORD_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55442/betterrewards \
   "$ROOT/node_modules/.bin/playwright" test --config "$ROOT/scripts/e2e-revenuecat/playwright.config.mjs"

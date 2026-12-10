@@ -1,6 +1,6 @@
 import { referralMetadata } from "@betterrewards/sdk";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
   auditEvents,
@@ -78,16 +78,36 @@ describe("product and partner onboarding flows", () => {
   let drop: () => Promise<void>;
   let programSlug: string;
 
-  beforeAll(async () => {
+  // Fresh database per test: these journeys mutate singleton settings, programs and
+  // billing configs, so sharing one database made them order-dependent chapters.
+  beforeEach(async () => {
     ({ db, drop } = await createTestDatabase());
     await db
       .insert(users)
       .values({ id: "usr_owner", email: "owner@acme.test", name: "Owner", role: "owner" });
   });
 
-  afterAll(async () => {
-    await drop();
+  afterEach(async () => {
+    await drop?.();
   });
+
+  /** Brand + first program + completed admin onboarding, as the blocks-completing test leaves it. */
+  async function seedBrandAndProgram() {
+    await db.update(settings).set({
+      businessName: "Acme SaaS",
+      websiteUrl: "https://acme.example.com",
+    });
+    const programId = await createProgramForTest(db, {
+      name: "Acme Partners",
+      destinationUrl: "https://acme.example.com",
+      duration: { kind: "fixed_months", months: 12 },
+      holdDays: 14,
+      webProductIds: [],
+    });
+    const [program] = await db.select().from(programs).where(eq(programs.id, programId));
+    programSlug = program?.slug ?? "";
+    await completeAdminOnboarding(db, "usr_owner");
+  }
 
   it("blocks completing product onboarding until brand and first program are configured", async () => {
     const initial = await getAdminOnboardingStatus(db);
@@ -269,6 +289,8 @@ describe("product and partner onboarding flows", () => {
   });
 
   it("proves checkout passes the click to Stripe with the install check's test click", async () => {
+    await seedBrandAndProgram();
+    await writeStripePermissions(db, { keyValid: true, webhookVerified: false });
     const gateway = new FakeStripeGateway();
     const sent: string[] = [];
     const jobs: JobSender = {
@@ -341,6 +363,7 @@ describe("product and partner onboarding flows", () => {
   });
 
   it("requires profile, proof and a program under manual review; the payout method is optional", async () => {
+    await seedBrandAndProgram();
     await seedUser(db, {
       id: "usr_creator",
       email: "creator@example.com",
@@ -495,6 +518,7 @@ describe("product and partner onboarding flows", () => {
       },
     };
 
+    await seedBrandAndProgram();
     // Product finishes install verification step as well.
     await recordInstallCheck(db, "https://acme.example.com", now);
     const adminStatus = await getAdminOnboardingStatus(db);
@@ -737,6 +761,7 @@ describe("product and partner onboarding flows", () => {
   });
 
   it("guides an auto-approved join-page partner through payout & link test before finishing onboarding", async () => {
+    await seedBrandAndProgram();
     await db.update(settings).set({ autoApprovePartners: true });
     await seedUser(db, {
       id: "usr_joiner",

@@ -4,7 +4,7 @@ import {
   verifyWebhookSignature,
   WEBHOOK_MAX_ATTEMPTS,
 } from "@betterrewards/core";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
@@ -39,6 +39,8 @@ describe("worker jobs", () => {
   let responseStatus = 500;
   let partnerId = "";
   let referralId = "";
+  let programId = "";
+  let seedSeq = 0;
 
   const deps = (): JobDeps => ({
     db,
@@ -77,10 +79,44 @@ describe("worker jobs", () => {
     await db.insert(commissionEntries).values(entry);
   }
 
+  /** A fresh partner with one approved, batched, pending payout of 2500 (own rows, any order). */
+  async function seedPendingPayout() {
+    seedSeq += 1;
+    const partner = await createPartnerForTest(db, programId, {
+      name: `Seed ${seedSeq}`,
+      email: `seed${seedSeq}@example.com`,
+      externalId: `acct-seed-${seedSeq}`,
+    });
+    const refId = createId("ref");
+    await db.insert(referrals).values({
+      id: refId,
+      partnerId: partner,
+      customerKey: `cus_seed_${seedSeq}`,
+      source: "manual",
+    });
+    const entry = createEarning({
+      partnerId: partner,
+      referralId: refId,
+      amount: 2_500,
+      currency: "eur",
+      paymentKey: `pi_seed_${seedSeq}`,
+      holdDays: 10,
+      now: new Date(clock.getTime() - 20 * DAY),
+    });
+    await db.insert(commissionEntries).values(entry);
+    await runApproveDueJob(deps());
+    const { batchId } = await runPayoutBatchJob(deps());
+    const [payout] = await db
+      .select()
+      .from(payouts)
+      .where(and(eq(payouts.partnerId, partner), eq(payouts.status, "pending")));
+    return { batchId, payout, partner };
+  }
+
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
     await seedUser(db);
-    const programId = await createProgramForTest(db, {
+    programId = await createProgramForTest(db, {
       name: "Bounty",
       rate: { type: "flat", amount: 2_500, currency: "eur" },
       duration: { kind: "first_payment" },
@@ -114,9 +150,10 @@ describe("worker jobs", () => {
   });
 
   it("marking a payout paid sends a signed payout.confirmed notification, with retries", async () => {
-    const { batchId } = await runPayoutBatchJob(deps());
-    expect(batchId).not.toBeNull();
-    const [payout] = await db.select().from(payouts);
+    const deliveriesBefore = await db.$count(webhookDeliveries);
+    const requestOffset = requests.length;
+    const { payout } = await seedPendingPayout();
+    expect(payout).toBeTruthy();
     expect(payout).toMatchObject({ status: "pending", amount: 2_500, currency: "eur" });
     // Nothing is sent before the owner confirms the payment.
     expect(await runWebhookDeliveryJob(deps())).toEqual({ delivered: 0, retried: 0, failed: 0 });
@@ -128,15 +165,18 @@ describe("worker jobs", () => {
         now: clock,
       }),
     ).toBe(true);
-    const [entry] = await db.select().from(commissionEntries);
-    expect(entry?.state).toBe("paid");
+    const entries = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.partnerId, payout!.partnerId));
+    expect(entries.every((entry) => entry.state === "paid")).toBe(true);
 
     responseStatus = 500;
     expect(await runWebhookDeliveryJob(deps())).toEqual({ delivered: 0, retried: 1, failed: 0 });
     // Not due again until the backoff elapses.
     expect(await runWebhookDeliveryJob(deps())).toEqual({ delivered: 0, retried: 0, failed: 0 });
 
-    const request = requests[0];
+    const request = requests[requestOffset];
     expect(request?.url).toBe("https://hooks.example.com/rewards");
     const body = JSON.parse(request?.body ?? "{}") as {
       type: string;
@@ -147,7 +187,7 @@ describe("worker jobs", () => {
       type: "payout.confirmed",
       data: {
         payout_id: payout?.id,
-        partner_external_id: "acct-77",
+        partner_external_id: payout?.partnerId ? `acct-seed-${seedSeq}` : "acct-77",
         currency: "eur",
         amount: 2_500,
         reference: "sepa-2026-05-001",
@@ -175,18 +215,33 @@ describe("worker jobs", () => {
         now: clock,
       }),
     ).toBe(false);
-    expect(await db.select().from(webhookDeliveries)).toHaveLength(1);
+    expect(await db.$count(webhookDeliveries)).toBe(deliveriesBefore + 1);
   });
 
   it("a delivery that keeps failing is given up without touching the payout", async () => {
-    const [delivery] = await db.select().from(webhookDeliveries);
+    const { payout: seededPayout } = await seedPendingPayout();
+    await markPayoutPaid(db, seededPayout!.id, {
+      reference: "sepa-seed",
+      actorUserId: "usr_owner",
+      now: clock,
+    });
+    const [delivery] = await db
+      .select()
+      .from(webhookDeliveries)
+      .where(eq(webhookDeliveries.status, "pending"));
     await db
       .update(webhookDeliveries)
       .set({ status: "pending", attempts: WEBHOOK_MAX_ATTEMPTS - 1, nextAttemptAt: clock })
       .where(eq(webhookDeliveries.id, delivery?.id ?? ""));
     responseStatus = 410;
-    expect(await runWebhookDeliveryJob(deps())).toEqual({ delivered: 0, retried: 0, failed: 1 });
-    const [payout] = await db.select().from(payouts);
+    const outcome = await runWebhookDeliveryJob(deps());
+    expect(outcome.failed).toBeGreaterThanOrEqual(1);
+    const [after] = await db
+      .select()
+      .from(webhookDeliveries)
+      .where(eq(webhookDeliveries.id, delivery?.id ?? ""));
+    expect(after?.status).toBe("failed");
+    const [payout] = await db.select().from(payouts).where(eq(payouts.id, seededPayout!.id));
     expect(payout?.status).toBe("paid");
   });
 

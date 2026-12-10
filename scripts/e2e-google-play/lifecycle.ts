@@ -63,7 +63,9 @@ type Page = PageLike;
 
 const APP = process.env.APP_URL ?? "http://localhost:3400";
 const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8425";
-const PG = process.env.POSTGRES_CONTAINER ?? "br-e2e-gp-postgres-1";
+const DATABASE_URL =
+  process.env.TEST_DATABASE_URL ??
+  "postgres://betterrewards:betterrewards@localhost:55443/betterrewards";
 const WEBHOOK_TOKEN = process.env.GOOGLE_PLAY_WEBHOOK_TOKEN ?? "";
 const SUBSCRIPTION = process.env.GOOGLE_PLAY_RTDN_SUBSCRIPTION?.trim() ?? "";
 const PURCHASE_WAIT_MS = Number(process.env.PURCHASE_WAIT_MINUTES ?? "20") * 60_000;
@@ -91,7 +93,7 @@ const api = await createGoogleApi(env);
 const pkg = encodeURIComponent(env.packageName);
 
 const { db, check, step, sleep, waitFor } = createRunner({
-  postgresContainer: PG,
+  connectionString: DATABASE_URL,
   pollMs: 5000,
   timeoutMs: 180_000,
 });
@@ -129,16 +131,21 @@ async function programWithPartner(page: Page, suffix: string, holdDays: number, 
     paysOn: "lifetime",
     holdDays,
   });
-  const programId = await waitFor("program", () =>
-    db(`select id from programs where name = '${RUN} ${suffix}'`),
+  const programId = await waitFor(
+    "program",
+    async () => await db(`select id from programs where name = '${RUN} ${suffix}'`),
   );
   await addPartnerViaUI(page, { appUrl: APP, name, email, programId });
-  const partnerId = await waitFor(`partner ${name}`, () =>
-    db(
-      `select id from partners where email = '${email}' and program_id = '${programId}' and status = 'approved'`,
-    ),
+  const partnerId = await waitFor(
+    `partner ${name}`,
+    async () =>
+      await db(
+        `select id from partners where email = '${email}' and program_id = '${programId}' and status = 'approved'`,
+      ),
   );
-  const code = db(`select code from referral_codes where partner_id = '${partnerId}' limit 1`);
+  const code = await db(
+    `select code from referral_codes where partner_id = '${partnerId}' limit 1`,
+  );
   check(Boolean(code), `partner ${name} with code ${code}, hold ${holdDays} days`);
   const click = await body(
     await fetch(`${APP}/api/track/click`, {
@@ -153,14 +160,14 @@ async function programWithPartner(page: Page, suffix: string, holdDays: number, 
 }
 
 /** Commission rows of the referral created from this click: "kind amount state [reason]". */
-const ledgerFor = (clickId: string) =>
-  db(
+const ledgerFor = async (clickId: string) =>
+  await db(
     `select e.kind || ' ' || e.amount || ' ' || e.state || coalesce(' ' || e.void_reason, '') from commission_entries e join referrals r on r.id = e.referral_id where r.click_id = '${clickId}' order by e.created_at, e.id`,
   )
     .split("\n")
     .filter(Boolean);
-const referralStatus = (clickId: string) =>
-  db(
+const referralStatus = async (clickId: string) =>
+  await db(
     `select coalesce(subscription_status, '-') || ' ' || (subscription_ended_at is not null) from referrals where click_id = '${clickId}'`,
   );
 
@@ -366,7 +373,7 @@ const relay = (async () => {
 })();
 
 const seen = (index: number, type: string) => notifications.includes(`${index} ${type}`);
-const ledger = () => ledgerFor(buyer.clickId);
+const ledger = async () => ledgerFor(buyer.clickId);
 const cancelPath = (purchase: Purchase) =>
   `${api.play}/purchases/subscriptions/${encodeURIComponent(purchase.productId)}/tokens/${encodeURIComponent(purchase.token)}:cancel`;
 
@@ -395,8 +402,8 @@ async function voidedPurchases(keep: boolean) {
   return ours.map((item) => text(item.orderId));
 }
 
-const lastSynced = () =>
-  db(
+const lastSynced = async () =>
+  await db(
     "select coalesce(config->>'lastSyncedAt', '') from billing_provider_configs where provider = 'google_play'",
   );
 
@@ -406,13 +413,13 @@ const lastSynced = () =>
  * makes are recorded first.
  */
 async function syncNow(owner: Page) {
-  db(
+  await db(
     "update referrals set next_sync_at = now() where customer_key like 'gplay:%' and next_sync_at is not null",
   );
   await voidedPurchases(true);
   await readPurchase(latest().token);
   // The job reads the order of every pending commission, for refunds shown only there.
-  for (const key of db(
+  for (const key of await db(
     "select payment_key from commission_entries where kind = 'earning' and state = 'pending' and payment_key like 'gplay:%'",
   )
     .split("\n")
@@ -437,7 +444,7 @@ let failed = false;
 let cancelled = false;
 try {
   step("owner: a 30% lifetime program with a 30-day hold, and a partner");
-  db(
+  await db(
     `update settings set business_name = 'Acme', website_url = 'https://www.saas.example.com/', onboarding_completed_at = now()`,
   );
   const owner = await (await browser.newContext({ locale: "en-US" })).newPage();
@@ -466,8 +473,9 @@ try {
     buyer.accountIdPresent,
     "the purchase carries obfuscatedExternalAccountId (the app sets obfuscatedAccountId when it starts the purchase; without it Google Play purchases cannot be attributed)",
   );
-  await waitFor("a referral", () =>
-    db(`select id from referrals where click_id = '${buyer.clickId}'`),
+  await waitFor(
+    "a referral",
+    async () => await db(`select id from referrals where click_id = '${buyer.clickId}'`),
   );
   check(true, "the purchase is attributed to the partner's click");
   if (CHARGEBACK) {
@@ -520,9 +528,10 @@ try {
       await syncNow(owner);
       await waitFor(
         "the charged-back order's commission to be void",
-        () =>
-          db(`select state from commission_entries where payment_key = 'gplay:${order}'`) ===
-          "void",
+        async () =>
+          (await db(
+            `select state from commission_entries where payment_key = 'gplay:${order}'`,
+          )) === "void",
         60_000,
       );
       check(true, "once the order says refunded, the reconciliation job voids its commission");
@@ -645,10 +654,10 @@ try {
       await syncNow(owner);
       await waitFor(
         "the refunded order's commission to be void",
-        () =>
-          db(
+        async () =>
+          (await db(
             `select state || ' ' || coalesce(void_reason, '') from commission_entries where payment_key = 'gplay:${order}'`,
-          ) === "void google_play_voided",
+          )) === "void google_play_voided",
         60_000,
       );
       check(true, "once listed, the reconciliation job voids the refunded order's commission");
@@ -704,8 +713,8 @@ try {
       `the refunded order's commission is void, the others stay (${afterRefund.join(", ")})`,
     );
     check(
-      referralStatus(buyer.clickId) === "active false",
-      `the subscription goes on after a refund without revoke (${referralStatus(buyer.clickId)})`,
+      (await referralStatus(buyer.clickId)) === "active false",
+      `the subscription goes on after a refund without revoke (${await referralStatus(buyer.clickId)})`,
     );
 
     step("the reconciliation job reads a cancelled subscription as expired at the period's end");
@@ -722,10 +731,10 @@ try {
     await syncNow(owner);
     await waitFor(
       "the referral to end",
-      () => referralStatus(buyer.clickId).endsWith(" true"),
+      async () => (await referralStatus(buyer.clickId)).endsWith(" true"),
       60_000,
     );
-    check(true, `the referral ends (${referralStatus(buyer.clickId)})`);
+    check(true, `the referral ends (${await referralStatus(buyer.clickId)})`);
   } else {
     await waitFor("an upgrade", () => buyer.purchases.length > 1, 5 * 60_000).catch(() => null);
     if (buyer.purchases.length > 1) {
@@ -733,20 +742,20 @@ try {
       check(true, `upgrade to ${upgrade.productId}: a new purchase token linked to the first`);
       await waitFor(
         "the upgrade's report",
-        () =>
-          db(`select customer_key from referrals where click_id = '${buyer.clickId}'`) ===
+        async () =>
+          (await db(`select customer_key from referrals where click_id = '${buyer.clickId}'`)) ===
           `gplay:${upgrade.token}`,
         60_000,
       );
       check(
-        db(`select count(*) from referrals where click_id = '${buyer.clickId}'`) === "1",
+        (await db(`select count(*) from referrals where click_id = '${buyer.clickId}'`)) === "1",
         "the upgrade stays on the same referral, which now follows the new token",
       );
       await waitFor("the replaced purchase's EXPIRED", () => seen(0, "EXPIRED"), 6 * 60_000);
       await sleep(5000);
       check(
-        referralStatus(buyer.clickId) === "active false",
-        `the replaced purchase's SUBSCRIPTION_EXPIRED does not end the referral (${referralStatus(buyer.clickId)})`,
+        (await referralStatus(buyer.clickId)) === "active false",
+        `the replaced purchase's SUBSCRIPTION_EXPIRED does not end the referral (${await referralStatus(buyer.clickId)})`,
       );
     } else {
       console.info("  (no upgrade within 5 minutes: continuing with the one purchase)");
@@ -792,19 +801,19 @@ try {
     await waitFor("SUBSCRIPTION_EXPIRED", () => seen(index, "EXPIRED"), 6 * 60_000);
     await waitFor(
       "the referral to end",
-      () => referralStatus(buyer.clickId).endsWith(" true"),
+      async () => (await referralStatus(buyer.clickId)).endsWith(" true"),
       60_000,
     );
-    check(true, `the referral ends (${referralStatus(buyer.clickId)})`);
+    check(true, `the referral ends (${await referralStatus(buyer.clickId)})`);
   }
-  check(failedEventCount(db, "google_play") === "0", "no Google Play delivery failed");
+  check((await failedEventCount(db, "google_play")) === "0", "no Google Play delivery failed");
   console.info(`\nALL GOOGLE PLAY CHECKS PASSED (other notifications dropped unread: ${dropped})`);
 } catch (error) {
   failed = true;
   console.error(error instanceof Error ? error.message : String(error));
   console.error(`\n-- notifications relayed\n${notifications.join("\n")}`);
   console.error(
-    `\n-- Google Play events\n${db("select event_type || ' ' || status || ' ' || coalesce(outcome::text, '') || ' ' || coalesce(error, '') from billing_events where provider = 'google_play' order by received_at")}`,
+    `\n-- Google Play events\n${await db("select event_type || ' ' || status || ' ' || coalesce(outcome::text, '') || ' ' || coalesce(error, '') from billing_events where provider = 'google_play' order by received_at")}`,
   );
   console.error(`-- commissions: ${ledger().join(", ")}`);
 } finally {

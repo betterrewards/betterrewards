@@ -1,11 +1,16 @@
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type CanonicalBillingEvent,
   recordAndApplyCanonicalEvent,
 } from "~/server/billing/canonical";
 import type { Database } from "~/server/db/index";
-import { commissionEntries, referralCodes, settings } from "~/server/db/schema/index";
+import {
+  commissionEntries,
+  exchangeRates,
+  referralCodes,
+  settings,
+} from "~/server/db/schema/index";
 import { type JobDeps, runExchangeRatesJob } from "~/server/jobs/index";
 import type { JobSender } from "~/server/queue";
 import { analyticsReport } from "~/server/services/analytics";
@@ -149,6 +154,15 @@ describe("display currency", () => {
     await drop?.();
   });
 
+  // Chosen currency, cached rates and the fetch counter are shared mutable state:
+  // reset them per test so order does not matter.
+  beforeEach(async () => {
+    fetched = 0;
+    fetchedUrls.length = 0;
+    await db.update(settings).set({ displayCurrency: null }).where(eq(settings.id, 1));
+    await db.delete(exchangeRates);
+  });
+
   it("every commission keeps the currency it was paid in", async () => {
     expect(earned).toEqual(["earned", "earned", "earned", "earned", "earned"]);
     const rows = await db.select().from(commissionEntries);
@@ -228,12 +242,13 @@ describe("display currency", () => {
   });
 
   it("the daily job refreshes the rates once a display currency is chosen", async () => {
+    await db.update(settings).set({ displayCurrency: "eur" }).where(eq(settings.id, 1));
     expect(await runExchangeRatesJob(jobDeps())).toEqual({ date: "2026-06-09", currencies: 5 });
-    expect(fetched).toBe(2);
+    expect(fetched).toBe(1);
     expect(new Set(fetchedUrls)).toEqual(new Set([ECB_DAILY_RATES_URL]));
     // Fresh rates are not fetched again for a page.
     await readReportCurrency(db, { fetch: ecb });
-    expect(fetched).toBe(2);
+    expect(fetched).toBe(1);
   });
 
   it("another display currency converts the same way", async () => {

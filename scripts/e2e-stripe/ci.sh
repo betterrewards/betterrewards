@@ -94,6 +94,7 @@ for _ in $(seq 1 30); do
 done
 
 echo "== running the money path"
+TEST_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55441/betterrewards \
 RECORD_EVENTS="$WORK/events.jsonl" \
   RECORD_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55441/betterrewards \
   "$ROOT/node_modules/.bin/playwright" test --config "$ROOT/scripts/e2e-stripe/playwright.config.mjs"

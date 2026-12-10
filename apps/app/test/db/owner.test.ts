@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import { users } from "~/server/db/schema/index";
 import { createOwner, hasOwner } from "~/server/services/owner";
@@ -15,6 +15,11 @@ describe("create-owner", () => {
   afterAll(async () => {
     await drop?.();
   });
+  // Each test owns the users table: owner state left by another test (in any order)
+  // must not leak in.
+  beforeEach(async () => {
+    await db.delete(users);
+  });
 
   it("creates the owner account (the person then signs in by magic link)", async () => {
     expect(await hasOwner(db)).toBe(false);
@@ -24,10 +29,12 @@ describe("create-owner", () => {
   });
 
   it("is idempotent for the same email", async () => {
+    await createOwner(db, "owner@example.com");
     expect((await createOwner(db, "owner@example.com")).outcome).toBe("unchanged");
   });
 
   it("refuses a second owner unless --replace, which demotes the old owner to admin", async () => {
+    await createOwner(db, "owner@example.com");
     await db
       .insert(users)
       .values({ id: "usr_partner", email: "next@example.com", role: "partner" });

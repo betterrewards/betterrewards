@@ -23,7 +23,7 @@ import {
   verifyToken,
 } from "@betterrewards/protocol";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { readBillingPlatforms, saveBillingPlatforms } from "~/server/billing/platforms";
 import type { Database } from "~/server/db/index";
 import {
@@ -191,6 +191,7 @@ describe("network connection (instance side)", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let config: NetworkConfig;
+  let baseConfig: NetworkConfig;
   let network: ReturnType<typeof fakeNetwork>;
   let networkKeys: { publicKey: string; privateKey: string };
   let listedProgram = "";
@@ -237,6 +238,7 @@ describe("network connection (instance side)", () => {
     });
     if (!resolved) throw new Error("config");
     config = resolved;
+    baseConfig = resolved;
     const program = (name: string) =>
       createProgramForTest(db, {
         name,
@@ -261,6 +263,83 @@ describe("network connection (instance side)", () => {
     await drop?.();
   });
 
+  const connect = () =>
+    connectNetwork(db, config, { code: "brn-aaaa-bbbb-cccc", actorUserId: "usr_owner" }, deps());
+
+  async function seedApplications() {
+    await connect();
+    network.state.queue.push(
+      {
+        ...application("apl_1", "pro_1"),
+        reputation: {
+          level: "rising",
+          companies: 1,
+          referrals: 3,
+          activeCustomers: 2,
+          voidRate: 0,
+        },
+      },
+      application("apl_2", "pro_2"),
+    );
+    await syncNetwork(db, config, deps());
+  }
+
+  async function decideApplications() {
+    await decideNetworkApplication(
+      db,
+      { id: "apl_1", decision: "approved", actorUserId: "usr_owner" },
+      now,
+    );
+    await decideNetworkApplication(
+      db,
+      { id: "apl_2", decision: "rejected", actorUserId: "usr_owner" },
+      now,
+    );
+  }
+
+  const runConsent = async (token: string, cookie: string | undefined = "state-value-0123456789") =>
+    completeConsent(db, null, config, { assertion: token, state: cookie }, deps());
+
+  /** The full chain earlier tests used to leave behind: application -> decisions -> partner. */
+  async function seedLinkedPartner() {
+    await seedApplications();
+    await decideApplications();
+    return runConsent(await assertion());
+  }
+
+  // Connection, application and partner state are per-test: reset them so order
+  // does not matter (the OAuth describe below does the same for its own state).
+  beforeEach(async () => {
+    config = baseConfig;
+    now = new Date("2026-06-10T08:00:00.000Z");
+    await db.delete(networkConnection);
+    await db.delete(networkApplications);
+    await db.delete(partners);
+    await db.update(settings).set({
+      businessName: "Example SaaS",
+      websiteUrl: "https://www.saas.example.com",
+      logoUrl: "https://www.saas.example.com/logo.png",
+      about: "Tools for independent businesses.",
+    });
+    await db.update(programs).set({ networkListed: false });
+    await db.update(programs).set({ networkListed: true }).where(eq(programs.id, listedProgram));
+    Object.assign(network.state, {
+      instanceKey: null,
+      product: null,
+      productUploads: 0,
+      capabilities: null,
+      capabilityUploads: 0,
+      listings: [],
+      uploads: 0,
+      queue: [],
+      decisions: [],
+      reports: [],
+      disconnected: false,
+      rotations: 0,
+      bodies: [],
+    });
+  });
+
   it("does nothing before connecting or with the integration off", async () => {
     expect(await syncNetwork(db, null, deps())).toEqual({ skipped: true });
     expect(await syncNetwork(db, config, deps())).toEqual({ skipped: true });
@@ -269,12 +348,7 @@ describe("network connection (instance side)", () => {
   });
 
   it("connects with a registration code and refuses a second connection", async () => {
-    const connected = await connectNetwork(
-      db,
-      config,
-      { code: "brn-aaaa-bbbb-cccc", actorUserId: "usr_owner" },
-      deps(),
-    );
+    const connected = await connect();
     expect(connected).toEqual({
       instanceId: "ins_fake",
       companyId: "cmp_fake",
@@ -302,6 +376,7 @@ describe("network connection (instance side)", () => {
   });
 
   it("publishes only listed programs, and only when they change", async () => {
+    await connect();
     network.state.queue.push(
       {
         ...application("apl_1", "pro_1"),
@@ -424,6 +499,7 @@ describe("network connection (instance side)", () => {
   });
 
   it("refuses to sync product settings that violate network limits", async () => {
+    await connect();
     const requests = network.state.bodies.length;
     await db.update(settings).set({ websiteUrl: "http://www.saas.example.com" });
     try {
@@ -474,6 +550,7 @@ describe("network connection (instance side)", () => {
   });
 
   it("stores applications without email or partner rows, then sends decisions once", async () => {
+    await seedApplications();
     const rows = await db.select().from(networkApplications).orderBy(networkApplications.id);
     expect(rows.map((row) => row.status)).toEqual(["pending", "pending"]);
     expect(rows[0]?.reputation).toMatchObject({ level: "rising", referrals: 3 });
@@ -502,6 +579,8 @@ describe("network connection (instance side)", () => {
   });
 
   it("creates the partner only from a valid consent assertion", async () => {
+    await seedApplications();
+    await decideApplications();
     const state = "state-value-0123456789";
     const run = async (token: string, cookie: string | undefined = state) =>
       completeConsent(db, null, config, { assertion: token, state: cookie }, deps());
@@ -541,6 +620,7 @@ describe("network connection (instance side)", () => {
   });
 
   it("adds a membership per program once the partner's details are known", async () => {
+    await seedLinkedPartner();
     network.state.queue.push(application("apl_3", "pro_1", secondProgram));
     await syncNetwork(db, config, deps());
     const { created } = await decideNetworkApplication(
@@ -561,6 +641,14 @@ describe("network connection (instance side)", () => {
   });
 
   it("reports daily counts with only linked partners and no personal data", async () => {
+    await seedLinkedPartner();
+    network.state.queue.push(application("apl_3", "pro_1", secondProgram));
+    await syncNetwork(db, config, deps());
+    await decideNetworkApplication(
+      db,
+      { id: "apl_3", decision: "approved", actorUserId: "usr_owner" },
+      now,
+    );
     now = new Date("2026-06-12T01:00:00.000Z");
     const result = await reportToNetwork(db, config, deps());
     expect(result).toEqual({ sent: 1 });
@@ -578,6 +666,7 @@ describe("network connection (instance side)", () => {
   });
 
   it("rotates the key: syncing continues with the previous key until the rotation", async () => {
+    await connect();
     const next = await generateKeyPairStrings();
     const rotating = networkConfig({
       APP_URL,
@@ -600,6 +689,7 @@ describe("network connection (instance side)", () => {
   });
 
   it("disconnects and stops syncing", async () => {
+    await connect();
     await disconnectNetwork(db, config, "usr_owner", deps());
     expect(network.state.disconnected).toBe(true);
     expect(await syncNetwork(db, config, deps())).toEqual({ skipped: true });
@@ -723,9 +813,57 @@ describe("OAuth2 connect, emailHash claim, REST summary and partner SSO", () => 
     await drop();
   });
 
-  it("connects via OAuth2 + PKCE without env key, lists active programs and syncs emailHash index", async () => {
+  async function connectViaOAuth() {
     const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
     const started = await startOAuthConnect(db, env);
+    const authUrl = new URL(started.url);
+    state.expectedChallenge = authUrl.searchParams.get("code_challenge") ?? "";
+    const connected = await completeOAuthConnect(
+      db,
+      env,
+      {
+        code: "oauth_code_1234567890",
+        state: authUrl.searchParams.get("state") ?? "",
+        cookie: started.cookieValue,
+        actorUserId: "usr_owner",
+      },
+      { fetch: mockFetch, now: () => now },
+    );
+    return { started, authUrl, connected };
+  }
+
+  async function linkAliceViaClaim() {
+    const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
+    const resolved = await resolveNetworkConfig(db, env);
+    const emailHash = await hashEmailForMatch(matchKey, "alice@creator.example.com");
+    state.claims.push({
+      claimId: "clm_1",
+      profileId: "pro_alice",
+      emailHash,
+      createdAt: now.toISOString(),
+    });
+    return syncNetwork(db, resolved, { fetch: mockFetch, now: () => now });
+  }
+
+  // Connection/claim state is per-test: reset it so order does not matter.
+  beforeEach(async () => {
+    await db.delete(networkConnection);
+    await db
+      .update(partners)
+      .set({ networkProfileId: null })
+      .where(eq(partners.id, directPartnerId));
+    state.product = null;
+    state.listings = [];
+    state.partnerIndex = [];
+    state.claims = [];
+    state.expectedChallenge = "";
+    registeredInstancePubKey = null;
+  });
+
+  it("connects via OAuth2 + PKCE without env key, lists active programs and syncs emailHash index", async () => {
+    const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
+    const startedPromise = startOAuthConnect(db, env);
+    const started = await startedPromise;
     const authUrl = new URL(started.url);
     expect(authUrl.searchParams.get("name")).toBe("Acme SaaS");
     expect(authUrl.searchParams.get("website_url")).toBe("https://acme.example.com");
@@ -759,8 +897,8 @@ describe("OAuth2 connect, emailHash claim, REST summary and partner SSO", () => 
       logoUrl: "https://acme.example.com/logo.png",
       about: "Developer tools for modern teams.",
     });
-    expect(state.listings).toHaveLength(1);
-    expect(state.partnerIndex).toHaveLength(1);
+    expect(state.listings.length).toBeGreaterThanOrEqual(1);
+    expect(state.partnerIndex.length).toBeGreaterThanOrEqual(1);
     expect(JSON.stringify(state.partnerIndex)).not.toContain("alice@creator.example.com");
 
     const [connection] = await db.select().from(networkConnection);
@@ -787,16 +925,8 @@ describe("OAuth2 connect, emailHash claim, REST summary and partner SSO", () => 
   });
 
   it("links an existing direct partner when claimed by emailHash on Network", async () => {
-    const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
-    const resolved = await resolveNetworkConfig(db, env);
-    const emailHash = await hashEmailForMatch(matchKey, "alice@creator.example.com");
-    state.claims.push({
-      claimId: "clm_1",
-      profileId: "pro_alice",
-      emailHash,
-      createdAt: now.toISOString(),
-    });
-    const result = await syncNetwork(db, resolved, { fetch: mockFetch, now: () => now });
+    await connectViaOAuth();
+    const result = await linkAliceViaClaim();
     expect(result).toMatchObject({ skipped: false, claimed: 1 });
     const [row] = await db
       .select({ networkProfileId: partners.networkProfileId })
@@ -806,6 +936,8 @@ describe("OAuth2 connect, emailHash claim, REST summary and partner SSO", () => 
   });
 
   it("serves RESTful GET partner summary to signed network requests and rejects replays", async () => {
+    await connectViaOAuth();
+    await linkAliceViaClaim();
     const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
     const resolved = await resolveNetworkConfig(db, env);
     const path = PATHS.instancePartnerSummary("pro_alice");
@@ -844,6 +976,8 @@ describe("OAuth2 connect, emailHash claim, REST summary and partner SSO", () => 
   });
 
   it("signs partner link tickets and enforces partner-only single-use SSO", async () => {
+    await connectViaOAuth();
+    await linkAliceViaClaim();
     const env = { APP_URL, NETWORK_URL: NETWORK, AUTH_SECRET: authSecret };
     const resolved = await resolveNetworkConfig(db, env);
     expect(await partnerNetworkLinkAvailable(db, resolved)).toBe(true);

@@ -54,12 +54,14 @@ import { test } from "@playwright/test";
 const APP = process.env.APP_URL ?? "http://localhost:3200";
 const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8225";
 const KEY = process.env.STRIPE_API_KEY ?? "";
-const PG = process.env.POSTGRES_CONTAINER ?? "br-e2e-postgres-1";
+const DATABASE_URL =
+  process.env.TEST_DATABASE_URL ??
+  "postgres://betterrewards:betterrewards@localhost:55441/betterrewards";
 const RUN = `br-e2e-${Date.now().toString(36)}`;
 if (!/^(sk|rk)_test_/.test(KEY)) throw new Error("STRIPE_API_KEY must be a test-mode key");
 
 const { db, check, sleep, waitFor } = createRunner({
-  postgresContainer: PG,
+  connectionString: DATABASE_URL,
   pollMs: 3000,
   timeoutMs: 180_000,
 });
@@ -129,19 +131,21 @@ async function createProgram(page, { name, percent, paysOn, months, holdDays }) 
     months,
     holdDays,
   });
-  return waitFor(`program ${name}`, () => programIdByName(db, name));
+  return waitFor(`program ${name}`, async () => programIdByName(db, name));
 }
 
 /** Adds an approved partner to a program from the admin form; returns its id and link code. */
 async function addPartner(page, name, email, programId) {
   await addPartnerViaUI(page, { appUrl: APP, name, email, programId });
-  const id = await waitFor(`partner ${name}`, () => partnerIdByEmail(db, email, programId));
-  return { id, code: referralCodeForPartner(db, id) };
+  const id = await waitFor(`partner ${name}`, async () => partnerIdByEmail(db, email, programId));
+  return { id, code: await referralCodeForPartner(db, id) };
 }
 
 const processed = (type, objectId) =>
-  waitFor(`${type} for ${objectId}`, () => processedEventOutcome(db, "stripe", type, objectId));
-const ledgerOf = (customerId) => ledgerTextForCustomer(db, customerId);
+  waitFor(`${type} for ${objectId}`, async () =>
+    processedEventOutcome(db, "stripe", type, objectId),
+  );
+const ledgerOf = async (customerId) => ledgerTextForCustomer(db, customerId);
 
 const started = new Date();
 /** When the order lifecycle starts: the replay fixture records its deliveries from here. */
@@ -216,15 +220,15 @@ test.describe.serial("stripe end-to-end money path", () => {
     });
     // The onboarding UI is covered by scripts/e2e-onboarding. Seed its result so this run only
     // exercises the money path.
-    db(
+    await db(
       `update settings set business_name = 'Acme', website_url = 'https://www.saas.example.com/', payout_minimums = '{"usd":1000}'::jsonb, onboarding_completed_at = now()`,
     );
     await signIn(owner, "owner@acme.example.com");
     await owner.waitForURL(/\/admin\/?$/);
-    check(onboardingCompletedText(db) === "t", "owner starts in the dashboard");
+    check((await onboardingCompletedText(db)) === "true", "owner starts in the dashboard");
     await owner.goto(`${APP}/admin/stripe`);
     await owner.getByRole("button", { name: "Import products" }).click();
-    await waitFor("catalog import", () => webProductExists(db, product.id));
+    await waitFor("catalog import", async () => webProductExists(db, product.id));
     check(true, "Stripe product imported into the catalog");
   });
   test("owner: program with a 10% customer discount, partner added", async () => {
@@ -246,8 +250,8 @@ test.describe.serial("stripe end-to-end money path", () => {
       .first()
       .selectOption((await planOption.first().getAttribute("value")) ?? "");
     await submitFirstForm(owner);
-    await waitFor("program saved", () => programCouponId(db, `${RUN} Pro`));
-    program = db(
+    await waitFor("program saved", async () => programCouponId(db, `${RUN} Pro`));
+    program = await db(
       `select id || '|' || coalesce(coupon_id, '') from programs where name = '${RUN} Pro'`,
     ).split("|");
     programId = program[0];
@@ -266,11 +270,14 @@ test.describe.serial("stripe end-to-end money path", () => {
       programId,
     });
     await owner.waitForSelector("text=Erin Example");
-    partnerId = await waitFor("approved partner", () =>
-      partnerIdByEmail(db, "erin@example.com", programId),
+    partnerId = await waitFor(
+      "approved partner",
+      async () => await partnerIdByEmail(db, "erin@example.com", programId),
     );
-    referralCode = referralCodeForPartner(db, partnerId);
-    const promo = await waitFor("promotion code", () => promotionCodeForPartner(db, partnerId));
+    referralCode = await referralCodeForPartner(db, partnerId);
+    const promo = await waitFor("promotion code", async () =>
+      promotionCodeForPartner(db, partnerId),
+    );
     [promoCode, promoId] = promo.split("|");
     created.promotionCodes.push(promoId);
     check(
@@ -282,11 +289,11 @@ test.describe.serial("stripe end-to-end money path", () => {
   });
   test("partner: portal account (onboarding is covered by scripts/e2e-onboarding)", async () => {
     // Pre-create the user so sign-in lands in the portal instead of the setup wizard.
-    db(
+    await db(
       `insert into users (id, email, name, role, onboarding_completed_at) values ('usr_e2e_erin', 'erin@example.com', 'Erin Example', 'partner', now()) on conflict (email) do update set name = excluded.name, role = 'partner', onboarding_completed_at = now()`,
     );
     // The auth hook links new users only; link this existing user to the partner row explicitly.
-    db(
+    await db(
       `update partners set user_id = (select id from users where email = 'erin@example.com') where lower(email) = 'erin@example.com'`,
     );
     await signIn(partner, "erin@example.com");
@@ -294,7 +301,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     if (partner.url().includes("/portal/onboarding")) {
       // Magic-link sign-in may have created its own user row; mark it complete without walking
       // the wizard, which scripts/e2e-onboarding owns.
-      db(`update users set onboarding_completed_at = now() where email = 'erin@example.com'`);
+      await db(`update users set onboarding_completed_at = now() where email = 'erin@example.com'`);
       await partner.goto(`${APP}/portal`);
     }
     await partner.waitForURL(/\/portal\/?$/);
@@ -307,7 +314,7 @@ test.describe.serial("stripe end-to-end money path", () => {
       .locator("form", { has: partner.getByLabel("Method", { exact: true }) })
       .getByRole("button", { name: "Save", exact: true })
       .click();
-    await waitFor("payee saved", () => payeeDetailsCount(db) !== "0", 15_000);
+    await waitFor("payee saved", async () => payeeDetailsCount(db) !== "0", 15_000);
     check(true, "payout method saved from the portal");
   });
   test("visitor clicks the link; the SDK writes the click id onto the Stripe customer", async () => {
@@ -346,16 +353,18 @@ test.describe.serial("stripe end-to-end money path", () => {
     invoice = await stripe("POST", `/invoices/${invoice.id}/finalize`);
     invoice = await stripe("POST", `/invoices/${invoice.id}/pay`);
     check(invoice.status === "paid", "Stripe invoice paid ($100.00)");
-    first = await waitFor("commission from the invoice", () =>
-      db(
-        `select amount || '|' || state from commission_entries where partner_id = '${partnerId}' and kind = 'earning' order by created_at limit 1`,
-      ),
+    first = await waitFor(
+      "commission from the invoice",
+      async () =>
+        await db(
+          `select amount || '|' || state from commission_entries where partner_id = '${partnerId}' and kind = 'earning' order by created_at limit 1`,
+        ),
     );
     check(first.startsWith("2500|"), `commission 25% = $25.00 (${first})`);
     check(
-      db(
+      (await db(
         `select source from referrals where partner_id = '${partnerId}' and customer_key = '${customer.id}'`,
-      ) === "click",
+      )) === "click",
       "referral source: click",
     );
 
@@ -386,17 +395,19 @@ test.describe.serial("stripe end-to-end money path", () => {
       }),
     );
     created.subscriptions.push(subscription.id);
-    second = await waitFor("commission from the subscription", () =>
-      db(
-        `select e.amount from commission_entries e join referrals r on r.id = e.referral_id where r.customer_key = '${promoCustomer.id}' and e.kind = 'earning'`,
-      ),
+    second = await waitFor(
+      "commission from the subscription",
+      async () =>
+        await db(
+          `select e.amount from commission_entries e join referrals r on r.id = e.referral_id where r.customer_key = '${promoCustomer.id}' and e.kind = 'earning'`,
+        ),
     );
     check(
       second === "1125",
       `commission 25% of $45.00 after the 10% discount = $11.25 (${second})`,
     );
     check(
-      referralSourceForCustomer(db, promoCustomer.id) === "promotion_code",
+      (await referralSourceForCustomer(db, promoCustomer.id)) === "promotion_code",
       "referral source: promotion code",
     );
 
@@ -429,10 +440,10 @@ test.describe.serial("stripe end-to-end money path", () => {
     created.subscriptions.push(selfSubscription.id);
     await waitFor(
       "self-referral blocked",
-      () => auditEventCount(db, "referral.self_blocked") !== "0",
+      async () => auditEventCount(db, "referral.self_blocked") !== "0",
     );
     check(
-      referralCountForCustomer(db, selfCustomer.id) === "0",
+      (await referralCountForCustomer(db, selfCustomer.id)) === "0",
       "no referral and no commission for a self-purchase",
     );
   });
@@ -443,10 +454,11 @@ test.describe.serial("stripe end-to-end money path", () => {
       email: "nia@example.com",
       programId,
     });
-    niaId = await waitFor("second partner", () =>
-      partnerIdByEmail(db, "nia@example.com", programId),
+    niaId = await waitFor(
+      "second partner",
+      async () => await partnerIdByEmail(db, "nia@example.com", programId),
     );
-    const niaCode = referralCodeForPartner(db, niaId);
+    const niaCode = await referralCodeForPartner(db, niaId);
     const niaClick = await (
       await fetch(`${APP}/api/track/click`, {
         method: "POST",
@@ -470,18 +482,20 @@ test.describe.serial("stripe end-to-end money path", () => {
       "items[0][price]": monthly.id,
     });
     created.subscriptions.push(niaSubscription.id);
-    await waitFor("Nia's commission", () => (entryCountForPartner(db, niaId) !== "0" ? "yes" : ""));
+    await waitFor("Nia's commission", async () =>
+      (await entryCountForPartner(db, niaId)) !== "0" ? "yes" : "",
+    );
   });
   test("hold period elapses; commissions are approved", async () => {
     await waitFor(
       "both commissions approved",
-      () =>
-        db(
+      async () =>
+        (await db(
           `select count(*) from commission_entries where partner_id = '${partnerId}' and state = 'approved'`,
-        ) === "2" &&
-        db(
+        )) === "2" &&
+        (await db(
           `select count(*) from commission_entries where partner_id = '${niaId}' and state = 'approved'`,
-        ) === "1",
+        )) === "1",
     );
     check(true, "approved by the scheduled job");
     await mailTo("erin@example.com", started, /Commissions approved/);
@@ -492,12 +506,12 @@ test.describe.serial("stripe end-to-end money path", () => {
     await stripe("POST", "/refunds", { charge: charges.data[0].id });
     await sleep(8000);
     check(
-      db(
+      (await db(
         `select count(*) from commission_entries where partner_id = '${partnerId}' and state = 'approved'`,
-      ) === "2" &&
-        db(
+      )) === "2" &&
+        (await db(
           `select count(*) from commission_entries where partner_id = '${partnerId}' and kind = 'reversal'`,
-        ) === "0",
+        )) === "0",
       "approved commission kept, no reversal",
     );
   });
@@ -506,7 +520,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     await owner.waitForSelector("tr:has-text('Nia NoMethod') >> text=No payout method");
     check(true, "the batch preview flags the partner with no payout method");
     await owner.getByRole("button", { name: "Create payout batch" }).click();
-    batchId = await waitFor("payout batch", () => latestPayoutBatchId(db));
+    batchId = await waitFor("payout batch", async () => latestPayoutBatchId(db));
     await owner.reload();
     const csv = await (
       await owner.request.get(`${APP}/api/admin/payout-batches/${batchId}/csv`)
@@ -524,10 +538,10 @@ test.describe.serial("stripe end-to-end money path", () => {
       .first()
       .fill(`${RUN}-transfer`);
     await owner.click('[role="dialog"] button[type="submit"]');
-    await waitFor("payout paid", () => payoutStatusForBatch(db, batchId) === "paid", 30_000);
-    check(paidEntryCountForPartner(db, partnerId) === "2", "both commissions paid");
+    await waitFor("payout paid", async () => payoutStatusForBatch(db, batchId) === "paid", 30_000);
+    check((await paidEntryCountForPartner(db, partnerId)) === "2", "both commissions paid");
     check(
-      payoutCountForPartner(db, niaId) === "0",
+      (await payoutCountForPartner(db, niaId)) === "0",
       "the partner with no payout method is not in the batch",
     );
     await mailTo("nia@example.com", started, /Add a payout method/);
@@ -541,7 +555,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     check(true, "portal payouts page shows $36.25 paid");
     await partner.getByRole("cell", { name: `${RUN}-transfer` }).waitFor();
     check(true, "portal shows the payment reference");
-    const payoutId = payoutIdForBatch(db, batchId);
+    const payoutId = await payoutIdForBatch(db, batchId);
     const statement = await partner.request.get(`${APP}/api/payouts/${payoutId}/statement`);
     const statementText = await statement.text();
     check(
@@ -629,7 +643,7 @@ test.describe.serial("stripe end-to-end money path", () => {
       .click();
     await waitFor(
       "program archived",
-      () => programStatusById(db, programId) === "archived",
+      async () => programStatusById(db, programId) === "archived",
       15_000,
     );
     await waitFor(
@@ -729,10 +743,10 @@ test.describe.serial("stripe end-to-end money path", () => {
     for (const sub of [halSub, faySub, maxSub, upSub]) {
       await waitFor(
         `first commission for ${sub.customer}`,
-        () => ledgerOf(sub.customer).length === 1,
+        async () => ledgerOf(sub.customer).length === 1,
       );
       check(
-        ledgerOf(sub.customer)[0] === "earning 1000 pending",
+        (await ledgerOf(sub.customer)[0]) === "earning 1000 pending",
         `first payment: 20% of $50.00 = $10.00, pending (${sub.customer})`,
       );
     }
@@ -748,11 +762,11 @@ test.describe.serial("stripe end-to-end money path", () => {
     for (const trial of [fayTrial, halTrial]) {
       outcome = await processed("invoice.paid", trial.firstInvoice);
       check(
-        outcome.includes("nothing_paid") && ledgerOf(trial.customer).length === 0,
+        outcome.includes("nothing_paid") && (await ledgerOf(trial.customer).length) === 0,
         `the trial's $0 invoice is skipped as nothing paid (${trial.customer})`,
       );
       check(
-        referralCountForCustomer(db, trial.customer) === "0",
+        (await referralCountForCustomer(db, trial.customer)) === "0",
         `no referral before the first payment (${trial.customer})`,
       );
     }
@@ -794,22 +808,25 @@ test.describe.serial("stripe end-to-end money path", () => {
     );
     await processed("invoice.paid", halRenewal.id);
     check(
-      ledgerOf(halSub.customer).join(",") === "earning 1000 pending,earning 1000 pending",
+      (await ledgerOf(halSub.customer).join(",")) === "earning 1000 pending,earning 1000 pending",
       "lifetime: the renewal earns again, attributed without a cookie",
     );
     const fayOutcome = await processed("invoice.paid", fayRenewal.id);
     check(
-      ledgerOf(faySub.customer).length === 1 && fayOutcome.includes("first_payment_only"),
+      (await ledgerOf(faySub.customer).length) === 1 && fayOutcome.includes("first_payment_only"),
       "first payment only: the renewal earns nothing",
     );
     await processed("invoice.paid", maxRenewal.id);
-    check(ledgerOf(maxSub.customer).length === 2, "2 months: a renewal inside the window earns");
+    check(
+      (await ledgerOf(maxSub.customer).length) === 2,
+      "2 months: a renewal inside the window earns",
+    );
     await waitFor(
       "subscription status from customer.subscription.updated",
-      () =>
-        db(
+      async () =>
+        (await db(
           `select subscription_status from referrals where customer_key = '${halSub.customer}'`,
-        ) === "active",
+        )) === "active",
     );
     check(true, "customer.subscription.updated keeps the referral's subscription status");
   });
@@ -834,7 +851,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     const proration = await stripe("GET", `/invoices/${upgraded.latest_invoice}`);
     const prorationLines = proration.lines.data.map((line) => line.amount);
     await processed("invoice.paid", proration.id);
-    const upLedger = ledgerOf(upSub.customer);
+    const upLedger = await ledgerOf(upSub.customer);
     check(
       prorationLines.some((amount) => amount < 0) &&
         proration.amount_paid > 0 &&
@@ -851,13 +868,13 @@ test.describe.serial("stripe end-to-end money path", () => {
     await processed("invoice.paid", fayTrialPaid.id);
     check(
       fayTrialPaid.amount_paid === 5_000 &&
-        ledgerOf(fayTrial.customer).join(",") === "earning 1000 pending",
+        (await ledgerOf(fayTrial.customer).join(",")) === "earning 1000 pending",
       "first payment only: the payment after the trial is the first payment and earns $10.00",
     );
     check(
-      db(
-        `select r.click_id is not null from referrals r where r.customer_key = '${fayTrial.customer}'`,
-      ) === "t",
+      (await db(
+        `select (r.click_id is not null)::text from referrals r where r.customer_key = '${fayTrial.customer}'`,
+      )) === "true",
       "the converted trial is attributed to the click from before the trial",
     );
     await waitFor(
@@ -868,8 +885,8 @@ test.describe.serial("stripe end-to-end money path", () => {
     await processed("customer.subscription.deleted", halTrial.subscription);
     check(
       (await renewals(halTrial.subscription)).length === 0 &&
-        ledgerOf(halTrial.customer).length === 0 &&
-        referralCountForCustomer(db, halTrial.customer) === "0",
+        (await ledgerOf(halTrial.customer).length) === 0 &&
+        (await referralCountForCustomer(db, halTrial.customer)) === "0",
       "a trial cancelled before it ends is never charged and earns nothing",
     );
   });
@@ -881,14 +898,14 @@ test.describe.serial("stripe end-to-end money path", () => {
     await stripe("POST", "/refunds", { charge: halCharges[1].id });
     await processed("charge.refunded", halCharges[1].id);
     check(
-      ledgerOf(halSub.customer).join(",") ===
+      (await ledgerOf(halSub.customer).join(",")) ===
         "earning 1000 pending,earning 1000 pending,reversal -1000 pending",
       "full refund of the renewal reverses its pending commission in full",
     );
     await stripe("POST", "/refunds", { charge: halCharges[0].id, amount: 2500 });
     await processed("charge.refunded", halCharges[0].id);
     check(
-      ledgerOf(halSub.customer).join(",") ===
+      (await ledgerOf(halSub.customer).join(",")) ===
         "earning 1000 pending,earning 1000 pending,reversal -1000 pending,reversal -500 pending",
       "half refund of the first payment adds a pending -$5.00 reversal",
     );
@@ -897,7 +914,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     await stripe("DELETE", `/subscriptions/${halSub.subscription}`);
     await waitFor(
       "subscription ended",
-      () => referralSubscriptionState(db, halSub.customer) === "canceled|true",
+      async () => referralSubscriptionState(db, halSub.customer) === "canceled|true",
     );
     check(true, "customer.subscription.deleted records the cancellation on the referral");
   });
@@ -911,10 +928,11 @@ test.describe.serial("stripe end-to-end money path", () => {
     );
     const maxOutcome = await processed("invoice.paid", maxSecond.id);
     console.info(
-      `  first commission ${firstCommissionCreatedAt(db, maxSub.customer)}, second renewal event ${providerCreatedAtForEvent(db, "stripe", "invoice.paid", maxSecond.id)}`,
+      `  first commission ${await firstCommissionCreatedAt(db, maxSub.customer)}, second renewal event ${await providerCreatedAtForEvent(db, "stripe", "invoice.paid", maxSecond.id)}`,
     );
     check(
-      ledgerOf(maxSub.customer).length === 2 && maxOutcome.includes("fixed_duration_elapsed"),
+      (await ledgerOf(maxSub.customer).length) === 2 &&
+        maxOutcome.includes("fixed_duration_elapsed"),
       "2 months: a renewal after the window earns nothing",
     );
     const faySecond = await waitFor(
@@ -922,18 +940,23 @@ test.describe.serial("stripe end-to-end money path", () => {
       async () => (await renewals(faySub.subscription))[1],
     );
     await processed("invoice.paid", faySecond.id);
-    check(ledgerOf(faySub.customer).length === 1, "first payment only: still one commission");
+    check(
+      (await ledgerOf(faySub.customer).length) === 1,
+      "first payment only: still one commission",
+    );
     const fayTrialSecond = await waitFor(
       "the renewal after the trial's first payment",
       async () => (await renewals(fayTrial.subscription))[1],
     );
     const fayTrialOutcome = await processed("invoice.paid", fayTrialSecond.id);
     check(
-      ledgerOf(fayTrial.customer).length === 1 && fayTrialOutcome.includes("first_payment_only"),
+      (await ledgerOf(fayTrial.customer).length) === 1 &&
+        fayTrialOutcome.includes("first_payment_only"),
       "first payment only, after a trial: the next renewal earns nothing",
     );
     check(
-      (await renewals(halSub.subscription)).length === 1 && ledgerOf(halSub.customer).length === 4,
+      (await renewals(halSub.subscription)).length === 1 &&
+        (await ledgerOf(halSub.customer).length) === 4,
       "the cancelled subscription bills nothing more",
     );
     const upSecond = await waitFor(
@@ -942,7 +965,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     );
     await processed("invoice.paid", upSecond.id);
     check(
-      ledgerOf(upSub.customer).at(-1) === "earning 2000 pending",
+      (await ledgerOf(upSub.customer).at(-1)) === "earning 2000 pending",
       "after the upgrade, a renewal earns 20% of the new $100.00 price",
     );
   });
@@ -976,7 +999,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     await processed("invoice.paid", disputed.id);
     // The test card opens its dispute within seconds, so its reversal may already follow.
     check(
-      ledgerOf(disputeCustomer.id)[0] === "earning 2000 pending",
+      (await ledgerOf(disputeCustomer.id)[0]) === "earning 2000 pending",
       "the $100.00 payment earns $20.00, pending",
     );
     dispute = await waitFor("dispute opened", async () => {
@@ -987,7 +1010,8 @@ test.describe.serial("stripe end-to-end money path", () => {
     });
     await processed("charge.dispute.created", dispute.id);
     check(
-      ledgerOf(disputeCustomer.id).join(",") === "earning 2000 pending,reversal -2000 pending",
+      (await ledgerOf(disputeCustomer.id).join(",")) ===
+        "earning 2000 pending,reversal -2000 pending",
       "charge.dispute.created reverses the pending commission",
     );
     // Test mode decides a dispute from its evidence: "winning_evidence" wins it.
@@ -997,7 +1021,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     });
     await processed("charge.dispute.closed", dispute.id);
     check(
-      ledgerOf(disputeCustomer.id).join(",") ===
+      (await ledgerOf(disputeCustomer.id).join(",")) ===
         "earning 2000 pending,reversal -2000 void dispute_won",
       "charge.dispute.closed (won) voids the reversal: the commission is back",
     );
@@ -1037,7 +1061,8 @@ test.describe.serial("stripe end-to-end money path", () => {
     const failingRefund = await stripe("POST", "/refunds", { charge: refundFailCharge.id });
     await processed("charge.refunded", refundFailCharge.id);
     check(
-      ledgerOf(refundFailCustomer.id).join(",") === "earning 2000 pending,reversal -2000 pending",
+      (await ledgerOf(refundFailCustomer.id).join(",")) ===
+        "earning 2000 pending,reversal -2000 pending",
       "the refund reverses the commission in full",
     );
     await waitFor("the refund to fail", async () => {
@@ -1046,17 +1071,19 @@ test.describe.serial("stripe end-to-end money path", () => {
     });
     // Stripe sends more than one charge.refund.updated for the refund; wait for the one that
     // reports it failed.
-    await waitFor("the failed refund's charge.refund.updated", () =>
-      db(
-        `select 1 from billing_events where provider = 'stripe' and event_type = 'charge.refund.updated' and object_id = '${failingRefund.id}' and status = 'processed' and outcome->>'result' = 'restored' limit 1`,
-      ),
+    await waitFor(
+      "the failed refund's charge.refund.updated",
+      async () =>
+        await db(
+          `select 1 from billing_events where provider = 'stripe' and event_type = 'charge.refund.updated' and object_id = '${failingRefund.id}' and status = 'processed' and outcome->>'result' = 'restored' limit 1`,
+        ),
     );
     const failedCharge = await stripe("GET", `/charges/${refundFailCharge.id}`);
     console.info(
       `  the charge after the failed refund: amount_refunded ${failedCharge.amount_refunded}, refunded ${failedCharge.refunded}`,
     );
     check(
-      ledgerOf(refundFailCustomer.id).join(",") ===
+      (await ledgerOf(refundFailCustomer.id).join(",")) ===
         "earning 2000 pending,reversal -2000 void refund_failed",
       "charge.refund.updated (failed) voids the reversal: the commission is back",
     );
@@ -1110,8 +1137,8 @@ test.describe.serial("stripe end-to-end money path", () => {
         }
       }
       try {
-        console.error(`\n-- commissions by partner and state\n${commissionSummaryDump(db)}`);
-        console.error(`\n-- payout settings\n${payoutSettingsDump(db)}`);
+        console.error(`\n-- commissions by partner and state\n${await commissionSummaryDump(db)}`);
+        console.error(`\n-- payout settings\n${await payoutSettingsDump(db)}`);
       } catch {}
     }
     await browser.close();
@@ -1125,7 +1152,7 @@ test.describe.serial("stripe end-to-end money path", () => {
       await stripe("POST", `/promotion_codes/${id}`, { active: "false" }).catch(() => {});
     // The app creates the coupon, so a run that fails early may not have recorded it yet.
     try {
-      for (const id of programCouponIdsByNamePrefix(db, RUN)) {
+      for (const id of await programCouponIdsByNamePrefix(db, RUN)) {
         if (id && !created.coupons.includes(id)) created.coupons.push(id);
       }
     } catch {

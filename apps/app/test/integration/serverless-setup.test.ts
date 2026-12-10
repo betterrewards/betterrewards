@@ -1,6 +1,6 @@
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createAuth } from "~/server/auth/auth";
 import { closeDatabase, createDatabase, type Database, runMigrations } from "~/server/db/index";
 import { users } from "~/server/db/schema/index";
@@ -60,18 +60,28 @@ describe("database setup on serverless deployments", () => {
 
   beforeAll(async () => {
     ({ db, url, drop } = await createTestDatabase({ migrate: false }));
+    await applyMigrations(db);
   });
   afterAll(async () => {
     await drop();
   });
 
+  // Ownership claims depend on nobody being owner yet: start each test ownerless.
+  beforeEach(async () => {
+    await db.delete(users);
+  });
+
   it("migrates a new database once, even from instances starting together", async () => {
-    const second = createDatabase(url, { max: 2 });
+    // Its own fresh database, so the concurrent-apply assertion does not
+    // depend on whether the shared database was already migrated.
+    const fresh = await createTestDatabase({ migrate: false });
+    const second = createDatabase(fresh.url, { max: 2 });
     try {
-      const applied = await Promise.all([applyMigrations(db), applyMigrations(second)]);
+      const applied = await Promise.all([applyMigrations(fresh.db), applyMigrations(second)]);
       expect(applied.toSorted((a, b) => a - b)).toEqual([0, MIGRATIONS.length]);
     } finally {
       await closeDatabase(second);
+      await fresh.drop();
     }
     expect(await applyMigrations(db)).toBe(0);
     // The Docker migrate command sees nothing left to do.

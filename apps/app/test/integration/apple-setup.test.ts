@@ -1,6 +1,8 @@
 import { generateKeyPairSync } from "node:crypto";
 import type { AppStoreConnectClient, AppStoreNotificationUrls } from "@betterrewards/apple-iap";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { billingProviderConfigs } from "~/server/db/schema/index";
 import {
   type AppleIapEnv,
   getAppleIapPublicView,
@@ -29,6 +31,21 @@ const pem = () =>
   generateKeyPairSync("ec", { namedCurve: "prime256v1" })
     .privateKey.export({ type: "pkcs8", format: "pem" })
     .toString();
+
+/** Saves the team key (each dependent test saves its own; order must not matter). */
+async function saveTeamKey(db: Database) {
+  const teamKey = pem();
+  await saveAppleIapConfig(db, ENV, {
+    enabled: true,
+    mode: "sandbox",
+    bundleId: "com.example.app",
+    issuerId: "issuer-uuid",
+    keyId: "TEAMKEY123",
+    privateKeyPem: teamKey,
+    actorUserId: "usr_o",
+  });
+  return teamKey;
+}
 
 /** App Store Connect with one app and its notification URLs. */
 function fakeConnect(urls: AppStoreNotificationUrls) {
@@ -67,6 +84,11 @@ describe("connecting the App Store with one Team key", () => {
 
   afterAll(async () => {
     await drop?.();
+  });
+
+  // A saved key from another test must not satisfy the missing-credentials case.
+  beforeEach(async () => {
+    await db.delete(billingProviderConfigs).where(eq(billingProviderConfigs.provider, "apple_iap"));
   });
 
   it("asks for a bundle id, an Issuer ID and the key", async () => {
@@ -119,6 +141,7 @@ describe("connecting the App Store with one Team key", () => {
   });
 
   it("lists the apps the key can see, by name", async () => {
+    await saveTeamKey(db);
     const { client } = fakeConnect(NONE);
     expect((await listAppleApps(db, ENV, { client })).map((app) => app.bundleId)).toEqual([
       "com.example.app",
@@ -127,6 +150,7 @@ describe("connecting the App Store with one Team key", () => {
   });
 
   it("reads the app's notification URLs and says which environments have none", async () => {
+    await saveTeamKey(db);
     const owned = fakeConnect({
       ...NONE,
       production: "https://api.example.com/apple",

@@ -1,11 +1,13 @@
 import { createSign, createVerify, generateKeyPairSync } from "node:crypto";
 import { createId } from "@betterrewards/core";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
   commissionEntries,
+  commissionEntryEvents,
   partners,
+  payeeDetails,
   payoutBatches,
   payoutProviderConfigs,
   payoutProviderEvents,
@@ -159,11 +161,34 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
     });
   });
 
+  // Money rows from another test (other partners' approved entries, paid payouts,
+  // leftover batches) must not leak into this test's batch: reset them per test.
   beforeEach(async () => {
     queued.length = 0;
     clearPayPalTokenCache();
     await db.delete(payoutProviderConfigs);
     await db.delete(payoutProviderEvents);
+    await db.delete(payouts);
+    await db.delete(payoutBatches);
+    // Entries are append-only; disable their guards to reset between tests.
+    const triggers = await db.execute<{ tgname: string; relname: string }>(
+      sql`select tgname, c.relname from pg_trigger tg join pg_class c on c.oid = tg.tgrelid where c.relname in ('commission_entries', 'commission_entry_events') and not tg.tgisinternal`,
+    );
+    for (const { tgname, relname } of triggers.rows) {
+      await db.execute(sql.raw(`alter table "${relname}" disable trigger "${tgname}"`));
+    }
+    try {
+      await db.delete(commissionEntryEvents);
+      await db.delete(commissionEntries);
+    } finally {
+      for (const { tgname, relname } of triggers.rows) {
+        await db.execute(sql.raw(`alter table "${relname}" enable trigger "${tgname}"`));
+      }
+    }
+    await db.delete(referrals);
+    await db.delete(payeeDetails);
+    await db.delete(partners);
+    await db.delete(users).where(eq(users.role, "partner"));
   });
 
   afterAll(async () => {

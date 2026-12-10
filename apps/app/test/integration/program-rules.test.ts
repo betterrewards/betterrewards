@@ -373,9 +373,11 @@ describe("program lifecycle, codes and insights", () => {
   });
 
   it("the default program can be archived, and takes the role back when restored", async () => {
-    const [current] = await db.select().from(programs).where(eq(programs.isDefault, true));
-    expect(current).toBeDefined();
-    const id = current?.id ?? "";
+    const id = await createProgramForTest(
+      db,
+      { ...input, name: "Default program", isDefault: true },
+      { promotions: stripe.account },
+    );
     expect(await setProgramArchived(db, stripe.account, id, true, "usr_owner", now)).toEqual({
       changed: true,
     });
