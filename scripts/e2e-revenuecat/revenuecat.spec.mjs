@@ -420,7 +420,7 @@ test.describe.serial("revenuecat end-to-end", () => {
         (await eventCount(
           referralId,
           "outcome->>'reason' = 'nothing_paid' and outcome->>'periodType' = 'TRIAL'",
-        )) === 1 && (await ledgerFor(buyer.attributionId).length) === 0,
+        )) === 1 && (await ledgerFor(buyer.attributionId)).length === 0,
         `${label}: the trial is attributed but earns nothing`,
       );
     }
@@ -517,7 +517,7 @@ test.describe.serial("revenuecat end-to-end", () => {
     const cancelledEvents = await subscriptionEvents(web.cancelled.referralId);
     check(
       (await subscriptionStatusForReferral(db, web.cancelled.referralId)) === "expired" &&
-        (await ledgerFor(web.cancelled.attributionId).length) === 0 &&
+        (await ledgerFor(web.cancelled.attributionId)).length === 0 &&
         !cancelledEvents.includes("RENEWAL"),
       `no RENEWAL and no commission; the referral ends (${cancelledEvents.join(", ")})`,
     );

@@ -442,7 +442,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     created.subscriptions.push(selfSubscription.id);
     await waitFor(
       "self-referral blocked",
-      async () => auditEventCount(db, "referral.self_blocked") !== "0",
+      async () => (await auditEventCount(db, "referral.self_blocked")) !== "0",
     );
     check(
       (await referralCountForCustomer(db, selfCustomer.id)) === "0",
@@ -540,7 +540,11 @@ test.describe.serial("stripe end-to-end money path", () => {
       .first()
       .fill(`${RUN}-transfer`);
     await owner.click('[role="dialog"] button[type="submit"]');
-    await waitFor("payout paid", async () => payoutStatusForBatch(db, batchId) === "paid", 30_000);
+    await waitFor(
+      "payout paid",
+      async () => (await payoutStatusForBatch(db, batchId)) === "paid",
+      30_000,
+    );
     check((await paidEntryCountForPartner(db, partnerId)) === "2", "both commissions paid");
     check(
       (await payoutCountForPartner(db, niaId)) === "0",
@@ -645,7 +649,7 @@ test.describe.serial("stripe end-to-end money path", () => {
       .click();
     await waitFor(
       "program archived",
-      async () => programStatusById(db, programId) === "archived",
+      async () => (await programStatusById(db, programId)) === "archived",
       15_000,
     );
     await waitFor(
@@ -745,10 +749,10 @@ test.describe.serial("stripe end-to-end money path", () => {
     for (const sub of [halSub, faySub, maxSub, upSub]) {
       await waitFor(
         `first commission for ${sub.customer}`,
-        async () => ledgerOf(sub.customer).length === 1,
+        async () => (await ledgerOf(sub.customer)).length === 1,
       );
       check(
-        (await ledgerOf(sub.customer)[0]) === "earning 1000 pending",
+        (await ledgerOf(sub.customer))[0] === "earning 1000 pending",
         `first payment: 20% of $50.00 = $10.00, pending (${sub.customer})`,
       );
     }
@@ -764,7 +768,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     for (const trial of [fayTrial, halTrial]) {
       outcome = await processed("invoice.paid", trial.firstInvoice);
       check(
-        outcome.includes("nothing_paid") && (await ledgerOf(trial.customer).length) === 0,
+        outcome.includes("nothing_paid") && (await ledgerOf(trial.customer)).length === 0,
         `the trial's $0 invoice is skipped as nothing paid (${trial.customer})`,
       );
       check(
@@ -810,17 +814,17 @@ test.describe.serial("stripe end-to-end money path", () => {
     );
     await processed("invoice.paid", halRenewal.id);
     check(
-      (await ledgerOf(halSub.customer).join(",")) === "earning 1000 pending,earning 1000 pending",
+      (await ledgerOf(halSub.customer)).join(",") === "earning 1000 pending,earning 1000 pending",
       "lifetime: the renewal earns again, attributed without a cookie",
     );
     const fayOutcome = await processed("invoice.paid", fayRenewal.id);
     check(
-      (await ledgerOf(faySub.customer).length) === 1 && fayOutcome.includes("first_payment_only"),
+      (await ledgerOf(faySub.customer)).length === 1 && fayOutcome.includes("first_payment_only"),
       "first payment only: the renewal earns nothing",
     );
     await processed("invoice.paid", maxRenewal.id);
     check(
-      (await ledgerOf(maxSub.customer).length) === 2,
+      (await ledgerOf(maxSub.customer)).length === 2,
       "2 months: a renewal inside the window earns",
     );
     await waitFor(
@@ -870,7 +874,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     await processed("invoice.paid", fayTrialPaid.id);
     check(
       fayTrialPaid.amount_paid === 5_000 &&
-        (await ledgerOf(fayTrial.customer).join(",")) === "earning 1000 pending",
+        (await ledgerOf(fayTrial.customer)).join(",") === "earning 1000 pending",
       "first payment only: the payment after the trial is the first payment and earns $10.00",
     );
     check(
@@ -887,7 +891,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     await processed("customer.subscription.deleted", halTrial.subscription);
     check(
       (await renewals(halTrial.subscription)).length === 0 &&
-        (await ledgerOf(halTrial.customer).length) === 0 &&
+        (await ledgerOf(halTrial.customer)).length === 0 &&
         (await referralCountForCustomer(db, halTrial.customer)) === "0",
       "a trial cancelled before it ends is never charged and earns nothing",
     );
@@ -900,14 +904,14 @@ test.describe.serial("stripe end-to-end money path", () => {
     await stripe("POST", "/refunds", { charge: halCharges[1].id });
     await processed("charge.refunded", halCharges[1].id);
     check(
-      (await ledgerOf(halSub.customer).join(",")) ===
+      (await ledgerOf(halSub.customer)).join(",") ===
         "earning 1000 pending,earning 1000 pending,reversal -1000 pending",
       "full refund of the renewal reverses its pending commission in full",
     );
     await stripe("POST", "/refunds", { charge: halCharges[0].id, amount: 2500 });
     await processed("charge.refunded", halCharges[0].id);
     check(
-      (await ledgerOf(halSub.customer).join(",")) ===
+      (await ledgerOf(halSub.customer)).join(",") ===
         "earning 1000 pending,earning 1000 pending,reversal -1000 pending,reversal -500 pending",
       "half refund of the first payment adds a pending -$5.00 reversal",
     );
@@ -916,7 +920,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     await stripe("DELETE", `/subscriptions/${halSub.subscription}`);
     await waitFor(
       "subscription ended",
-      async () => referralSubscriptionState(db, halSub.customer) === "canceled|true",
+      async () => (await referralSubscriptionState(db, halSub.customer)) === "canceled|true",
     );
     check(true, "customer.subscription.deleted records the cancellation on the referral");
   });
@@ -933,7 +937,7 @@ test.describe.serial("stripe end-to-end money path", () => {
       `  first commission ${await firstCommissionCreatedAt(db, maxSub.customer)}, second renewal event ${await providerCreatedAtForEvent(db, "stripe", "invoice.paid", maxSecond.id)}`,
     );
     check(
-      (await ledgerOf(maxSub.customer).length) === 2 &&
+      (await ledgerOf(maxSub.customer)).length === 2 &&
         maxOutcome.includes("fixed_duration_elapsed"),
       "2 months: a renewal after the window earns nothing",
     );
@@ -943,7 +947,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     );
     await processed("invoice.paid", faySecond.id);
     check(
-      (await ledgerOf(faySub.customer).length) === 1,
+      (await ledgerOf(faySub.customer)).length === 1,
       "first payment only: still one commission",
     );
     const fayTrialSecond = await waitFor(
@@ -952,13 +956,13 @@ test.describe.serial("stripe end-to-end money path", () => {
     );
     const fayTrialOutcome = await processed("invoice.paid", fayTrialSecond.id);
     check(
-      (await ledgerOf(fayTrial.customer).length) === 1 &&
+      (await ledgerOf(fayTrial.customer)).length === 1 &&
         fayTrialOutcome.includes("first_payment_only"),
       "first payment only, after a trial: the next renewal earns nothing",
     );
     check(
       (await renewals(halSub.subscription)).length === 1 &&
-        (await ledgerOf(halSub.customer).length) === 4,
+        (await ledgerOf(halSub.customer)).length === 4,
       "the cancelled subscription bills nothing more",
     );
     const upSecond = await waitFor(
@@ -967,7 +971,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     );
     await processed("invoice.paid", upSecond.id);
     check(
-      (await ledgerOf(upSub.customer).at(-1)) === "earning 2000 pending",
+      (await ledgerOf(upSub.customer)).at(-1) === "earning 2000 pending",
       "after the upgrade, a renewal earns 20% of the new $100.00 price",
     );
   });
@@ -1001,7 +1005,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     await processed("invoice.paid", disputed.id);
     // The test card opens its dispute within seconds, so its reversal may already follow.
     check(
-      (await ledgerOf(disputeCustomer.id)[0]) === "earning 2000 pending",
+      (await ledgerOf(disputeCustomer.id))[0] === "earning 2000 pending",
       "the $100.00 payment earns $20.00, pending",
     );
     dispute = await waitFor("dispute opened", async () => {
@@ -1012,7 +1016,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     });
     await processed("charge.dispute.created", dispute.id);
     check(
-      (await ledgerOf(disputeCustomer.id).join(",")) ===
+      (await ledgerOf(disputeCustomer.id)).join(",") ===
         "earning 2000 pending,reversal -2000 pending",
       "charge.dispute.created reverses the pending commission",
     );
@@ -1023,7 +1027,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     });
     await processed("charge.dispute.closed", dispute.id);
     check(
-      (await ledgerOf(disputeCustomer.id).join(",")) ===
+      (await ledgerOf(disputeCustomer.id)).join(",") ===
         "earning 2000 pending,reversal -2000 void dispute_won",
       "charge.dispute.closed (won) voids the reversal: the commission is back",
     );
@@ -1063,7 +1067,7 @@ test.describe.serial("stripe end-to-end money path", () => {
     const failingRefund = await stripe("POST", "/refunds", { charge: refundFailCharge.id });
     await processed("charge.refunded", refundFailCharge.id);
     check(
-      (await ledgerOf(refundFailCustomer.id).join(",")) ===
+      (await ledgerOf(refundFailCustomer.id)).join(",") ===
         "earning 2000 pending,reversal -2000 pending",
       "the refund reverses the commission in full",
     );
@@ -1085,7 +1089,7 @@ test.describe.serial("stripe end-to-end money path", () => {
       `  the charge after the failed refund: amount_refunded ${failedCharge.amount_refunded}, refunded ${failedCharge.refunded}`,
     );
     check(
-      (await ledgerOf(refundFailCustomer.id).join(",")) ===
+      (await ledgerOf(refundFailCustomer.id)).join(",") ===
         "earning 2000 pending,reversal -2000 void refund_failed",
       "charge.refund.updated (failed) voids the reversal: the commission is back",
     );
