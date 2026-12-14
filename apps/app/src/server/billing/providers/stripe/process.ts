@@ -549,7 +549,12 @@ async function handleDisputeClosed(
       (entry) => entry.sourceEventId !== null && openedIds.has(entry.sourceEventId),
     );
     if (disputeReversals.length === 0) {
-      return { result: "skipped", reason: "nothing_to_restore", entryId: earning.id };
+      return {
+        result: "skipped",
+        reason: "nothing_to_restore",
+        entryId: earning.id,
+        referralId: earning.referralId,
+      };
     }
     const ids = disputeReversals.map((entry) => entry.id);
     await voidReversals(tx, ids, "dispute_won");
@@ -568,6 +573,7 @@ async function handleDisputeClosed(
       result: "restored",
       entryId: earning.id,
       voidedReversals: ids,
+      referralId: earning.referralId,
       refunds: reversalAction(refunds),
     };
   });
@@ -594,7 +600,12 @@ async function handleRefundUpdated(deps: ProcessDeps, refund: RefundPayload): Pr
     const earning = await findEarningForUpdate(tx, paymentIntentId);
     if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
     if (earning.state === "void") {
-      return { result: "skipped", reason: "already_void", entryId: earning.id };
+      return {
+        result: "skipped",
+        reason: "already_void",
+        entryId: earning.id,
+        referralId: earning.referralId,
+      };
     }
 
     const reversals = await listReversals(tx, earning.id);
@@ -638,7 +649,12 @@ async function handleRefundUpdated(deps: ProcessDeps, refund: RefundPayload): Pr
       reversed += entry.amount;
     }
     if (voided.length === 0) {
-      return { result: "skipped", reason: "nothing_to_restore", entryId: earning.id };
+      return {
+        result: "skipped",
+        reason: "nothing_to_restore",
+        entryId: earning.id,
+        referralId: earning.referralId,
+      };
     }
     await voidReversals(tx, voided, `refund_${refund.status}`);
 
@@ -656,6 +672,7 @@ async function handleRefundUpdated(deps: ProcessDeps, refund: RefundPayload): Pr
       result: "restored",
       entryId: earning.id,
       voidedReversals: voided,
+      referralId: earning.referralId,
       refunds: reversalAction(again),
     };
   });

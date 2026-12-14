@@ -238,7 +238,9 @@ describe("RevenueCat billing end-to-end", () => {
       }),
     });
     expect(refundRes.status).toBe(200);
-    expect(await refundRes.json()).toMatchObject({ outcome: { result: "voided" } });
+    expect(await refundRes.json()).toMatchObject({
+      outcome: { result: "voided", referralId: entry1!.referralId },
+    });
     const [voidedEntry] = await db
       .select()
       .from(commissionEntries)
@@ -266,8 +268,13 @@ describe("RevenueCat billing end-to-end", () => {
       }),
     });
     expect(lateRefundRes.status).toBe(200);
+    // The skipped (Q4) outcome still names the referral, so event queries by referral find it.
     expect(await lateRefundRes.json()).toMatchObject({
-      outcome: { result: "skipped", reason: "frozen_after_approval" },
+      outcome: {
+        result: "skipped",
+        reason: "frozen_after_approval",
+        referralId: entry1!.referralId,
+      },
     });
 
     // 7. EXPIRATION marks referral ended

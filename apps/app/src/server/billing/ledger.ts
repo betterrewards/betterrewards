@@ -394,7 +394,12 @@ export async function applyReversal(
     voidWhenFull: input.voidWhenFull,
   });
   if (plan.action === "none") {
-    return { result: "skipped", reason: plan.reason, entryId: earning.id };
+    return {
+      result: "skipped",
+      reason: plan.reason,
+      entryId: earning.id,
+      referralId: earning.referralId,
+    };
   }
   if (plan.action === "reverse") {
     await tx.insert(commissionEntries).values({
@@ -402,7 +407,12 @@ export async function applyReversal(
       programId: earning.programId,
       sourceEventId: input.eventId,
     });
-    return { result: "reversed", entryId: plan.entry.id, amount: plan.entry.amount };
+    return {
+      result: "reversed",
+      entryId: plan.entry.id,
+      amount: plan.entry.amount,
+      referralId: earning.referralId,
+    };
   }
   await tx
     .update(commissionEntries)
@@ -410,7 +420,7 @@ export async function applyReversal(
     .where(
       and(inArray(commissionEntries.id, plan.entryIds), eq(commissionEntries.state, "pending")),
     );
-  return { result: "voided", entryIds: plan.entryIds };
+  return { result: "voided", entryIds: plan.entryIds, referralId: earning.referralId };
 }
 
 /** Reversals still counted (pending or approved, not paid out). */

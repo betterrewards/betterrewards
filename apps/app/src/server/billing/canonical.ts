@@ -470,11 +470,21 @@ export async function applyCanonicalBillingEvent(input: {
         (entry) => entry.sourceEventId !== null && refundIds.has(entry.sourceEventId),
       );
       if (reversals.length === 0) {
-        return { result: "skipped", reason: "nothing_to_restore", entryId: earning.id };
+        return {
+          result: "skipped",
+          reason: "nothing_to_restore",
+          entryId: earning.id,
+          referralId: earning.referralId,
+        };
       }
       const ids = reversals.map((entry) => entry.id);
       await voidReversals(tx, ids, "refund_reversed");
-      return { result: "restored", entryId: earning.id, voidedReversals: ids };
+      return {
+        result: "restored",
+        entryId: earning.id,
+        voidedReversals: ids,
+        referralId: earning.referralId,
+      };
     });
     return { ...outcome, ...event.extraOutcome };
   }
