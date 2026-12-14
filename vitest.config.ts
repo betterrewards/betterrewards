@@ -27,6 +27,7 @@ export default defineConfig({
       include: [
         "apps/app/src/server/**/*.ts",
         "apps/app/src/lib/**/*.ts",
+        "apps/app/src/components/**/*.{ts,tsx}",
         "apps/worker/src/**/*.ts",
         "packages/*/src/**/*.ts",
         "plugins/*/*/src/**/*.ts",
@@ -40,16 +41,18 @@ export default defineConfig({
         // worker-jobs runs instead of unit tests.
         "apps/worker/src/index.ts",
       ],
-      // Baselines on this logic-only denominator: lines 75.0, statements 73.2,
-      // branches 67.41, functions 70.43; packages/core 100% lines, protocol 98.7%,
-      // plugins/billing 91.3%, server/services 83.8%, server/billing 74.2%. Global and
-      // per-area thresholds sit just below those numbers so coverage can only ratchet up;
+      // Baselines on this denominator (logic + components): lines 64.55, statements
+      // 62.83, branches 55.59, functions 54.0; packages/core 100% lines, protocol 98.7%,
+      // plugins/billing 91.3%, server/services 83.8%, server/billing 74.5%, components
+      // 9.7% (interactive logic only; pages are covered by e2e/app). Global and per-area
+      // thresholds sit just below those numbers so coverage can only ratchet up;
       // raise them as the suite grows, never lower them to make a run pass.
       thresholds: {
-        lines: 74,
-        statements: 72,
-        branches: 66,
-        functions: 69,
+        lines: 63,
+        statements: 61,
+        branches: 54,
+        functions: 52,
+        "apps/app/src/components/**": { lines: 8, branches: 5 },
         "packages/core/**": { lines: 95, branches: 90, statements: 95, functions: 95 },
         "packages/protocol/**": { lines: 90, branches: 75 },
         "packages/sdk/**": { lines: 90 },

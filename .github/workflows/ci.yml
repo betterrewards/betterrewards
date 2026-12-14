@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# One run per PR branch: a new push supersedes the previous run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest

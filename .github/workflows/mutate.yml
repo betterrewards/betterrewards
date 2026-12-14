@@ -1,0 +1,31 @@
+name: Mutation testing
+
+# Weekly score check for the pure rules core (packages/core): line coverage there reads
+# 100%, so mutation score is the signal that assertions pin behaviour. The break
+# threshold lives in stryker.config.mjs; a falling score fails this job and is as
+# actionable as a coverage regression.
+on:
+  schedule:
+    - cron: "37 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-testing
+  cancel-in-progress: false
+
+jobs:
+  mutate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm mutate

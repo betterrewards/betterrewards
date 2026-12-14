@@ -89,6 +89,21 @@ const flaky500Fetch: typeof fetch = async (input) => {
   return Response.json({ message: "Upstream gateway timeout" }, { status: 504 });
 };
 
+function wiseWebhookKeys() {
+  const keys = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+  const sign = (body: string) => {
+    const s = createSign("RSA-SHA256");
+    s.update(body, "utf8");
+    s.end();
+    return s.sign(keys.privateKey, "base64");
+  };
+  return { keys, sign };
+}
+
 describe("PayPal & Wise API payouts and dynamic partner channels", () => {
   let db: Database;
   let drop: () => Promise<void>;
@@ -711,21 +726,6 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
     return { exec, bankSubmitted, alipaySubmitted };
   }
 
-  function wiseWebhookKeys() {
-    const keys = generateKeyPairSync("rsa", {
-      modulusLength: 2048,
-      publicKeyEncoding: { type: "spki", format: "pem" },
-      privateKeyEncoding: { type: "pkcs8", format: "pem" },
-    });
-    const sign = (body: string) => {
-      const s = createSign("RSA-SHA256");
-      s.update(body, "utf8");
-      s.end();
-      return s.sign(keys.privateKey, "base64");
-    };
-    return { keys, sign };
-  }
-
   async function wiseWebhookDeps(s: Awaited<ReturnType<typeof seedWiseBatch>>) {
     const { keys } = wiseWebhookKeys();
     return {
@@ -823,9 +823,6 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
     const s = await seedWiseBatch();
     const { bankSubmitted } = await submitWiseBatch(s);
     const { deps, keys } = await wiseWebhookDeps(s);
-    const { sign } = wiseWebhookKeys();
-    void sign;
-    const _unused = keys;
     const body = JSON.stringify({
       event_type: "transfers#state-change",
       data: {
@@ -836,7 +833,7 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
     const signer = createSign("RSA-SHA256");
     signer.update(body, "utf8");
     signer.end();
-    const signature = signer.sign(_unused.privateKey, "base64");
+    const signature = signer.sign(keys.privateKey, "base64");
     const req = new Request("https://app.example.com/api/webhooks/payouts/wise", {
       method: "POST",
       headers: { "x-delivery-id": "del-bank-paid", "x-signature-sha256": signature },

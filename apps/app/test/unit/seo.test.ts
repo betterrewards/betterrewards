@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRobotsTxt, buildSitemapXml } from "../src/server/seo";
+import { buildRobotsTxt, buildSitemapXml } from "../../src/server/seo";
 
 describe("SEO helpers", () => {
   it("builds robots.txt allowing public pages and pointing to sitemap.xml", () => {

@@ -1,3 +1,4 @@
+import { assert, constantFrom, integer, property } from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   CLICK_METADATA_KEY,
@@ -9,6 +10,38 @@ import {
   parseMajorUnits,
   VIA_QUERY_PARAM,
 } from "../src/index";
+
+describe("round-trip properties", () => {
+  it("format then parse returns the amount for every exponent class", () => {
+    assert(
+      property(
+        integer({ min: 0, max: 999_999_999 }),
+        constantFrom("usd", "eur", "jpy", "krw", "kwd", "bhd"),
+        (amount, currency) => {
+          expect(parseMajorUnits(formatMinorUnits(amount, currency), currency)).toBe(amount);
+        },
+      ),
+    );
+  });
+
+  it("parse then format normalizes to the canonical major form", () => {
+    assert(
+      property(integer({ min: 0, max: 999_999 }), integer({ min: 0, max: 99 }), (whole, frac) => {
+        const text = `${whole}.${String(frac).padStart(2, "0")}`;
+        expect(formatMinorUnits(parseMajorUnits(text, "usd")!, "usd")).toBe(text);
+      }),
+    );
+  });
+
+  it("exponent is case-insensitive and stable", () => {
+    assert(
+      property(constantFrom("usd", "jpy", "kwd", "eur"), (c) => {
+        expect(currencyExponent(c.toUpperCase())).toBe(currencyExponent(c));
+        expect(normalizeCurrency(` ${c.toUpperCase()} `)).toBe(c);
+      }),
+    );
+  });
+});
 
 describe("normalizeCurrency", () => {
   it("trims and lowercases", () => {

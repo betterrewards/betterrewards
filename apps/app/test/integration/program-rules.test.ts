@@ -257,21 +257,21 @@ describe("program lifecycle, codes and insights", () => {
 
   it("the sweep closes programs past their end date", async () => {
     // End dates are validated against the wall clock, so this sweep runs on real now.
-    const now = new Date();
+    const wallNow = new Date();
     const programId = await createProgramForTest(
       db,
       {
         ...input,
         name: "Timed",
         discount: { bps: 1000, duration: "once", months: null },
-        endsAt: new Date(now.getTime() + DAY),
+        endsAt: new Date(wallNow.getTime() + DAY),
       },
       { promotions: stripe.account },
     );
     await db.update(programs).set({ networkListed: true }).where(eq(programs.id, programId));
     const partner = await approvedPartner(programId, "timed@example.com");
-    const after = new Date(now.getTime() + 2 * DAY);
-    expect((await listingsToPublish(db, now)).map((row) => row.programId)).toContain(programId);
+    const after = new Date(wallNow.getTime() + 2 * DAY);
+    expect((await listingsToPublish(db, wallNow)).map((row) => row.programId)).toContain(programId);
     expect((await listingsToPublish(db, after)).map((row) => row.programId)).not.toContain(
       programId,
     );
@@ -294,7 +294,7 @@ describe("program lifecycle, codes and insights", () => {
       updateProgram(
         db,
         programId,
-        { ...input, name: "Timed", endsAt: new Date(now.getTime() - DAY) },
+        { ...input, name: "Timed", endsAt: new Date(wallNow.getTime() - DAY) },
         "usr_owner",
       ),
     ).rejects.toMatchObject({ code: "invalid_end_date" });

@@ -5,7 +5,7 @@ cannot catch its failures; no layer repeats the one below it.
 
 | Layer | Where | What it proves |
 |---|---|---|
-| Unit | `packages/*/test`, `plugins/*/test`, `apps/worker/test` | Pure rules, schemas, signing, provider API clients. Fast, no I/O. |
+| Unit | `packages/*/test`, `plugins/*/test`, `apps/worker/test`, `apps/app/test/unit` | Pure rules, schemas, signing, provider API clients. Fast, no I/O. Money/currency conversions also carry fast-check property tests (round-trips). |
 | DB | `apps/app/test/db` | Schema, constraints and ledger triggers against real Postgres. |
 | Integration | `apps/app/test/integration` | Service flows end to end in-process: signed webhooks through the real ingest/process path, fake provider gateways, real ledger writes. |
 | Component | `apps/app/test/components` | Interactive components in jsdom with Testing Library, found by role and label with the real English messages: what they show, what they send, what they refuse. Server functions are mocked at their module. |
@@ -87,20 +87,23 @@ on failure, cleanup).
 ## Coverage
 
 `pnpm test:coverage` enforces the thresholds in `vitest.config.ts`. The denominator is
-the logic layer (server, lib, packages, plugins, worker) over **all** source files, not
-only imported ones — an untested new module lowers the number. Presentation
-(components/routes) is excluded: it is covered by the component tests
-(`apps/app/test/components`) for interactive logic and by the browser suite (`e2e/app`,
-on every PR) for the pages, which vitest coverage cannot see.
+the logic layer plus components (server, lib, components, packages, plugins, worker)
+over **all** source files, not only imported ones — an untested new module lowers the
+number. Routes/pages stay excluded: they are covered by the browser suite (`e2e/app`, on
+every PR), whose coverage vitest cannot see. Components have their own ratchet glob
+(starting at lines 8 / branches 5; interactive logic only, most of the directory is
+presentational shells).
 
 Thresholds are a ratchet: they sit just below the measured baseline and may only be
 raised as coverage grows. Never lower a threshold to make a run pass — add the missing
 test instead.
 
 For the pure rules core, line coverage alone is a weak signal (it reads 100%), so
-`pnpm mutate` runs Stryker against `packages/core` on demand. The score when this was
-wired up is 92.74% (642 killed of 730 mutants); treat a falling score like a coverage
-regression. It is not a CI gate — it takes jobs-minutes the hermetic suite does not.
+`pnpm mutate` runs Stryker against `packages/core`. The score when this was wired up is
+92.74% (676 killed of 730 mutants). A weekly scheduled workflow
+(`.github/workflows/mutate.yml`) re-runs it with the break threshold from
+`stryker.config.mjs`; it is not a PR gate — it takes jobs-minutes the hermetic suite
+does not.
 
 ## Recorded fixtures
 

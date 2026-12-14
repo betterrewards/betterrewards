@@ -28,7 +28,6 @@ import { revenueCatEvent } from "../fixtures/events";
 
 const AUTH_SECRET = "r".repeat(32);
 const WEBHOOK_SECRET = "rc_wh_test_secret_123456";
-const NOW = new Date("2026-06-10T08:00:00.000Z");
 
 const BASE_ENV: RevenueCatEnv = {
   AUTH_SECRET,
@@ -36,19 +35,6 @@ const BASE_ENV: RevenueCatEnv = {
   REVENUECAT_WEBHOOK_SECRET: undefined,
   REVENUECAT_MODE: undefined,
 };
-
-function rcRequest(
-  event: Record<string, unknown>,
-  authHeader: string | null = `Bearer ${WEBHOOK_SECRET}`,
-): Request {
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  if (authHeader !== null) headers.authorization = authHeader;
-  return new Request("https://rewards.example.com/api/webhooks/billing/revenuecat", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ api_version: "1.0", event }),
-  });
-}
 
 describe("RevenueCat billing end-to-end", () => {
   let db: Database;

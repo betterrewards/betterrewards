@@ -7,7 +7,7 @@ import { en, zh } from "~/i18n/messages";
 // These checks replace prose in AGENTS.md/CONTRIBUTING.md. Each one fails with the action to take,
 // so a new contributor (human or agent) learns the rule from the failure rather than a document.
 
-const root = fileURLToPath(new URL("../../../", import.meta.url));
+const root = fileURLToPath(new URL("../../../../", import.meta.url));
 
 function walk(dir: string, filter: (path: string) => boolean): string[] {
   const out: string[] = [];

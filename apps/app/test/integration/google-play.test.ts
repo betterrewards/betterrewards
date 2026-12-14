@@ -47,7 +47,6 @@ import { rtdnVoidedRequest, rtdnRequest as rtdnEvent } from "../fixtures/events"
 const AUTH_SECRET = "g".repeat(32);
 const PACKAGE_NAME = "com.hardhackerlabs.murmur";
 const WEBHOOK_TOKEN = "gplay_secret_token_123";
-const NOW = new Date("2026-06-10T08:00:00.000Z");
 
 /** Google's Money: whole units and nanos. */
 const usd = (units: string, nanos = 0) => ({ currencyCode: "USD", units, nanos });

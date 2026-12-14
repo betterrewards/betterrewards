@@ -926,7 +926,7 @@ describe("Apple App Store IAP end-to-end", () => {
     });
     const now = NOW;
     const day = 86_400_000;
-    const at = (offsetDays: number) => now.getTime() + offsetDays * day;
+    const offsetMs = (offsetDays: number) => now.getTime() + offsetDays * day;
     // The app's own user id, which it passes to StoreKit as appAccountToken itself.
     const userUuid = "5c6f0d8e-3b1a-4c2d-9e8f-7a6b5c4d3e2f";
     const otid = "2000000600000001";
@@ -959,11 +959,14 @@ describe("Apple App Store IAP end-to-end", () => {
       await bindMobileAttributionToken(db, { platform: "ios", externalAccountId, clickId });
       await db
         .update(clicks)
-        .set({ createdAt: new Date(at(offsetDays)) })
+        .set({ createdAt: new Date(now.getTime() + offsetDays * 86_400_000) })
         .where(eq(clicks.id, clickId));
       await db
         .update(mobileAttributionTokens)
-        .set({ createdAt: new Date(at(offsetDays)), updatedAt: new Date(at(offsetDays)) })
+        .set({
+          createdAt: new Date(now.getTime() + offsetDays * 86_400_000),
+          updatedAt: new Date(now.getTime() + offsetDays * 86_400_000),
+        })
         .where(eq(mobileAttributionTokens.externalAccountId, externalAccountId));
     }
     async function referralOf(customerKey: string) {
@@ -981,8 +984,8 @@ describe("Apple App Store IAP end-to-end", () => {
         transactionId: "2000000600000001",
         originalTransactionId: otid,
         transactionReason: "PURCHASE",
-        purchaseDate: at(-20),
-        originalPurchaseDate: at(-20),
+        purchaseDate: offsetMs(-20),
+        originalPurchaseDate: offsetMs(-20),
       }),
     ).toMatchObject({ result: "earned", decision: "new_click" });
     expect((await referralOf(`apple:${otid}`))?.partnerId).toBe(alice.partnerId);
@@ -995,8 +998,8 @@ describe("Apple App Store IAP end-to-end", () => {
         transactionId: "2000000600000002",
         originalTransactionId: otid,
         transactionReason: "RENEWAL",
-        purchaseDate: at(-10),
-        originalPurchaseDate: at(-20),
+        purchaseDate: offsetMs(-10),
+        originalPurchaseDate: offsetMs(-20),
       }),
     ).toMatchObject({ result: "earned", decision: "existing" });
     expect((await referralOf(`apple:${otid}`))?.partnerId).toBe(alice.partnerId);
@@ -1007,8 +1010,8 @@ describe("Apple App Store IAP end-to-end", () => {
         transactionId: "2000000600000002",
         originalTransactionId: otid,
         transactionReason: "RENEWAL",
-        purchaseDate: at(-10),
-        originalPurchaseDate: at(-20),
+        purchaseDate: offsetMs(-10),
+        originalPurchaseDate: offsetMs(-20),
       }),
     ).toMatchObject({ result: "subscription_ended" });
     const bob = await seedPartnerAndClick("rcbob");
@@ -1018,8 +1021,8 @@ describe("Apple App Store IAP end-to-end", () => {
         transactionId: "2000000600000003",
         originalTransactionId: otid,
         transactionReason: "PURCHASE",
-        purchaseDate: at(0) + 60_000,
-        originalPurchaseDate: at(-20),
+        purchaseDate: offsetMs(0) + 60_000,
+        originalPurchaseDate: offsetMs(-20),
       }),
     ).toMatchObject({ result: "earned", decision: "reattributed_click" });
     const bobReferral = await referralOf(`apple:${otid}`);
@@ -1044,8 +1047,8 @@ describe("Apple App Store IAP end-to-end", () => {
         transactionId: "2000000600000004",
         originalTransactionId: otid,
         transactionReason: "RENEWAL",
-        purchaseDate: at(0) + 2 * 60_000,
-        originalPurchaseDate: at(-20),
+        purchaseDate: offsetMs(0) + 2 * 60_000,
+        originalPurchaseDate: offsetMs(-20),
       }),
     ).toMatchObject({ result: "earned", decision: "existing", referralId: bobReferral?.id });
 
@@ -1055,14 +1058,14 @@ describe("Apple App Store IAP end-to-end", () => {
     const lateTx = {
       appAccountToken: lateUser,
       originalTransactionId: lateOtid,
-      originalPurchaseDate: at(-5),
+      originalPurchaseDate: offsetMs(-5),
     };
     expect(
       await notify("SUBSCRIBED", "INITIAL_BUY", {
         ...lateTx,
         transactionId: lateOtid,
         transactionReason: "PURCHASE",
-        purchaseDate: at(-5),
+        purchaseDate: offsetMs(-5),
       }),
     ).toMatchObject({ result: "unattributed", reason: "no_signal" });
     const dave = await seedPartnerAndClick("rcdave");
@@ -1072,7 +1075,7 @@ describe("Apple App Store IAP end-to-end", () => {
         ...lateTx,
         transactionId: "2000000700000002",
         transactionReason: "RENEWAL",
-        purchaseDate: at(0) + 60_000,
+        purchaseDate: offsetMs(0) + 60_000,
       }),
     ).toMatchObject({ result: "unattributed", reason: "click_after_purchase" });
   });

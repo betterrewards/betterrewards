@@ -3,7 +3,7 @@ import {
   FALLBACK_ESTIMATE_PRICE,
   pickDefaultEstimatePrice,
   type PriceCandidate,
-} from "../src/server/services/public-pages";
+} from "../../src/server/services/public-pages";
 
 const makePrice = (overrides: Partial<PriceCandidate> = {}): PriceCandidate => ({
   productId: "prod_a",

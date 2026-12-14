@@ -1,7 +1,7 @@
 import { billingProviderSchema } from "@betterrewards/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import { createTestDatabase } from "./helpers/test-db";
+import { createTestDatabase } from "../helpers/test-db";
 import {
   BILLING_PROVIDER_PREFERENCE,
   billingProviderInfo,
