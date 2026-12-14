@@ -1,67 +1,22 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 import { inject } from "vitest";
 import { closeDatabase, createDatabase, type Database, runMigrations } from "~/server/db/index";
 
-declare module "vitest" {
-  interface ProvidedContext {
-    testDatabaseUrl: string;
-  }
-}
-
 export const MIGRATIONS_FOLDER = fileURLToPath(
   new URL("../../src/server/db/migrations", import.meta.url),
 );
 
 /**
- * Integration tests need a Postgres server. CI sets TEST_DATABASE_URL to its service
- * container; locally test/global-setup.ts starts a throwaway Docker Postgres and provides
- * the URL through Vitest's inject channel, so the suite never silently skips.
- *
- * Resolved lazily at database-creation time, not at import time: test-file collection can
- * run in a worker spawned before global setup finished, so an import-time read races it
- * and randomly skips suites. Missing URL is a loud failure, never a skip.
+ * The Postgres server integration tests create their databases on: TEST_DATABASE_URL in CI
+ * (a service container), otherwise the one test/global-setup.ts started and provided. A
+ * missing URL is a loud failure, never a skip.
  */
-let resolvedTestDatabaseUrl: string | undefined;
-function resolveTestDatabaseUrlOnce(): string | undefined {
-  if (resolvedTestDatabaseUrl) return resolvedTestDatabaseUrl;
-  if (process.env.TEST_DATABASE_URL) {
-    resolvedTestDatabaseUrl = process.env.TEST_DATABASE_URL;
-    return resolvedTestDatabaseUrl;
-  }
-  // Workers spawned before global setup finished miss both process.env and provide();
-  // the setup's handoff file is written by setup before it completes.
-  try {
-    const fromFile = readFileSync(join(tmpdir(), "betterrewards-test-pg-url"), "utf8").trim();
-    if (fromFile) resolvedTestDatabaseUrl = fromFile;
-  } catch {
-    // No handoff file yet (setup still starting the container).
-  }
-  if (resolvedTestDatabaseUrl) return resolvedTestDatabaseUrl;
-  try {
-    resolvedTestDatabaseUrl = inject("testDatabaseUrl");
-  } catch {
-    return undefined;
-  }
-  return resolvedTestDatabaseUrl;
-}
-
-/**
- * Waits (briefly) for global setup to publish the URL: a worker can reach its first
- * beforeAll while setup is still starting the container, and failing that race is worse
- * than waiting for it.
- */
-async function resolveTestDatabaseUrl(): Promise<string | undefined> {
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const url = resolveTestDatabaseUrlOnce();
-    if (url) return url;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  return resolveTestDatabaseUrlOnce();
+function testDatabaseUrl(): string {
+  return process.env.TEST_DATABASE_URL ?? inject("testDatabaseUrl");
 }
 
 const TEMPLATE_LOCK_KEY = 884_210_917;
@@ -155,22 +110,17 @@ export async function createTestDatabase(options: { migrate?: boolean } = {}): P
   url: string;
   drop: () => Promise<void>;
 }> {
-  const testDatabaseUrl = await resolveTestDatabaseUrl();
-  if (!testDatabaseUrl) {
-    throw new Error(
-      "No test database URL: set TEST_DATABASE_URL or run via the app Vitest project (its global setup provides one, starting Docker Postgres when needed).",
-    );
-  }
+  const adminUrl = testDatabaseUrl();
   const name = `br_test_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
 
   if (options.migrate === false) {
-    const admin = new Client({ connectionString: testDatabaseUrl });
+    const admin = new Client({ connectionString: adminUrl });
     await admin.connect();
     await admin.query(`CREATE DATABASE "${name}"`);
     await admin.end();
   } else {
-    const templateName = await ensureTemplateDatabase(testDatabaseUrl);
-    const admin = new Client({ connectionString: testDatabaseUrl });
+    const templateName = await ensureTemplateDatabase(adminUrl);
+    const admin = new Client({ connectionString: adminUrl });
     await admin.connect();
     try {
       await cloneFromTemplate(admin, name, templateName);
@@ -179,7 +129,7 @@ export async function createTestDatabase(options: { migrate?: boolean } = {}): P
     }
   }
 
-  const url = withDatabaseName(testDatabaseUrl, name);
+  const url = withDatabaseName(adminUrl, name);
   const db = createDatabase(url, { max: 4 });
 
   return {
@@ -187,7 +137,7 @@ export async function createTestDatabase(options: { migrate?: boolean } = {}): P
     url,
     drop: async () => {
       await closeDatabase(db);
-      const cleanup = new Client({ connectionString: testDatabaseUrl });
+      const cleanup = new Client({ connectionString: adminUrl });
       await cleanup.connect();
       try {
         await cleanup.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);

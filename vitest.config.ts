@@ -1,12 +1,18 @@
 import { defineConfig } from "vitest/config";
 
 // One root config; each workspace is a Vitest project so `pnpm test` runs everything once.
+// In GitHub Actions: failures are annotated on the PR's lines (github-actions) and a JUnit
+// report is written for the job's artifact; locally only the default console output.
+const ci = process.env.GITHUB_ACTIONS === "true";
+
 export default defineConfig({
   test: {
     projects: ["packages/*", "plugins/*/*/vitest.config.ts", "apps/worker", "apps/app"],
+    reporters: ci ? ["default", "github-actions", "junit"] : ["default"],
+    outputFile: { junit: "reports/vitest-junit.xml" },
     coverage: {
       provider: "v8",
-      reporter: ["text-summary", "json-summary"],
+      reporter: ["text-summary", "json-summary", "html"],
       // Count every logic-layer source file, not only the ones a test happened to import,
       // so a new untested module lowers the number instead of hiding outside the
       // denominator. Presentation (components/routes) is excluded: it is covered by the

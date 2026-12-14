@@ -14,6 +14,10 @@ minimumReleaseAgeExclude:
 allowBuilds:
   # esbuild (via drizzle-kit) ships prebuilt binaries as optional deps; its install script is not needed.
   esbuild: false
+  # Testcontainers (test-only, via dockerode): optional native speedups; the pure-JS paths work.
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
   # workerd (via wrangler, for the Cloudflare build) also ships prebuilt binaries as optional deps.
   workerd: false
 overrides:

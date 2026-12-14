@@ -29,9 +29,15 @@ pnpm verify         # typecheck + lint + test
 ```
 
 `pnpm test` needs a Postgres. CI provides one as a service container via
-`TEST_DATABASE_URL`; locally `apps/app/test/global-setup.ts` starts a throwaway Docker
-Postgres and sets the variable when it is unset, and fails fast with instructions when
-Docker is unavailable. Database-backed suites must never silently skip in a default run.
+`TEST_DATABASE_URL`; otherwise `apps/app/test/global-setup.ts` starts one with
+Testcontainers (random port, own container per run, reaped even if the run is killed) and
+hands its URL to the workers through Vitest's `provide`/`inject`. Without Docker the run
+fails with instructions. Database-backed suites must never silently skip in a default run.
+
+There is no global test timeout beyond Vitest's defaults: a test that needs more sets its
+own (`it(name, fn, ms)`), which keeps slow tests visible. In GitHub Actions failures are
+annotated on the PR and a JUnit report plus the HTML coverage report are uploaded as the
+`vitest-reports` artifact.
 
 Live runs need real sandbox credentials and a Chrome binary (`CHROMIUM`); each
 `scripts/e2e-*/ci.sh` is self-contained (compose stack, logs on failure, cleanup).

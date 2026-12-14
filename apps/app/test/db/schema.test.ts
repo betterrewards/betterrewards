@@ -269,7 +269,13 @@ describe("database schema", () => {
     });
 
     it("keeps the transition log append-only", async () => {
-      expect(await pgErrorCode(db.delete(commissionEntryEvents))).toBe("23001");
+      // Its own entry, so the log has a row to refuse whatever ran before (row triggers).
+      await db.insert(commissionEntries).values(earning("ent_log", "pi_log"));
+      const ownLog = eq(commissionEntryEvents.entryId, "ent_log");
+      expect(await pgErrorCode(db.delete(commissionEntryEvents).where(ownLog))).toBe("23001");
+      expect(
+        await pgErrorCode(db.update(commissionEntryEvents).set({ reason: "edited" }).where(ownLog)),
+      ).toBe("23001");
     });
   });
 });

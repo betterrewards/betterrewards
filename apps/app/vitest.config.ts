@@ -17,9 +17,6 @@ export default defineProject({
     // Vitest also requires a unique groupOrder when projects disagree on maxWorkers.
     sequence: { shuffle: true, groupOrder: 1 },
     include: ["test/**/*.test.ts"],
-    // DB-backed flows against a fresh Postgres legitimately exceed the 5s default
-    // under parallel load; recorded replay sets its own longer timeouts.
-    testTimeout: 30_000,
     // Provides a throwaway Postgres when TEST_DATABASE_URL is unset (see the file).
     globalSetup: ["./test/global-setup.ts"],
   },

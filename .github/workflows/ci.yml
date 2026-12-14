@@ -80,6 +80,15 @@ jobs:
       - run: pnpm lint
       # Coverage thresholds live in vitest.config.ts; this step fails if coverage regresses.
       - run: pnpm test:coverage
+      - name: Test and coverage reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-reports
+          path: |
+            reports/
+            coverage/
+          if-no-files-found: ignore
 
   secrets:
     runs-on: ubuntu-latest
