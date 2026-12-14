@@ -36,6 +36,8 @@ on:
       - "apps/app/src/routes/api/webhooks/google-play.ts"
       - "apps/app/src/routes/api/track/conversion.ts"
       - "scripts/e2e-google-play/**"
+      - "e2e/api/google-play.sandbox.test.ts"
+      - "e2e/api/vitest.config.ts"
       - "scripts/_lib/**"
       - ".github/workflows/e2e-google-play.yml"
 
@@ -81,7 +83,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run Google Play E2E
         if: steps.key.outputs.present == 'true' && env.TASK == 'check'
-        run: pnpm exec playwright test --config scripts/e2e-google-play/playwright.config.ts
+        run: pnpm test:sandbox google-play
       - name: Readiness probe for the lifecycle run (read-only)
         if: steps.key.outputs.present == 'true' && env.TASK == 'check'
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/probe.ts

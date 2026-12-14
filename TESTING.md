@@ -9,6 +9,7 @@ cannot catch its failures; no layer repeats the one below it.
 | DB | `apps/app/test/db` | Schema, constraints and ledger triggers against real Postgres. |
 | Integration | `apps/app/test/integration` | Service flows end to end in-process: signed webhooks through the real ingest/process path, fake provider gateways, real ledger writes. |
 | Recorded replay | `apps/app/test/recorded` | Provider lifecycles recorded from real sandboxes replayed hermetically — in order, duplicated, and shuffled — reaching the same ledger. |
+| Sandbox API | `e2e/api` | The provider clients (Apple, Google Play, PayPal, Wise) against the real sandboxes: a Vitest project, `pnpm test:sandbox <name>`, run by the e2e-* workflows with credentials. |
 | Live smoke | `scripts/e2e-*` | The same money paths against real provider sandboxes and a real browser. Path-gated on push and scheduled weekly, so upstream API/SDK changes surface early. These are smoke checks against the outside world, **not** the merge gate; the layers above are. |
 
 The browser journeys (onboarding, Stripe, RevenueCat) run as Playwright Test suites —
@@ -16,9 +17,9 @@ The browser journeys (onboarding, Stripe, RevenueCat) run as Playwright Test sui
 describe, because each is a single stateful flow against one compose stack: phases are
 separate test cases (own reporting/retries) sharing server-side state by design. The
 Apple/Google lifecycle scripts are interactive device harnesses (a human tester buys on a
-device while the script follows provider notifications), and the payouts scripts are
-API-only clients; neither is a browser suite, so they stay standalone drivers using the
-shared helpers in `scripts/_lib`.
+device while the script follows provider notifications); they stay standalone drivers using
+the shared helpers in `scripts/_lib`. Everything under `e2e/` is TypeScript and part of
+`pnpm typecheck` (`e2e/tsconfig.json`).
 
 ## Running
 

@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+import { beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import {
   createGooglePlayClient,
@@ -16,12 +16,10 @@ import {
 // Optional env vars:
 //   GOOGLE_PLAY_TEST_PURCHASE_TOKEN   - a real License Testing subscription purchaseToken to verify getSubscriptionV2()
 
-import { test } from "@playwright/test";
-
-test.describe.serial("google play sandbox checks", () => {
+describe("google play sandbox checks", () => {
   let client: ReturnType<typeof createGooglePlayClient>;
   let packageName: string;
-  test.beforeAll(async () => {
+  beforeAll(async () => {
     packageName = process.env.GOOGLE_PLAY_PACKAGE_NAME?.trim() ?? "";
     const saFile = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_FILE?.trim();
     const rawJson =
@@ -37,32 +35,31 @@ test.describe.serial("google play sandbox checks", () => {
     const serviceAccount = parseGooglePlayServiceAccountJson(rawJson);
     client = createGooglePlayClient({ packageName, serviceAccount });
   });
-  test("verifies service account credentials", async () => {
+  it("verifies service account credentials", async () => {
     console.info(
       `[gplay-e2e] 1. Verifying Service Account OAuth2 & Play Console permissions for ${packageName}...`,
     );
     const auth = await client.verifyCredentials();
-    assert.equal(auth.authenticated, true);
+    expect(auth.authenticated).toBe(true);
     console.info(`[gplay-e2e]    Authenticated for ${auth.packageName}`);
   });
-  test("lists voided purchases", async () => {
+  it("lists voided purchases", async () => {
     console.info(
       "[gplay-e2e] 2. Polling purchases.voidedpurchases.list?type=1 (subscriptions + one-time)...",
     );
     const voided = await client.listVoidedPurchases?.({ type: 1, maxResults: 5 });
-    assert.ok(voided && Array.isArray(voided.voidedPurchases), "Expected voidedPurchases array");
-    console.info(`[gplay-e2e]    Received ${voided.voidedPurchases.length} voided purchase(s)`);
-  });
-  test("fetches a test subscription when one is configured", async () => {
-    test.skip(
-      !process.env.GOOGLE_PLAY_TEST_PURCHASE_TOKEN?.trim(),
-      "no test purchase token configured",
+    expect(voided?.voidedPurchases, "Expected voidedPurchases array").toBeInstanceOf(Array);
+    console.info(
+      `[gplay-e2e]    Received ${voided?.voidedPurchases.length ?? 0} voided purchase(s)`,
     );
-    const testToken = process.env.GOOGLE_PLAY_TEST_PURCHASE_TOKEN?.trim();
-    if (testToken) {
+  });
+  it.skipIf(!process.env.GOOGLE_PLAY_TEST_PURCHASE_TOKEN?.trim())(
+    "fetches a test subscription when one is configured",
+    async () => {
+      const testToken = process.env.GOOGLE_PLAY_TEST_PURCHASE_TOKEN?.trim() ?? "";
       console.info("[gplay-e2e] 3. Fetching test subscription via Subscriptions v2 API...");
       const sub = await client.getSubscriptionV2(testToken);
-      assert.ok(sub.latestOrderId, "Expected latestOrderId");
+      expect(sub.latestOrderId, "Expected latestOrderId").toBeTruthy();
       const firstItem = sub.lineItems[0];
       const minor = firstItem?.recurringPrice
         ? googlePlayMoneyToMinor(firstItem.recurringPrice)
@@ -70,6 +67,6 @@ test.describe.serial("google play sandbox checks", () => {
       console.info(
         `[gplay-e2e]    Verified order=${sub.latestOrderId} state=${sub.subscriptionState} isTest=${sub.isTestPurchase} minor=${minor}`,
       );
-    }
-  });
+    },
+  );
 });

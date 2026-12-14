@@ -1,9 +1,7 @@
-import assert from "node:assert/strict";
+import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import type {
-  ResolvedPayoutInstruction,
-  WiseResolvedConfig,
-} from "../../apps/app/src/server/payout-providers/types";
+import type { WiseResolvedConfig } from "../../apps/app/src/server/payout-providers/providers/wise/config";
+import type { ResolvedPayoutInstruction } from "../../apps/app/src/server/payout-providers/types";
 import { createWisePayoutClient } from "../../apps/app/src/server/payout-providers/providers/wise/client";
 
 // Real Wise Sandbox V2 regression test (https://api.wise-sandbox.com).
@@ -47,9 +45,7 @@ async function rawWise(
   return { status: res.status, json };
 }
 
-import { test } from "@playwright/test";
-
-test.describe.serial("wise sandbox payouts", () => {
+describe("wise sandbox payouts", () => {
   let apiToken: string;
   let scaPrivateKeyPem: string | null;
   let profileId: string;
@@ -60,10 +56,10 @@ test.describe.serial("wise sandbox payouts", () => {
   const transferIdFor = (payoutId: string): string => {
     const res = new Map(results.map((r) => [r.payoutId, r])).get(payoutId);
     const tid = res && "providerPayoutId" in res ? res.providerPayoutId : null;
-    assert.ok(tid, `Expected Wise transferId for ${payoutId}`);
+    if (!tid) throw new Error(`Expected Wise transferId for ${payoutId}`);
     return tid;
   };
-  test.beforeAll(async () => {
+  beforeAll(async () => {
     apiToken = readToken();
     scaPrivateKeyPem = process.env.WISE_SANDBOX_SCA_PRIVATE_KEY?.trim() || null;
 
@@ -79,29 +75,31 @@ test.describe.serial("wise sandbox payouts", () => {
       scaPublicKeyPem: null,
     };
   });
-  test("checks profiles via testConnection()", async () => {
+  it("checks profiles via testConnection()", async () => {
     console.info("[wise-e2e] 1. Checking profiles via testConnection()...");
     const initClient = createWisePayoutClient(probeConfig);
     const conn1 = await initClient.testConnection();
-    assert.equal(conn1.ok, true, `Wise testConnection failed: ${conn1.message}`);
-    assert.ok(conn1.profiles && conn1.profiles.length > 0, "Expected at least one Wise profile");
-
+    expect(conn1.ok, `Wise testConnection failed: ${conn1.message}`).toBe(true);
+    const profiles = conn1.profiles ?? [];
     const business =
-      conn1.profiles.find((p) => p.id === probeConfig.profileId) ??
-      conn1.profiles.find((p) => p.type.toUpperCase() === "BUSINESS") ??
-      conn1.profiles[0];
-    assert.ok(business, "Expected at least one Wise profile");
+      profiles.find((p) => p.id === probeConfig.profileId) ??
+      profiles.find((p) => p.type.toUpperCase() === "BUSINESS") ??
+      profiles[0];
+    if (!business) throw new Error("Expected at least one Wise profile");
     profileId = business.id;
     console.info(`[wise-e2e]    Using profile ${profileId} (${business.type}: ${business.name})`);
 
     const config: WiseResolvedConfig = { ...probeConfig, profileId };
     client = createWisePayoutClient(config);
   });
-  test("checks balances and tops up sandbox funds", async () => {
+  it("checks balances and tops up sandbox funds", async () => {
     console.info("[wise-e2e] 2. Checking balances...");
     const conn2 = await client.testConnection();
-    assert.equal(conn2.ok, true, `Wise balance check failed: ${conn2.message}`);
-    assert.ok(conn2.balances && conn2.balances.length > 0, "Expected Wise sandbox balances");
+    expect(conn2.ok, `Wise balance check failed: ${conn2.message}`).toBe(true);
+    expect(
+      conn2.balances && conn2.balances.length > 0,
+      "Expected Wise sandbox balances",
+    ).toBeTruthy();
 
     // Top up USD / EUR sandbox balances if low
     const balRaw = await rawWise(apiToken, `/v4/profiles/${profileId}/balances?types=STANDARD`);
@@ -125,7 +123,7 @@ test.describe.serial("wise sandbox payouts", () => {
       }
     }
   });
-  test("submits five payout types", async () => {
+  it("submits five payout types", async () => {
     runId = Date.now().toString(36);
     const cases: ResolvedPayoutInstruction[] = [
       {
@@ -245,42 +243,37 @@ test.describe.serial("wise sandbox payouts", () => {
 
     console.info("[wise-e2e] 3. Submitting 5 payout types against real Wise Sandbox V2...");
     results = await client.submitPayouts(cases);
-    assert.equal(results.length, cases.length);
+    expect(results.length).toBe(cases.length);
 
     for (const res of results) {
-      assert.notEqual(
+      expect(
         res.outcome,
-        "rejected",
         `Unexpected rejection for ${res.payoutId}: ${"error" in res ? res.error : ""}`,
-      );
+      ).not.toBe("rejected");
       const transferId = "providerPayoutId" in res ? res.providerPayoutId : null;
-      assert.ok(transferId, `Expected Wise transferId for ${res.payoutId}`);
-      if (scaPrivateKeyPem) {
-        assert.equal(
-          res.outcome,
-          "submitted",
-          `Expected funded transfer when SCA key is set for ${res.payoutId}: ${"error" in res ? res.error : ""}`,
-        );
-      } else if (res.outcome === "uncertain") {
-        assert.match(
-          res.error,
-          /SCA \(2FA\)/i,
-          `Expected clear SCA guidance when no SCA key is configured, got: ${res.error}`,
-        );
-      }
+      expect(transferId, `Expected Wise transferId for ${res.payoutId}`).toBeTruthy();
+      // With an SCA key every transfer is funded. Without one a transfer may stay unfunded
+      // ("uncertain"), and then its error must tell the owner to add the key.
+      const detail = "error" in res ? res.error : "";
+      expect(
+        scaPrivateKeyPem ? ["submitted"] : ["submitted", "uncertain"],
+        `Unexpected outcome for ${res.payoutId}: ${detail}`,
+      ).toContain(res.outcome);
+      expect(
+        res.outcome === "uncertain" && !/SCA \(2FA\)/i.test(detail),
+        `Expected clear SCA guidance when no SCA key is configured, got: ${detail}`,
+      ).toBe(false);
       console.info(`[wise-e2e]    ${res.payoutId} -> transfer #${transferId} (${res.outcome})`);
     }
   });
-  test("simulates lifecycle and syncs paid payouts", async () => {
+  it("simulates lifecycle and syncs paid payouts", async () => {
     console.info("[wise-e2e] 4. Simulating transfer lifecycle and verifying syncPayout()...");
     for (const id of [`pay_eur_${runId}`, `pay_usd_${runId}`, `pay_alipay_${runId}`]) {
       const transferId = transferIdFor(id);
       for (const step of ["processing", "funds_converted", "outgoing_payment_sent"]) {
         const sim = await rawWise(apiToken, `/v1/simulation/transfers/${transferId}/${step}`);
-        assert.equal(
-          sim.status,
+        expect(sim.status, `Simulation ${step} failed for ${id}: ${JSON.stringify(sim.json)}`).toBe(
           200,
-          `Simulation ${step} failed for ${id}: ${JSON.stringify(sim.json)}`,
         );
       }
       const synced = await client.syncPayout({
@@ -290,25 +283,22 @@ test.describe.serial("wise sandbox payouts", () => {
         providerBatchId: null,
         providerStatus: null,
       });
-      assert.equal(
-        synced.status,
-        "paid",
-        `Expected ${id} to sync as paid, got ${JSON.stringify(synced)}`,
-      );
-      assert.equal(synced.reference, `wise:${transferId}`);
+      if (synced.status !== "paid") {
+        throw new Error(`Expected ${id} to sync as paid, got ${JSON.stringify(synced)}`);
+      }
+      expect(synced.reference).toBe(`wise:${transferId}`);
       console.info(`[wise-e2e]    ${id} -> synced paid (${synced.reference})`);
     }
   });
-  test("simulates a bounced CNY bank payout as failed", async () => {
+  it("simulates a bounced CNY bank payout as failed", async () => {
     // Simulate CNY bank -> bounced_back -> failed
     const cnyTid = transferIdFor(`pay_cnybank_${runId}`);
     for (const step of ["processing", "funds_converted", "outgoing_payment_sent", "bounced_back"]) {
       const sim = await rawWise(apiToken, `/v1/simulation/transfers/${cnyTid}/${step}`);
-      assert.equal(
+      expect(
         sim.status,
-        200,
         `Simulation ${step} failed for CNY bank: ${JSON.stringify(sim.json)}`,
-      );
+      ).toBe(200);
     }
     const cnySynced = await client.syncPayout({
       payoutId: `pay_cnybank_${runId}`,
@@ -317,16 +307,15 @@ test.describe.serial("wise sandbox payouts", () => {
       providerBatchId: null,
       providerStatus: null,
     });
-    assert.equal(
+    expect(
       cnySynced.status,
-      "failed",
       `Expected bounced_back to sync as failed: ${JSON.stringify(cnySynced)}`,
-    );
+    ).toBe("failed");
     console.info(
       `[wise-e2e]    pay_cnybank_${runId} -> synced failed (${cnySynced.providerStatus})`,
     );
   });
-  test("keeps the Wise email payout submitted", async () => {
+  it("keeps the Wise email payout submitted", async () => {
     // Wise email recipient waits for recipient input -> stays submitted
     const emailTid = transferIdFor(`pay_email_${runId}`);
     const emailSynced = await client.syncPayout({
@@ -336,7 +325,7 @@ test.describe.serial("wise sandbox payouts", () => {
       providerBatchId: null,
       providerStatus: null,
     });
-    assert.equal(emailSynced.status, "submitted");
+    expect(emailSynced.status).toBe("submitted");
     console.info(
       `[wise-e2e]    pay_email_${runId} -> synced submitted (${emailSynced.providerStatus})`,
     );

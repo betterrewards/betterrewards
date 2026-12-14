@@ -1,22 +1,31 @@
-import assert from "node:assert/strict";
+import { beforeAll, describe, expect, it } from "vitest";
 import { createPayPalPayoutClient } from "../../apps/app/src/server/payout-providers/providers/paypal/client";
+import type { PayPalResolvedConfig } from "../../apps/app/src/server/payout-providers/providers/paypal/config";
 import type {
-  PayPalResolvedConfig,
+  ProviderSubmitResult,
   ResolvedPayoutInstruction,
 } from "../../apps/app/src/server/payout-providers/types";
+
+type Submitted = Extract<ProviderSubmitResult, { outcome: "submitted" }>;
+
+/** The one result of a submit, which must have gone through. */
+function submitted(result: ProviderSubmitResult | undefined): Submitted {
+  if (result?.outcome !== "submitted") {
+    throw new Error(`Expected PayPal submit to succeed, got ${JSON.stringify(result)}`);
+  }
+  return result;
+}
 
 // Real PayPal Payouts Sandbox regression test (https://api-m.sandbox.paypal.com).
 // Verifies OAuth2 client_credentials, POST /v1/payments/payouts, and GET batch/item sync.
 
-import { test } from "@playwright/test";
-
-test.describe.serial("paypal sandbox payouts", () => {
+describe("paypal sandbox payouts", () => {
   let client: ReturnType<typeof createPayPalPayoutClient>;
   let item: ResolvedPayoutInstruction;
   let receiverEmail: string;
-  let res: Awaited<ReturnType<typeof client.submitPayouts>>[number];
+  let res: Submitted;
   let synced: Awaited<ReturnType<typeof client.syncPayout>>;
-  test.beforeAll(async () => {
+  beforeAll(async () => {
     const clientId = process.env.PAYPAL_SANDBOX_CLIENT_ID?.trim();
     const clientSecret = process.env.PAYPAL_SANDBOX_CLIENT_SECRET?.trim();
     if (!clientId || !clientSecret) {
@@ -37,12 +46,12 @@ test.describe.serial("paypal sandbox payouts", () => {
 
     client = createPayPalPayoutClient(config);
   });
-  test("checks OAuth2 credentials", async () => {
+  it("checks OAuth2 credentials", async () => {
     console.info("[paypal-e2e] 1. Checking OAuth2 credentials via testConnection()...");
     const conn = await client.testConnection();
-    assert.equal(conn.ok, true, `PayPal testConnection failed: ${conn.message}`);
+    expect(conn.ok, `PayPal testConnection failed: ${conn.message}`).toBe(true);
   });
-  test("submits a $1.00 test payout", async () => {
+  it("submits a $1.00 test payout", async () => {
     const runId = Date.now().toString(36);
     item = {
       payoutId: `pay_pp_${runId}`,
@@ -62,17 +71,13 @@ test.describe.serial("paypal sandbox payouts", () => {
     };
 
     console.info("[paypal-e2e] 2. Submitting $1.00 USD test payout to PayPal Sandbox...");
-    [res] = await client.submitPayouts([item]);
-    assert.ok(res, "Expected one submit result");
-    assert.equal(
-      res.outcome,
-      "submitted",
-      `Expected PayPal submit to succeed, got ${JSON.stringify(res)}`,
-    );
-    assert.ok(res.providerBatchId, "Expected PayPal payout_batch_id");
+    const results = await client.submitPayouts([item]);
+    expect(results).toHaveLength(1);
+    res = submitted(results[0]);
+    expect(res.providerBatchId, "Expected PayPal payout_batch_id").toBeTruthy();
     console.info(`[paypal-e2e]    Submitted batch ${res.providerBatchId} (${res.providerStatus})`);
   });
-  test("syncs batch status", async () => {
+  it("syncs batch status", async () => {
     console.info("[paypal-e2e] 3. Querying batch/item status via syncPayout()...");
     synced = await client.syncPayout({
       payoutId: item.payoutId,
@@ -81,28 +86,28 @@ test.describe.serial("paypal sandbox payouts", () => {
       providerBatchId: res.providerBatchId,
       providerStatus: res.providerStatus,
     });
-    assert.ok(
+    expect(
       synced.status === "paid" || synced.status === "submitted" || synced.status === "failed",
       `Unexpected sync status: ${JSON.stringify(synced)}`,
-    );
+    ).toBeTruthy();
     console.info(
       `[paypal-e2e]    Batch sync -> status=${synced.status} providerStatus=${synced.providerStatus} itemId=${synced.providerPayoutId}`,
     );
   });
-  test("syncs the single payout item", async () => {
-    if (synced.providerPayoutId) {
-      console.info("[paypal-e2e] 4. Querying single payout item directly via syncPayout()...");
-      const byItem = await client.syncPayout({
-        payoutId: item.payoutId,
-        provider: "paypal",
-        providerPayoutId: synced.providerPayoutId,
-        providerBatchId: res.providerBatchId,
-        providerStatus: synced.providerStatus,
-      });
-      assert.equal(byItem.providerPayoutId, synced.providerPayoutId);
-      console.info(
-        `[paypal-e2e]    Item sync  -> status=${byItem.status} providerStatus=${byItem.providerStatus}`,
-      );
-    }
+  it("syncs the single payout item", async ({ skip }) => {
+    skip(!synced.providerPayoutId, "PayPal has not assigned the item an id yet");
+    const providerPayoutId = synced.providerPayoutId ?? "";
+    console.info("[paypal-e2e] 4. Querying single payout item directly via syncPayout()...");
+    const byItem = await client.syncPayout({
+      payoutId: item.payoutId,
+      provider: "paypal",
+      providerPayoutId,
+      providerBatchId: res.providerBatchId,
+      providerStatus: synced.providerStatus,
+    });
+    expect(byItem.providerPayoutId).toBe(providerPayoutId);
+    console.info(
+      `[paypal-e2e]    Item sync  -> status=${byItem.status} providerStatus=${byItem.providerStatus}`,
+    );
   });
 });

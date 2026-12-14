@@ -9,7 +9,7 @@
     "dev:worker": "pnpm --filter @betterrewards/worker dev",
     "dev:all": "pnpm --parallel --filter @betterrewards/app --filter @betterrewards/worker run dev",
     "build": "pnpm -r --workspace-concurrency=1 build",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck && tsc -p e2e",
     "lint": "oxlint --type-aware --deny-warnings && oxfmt --check",
     "format": "oxfmt && oxlint --fix",
     "test": "vitest run",
@@ -20,6 +20,7 @@
     "db:migrate": "pnpm --filter @betterrewards/worker build && node apps/worker/dist/index.mjs migrate",
     "create-owner": "pnpm --filter @betterrewards/worker build >/dev/null && node apps/worker/dist/index.mjs create-owner",
     "test:coverage": "vitest run --coverage",
+    "test:sandbox": "vitest run --config e2e/api/vitest.config.ts",
     "mutate": "stryker run"
   },
   "devDependencies": {
