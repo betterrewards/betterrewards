@@ -7,7 +7,13 @@ const ci = process.env.GITHUB_ACTIONS === "true";
 
 export default defineConfig({
   test: {
-    projects: ["packages/*", "plugins/*/*/vitest.config.ts", "apps/worker", "apps/app"],
+    projects: [
+      "packages/*",
+      "plugins/*/*/vitest.config.ts",
+      "apps/worker",
+      "apps/app",
+      "apps/app/vitest.components.config.ts",
+    ],
     reporters: ci ? ["default", "github-actions", "junit"] : ["default"],
     outputFile: { junit: "reports/vitest-junit.xml" },
     coverage: {

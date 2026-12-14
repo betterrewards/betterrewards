@@ -8,6 +8,7 @@ cannot catch its failures; no layer repeats the one below it.
 | Unit | `packages/*/test`, `plugins/*/test`, `apps/worker/test` | Pure rules, schemas, signing, provider API clients. Fast, no I/O. |
 | DB | `apps/app/test/db` | Schema, constraints and ledger triggers against real Postgres. |
 | Integration | `apps/app/test/integration` | Service flows end to end in-process: signed webhooks through the real ingest/process path, fake provider gateways, real ledger writes. |
+| Component | `apps/app/test/components` | Interactive components in jsdom with Testing Library, found by role and label with the real English messages: what they show, what they send, what they refuse. Server functions are mocked at their module. |
 | Recorded replay | `apps/app/test/recorded` | Provider lifecycles recorded from real sandboxes replayed hermetically — in order, duplicated, and shuffled — reaching the same ledger. |
 | Browser (gate) | `e2e/app` | The product in a real browser against the built image: setup wizards, a partner's journey, the money path from click to payout email, every admin and portal page. No external account (RevenueCat webhooks are signed locally). Runs on every PR. |
 | Sandbox API | `e2e/api` | The provider clients (Apple, Google Play, PayPal, Wise) against the real sandboxes: a Vitest project, `pnpm test:sandbox <name>`, run by the e2e-* workflows with credentials. |
@@ -87,8 +88,9 @@ Live runs need real sandbox credentials and a Chrome binary (`CHROMIUM`); each
 `pnpm test:coverage` enforces the thresholds in `vitest.config.ts`. The denominator is
 the logic layer (server, lib, packages, plugins, worker) over **all** source files, not
 only imported ones — an untested new module lowers the number. Presentation
-(components/routes) is excluded: vitest does not see the browser suite that covers it
-(`e2e/app`, on every PR).
+(components/routes) is excluded: it is covered by the component tests
+(`apps/app/test/components`) for interactive logic and by the browser suite (`e2e/app`,
+on every PR) for the pages, which vitest coverage cannot see.
 
 Thresholds are a ratchet: they sit just below the measured baseline and may only be
 raised as coverage grows. Never lower a threshold to make a run pass — add the missing
