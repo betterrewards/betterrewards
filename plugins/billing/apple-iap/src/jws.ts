@@ -1,4 +1,4 @@
-import { verify as cryptoVerify, X509Certificate } from "node:crypto";
+import { verify as cryptoVerify, type KeyObject, X509Certificate } from "node:crypto";
 
 /**
  * Official Apple Root CA SHA-256 fingerprints (uppercase hex, no colons), verified from
@@ -105,6 +105,103 @@ function normalizeFingerprint(fingerprint: string): string {
   return fingerprint.replaceAll(":", "").trim().toUpperCase();
 }
 
+const DEFAULT_TRUSTED_ROOTS = new Set(APPLE_ROOT_CA_FINGERPRINTS.map(normalizeFingerprint));
+
+type VerifiedCertChain = {
+  leafPublicKey: KeyObject;
+  rootFingerprint: string;
+  windows: readonly { subject: string; fromMs: number; toMs: number }[];
+};
+
+// Apple signs notifications and transactions with a small set of long-lived X.509 x5c chains.
+// Caching chains whose static certificate signatures already passed avoids reparsing and
+// re-verifying the same DER chain on every JWS while still checking validity windows, root
+// trust and the JWS ES256 signature on every call.
+const MAX_VERIFIED_CHAINS = 64;
+const verifiedChainCache = new Map<string, VerifiedCertChain>();
+
+function assertChainValidAt(
+  windows: readonly { subject: string; fromMs: number; toMs: number }[],
+  nowMs: number,
+): void {
+  for (const cert of windows) {
+    if (
+      Number.isNaN(cert.fromMs) ||
+      Number.isNaN(cert.toMs) ||
+      nowMs < cert.fromMs ||
+      nowMs > cert.toMs
+    ) {
+      throw new AppleJwsVerificationError(
+        "certificate_expired",
+        `Certificate ${cert.subject} is outside its validity window`,
+      );
+    }
+  }
+}
+
+function resolveVerifiedChain(
+  x5cRaw: readonly string[],
+  nowMs: number,
+  skipDateCheck: boolean,
+): VerifiedCertChain {
+  const cacheKey = x5cRaw.join("|");
+  const cached = verifiedChainCache.get(cacheKey);
+  if (cached) {
+    if (!skipDateCheck) assertChainValidAt(cached.windows, nowMs);
+    return cached;
+  }
+
+  let certs: X509Certificate[];
+  try {
+    certs = x5cRaw.map((b64) => new X509Certificate(Buffer.from(b64, "base64")));
+  } catch {
+    throw new AppleJwsVerificationError("invalid_certificate", "Invalid X.509 certificate in x5c");
+  }
+
+  const windows = certs.map((cert) => ({
+    subject: cert.subject,
+    fromMs: Date.parse(cert.validFrom),
+    toMs: Date.parse(cert.validTo),
+  }));
+  if (!skipDateCheck) assertChainValidAt(windows, nowMs);
+
+  // Verify every link in the chain: certs[i] must be issued & signed by certs[i + 1].
+  for (let i = 0; i < certs.length - 1; i++) {
+    const child = certs[i];
+    const parent = certs[i + 1];
+    if (!child || !parent) {
+      throw new AppleJwsVerificationError("invalid_chain", "Incomplete certificate chain");
+    }
+    if (!child.checkIssued(parent) || !child.verify(parent.publicKey)) {
+      throw new AppleJwsVerificationError(
+        "invalid_chain",
+        `Certificate chain verification failed at depth ${i}`,
+      );
+    }
+  }
+
+  const root = certs[certs.length - 1];
+  if (!root || !root.verify(root.publicKey)) {
+    throw new AppleJwsVerificationError("invalid_root", "Root certificate is not self-signed");
+  }
+  const leaf = certs[0];
+  if (!leaf) {
+    throw new AppleJwsVerificationError("missing_leaf", "Missing leaf certificate in x5c");
+  }
+
+  const entry: VerifiedCertChain = {
+    leafPublicKey: leaf.publicKey,
+    rootFingerprint: normalizeFingerprint(root.fingerprint256),
+    windows,
+  };
+  if (verifiedChainCache.size >= MAX_VERIFIED_CHAINS) {
+    const oldest = verifiedChainCache.keys().next().value;
+    if (oldest !== undefined) verifiedChainCache.delete(oldest);
+  }
+  verifiedChainCache.set(cacheKey, entry);
+  return entry;
+}
+
 function decodeBase64UrlJson(segment: string, label: string): Record<string, unknown> {
   let raw: string;
   try {
@@ -156,67 +253,24 @@ export function verifyAppleJws(
     );
   }
 
-  let certs: X509Certificate[];
-  try {
-    certs = x5cRaw.map((b64) => new X509Certificate(Buffer.from(b64, "base64")));
-  } catch {
-    throw new AppleJwsVerificationError("invalid_certificate", "Invalid X.509 certificate in x5c");
-  }
-
   const nowMs = (options.now ?? new Date()).getTime();
-  if (!options.skipDateCheck) {
-    for (const cert of certs) {
-      const fromMs = Date.parse(cert.validFrom);
-      const toMs = Date.parse(cert.validTo);
-      if (Number.isNaN(fromMs) || Number.isNaN(toMs) || nowMs < fromMs || nowMs > toMs) {
-        throw new AppleJwsVerificationError(
-          "certificate_expired",
-          `Certificate ${cert.subject} is outside its validity window`,
-        );
-      }
-    }
-  }
-
-  // Verify every link in the chain: certs[i] must be issued & signed by certs[i + 1].
-  for (let i = 0; i < certs.length - 1; i++) {
-    const child = certs[i];
-    const parent = certs[i + 1];
-    if (!child || !parent) {
-      throw new AppleJwsVerificationError("invalid_chain", "Incomplete certificate chain");
-    }
-    if (!child.checkIssued(parent) || !child.verify(parent.publicKey)) {
-      throw new AppleJwsVerificationError(
-        "invalid_chain",
-        `Certificate chain verification failed at depth ${i}`,
-      );
-    }
-  }
-
-  const root = certs[certs.length - 1];
-  if (!root || !root.verify(root.publicKey)) {
-    throw new AppleJwsVerificationError("invalid_root", "Root certificate is not self-signed");
-  }
-  const rootFp = normalizeFingerprint(root.fingerprint256);
-  const trusted = new Set(
-    (options.trustedRootFingerprints ?? APPLE_ROOT_CA_FINGERPRINTS).map(normalizeFingerprint),
-  );
-  if (!trusted.has(rootFp)) {
+  const chain = resolveVerifiedChain(x5cRaw, nowMs, Boolean(options.skipDateCheck));
+  const trusted = options.trustedRootFingerprints
+    ? new Set(options.trustedRootFingerprints.map(normalizeFingerprint))
+    : DEFAULT_TRUSTED_ROOTS;
+  if (!trusted.has(chain.rootFingerprint)) {
     throw new AppleJwsVerificationError(
       "untrusted_root",
       "Certificate chain root is not a trusted Apple Root CA",
     );
   }
 
-  const leaf = certs[0];
-  if (!leaf) {
-    throw new AppleJwsVerificationError("missing_leaf", "Missing leaf certificate in x5c");
-  }
   const signingInput = Buffer.from(`${headerSeg}.${payloadSeg}`, "ascii");
   const signature = Buffer.from(sigSeg, "base64url");
   const ok = cryptoVerify(
     "sha256",
     signingInput,
-    { key: leaf.publicKey, dsaEncoding: "ieee-p1363" },
+    { key: chain.leafPublicKey, dsaEncoding: "ieee-p1363" },
     signature,
   );
   if (!ok) {

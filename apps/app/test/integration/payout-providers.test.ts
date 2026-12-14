@@ -5,12 +5,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
   commissionEntries,
-  commissionEntryEvents,
   partners,
-  payeeDetails,
   payoutBatches,
-  payoutProviderConfigs,
-  payoutProviderEvents,
   payouts,
   referrals,
   settings,
@@ -89,19 +85,35 @@ const flaky500Fetch: typeof fetch = async (input) => {
   return Response.json({ message: "Upstream gateway timeout" }, { status: 504 });
 };
 
+type RsaKeyPair = { publicKey: string; privateKey: string };
+
+let cachedWiseWebhookKeys: { keys: RsaKeyPair; sign: (body: string) => string } | null = null;
 function wiseWebhookKeys() {
-  const keys = generateKeyPairSync("rsa", {
+  if (!cachedWiseWebhookKeys) {
+    const keys = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: "spki", format: "pem" },
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    });
+    const sign = (body: string) => {
+      const s = createSign("RSA-SHA256");
+      s.update(body, "utf8");
+      s.end();
+      return s.sign(keys.privateKey, "base64");
+    };
+    cachedWiseWebhookKeys = { keys, sign };
+  }
+  return cachedWiseWebhookKeys;
+}
+
+let cachedWiseScaKeys: RsaKeyPair | null = null;
+function wiseScaKeys(): RsaKeyPair {
+  cachedWiseScaKeys ??= generateKeyPairSync("rsa", {
     modulusLength: 2048,
     publicKeyEncoding: { type: "spki", format: "pem" },
     privateKeyEncoding: { type: "pkcs8", format: "pem" },
   });
-  const sign = (body: string) => {
-    const s = createSign("RSA-SHA256");
-    s.update(body, "utf8");
-    s.end();
-    return s.sign(keys.privateKey, "base64");
-  };
-  return { keys, sign };
+  return cachedWiseScaKeys;
 }
 
 describe("PayPal & Wise API payouts and dynamic partner channels", () => {
@@ -177,33 +189,17 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
   });
 
   // Money rows from another test (other partners' approved entries, paid payouts,
-  // leftover batches) must not leak into this test's batch: reset them per test.
+  // leftover batches) must not leak into this test's batch: reset them per test in one tx.
   beforeEach(async () => {
     queued.length = 0;
     clearPayPalTokenCache();
-    await db.delete(payoutProviderConfigs);
-    await db.delete(payoutProviderEvents);
-    await db.delete(payouts);
-    await db.delete(payoutBatches);
-    // Entries are append-only; disable their guards to reset between tests.
-    const triggers = await db.execute<{ tgname: string; relname: string }>(
-      sql`select tgname, c.relname from pg_trigger tg join pg_class c on c.oid = tg.tgrelid where c.relname in ('commission_entries', 'commission_entry_events') and not tg.tgisinternal`,
-    );
-    for (const { tgname, relname } of triggers.rows) {
-      await db.execute(sql.raw(`alter table "${relname}" disable trigger "${tgname}"`));
-    }
-    try {
-      await db.delete(commissionEntryEvents);
-      await db.delete(commissionEntries);
-    } finally {
-      for (const { tgname, relname } of triggers.rows) {
-        await db.execute(sql.raw(`alter table "${relname}" enable trigger "${tgname}"`));
-      }
-    }
-    await db.delete(referrals);
-    await db.delete(payeeDetails);
-    await db.delete(partners);
-    await db.delete(users).where(eq(users.role, "partner"));
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+      await tx.execute(
+        sql`truncate table payout_provider_configs, payout_provider_events, payouts, payout_batches, commission_entry_events, commission_entries, referrals, payee_details, partners cascade`,
+      );
+      await tx.delete(users).where(eq(users.role, "partner"));
+    });
   });
 
   afterAll(async () => {
@@ -575,18 +571,17 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
   });
 
   async function seedWiseBatch() {
+    const scaKeys = wiseScaKeys();
+    const scaPublicKey = scaKeys.publicKey.trim();
     await saveWiseConfig(db, BASE_ENV, {
       enabled: true,
       mode: "sandbox",
       apiToken: "wise_tok_sandbox_9999",
       profileId: "445566",
+      scaPrivateKeyPem: scaKeys.privateKey.trim(),
+      scaPublicKeyPem: scaPublicKey,
       actorUserId: "usr_owner",
     });
-    const { publicKeyPem: scaPublicKey } = await generateAndSaveWiseScaKey(
-      db,
-      BASE_ENV,
-      "usr_owner",
-    );
     const bankPartner = await seedPartnerWithApprovedCommission({
       userId: "usr_wise_bank",
       email: "eurbank@example.com",

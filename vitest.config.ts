@@ -9,7 +9,7 @@ export default defineConfig({
   test: {
     projects: [
       "packages/*",
-      "plugins/*/*/vitest.config.ts",
+      "plugins/*/*/vitest.config.{ts,mts}",
       "apps/worker",
       "apps/app",
       "apps/app/vitest.components.config.ts",

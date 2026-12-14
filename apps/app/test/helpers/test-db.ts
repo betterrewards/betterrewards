@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Client } from "pg";
+import { sql } from "drizzle-orm";
+import { Pool } from "pg";
 import { inject } from "vitest";
 import { closeDatabase, createDatabase, type Database, runMigrations } from "~/server/db/index";
+import { settings } from "~/server/db/schema/index";
 
 export const MIGRATIONS_FOLDER = fileURLToPath(
   new URL("../../src/server/db/migrations", import.meta.url),
@@ -19,9 +21,62 @@ function testDatabaseUrl(): string {
   return process.env.TEST_DATABASE_URL ?? inject("testDatabaseUrl");
 }
 
+function providedTemplateName(): string | null {
+  try {
+    return inject("testTemplateDb") ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const TEMPLATE_LOCK_KEY = 884_210_917;
 let cachedTemplateName: string | null = null;
 let templateReadyPromise: Promise<string> | null = null;
+
+// Reuse one idle-exiting admin pool per worker (keyed by adminUrl) so create/drop cycles do not
+// pay a fresh TCP + Postgres auth handshake on every file.
+const adminPools = new Map<string, Pool>();
+
+function adminPool(adminUrl: string): Pool {
+  let pool = adminPools.get(adminUrl);
+  if (!pool) {
+    pool = new Pool({ connectionString: adminUrl, max: 2, allowExitOnIdle: true });
+    pool.on("error", () => {
+      // Idle connections drop when a throwaway container stops; ignore until next query.
+    });
+    adminPools.set(adminUrl, pool);
+  }
+  return pool;
+}
+
+/** Closes any cached admin pools (called before stopping the Testcontainers Postgres). */
+export async function closeAdminPools(): Promise<void> {
+  const pools = [...adminPools.values()];
+  adminPools.clear();
+  await Promise.all(pools.map((pool) => pool.end()));
+}
+
+/**
+ * Drops any worker-pooled throwaway databases left on an externally provided Postgres
+ * (`TEST_DATABASE_URL`) at the end of a Vitest run. Testcontainers runs skip this because
+ * stopping the container destroys everything at once.
+ */
+export async function dropPooledTestDatabases(adminUrl: string, runPrefix: string): Promise<void> {
+  const pool = adminPool(adminUrl);
+  const { rows } = await pool.query<{ datname: string }>(
+    "SELECT datname FROM pg_database WHERE datname LIKE $1",
+    [`${runPrefix}%`],
+  );
+  for (const { datname } of rows) {
+    try {
+      await pool.query(`DROP DATABASE IF EXISTS "${datname}"`);
+    } catch (error) {
+      if ((error as { code?: string }).code === "55006") {
+        await pool.query(`DROP DATABASE IF EXISTS "${datname}" WITH (FORCE)`);
+      }
+    }
+  }
+}
 
 function migrationDigest(): string {
   const hash = createHash("sha256");
@@ -41,22 +96,25 @@ function withDatabaseName(url: string, name: string): string {
   return parsed.toString();
 }
 
-async function ensureTemplateDatabase(adminUrl: string): Promise<string> {
+/**
+ * Ensures the per-migration-hash template database exists on `adminUrl` and returns its name.
+ * Called once in `test/global-setup.ts` before workers start so workers skip hashing and locking.
+ */
+export async function ensureTemplateDatabase(adminUrl: string): Promise<string> {
   if (cachedTemplateName) return cachedTemplateName;
   if (templateReadyPromise) return templateReadyPromise;
 
   templateReadyPromise = (async () => {
     const templateName = `br_test_tpl_${migrationDigest()}`;
-    const admin = new Client({ connectionString: adminUrl });
-    await admin.connect();
+    const client = await adminPool(adminUrl).connect();
     try {
-      await admin.query("SELECT pg_advisory_lock($1)", [TEMPLATE_LOCK_KEY]);
+      await client.query("SELECT pg_advisory_lock($1)", [TEMPLATE_LOCK_KEY]);
       try {
-        const existing = await admin.query("SELECT 1 FROM pg_database WHERE datname = $1", [
+        const existing = await client.query("SELECT 1 FROM pg_database WHERE datname = $1", [
           templateName,
         ]);
         if (existing.rowCount === 0) {
-          await admin.query(`CREATE DATABASE "${templateName}"`);
+          await client.query(`CREATE DATABASE "${templateName}"`);
           const tplDb = createDatabase(withDatabaseName(adminUrl, templateName), { max: 2 });
           try {
             await runMigrations(tplDb, MIGRATIONS_FOLDER);
@@ -65,10 +123,10 @@ async function ensureTemplateDatabase(adminUrl: string): Promise<string> {
           }
         }
       } finally {
-        await admin.query("SELECT pg_advisory_unlock($1)", [TEMPLATE_LOCK_KEY]);
+        await client.query("SELECT pg_advisory_unlock($1)", [TEMPLATE_LOCK_KEY]);
       }
     } finally {
-      await admin.end();
+      client.release();
     }
     cachedTemplateName = templateName;
     return templateName;
@@ -82,10 +140,10 @@ async function ensureTemplateDatabase(adminUrl: string): Promise<string> {
   }
 }
 
-async function cloneFromTemplate(admin: Client, name: string, templateName: string): Promise<void> {
+async function cloneFromTemplate(pool: Pool, name: string, templateName: string): Promise<void> {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      await admin.query(`CREATE DATABASE "${name}" TEMPLATE "${templateName}"`);
+      await pool.query(`CREATE DATABASE "${name}" TEMPLATE "${templateName}"`);
       return;
     } catch (error) {
       const code = (error as { code?: string }).code;
@@ -99,51 +157,132 @@ async function cloneFromTemplate(admin: Client, name: string, templateName: stri
   }
 }
 
+function providedRunPrefix(): string | null {
+  try {
+    return inject("testRunPrefix") ?? null;
+  } catch {
+    return null;
+  }
+}
+
+type PooledDb = { name: string; url: string; db: Database };
+
+// Inside Vitest workers, standard migrated databases are reused across files via fast TRUNCATE
+// reset instead of paying CREATE DATABASE + DROP DATABASE WAL overhead 30+ times per run.
+// Each worker still owns its own database(s) exclusively, so parallel workers never collide.
+const idleWorkerDbs = new Map<string, PooledDb[]>();
+
 /**
  * Creates a throwaway database, migrates it (unless `migrate: false`), and returns a handle plus
- * a cleanup function. Migrated databases clone from a cached per-migration-hash template database
- * so repeated test suites avoid re-running all SQL migrations.
+ * a cleanup function. Standard migrated databases inside Vitest are pooled per worker and reset
+ * via `resetTestDatabase` between files; pass `isolated: true` for tests that install extra
+ * schemas (e.g. `pg-boss`) or alter DDL.
  */
-export async function createTestDatabase(options: { migrate?: boolean } = {}): Promise<{
+export async function createTestDatabase(
+  options: { migrate?: boolean; isolated?: boolean } = {},
+): Promise<{
   db: Database;
   /** Connection string of the throwaway database (e.g. for pg-boss). */
   url: string;
   drop: () => Promise<void>;
 }> {
   const adminUrl = testDatabaseUrl();
-  const name = `br_test_${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
+  const runPrefix = providedRunPrefix();
+  const canPool =
+    process.env.VITEST === "true" &&
+    runPrefix !== null &&
+    options.migrate !== false &&
+    options.isolated !== true;
 
-  if (options.migrate === false) {
-    const admin = new Client({ connectionString: adminUrl });
-    await admin.connect();
-    await admin.query(`CREATE DATABASE "${name}"`);
-    await admin.end();
-  } else {
-    const templateName = await ensureTemplateDatabase(adminUrl);
-    const admin = new Client({ connectionString: adminUrl });
-    await admin.connect();
-    try {
-      await cloneFromTemplate(admin, name, templateName);
-    } finally {
-      await admin.end();
+  if (canPool) {
+    const parked = idleWorkerDbs.get(adminUrl)?.pop();
+    if (parked) {
+      await resetTestDatabase(parked.db);
+      return {
+        db: parked.db,
+        url: parked.url,
+        drop: async () => {
+          const stack = idleWorkerDbs.get(adminUrl) ?? [];
+          stack.push(parked);
+          idleWorkerDbs.set(adminUrl, stack);
+        },
+      };
     }
   }
 
+  const pool = adminPool(adminUrl);
+  const prefix = canPool ? runPrefix : "br_test_";
+  const name = `${prefix}${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+
+  if (options.migrate === false) {
+    await pool.query(`CREATE DATABASE "${name}"`);
+  } else {
+    const templateName = providedTemplateName() ?? (await ensureTemplateDatabase(adminUrl));
+    await cloneFromTemplate(pool, name, templateName);
+  }
+
   const url = withDatabaseName(adminUrl, name);
-  const db = createDatabase(url, { max: 4 });
+  const db = createDatabase(url, { max: 4, allowExitOnIdle: canPool });
+  if (canPool) {
+    db.$client.on("error", () => {
+      // Idle pooled connections may drop when the throwaway Postgres stops after the run.
+    });
+  }
+
+  if (canPool) {
+    const entry: PooledDb = { name, url, db };
+    return {
+      db,
+      url,
+      drop: async () => {
+        const stack = idleWorkerDbs.get(adminUrl) ?? [];
+        stack.push(entry);
+        idleWorkerDbs.set(adminUrl, stack);
+      },
+    };
+  }
 
   return {
     db,
     url,
     drop: async () => {
       await closeDatabase(db);
-      const cleanup = new Client({ connectionString: adminUrl });
-      await cleanup.connect();
       try {
-        await cleanup.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-      } finally {
-        await cleanup.end();
+        await pool.query(`DROP DATABASE IF EXISTS "${name}"`);
+      } catch (error) {
+        if ((error as { code?: string }).code === "55006") {
+          await pool.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+        } else {
+          throw error;
+        }
       }
     },
   };
+}
+
+let cachedPublicTables: readonly string[] | null = null;
+
+/**
+ * Resets a throwaway test database back to its post-migration empty state (all public tables
+ * truncated + the singleton `settings` row restored) in one fast transaction, avoiding the cost
+ * of creating and dropping a Postgres database per test.
+ */
+export async function resetTestDatabase(db: Database): Promise<void> {
+  if (!cachedPublicTables) {
+    const tables = await db.execute<{ name: string }>(
+      sql`select tablename as name from pg_tables where schemaname = 'public'`,
+    );
+    cachedPublicTables = tables.rows.map((row) => row.name);
+  }
+  const names = cachedPublicTables;
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`set local session_replication_role = replica`);
+    await tx.execute(
+      sql`truncate table ${sql.join(
+        names.map((name) => sql.identifier(name)),
+        sql`, `,
+      )} restart identity cascade`,
+    );
+    await tx.insert(settings).values({ id: 1 });
+  });
 }

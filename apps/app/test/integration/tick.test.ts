@@ -28,7 +28,7 @@ describe("job tick (Cloudflare background work)", () => {
   };
 
   beforeAll(async () => {
-    const created = await createTestDatabase();
+    const created = await createTestDatabase({ isolated: true });
     drop = created.drop;
     url = created.url;
     db = created.db;

@@ -214,15 +214,26 @@ type ReplayTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
  * a rename or a drop: fail loudly naming it instead of silently writing the column's default,
  * and re-record (or rewrite) the fixture — see scripts/e2e-record.
  */
+const tableColumnsCache = new Map<string, Set<string>>();
+
+async function tableColumns(tx: ReplayTransaction, table: string): Promise<Set<string>> {
+  let known = tableColumnsCache.get(table);
+  if (!known) {
+    const existing = await tx.execute<{ column_name: string }>(
+      sql`select column_name from information_schema.columns where table_schema = current_schema() and table_name = ${table}`,
+    );
+    known = new Set(existing.rows.map((row) => row.column_name));
+    tableColumnsCache.set(table, known);
+  }
+  return known;
+}
+
 async function insertRecordedRows(
   tx: ReplayTransaction,
   table: string,
   records: readonly Record<string, unknown>[],
 ) {
-  const existing = await tx.execute<{ column_name: string }>(
-    sql`select column_name from information_schema.columns where table_schema = current_schema() and table_name = ${table}`,
-  );
-  const known = new Set(existing.rows.map((row) => row.column_name));
+  const known = await tableColumns(tx, table);
   const recorded = [...new Set(records.flatMap((row) => Object.keys(row)))];
   // Columns dropped before the fixtures were last rewritten (the settings stripe_* columns
   // moved to billing_provider_configs in 0030). Anything else unknown is a rename that must
@@ -298,13 +309,8 @@ export async function resetReplayDatabase(
   );
 
   await db.transaction(async (tx) => {
-    await tx.execute(
-      sql.raw("alter table commission_entries disable trigger commission_entries_no_truncate"),
-    );
+    await tx.execute(sql`set local session_replication_role = replica`);
     await tx.execute(sql`truncate table ${truncateList} restart identity cascade`);
-    await tx.execute(
-      sql.raw("alter table commission_entries enable trigger commission_entries_no_truncate"),
-    );
     await insertSetupTables(tx, fixture.setup, tablesToInsert);
   });
 }

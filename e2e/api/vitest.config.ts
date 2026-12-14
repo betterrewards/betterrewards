@@ -6,6 +6,7 @@ import { defineConfig } from "vitest/config";
 // Tests within a file run in order (a payout is created, then read back); files are
 // independent. Sandbox APIs are slow, hence the longer per-test budget.
 export default defineConfig({
+  cacheDir: "../../node_modules/.vite-sandbox",
   test: {
     name: "sandbox-api",
     root: import.meta.dirname,

@@ -165,6 +165,23 @@ describe("@betterrewards/apple-iap JWS x5c verification", () => {
         trustedRootFingerprints: [expiredChain.rootFingerprint],
       }),
     ).toThrowError(/validity window/i);
+
+    // Even after a chain is cached (e.g. verified with skipDateCheck), subsequent calls still
+    // enforce validity windows and trusted root fingerprints.
+    expect(
+      verifyAppleNotificationV2(expiredJws, {
+        trustedRootFingerprints: [expiredChain.rootFingerprint],
+        skipDateCheck: true,
+      }).notification.notificationType,
+    ).toBe("TEST");
+    expect(() =>
+      verifyAppleNotificationV2(expiredJws, {
+        trustedRootFingerprints: [expiredChain.rootFingerprint],
+      }),
+    ).toThrowError(/validity window/i);
+    expect(() => verifyAppleNotificationV2(expiredJws, { skipDateCheck: true })).toThrowError(
+      /trusted Apple Root CA/i,
+    );
   });
 });
 

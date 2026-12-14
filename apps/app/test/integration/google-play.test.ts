@@ -4,7 +4,7 @@ import {
   GooglePlayApiError,
   type GooglePlayClient,
 } from "@betterrewards/google-play";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   disconnectGooglePlayConfig,
@@ -21,11 +21,8 @@ import { listBillingEvents } from "~/server/billing/events";
 import { bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
 import type { Database } from "~/server/db/index";
 import {
-  billingProviderConfigs,
-  billingEvents,
   commissionEntries,
   commissionEntryItems,
-  mobileAttributionTokens,
   referrals,
   settings,
   users,
@@ -126,11 +123,12 @@ describe("Google Play Billing end-to-end", () => {
   });
 
   beforeEach(async () => {
-    await Promise.all([
-      db.delete(billingEvents),
-      db.delete(billingProviderConfigs),
-      db.delete(mobileAttributionTokens),
-    ]);
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+      await tx.execute(
+        sql`truncate table billing_events, billing_provider_configs, mobile_attribution_tokens, commission_entry_items, commission_entry_events, commission_entries, referrals, clicks, referral_codes, partners cascade`,
+      );
+    });
     sentJobs.length = 0;
   });
 

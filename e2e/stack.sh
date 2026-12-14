@@ -78,9 +78,9 @@ stack_up() {
   fi
   echo "== starting the stack"
   "${STACK_COMPOSE[@]}" up -d --quiet-pull
-  for _ in $(seq 1 90); do
+  for _ in $(seq 1 360); do
     curl -fsS -o /dev/null "$APP_URL/api/health" 2>/dev/null && return 0
-    sleep 2
+    sleep 0.5
   done
   curl -fsS -o /dev/null "$APP_URL/api/health"
 }

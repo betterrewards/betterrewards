@@ -1,6 +1,6 @@
 import { referralMetadata } from "@betterrewards/sdk";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
   auditEvents,
@@ -52,7 +52,7 @@ import {
   stripeEvent,
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
-import { createTestDatabase } from "../helpers/test-db";
+import { createTestDatabase, resetTestDatabase } from "../helpers/test-db";
 import { createProgramForTest, seedUser } from "../helpers/factories";
 
 const SECRET = "o".repeat(32);
@@ -79,16 +79,21 @@ describe("product and partner onboarding flows", () => {
   let drop: () => Promise<void>;
   let programSlug: string;
 
-  // Fresh database per test: these journeys mutate singleton settings, programs and
-  // billing configs, so sharing one database made them order-dependent chapters.
-  beforeEach(async () => {
+  // Fresh empty state per test: these journeys mutate singleton settings, programs and
+  // billing configs, so sharing rows would make them order-dependent. One database is
+  // cloned once for the file and truncated back to the post-migration state per test.
+  beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());
+  });
+
+  beforeEach(async () => {
+    await resetTestDatabase(db);
     await db
       .insert(users)
       .values({ id: "usr_owner", email: "owner@acme.test", name: "Owner", role: "owner" });
   });
 
-  afterEach(async () => {
+  afterAll(async () => {
     await drop?.();
   });
 

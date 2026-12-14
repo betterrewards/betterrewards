@@ -1,23 +1,19 @@
 import { fileURLToPath } from "node:url";
 import { defineProject } from "vitest/config";
 
-// In hermetic mode (no TEST_DATABASE_URL) the suite starts its own throwaway Postgres;
-// cap file concurrency there so dozens of workers do not clone databases (and race the
-// template creation) against a just-started container at once. CI provides the database
-// as a service container and keeps full parallelism.
-const hermetic = !process.env.TEST_DATABASE_URL;
-
 export default defineProject({
   resolve: { alias: { "~": fileURLToPath(new URL("./src", import.meta.url)) } },
   test: {
     name: "app",
-    ...(hermetic ? { maxWorkers: 8 } : {}),
+    // Pure Node/DB project with no vi.mock/vi.stubGlobal: reusing the module graph across files
+    // in a worker avoids re-importing drizzle/zod/stripe/better-auth 50+ times per run while
+    // every DB-backed file still gets its own isolated Postgres database.
+    isolate: false,
     // Shuffled order every run: tests must be independent of declaration order.
     // A failure names its seed (Vitest prints it) so it can be reproduced.
-    // Vitest also requires a unique groupOrder when projects disagree on maxWorkers.
-    sequence: { shuffle: true, groupOrder: 1 },
+    sequence: { shuffle: true },
     include: ["test/**/*.test.ts"],
-    // Provides a throwaway Postgres when TEST_DATABASE_URL is unset (see the file).
+    // Provides a throwaway Postgres + pre-migrated template database (see the file).
     globalSetup: ["./test/global-setup.ts"],
   },
 });

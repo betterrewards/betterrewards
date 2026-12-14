@@ -26,10 +26,14 @@ export function normalizeConnectionString(connectionString: string): string {
 }
 
 /** One pool per process. Plain Postgres over node-postgres (the driver pg-boss uses too). */
-export function createDatabase(connectionString: string, options: { max?: number } = {}): Database {
+export function createDatabase(
+  connectionString: string,
+  options: { max?: number; allowExitOnIdle?: boolean } = {},
+): Database {
   const pool = new Pool({
     connectionString: normalizeConnectionString(connectionString),
     max: options.max ?? 10,
+    allowExitOnIdle: options.allowExitOnIdle,
   });
   return drizzle({ client: pool, schema });
 }

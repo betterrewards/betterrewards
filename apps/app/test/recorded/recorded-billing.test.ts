@@ -68,9 +68,13 @@ describe("recorded provider webhooks", () => {
     await Promise.all(allSlots.map((slot) => slot.drop()));
   });
 
-  async function acquireSlot(): Promise<DbSlot> {
-    const slot = idle.pop();
-    if (slot) return slot;
+  async function acquireSlot(setup: RecordedFixture["setup"]): Promise<DbSlot> {
+    if (idle.length > 0) {
+      const match = idle.findIndex((slot) => slot.loadedSetup === setup);
+      const index = match !== -1 ? match : idle.length - 1;
+      const [slot] = idle.splice(index, 1);
+      if (slot) return slot;
+    }
     return new Promise((resolve) => waiters.push(resolve));
   }
 
@@ -85,7 +89,7 @@ describe("recorded provider webhooks", () => {
     deliveries: Delivery[],
     stripeClient: Stripe | null,
   ) {
-    const slot = await acquireSlot();
+    const slot = await acquireSlot(fixture.setup);
     try {
       const skipStaticSetup = slot.loadedSetup === fixture.setup;
       await resetReplayDatabase(slot.db, fixture, { skipStaticSetup });
