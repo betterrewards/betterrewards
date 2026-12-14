@@ -26,8 +26,9 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=1g
           --health-cmd "pg_isready -U betterrewards -d betterrewards_test"
-          --health-interval 5s
+          --health-interval 2s
           --health-timeout 3s
           --health-retries 20
     env:
@@ -122,22 +123,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Playwright version
-        id: pw
-        run: echo "version=$(node -p 'require("./package.json").devDependencies["@playwright/test"]')" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        id: pw-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
-      - name: Install Playwright's Chromium
-        run: |
-          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
-            pnpm exec playwright install --with-deps chromium
-          else
-            pnpm exec playwright install-deps chromium
-          fi
+      - uses: ./.github/actions/setup-playwright
       - uses: docker/setup-buildx-action@v3
       - name: Build app image (cached)
         uses: docker/build-push-action@v6

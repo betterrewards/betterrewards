@@ -58,6 +58,8 @@ import { addPartnerViaUI, createSimpleProgram, field, submitFirstForm } from "..
 
 const RUN = `br-e2e-${Date.now().toString(36)}`;
 const SITE = "https://www.saas.example.com/";
+/** `check` (push) stops after the core money path; `lifecycle` (weekly/manual) drives Stripe test clocks. */
+const LIFECYCLE = (process.env.TASK ?? "lifecycle") === "lifecycle";
 const stripe = stripeClient(process.env.STRIPE_API_KEY ?? "");
 
 /** Ids of the Stripe objects this run made, for cleanup. */
@@ -568,356 +570,369 @@ test.describe.serial("stripe end-to-end money path", () => {
   // A 30-day hold keeps these commissions pending, so refunds and disputes reverse them (after
   // approval they are frozen, decision Q4, covered above).
 
-  test("programs for each commission duration, with a 30-day hold", async () => {
-    const lifetime = await createProgram({
-      name: `${RUN} Lifetime`,
-      percent: 20,
-      paysOn: "lifetime",
-      holdDays: 30,
-    });
-    const first = await createProgram({
-      name: `${RUN} First`,
-      percent: 20,
-      paysOn: "first_payment",
-      holdDays: 30,
-    });
-    const months = await createProgram({
-      name: `${RUN} Months`,
-      percent: 20,
-      paysOn: "fixed_months",
-      months: 2,
-      holdDays: 30,
-    });
-    hal = await addPartner("Hal Lifetime", "hal@example.com", lifetime);
-    fay = await addPartner("Fay First", "fay@example.com", first);
-    max = await addPartner("Max Months", "max@example.com", months);
-  });
+  test.describe("order lifecycle on Stripe test clocks", () => {
+    test.skip(!LIFECYCLE, "TASK=check stops before the test-clock lifecycle");
 
-  test("subscriptions on a Stripe test clock earn their first commission", async () => {
-    clockStart = Math.floor(Date.now() / 1000);
-    clock = await stripe.one("test_helpers.test_clock", "POST", "/test_helpers/test_clocks", {
-      frozen_time: clockStart,
-      name: RUN,
+    test("programs for each commission duration, with a 30-day hold", async () => {
+      const lifetime = await createProgram({
+        name: `${RUN} Lifetime`,
+        percent: 20,
+        paysOn: "lifetime",
+        holdDays: 30,
+      });
+      const first = await createProgram({
+        name: `${RUN} First`,
+        percent: 20,
+        paysOn: "first_payment",
+        holdDays: 30,
+      });
+      const months = await createProgram({
+        name: `${RUN} Months`,
+        percent: 20,
+        paysOn: "fixed_months",
+        months: 2,
+        holdDays: 30,
+      });
+      hal = await addPartner("Hal Lifetime", "hal@example.com", lifetime);
+      fay = await addPartner("Fay First", "fay@example.com", first);
+      max = await addPartner("Max Months", "max@example.com", months);
     });
-    created.testClocks.push(clock.id);
-    // A test clock holds at most three customers: the trials run on a second clock, moved
-    // with the first.
-    trialClock = await stripe.one("test_helpers.test_clock", "POST", "/test_helpers/test_clocks", {
-      frozen_time: clockStart,
-      name: `${RUN} trials`,
-    });
-    created.testClocks.push(trialClock.id);
-    halSub = await subscribe("lifetime", hal);
-    faySub = await subscribe("first", fay);
-    maxSub = await subscribe("months", max);
-    // Upgraded mid-period below; it shares the trial clock, which advances with the main one.
-    upSub = await subscribe("upgrade", hal, { onClock: trialClock });
-    for (const sub of [halSub, faySub, maxSub, upSub]) {
-      // First payment: 20% of $50.00, pending.
-      await expect
-        .poll(() => ledgerOf(sub.customer), { message: sub.customer, timeout: 180_000 })
-        .toEqual(["earning 1000 pending"]);
-    }
-  });
 
-  test("free trials: the $0 trial invoice earns nothing and records no referral", async () => {
-    // Fay's program pays on the first payment only: the trial must not use up that payment.
-    fayTrial = await subscribe("first-trial", fay, { onClock: trialClock, trialDays: 7 });
-    // Hal's buyer cancels during the trial, so the trial ends without a payment.
-    halTrial = await subscribe("lifetime-trial", hal, { onClock: trialClock, trialDays: 7 });
-    await stripe.call("POST", `/subscriptions/${halTrial.subscription}`, {
-      cancel_at_period_end: "true",
-    });
-    for (const trial of [fayTrial, halTrial]) {
-      expect(JSON.stringify(await processed("invoice.paid", trial.firstInvoice))).toContain(
-        "nothing_paid",
-      );
-      expect(await ledgerOf(trial.customer)).toEqual([]);
-      expect(await referralCountForCustomer(db, trial.customer)).toBe(0);
-    }
-  });
-
-  test("first renewal: lifetime and 2-month programs earn, first-payment-only does not", async () => {
-    await advanceClock(32);
-    const halRenewal = await nthRenewal("Hal's renewal", halSub.subscription, 0);
-    const fayRenewal = await nthRenewal("Fay's renewal", faySub.subscription, 0);
-    const maxRenewal = await nthRenewal("Max's renewal", maxSub.subscription, 0);
-
-    await processed("invoice.paid", halRenewal.id);
-    expect(
-      await ledgerOf(halSub.customer),
-      "lifetime: the renewal earns, without a cookie",
-    ).toEqual(["earning 1000 pending", "earning 1000 pending"]);
-    expect(JSON.stringify(await processed("invoice.paid", fayRenewal.id))).toContain(
-      "first_payment_only",
-    );
-    expect(await ledgerOf(faySub.customer)).toHaveLength(1);
-    await processed("invoice.paid", maxRenewal.id);
-    expect(
-      await ledgerOf(maxSub.customer),
-      "2 months: a renewal inside the window earns",
-    ).toHaveLength(2);
-    await expect
-      .poll(async () => (await referralSubscriptionState(db, halSub.customer))?.status)
-      .toBe("active");
-  });
-
-  test("an upgrade mid-period earns on what its proration invoice charges", async () => {
-    await processed(
-      "invoice.paid",
-      (await nthRenewal("the renewal before the upgrade", upSub.subscription, 0)).id,
-    );
-    const premium = await stripe.one("price", "POST", "/prices", {
-      product: product.id,
-      currency: "usd",
-      unit_amount: 10_000,
-      "recurring[interval]": "month",
-    });
-    const current = await stripe.one("subscription", "GET", `/subscriptions/${upSub.subscription}`);
-    const item = current.items.data[0];
-    if (!item) throw new Error("the subscription has no item");
-    const upgraded = await stripe.one(
-      "subscription",
-      "POST",
-      `/subscriptions/${upSub.subscription}`,
-      {
-        "items[0][id]": item.id,
-        "items[0][price]": premium.id,
-        proration_behavior: "always_invoice",
-      },
-    );
-    const proration = await stripe.one(
-      "invoice",
-      "GET",
-      `/invoices/${idOf(upgraded.latest_invoice)}`,
-    );
-    await processed("invoice.paid", proration.id);
-    expect(
-      proration.lines.data.some((line) => line.amount < 0),
-      "a credit for the unused time",
-    ).toBe(true);
-    expect(proration.amount_paid).toBeGreaterThan(0);
-    // 20% of what the proration invoice charged.
-    expect(await ledgerOf(upSub.customer)).toEqual([
-      "earning 1000 pending",
-      "earning 1000 pending",
-      `earning ${Math.floor(proration.amount_paid * 0.2)} pending`,
-    ]);
-  });
-
-  test("the trial converts: its first paid invoice earns, a trial cancelled in time does not", async () => {
-    const fayTrialPaid = await nthRenewal(
-      "the first paid invoice after the trial",
-      fayTrial.subscription,
-      0,
-    );
-    await processed("invoice.paid", fayTrialPaid.id);
-    expect(fayTrialPaid.amount_paid).toBe(5_000);
-    expect(await ledgerOf(fayTrial.customer), "the payment after the trial is the first").toEqual([
-      "earning 1000 pending",
-    ]);
-    const [converted] = await db
-      .select({ clickId: referrals.clickId })
-      .from(referrals)
-      .where(eq(referrals.customerKey, fayTrial.customer));
-    expect(converted?.clickId, "attributed to the click from before the trial").toBeTruthy();
-
-    await expect
-      .poll(
-        async () =>
-          (await stripe.one("subscription", "GET", `/subscriptions/${halTrial.subscription}`))
-            .status,
+    test("subscriptions on a Stripe test clock earn their first commission", async () => {
+      clockStart = Math.floor(Date.now() / 1000);
+      clock = await stripe.one("test_helpers.test_clock", "POST", "/test_helpers/test_clocks", {
+        frozen_time: clockStart,
+        name: RUN,
+      });
+      created.testClocks.push(clock.id);
+      // A test clock holds at most three customers: the trials run on a second clock, moved
+      // with the first.
+      trialClock = await stripe.one(
+        "test_helpers.test_clock",
+        "POST",
+        "/test_helpers/test_clocks",
         {
-          timeout: 180_000,
+          frozen_time: clockStart,
+          name: `${RUN} trials`,
         },
+      );
+      created.testClocks.push(trialClock.id);
+      halSub = await subscribe("lifetime", hal);
+      faySub = await subscribe("first", fay);
+      maxSub = await subscribe("months", max);
+      // Upgraded mid-period below; it shares the trial clock, which advances with the main one.
+      upSub = await subscribe("upgrade", hal, { onClock: trialClock });
+      for (const sub of [halSub, faySub, maxSub, upSub]) {
+        // First payment: 20% of $50.00, pending.
+        await expect
+          .poll(() => ledgerOf(sub.customer), { message: sub.customer, timeout: 180_000 })
+          .toEqual(["earning 1000 pending"]);
+      }
+    });
+
+    test("free trials: the $0 trial invoice earns nothing and records no referral", async () => {
+      // Fay's program pays on the first payment only: the trial must not use up that payment.
+      fayTrial = await subscribe("first-trial", fay, { onClock: trialClock, trialDays: 7 });
+      // Hal's buyer cancels during the trial, so the trial ends without a payment.
+      halTrial = await subscribe("lifetime-trial", hal, { onClock: trialClock, trialDays: 7 });
+      await stripe.call("POST", `/subscriptions/${halTrial.subscription}`, {
+        cancel_at_period_end: "true",
+      });
+      for (const trial of [fayTrial, halTrial]) {
+        expect(JSON.stringify(await processed("invoice.paid", trial.firstInvoice))).toContain(
+          "nothing_paid",
+        );
+        expect(await ledgerOf(trial.customer)).toEqual([]);
+        expect(await referralCountForCustomer(db, trial.customer)).toBe(0);
+      }
+    });
+
+    test("first renewal: lifetime and 2-month programs earn, first-payment-only does not", async () => {
+      await advanceClock(32);
+      const halRenewal = await nthRenewal("Hal's renewal", halSub.subscription, 0);
+      const fayRenewal = await nthRenewal("Fay's renewal", faySub.subscription, 0);
+      const maxRenewal = await nthRenewal("Max's renewal", maxSub.subscription, 0);
+
+      await processed("invoice.paid", halRenewal.id);
+      expect(
+        await ledgerOf(halSub.customer),
+        "lifetime: the renewal earns, without a cookie",
+      ).toEqual(["earning 1000 pending", "earning 1000 pending"]);
+      expect(JSON.stringify(await processed("invoice.paid", fayRenewal.id))).toContain(
+        "first_payment_only",
+      );
+      expect(await ledgerOf(faySub.customer)).toHaveLength(1);
+      await processed("invoice.paid", maxRenewal.id);
+      expect(
+        await ledgerOf(maxSub.customer),
+        "2 months: a renewal inside the window earns",
+      ).toHaveLength(2);
+      await expect
+        .poll(async () => (await referralSubscriptionState(db, halSub.customer))?.status)
+        .toBe("active");
+    });
+
+    test("an upgrade mid-period earns on what its proration invoice charges", async () => {
+      await processed(
+        "invoice.paid",
+        (await nthRenewal("the renewal before the upgrade", upSub.subscription, 0)).id,
+      );
+      const premium = await stripe.one("price", "POST", "/prices", {
+        product: product.id,
+        currency: "usd",
+        unit_amount: 10_000,
+        "recurring[interval]": "month",
+      });
+      const current = await stripe.one(
+        "subscription",
+        "GET",
+        `/subscriptions/${upSub.subscription}`,
+      );
+      const item = current.items.data[0];
+      if (!item) throw new Error("the subscription has no item");
+      const upgraded = await stripe.one(
+        "subscription",
+        "POST",
+        `/subscriptions/${upSub.subscription}`,
+        {
+          "items[0][id]": item.id,
+          "items[0][price]": premium.id,
+          proration_behavior: "always_invoice",
+        },
+      );
+      const proration = await stripe.one(
+        "invoice",
+        "GET",
+        `/invoices/${idOf(upgraded.latest_invoice)}`,
+      );
+      await processed("invoice.paid", proration.id);
+      expect(
+        proration.lines.data.some((line) => line.amount < 0),
+        "a credit for the unused time",
+      ).toBe(true);
+      expect(proration.amount_paid).toBeGreaterThan(0);
+      // 20% of what the proration invoice charged.
+      expect(await ledgerOf(upSub.customer)).toEqual([
+        "earning 1000 pending",
+        "earning 1000 pending",
+        `earning ${Math.floor(proration.amount_paid * 0.2)} pending`,
+      ]);
+    });
+
+    test("the trial converts: its first paid invoice earns, a trial cancelled in time does not", async () => {
+      const fayTrialPaid = await nthRenewal(
+        "the first paid invoice after the trial",
+        fayTrial.subscription,
+        0,
+      );
+      await processed("invoice.paid", fayTrialPaid.id);
+      expect(fayTrialPaid.amount_paid).toBe(5_000);
+      expect(await ledgerOf(fayTrial.customer), "the payment after the trial is the first").toEqual(
+        ["earning 1000 pending"],
+      );
+      const [converted] = await db
+        .select({ clickId: referrals.clickId })
+        .from(referrals)
+        .where(eq(referrals.customerKey, fayTrial.customer));
+      expect(converted?.clickId, "attributed to the click from before the trial").toBeTruthy();
+
+      await expect
+        .poll(
+          async () =>
+            (await stripe.one("subscription", "GET", `/subscriptions/${halTrial.subscription}`))
+              .status,
+          {
+            timeout: 180_000,
+          },
+        )
+        .toBe("canceled");
+      await processed("customer.subscription.deleted", halTrial.subscription);
+      expect(await renewals(halTrial.subscription)).toEqual([]);
+      expect(await ledgerOf(halTrial.customer)).toEqual([]);
+      expect(await referralCountForCustomer(db, halTrial.customer)).toBe(0);
+    });
+
+    test("refunds before approval reverse the commission", async () => {
+      const halCharges = (
+        await stripe.list("charge", `/charges?customer=${halSub.customer}&limit=10`)
       )
-      .toBe("canceled");
-    await processed("customer.subscription.deleted", halTrial.subscription);
-    expect(await renewals(halTrial.subscription)).toEqual([]);
-    expect(await ledgerOf(halTrial.customer)).toEqual([]);
-    expect(await referralCountForCustomer(db, halTrial.customer)).toBe(0);
-  });
+        .filter((charge) => charge.paid)
+        .toSorted((a, b) => a.created - b.created);
+      const [firstCharge, renewalCharge] = halCharges;
+      if (!firstCharge || !renewalCharge)
+        throw new Error("expected the first payment and the renewal");
 
-  test("refunds before approval reverse the commission", async () => {
-    const halCharges = (
-      await stripe.list("charge", `/charges?customer=${halSub.customer}&limit=10`)
-    )
-      .filter((charge) => charge.paid)
-      .toSorted((a, b) => a.created - b.created);
-    const [firstCharge, renewalCharge] = halCharges;
-    if (!firstCharge || !renewalCharge)
-      throw new Error("expected the first payment and the renewal");
-
-    await stripe.call("POST", "/refunds", { charge: renewalCharge.id });
-    await processed("charge.refunded", renewalCharge.id);
-    expect(await ledgerOf(halSub.customer), "a full refund of the renewal").toEqual([
-      "earning 1000 pending",
-      "earning 1000 pending",
-      "reversal -1000 pending",
-    ]);
-    await stripe.call("POST", "/refunds", { charge: firstCharge.id, amount: 2500 });
-    await processed("charge.refunded", firstCharge.id);
-    expect(await ledgerOf(halSub.customer), "half refund of the first payment").toEqual([
-      "earning 1000 pending",
-      "earning 1000 pending",
-      "reversal -1000 pending",
-      "reversal -500 pending",
-    ]);
-  });
-
-  test("cancelling a subscription ends the referral and stops renewals", async () => {
-    await stripe.call("DELETE", `/subscriptions/${halSub.subscription}`);
-    await expect
-      .poll(() => referralSubscriptionState(db, halSub.customer), { timeout: 180_000 })
-      .toEqual({ status: "canceled", ended: true });
-  });
-
-  test("second renewal: the 2-month window has elapsed", async () => {
-    // The window is anchored on the first commission and measured to the payment's Stripe
-    // event time, which a test clock moves: the renewal two months on is just past it.
-    await advanceClock(63);
-    const maxSecond = await nthRenewal("Max's second renewal", maxSub.subscription, 1);
-    const maxOutcome = await processed("invoice.paid", maxSecond.id);
-    test.info().annotations.push({
-      type: "window",
-      description: `first commission ${String(await firstCommissionCreatedAt(db, maxSub.customer))}, second renewal event ${String(await providerCreatedAtForEvent(db, "stripe", "invoice.paid", maxSecond.id))}`,
+      await stripe.call("POST", "/refunds", { charge: renewalCharge.id });
+      await processed("charge.refunded", renewalCharge.id);
+      expect(await ledgerOf(halSub.customer), "a full refund of the renewal").toEqual([
+        "earning 1000 pending",
+        "earning 1000 pending",
+        "reversal -1000 pending",
+      ]);
+      await stripe.call("POST", "/refunds", { charge: firstCharge.id, amount: 2500 });
+      await processed("charge.refunded", firstCharge.id);
+      expect(await ledgerOf(halSub.customer), "half refund of the first payment").toEqual([
+        "earning 1000 pending",
+        "earning 1000 pending",
+        "reversal -1000 pending",
+        "reversal -500 pending",
+      ]);
     });
-    expect(JSON.stringify(maxOutcome)).toContain("fixed_duration_elapsed");
-    expect(await ledgerOf(maxSub.customer)).toHaveLength(2);
 
-    await processed(
-      "invoice.paid",
-      (await nthRenewal("Fay's second renewal", faySub.subscription, 1)).id,
-    );
-    expect(await ledgerOf(faySub.customer), "first payment only: still one").toHaveLength(1);
-
-    const fayTrialSecond = await nthRenewal(
-      "the renewal after the trial's payment",
-      fayTrial.subscription,
-      1,
-    );
-    expect(JSON.stringify(await processed("invoice.paid", fayTrialSecond.id))).toContain(
-      "first_payment_only",
-    );
-    expect(await ledgerOf(fayTrial.customer)).toHaveLength(1);
-
-    expect(
-      await renewals(halSub.subscription),
-      "the cancelled subscription bills no more",
-    ).toHaveLength(1);
-    expect(await ledgerOf(halSub.customer)).toHaveLength(4);
-
-    await processed(
-      "invoice.paid",
-      (await nthRenewal("the renewal after the upgrade", upSub.subscription, 1)).id,
-    );
-    expect((await ledgerOf(upSub.customer)).at(-1), "20% of the new $100.00 price").toBe(
-      "earning 2000 pending",
-    );
-  });
-
-  test("a dispute before approval reverses the commission, and winning it brings it back", async () => {
-    const disputeCustomer = await stripe.one("customer", "POST", "/customers", {
-      name: `${RUN} dispute customer`,
-      email: `${RUN}-dispute@example.com`,
-      "metadata[betterrewards_referral]": await trackClick(hal.code),
-      payment_method: "pm_card_createDispute",
-      "invoice_settings[default_payment_method]": "pm_card_createDispute",
+    test("cancelling a subscription ends the referral and stops renewals", async () => {
+      await stripe.call("DELETE", `/subscriptions/${halSub.subscription}`);
+      await expect
+        .poll(() => referralSubscriptionState(db, halSub.customer), { timeout: 180_000 })
+        .toEqual({ status: "canceled", ended: true });
     });
-    created.customers.push(disputeCustomer.id);
-    const disputed = await payInvoice(disputeCustomer.id, oneTime.id);
-    await processed("invoice.paid", disputed.id);
-    // The test card opens its dispute within seconds, so its reversal may already follow.
-    expect((await ledgerOf(disputeCustomer.id))[0], "$20.00 on the $100.00 payment").toBe(
-      "earning 2000 pending",
-    );
-    const dispute = await eventually(
-      "the dispute",
-      async () => {
-        const [charge] = await stripe.list("charge", `/charges?customer=${disputeCustomer.id}`);
-        const disputes = await stripe.list("dispute", "/disputes?limit=10");
-        return disputes.find((item) => charge && idOf(item.charge) === charge.id) ?? null;
-      },
-      180_000,
-    );
-    await processed("charge.dispute.created", dispute.id);
-    expect(await ledgerOf(disputeCustomer.id)).toEqual([
-      "earning 2000 pending",
-      "reversal -2000 pending",
-    ]);
-    // Test mode decides a dispute from its evidence: "winning_evidence" wins it.
-    await stripe.call("POST", `/disputes/${dispute.id}`, {
-      "evidence[uncategorized_text]": "winning_evidence",
-      submit: "true",
-    });
-    await processed("charge.dispute.closed", dispute.id);
-    expect(await ledgerOf(disputeCustomer.id), "won: the reversal is voided").toEqual([
-      "earning 2000 pending",
-      "reversal -2000 void dispute_won",
-    ]);
-  });
 
-  test("a refund that fails gives the commission back", async () => {
-    const refundFailCustomer = await stripe.one("customer", "POST", "/customers", {
-      name: `${RUN} refund-fail customer`,
-      email: `${RUN}-refund-fail@example.com`,
-      "metadata[betterrewards_referral]": await trackClick(hal.code),
-      payment_method: "pm_card_refundFail",
-      "invoice_settings[default_payment_method]": "pm_card_refundFail",
-    });
-    created.customers.push(refundFailCustomer.id);
-    const invoice = await payInvoice(refundFailCustomer.id, oneTime.id);
-    await processed("invoice.paid", invoice.id);
-    const [charge] = await stripe.list(
-      "charge",
-      `/charges?customer=${refundFailCustomer.id}&limit=1`,
-    );
-    if (!charge) throw new Error("the invoice has no charge");
-    // The test card's refund succeeds first, then fails a little later.
-    const failing = await stripe.one("refund", "POST", "/refunds", { charge: charge.id });
-    await processed("charge.refunded", charge.id);
-    expect(await ledgerOf(refundFailCustomer.id)).toEqual([
-      "earning 2000 pending",
-      "reversal -2000 pending",
-    ]);
-    await expect
-      .poll(async () => (await stripe.one("refund", "GET", `/refunds/${failing.id}`)).status, {
-        timeout: 180_000,
-      })
-      .toBe("failed");
-    // Stripe sends more than one charge.refund.updated for the refund (the first ones are
-    // skipped): wait for the one that reports it failed.
-    await expect
-      .poll(() => processedEventResults(db, "stripe", "charge.refund.updated", failing.id), {
-        timeout: 180_000,
-      })
-      .toContain("restored");
-    expect(await ledgerOf(refundFailCustomer.id), "failed: the reversal is voided").toEqual([
-      "earning 2000 pending",
-      "reversal -2000 void refund_failed",
-    ]);
-  });
+    test("second renewal: the 2-month window has elapsed", async () => {
+      // The window is anchored on the first commission and measured to the payment's Stripe
+      // event time, which a test clock moves: the renewal two months on is just past it.
+      await advanceClock(63);
+      const maxSecond = await nthRenewal("Max's second renewal", maxSub.subscription, 1);
+      const maxOutcome = await processed("invoice.paid", maxSecond.id);
+      test.info().annotations.push({
+        type: "window",
+        description: `first commission ${String(await firstCommissionCreatedAt(db, maxSub.customer))}, second renewal event ${String(await providerCreatedAtForEvent(db, "stripe", "invoice.paid", maxSecond.id))}`,
+      });
+      expect(JSON.stringify(maxOutcome)).toContain("fixed_duration_elapsed");
+      expect(await ledgerOf(maxSub.customer)).toHaveLength(2);
 
-  test("recording a replay fixture of the order lifecycle", () => {
-    test.skip(!process.env.RECORD_FIXTURE, "no fixture recording configured");
-    // Recorded before cleanup removes the Stripe objects its API reads need
-    // (see apps/app/test/recorded).
-    execFileSync("pnpm", ["exec", "tsx", "test/recorded/record.ts"], {
-      cwd: fileURLToPath(new URL("../../apps/app", import.meta.url)),
-      stdio: "inherit",
-      env: {
-        ...process.env,
-        PROVIDER: "stripe",
-        SCENARIO:
-          "Stripe order lifecycle: test clock renewals under each duration, trials, refunds, cancellation, dispute",
-        EVENTS_FILE: process.env.RECORD_EVENTS,
-        WEBHOOK_PATH: "/api/webhooks/billing/stripe",
-        SINCE: lifecycleStartedAt,
-        PARTNER_EMAILS: "hal@example.com,fay@example.com,max@example.com",
-        LIVE_DATABASE_URL: env.databaseUrl,
-        TEST_DATABASE_URL: env.databaseUrl,
-        OUT: process.env.RECORD_FIXTURE,
-      },
+      await processed(
+        "invoice.paid",
+        (await nthRenewal("Fay's second renewal", faySub.subscription, 1)).id,
+      );
+      expect(await ledgerOf(faySub.customer), "first payment only: still one").toHaveLength(1);
+
+      const fayTrialSecond = await nthRenewal(
+        "the renewal after the trial's payment",
+        fayTrial.subscription,
+        1,
+      );
+      expect(JSON.stringify(await processed("invoice.paid", fayTrialSecond.id))).toContain(
+        "first_payment_only",
+      );
+      expect(await ledgerOf(fayTrial.customer)).toHaveLength(1);
+
+      expect(
+        await renewals(halSub.subscription),
+        "the cancelled subscription bills no more",
+      ).toHaveLength(1);
+      expect(await ledgerOf(halSub.customer)).toHaveLength(4);
+
+      await processed(
+        "invoice.paid",
+        (await nthRenewal("the renewal after the upgrade", upSub.subscription, 1)).id,
+      );
+      expect((await ledgerOf(upSub.customer)).at(-1), "20% of the new $100.00 price").toBe(
+        "earning 2000 pending",
+      );
+    });
+
+    test("a dispute before approval reverses the commission, and winning it brings it back", async () => {
+      const disputeCustomer = await stripe.one("customer", "POST", "/customers", {
+        name: `${RUN} dispute customer`,
+        email: `${RUN}-dispute@example.com`,
+        "metadata[betterrewards_referral]": await trackClick(hal.code),
+        payment_method: "pm_card_createDispute",
+        "invoice_settings[default_payment_method]": "pm_card_createDispute",
+      });
+      created.customers.push(disputeCustomer.id);
+      const disputed = await payInvoice(disputeCustomer.id, oneTime.id);
+      await processed("invoice.paid", disputed.id);
+      // The test card opens its dispute within seconds, so its reversal may already follow.
+      expect((await ledgerOf(disputeCustomer.id))[0], "$20.00 on the $100.00 payment").toBe(
+        "earning 2000 pending",
+      );
+      const dispute = await eventually(
+        "the dispute",
+        async () => {
+          const [charge] = await stripe.list("charge", `/charges?customer=${disputeCustomer.id}`);
+          const disputes = await stripe.list("dispute", "/disputes?limit=10");
+          return disputes.find((item) => charge && idOf(item.charge) === charge.id) ?? null;
+        },
+        180_000,
+      );
+      await processed("charge.dispute.created", dispute.id);
+      expect(await ledgerOf(disputeCustomer.id)).toEqual([
+        "earning 2000 pending",
+        "reversal -2000 pending",
+      ]);
+      // Test mode decides a dispute from its evidence: "winning_evidence" wins it.
+      await stripe.call("POST", `/disputes/${dispute.id}`, {
+        "evidence[uncategorized_text]": "winning_evidence",
+        submit: "true",
+      });
+      await processed("charge.dispute.closed", dispute.id);
+      expect(await ledgerOf(disputeCustomer.id), "won: the reversal is voided").toEqual([
+        "earning 2000 pending",
+        "reversal -2000 void dispute_won",
+      ]);
+    });
+
+    test("a refund that fails gives the commission back", async () => {
+      const refundFailCustomer = await stripe.one("customer", "POST", "/customers", {
+        name: `${RUN} refund-fail customer`,
+        email: `${RUN}-refund-fail@example.com`,
+        "metadata[betterrewards_referral]": await trackClick(hal.code),
+        payment_method: "pm_card_refundFail",
+        "invoice_settings[default_payment_method]": "pm_card_refundFail",
+      });
+      created.customers.push(refundFailCustomer.id);
+      const invoice = await payInvoice(refundFailCustomer.id, oneTime.id);
+      await processed("invoice.paid", invoice.id);
+      const [charge] = await stripe.list(
+        "charge",
+        `/charges?customer=${refundFailCustomer.id}&limit=1`,
+      );
+      if (!charge) throw new Error("the invoice has no charge");
+      // The test card's refund succeeds first, then fails a little later.
+      const failing = await stripe.one("refund", "POST", "/refunds", { charge: charge.id });
+      await processed("charge.refunded", charge.id);
+      expect(await ledgerOf(refundFailCustomer.id)).toEqual([
+        "earning 2000 pending",
+        "reversal -2000 pending",
+      ]);
+      await expect
+        .poll(async () => (await stripe.one("refund", "GET", `/refunds/${failing.id}`)).status, {
+          timeout: 180_000,
+        })
+        .toBe("failed");
+      // Stripe sends more than one charge.refund.updated for the refund (the first ones are
+      // skipped): wait for the one that reports it failed.
+      await expect
+        .poll(() => processedEventResults(db, "stripe", "charge.refund.updated", failing.id), {
+          timeout: 180_000,
+        })
+        .toContain("restored");
+      expect(await ledgerOf(refundFailCustomer.id), "failed: the reversal is voided").toEqual([
+        "earning 2000 pending",
+        "reversal -2000 void refund_failed",
+      ]);
+    });
+
+    test("recording a replay fixture of the order lifecycle", () => {
+      test.skip(!process.env.RECORD_FIXTURE, "no fixture recording configured");
+      // Recorded before cleanup removes the Stripe objects its API reads need
+      // (see apps/app/test/recorded).
+      execFileSync("pnpm", ["exec", "tsx", "test/recorded/record.ts"], {
+        cwd: fileURLToPath(new URL("../../apps/app", import.meta.url)),
+        stdio: "inherit",
+        env: {
+          ...process.env,
+          PROVIDER: "stripe",
+          SCENARIO:
+            "Stripe order lifecycle: test clock renewals under each duration, trials, refunds, cancellation, dispute",
+          EVENTS_FILE: process.env.RECORD_EVENTS,
+          WEBHOOK_PATH: "/api/webhooks/billing/stripe",
+          SINCE: lifecycleStartedAt,
+          PARTNER_EMAILS: "hal@example.com,fay@example.com,max@example.com",
+          LIVE_DATABASE_URL: env.databaseUrl,
+          TEST_DATABASE_URL: env.databaseUrl,
+          OUT: process.env.RECORD_FIXTURE,
+        },
+      });
     });
   });
 

@@ -1,13 +1,23 @@
 name: Stripe end-to-end
 
-# The money path against a real Stripe test account (e2e/sandbox/stripe.spec.ts). Runs on demand,
-# weekly on schedule, and when code on the money path changes. Needs the STRIPE_TEST_API_KEY
-# secret (a test-mode key); without it the job is skipped with a notice. Every run sends events
-# to the Stripe account's webhook endpoints and leaves br-e2e-* invoices and refunds in its test
-# data.
+# The money path against a real Stripe test account (e2e/sandbox/stripe.spec.ts):
+# - check (pushes to main; ~1-2 minutes): catalog import, program + discount, click and promo-code
+#   attribution, approval, payout batch + email, product eligibility and program archiving.
+# - lifecycle (weekly, and on demand by default; ~6 minutes): the same, plus Stripe test clocks
+#   (renewals under each duration, trials, proration, pre-approval refunds, disputes, failed
+#   refunds) and records a replay fixture.
+# The full lifecycle is also replayed hermetically on every PR in CI
+# (apps/app/test/fixtures/recorded/stripe-lifecycle.json.gz). Needs STRIPE_TEST_API_KEY; without
+# it the job is skipped with a notice.
 
 on:
   workflow_dispatch:
+    inputs:
+      task:
+        description: "lifecycle: full money path + test-clock renewals, disputes and failed refunds (~6 minutes). check: core money path only (~1-2 minutes)."
+        type: choice
+        options: [lifecycle, check]
+        default: lifecycle
   schedule:
     # Weekly Monday 04:00 UTC to catch upstream Stripe API / SDK regressions early.
     - cron: "0 4 * * 1"
@@ -40,8 +50,10 @@ concurrency:
 jobs:
   stripe:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ github.event_name == 'push' && 15 || 30 }}
     env:
+      # Pushes verify the core money path; weekly and manual runs drive the full test-clock lifecycle.
+      TASK: ${{ github.event_name == 'push' && 'check' || inputs.task || 'lifecycle' }}
       STRIPE_API_KEY: ${{ secrets.STRIPE_TEST_API_KEY }}
     steps:
       - name: Check for the Stripe test key
@@ -62,15 +74,25 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - name: Install dependencies and Playwright's Chromium
+      - run: pnpm install --frozen-lockfile
         if: steps.key.outputs.present == 'true'
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm exec playwright install --with-deps chromium
+      - uses: ./.github/actions/setup-playwright
+        if: steps.key.outputs.present == 'true'
+      - uses: docker/setup-buildx-action@v3
+        if: steps.key.outputs.present == 'true'
+      - name: Build app image (cached)
+        if: steps.key.outputs.present == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: betterrewards:local
+          cache-from: type=gha,scope=app
       - name: Stripe end-to-end
         if: steps.key.outputs.present == 'true'
         env:
-          RECORD_FIXTURE: ${{ runner.temp }}/fixture/stripe-lifecycle.json.gz
+          SKIP_BUILD: "1"
+          RECORD_FIXTURE: ${{ env.TASK == 'lifecycle' && format('{0}/fixture/stripe-lifecycle.json.gz', runner.temp) || '' }}
         run: e2e/sandbox/stripe.sh
       - name: Playwright report
         if: steps.key.outputs.present == 'true' && failure()
@@ -83,7 +105,7 @@ jobs:
           if-no-files-found: ignore
       # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
       - name: Replay fixture of this run
-        if: steps.key.outputs.present == 'true' && always()
+        if: steps.key.outputs.present == 'true' && env.TASK == 'lifecycle' && always()
         uses: actions/upload-artifact@v4
         with:
           name: stripe-replay-fixture

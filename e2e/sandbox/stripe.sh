@@ -4,8 +4,9 @@
 #
 #   STRIPE_API_KEY=rk_test_… e2e/sandbox/stripe.sh [playwright args...]
 #
-# SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running. RECORD_FIXTURE=<path> also
-# records a replay fixture of the run (apps/app/test/recorded).
+# TASK=check stops after the core money path (default: lifecycle). SKIP_BUILD=1 reuses the image;
+# KEEP=1 leaves the stack running. RECORD_FIXTURE=<path> also records a replay fixture of a
+# lifecycle run (apps/app/test/recorded).
 set -euo pipefail
 case "${STRIPE_API_KEY:-}" in
   sk_test_* | rk_test_*) ;;
@@ -42,9 +43,9 @@ docker run -d --name "$LISTENER" --network host -e STRIPE_API_KEY "$STRIPE_CLI" 
   --forward-to "$forward_to/api/webhooks/billing/stripe" \
   --events checkout.session.completed,checkout.session.async_payment_succeeded,invoice.paid,charge.refunded,charge.refund.updated,charge.dispute.created,charge.dispute.closed,customer.subscription.updated,customer.subscription.deleted \
   >/dev/null
-for _ in $(seq 1 30); do
+for _ in $(seq 1 120); do
   docker logs "$LISTENER" 2>&1 | grep -q "Ready" && break
-  sleep 2
+  sleep 0.5
 done
 
 echo "== running the Stripe suite"
