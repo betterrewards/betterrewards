@@ -60,10 +60,10 @@ registration code instead:
 The Network page shows the current product name from Settings, the bound product and company
 identity, and a link to the network console.
 
-The worker syncs every two minutes (`NETWORK_SYNC_CRON`): it publishes changed product details
-and listings, pulls new applications and sends your decisions. A daily report goes out after
-midnight UTC (`NETWORK_REPORT_CRON`). A program that is archived or past its end date leaves the
-directory at the next sync.
+Outbound changes (product details, listings, decisions) push immediately on save; the worker also
+syncs hourly (`NETWORK_SYNC_CRON`, default `0 * * * *`) to pull new applications, and sends a daily
+report at midnight UTC (`NETWORK_REPORT_CRON`, default `0 0 * * *`). A program that is archived or
+past its end date leaves the directory at the next sync.
 
 ## Partners from the network
 

@@ -127,4 +127,11 @@ describe("parseEnv", () => {
     expect(parseEnv({ ...base, PAYPAL_MODE: "live" }).PAYPAL_MODE).toBe("live");
     expect(() => parseEnv({ ...base, WISE_MODE: "staging" })).toThrow(/WISE_MODE/);
   });
+
+  it("parses JOBS_MODE (worker by default, inline for single-container / Neon scale-to-zero)", () => {
+    expect(parseEnv(base).JOBS_MODE).toBe("worker");
+    expect(parseEnv({ ...base, JOBS_MODE: "" }).JOBS_MODE).toBe("worker");
+    expect(parseEnv({ ...base, JOBS_MODE: "inline" }).JOBS_MODE).toBe("inline");
+    expect(() => parseEnv({ ...base, JOBS_MODE: "redis" })).toThrow(/JOBS_MODE/);
+  });
 });

@@ -256,4 +256,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
 }
 
 export { jobSchedules, scheduleEnvSchema, scheduleEnvShape, type JobSchedule } from "./schedules";
-export { runTick, TICK_QUEUE_ORDER, type JobHandlers, type TickResult } from "./tick";
+export {
+  claimTickWindow,
+  runTick,
+  TICK_QUEUE_ORDER,
+  type JobHandlers,
+  type TickResult,
+} from "./tick";

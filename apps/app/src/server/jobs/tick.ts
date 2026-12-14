@@ -1,12 +1,35 @@
+import { eq } from "drizzle-orm";
 import type { PgBoss } from "pg-boss";
+import type { Database } from "../db/index";
+import { jobTicks } from "../db/schema/index";
 import { QUEUES, type QueueName } from "../queue";
 import { cronDueBetween, cronMatches, parseCron } from "./cron";
 import type { JobSchedule } from "./schedules";
 
-// Background work without a long-running worker (Cloudflare): a cron trigger calls this every
-// minute, and a request that queued jobs calls it once it has responded. It works off the same
-// pg-boss queues the Docker worker uses, with the same handlers and retry policy, so either can
-// process jobs the other queued.
+const TICK_ROW = "schedules";
+
+/**
+ * Records this tick and returns when the previous one ran (null on the very first tick). Ticks
+ * that overlap get disjoint windows, so a schedule is queued once.
+ */
+export async function claimTickWindow(db: Database, now: Date): Promise<Date | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(jobTicks).where(eq(jobTicks.id, TICK_ROW)).for("update");
+    if (!row) {
+      await tx.insert(jobTicks).values({ id: TICK_ROW, lastTickAt: now }).onConflictDoNothing();
+      return null;
+    }
+    // A late or duplicate trigger: nothing new is due.
+    if (row.lastTickAt >= now) return now;
+    await tx.update(jobTicks).set({ lastTickAt: now }).where(eq(jobTicks.id, TICK_ROW));
+    return row.lastTickAt;
+  });
+}
+
+// Background work without a long-running worker (Cloudflare, Vercel): a cron trigger calls this
+// on schedule (hourly by default on Cloudflare), and a request that queued jobs calls it once it
+// has responded. It works off the same pg-boss queues the Docker worker uses, with the same
+// handlers and retry policy, so either can process jobs the other queued.
 
 export type JobHandlers = Record<QueueName, (data: unknown) => Promise<unknown>>;
 

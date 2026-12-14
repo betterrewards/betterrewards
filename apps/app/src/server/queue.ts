@@ -48,9 +48,11 @@ export function createBoss(connectionString: string, options: { supervise: boole
   return new PgBoss({
     connectionString: normalizeConnectionString(connectionString),
     schema: PG_BOSS_SCHEMA,
-    // Only the worker maintains queues and fires cron schedules; the app just sends jobs.
+    // Only the worker maintains queues, fires cron schedules and registers itself as an active
+    // instance; the app container just sends jobs and should not run background heartbeats.
     supervise: options.supervise,
     schedule: options.supervise,
+    registerInstance: options.supervise,
   });
 }
 

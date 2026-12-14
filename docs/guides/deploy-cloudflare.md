@@ -7,14 +7,16 @@ use the same Postgres schema, so you can move between them with `pg_dump` and `p
 | | Docker | Cloudflare |
 |---|---|---|
 | Web app and API | `app` container (Node) | the Worker |
-| Background jobs | `worker` container, always running | the same Worker: right after each request that queued work, and a cron trigger every minute |
+| Background jobs | `worker` container, always running | the same Worker: right after each request that queued work, and an hourly cron trigger (`0 * * * *`) so serverless Postgres (Neon) can auto-suspend when idle |
 | Postgres | bundled container, or any Postgres | Neon (recommended) or any Postgres, through Hyperdrive |
 | Email | SMTP or Resend | Cloudflare Email Service or Resend |
 | HTTPS and domains | the Caddy profile | Cloudflare custom domains |
 | Migrations, owner | `docker compose exec worker …` | the same commands, run from your machine |
 
-Jobs use the same pg-boss queues, handlers, schedules (`*_CRON`) and retries in both. On
-Cloudflare a scheduled job can start up to a minute later than its cron time.
+Jobs use the same pg-boss queues, handlers, schedules (`*_CRON`) and retries in both. All default
+schedules align to the top of the hour (`0 …`) to match the hourly trigger and let Neon scale to
+zero between ticks; request-triggered jobs (Stripe events, notifications, initial outbound webhook
+deliveries, outbound network updates) still run immediately after the response.
 
 ## One click
 
@@ -176,7 +178,7 @@ pnpm dev:cf
 
 Hyperdrive uses `localConnectionString`; with `EMAIL_TRANSPORT=cloudflare`, emails are printed
 to the console instead of sent. Run the cron tick by hand with
-`curl "http://localhost:3000/cdn-cgi/handler/scheduled?cron=*+*+*+*+*"`.
+`curl "http://localhost:3000/cdn-cgi/handler/scheduled?cron=0+*+*+*+*"`.
 
 ## Moving between Docker and Cloudflare
 

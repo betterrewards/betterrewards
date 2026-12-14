@@ -6,6 +6,7 @@ import { clientIp } from "~/server/http";
 import { cronDueBetween, cronMatches, parseCron } from "~/server/jobs/cron";
 import { cronAuthorized } from "~/server/jobs/cron-endpoint";
 import { jobSchedules, scheduleEnvSchema } from "~/server/jobs/schedules";
+import { msUntilNextHour } from "~/server/jobs/serverless";
 import { QUEUES } from "~/server/queue";
 import {
   currentScope,
@@ -13,6 +14,7 @@ import {
   type RequestScope,
   runInScope,
   trackQueuedJobs,
+  usesInlineJobs,
 } from "~/server/runtime";
 
 const at = (iso: string) => new Date(iso);
@@ -75,11 +77,22 @@ describe("cron matching (Cloudflare tick)", () => {
   it("lists the same schedules the Docker worker uses", () => {
     const env = scheduleEnvSchema.parse({ PAYOUT_BATCH_CRON: "0 9 1 * *" });
     const withNetwork = jobSchedules(env, { appUrl: "https://rewards.example.com" });
-    expect(withNetwork.find((s) => s.queue === QUEUES.approveDue)?.cron).toBe("*/15 * * * *");
+    expect(withNetwork.find((s) => s.queue === QUEUES.approveDue)?.cron).toBe("0 */6 * * *");
     expect(withNetwork.find((s) => s.queue === QUEUES.payoutBatch)?.cron).toBe("0 9 1 * *");
-    expect(withNetwork.find((s) => s.queue === QUEUES.networkSync)?.cron).toBe("*/2 * * * *");
+    expect(withNetwork.find((s) => s.queue === QUEUES.networkSync)?.cron).toBe("0 * * * *");
     const offline = jobSchedules(env, { appUrl: undefined });
     expect(offline.find((s) => s.queue === QUEUES.networkSync)?.cron).toBe("");
+  });
+
+  it("aligns the Docker inline tick scheduler to the next UTC top of the hour (+500ms cushion)", () => {
+    expect(msUntilNextHour(Date.UTC(2026, 10, 26, 14, 0, 0, 0))).toBe(60 * 60 * 1000 + 500);
+    expect(msUntilNextHour(Date.UTC(2026, 10, 26, 14, 30, 0, 0))).toBe(30 * 60 * 1000 + 500);
+    expect(msUntilNextHour(Date.UTC(2026, 10, 26, 14, 59, 59, 900))).toBe(600);
+  });
+
+  it("enables inline jobs when JOBS_MODE=inline without needing a worker container", () => {
+    expect(usesInlineJobs({ JOBS_MODE: "worker" })).toBe(false);
+    expect(usesInlineJobs({ JOBS_MODE: "inline" })).toBe(true);
   });
 });
 

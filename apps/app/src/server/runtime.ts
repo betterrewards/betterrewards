@@ -58,6 +58,14 @@ export function isServerless(): boolean {
   return currentScope() !== undefined || onVercel();
 }
 
+/**
+ * True whenever there is no polling worker container: Cloudflare, Vercel, or Docker/Node with
+ * `JOBS_MODE=inline` (single-container / Neon scale-to-zero mode).
+ */
+export function usesInlineJobs(env?: { JOBS_MODE?: "worker" | "inline" }): boolean {
+  return isServerless() || env?.JOBS_MODE === "inline" || process.env.JOBS_MODE === "inline";
+}
+
 // The queues a request sent jobs to, so its jobs can be worked off once it has responded.
 const queuedJobs = new AsyncLocalStorage<Set<QueueName>>();
 

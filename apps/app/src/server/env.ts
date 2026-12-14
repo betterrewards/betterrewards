@@ -153,6 +153,16 @@ export const envSchema = z
       .min(16, "use at least 16 random characters")
       .optional()
       .or(z.literal("").transform(() => undefined)),
+    /**
+     * How background jobs run in Docker/Node: "worker" (default: a separate `worker` container
+     * polls pg-boss) or "inline" (no worker container: requests work off queued jobs right after
+     * responding and an hourly top-of-the-hour timer runs scheduled jobs, allowing serverless
+     * Postgres such as Neon to auto-suspend when idle). Ignored on Vercel and Cloudflare.
+     */
+    JOBS_MODE: z
+      .enum(["worker", "inline", ""])
+      .optional()
+      .transform((value) => (value === "inline" ? "inline" : "worker")),
   })
   .refine((env) => env.EMAIL_TRANSPORT !== "smtp" || env.SMTP_HOST !== undefined, {
     message: "required for EMAIL_TRANSPORT=smtp (sign-in is by email magic link)",

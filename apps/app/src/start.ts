@@ -1,14 +1,15 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { getContext } from "./server/context";
-import { isServerless, onVercel, trackQueuedJobs } from "./server/runtime";
+import { isServerless, onVercel, trackQueuedJobs, usesInlineJobs } from "./server/runtime";
 import { securityHeaderDefaults, withSecurityHeaders } from "./server/security-headers";
 import { handleTrackingHost } from "./server/tracking/redirect";
 
-// Serverless deployments set up their database themselves: the first request after a deploy
-// applies pending migrations and creates the job queues (Docker runs its migrate container).
-const databaseReady = createMiddleware().server(async ({ next }) => {
-  if (isServerless()) {
+// Serverless deployments (and single-container Docker with JOBS_MODE=inline) set up their
+// database themselves: the first request after a deploy applies pending migrations and creates
+// the job queues. Skip /api/health so Docker's liveness probe never times out on a cold migrate.
+const databaseReady = createMiddleware().server(async ({ request, next }) => {
+  if (usesInlineJobs() && new URL(request.url).pathname !== "/api/health") {
     const { ensureDatabaseReady } = await import("./server/db/setup");
     const { db, env } = getContext();
     await ensureDatabaseReady(db, env.DATABASE_URL);
@@ -16,21 +17,32 @@ const databaseReady = createMiddleware().server(async ({ next }) => {
   return next();
 });
 
-// On Vercel there is no worker: jobs a request queued (a Stripe event, a notification email)
-// are worked off right after the response, while the function stays alive for them (waitUntil).
-// The cron schedule calling /api/cron/tick catches anything left. Cloudflare does the same in
-// its Worker entry; Docker's worker container polls the queues.
+// Without a polling worker (Vercel, or Docker with JOBS_MODE=inline): jobs a request queued
+// (a Stripe event, a notification email) are worked off right after the response. On Vercel,
+// waitUntil keeps the function alive and a Vercel Schedule calls /api/cron/tick; in Docker
+// inline mode, an in-process hourly timer runs scheduled jobs with zero idle DB polling.
+// Cloudflare handles this in its own Worker entry (server/cloudflare.ts).
 const afterResponseJobs = createMiddleware().server(async ({ next }) => {
-  if (!onVercel()) return next();
-  const { result, queued } = await trackQueuedJobs(async () => next());
-  if (queued.size > 0) {
-    const [{ waitUntil }, { workAfterResponse }] = await Promise.all([
-      import("@vercel/functions"),
-      import("./server/jobs/serverless"),
-    ]);
-    waitUntil(workAfterResponse(queued));
+  if (onVercel()) {
+    const { result, queued } = await trackQueuedJobs(async () => next());
+    if (queued.size > 0) {
+      const [{ waitUntil }, { workAfterResponse }] = await Promise.all([
+        import("@vercel/functions"),
+        import("./server/jobs/serverless"),
+      ]);
+      waitUntil(workAfterResponse(queued));
+    }
+    return result;
   }
-  return result;
+  if (!isServerless() && usesInlineJobs()) {
+    const { ensureInlineTickScheduler, workAfterResponse } =
+      await import("./server/jobs/serverless");
+    ensureInlineTickScheduler();
+    const { result, queued } = await trackQueuedJobs(async () => next());
+    if (queued.size > 0) void workAfterResponse(queued);
+    return result;
+  }
+  return next();
 });
 
 // The app serves APP_URL and, when set, TRACKING_DOMAIN. Requests for the tracking host are

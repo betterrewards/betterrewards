@@ -4,12 +4,34 @@ import { parseWorkerEnv, workerMailer } from "../src/env";
 const base = { DATABASE_URL: "postgres://localhost/db", AUTH_SECRET: "x".repeat(32) };
 
 describe("parseWorkerEnv", () => {
-  it("applies defaults: approvals every 15 minutes, no automatic payout batches", () => {
+  it("applies defaults: top-of-the-hour schedules for Neon scale-to-zero, no auto payout batches", () => {
     const env = parseWorkerEnv(base);
     expect(env.WORKER_CONCURRENCY).toBe(4);
-    expect(env.APPROVE_CRON).toBe("*/15 * * * *");
+    expect(env.JOBS_MODE).toBe("worker");
+    expect(parseWorkerEnv({ ...base, JOBS_MODE: "inline" }).JOBS_MODE).toBe("inline");
+    expect(env.APPROVE_CRON).toBe("0 */6 * * *");
+    expect(env.WEBHOOK_DELIVERY_CRON).toBe("0 * * * *");
+    expect(env.NETWORK_SYNC_CRON).toBe("0 * * * *");
     expect(env.PAYOUT_BATCH_CRON).toBe("");
     expect(env.STRIPE_API_KEY).toBeUndefined();
+    // Every enabled default cron aligns to minute 0 so serverless Postgres wakes at most hourly.
+    const defaultCrons = [
+      env.APPROVE_CRON,
+      env.WEBHOOK_DELIVERY_CRON,
+      env.MAINTENANCE_CRON,
+      env.PROGRAM_SWEEP_CRON,
+      env.PAYOUT_SCHEDULE_CRON,
+      env.PAYOUT_SYNC_CRON,
+      env.APPLE_IAP_SYNC_CRON,
+      env.GOOGLE_PLAY_SYNC_CRON,
+      env.EXCHANGE_RATES_CRON,
+      env.STORE_INFO_SYNC_CRON,
+      env.NETWORK_SYNC_CRON,
+      env.NETWORK_REPORT_CRON,
+    ];
+    for (const expression of defaultCrons) {
+      expect(expression.split(/\s+/)[0]).toBe("0");
+    }
   });
 
   it("requires DATABASE_URL and AUTH_SECRET", () => {

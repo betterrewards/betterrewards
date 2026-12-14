@@ -1,37 +1,19 @@
-import { eq } from "drizzle-orm";
 import { billingConnectors } from "../billing/connectors";
 import { getContext } from "../context";
-import type { Database } from "../db/index";
-import { jobTicks } from "../db/schema/index";
+import { ensureDatabaseReady } from "../db/setup";
 import { type JobSender, type QueueName, withBoss } from "../queue";
 import { platformFetch } from "../url-safety";
+import { tickSchedules } from "./cron-endpoint";
 import { createJobHandlers, type JobDeps } from "./index";
 import type { JobSchedule } from "./schedules";
-import { runTick, TICK_QUEUE_ORDER, type TickResult } from "./tick";
+import { claimTickWindow, runTick, TICK_QUEUE_ORDER, type TickResult } from "./tick";
 
-// Background work on serverless deployments (Cloudflare Workers, Vercel), which have no
-// long-running worker: requests work off the jobs they queued once they have responded, and a
-// cron trigger calls runScheduledTick. Same pg-boss queues and handlers as the Docker worker.
+// Background work on serverless deployments (Cloudflare Workers, Vercel) and Docker/Node
+// deployments with `JOBS_MODE=inline`, which have no long-running worker: requests work off the
+// jobs they queued once they have responded, and a cron trigger or hourly timer calls
+// runScheduledTick. Same pg-boss queues and handlers as the Docker worker.
 
-const TICK_ROW = "schedules";
-
-/**
- * Records this tick and returns when the previous one ran (null on the very first tick). Ticks
- * that overlap get disjoint windows, so a schedule is queued once.
- */
-export async function claimTickWindow(db: Database, now: Date): Promise<Date | null> {
-  return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(jobTicks).where(eq(jobTicks.id, TICK_ROW)).for("update");
-    if (!row) {
-      await tx.insert(jobTicks).values({ id: TICK_ROW, lastTickAt: now }).onConflictDoNothing();
-      return null;
-    }
-    // A late or duplicate trigger: nothing new is due.
-    if (row.lastTickAt >= now) return now;
-    await tx.update(jobTicks).set({ lastTickAt: now }).where(eq(jobTicks.id, TICK_ROW));
-    return row.lastTickAt;
-  });
-}
+export { claimTickWindow };
 
 /** Works the queues with a short-lived pg-boss, using the current context. */
 export async function workQueues(options: {
@@ -115,4 +97,55 @@ export async function workAfterResponse(
   } catch (error) {
     console.error("[jobs] after-response work failed", error);
   }
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+const INLINE_TICK_BUDGET_MS = 120_000;
+/** Small cushion past :00:00.000 UTC so timer jitter never wakes at :59:59.99x. */
+const HOUR_BOUNDARY_CUSHION_MS = 500;
+
+/** Milliseconds until the next top of the UTC hour (+500 ms cushion). */
+export function msUntilNextHour(nowMs = Date.now()): number {
+  return HOUR_MS - (nowMs % HOUR_MS) + HOUR_BOUNDARY_CUSHION_MS;
+}
+
+let inlineSchedulerTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Starts the hourly top-of-the-hour scheduler for Docker/Node deployments running with
+ * `JOBS_MODE=inline` (no polling worker container). Does not touch the database while sleeping,
+ * so serverless Postgres such as Neon can auto-suspend between hourly ticks and user requests.
+ */
+export function ensureInlineTickScheduler(): void {
+  if (inlineSchedulerTimer) return;
+  const runTickSafely = async () => {
+    try {
+      const ctx = getContext();
+      await ensureDatabaseReady(ctx.db, ctx.env.DATABASE_URL);
+      await runScheduledTick({
+        now: new Date(),
+        schedules: tickSchedules(ctx.env),
+        budgetMs: INLINE_TICK_BUDGET_MS,
+      });
+    } catch (error) {
+      console.error("[jobs] inline hourly tick failed", error);
+    } finally {
+      if (inlineSchedulerTimer) scheduleNext();
+    }
+  };
+  const scheduleNext = () => {
+    const delay = msUntilNextHour();
+    inlineSchedulerTimer = setTimeout(() => {
+      void runTickSafely();
+    }, delay);
+    inlineSchedulerTimer.unref();
+  };
+  scheduleNext();
+}
+
+/** Stops the inline scheduler (tests / graceful shutdown). */
+export function stopInlineTickScheduler(): void {
+  if (!inlineSchedulerTimer) return;
+  clearTimeout(inlineSchedulerTimer);
+  inlineSchedulerTimer = null;
 }

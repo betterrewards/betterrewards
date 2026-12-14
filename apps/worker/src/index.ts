@@ -1,10 +1,22 @@
 import { fileURLToPath } from "node:url";
 import { closeDatabase, createDatabase, runMigrations } from "@betterrewards/app/db";
-import { createJobHandlers, type JobDeps, jobSchedules } from "@betterrewards/app/jobs";
+import {
+  claimTickWindow,
+  createJobHandlers,
+  type JobDeps,
+  jobSchedules,
+  runTick,
+} from "@betterrewards/app/jobs";
 import { networkConfig } from "@betterrewards/app/network";
 import { createOwner } from "@betterrewards/app/owner";
 import { generateKeyPairStrings } from "@betterrewards/protocol";
-import { createBoss, ensureQueues, QUEUES, type QueueName } from "@betterrewards/app/queue";
+import {
+  createBoss,
+  ensureQueues,
+  QUEUES,
+  type QueueName,
+  withBoss,
+} from "@betterrewards/app/queue";
 import type { PgBoss } from "pg-boss";
 import { parseWorkerEnv, workerMailer, type WorkerEnv } from "./env";
 
@@ -12,6 +24,7 @@ import { parseWorkerEnv, workerMailer, type WorkerEnv } from "./env";
 //   node worker/index.mjs migrate                               apply migrations, then exit
 //   node worker/index.mjs create-owner <email> [--replace]      set the instance owner, then exit
 //   node worker/index.mjs create-network-key                    print a NETWORK_PRIVATE_KEY
+//   node worker/index.mjs tick                                  run one scheduled tick, then exit
 //   node worker/index.mjs                                       run background jobs
 // The build copies the SQL migrations next to the bundle (dist/migrations).
 const MIGRATIONS_FOLDER =
@@ -63,16 +76,14 @@ async function setSchedule(boss: PgBoss, name: QueueName, cron: string, data: ob
   else await boss.unschedule(name);
 }
 
-async function work(env: WorkerEnv): Promise<void> {
-  const db = createDatabase(env.DATABASE_URL, { max: env.WORKER_CONCURRENCY + 2 });
-  const boss = createBoss(env.DATABASE_URL, { supervise: true });
-  boss.on("error", (error) => console.error("[worker] queue error", error));
-  await boss.start();
-  await ensureQueues(boss);
-
-  const deps: JobDeps = {
+function makeJobDeps(
+  db: ReturnType<typeof createDatabase>,
+  send: JobDeps["jobs"]["send"],
+  env: WorkerEnv,
+): JobDeps {
+  return {
     db,
-    jobs: { send: (name, data, options) => boss.send(name, data, options ?? {}) },
+    jobs: { send },
     authSecret: env.AUTH_SECRET,
     fetch: globalThis.fetch,
     now: () => new Date(),
@@ -89,6 +100,59 @@ async function work(env: WorkerEnv): Promise<void> {
     appUrl: env.APP_URL ?? null,
     env,
   };
+}
+
+/** One-shot tick for external schedulers (K8s CronJob, Fly scheduled machine, system cron). */
+async function tick(env: WorkerEnv): Promise<void> {
+  const db = createDatabase(env.DATABASE_URL, { max: 4 });
+  try {
+    const now = new Date();
+    const since = await claimTickWindow(db, now);
+    const result = await withBoss(env.DATABASE_URL, async (boss) => {
+      const deps = makeJobDeps(
+        db,
+        (name, data, options) => boss.send(name, data, options ?? {}),
+        env,
+      );
+      return runTick(boss, createJobHandlers(deps), {
+        now,
+        since,
+        schedules: jobSchedules(env, { appUrl: env.APP_URL }),
+        supervise: true,
+        deadline: Date.now() + 120_000,
+      });
+    });
+    console.info(
+      `[worker] tick: scheduled ${result.scheduled.join(", ") || "none"}; ` +
+        `${result.completed} done, ${result.failed} failed`,
+    );
+  } finally {
+    await closeDatabase(db);
+  }
+}
+
+async function work(env: WorkerEnv): Promise<void> {
+  if (env.JOBS_MODE === "inline") {
+    console.info(
+      "[worker] JOBS_MODE=inline: background jobs run inside the app container; worker idle (no DB polling)",
+    );
+    const keepAlive = setInterval(() => {}, 24 * 60 * 60 * 1000);
+    const stop = () => {
+      clearInterval(keepAlive);
+      process.exit(0);
+    };
+    process.once("SIGTERM", stop);
+    process.once("SIGINT", stop);
+    return;
+  }
+
+  const db = createDatabase(env.DATABASE_URL, { max: env.WORKER_CONCURRENCY + 2 });
+  const boss = createBoss(env.DATABASE_URL, { supervise: true });
+  boss.on("error", (error) => console.error("[worker] queue error", error));
+  await boss.start();
+  await ensureQueues(boss);
+
+  const deps = makeJobDeps(db, (name, data, options) => boss.send(name, data, options ?? {}), env);
 
   // Payments and emails may run a few at a time; the scheduled jobs one at a time.
   const options = { localConcurrency: env.WORKER_CONCURRENCY };
@@ -128,9 +192,13 @@ async function main(): Promise<void> {
     await (command === "migrate" ? migrate(url) : setOwner(url, args));
     return;
   }
+  if (command === "tick") {
+    await tick(parseWorkerEnv(process.env));
+    return;
+  }
   if (command) {
     throw new UsageError(
-      `Unknown command "${command}" (expected migrate, create-owner or create-network-key)`,
+      `Unknown command "${command}" (expected migrate, create-owner, create-network-key or tick)`,
     );
   }
   await work(parseWorkerEnv(process.env));

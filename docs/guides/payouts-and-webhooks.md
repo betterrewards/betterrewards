@@ -78,8 +78,8 @@ method is offered and you pay by hand.
    the number of payouts and the total per currency.
 3. Each payout is locked and moves to **Submitted** with a deterministic idempotency key, so a
    double click or a retry never pays twice. Network errors keep it Submitted for reconciliation.
-4. When PayPal or Wise confirms, through the webhook or the payout sync (`PAYOUT_SYNC_CRON`, every
-   10 minutes, or **Sync**), the payout becomes **Paid**: commissions are marked paid, the partner
+4. When PayPal or Wise confirms, through the webhook or the payout sync (`PAYOUT_SYNC_CRON`, hourly
+   by default, or **Sync**), the payout becomes **Paid**: commissions are marked paid, the partner
    is emailed with a statement and `payout.confirmed` is sent to your endpoints.
 5. A failed or returned transfer becomes **Failed**: its commissions go back to the partner's
    payable balance for the next batch and the partner is told why.

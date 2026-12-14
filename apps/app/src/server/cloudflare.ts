@@ -10,14 +10,14 @@ import { type CloudflareBindings, runInScope, trackQueuedJobs } from "./runtime"
 
 // The Cloudflare Worker (entry: src/server.cloudflare.ts). Every request and cron tick runs in
 // its own scope (server/runtime.ts). Background jobs use the same pg-boss queues as the Docker
-// worker: queued by requests, worked off right after the response, and by a per-minute cron
-// tick that also queues the scheduled jobs (*_CRON settings). See server/jobs/serverless.ts.
+// worker: queued by requests, worked off right after the response, and by an hourly cron tick
+// that also queues the scheduled jobs (*_CRON settings). See server/jobs/serverless.ts.
 
 export type WorkerExecutionContext = { waitUntil(promise: Promise<unknown>): void };
 export type WorkerScheduledController = { scheduledTime: number; cron: string };
 export type FetchApp = { fetch(request: Request): Promise<Response> };
 
-/** Time a cron tick spends on jobs; the trigger fires again after 60 seconds. */
+/** Time a cron tick spends on jobs before yielding. */
 const TICK_BUDGET_MS = 45_000;
 
 type WorkerConfig = { env: Env; schedules: JobSchedule[] };

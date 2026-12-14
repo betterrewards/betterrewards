@@ -21,8 +21,9 @@
     },
   ],
 
-  // Background jobs every minute (Workers Paid).
-  "triggers": { "crons": ["* * * * *"] },
+  // Background jobs every hour on the hour (Workers Paid). Keeps serverless Postgres (Neon) able
+  // to auto-suspend when idle while request-triggered jobs still run immediately via waitUntil.
+  "triggers": { "crons": ["0 * * * *"] },
 
   // Sign-in emails through Cloudflare Email Service: onboard the domain of EMAIL_FROM under
   // Compute → Email Service → Email Sending.

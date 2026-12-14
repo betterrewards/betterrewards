@@ -17,6 +17,14 @@ export const workerEnvSchema = z.object({
   ...providerEnvShape,
   /** How many jobs of one queue run at the same time in this process. */
   WORKER_CONCURRENCY: z.coerce.number().int().positive().max(64).default(4),
+  /**
+   * "worker" (default: poll pg-boss queues continuously) or "inline" (jobs run inside the app
+   * container so serverless Postgres such as Neon can auto-suspend; the worker stays idle).
+   */
+  JOBS_MODE: z
+    .enum(["worker", "inline", ""])
+    .optional()
+    .transform((value) => (value === "inline" ? "inline" : "worker")),
   /** Optional betterrewards.network connection (empty NETWORK_PRIVATE_KEY = off). */
   APP_URL: optional,
   NETWORK_URL: optional,

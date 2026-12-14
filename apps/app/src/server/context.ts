@@ -4,7 +4,13 @@ import { createDatabase, type Database } from "./db/index";
 import { createMailerFromEnv, type Mailer } from "./email/mailer";
 import { type Env, getEnv } from "./env";
 import { createBoss, ensureQueues, type JobSender, QUEUES, withBoss } from "./queue";
-import { currentScope, isServerless, noteQueuedJob, onVercel, type RequestScope } from "./runtime";
+import {
+  currentScope,
+  noteQueuedJob,
+  onVercel,
+  type RequestScope,
+  usesInlineJobs,
+} from "./runtime";
 import { type NetworkConfig, networkConfig } from "./services/network";
 
 /**
@@ -57,9 +63,9 @@ function createServerlessJobSender(connectionString: string): JobSender {
 }
 
 function createContext(env: Env, scope: RequestScope | undefined): AppContext {
-  const serverless = isServerless();
-  // Few connections per request or function instance: Hyperdrive or Neon's pooler is behind.
-  const db = createDatabase(env.DATABASE_URL, serverless ? { max: 5 } : {});
+  const inlineJobs = usesInlineJobs(env);
+  // Few connections per request/instance when running serverless or inline against Neon/poolers.
+  const db = createDatabase(env.DATABASE_URL, inlineJobs ? { max: 5 } : {});
   if (onVercel()) {
     // Closes idle connections before Vercel suspends the function.
     void import("@vercel/functions").then(({ attachDatabasePool }) =>
@@ -70,7 +76,7 @@ function createContext(env: Env, scope: RequestScope | undefined): AppContext {
   return {
     env,
     db,
-    jobs: serverless
+    jobs: inlineJobs
       ? createServerlessJobSender(env.DATABASE_URL)
       : createJobSender(env.DATABASE_URL),
     mailer,
