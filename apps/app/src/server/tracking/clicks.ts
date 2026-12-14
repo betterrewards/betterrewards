@@ -145,6 +145,8 @@ export async function recordClick(
     ip: string;
     country?: string | null;
     authSecret: string;
+    /** When the click happened; defaults to when it is recorded (tests pin it). */
+    occurredAt?: Date;
   },
 ): Promise<string> {
   const id = createClickId();
@@ -159,7 +161,7 @@ export async function recordClick(
     country: input.country && /^[A-Z]{2}$/.test(input.country) ? input.country : null,
     isBot: isLikelyBot(input.userAgent),
     ipHash: input.ip === "unknown" ? null : hashIp(input.ip, input.authSecret),
-    occurredAt: new Date(),
+    occurredAt: input.occurredAt ?? new Date(),
   });
   return id;
 }
@@ -176,6 +178,7 @@ export async function recordCodeAttribution(
     ip: string;
     country?: string | null;
     authSecret: string;
+    occurredAt?: Date;
   },
 ): Promise<string> {
   const id = createClickId();
@@ -190,7 +193,7 @@ export async function recordCodeAttribution(
     country: input.country && /^[A-Z]{2}$/.test(input.country) ? input.country : null,
     isBot: false,
     ipHash: input.ip === "unknown" ? null : hashIp(input.ip, input.authSecret),
-    occurredAt: new Date(),
+    occurredAt: input.occurredAt ?? new Date(),
   });
   return id;
 }

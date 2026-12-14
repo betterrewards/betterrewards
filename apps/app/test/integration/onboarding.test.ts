@@ -56,6 +56,7 @@ import { createTestDatabase } from "../helpers/test-db";
 import { createProgramForTest, seedUser } from "../helpers/factories";
 
 const SECRET = "o".repeat(32);
+const NOW = new Date("2026-06-10T08:00:00.000Z");
 
 // Minimal valid 1x1 PNG header bytes (16 bytes).
 const SAMPLE_PNG = new Uint8Array([
@@ -200,7 +201,7 @@ describe("product and partner onboarding flows", () => {
       attributionDone: false,
       launchReady: false,
     });
-    await recordAttributionCheck(db, new Date());
+    await recordAttributionCheck(db, NOW);
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
       mobileEventsDone: true,
       attributionDone: true,
@@ -269,7 +270,7 @@ describe("product and partner onboarding flows", () => {
     const event = stripeEvent(
       "customer.subscription.updated",
       { id: "sub_probe", object: "subscription", customer: "cus_probe", status: "active" },
-      new Date(),
+      NOW,
     );
     const res = await ingestStripeWebhook({
       request: signedRequest(event),
@@ -306,7 +307,7 @@ describe("product and partner onboarding flows", () => {
     // checkout tags the Stripe customer with the click id from the snippet's cookie.
     gateway.customerMetadata.set("cus_owner_test", referralMetadata(testClick));
     gateway.invoicePaymentIntents.set("in_owner_test", "pi_owner_test");
-    const paidAt = new Date();
+    const paidAt = NOW;
     const event = stripeEvent(
       "invoice.paid",
       invoicePaid({
@@ -508,6 +509,7 @@ describe("product and partner onboarding flows", () => {
 
   it("earns real commission and completes payout right after Product + Partner onboarding", async () => {
     const DAY = 24 * 60 * 60 * 1000;
+    // Clicks are stamped with the wall clock on insert; this flow runs on real now.
     const now = new Date();
     const gateway = new FakeStripeGateway();
     const sent: { name: string; data: { eventId: string } }[] = [];

@@ -54,6 +54,8 @@ import {
   seedUser,
 } from "../helpers/factories";
 
+const NOW = new Date("2026-06-10T08:00:00.000Z");
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /** A Stripe account that remembers coupons and which promotion codes are on. */
@@ -100,7 +102,7 @@ describe("program lifecycle, codes and insights", () => {
   let db: Database;
   let drop: () => Promise<void>;
   const stripe = fakeAccount();
-  const now = new Date();
+  const now = NOW;
   const input = programInput({
     name: "Program",
     destinationUrl: "https://www.saas.example.com/",
@@ -254,6 +256,8 @@ describe("program lifecycle, codes and insights", () => {
   });
 
   it("the sweep closes programs past their end date", async () => {
+    // End dates are validated against the wall clock, so this sweep runs on real now.
+    const now = new Date();
     const programId = await createProgramForTest(
       db,
       {
@@ -530,9 +534,10 @@ describe("program lifecycle, codes and insights", () => {
     const b = await approvedPartner(programId, "stats-b@example.com");
     await db.insert(programWebProducts).values({ programId, productId: "prod_pro" });
     expect(await payThroughClick(a.id, a.code, "stats")).toMatchObject({ result: "earned" });
+    // Referral rows are stamped by the database clock; align them to the fixed window.
+    await db.update(referrals).set({ createdAt: now }).where(eq(referrals.partnerId, a.id));
 
-    // Rows get the database's clock, which is ahead of this test's fixed `now`.
-    const later = new Date(Date.now() + 1000);
+    const later = new Date(now.getTime() + 1000);
     const report = await analyticsReport(db, { days: 7, now: later, programId });
     expect(report.totals).toMatchObject({ clicks: 1, visits: 1, customers: 1, conversions: 1 });
     expect(report.totals.money).toEqual([{ currency: "usd", revenue: 8000, commission: 1600 }]);

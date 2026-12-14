@@ -41,10 +41,13 @@ import {
 } from "~/server/tracking/clicks";
 import { createTestDatabase } from "../helpers/test-db";
 import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
+import { NOW } from "../helpers/clock";
+import { rtdnVoidedRequest, rtdnRequest as rtdnEvent } from "../fixtures/events";
 
 const AUTH_SECRET = "g".repeat(32);
 const PACKAGE_NAME = "com.hardhackerlabs.murmur";
 const WEBHOOK_TOKEN = "gplay_secret_token_123";
+const NOW = new Date("2026-06-10T08:00:00.000Z");
 
 /** Google's Money: whole units and nanos. */
 const usd = (units: string, nanos = 0) => ({ currencyCode: "USD", units, nanos });
@@ -167,7 +170,7 @@ describe("Google Play Billing end-to-end", () => {
     expect(loaded.packageName).toBe(PACKAGE_NAME);
     expect(loaded.serviceAccountEmail).toBe("play@murmur.iam.gserviceaccount.com");
 
-    const now = new Date();
+    const now = NOW;
     let currentOrder = "GPA.1111-2222-3333-44444";
     const fakeClient: GooglePlayClient = {
       packageName: PACKAGE_NAME,
@@ -227,14 +230,10 @@ describe("Google Play Billing end-to-end", () => {
     // 2. SUBSCRIPTION_PURCHASED ($9.99 USD -> floor(20%) = 199 cents)
     const subRes = await ingestGooglePlayWebhook({
       ...opts,
-      request: rtdnRequest("m_2", {
-        packageName: PACKAGE_NAME,
-        eventTimeMillis: String(now.getTime()),
-        subscriptionNotification: {
-          notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.PURCHASED,
-          purchaseToken: "gp_tok_1",
-          subscriptionId: "murmur_pro_monthly",
-        },
+      request: rtdnEvent(PACKAGE_NAME, "m_2", now, {
+        purchaseToken: "gp_tok_1",
+        subscriptionId: "murmur_pro_monthly",
+        notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.PURCHASED,
       }),
     });
     expect(subRes.status).toBe(200);
@@ -258,14 +257,10 @@ describe("Google Play Billing end-to-end", () => {
     currentOrder = "GPA.1111-2222-3333-44444..0";
     const renewRes = await ingestGooglePlayWebhook({
       ...opts,
-      request: rtdnRequest("m_3", {
-        packageName: PACKAGE_NAME,
-        eventTimeMillis: String(now.getTime() + 60_000),
-        subscriptionNotification: {
-          notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.RENEWED,
-          purchaseToken: "gp_tok_upgraded",
-          subscriptionId: "murmur_pro_monthly",
-        },
+      request: rtdnEvent(PACKAGE_NAME, "m_3", now, {
+        purchaseToken: "gp_tok_upgraded",
+        subscriptionId: "murmur_pro_monthly",
+        notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.RENEWED,
       }),
     });
     expect(renewRes.status).toBe(200);
@@ -276,12 +271,9 @@ describe("Google Play Billing end-to-end", () => {
     // 4. VOIDED_PURCHASE on pending order 1 voids the pending earning
     const voidRes = await ingestGooglePlayWebhook({
       ...opts,
-      request: rtdnRequest("m_4", {
-        packageName: PACKAGE_NAME,
-        voidedPurchaseNotification: {
-          purchaseToken: "gp_tok_1",
-          orderId: "GPA.1111-2222-3333-44444",
-        },
+      request: rtdnVoidedRequest(PACKAGE_NAME, "m_4", now, {
+        purchaseToken: "gp_tok_1",
+        orderId: "GPA.1111-2222-3333-44444",
       }),
     });
     expect(voidRes.status).toBe(200);
@@ -300,12 +292,9 @@ describe("Google Play Billing end-to-end", () => {
     const revokeRes = await ingestGooglePlayWebhook({
       ...opts,
       now: () => afterHold,
-      request: rtdnRequest("m_5", {
-        packageName: PACKAGE_NAME,
-        subscriptionNotification: {
-          notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.REVOKED,
-          purchaseToken: "gp_tok_upgraded",
-        },
+      request: rtdnEvent(PACKAGE_NAME, "m_5", now, {
+        purchaseToken: "gp_tok_upgraded",
+        notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.REVOKED,
       }),
     });
     expect(revokeRes.status).toBe(200);
@@ -315,12 +304,9 @@ describe("Google Play Billing end-to-end", () => {
     const expRes = await ingestGooglePlayWebhook({
       ...opts,
       now: () => afterHold,
-      request: rtdnRequest("m_6", {
-        packageName: PACKAGE_NAME,
-        subscriptionNotification: {
-          notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.EXPIRED,
-          purchaseToken: "gp_tok_upgraded",
-        },
+      request: rtdnEvent(PACKAGE_NAME, "m_6", now, {
+        purchaseToken: "gp_tok_upgraded",
+        notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.EXPIRED,
       }),
     });
     expect(expRes.status).toBe(200);
@@ -909,6 +895,7 @@ describe("Google Play Billing end-to-end", () => {
 
     // Test purchase delivered while in Live mode -> ignored cleanly (never credits live commission)
     let isTestPurchase = true;
+    const clientNow = NOW;
     const fakeClient: GooglePlayClient = {
       packageName: PACKAGE_NAME,
       async verifyCredentials() {
@@ -937,12 +924,10 @@ describe("Google Play Billing end-to-end", () => {
       env: liveEnv,
       jobs,
       client: fakeClient,
-      request: rtdnRequest("m_test_in_live", {
-        packageName: PACKAGE_NAME,
-        subscriptionNotification: {
-          notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.PURCHASED,
-          purchaseToken: "gp_tok_test_live",
-        },
+      now: () => clientNow,
+      request: rtdnEvent(PACKAGE_NAME, "m_test_in_live", new Date(), {
+        purchaseToken: "gp_tok_test_live",
+        notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.PURCHASED,
       }),
     });
     expect(ignoredTestRes.status).toBe(200);
@@ -957,12 +942,10 @@ describe("Google Play Billing end-to-end", () => {
       env: liveEnv,
       jobs,
       client: fakeClient,
-      request: rtdnRequest("m_live_real", {
-        packageName: PACKAGE_NAME,
-        subscriptionNotification: {
-          notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.PURCHASED,
-          purchaseToken: "gp_tok_real_live",
-        },
+      now: () => clientNow,
+      request: rtdnEvent(PACKAGE_NAME, "m_live_real", new Date(), {
+        purchaseToken: "gp_tok_real_live",
+        notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.PURCHASED,
       }),
     });
     expect(liveRes.status).toBe(200);
@@ -984,6 +967,7 @@ describe("Google Play Billing end-to-end", () => {
       code: activeCode!,
       ip: "203.0.113.55",
       authSecret: AUTH_SECRET,
+      occurredAt: NOW,
     });
     const refMeta = await referralForClick(db, attributionId);
     expect(refMeta?.partner.name).toBe("CodeOnlyPartner");
@@ -998,6 +982,7 @@ describe("Google Play Billing end-to-end", () => {
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
       ip: "203.0.113.56",
       authSecret: AUTH_SECRET,
+      occurredAt: NOW,
     });
 
     // 3. Purchase attributed to the code attribution earns normally
@@ -1009,7 +994,7 @@ describe("Google Play Billing end-to-end", () => {
       actorUserId: "usr_owner",
     });
 
-    const now = new Date();
+    const now = NOW;
     const fakeClient: GooglePlayClient = {
       packageName: PACKAGE_NAME,
       async verifyCredentials() {
@@ -1055,10 +1040,13 @@ describe("Google Play Billing end-to-end", () => {
       outcome: { result: "earned", amount: 200, currency: "usd" },
     });
 
+    // Referral rows are stamped with the wall clock on insert; the report window is fixed NOW.
+    await db.update(referrals).set({ createdAt: NOW }).where(eq(referrals.partnerId, partnerId));
+
     // 4. Analytics report counts ONLY the 1 real link click (excludes source='code'), while counting the conversion!
     const report = await analyticsReport(db, {
       days: 7,
-      now: new Date(Date.now() + 60_000),
+      now: NOW,
       partnerIds: [partnerId],
     });
     expect(report.totals.clicks).toBe(1);
@@ -1084,13 +1072,13 @@ describe("Google Play Billing end-to-end", () => {
           subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
           obfuscatedExternalAccountId: customUserId,
           isTestPurchase: true,
-          startTime: new Date(Date.now() + 10_000).toISOString(),
+          startTime: new Date(NOW.getTime() + 10_000).toISOString(),
           lineItems: [
             {
               productId: "murmur_pro_monthly",
               latestSuccessfulOrderId:
                 token === "gp_inline_bad" ? "GPA.INLINE-BAD" : "GPA.INLINE-OK",
-              expiryTime: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+              expiryTime: new Date(NOW.getTime() + 30 * 86_400_000).toISOString(),
             },
           ],
         };
@@ -1106,7 +1094,7 @@ describe("Google Play Billing end-to-end", () => {
       env: BASE_ENV,
       jobs,
       client: inlineClient,
-      now: () => new Date(Date.now() + 10_000),
+      now: () => new Date(NOW.getTime() + 10_000),
     });
     expect(badInline).toMatchObject({
       ok: true,
@@ -1122,7 +1110,7 @@ describe("Google Play Billing end-to-end", () => {
       env: BASE_ENV,
       jobs,
       client: inlineClient,
-      now: () => new Date(Date.now() + 10_000),
+      now: () => new Date(NOW.getTime() + 10_000),
     });
     expect(okInline).toMatchObject({
       ok: true,
@@ -1160,6 +1148,7 @@ describe("Google Play Billing end-to-end", () => {
       userAgent: "Murmur/1.0 Android",
       ip: "203.0.113.70",
       authSecret: AUTH_SECRET,
+      occurredAt: NOW,
     });
     expect(fixedPartnerId).toBeTruthy();
 

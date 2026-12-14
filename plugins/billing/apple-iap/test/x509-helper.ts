@@ -116,8 +116,9 @@ export function createTestAppleChain(options?: {
   notBefore?: Date;
   notAfter?: Date;
 }): TestAppleChain {
-  const notBefore = options?.notBefore ?? new Date(Date.now() - 60 * 60 * 1000);
-  const notAfter = options?.notAfter ?? new Date(Date.now() + 24 * 60 * 60 * 1000);
+  // Wide default window so suites may pin business time anywhere in 2025-2028.
+  const notBefore = options?.notBefore ?? new Date("2025-01-01T00:00:00.000Z");
+  const notAfter = options?.notAfter ?? new Date("2028-01-01T00:00:00.000Z");
 
   const rootKeys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const interKeys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });

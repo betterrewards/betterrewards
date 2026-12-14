@@ -23,9 +23,12 @@ import { approveDue } from "~/server/services/ledger";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
 import { createTestDatabase } from "../helpers/test-db";
 import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
+import { NOW } from "../helpers/clock";
+import { revenueCatEvent } from "../fixtures/events";
 
 const AUTH_SECRET = "r".repeat(32);
 const WEBHOOK_SECRET = "rc_wh_test_secret_123456";
+const NOW = new Date("2026-06-10T08:00:00.000Z");
 
 const BASE_ENV: RevenueCatEnv = {
   AUTH_SECRET,
@@ -117,13 +120,13 @@ describe("RevenueCat billing end-to-end", () => {
     expect(loaded.enabled).toBe(true);
     expect(loaded.webhookSecret).toBe(WEBHOOK_SECRET);
 
-    const now = new Date();
+    const now = NOW;
     const opts = { db, env: BASE_ENV, jobs, now: () => now };
 
     // 1. TEST event
     const testRes = await ingestRevenueCatWebhook({
       ...opts,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_test_1",
         type: "TEST",
         environment: "SANDBOX",
@@ -142,7 +145,7 @@ describe("RevenueCat billing end-to-end", () => {
     // Duplicate event id is ignored cleanly
     const dupRes = await ingestRevenueCatWebhook({
       ...opts,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_test_1",
         type: "TEST",
         environment: "SANDBOX",
@@ -155,7 +158,7 @@ describe("RevenueCat billing end-to-end", () => {
     // 2. INITIAL_PURCHASE ($9.99 USD -> 20% = 199 cents)
     const initRes = await ingestRevenueCatWebhook({
       ...opts,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_init_1",
         type: "INITIAL_PURCHASE",
         environment: "SANDBOX",
@@ -193,7 +196,7 @@ describe("RevenueCat billing end-to-end", () => {
     // 3. RENEWAL matches existing referral even without subscriber_attributes
     const renewRes = await ingestRevenueCatWebhook({
       ...opts,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_renew_1",
         type: "RENEWAL",
         environment: "SANDBOX",
@@ -216,7 +219,7 @@ describe("RevenueCat billing end-to-end", () => {
     // 4. Normal auto-renew off (CANCELLATION with UNSUBSCRIBE) does NOT void commission
     const unsubRes = await ingestRevenueCatWebhook({
       ...opts,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_unsub_1",
         type: "CANCELLATION",
         cancel_reason: "UNSUBSCRIBE",
@@ -235,7 +238,7 @@ describe("RevenueCat billing end-to-end", () => {
     // 5. Refund CANCELLATION (CUSTOMER_SUPPORT) voids pending entry 1
     const refundRes = await ingestRevenueCatWebhook({
       ...opts,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_refund_1",
         type: "CANCELLATION",
         cancel_reason: "CUSTOMER_SUPPORT",
@@ -263,7 +266,7 @@ describe("RevenueCat billing end-to-end", () => {
     const lateRefundRes = await ingestRevenueCatWebhook({
       ...opts,
       now: () => afterHold,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_refund_2",
         type: "CANCELLATION",
         cancel_reason: "CUSTOMER_SUPPORT",
@@ -285,7 +288,7 @@ describe("RevenueCat billing end-to-end", () => {
     const expRes = await ingestRevenueCatWebhook({
       ...opts,
       now: () => afterHold,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_exp_1",
         type: "EXPIRATION",
         environment: "SANDBOX",
@@ -316,13 +319,13 @@ describe("RevenueCat billing end-to-end", () => {
       webhookSecret: WEBHOOK_SECRET,
       actorUserId: "usr_owner",
     });
-    const t0 = new Date();
+    const t0 = NOW;
     const minutes = (n: number) => t0.getTime() + n * 60_000;
     const opts = { db, env: BASE_ENV, jobs, now: () => new Date(minutes(30)) };
     const send = async (event: Record<string, unknown>) => {
       const res = await ingestRevenueCatWebhook({
         ...opts,
-        request: rcRequest({
+        request: revenueCatEvent(NOW, {
           environment: "SANDBOX",
           store: "TEST_STORE",
           app_user_id: "user_rc_late",
@@ -391,14 +394,14 @@ describe("RevenueCat billing end-to-end", () => {
       webhookSecret: WEBHOOK_SECRET,
       actorUserId: "usr_owner",
     });
-    const now = new Date();
+    const now = NOW;
     const send = async (event: Record<string, unknown>) => {
       const res = await ingestRevenueCatWebhook({
         db,
         env: BASE_ENV,
         jobs,
         now: () => now,
-        request: rcRequest({
+        request: revenueCatEvent(NOW, {
           environment: "SANDBOX",
           store: "TEST_STORE",
           app_user_id: "user_rc_early",
@@ -490,7 +493,7 @@ describe("RevenueCat billing end-to-end", () => {
         db,
         env: BASE_ENV,
         jobs,
-        request: rcRequest({
+        request: revenueCatEvent(NOW, {
           id: "evt_retry_init",
           type: "INITIAL_PURCHASE",
           environment: "SANDBOX",
@@ -527,14 +530,14 @@ describe("RevenueCat billing end-to-end", () => {
       webhookSecret: WEBHOOK_SECRET,
       actorUserId: "usr_owner",
     });
-    const now = new Date();
+    const now = NOW;
     const send = async (event: Record<string, unknown>) => {
       const res = await ingestRevenueCatWebhook({
         db,
         env: BASE_ENV,
         jobs,
         now: () => now,
-        request: rcRequest({
+        request: revenueCatEvent(NOW, {
           environment: "SANDBOX",
           store: "RC_BILLING",
           app_user_id: "user_rc_partial",
@@ -621,14 +624,14 @@ describe("RevenueCat billing end-to-end", () => {
       webhookSecret: WEBHOOK_SECRET,
       actorUserId: "usr_owner",
     });
-    const now = new Date();
+    const now = NOW;
     const send = async (event: Record<string, unknown>) => {
       const res = await ingestRevenueCatWebhook({
         db,
         env: BASE_ENV,
         jobs,
         now: () => now,
-        request: rcRequest({
+        request: revenueCatEvent(NOW, {
           environment: "SANDBOX",
           store: "APP_STORE",
           app_user_id: "user_rc_change",
@@ -691,7 +694,7 @@ describe("RevenueCat billing end-to-end", () => {
       db,
       env: liveEnv,
       jobs,
-      request: rcRequest({ id: "evt_unauth", type: "TEST" }, "Bearer wrong_secret"),
+      request: revenueCatEvent(NOW, { id: "evt_unauth", type: "TEST" }, "Bearer wrong_secret"),
     });
     expect(unauthRes.status).toBe(401);
 
@@ -700,7 +703,7 @@ describe("RevenueCat billing end-to-end", () => {
       db,
       env: liveEnv,
       jobs,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_sandbox_in_live",
         type: "INITIAL_PURCHASE",
         environment: "SANDBOX",
@@ -725,7 +728,7 @@ describe("RevenueCat billing end-to-end", () => {
       db,
       env: liveEnv,
       jobs,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_trial_1",
         type: "INITIAL_PURCHASE",
         period_type: "TRIAL",
@@ -751,7 +754,7 @@ describe("RevenueCat billing end-to-end", () => {
       db,
       env: liveEnv,
       jobs,
-      request: rcRequest({
+      request: revenueCatEvent(NOW, {
         id: "evt_conv_1",
         type: "RENEWAL",
         period_type: "NORMAL",
@@ -792,7 +795,7 @@ describe("RevenueCat billing end-to-end", () => {
         env: BASE_ENV,
         jobs,
         now: () => t0,
-        request: rcRequest({
+        request: revenueCatEvent(NOW, {
           environment: "SANDBOX",
           store: "APP_STORE",
           app_user_id: "user_rc_edge",
@@ -899,6 +902,7 @@ describe("RevenueCat billing end-to-end", () => {
       userAgent: "Murmur/1.0",
       ip: "203.0.113.88",
       authSecret: AUTH_SECRET,
+      occurredAt: NOW,
     });
     expect(fpPartnerId).toBeTruthy();
 
@@ -908,7 +912,7 @@ describe("RevenueCat billing end-to-end", () => {
         env: BASE_ENV,
         jobs,
         now: () => t0,
-        request: rcRequest({
+        request: revenueCatEvent(NOW, {
           environment: "SANDBOX",
           store: "RC_BILLING",
           app_user_id: "user_rc_fp",

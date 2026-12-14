@@ -51,11 +51,12 @@ import {
 } from "../helpers/factories";
 
 const SECRET = "x".repeat(32);
+const NOW = new Date("2026-06-10T08:00:00.000Z");
 
 describe("partner and owner journeys", () => {
   let db: Database;
   let drop: () => Promise<void>;
-  const now = new Date();
+  const now = NOW;
   const sent: EmailMessage[] = [];
   const mail = () => ({
     db,

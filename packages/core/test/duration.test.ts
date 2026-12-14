@@ -11,7 +11,7 @@ describe("evaluateCommissionDuration", () => {
       { kind: "lifetime" as const },
     ]) {
       expect(
-        evaluateCommissionDuration({ duration, firstEarnedAt: undefined, asOf: new Date() }),
+        evaluateCommissionDuration({ duration, firstEarnedAt: undefined, asOf: firstEarnedAt }),
       ).toEqual({ commissionable: true });
     }
   });

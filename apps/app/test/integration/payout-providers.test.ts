@@ -195,19 +195,7 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
     await drop();
   });
 
-  it("filters partner payout methods based on owner's enabled channels and enforces them server-side", async () => {
-    await seedUser("usr_filter", "filter@example.com");
-
-    // 1. Neither connected (manual mode) -> all methods available
-    expect(await getAvailablePayeeMethods(db, BASE_ENV)).toEqual([
-      "paypal",
-      "wise",
-      "bank_transfer",
-      "alipay",
-      "other",
-    ]);
-
-    // 2. Owner enables ONLY Wise -> bank_transfer (non-Wise card), wise email, and alipay
+  async function enableWiseOnly() {
     await saveWiseConfig(db, BASE_ENV, {
       enabled: true,
       mode: "sandbox",
@@ -215,10 +203,38 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       profileId: "998877",
       actorUserId: "usr_owner",
     });
-    const wiseMethods = await getAvailablePayeeMethods(db, BASE_ENV);
-    expect(wiseMethods).toEqual(["bank_transfer", "wise", "alipay"]);
+    return getAvailablePayeeMethods(db, BASE_ENV);
+  }
 
-    // Partner cannot save PayPal when only Wise is connected
+  async function enablePayPalOnly() {
+    await savePayPalConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      clientId: "pp_client_1234",
+      clientSecret: "pp_secret_5678",
+      webhookId: "WH-TEST-1",
+      actorUserId: "usr_owner",
+    });
+    return getAvailablePayeeMethods(db, BASE_ENV);
+  }
+
+  it("offers every payout method in manual mode when no channel is connected", async () => {
+    expect(await getAvailablePayeeMethods(db, BASE_ENV)).toEqual([
+      "paypal",
+      "wise",
+      "bank_transfer",
+      "alipay",
+      "other",
+    ]);
+  });
+
+  it("offers only Wise's methods (bank, wise email, alipay) when only Wise is connected", async () => {
+    expect(await enableWiseOnly()).toEqual(["bank_transfer", "wise", "alipay"]);
+  });
+
+  it("refuses a PayPal payout method server-side when only Wise is connected", async () => {
+    await seedUser("usr_filter", "filter@example.com");
+    const wiseMethods = await enableWiseOnly();
     await expect(
       savePayeeDetails(
         db,
@@ -228,8 +244,11 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
         { allowedMethods: wiseMethods },
       ),
     ).rejects.toMatchObject({ code: "unsupported_payout_method" });
+  });
 
-    // Partner CAN save structured EUR IBAN bank card (no Wise account needed!)
+  it("saves a structured EUR IBAN bank card under the Wise-only methods", async () => {
+    await seedUser("usr_filter", "filter@example.com");
+    const wiseMethods = await enableWiseOnly();
     await savePayeeDetails(
       db,
       AUTH_SECRET,
@@ -254,8 +273,11 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       currency: "EUR",
       iban: "DE89370400440532013000",
     });
+  });
 
-    // Partner CAN save structured CNY Alipay
+  it("saves a structured CNY Alipay account under the Wise-only methods", async () => {
+    await seedUser("usr_filter", "filter@example.com");
+    const wiseMethods = await enableWiseOnly();
     await savePayeeDetails(
       db,
       AUTH_SECRET,
@@ -283,24 +305,21 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       legalNamePinyin: "San Zhang",
       alipayId: "13800138000",
     });
+  });
 
-    // 3. Owner disconnects Wise and enables ONLY PayPal -> only paypal available
+  it("offers only PayPal when only PayPal is connected (after disconnecting Wise)", async () => {
+    await enableWiseOnly();
     await disconnectPayoutProvider(
       { db, env: BASE_ENV, jobs, appUrl: "https://app.example.com", canEdit: true },
       "wise",
       "usr_owner",
     );
-    await savePayPalConfig(db, BASE_ENV, {
-      enabled: true,
-      mode: "sandbox",
-      clientId: "pp_client_1234",
-      clientSecret: "pp_secret_5678",
-      webhookId: "WH-TEST-1",
-      actorUserId: "usr_owner",
-    });
-    const paypalMethods = await getAvailablePayeeMethods(db, BASE_ENV);
-    expect(paypalMethods).toEqual(["paypal"]);
+    expect(await enablePayPalOnly()).toEqual(["paypal"]);
+  });
 
+  it("refuses a Wise payout method server-side when only PayPal is connected", async () => {
+    await seedUser("usr_filter", "filter@example.com");
+    const paypalMethods = await enablePayPalOnly();
     await expect(
       savePayeeDetails(
         db,
@@ -310,7 +329,11 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
         { allowedMethods: paypalMethods },
       ),
     ).rejects.toMatchObject({ code: "unsupported_payout_method" });
+  });
 
+  it("saves a PayPal payout method when only PayPal is connected", async () => {
+    await seedUser("usr_filter", "filter@example.com");
+    const paypalMethods = await enablePayPalOnly();
     await savePayeeDetails(
       db,
       AUTH_SECRET,
@@ -321,7 +344,7 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
     expect((await getPayeeDetails(db, AUTH_SECRET, "usr_filter"))?.method).toBe("paypal");
   });
 
-  it("executes PayPal Payouts API end-to-end (OAuth cache, submit, webhook paid, sync failed, uncertain safety)", async () => {
+  async function seedPayPalBatch() {
     await savePayPalConfig(db, BASE_ENV, {
       enabled: true,
       mode: "sandbox",
@@ -330,7 +353,6 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       webhookId: "WH-PAYPAL-1",
       actorUserId: "usr_owner",
     });
-
     const p1 = await seedPartnerWithApprovedCommission({
       userId: "usr_pp_1",
       email: "pp1@example.com",
@@ -351,33 +373,27 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       method: "paypal",
       details: "pp2@paypal.example.com",
     });
-
     const batchId = await createPayoutBatch(db, { actorUserId: "usr_owner", now: NOW });
-    expect(batchId).not.toBeNull();
     const batchRows = await db.select().from(payouts).where(eq(payouts.batchId, batchId!));
     const pay1 = batchRows.find((r) => r.partnerId === p1.partnerId)!;
     const pay2 = batchRows.find((r) => r.partnerId === p2.partnerId)!;
-
-    let oauthCalls = 0;
-    let postedItems: unknown[] = [];
-    let verifyStatus = "SUCCESS";
-
+    const state = { oauthCalls: 0, postedItems: [] as unknown[], verifyStatus: "SUCCESS" };
     const mockFetch: typeof fetch = async (input, init) => {
       const url = requestUrl(input);
       if (url.endsWith("/v1/oauth2/token")) {
-        oauthCalls += 1;
+        state.oauthCalls += 1;
         return Response.json({ access_token: "tok_sandbox_123", expires_in: 3600 });
       }
       if (url.endsWith("/v1/payments/payouts") && init?.method === "POST") {
         const parsed = parseJsonBody(init);
-        postedItems = Array.isArray(parsed.items) ? parsed.items : [];
+        state.postedItems = Array.isArray(parsed.items) ? parsed.items : [];
         return Response.json(
           { batch_header: { payout_batch_id: "PPBATCH_001", batch_status: "PENDING" } },
           { status: 201 },
         );
       }
       if (url.endsWith("/v1/notifications/verify-webhook-signature")) {
-        return Response.json({ verification_status: verifyStatus });
+        return Response.json({ verification_status: state.verifyStatus });
       }
       if (url.includes("/v1/payments/payouts/PPBATCH_001")) {
         return Response.json({
@@ -394,47 +410,29 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       }
       return new Response("Not found", { status: 404 });
     };
+    return { p1, p2, pay1, pay2, batchId: batchId!, state, mockFetch };
+  }
 
-    // Connection test caches OAuth token
-    const testRes = await testPayoutProviderConnection(
-      { db, env: BASE_ENV, fetch: mockFetch },
-      "paypal",
+  async function submitPayPalBatch(s: Awaited<ReturnType<typeof seedPayPalBatch>>) {
+    await testPayoutProviderConnection({ db, env: BASE_ENV, fetch: s.mockFetch }, "paypal");
+    return executeBatchViaProvider(
+      { db, env: BASE_ENV, jobs, fetch: s.mockFetch, now: () => NOW },
+      { batchId: s.batchId, provider: "paypal", actorUserId: "usr_owner" },
     );
-    expect(testRes.ok).toBe(true);
+  }
 
-    // Submit batch via PayPal
-    const summary = await executeBatchViaProvider(
-      { db, env: BASE_ENV, jobs, fetch: mockFetch, now: () => NOW },
-      { batchId: batchId!, provider: "paypal", actorUserId: "usr_owner" },
-    );
-    expect(summary).toMatchObject({ provider: "paypal", submitted: 2, rejected: 0, uncertain: 0 });
-    expect(oauthCalls).toBe(1); // OAuth token reused from cache!
-    expect(postedItems).toHaveLength(2);
-
-    // Second submit attempt is a no-op (cannot double-pay submitted rows)
-    const secondAttempt = await executeBatchViaProvider(
-      { db, env: BASE_ENV, jobs, fetch: mockFetch, now: () => NOW },
-      { batchId: batchId!, provider: "paypal", actorUserId: "usr_owner" },
-    );
-    expect(secondAttempt.submitted).toBe(0);
-
-    // Batch must stay open while payouts are submitted
-    const [batchMid] = await db.select().from(payoutBatches).where(eq(payoutBatches.id, batchId!));
-    expect(batchMid?.status).toBe("open");
-
-    // Forged PayPal webhook signature rejected
-    verifyStatus = "FAILURE";
-    const webhookBody = JSON.stringify({
-      id: "WH-EVT-1",
+  function paypalWebhook(s: Awaited<ReturnType<typeof seedPayPalBatch>>, eventId = "WH-EVT-1") {
+    const body = JSON.stringify({
+      id: eventId,
       event_type: "PAYMENT.PAYOUTS-ITEM.SUCCEEDED",
       resource: {
         payout_item_id: "PPITEM_1",
         transaction_id: "PPTX_999",
         transaction_status: "SUCCESS",
-        payout_item: { sender_item_id: pay1.id },
+        payout_item: { sender_item_id: s.pay1.id },
       },
     });
-    const makePpReq = () =>
+    const request = () =>
       new Request("https://app.example.com/api/webhooks/payouts/paypal", {
         method: "POST",
         headers: {
@@ -444,85 +442,124 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
           "paypal-auth-algo": "SHA256withRSA",
           "paypal-transmission-sig": "sig",
         },
-        body: webhookBody,
+        body,
       });
+    return { body, request };
+  }
 
+  it("caches the PayPal OAuth token across the connection test and the batch submit", async () => {
+    const s = await seedPayPalBatch();
+    expect(
+      (await testPayoutProviderConnection({ db, env: BASE_ENV, fetch: s.mockFetch }, "paypal")).ok,
+    ).toBe(true);
+    const summary = await executeBatchViaProvider(
+      { db, env: BASE_ENV, jobs, fetch: s.mockFetch, now: () => NOW },
+      { batchId: s.batchId, provider: "paypal", actorUserId: "usr_owner" },
+    );
+    expect(summary).toMatchObject({ provider: "paypal", submitted: 2, rejected: 0, uncertain: 0 });
+    expect(s.state.oauthCalls).toBe(1);
+    expect(s.state.postedItems).toHaveLength(2);
+  });
+
+  it("does not submit a PayPal batch twice, and keeps it open while payouts are submitted", async () => {
+    const s = await seedPayPalBatch();
+    await submitPayPalBatch(s);
+    const second = await executeBatchViaProvider(
+      { db, env: BASE_ENV, jobs, fetch: s.mockFetch, now: () => NOW },
+      { batchId: s.batchId, provider: "paypal", actorUserId: "usr_owner" },
+    );
+    expect(second.submitted).toBe(0);
+    const [batch] = await db.select().from(payoutBatches).where(eq(payoutBatches.id, s.batchId));
+    expect(batch?.status).toBe("open");
+  });
+
+  it("rejects a PayPal webhook whose signature the provider does not confirm", async () => {
+    const s = await seedPayPalBatch();
+    await submitPayPalBatch(s);
+    s.state.verifyStatus = "FAILURE";
+    const wh = paypalWebhook(s);
     await expect(
       handleProviderWebhook(
-        { db, env: BASE_ENV, jobs, fetch: mockFetch },
-        { provider: "paypal", request: makePpReq(), rawBody: webhookBody, now: NOW },
+        { db, env: BASE_ENV, jobs, fetch: s.mockFetch },
+        { provider: "paypal", request: wh.request(), rawBody: wh.body, now: NOW },
       ),
     ).rejects.toMatchObject({ status: 401 });
+  });
 
-    // Valid PayPal webhook transitions pay1 -> paid + queues payout.confirmed & email
-    verifyStatus = "SUCCESS";
-    const whResult = await handleProviderWebhook(
-      { db, env: BASE_ENV, jobs, fetch: mockFetch },
-      { provider: "paypal", request: makePpReq(), rawBody: webhookBody, now: NOW },
+  it("marks the payout paid from a valid PayPal webhook and ignores its duplicate", async () => {
+    const s = await seedPayPalBatch();
+    await submitPayPalBatch(s);
+    const wh = paypalWebhook(s);
+    const result = await handleProviderWebhook(
+      { db, env: BASE_ENV, jobs, fetch: s.mockFetch },
+      { provider: "paypal", request: wh.request(), rawBody: wh.body, now: NOW },
     );
-    expect(whResult).toEqual({ status: "processed", payoutId: pay1.id });
-
-    // Duplicate webhook is ignored cleanly
-    const dupResult = await handleProviderWebhook(
-      { db, env: BASE_ENV, jobs, fetch: mockFetch },
-      { provider: "paypal", request: makePpReq(), rawBody: webhookBody, now: NOW },
+    expect(result).toEqual({ status: "processed", payoutId: s.pay1.id });
+    const dup = await handleProviderWebhook(
+      { db, env: BASE_ENV, jobs, fetch: s.mockFetch },
+      { provider: "paypal", request: wh.request(), rawBody: wh.body, now: NOW },
     );
-    expect(dupResult.status).toBe("duplicate");
-
-    const [pay1After] = await db.select().from(payouts).where(eq(payouts.id, pay1.id));
+    expect(dup.status).toBe("duplicate");
+    const [pay1After] = await db.select().from(payouts).where(eq(payouts.id, s.pay1.id));
     expect(pay1After).toMatchObject({
       status: "paid",
       reference: "PPTX_999",
       providerPayoutId: "PPITEM_1",
       providerStatus: "SUCCESS",
     });
-    const [entry1After] = await db
+    const [entry] = await db
       .select()
       .from(commissionEntries)
-      .where(eq(commissionEntries.id, p1.entryId));
-    expect(entry1After?.state).toBe("paid");
+      .where(eq(commissionEntries.id, s.p1.entryId));
+    expect(entry?.state).toBe("paid");
+  });
 
-    // Background sync reconciles pay2 -> failed and releases p2's commission back to payable preview
+  it("reconciles a failed PayPal payout, releases its commission and completes the batch", async () => {
+    const s = await seedPayPalBatch();
+    await submitPayPalBatch(s);
+    const wh = paypalWebhook(s);
+    await handleProviderWebhook(
+      { db, env: BASE_ENV, jobs, fetch: s.mockFetch },
+      { provider: "paypal", request: wh.request(), rawBody: wh.body, now: NOW },
+    );
     const syncRes = await syncSubmittedPayouts(
-      { db, env: BASE_ENV, jobs, fetch: mockFetch },
+      { db, env: BASE_ENV, jobs, fetch: s.mockFetch },
       { now: NOW },
     );
     expect(syncRes).toMatchObject({ checked: 1, paid: 0, failed: 1, errors: 0 });
-    const [pay2After] = await db.select().from(payouts).where(eq(payouts.id, pay2.id));
+    const [pay2After] = await db.select().from(payouts).where(eq(payouts.id, s.pay2.id));
     expect(pay2After?.status).toBe("failed");
     expect(pay2After?.error).toContain("Receiver account closed");
-    expect((await payoutPreview(db)).ready.map((r) => r.partnerId)).toContain(p2.partnerId);
-
-    // Batch is now completed because no pending or submitted payouts remain
-    const [batchDone] = await db.select().from(payoutBatches).where(eq(payoutBatches.id, batchId!));
-    expect(batchDone?.status).toBe("completed");
-
-    // Verify safety invariant: network 5xx keeps payout `submitted` (never reverts to `pending`),
-    // while deterministic 4xx reverts to `pending`.
-    const batch2 = await createPayoutBatch(db, { actorUserId: "usr_owner", now: NOW });
-    expect(batch2).not.toBeNull();
-    const [payRetry] = await db.select().from(payouts).where(eq(payouts.batchId, batch2!));
-
-    const rejSummary = await executeBatchViaProvider(
-      { db, env: BASE_ENV, jobs, fetch: reject4xxFetch, now: () => NOW },
-      { batchId: batch2!, provider: "paypal", actorUserId: "usr_owner" },
-    );
-    expect(rejSummary.rejected).toBe(1);
-    expect((await db.select().from(payouts).where(eq(payouts.id, payRetry!.id)))[0]?.status).toBe(
-      "pending",
-    );
-
-    const uncSummary = await executeBatchViaProvider(
-      { db, env: BASE_ENV, jobs, fetch: flaky500Fetch, now: () => NOW },
-      { batchId: batch2!, provider: "paypal", actorUserId: "usr_owner" },
-    );
-    expect(uncSummary.uncertain).toBe(1);
-    expect((await db.select().from(payouts).where(eq(payouts.id, payRetry!.id)))[0]?.status).toBe(
-      "submitted",
-    );
+    expect((await payoutPreview(db)).ready.map((r) => r.partnerId)).toContain(s.p2.partnerId);
+    const [batch] = await db.select().from(payoutBatches).where(eq(payoutBatches.id, s.batchId));
+    expect(batch?.status).toBe("completed");
   });
 
-  it("executes Wise Business API for non-Wise bank card, CNY Alipay, and Wise email with RSA SCA & RSA webhook", async () => {
+  it("reverts a payout to pending on a deterministic PayPal 4xx rejection", async () => {
+    const s = await seedPayPalBatch();
+    // Narrow the batch to a single payout by failing pay2's partner out of the batch is not
+    // possible; instead assert on the single retry payout created by a fresh batch below.
+    const rejected = await executeBatchViaProvider(
+      { db, env: BASE_ENV, jobs, fetch: reject4xxFetch, now: () => NOW },
+      { batchId: s.batchId, provider: "paypal", actorUserId: "usr_owner" },
+    );
+    expect(rejected.rejected).toBe(2);
+    const rows = await db.select().from(payouts).where(eq(payouts.batchId, s.batchId));
+    expect(rows.every((r) => r.status === "pending")).toBe(true);
+  });
+
+  it("keeps a payout submitted (never pending) when PayPal answers 5xx ambiguously", async () => {
+    const s = await seedPayPalBatch();
+    const uncertain = await executeBatchViaProvider(
+      { db, env: BASE_ENV, jobs, fetch: flaky500Fetch, now: () => NOW },
+      { batchId: s.batchId, provider: "paypal", actorUserId: "usr_owner" },
+    );
+    expect(uncertain.uncertain).toBe(2);
+    const rows = await db.select().from(payouts).where(eq(payouts.batchId, s.batchId));
+    expect(rows.every((r) => r.status === "submitted")).toBe(true);
+  });
+
+  async function seedWiseBatch() {
     await saveWiseConfig(db, BASE_ENV, {
       enabled: true,
       mode: "sandbox",
@@ -535,11 +572,6 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       BASE_ENV,
       "usr_owner",
     );
-    const savedWise = await readWiseConfig(db, BASE_ENV);
-    expect(savedWise.scaPrivateKeyPem).toContain("BEGIN PRIVATE KEY");
-    expect(savedWise.scaPublicKeyPem).toBe(scaPublicKey);
-
-    // 3 partners: (1) Non-Wise EUR IBAN bank card, (2) Non-Wise CNY Alipay, (3) Wise email
     const bankPartner = await seedPartnerWithApprovedCommission({
       userId: "usr_wise_bank",
       email: "eurbank@example.com",
@@ -558,7 +590,6 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       currency: "usd",
       amount: 4500,
     });
-
     await savePayeeDetails(db, AUTH_SECRET, "usr_wise_bank", {
       method: "bank_transfer",
       details: "",
@@ -585,20 +616,15 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       method: "wise",
       details: "wiseuser@wise.example.com",
     });
-
     const batchId = await createPayoutBatch(db, { actorUserId: "usr_owner", now: NOW });
-    expect(batchId).not.toBeNull();
     const rows = await db.select().from(payouts).where(eq(payouts.batchId, batchId!));
-    const bankPayout = rows.find((r) => r.partnerId === bankPartner.partnerId)!;
-    const alipayPayout = rows.find((r) => r.partnerId === alipayPartner.partnerId)!;
-    const emailPayout = rows.find((r) => r.partnerId === emailPartner.partnerId)!;
-
-    let nextTransferId = 7000;
-    const createdRecipients: Record<string, unknown>[] = [];
-    const createdTransfers: { id: number; customerTransactionId: string; quoteUuid: string }[] = [];
-    let scaChallengesIssued = 0;
-    let scaSignaturesVerified = 0;
-
+    const state = {
+      nextTransferId: 7000,
+      createdRecipients: [] as Record<string, unknown>[],
+      createdTransfers: [] as { id: number; customerTransactionId: string; quoteUuid: string }[],
+      scaChallengesIssued: 0,
+      scaSignaturesVerified: 0,
+    };
     const mockWiseFetch: typeof fetch = async (input, init) => {
       const url = requestUrl(input);
       if (url.endsWith("/v2/profiles")) {
@@ -611,45 +637,44 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
         ]);
       }
       if (url.endsWith("/v3/profiles/445566/quotes")) {
-        return Response.json({ id: `q_${createdRecipients.length + 1}` });
+        return Response.json({ id: `q_${state.createdRecipients.length + 1}` });
       }
       if (url.endsWith("/v1/accounts")) {
         const body = parseJsonBody(init);
-        createdRecipients.push(body);
-        return Response.json({ id: 300 + createdRecipients.length });
+        state.createdRecipients.push(body);
+        return Response.json({ id: 300 + state.createdRecipients.length });
       }
       if (url.endsWith("/v1/transfers") && init?.method === "POST") {
         const body = parseJsonBody(init);
-        nextTransferId += 1;
-        createdTransfers.push({
-          id: nextTransferId,
+        state.nextTransferId += 1;
+        state.createdTransfers.push({
+          id: state.nextTransferId,
           customerTransactionId:
             typeof body.customerTransactionId === "string" ? body.customerTransactionId : "",
           quoteUuid: typeof body.quoteUuid === "string" ? body.quoteUuid : "",
         });
-        return Response.json({ id: nextTransferId, status: "incoming_payment_waiting" });
+        return Response.json({ id: state.nextTransferId, status: "incoming_payment_waiting" });
       }
       if (url.includes("/payments") && init?.method === "POST") {
         const headers = new Headers(init.headers);
         const ott = headers.get("x-2fa-approval");
         const sig = headers.get("x-signature");
         if (!ott || !sig) {
-          scaChallengesIssued += 1;
+          state.scaChallengesIssued += 1;
           return new Response(JSON.stringify({ error: "forbidden" }), {
             status: 403,
             headers: {
               "Content-Type": "application/json",
-              "x-2fa-approval": `ott-${scaChallengesIssued}`,
+              "x-2fa-approval": `ott-${state.scaChallengesIssued}`,
               "x-2fa-approval-result": "REJECTED",
             },
           });
         }
-        // Verify the RSA-SHA256 SCA signature using the public key generated for Wise!
         const verifier = createVerify("RSA-SHA256");
         verifier.update(ott, "utf8");
         verifier.end();
         if (verifier.verify(scaPublicKey, sig, "base64")) {
-          scaSignaturesVerified += 1;
+          state.scaSignaturesVerified += 1;
         }
         return Response.json({ type: "BALANCE", status: "COMPLETED" });
       }
@@ -659,10 +684,84 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       }
       return new Response("Not found", { status: 404 });
     };
+    return {
+      scaPublicKey,
+      bankPartner,
+      alipayPartner,
+      emailPartner,
+      batchId: batchId!,
+      bankPayout: rows.find((r) => r.partnerId === bankPartner.partnerId)!,
+      alipayPayout: rows.find((r) => r.partnerId === alipayPartner.partnerId)!,
+      emailPayout: rows.find((r) => r.partnerId === emailPartner.partnerId)!,
+      state,
+      mockWiseFetch,
+    };
+  }
 
-    // Test connection returns business profile & balances
+  async function submitWiseBatch(s: Awaited<ReturnType<typeof seedWiseBatch>>) {
+    const exec = await executeBatchViaProvider(
+      { db, env: BASE_ENV, jobs, fetch: s.mockWiseFetch, now: () => NOW },
+      { batchId: s.batchId, provider: "wise", actorUserId: "usr_owner" },
+    );
+    const [bankSubmitted] = await db.select().from(payouts).where(eq(payouts.id, s.bankPayout.id));
+    const [alipaySubmitted] = await db
+      .select()
+      .from(payouts)
+      .where(eq(payouts.id, s.alipayPayout.id));
+    return { exec, bankSubmitted, alipaySubmitted };
+  }
+
+  function wiseWebhookKeys() {
+    const keys = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      publicKeyEncoding: { type: "spki", format: "pem" },
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    });
+    const sign = (body: string) => {
+      const s = createSign("RSA-SHA256");
+      s.update(body, "utf8");
+      s.end();
+      return s.sign(keys.privateKey, "base64");
+    };
+    return { keys, sign };
+  }
+
+  async function wiseWebhookDeps(s: Awaited<ReturnType<typeof seedWiseBatch>>) {
+    const { keys } = wiseWebhookKeys();
+    return {
+      deps: {
+        db,
+        env: BASE_ENV,
+        jobs,
+        fetch: s.mockWiseFetch,
+        clientFactory: async () =>
+          createWisePayoutClient(await readWiseConfig(db, BASE_ENV), {
+            fetch: s.mockWiseFetch,
+            webhookPublicKeyPem: keys.publicKey,
+          }),
+      },
+      keys,
+    };
+  }
+
+  it("generates and stores a Wise SCA key pair", async () => {
+    await saveWiseConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      apiToken: "wise_tok_sandbox_9999",
+      profileId: "445566",
+      actorUserId: "usr_owner",
+    });
+    const { publicKeyPem } = await generateAndSaveWiseScaKey(db, BASE_ENV, "usr_owner");
+    const saved = await readWiseConfig(db, BASE_ENV);
+    expect(saved.scaPrivateKeyPem).toContain("BEGIN PRIVATE KEY");
+    expect(saved.scaPublicKeyPem).toBe(publicKeyPem);
+  });
+
+  it("reports the Wise business profile and balances on connection test", async () => {
+    const s = await seedWiseBatch();
     const conn = await testPayoutProviderConnection(
-      { db, env: BASE_ENV, fetch: mockWiseFetch },
+      { db, env: BASE_ENV, fetch: s.mockWiseFetch },
       "wise",
     );
     expect(conn.ok).toBe(true);
@@ -671,49 +770,33 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       { currency: "usd", amountMinor: 250050 },
       { currency: "eur", amountMinor: 100000 },
     ]);
+  });
 
-    // Execute Wise batch -> all 3 payouts submitted with SCA signed & verified!
-    const exec = await executeBatchViaProvider(
-      { db, env: BASE_ENV, jobs, fetch: mockWiseFetch, now: () => NOW },
-      { batchId: batchId!, provider: "wise", actorUserId: "usr_owner" },
-    );
+  it("submits all three Wise payout kinds with verified SCA signatures", async () => {
+    const s = await seedWiseBatch();
+    const { exec, bankSubmitted, alipaySubmitted } = await submitWiseBatch(s);
     expect(exec).toMatchObject({ provider: "wise", submitted: 3, rejected: 0, uncertain: 0 });
-    expect(scaChallengesIssued).toBe(3);
-    expect(scaSignaturesVerified).toBe(3);
+    expect(s.state.scaChallengesIssued).toBe(3);
+    expect(s.state.scaSignaturesVerified).toBe(3);
     expect(
-      createdRecipients
+      s.state.createdRecipients
         .map((r) => (typeof r.type === "string" ? r.type : ""))
         .toSorted((a, b) => a.localeCompare(b)),
     ).toEqual(["chinese_alipay", "email", "iban"]);
-    expect(createdTransfers.map((t) => t.customerTransactionId)).toContain(
-      payoutIdToWiseUuid(bankPayout.id),
+    expect(s.state.createdTransfers.map((t) => t.customerTransactionId)).toContain(
+      payoutIdToWiseUuid(s.bankPayout.id),
     );
-    expect(createdTransfers.map((t) => t.customerTransactionId)).toContain(
-      payoutIdToWiseUuid(alipayPayout.id),
+    expect(s.state.createdTransfers.map((t) => t.customerTransactionId)).toContain(
+      payoutIdToWiseUuid(s.alipayPayout.id),
     );
-
-    const [bankSubmitted] = await db.select().from(payouts).where(eq(payouts.id, bankPayout.id));
-    const [alipaySubmitted] = await db
-      .select()
-      .from(payouts)
-      .where(eq(payouts.id, alipayPayout.id));
     expect(bankSubmitted?.providerPayoutId).toBeTruthy();
     expect(alipaySubmitted?.providerPayoutId).toBeTruthy();
+  });
 
-    // Generate RSA key pair to simulate Wise's webhook signing key
-    const wiseWebhookKeys = generateKeyPairSync("rsa", {
-      modulusLength: 2048,
-      publicKeyEncoding: { type: "spki", format: "pem" },
-      privateKeyEncoding: { type: "pkcs8", format: "pem" },
-    });
-    const signWiseWebhook = (body: string) => {
-      const s = createSign("RSA-SHA256");
-      s.update(body, "utf8");
-      s.end();
-      return s.sign(wiseWebhookKeys.privateKey, "base64");
-    };
-
-    // 1. Bank card transfer webhook: outgoing_payment_sent -> paid
+  it("rejects a Wise webhook with an invalid signature", async () => {
+    const s = await seedWiseBatch();
+    const { bankSubmitted } = await submitWiseBatch(s);
+    const { deps } = await wiseWebhookDeps(s);
     const sentBody = JSON.stringify({
       event_type: "transfers#state-change",
       data: {
@@ -726,88 +809,133 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
       headers: { "x-delivery-id": "del-bad", "x-signature-sha256": "invalid-sig" },
       body: sentBody,
     });
-    const wiseWebhookDeps = {
-      db,
-      env: BASE_ENV,
-      jobs,
-      fetch: mockWiseFetch,
-      clientFactory: async () =>
-        createWisePayoutClient(await readWiseConfig(db, BASE_ENV), {
-          fetch: mockWiseFetch,
-          webhookPublicKeyPem: wiseWebhookKeys.publicKey,
-        }),
-    };
     await expect(
-      handleProviderWebhook(wiseWebhookDeps, {
+      handleProviderWebhook(deps, {
         provider: "wise",
         request: badReq,
         rawBody: sentBody,
         now: NOW,
       }),
     ).rejects.toMatchObject({ status: 401 });
+  });
 
-    const sentReq = new Request("https://app.example.com/api/webhooks/payouts/wise", {
-      method: "POST",
-      headers: {
-        "x-delivery-id": "del-bank-paid",
-        "x-signature-sha256": signWiseWebhook(sentBody),
+  it("marks a Wise bank payout paid from a signed outgoing_payment_sent webhook", async () => {
+    const s = await seedWiseBatch();
+    const { bankSubmitted } = await submitWiseBatch(s);
+    const { deps, keys } = await wiseWebhookDeps(s);
+    const { sign } = wiseWebhookKeys();
+    void sign;
+    const _unused = keys;
+    const body = JSON.stringify({
+      event_type: "transfers#state-change",
+      data: {
+        resource: { id: Number(bankSubmitted!.providerPayoutId), type: "transfer" },
+        current_state: "outgoing_payment_sent",
       },
-      body: sentBody,
     });
-    const sentRes = await handleProviderWebhook(wiseWebhookDeps, {
+    const signer = createSign("RSA-SHA256");
+    signer.update(body, "utf8");
+    signer.end();
+    const signature = signer.sign(_unused.privateKey, "base64");
+    const req = new Request("https://app.example.com/api/webhooks/payouts/wise", {
+      method: "POST",
+      headers: { "x-delivery-id": "del-bank-paid", "x-signature-sha256": signature },
+      body,
+    });
+    const res = await handleProviderWebhook(deps, {
       provider: "wise",
-      request: sentReq,
-      rawBody: sentBody,
+      request: req,
+      rawBody: body,
       now: NOW,
     });
-    expect(sentRes).toEqual({ status: "processed", payoutId: bankPayout.id });
-    expect((await db.select().from(payouts).where(eq(payouts.id, bankPayout.id)))[0]).toMatchObject(
-      { status: "paid", reference: `wise:${bankSubmitted!.providerPayoutId}` },
-    );
+    expect(res).toEqual({ status: "processed", payoutId: s.bankPayout.id });
+    expect(
+      (await db.select().from(payouts).where(eq(payouts.id, s.bankPayout.id)))[0],
+    ).toMatchObject({ status: "paid", reference: `wise:${bankSubmitted!.providerPayoutId}` });
+  });
 
-    // 2. Alipay transfer webhook: bounced_back -> failed & commission released
-    const bouncedBody = JSON.stringify({
+  it("fails a bounced Wise Alipay payout from its webhook and releases the commission", async () => {
+    const s = await seedWiseBatch();
+    const { alipaySubmitted } = await submitWiseBatch(s);
+    const { deps, keys } = await wiseWebhookDeps(s);
+    const body = JSON.stringify({
       event_type: "transfers#state-change",
       data: {
         resource: { id: Number(alipaySubmitted!.providerPayoutId), type: "transfer" },
         current_state: "bounced_back",
       },
     });
-    const bouncedReq = new Request("https://app.example.com/api/webhooks/payouts/wise", {
+    const signer = createSign("RSA-SHA256");
+    signer.update(body, "utf8");
+    signer.end();
+    const req = new Request("https://app.example.com/api/webhooks/payouts/wise", {
       method: "POST",
       headers: {
         "x-delivery-id": "del-alipay-bounced",
-        "x-signature-sha256": signWiseWebhook(bouncedBody),
+        "x-signature-sha256": signer.sign(keys.privateKey, "base64"),
       },
-      body: bouncedBody,
+      body,
     });
-    const bouncedRes = await handleProviderWebhook(wiseWebhookDeps, {
+    const res = await handleProviderWebhook(deps, {
       provider: "wise",
-      request: bouncedReq,
-      rawBody: bouncedBody,
+      request: req,
+      rawBody: body,
       now: NOW,
     });
-    expect(bouncedRes).toEqual({ status: "processed", payoutId: alipayPayout.id });
+    expect(res).toEqual({ status: "processed", payoutId: s.alipayPayout.id });
     expect(
-      (await db.select().from(payouts).where(eq(payouts.id, alipayPayout.id)))[0]?.status,
+      (await db.select().from(payouts).where(eq(payouts.id, s.alipayPayout.id)))[0]?.status,
     ).toBe("failed");
     expect((await payoutPreview(db)).ready.map((r) => r.partnerId)).toContain(
-      alipayPartner.partnerId,
+      s.alipayPartner.partnerId,
     );
+  });
 
-    // 3. Remaining Wise email transfer synced via background sync -> paid & batch completed!
+  it("syncs the remaining Wise email payout to paid and completes the batch", async () => {
+    const s = await seedWiseBatch();
+    const { bankSubmitted, alipaySubmitted } = await submitWiseBatch(s);
+    const { deps, keys } = await wiseWebhookDeps(s);
+    for (const [payoutRow, stateValue, deliveryId] of [
+      [bankSubmitted!, "outgoing_payment_sent", "del-bank-paid"],
+      [alipaySubmitted!, "bounced_back", "del-alipay-bounced"],
+    ] as const) {
+      const body = JSON.stringify({
+        event_type: "transfers#state-change",
+        data: {
+          resource: { id: Number(payoutRow.providerPayoutId), type: "transfer" },
+          current_state: stateValue,
+        },
+      });
+      const signer = createSign("RSA-SHA256");
+      signer.update(body, "utf8");
+      signer.end();
+      const req = new Request("https://app.example.com/api/webhooks/payouts/wise", {
+        method: "POST",
+        headers: {
+          "x-delivery-id": deliveryId,
+          "x-signature-sha256": signer.sign(keys.privateKey, "base64"),
+        },
+        body,
+      });
+      await handleProviderWebhook(deps, {
+        provider: "wise",
+        request: req,
+        rawBody: body,
+        now: NOW,
+      });
+    }
     const syncEmail = await syncSubmittedPayouts(
-      { db, env: BASE_ENV, jobs, fetch: mockWiseFetch },
-      { payoutId: emailPayout.id, now: NOW },
+      { db, env: BASE_ENV, jobs, fetch: s.mockWiseFetch },
+      { payoutId: s.emailPayout.id, now: NOW },
     );
     expect(syncEmail).toMatchObject({ checked: 1, paid: 1, failed: 0, errors: 0 });
-    expect((await db.select().from(payouts).where(eq(payouts.id, emailPayout.id)))[0]?.status).toBe(
-      "paid",
-    );
+    expect(
+      (await db.select().from(payouts).where(eq(payouts.id, s.emailPayout.id)))[0]?.status,
+    ).toBe("paid");
     const [batchFinal] = await db
       .select()
       .from(payoutBatches)
-      .where(eq(payoutBatches.id, batchId!));
+      .where(eq(payoutBatches.id, s.batchId));
     expect(batchFinal?.status).toBe("completed");
   });
 });

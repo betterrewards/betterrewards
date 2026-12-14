@@ -40,6 +40,8 @@ import { approveDue } from "~/server/services/ledger";
 import { findActiveCode, recordClick, referralForClick } from "~/server/tracking/clicks";
 import { createTestDatabase } from "../helpers/test-db";
 import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
+import { appleNotification, appleTransaction } from "../fixtures/events";
+import { at, NOW } from "../helpers/clock";
 import {
   APPLE_CONVERSION_PATH,
   APPLE_SYNC_PATH,
@@ -172,6 +174,7 @@ describe("Apple App Store IAP end-to-end", () => {
       userAgent: "Murmur/1.0 iOS",
       ip: "203.0.113.10",
       authSecret: AUTH_SECRET,
+      occurredAt: new Date(NOW.getTime() - 3_600_000),
     });
     return { partnerId, clickId };
   }
@@ -196,61 +199,28 @@ describe("Apple App Store IAP end-to-end", () => {
     expect(loaded.bundleId).toBe(BUNDLE_ID);
     expect(loaded.privateKeyPem).toContain("BEGIN PRIVATE KEY");
 
-    const now = new Date();
-    const tx1 = chain.signJws({
+    const now = NOW;
+    const tx1 = appleTransaction(chain, BUNDLE_ID, now, {
       transactionId: "2000000100000001",
       originalTransactionId: "2000000100000001",
-      bundleId: BUNDLE_ID,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      type: "Auto-Renewable Subscription",
-      transactionReason: "PURCHASE",
-      inAppOwnershipType: "PURCHASED",
       appAccountToken,
-      price: 9990,
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime(),
     });
-    const tx1Refunded = chain.signJws({
+    const tx1Refunded = appleTransaction(chain, BUNDLE_ID, now, {
       transactionId: "2000000100000001",
       originalTransactionId: "2000000100000001",
-      bundleId: BUNDLE_ID,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      type: "Auto-Renewable Subscription",
-      transactionReason: "PURCHASE",
-      inAppOwnershipType: "PURCHASED",
       appAccountToken,
-      price: 9990,
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime(),
       revocationDate: now.getTime() + 120_000,
       revocationReason: 0,
     });
-    const tx2 = chain.signJws({
+    const tx2 = appleTransaction(chain, BUNDLE_ID, at(now, 60_000), {
       transactionId: "2000000100000002",
       originalTransactionId: "2000000100000001",
-      bundleId: BUNDLE_ID,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      type: "Auto-Renewable Subscription",
       transactionReason: "RENEWAL",
-      inAppOwnershipType: "PURCHASED",
-      price: 9990,
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime() + 60_000,
     });
-    const txFamily = chain.signJws({
+    const txFamily = appleTransaction(chain, BUNDLE_ID, at(now, 70_000), {
       transactionId: "2000000100000099",
       originalTransactionId: "2000000100000001",
-      bundleId: BUNDLE_ID,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      type: "Auto-Renewable Subscription",
       inAppOwnershipType: "FAMILY_SHARED",
-      price: 9990,
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime() + 70_000,
     });
 
     const txStore: Record<string, string> = {
@@ -258,20 +228,14 @@ describe("Apple App Store IAP end-to-end", () => {
       "2000000100000099": txFamily,
     };
 
-    const subPayload = chain.signJws({
+    const subPayload = appleNotification(chain, BUNDLE_ID, tx1, now, {
       notificationType: "SUBSCRIBED",
       subtype: "INITIAL_BUY",
       notificationUUID: "00000000-0000-0000-0000-000000000002",
-      version: "2.0",
-      signedDate: now.getTime(),
-      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: tx1 },
     });
-    const renewPayload = chain.signJws({
+    const renewPayload = appleNotification(chain, BUNDLE_ID, tx2, at(now, 60_000), {
       notificationType: "DID_RENEW",
       notificationUUID: "00000000-0000-0000-0000-000000000003",
-      version: "2.0",
-      signedDate: now.getTime() + 60_000,
-      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: tx2 },
     });
 
     const client = makeFakeAppleClient({
@@ -361,12 +325,9 @@ describe("Apple App Store IAP end-to-end", () => {
     expect((await reversalsOfTx1()).map((entry) => entry.state)).toEqual(["pending"]);
 
     // 3b. Apple takes the refund back (REFUND_REVERSED): the reversal is voided, the commission back
-    const refundReversedPayload = chain.signJws({
+    const refundReversedPayload = appleNotification(chain, BUNDLE_ID, tx1, now, {
       notificationType: "REFUND_REVERSED",
       notificationUUID: "00000000-0000-0000-0000-000000000007",
-      version: "2.0",
-      signedDate: now.getTime(),
-      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: tx1 },
     });
     const reversedSync = await syncAppleNotificationHistory({
       ...opts,
@@ -388,19 +349,13 @@ describe("Apple App Store IAP end-to-end", () => {
     const afterHold = new Date(now.getTime() + 15 * 86_400_000);
     await approveDue(db, afterHold);
 
-    const revokePayload = chain.signJws({
+    const revokePayload = appleNotification(chain, BUNDLE_ID, tx2, afterHold, {
       notificationType: "REVOKE",
       notificationUUID: "00000000-0000-0000-0000-000000000005",
-      version: "2.0",
-      signedDate: afterHold.getTime(),
-      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: tx2 },
     });
-    const expiredPayload = chain.signJws({
+    const expiredPayload = appleNotification(chain, BUNDLE_ID, tx2, afterHold, {
       notificationType: "EXPIRED",
       notificationUUID: "00000000-0000-0000-0000-000000000006",
-      version: "2.0",
-      signedDate: afterHold.getTime(),
-      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: tx2 },
     });
     const lateClient = makeFakeAppleClient({
       historyPages: [
@@ -450,6 +405,11 @@ describe("Apple App Store IAP end-to-end", () => {
       clickId,
     });
     expect(bound).toEqual({ ok: true });
+    // The binding is stamped with the wall clock; the purchase is at fixed NOW.
+    await db
+      .update(mobileAttributionTokens)
+      .set({ createdAt: NOW, updatedAt: NOW })
+      .where(eq(mobileAttributionTokens.externalAccountId, customUserUuid.toUpperCase()));
 
     const envWithApple: AppleIapEnv = {
       ...BASE_ENV,
@@ -460,31 +420,21 @@ describe("Apple App Store IAP end-to-end", () => {
       APPLE_IAP_MODE: "sandbox",
     };
 
-    const now = new Date();
-    const trialTx = chain.signJws({
+    const now = NOW;
+    const trialTx = appleTransaction(chain, BUNDLE_ID, now, {
       transactionId: "2000000200000001",
       originalTransactionId: "2000000200000001",
-      bundleId: BUNDLE_ID,
       productId: `${BUNDLE_ID}.pro.yearly`,
-      type: "Auto-Renewable Subscription",
-      transactionReason: "PURCHASE",
       appAccountToken: customUserUuid,
       price: 0,
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime(),
     });
-    const paidTx = chain.signJws({
+    // $59.99 -> 5999 cents -> floor(20%) = 1199 cents
+    const paidTx = appleTransaction(chain, BUNDLE_ID, at(now, 7 * 86_400_000), {
       transactionId: "2000000200000002",
       originalTransactionId: "2000000200000001",
-      bundleId: BUNDLE_ID,
       productId: `${BUNDLE_ID}.pro.yearly`,
-      type: "Auto-Renewable Subscription",
       transactionReason: "RENEWAL",
-      price: 59990, // $59.99 -> 5999 cents -> floor(20%) = 1199 cents
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime() + 7 * 86_400_000,
+      price: 59990,
     });
 
     const client = makeFakeAppleClient({
@@ -538,32 +488,22 @@ describe("Apple App Store IAP end-to-end", () => {
       privateKeyPem: DUMMY_KEY_PEM,
       actorUserId: "usr_owner",
     });
-    const now = new Date();
-    const tx = (id: string, product: string, price: number, at: number) =>
-      chain.signJws({
+    const now = NOW;
+    const tx = (id: string, product: string, price: number, atMs: number) =>
+      appleTransaction(chain, BUNDLE_ID, at(now, atMs), {
         transactionId: id,
         originalTransactionId: "2000000300000001",
-        bundleId: BUNDLE_ID,
         productId: `${BUNDLE_ID}.${product}`,
-        type: "Auto-Renewable Subscription",
-        transactionReason: "PURCHASE",
-        inAppOwnershipType: "PURCHASED",
         appAccountToken,
         price,
-        currency: "USD",
-        environment: "Sandbox",
-        purchaseDate: now.getTime() + at,
       });
     const standard = tx("2000000300000001", "standard.monthly", 4990, 0);
     const pro = tx("2000000300000002", "pro.monthly", 9990, 60_000);
     const notify = (uuid: string, type: string, subtype: string, signedTransactionInfo: string) =>
-      chain.signJws({
+      appleNotification(chain, BUNDLE_ID, signedTransactionInfo, at(now, 60_000), {
         notificationType: type,
         subtype,
         notificationUUID: uuid,
-        version: "2.0",
-        signedDate: now.getTime() + 60_000,
-        data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo },
       });
     const client = makeFakeAppleClient({
       transactions: { "2000000300000001": standard, "2000000300000002": pro },
@@ -630,22 +570,14 @@ describe("Apple App Store IAP end-to-end", () => {
       APPLE_IAP_MODE: "live",
     };
 
-    const sandboxTx = chain.signJws({
+    const sandboxTx = appleTransaction(chain, BUNDLE_ID, NOW, {
       transactionId: "2000000900000001",
       originalTransactionId: "2000000900000001",
-      bundleId: BUNDLE_ID,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      price: 9990,
-      currency: "USD",
-      environment: "Sandbox",
     });
-    const wrongBundleTx = chain.signJws({
+    const wrongBundleTx = appleTransaction(chain, "com.evil.otherapp", NOW, {
       transactionId: "2000000900000002",
       originalTransactionId: "2000000900000002",
-      bundleId: "com.evil.otherapp",
       productId: "pro.monthly",
-      price: 9990,
-      currency: "USD",
       environment: "Production",
     });
 
@@ -734,18 +666,13 @@ describe("Apple App Store IAP end-to-end", () => {
       APPLE_IAP_MODE: "sandbox",
     };
 
-    const now = new Date();
-    const vipTx = chain.signJws({
+    const now = NOW;
+    // $7.99 -> 799 cents -> floor(20%) = 159 cents
+    const vipTx = appleTransaction(chain, BUNDLE_ID, now, {
       transactionId: "2000000300000001",
       originalTransactionId: "2000000300000001",
-      bundleId: BUNDLE_ID,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      type: "Auto-Renewable Subscription",
       offerIdentifier: "VIP_CAROL_20",
-      price: 7990, // $7.99 -> 799 cents -> floor(20%) = 159 cents
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime(),
+      price: 7990,
     });
     const client = makeFakeAppleClient({
       transactions: { "2000000300000001": vipTx },
@@ -776,57 +703,36 @@ describe("Apple App Store IAP end-to-end", () => {
       APPLE_IAP_MODE: "sandbox",
     };
 
-    const now = new Date();
+    const now = NOW;
     const userUuid = "99999999-aaaa-4bbb-8ccc-dddddddddddd";
 
-    const txMismatch = chain.signJws({
+    const txMismatch = appleTransaction(chain, BUNDLE_ID, now, {
       transactionId: "2000000400000001",
       originalTransactionId: "2000000400000001",
-      bundleId: BUNDLE_ID,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      type: "Auto-Renewable Subscription",
       appAccountToken: userUuid,
       price: 10000,
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime(),
     });
-    const txRetro = chain.signJws({
+    // Purchased 1 hour BEFORE click was created -> must reject retro-attribution!
+    const txRetro = appleTransaction(chain, BUNDLE_ID, at(now, -3 * 60 * 60 * 1000), {
       transactionId: "2000000400000002",
       originalTransactionId: "2000000400000002",
-      bundleId: BUNDLE_ID,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      type: "Auto-Renewable Subscription",
       appAccountToken: userUuid,
       price: 10000,
-      currency: "USD",
-      environment: "Sandbox",
-      // Purchased 1 hour BEFORE click was created -> must reject retro-attribution!
-      purchaseDate: now.getTime() - 60 * 60 * 1000,
     });
-    const txValid = chain.signJws({
+    // $10.00 -> 200 cents
+    const txValid = appleTransaction(chain, BUNDLE_ID, at(now, 10_000), {
       transactionId: "2000000400000003",
       originalTransactionId: "2000000400000003",
-      bundleId: BUNDLE_ID,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      type: "Auto-Renewable Subscription",
       appAccountToken: userUuid,
-      price: 10000, // $10.00 -> 200 cents
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime() + 10_000,
+      price: 10000,
     });
-    const txLater = chain.signJws({
+    // $20.00 -> 400 cents
+    const txLater = appleTransaction(chain, BUNDLE_ID, at(now, 20_000), {
       transactionId: "2000000400000004",
       originalTransactionId: "2000000400000004",
-      bundleId: BUNDLE_ID,
       productId: `${BUNDLE_ID}.pro.yearly`,
-      type: "Auto-Renewable Subscription",
       appAccountToken: userUuid,
-      price: 20000, // $20.00 -> 400 cents
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime() + 20_000,
+      price: 20000,
     });
 
     const client = makeFakeAppleClient({
@@ -881,6 +787,11 @@ describe("Apple App Store IAP end-to-end", () => {
       ok: true,
       outcome: { result: "earned", amount: 200, currency: "usd" },
     });
+    // The persisted binding is stamped with the wall clock; later purchases use fixed NOW.
+    await db
+      .update(mobileAttributionTokens)
+      .set({ createdAt: NOW, updatedAt: NOW })
+      .where(eq(mobileAttributionTokens.externalAccountId, userUuid.toLowerCase()));
 
     // 4. Subsequent separate subscription for same userUuid resolves automatically without passing attributionId!
     const laterRes = await reportAppleConversion({
@@ -912,27 +823,18 @@ describe("Apple App Store IAP end-to-end", () => {
       .values({ programId, productId: "prod_pro_only" })
       .onConflictDoNothing();
 
-    const now = new Date();
-    const offerTx = chain.signJws({
+    const now = NOW;
+    // $5.00 -> 100 cents
+    const offerTx = appleTransaction(chain, BUNDLE_ID, now, {
       transactionId: "2000000500000001",
       originalTransactionId: "2000000500000001",
-      bundleId: BUNDLE_ID,
-      productId: `${BUNDLE_ID}.pro.monthly`,
-      type: "Auto-Renewable Subscription",
-      inAppOwnershipType: "PURCHASED",
       appAccountToken,
-      price: 5000, // $5.00 -> 100 cents
-      currency: "USD",
-      environment: "Sandbox",
-      purchaseDate: now.getTime(),
+      price: 5000,
     });
-    const offerPayload = chain.signJws({
+    const offerPayload = appleNotification(chain, BUNDLE_ID, offerTx, now, {
       notificationType: "OFFER_REDEEMED",
       subtype: "INITIAL_BUY",
       notificationUUID: "00000000-0000-0000-0000-000000000501",
-      version: "2.0",
-      signedDate: now.getTime(),
-      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: offerTx },
     });
 
     // Rejects invalid payloads (400) and oversize payloads (413)
@@ -1022,7 +924,7 @@ describe("Apple App Store IAP end-to-end", () => {
       privateKeyPem: DUMMY_KEY_PEM,
       actorUserId: "usr_owner",
     });
-    const now = new Date();
+    const now = NOW;
     const day = 86_400_000;
     const at = (offsetDays: number) => now.getTime() + offsetDays * day;
     // The app's own user id, which it passes to StoreKit as appAccountToken itself.
@@ -1032,24 +934,14 @@ describe("Apple App Store IAP end-to-end", () => {
     let seq = 0;
     async function notify(notificationType: string, subtype: string, tx: Record<string, unknown>) {
       seq += 1;
-      const signedTransactionInfo = chain.signJws({
-        bundleId: BUNDLE_ID,
-        productId: `${BUNDLE_ID}.pro.monthly`,
-        type: "Auto-Renewable Subscription",
-        inAppOwnershipType: "PURCHASED",
+      const signedTransactionInfo = appleTransaction(chain, BUNDLE_ID, now, {
         appAccountToken: userUuid,
-        price: 9990,
-        currency: "USD",
-        environment: "Sandbox",
         ...tx,
       });
-      const signedPayload = chain.signJws({
+      const signedPayload = appleNotification(chain, BUNDLE_ID, signedTransactionInfo, now, {
         notificationType,
         subtype,
         notificationUUID: `00000000-0000-0000-0000-${String(600 + seq).padStart(12, "0")}`,
-        version: "2.0",
-        signedDate: now.getTime(),
-        data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo },
       });
       const res = await ingestAppleWebhook({
         request: appleWebhookRequest(JSON.stringify({ signedPayload })),
@@ -1188,56 +1080,38 @@ describe("Apple App Store IAP end-to-end", () => {
   it("replays recorded apple_iap conversion, sync, and webhook deliveries identically across orders", async () => {
     const { clickId } = await seedPartnerAndClick("replayapple");
     const partnerEmail = "replayapple@example.com";
-    const now = new Date();
+    const now = NOW;
     const t0 = now.toISOString();
     const t1 = new Date(now.getTime() + 1_000).toISOString();
     const t2 = new Date(now.getTime() + 10_000).toISOString();
     const t3 = new Date(now.getTime() + 20_000).toISOString();
     const appUserUuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 
-    const txInit = chain.signJws({
+    const txInit = appleTransaction(chain, BUNDLE_ID, now, {
       transactionId: "tx_rep_1",
       originalTransactionId: "orig_rep_1",
-      bundleId: BUNDLE_ID,
       productId: "pro_monthly",
-      type: "Auto-Renewable Subscription",
-      inAppOwnershipType: "PURCHASED",
       appAccountToken: appUserUuid,
       price: 10000,
-      currency: "USD",
-      purchaseDate: now.getTime(),
       expiresDate: now.getTime() + 86_400_000,
-      environment: "Sandbox",
     });
-    const notifSub = chain.signJws({
+    const notifSub = appleNotification(chain, BUNDLE_ID, txInit, now, {
       notificationType: "SUBSCRIBED",
       subtype: "INITIAL_BUY",
       notificationUUID: "00000000-0000-0000-0000-000000000601",
-      version: "2.0",
-      signedDate: now.getTime(),
-      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: txInit },
     });
-    const txUpgrade = chain.signJws({
+    const txUpgrade = appleTransaction(chain, BUNDLE_ID, at(now, 10_000), {
       transactionId: "tx_rep_2",
       originalTransactionId: "orig_rep_1",
-      bundleId: BUNDLE_ID,
       productId: "pro_yearly",
-      type: "Auto-Renewable Subscription",
-      inAppOwnershipType: "PURCHASED",
       appAccountToken: appUserUuid,
       price: 50000,
-      currency: "USD",
-      purchaseDate: now.getTime() + 10_000,
       expiresDate: now.getTime() + 365 * 86_400_000,
-      environment: "Sandbox",
     });
-    const notifUpgrade = chain.signJws({
+    const notifUpgrade = appleNotification(chain, BUNDLE_ID, txUpgrade, at(now, 10_000), {
       notificationType: "DID_CHANGE_RENEWAL_PREF",
       subtype: "UPGRADE",
       notificationUUID: "00000000-0000-0000-0000-000000000602",
-      version: "2.0",
-      signedDate: now.getTime() + 10_000,
-      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedTransactionInfo: txUpgrade },
     });
     const renewalExpired = chain.signJws({
       originalTransactionId: "orig_rep_1",
@@ -1246,13 +1120,11 @@ describe("Apple App Store IAP end-to-end", () => {
       expirationIntent: 1,
       environment: "Sandbox",
     });
-    const notifExpired = chain.signJws({
+    const notifExpired = appleNotification(chain, BUNDLE_ID, "", at(now, 20_000), {
       notificationType: "EXPIRED",
       subtype: "VOLUNTARY",
       notificationUUID: "00000000-0000-0000-0000-000000000603",
-      version: "2.0",
-      signedDate: now.getTime() + 20_000,
-      data: { bundleId: BUNDLE_ID, environment: "Sandbox", signedRenewalInfo: renewalExpired },
+      signedRenewalInfo: renewalExpired,
     });
 
     const fixture: RecordedFixture = {

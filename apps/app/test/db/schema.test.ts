@@ -132,7 +132,7 @@ describe("database schema", () => {
       eventType: "invoice.paid",
       provider: "stripe" as const,
       environment: "Sandbox",
-      providerCreatedAt: new Date(),
+      providerCreatedAt: new Date("2026-06-10T08:00:00.000Z"),
     };
     await db.insert(billingEvents).values(event);
     expect(await pgErrorCode(db.insert(billingEvents).values(event))).toBe("23505");

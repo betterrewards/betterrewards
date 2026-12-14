@@ -57,7 +57,8 @@ annotated on the PR and a JUnit report plus the HTML coverage report are uploade
 `vitest-reports` artifact.
 
 Live runs need real sandbox credentials and a Chrome binary (`CHROMIUM`); each
-`scripts/e2e-*/ci.sh` is self-contained (compose stack, logs on failure, cleanup).
+`e2e/sandbox/*.sh` and `scripts/e2e-*/lifecycle.sh` is self-contained (compose stack, logs
+on failure, cleanup).
 
 ## Authoring rules
 

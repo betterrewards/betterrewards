@@ -29,6 +29,8 @@ import { createTestDatabase } from "../helpers/test-db";
 import { setPartnerStatus } from "~/server/services/partners";
 import { createPartnerForTest, createProgramForTest, programInput } from "../helpers/factories";
 
+const NOW = new Date("2026-06-10T08:00:00.000Z");
+
 describe("channel detection", () => {
   it("names the platform from a channel URL, and nothing for unknown hosts", () => {
     expect(detectChannelKind("https://www.youtube.com/@ada")).toBe("youtube");
@@ -138,7 +140,7 @@ const viaRef: typeof fetch = async (input) => {
 describe("referral link settings", () => {
   let db: Database;
   let drop: () => Promise<void>;
-  const now = new Date();
+  const now = NOW;
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());

@@ -21,8 +21,9 @@ export default defineConfig({
       reporter: ["text-summary", "json-summary", "html"],
       // Count every logic-layer source file, not only the ones a test happened to import,
       // so a new untested module lowers the number instead of hiding outside the
-      // denominator. Presentation (components/routes) is excluded: it is covered by the
-      // Playwright live runs in scripts/e2e-*, whose coverage vitest cannot harvest.
+      // denominator. Presentation (components/routes) is excluded here: interactive
+      // components are covered by the app-components project and pages by e2e/app,
+      // whose coverage vitest cannot harvest.
       include: [
         "apps/app/src/server/**/*.ts",
         "apps/app/src/lib/**/*.ts",
@@ -39,8 +40,8 @@ export default defineConfig({
         // worker-jobs runs instead of unit tests.
         "apps/worker/src/index.ts",
       ],
-      // Baselines on this logic-only denominator (583 tests): lines 75.0, statements
-      // 73.2, branches 67.41, functions 70.43; packages/core 100% lines, protocol 98.7%,
+      // Baselines on this logic-only denominator: lines 75.0, statements 73.2,
+      // branches 67.41, functions 70.43; packages/core 100% lines, protocol 98.7%,
       // plugins/billing 91.3%, server/services 83.8%, server/billing 74.2%. Global and
       // per-area thresholds sit just below those numbers so coverage can only ratchet up;
       // raise them as the suite grows, never lower them to make a run pass.

@@ -21,13 +21,12 @@ import {
 // shuffled within the bursts a provider sends together, since no provider orders deliveries.
 
 const FIXTURES = fileURLToPath(new URL("../fixtures/recorded/", import.meta.url));
-const files = (() => {
-  try {
-    return readdirSync(FIXTURES).filter((name) => /\.json(\.gz)?$/.test(name));
-  } catch {
-    return [];
-  }
-})();
+// The fixtures are committed: a missing directory or an empty one is a broken checkout or
+// a deleted fixture, and must fail loudly rather than silently skip the whole layer.
+const files = readdirSync(FIXTURES).filter((name) => /\.json(\.gz)?$/.test(name));
+if (files.length === 0) {
+  throw new Error(`No recorded fixtures found in ${FIXTURES} (expected committed *.json.gz files)`);
+}
 
 /** Seeds of the shuffled orders; a failure names its seed so it can be reproduced. */
 const SEEDS = [1, 2, 3];
@@ -49,7 +48,7 @@ type DbSlot = {
   loadedSetup: RecordedFixture["setup"] | null;
 };
 
-describe.skipIf(files.length === 0)("recorded provider webhooks", () => {
+describe("recorded provider webhooks", () => {
   const poolSize = Math.min(5, Math.max(1, files.length));
   const idle: DbSlot[] = [];
   const waiters: Array<(slot: DbSlot) => void> = [];
