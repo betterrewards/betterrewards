@@ -124,18 +124,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - uses: ./.github/actions/setup-playwright
-      - uses: docker/setup-buildx-action@v3
-      - name: Build app image (cached)
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          tags: betterrewards:local
-          cache-from: type=gha,scope=app
-          cache-to: type=gha,scope=app,mode=max
       - name: App suite
-        env:
-          SKIP_BUILD: "1"
         run: e2e/app.sh
       - name: Playwright report
         if: ${{ !cancelled() }}
@@ -161,9 +150,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: false
-          cache-from: type=gha,scope=app
+      - run: docker build -t betterrewards:ci .

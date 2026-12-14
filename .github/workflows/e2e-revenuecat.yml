@@ -80,20 +80,9 @@ jobs:
         if: steps.key.outputs.present == 'true'
       - uses: ./.github/actions/setup-playwright
         if: steps.key.outputs.present == 'true'
-      - uses: docker/setup-buildx-action@v3
-        if: steps.key.outputs.present == 'true'
-      - name: Build app image (cached)
-        if: steps.key.outputs.present == 'true'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          tags: betterrewards:local
-          cache-from: type=gha,scope=app
       - name: RevenueCat end-to-end
         if: steps.key.outputs.present == 'true'
         env:
-          SKIP_BUILD: "1"
           # A replay fixture comes from a whole lifecycle only.
           RECORD_FIXTURE: ${{ env.TASK == 'lifecycle' && format('{0}/fixture/revenuecat.json.gz', runner.temp) || '' }}
         run: e2e/sandbox/revenuecat.sh
