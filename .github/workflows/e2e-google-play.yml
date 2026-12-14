@@ -38,7 +38,7 @@ on:
       - "scripts/e2e-google-play/**"
       - "e2e/api/google-play.sandbox.test.ts"
       - "e2e/api/vitest.config.ts"
-      - "scripts/_lib/**"
+      - "e2e/support/**"
       - ".github/workflows/e2e-google-play.yml"
 
 permissions:

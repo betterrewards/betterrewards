@@ -38,6 +38,15 @@
   },
   "overrides": [
     {
+      // Playwright fixtures: `use` is the fixture callback (not a React hook) and `{}` is
+      // Playwright's documented "no dependencies" argument.
+      "files": ["e2e/**"],
+      "rules": {
+        "react/rules-of-hooks": "off",
+        "no-empty-pattern": "off"
+      }
+    },
+    {
       "files": ["packages/core/src/**"],
       "rules": {
         "no-restricted-imports": [

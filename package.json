@@ -21,19 +21,23 @@
     "create-owner": "pnpm --filter @betterrewards/worker build >/dev/null && node apps/worker/dist/index.mjs create-owner",
     "test:coverage": "vitest run --coverage",
     "test:sandbox": "vitest run --config e2e/api/vitest.config.ts",
+    "test:e2e": "e2e/app.sh",
     "mutate": "stryker run"
   },
   "devDependencies": {
+    "@betterrewards/core": "workspace:*",
     "@playwright/test": "1.63.0",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@types/node": "24.19.2",
     "@vitest/coverage-v8": "5.1.1",
+    "drizzle-orm": "0.45.4",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
     "oxlint-tsgolint": "7.0.2008",
     "pg": "8.23.1",
     "playwright-core": "1.63.0",
+    "stripe": "23.2.0",
     "typescript": "7.0.2",
     "vitest": "5.1.1",
     "wrangler": "4.157.0"

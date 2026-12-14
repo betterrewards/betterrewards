@@ -117,73 +117,28 @@ describe("integration boundaries", () => {
     expect(offenders).toEqual([]);
   });
 
-  // The e2e scripts under scripts/ talk to Postgres with raw SQL and sit outside the typechecked
-  // app, so a table rename (0031) does not break their compilation — only the run. Name the
-  // retired tables/columns here whenever one is renamed away.
-  it("keeps e2e scripts on the current billing table names", () => {
-    const retired = [
-      "stripe_products",
-      "stripe_prices",
-      "stripe_events",
-      "billing_provider_events",
-      "stripe_coupon_id",
-      "stripe_promotion_code_id",
-      "stripe_created_at",
-      "program_eligible_products",
-    ];
+  // The e2e suites (e2e/) and the store harnesses (scripts/) are typechecked against the app
+  // (e2e/tsconfig.json, part of `pnpm typecheck`) and read its database through the Drizzle
+  // schema in e2e/support, so a renamed table or a moved module fails the typecheck, not a live
+  // run. This keeps them there: no SQL strings and no database client of their own.
+  it("keeps e2e code on the typed database helpers", () => {
+    const tsconfig = read(join(root, "e2e/tsconfig.json"));
+    expect(tsconfig).toContain("../scripts/**/*.ts");
     const offenders: string[] = [];
-    for (const file of walk(join(root, "scripts"), (path) => /\.(?:mjs|ts|sh)$/.test(path))) {
-      for (const name of retired) {
-        if (read(file).includes(name)) offenders.push(`${rel(file)} uses ${name}`);
-      }
-    }
-    expect(offenders).toEqual([]);
-  });
-
-  // The scripts share their psql/polling plumbing from scripts/_lib/runner.mjs; a private
-  // copy of db()/waitFor/check() in one script is how the table renames drifted apart.
-  it("keeps e2e scripts on the shared runner helpers", () => {
-    const offenders: string[] = [];
-    for (const file of walk(join(root, "scripts"), (path) => /\.(?:mjs|ts)$/.test(path))) {
-      if (rel(file).startsWith("scripts/_lib/")) continue;
+    const files = [
+      ...walk(join(root, "e2e"), (path) => /\.(?:ts|mjs)$/.test(path)),
+      ...walk(join(root, "scripts"), (path) => /\.(?:ts|mjs)$/.test(path)),
+    ].filter((file) => !rel(file).startsWith("e2e/support/"));
+    for (const file of files) {
       const source = read(file);
-      if (/const db = \(query/.test(source)) offenders.push(`${rel(file)} defines its own db()`);
-      if (/async function waitFor/.test(source))
-        offenders.push(`${rel(file)} defines its own waitFor()`);
-    }
-    expect(offenders).toEqual([]);
-  });
-
-  // Same blind spot for imports: the payouts sandbox scripts imported
-  // `payout-providers/paypal` after it moved to `providers/paypal/client`.
-  it("keeps e2e script relative imports resolvable", () => {
-    const missing: string[] = [];
-    const scriptFiles = walk(join(root, "scripts"), (path) => /\.(?:mjs|ts)$/.test(path));
-    for (const file of scriptFiles) {
-      for (const match of read(file).matchAll(/from\s+["'](\.[^"']+)["']/g)) {
-        const spec = match[1]!;
-        const base = join(file, "..", spec);
-        const candidates = [
-          base,
-          `${base}.ts`,
-          `${base}.mjs`,
-          `${base}.js`,
-          join(base, "index.ts"),
-        ];
-        if (
-          !candidates.some((candidate) => {
-            try {
-              return statSync(candidate).isFile();
-            } catch {
-              return false;
-            }
-          })
-        ) {
-          missing.push(`${rel(file)} imports missing ${spec}`);
-        }
+      if (/["'`]\s*(?:select|update|insert into|delete from)\s/i.test(source)) {
+        offenders.push(`${rel(file)} writes SQL by hand`);
+      }
+      if (/from\s+["'](?:pg|postgres)["']|\bpsql\b/.test(source)) {
+        offenders.push(`${rel(file)} opens its own database connection`);
       }
     }
-    expect(missing).toEqual([]);
+    expect(offenders).toEqual([]);
   });
 });
 

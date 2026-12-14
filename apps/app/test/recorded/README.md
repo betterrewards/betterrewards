@@ -39,7 +39,7 @@ the recorded order and fails the run when that does not reach the live ledger. T
 a fixture, download the artifact and commit the file here. Re-record the Stripe fixture after a
 `stripe` SDK upgrade: its API reads are matched by exact request.
 
-Locally: `RECORD_FIXTURE=<path>.json.gz scripts/e2e-stripe/ci.sh` (or `scripts/e2e-revenuecat/ci.sh`).
+Locally: `RECORD_FIXTURE=<path>.json.gz e2e/sandbox/stripe.sh` (or `e2e/sandbox/revenuecat.sh`).
 
 Google Play needs purchases made on a device: run the Google Play workflow with the
 `lifecycle` task (RTDN) or the `reconcile` task (no Pub/Sub: the app's report and the

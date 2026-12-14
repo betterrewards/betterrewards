@@ -20,7 +20,7 @@ on:
       - "e2e/api/wise.sandbox.test.ts"
       - "e2e/api/paypal.sandbox.test.ts"
       - "e2e/api/vitest.config.ts"
-      - "scripts/_lib/**"
+      - "e2e/support/**"
       - ".github/workflows/e2e-payouts.yml"
 
 permissions:

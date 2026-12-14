@@ -27,7 +27,7 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **O6.** As an admin, I offer the audience a discount (a percentage for the first 1 to 12
   months); the instance creates the Stripe coupon, limited to the program's products, and the
   discount terms and products cannot change afterwards (Stripe coupons are immutable).
-  *(`scripts/e2e-stripe`, `store-offers.test.ts`)*
+  *(`e2e/sandbox/stripe.spec.ts`, `store-offers.test.ts`)*
 - **O7.** As an admin, I change commission terms later; they apply to later payments and never
   rewrite existing commissions. *(ledger immutability, `apps/app/test/db/schema.test.ts`)*
 - **O7a.** As an admin, I archive a program or give it an end date. It then takes no new
@@ -35,7 +35,7 @@ Each story names the test that covers it. Paths are relative to the repository r
   turned off, its approved partners are emailed and it leaves the directory; customers already
   referred keep earning. It takes no new members until it is restored, and restoring turns its
   codes back on, including codes mapped from Stripe.
-  *(`apps/app/test/integration/program-rules.test.ts`, `scripts/e2e-stripe`)*
+  *(`apps/app/test/integration/program-rules.test.ts`, `e2e/sandbox/stripe.spec.ts`)*
 
 ### Partners
 
@@ -94,7 +94,7 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **O26.** As an admin, I filter analytics by time range and program, and compare partners and
   traffic sources. *(`program-rules.test.ts`)*
 - **O27.** As an admin, I list conversions with the products sold and the commission on each.
-  *(`scripts/e2e-stripe`)*
+  *(`e2e/sandbox/stripe.spec.ts`)*
 - **O28.** As an admin, I read and filter the audit log.
 - **O29.** As a new owner, I follow a get-started checklist built from the real state.
 - **O30.** As an owner, I install the snippet from the admin and prove it runs on my site.
@@ -107,10 +107,10 @@ Each story names the test that covers it. Paths are relative to the repository r
   under my product's name, with my logo).
   *(`email.test.ts`, `payees-notifications.test.ts`, `public-pages.test.ts`, `seo.test.ts`)*
 - **O32.** A partner buying through their own link or code earns nothing. *(`journeys.test.ts`,
-  `scripts/e2e-stripe`)*
+  `e2e/sandbox/stripe.spec.ts`)*
 - **O33.** I invite people by email, and reject applicants with a reason. *(`journeys.test.ts`)*
 - **O34.** Before paying, I see who is ready and who is held back; partners with no payout method
-  stay out and are told. I mark a whole batch paid. *(`journeys.test.ts`, `scripts/e2e-stripe`)*
+  stay out and are told. I mark a whole batch paid. *(`journeys.test.ts`, `e2e/sandbox/stripe.spec.ts`)*
 
 ### Mobile apps
 

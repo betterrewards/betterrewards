@@ -9,17 +9,30 @@ cannot catch its failures; no layer repeats the one below it.
 | DB | `apps/app/test/db` | Schema, constraints and ledger triggers against real Postgres. |
 | Integration | `apps/app/test/integration` | Service flows end to end in-process: signed webhooks through the real ingest/process path, fake provider gateways, real ledger writes. |
 | Recorded replay | `apps/app/test/recorded` | Provider lifecycles recorded from real sandboxes replayed hermetically — in order, duplicated, and shuffled — reaching the same ledger. |
+| Browser (gate) | `e2e/app` | The product in a real browser against the built image: setup wizards, a partner's journey, the money path from click to payout email, every admin and portal page. No external account (RevenueCat webhooks are signed locally). Runs on every PR. |
 | Sandbox API | `e2e/api` | The provider clients (Apple, Google Play, PayPal, Wise) against the real sandboxes: a Vitest project, `pnpm test:sandbox <name>`, run by the e2e-* workflows with credentials. |
-| Live smoke | `scripts/e2e-*` | The same money paths against real provider sandboxes and a real browser. Path-gated on push and scheduled weekly, so upstream API/SDK changes surface early. These are smoke checks against the outside world, **not** the merge gate; the layers above are. |
+| Sandbox browser | `e2e/sandbox` | The money paths against real Stripe and RevenueCat accounts. Path-gated on push and weekly, so upstream API changes surface early: smoke checks against the outside world, **not** the merge gate. |
 
-The browser journeys (onboarding, Stripe, RevenueCat) run as Playwright Test suites —
-`*.spec.mjs` per directory with its own `playwright.config.mjs`, one worker and a serial
-describe, because each is a single stateful flow against one compose stack: phases are
-separate test cases (own reporting/retries) sharing server-side state by design. The
-Apple/Google lifecycle scripts are interactive device harnesses (a human tester buys on a
-device while the script follows provider notifications); they stay standalone drivers using
-the shared helpers in `scripts/_lib`. Everything under `e2e/` is TypeScript and part of
-`pnpm typecheck` (`e2e/tsconfig.json`).
+All browser suites share one Playwright config (`e2e/playwright.config.ts`, projects `app`,
+`stripe`, `revenuecat`), the fixtures in `e2e/fixtures.ts` and the typed helpers in
+`e2e/support`, and run against a compose stack of the built image started by a stack script
+(`e2e/app.sh`, `e2e/sandbox/*.sh`, sharing `e2e/stack.sh`). Failures keep a trace, a
+screenshot and a video in the HTML report (`playwright-report/`), uploaded by CI.
+
+- **The gate (`app`) is independent tests.** The `freshInstance` option resets the instance
+  before each test and seeds its owner; a test seeds the rest through the app's own
+  services (`e2e/support/seed.ts`) and deep-links to what it is about. Any subset, in any
+  order, passes on its own.
+- **The sandbox projects are one lifecycle each** (`test.describe.serial`): Stripe test
+  clocks and RevenueCat's renewal clock drive a single real history, phase by phase.
+- The App Store and Google Play lifecycles need a human buying on a device while the
+  script follows the store, so they are interactive harnesses (`scripts/e2e-apple`,
+  `scripts/e2e-google-play`, run with tsx) on the same typed helpers
+  (`e2e/support/harness.ts`).
+
+Everything under `e2e/` and `scripts/` is TypeScript in `pnpm typecheck`
+(`e2e/tsconfig.json`) and reads the database through the app's Drizzle schema, so a schema
+change that breaks a suite fails the typecheck.
 
 ## Running
 
@@ -27,6 +40,8 @@ the shared helpers in `scripts/_lib`. Everything under `e2e/` is TypeScript and 
 pnpm test           # everything, hermetically (see below)
 pnpm test:coverage  # same suite plus the coverage gate
 pnpm verify         # typecheck + lint + test
+pnpm test:e2e       # the browser gate: builds the image, starts a stack, runs e2e/app
+                    #   (once: pnpm exec playwright install chromium; SKIP_BUILD=1 reuses the image)
 ```
 
 `pnpm test` needs a Postgres. CI provides one as a service container via
@@ -59,18 +74,21 @@ Live runs need real sandbox credentials and a Chrome binary (`CHROMIUM`); each
   fake next to the existing ones.
 - **Deterministic time.** Inject `now` rather than reading the wall clock; timestamps in
   fixtures are fixed, shuffle seeds are named in failures.
-- **Raw SQL in live scripts goes through `scripts/_lib/runner.mjs`.** One `db()` helper
-  for every script, so a table rename touches one file; a repo invariant fails scripts
-  that grow private copies. Prefer role/label/testid selectors in browser scripts over
-  CSS ids.
+- **Browser tests use Playwright's own tools.** The `page`/`browser` fixtures (never a
+  hand-launched browser), web-first assertions (`expect(locator)`), `expect.poll` (or
+  `eventually`, which returns the value) for state the app reaches asynchronously, and
+  role/label/test-id locators. A fixed wait (`settle`) only to prove something does not
+  happen after an outside system's documented delay, with the reason at the call site.
+- **e2e code reads the database through `e2e/support/db.ts`.** Typed Drizzle reads, no SQL
+  strings and no client of its own (a repo invariant checks it).
 
 ## Coverage
 
 `pnpm test:coverage` enforces the thresholds in `vitest.config.ts`. The denominator is
 the logic layer (server, lib, packages, plugins, worker) over **all** source files, not
 only imported ones — an untested new module lowers the number. Presentation
-(components/routes) is excluded because vitest cannot harvest coverage from the
-Playwright live runs that cover it; that gap is known and accepted, not hidden.
+(components/routes) is excluded: vitest does not see the browser suite that covers it
+(`e2e/app`, on every PR).
 
 Thresholds are a ratchet: they sit just below the measured baseline and may only be
 raised as coverage grows. Never lower a threshold to make a run pass — add the missing

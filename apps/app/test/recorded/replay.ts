@@ -38,8 +38,8 @@ import { createStripeGateway } from "../../src/server/billing/providers/stripe/g
 import { ingestStripeWebhook } from "../../src/server/billing/providers/stripe/ingest";
 import { processStripeEvent } from "../../src/server/billing/providers/stripe/process";
 
-// Replays billing webhooks recorded from a real provider (scripts/e2e-stripe,
-// scripts/e2e-revenuecat, scripts/e2e-google-play and scripts/e2e-apple record them, see
+// Replays billing webhooks recorded from a real provider (e2e/sandbox/stripe.sh,
+// e2e/sandbox/revenuecat.sh, scripts/e2e-google-play and scripts/e2e-apple record them, see
 // record.ts) through the real intake and processing, against the setup the live run had, and
 // returns the resulting ledger. The live run's own ledger is the oracle: hand-written events only
 // show the code matches our reading of the provider's docs, recorded ones show it matches what the

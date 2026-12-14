@@ -1,14 +1,24 @@
 import { execFileSync } from "node:child_process";
-import { createRunner } from "../_lib/runner.mjs";
-import {
-  addPartnerViaUI,
-  createSimpleProgram,
-  signIn as sharedSignIn,
-} from "../_lib/browser-setup.mjs";
-import type { PageLike } from "../_lib/browser-setup.mjs";
-import { failedEventCount } from "../_lib/queries.mjs";
 import { appendFileSync } from "node:fs";
-import { chromium } from "playwright-core";
+import { sql } from "drizzle-orm";
+import { chromium, type Page } from "playwright-core";
+import { closeDatabase } from "../../apps/app/src/server/db/index";
+import { billingProviderConfigs } from "../../apps/app/src/server/db/schema/index";
+import {
+  connect,
+  failedEventCount,
+  ledgerDetailForClick,
+  partnerIdByEmail,
+  programIdByName,
+  providerConfigValue,
+  referralCodeForPartner,
+  referralIdForClick,
+  referralStateForClick,
+} from "../../e2e/support/db";
+import { check, signIn, sleep, step, waitFor } from "../../e2e/support/harness";
+import { mailbox } from "../../e2e/support/mail";
+import { seedFinishedSetup } from "../../e2e/support/seed";
+import { addPartnerViaUI, createSimpleProgram } from "../../e2e/support/ui";
 import {
   type AppleDecodedTransaction,
   type AppleNotificationPayload,
@@ -40,13 +50,10 @@ import {
 //
 // Notifications of other testers' purchases are verified and dropped unread.
 
-type Page = PageLike;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 const text = (value: unknown): string =>
   typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
-const records = (value: unknown): Record<string, unknown>[] =>
-  Array.isArray(value) ? value.filter(isRecord) : [];
 
 const APP = process.env.APP_URL ?? "http://localhost:3500";
 const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8435";
@@ -88,60 +95,29 @@ const apple = createAppleAppStoreClient({
   environment: "Sandbox",
 });
 
-const { db, check, step, sleep, waitFor } = createRunner({
-  connectionString: DATABASE_URL,
-  pollMs: 5000,
-  timeoutMs: 180_000,
-});
+const db = connect(DATABASE_URL);
+const mail = mailbox(MAIL);
 
 async function body(response: Response): Promise<Record<string, unknown>> {
   const value: unknown = await response.json().catch(() => null);
   return isRecord(value) ? value : {};
 }
 
-async function mailTo(to: string, after: Date, subject: RegExp) {
-  return waitFor(`mail to ${to}`, async () => {
-    const list = await body(
-      await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`),
-    );
-    const message = records(list.messages).find(
-      (m) => new Date(text(m.Created)) > after && subject.test(text(m.Subject)),
-    );
-    return message
-      ? text((await body(await fetch(`${MAIL}/api/v1/message/${text(message.ID)}`))).Text)
-      : null;
-  });
-}
-
-const signIn = (page: Page, email: string) => sharedSignIn(page, APP, email, mailTo, check);
-
 /** A program with a 30% lifetime rate and a 30-day hold, an approved partner, and a click. */
 async function programWithPartner(page: Page) {
   const name = "Ian Apple";
   const email = "ian@example.com";
   await createSimpleProgram(page, {
-    appUrl: APP,
     name: `${RUN} App`,
     destinationUrl: "https://www.saas.example.com/",
-    percent: "30",
+    percent: 30,
     paysOn: "lifetime",
     holdDays: 30,
   });
-  const programId = await waitFor(
-    "program",
-    async () => await db(`select id from programs where name = '${RUN} App'`),
-  );
-  await addPartnerViaUI(page, { appUrl: APP, name, email, programId });
-  const partnerId = await waitFor(
-    `partner ${name}`,
-    async () =>
-      await db(
-        `select id from partners where email = '${email}' and program_id = '${programId}' and status = 'approved'`,
-      ),
-  );
-  const code = await db(
-    `select code from referral_codes where partner_id = '${partnerId}' limit 1`,
-  );
+  const programId = await waitFor("program", () => programIdByName(db, `${RUN} App`));
+  await addPartnerViaUI(page, { name, email, programId });
+  const partnerId = await waitFor(`partner ${name}`, () => partnerIdByEmail(db, email, programId));
+  const code = await referralCodeForPartner(db, partnerId);
   check(Boolean(code), `partner ${name} with code ${code}, 30% lifetime, hold 30 days`);
   const click = await body(
     await fetch(`${APP}/api/track/click`, {
@@ -155,19 +131,13 @@ async function programWithPartner(page: Page) {
   return clickId;
 }
 
-/** Commission rows of the referral created from this click: "kind amount currency state". */
-const ledgerFor = async (clickId: string) =>
-  await db(
-    `select e.kind || ' ' || e.amount || ' ' || e.currency || ' ' || e.state || coalesce(' ' || e.void_reason, '') || ' ' || coalesce(e.payment_key, '') from commission_entries e join referrals r on r.id = e.referral_id where r.click_id = '${clickId}' order by e.created_at, e.id`,
-  )
-    .split("\n")
-    .filter(Boolean);
-const referralStatus = async (clickId: string) =>
-  await db(
-    `select coalesce(subscription_status, '-') || ' ' || (subscription_ended_at is not null) from referrals where click_id = '${clickId}'`,
-  );
+/** Commission rows of the referral created from this click: "kind amount currency state …". */
+const ledgerFor = (clickId: string) => ledgerDetailForClick(db, clickId);
+/** Whether the referral created from this click has ended. */
+const referralEnded = async (clickId: string) =>
+  (await referralStateForClick(db, clickId))?.ended ?? false;
 /** Apple notifications the instance failed to process. */
-const failedEvents = async () => failedEventCount(db, "apple_iap");
+const failedEvents = () => failedEventCount(db, "apple_iap");
 
 // ---- Following the tester through Notification History ---------------------------------
 
@@ -304,11 +274,9 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 let failed = false;
 try {
   step("owner: a 30% lifetime program with a 30-day hold, and a partner");
-  await db(
-    `update settings set business_name = 'Acme', website_url = 'https://www.saas.example.com/', onboarding_completed_at = now()`,
-  );
-  const owner = await (await browser.newContext({ locale: "en-US" })).newPage();
-  await signIn(owner, "owner@acme.example.com");
+  await seedFinishedSetup(db);
+  const owner = await (await browser.newContext({ locale: "en-US", baseURL: APP })).newPage();
+  await signIn(owner, mail, "owner@acme.example.com");
   const clickId = await programWithPartner(owner);
   const auth = await apple.verifyCredentials();
   check(auth.authenticated, "the App Store Server API key works for the app (Sandbox)");
@@ -319,26 +287,29 @@ try {
       throw new Error("followup needs ORIGINAL_TRANSACTION_ID and SINCE from the live run");
     }
     // The instance's sync job starts reading where the live run began.
-    await db(
-      `insert into billing_provider_configs (provider, enabled, mode, config) values ('apple_iap', false, 'sandbox', jsonb_build_object('lastSyncedAt', '${new Date(historyFrom).toISOString()}')) on conflict (provider) do update set config = billing_provider_configs.config || excluded.config`,
-    );
+    const lastSyncedAt = new Date(historyFrom).toISOString();
+    await db
+      .insert(billingProviderConfigs)
+      .values({ provider: "apple_iap", enabled: false, mode: "sandbox", config: { lastSyncedAt } })
+      .onConflictDoUpdate({
+        target: billingProviderConfigs.provider,
+        set: { config: sql`${billingProviderConfigs.config} || excluded.config` },
+      });
     const first = verifyAppleTransactionJws(
       (await apple.getTransactionInfo(tester.originalTransactionId)).signedTransactionInfo,
     );
     const report = await reportAsTheApp(first, clickId);
     check(report.status === 200, "the app's report of the first purchase is accepted");
-    await waitFor("a referral", async () =>
-      db(`select id from referrals where click_id = '${clickId}'`),
-    );
+    await waitFor("a referral", () => referralIdForClick(db, clickId));
     check(true, "the purchase is attributed to the partner's click");
     await waitFor("the history since the live run", async () => {
       await readHistory();
       return tester.notifications.length > 0;
     });
     // The owner's "Sync history now" reads the same history into the instance.
-    await owner.goto(`${APP}/admin/apple`);
-    await owner.click('button:has-text("Sync history now")');
-    await owner.waitForSelector("text=/Notification history synced/");
+    await owner.goto("/admin/apple");
+    await owner.getByRole("button", { name: "Sync history now" }).click();
+    await owner.getByText(/Notification history synced/).waitFor();
     await readHistory();
     recordEvent(SYNC_PATH, JSON.stringify({ startDateMs: historyFrom }));
     const paid = tester.notifications.filter(
@@ -349,8 +320,9 @@ try {
         (seen.transaction?.price ?? 0) > 0,
     );
     const paidIds = new Set(paid.map((seen) => seen.transaction?.transactionId));
-    const earnings = await ledgerFor(clickId).filter((row) => row.startsWith("earning"));
-    console.info(`  ledger:\n    ${await ledgerFor(clickId).join("\n    ")}`);
+    const ledger = await ledgerFor(clickId);
+    const earnings = ledger.filter((row) => row.startsWith("earning"));
+    console.info(`  ledger:\n    ${ledger.join("\n    ")}`);
     check(
       earnings.length === paidIds.size,
       `each paid transaction earns once (${paidIds.size} paid, ${earnings.length} earnings)`,
@@ -358,20 +330,14 @@ try {
     const renewals = tester.notifications.filter((seen) => seen.type === "DID_RENEW").length;
     console.info(`  renewals reported by Apple: ${renewals}`);
     if (notified("EXPIRED")) {
-      await waitFor("the referral to end", async () =>
-        (await referralStatus(clickId)).endsWith("true"),
-      );
+      await waitFor("the referral to end", () => referralEnded(clickId));
       check(true, "EXPIRED ends the referral");
     } else {
       console.info("  (no EXPIRED yet: the subscription is still in its last period)");
     }
   } else {
-    await waitFor(
-      "the instance's Apple sync job",
-      async () =>
-        await db(
-          "select config->>'lastSyncedAt' from billing_provider_configs where provider = 'apple_iap'",
-        ),
+    await waitFor("the instance's Apple sync job", () =>
+      providerConfigValue(db, "apple_iap", "lastSyncedAt"),
     );
     check(true, "the instance's Apple sync job reads Notification History every minute");
     step("the tester subscribes in the TestFlight build");
@@ -396,18 +362,17 @@ try {
       bought.appAccountToken,
       "the purchase carries an appAccountToken (without it App Store purchases cannot be attributed)",
     );
-    await waitFor("a referral", async () =>
-      db(`select id from referrals where click_id = '${clickId}'`),
-    );
+    await waitFor("a referral", () => referralIdForClick(db, clickId));
     check(true, "the purchase is attributed to the partner's click");
     if ((bought.price ?? 0) > 0) {
+      const ledger = await ledgerFor(clickId);
       check(
-        await ledgerFor(clickId).some((row) => row.includes(`apple:${bought.transactionId}`)),
-        `it earns 30%: ${await ledgerFor(clickId).join(", ")}`,
+        ledger.some((row) => row.includes(`apple:${bought.transactionId}`)),
+        `it earns 30%: ${ledger.join(", ")}`,
       );
     } else {
       // A free trial pays nothing: the referral waits for the first paid period (followup).
-      check((await ledgerFor(clickId).length) === 0, "a free trial earns nothing yet");
+      check((await ledgerFor(clickId)).length === 0, "a free trial earns nothing yet");
     }
 
     step("the tester upgrades: the sync job earns on the new transaction");
@@ -428,14 +393,16 @@ try {
       await waitFor(
         "the upgrade's commission",
         async () =>
-          ledgerFor(clickId).some((row) => row.includes(`apple:${upgraded?.transactionId}`)),
+          (await ledgerFor(clickId)).some((row) =>
+            row.includes(`apple:${upgraded?.transactionId}`),
+          ),
         240_000,
       );
-      check(true, `the sync job earns on it: ${await ledgerFor(clickId).join(", ")}`);
+      check(true, `the sync job earns on it: ${(await ledgerFor(clickId)).join(", ")}`);
     } else {
       await sleep(120_000);
       check(
-        !(await ledgerFor(clickId).some((row) => row.includes(`apple:${upgraded?.transactionId}`))),
+        !(await ledgerFor(clickId)).some((row) => row.includes(`apple:${upgraded?.transactionId}`)),
         "an upgrade still in the free trial pays nothing, and earns nothing",
       );
     }
@@ -449,9 +416,9 @@ try {
       () => notified("DID_CHANGE_RENEWAL_PREF", "DOWNGRADE") ?? null,
       WAIT_MS,
     );
-    const before = await ledgerFor(clickId).length;
+    const before = (await ledgerFor(clickId)).length;
     await sleep(120_000);
-    check((await ledgerFor(clickId).length) === before, "a downgrade earns nothing now");
+    check((await ledgerFor(clickId)).length === before, "a downgrade earns nothing now");
 
     step("the tester turns off auto-renew");
     console.info(
@@ -463,11 +430,11 @@ try {
       WAIT_MS,
     );
     check(true, "DID_CHANGE_RENEWAL_STATUS/AUTO_RENEW_DISABLED seen");
-    console.info(`  referral: ${await referralStatus(clickId)}`);
+    console.info(`  referral: ${JSON.stringify(await referralStateForClick(db, clickId))}`);
   }
 
   await sleep(70_000);
-  check((await failedEvents()) === "0", "the instance processed every Apple notification");
+  check((await failedEvents()) === 0, "the instance processed every Apple notification");
   console.info(
     `\nFOLLOWUP: ORIGINAL_TRANSACTION_ID=${tester.originalTransactionId} SINCE=${new Date(historyFrom).toISOString()}`,
   );
@@ -484,6 +451,7 @@ try {
   following.on = false;
   await follow;
   await browser.close();
+  await closeDatabase(db);
 }
 
 if (!failed && process.env.RECORD_FIXTURE && RECORD_EVENTS && RECORD_APPLE_API) {

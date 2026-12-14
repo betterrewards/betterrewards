@@ -90,6 +90,35 @@ jobs:
             coverage/
           if-no-files-found: ignore
 
+  e2e:
+    # The merge-gate browser suite (Playwright project "app", e2e/app): the built image in a
+    # compose stack with no external accounts; each test resets the instance it runs on.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install dependencies and Playwright's Chromium
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: App suite
+        run: e2e/app.sh
+      - name: Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-playwright-report
+          path: |
+            playwright-report/
+            test-results/e2e/
+            reports/
+          if-no-files-found: ignore
+
   secrets:
     runs-on: ubuntu-latest
     steps:

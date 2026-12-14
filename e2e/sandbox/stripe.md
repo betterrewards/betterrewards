@@ -29,13 +29,16 @@ account's other webhook endpoints also receive the run's events.
 
 ## Run
 
-`scripts/e2e-stripe/ci.sh` does everything: builds the image, gets a webhook secret from the
-Stripe CLI (Docker image, no login), starts the compose stack (`br-e2e`) and the webhook
-forwarder, creates the owner, runs `stripe.spec.mjs` under Playwright Test, prints logs on failure and removes it all.
+`e2e/sandbox/stripe.sh` does everything: builds the image, gets a webhook secret from the
+Stripe CLI (Docker image, no login), starts the compose stack (`br-e2e-stripe`) and the
+webhook forwarder, runs `stripe.spec.ts` (Playwright project `stripe`), prints logs on failure
+and removes it all. On failure the HTML report (`playwright-report/`) has each test's trace.
 
 ```sh
-STRIPE_API_KEY=rk_test_… CHROMIUM=<chrome binary> scripts/e2e-stripe/ci.sh
-# SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running.
+pnpm exec playwright install chromium   # once
+STRIPE_API_KEY=rk_test_… e2e/sandbox/stripe.sh
+# SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running; extra arguments go to
+# `playwright test` (e.g. --grep refund).
 ```
 
 The key needs the permissions in `docs/guides/stripe-setup.md` (an `sk_test_…` key also works).

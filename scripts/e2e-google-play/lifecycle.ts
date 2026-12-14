@@ -1,14 +1,27 @@
 import { execFileSync } from "node:child_process";
-import { createRunner } from "../_lib/runner.mjs";
-import {
-  addPartnerViaUI,
-  createSimpleProgram,
-  signIn as sharedSignIn,
-} from "../_lib/browser-setup.mjs";
-import type { PageLike } from "../_lib/browser-setup.mjs";
-import { failedEventCount } from "../_lib/queries.mjs";
 import { appendFileSync } from "node:fs";
-import { chromium } from "playwright-core";
+import { and, eq, isNotNull, like } from "drizzle-orm";
+import { chromium, type Page } from "playwright-core";
+import { closeDatabase } from "../../apps/app/src/server/db/index";
+import { commissionEntries, referrals } from "../../apps/app/src/server/db/schema/index";
+import {
+  connect,
+  entryStateByPaymentKey,
+  failedEventCount,
+  ledgerTextForClick,
+  partnerIdByEmail,
+  programIdByName,
+  providerConfigValue,
+  providerEvents,
+  referralCodeForPartner,
+  referralCountForClick,
+  referralIdForClick,
+  referralStateForClick,
+} from "../../e2e/support/db";
+import { check, signIn, sleep, step, waitFor } from "../../e2e/support/harness";
+import { mailbox } from "../../e2e/support/mail";
+import { seedFinishedSetup } from "../../e2e/support/seed";
+import { addPartnerViaUI, createSimpleProgram } from "../../e2e/support/ui";
 import {
   createGoogleApi,
   isRecord,
@@ -59,8 +72,6 @@ import {
 // changes as it renews) are recorded, and a replay fixture is written at the end
 // (RECORD_FIXTURE, see apps/app/test/recorded).
 
-type Page = PageLike;
-
 const APP = process.env.APP_URL ?? "http://localhost:3400";
 const MAIL = process.env.MAILPIT_URL ?? "http://localhost:8425";
 const DATABASE_URL =
@@ -92,11 +103,8 @@ const env = readGoogleEnv();
 const api = await createGoogleApi(env);
 const pkg = encodeURIComponent(env.packageName);
 
-const { db, check, step, sleep, waitFor } = createRunner({
-  connectionString: DATABASE_URL,
-  pollMs: 5000,
-  timeoutMs: 180_000,
-});
+const db = connect(DATABASE_URL);
+const mail = mailbox(MAIL);
 
 /** A JSON response body as a record ({} when it is not an object). */
 async function body(response: Response): Promise<Record<string, unknown>> {
@@ -104,48 +112,20 @@ async function body(response: Response): Promise<Record<string, unknown>> {
   return isRecord(value) ? value : {};
 }
 
-async function mailTo(to: string, after: Date, subject: RegExp) {
-  return waitFor(`mail to ${to}`, async () => {
-    const list = await body(
-      await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`),
-    );
-    const message = records(list.messages).find(
-      (m) => new Date(text(m.Created)) > after && subject.test(text(m.Subject)),
-    );
-    return message
-      ? text((await body(await fetch(`${MAIL}/api/v1/message/${text(message.ID)}`))).Text)
-      : null;
-  });
-}
-
-const signIn = (page: Page, email: string) => sharedSignIn(page, APP, email, mailTo, check);
-
 /** A program with a 30% lifetime rate and this hold, and an approved partner in it. */
 async function programWithPartner(page: Page, suffix: string, holdDays: number, name: string) {
   const email = `${name.split(" ")[0]?.toLowerCase()}@example.com`;
   await createSimpleProgram(page, {
-    appUrl: APP,
     name: `${RUN} ${suffix}`,
     destinationUrl: "https://www.saas.example.com/",
-    percent: "30",
+    percent: 30,
     paysOn: "lifetime",
     holdDays,
   });
-  const programId = await waitFor(
-    "program",
-    async () => await db(`select id from programs where name = '${RUN} ${suffix}'`),
-  );
-  await addPartnerViaUI(page, { appUrl: APP, name, email, programId });
-  const partnerId = await waitFor(
-    `partner ${name}`,
-    async () =>
-      await db(
-        `select id from partners where email = '${email}' and program_id = '${programId}' and status = 'approved'`,
-      ),
-  );
-  const code = await db(
-    `select code from referral_codes where partner_id = '${partnerId}' limit 1`,
-  );
+  const programId = await waitFor("program", () => programIdByName(db, `${RUN} ${suffix}`));
+  await addPartnerViaUI(page, { name, email, programId });
+  const partnerId = await waitFor(`partner ${name}`, () => partnerIdByEmail(db, email, programId));
+  const code = await referralCodeForPartner(db, partnerId);
   check(Boolean(code), `partner ${name} with code ${code}, hold ${holdDays} days`);
   const click = await body(
     await fetch(`${APP}/api/track/click`, {
@@ -160,16 +140,12 @@ async function programWithPartner(page: Page, suffix: string, holdDays: number, 
 }
 
 /** Commission rows of the referral created from this click: "kind amount state [reason]". */
-const ledgerFor = async (clickId: string) =>
-  await db(
-    `select e.kind || ' ' || e.amount || ' ' || e.state || coalesce(' ' || e.void_reason, '') from commission_entries e join referrals r on r.id = e.referral_id where r.click_id = '${clickId}' order by e.created_at, e.id`,
-  )
-    .split("\n")
-    .filter(Boolean);
-const referralStatus = async (clickId: string) =>
-  await db(
-    `select coalesce(subscription_status, '-') || ' ' || (subscription_ended_at is not null) from referrals where click_id = '${clickId}'`,
-  );
+const ledgerFor = (clickId: string) => ledgerTextForClick(db, clickId);
+/** "status ended" of the referral created from this click ("-" before a status is known). */
+const referralStatus = async (clickId: string) => {
+  const state = await referralStateForClick(db, clickId);
+  return state ? `${state.status ?? "-"} ${String(state.ended)}` : "";
+};
 
 // ---- Recording ------------------------------------------------------------------------------
 
@@ -402,10 +378,7 @@ async function voidedPurchases(keep: boolean) {
   return ours.map((item) => text(item.orderId));
 }
 
-const lastSynced = async () =>
-  await db(
-    "select coalesce(config->>'lastSyncedAt', '') from billing_provider_configs where provider = 'google_play'",
-  );
+const lastSynced = async () => (await providerConfigValue(db, "google_play", "lastSyncedAt")) ?? "";
 
 /**
  * Runs the reconciliation job from the admin page, as the owner's "Sync now" does, after making
@@ -413,28 +386,35 @@ const lastSynced = async () =>
  * makes are recorded first.
  */
 async function syncNow(owner: Page) {
-  await db(
-    "update referrals set next_sync_at = now() where customer_key like 'gplay:%' and next_sync_at is not null",
-  );
+  await db
+    .update(referrals)
+    .set({ nextSyncAt: new Date() })
+    .where(and(like(referrals.customerKey, "gplay:%"), isNotNull(referrals.nextSyncAt)));
   await voidedPurchases(true);
   await readPurchase(latest().token);
   // The job reads the order of every pending commission, for refunds shown only there.
-  for (const key of await db(
-    "select payment_key from commission_entries where kind = 'earning' and state = 'pending' and payment_key like 'gplay:%'",
-  )
-    .split("\n")
-    .filter(Boolean)) {
-    await read(orderPath(key.slice("gplay:".length)));
+  const pending = await db
+    .select({ key: commissionEntries.paymentKey })
+    .from(commissionEntries)
+    .where(
+      and(
+        eq(commissionEntries.kind, "earning"),
+        eq(commissionEntries.state, "pending"),
+        like(commissionEntries.paymentKey, "gplay:%"),
+      ),
+    );
+  for (const { key } of pending) {
+    if (key) await read(orderPath(key.slice("gplay:".length)));
   }
   record(RECORD_EVENTS, {
     receivedAt: new Date().toISOString(),
     path: SYNC_PATH,
     body: JSON.stringify({ dueAll: true }),
   });
-  const before = lastSynced();
-  await owner.goto(`${APP}/admin/google-play`);
-  await owner.click('button:has-text("Sync now")');
-  await waitFor("the reconciliation job", () => lastSynced() !== before, 60_000);
+  const before = await lastSynced();
+  await owner.goto("/admin/google-play");
+  await owner.getByRole("button", { name: "Sync now" }).click();
+  await waitFor("the reconciliation job", async () => (await lastSynced()) !== before, 60_000);
 }
 
 // ---- The run --------------------------------------------------------------------------------
@@ -444,11 +424,9 @@ let failed = false;
 let cancelled = false;
 try {
   step("owner: a 30% lifetime program with a 30-day hold, and a partner");
-  await db(
-    `update settings set business_name = 'Acme', website_url = 'https://www.saas.example.com/', onboarding_completed_at = now()`,
-  );
-  const owner = await (await browser.newContext({ locale: "en-US" })).newPage();
-  await signIn(owner, "owner@acme.example.com");
+  await seedFinishedSetup(db);
+  const owner = await (await browser.newContext({ locale: "en-US", baseURL: APP })).newPage();
+  await signIn(owner, mail, "owner@acme.example.com");
   const gail = await programWithPartner(owner, "App", 30, "Gail Play");
   buyer.partner = gail.email;
 
@@ -473,10 +451,7 @@ try {
     buyer.accountIdPresent,
     "the purchase carries obfuscatedExternalAccountId (the app sets obfuscatedAccountId when it starts the purchase; without it Google Play purchases cannot be attributed)",
   );
-  await waitFor(
-    "a referral",
-    async () => await db(`select id from referrals where click_id = '${buyer.clickId}'`),
-  );
+  await waitFor("a referral", () => referralIdForClick(db, buyer.clickId));
   check(true, "the purchase is attributed to the partner's click");
   if (CHARGEBACK) {
     const purchase = latest();
@@ -528,10 +503,7 @@ try {
       await syncNow(owner);
       await waitFor(
         "the charged-back order's commission to be void",
-        async () =>
-          (await db(
-            `select state from commission_entries where payment_key = 'gplay:${order}'`,
-          )) === "void",
+        async () => (await entryStateByPaymentKey(db, `gplay:${order}`))?.state === "void",
         60_000,
       );
       check(true, "once the order says refunded, the reconciliation job voids its commission");
@@ -567,14 +539,14 @@ try {
       },
       PARTIAL_WAIT_MS,
     );
-    const before = ledger();
+    const before = await ledger();
     await syncNow(owner);
     await waitFor(
       "the partial refund's reversal",
-      () => ledger().some((row) => row.startsWith("reversal ")),
+      async () => (await ledger()).some((row) => row.startsWith("reversal ")),
       60_000,
     );
-    const rows = ledger();
+    const rows = await ledger();
     const earned = Number(/^earning (\d+)/.exec(before[0] ?? "")?.[1] ?? 0);
     const reversed = rows
       .filter((row) => row.startsWith("reversal "))
@@ -654,10 +626,10 @@ try {
       await syncNow(owner);
       await waitFor(
         "the refunded order's commission to be void",
-        async () =>
-          (await db(
-            `select state || ' ' || coalesce(void_reason, '') from commission_entries where payment_key = 'gplay:${order}'`,
-          )) === "void google_play_voided",
+        async () => {
+          const entry = await entryStateByPaymentKey(db, `gplay:${order}`);
+          return entry?.state === "void" && entry.voidReason === "google_play_voided";
+        },
         60_000,
       );
       check(true, "once listed, the reconciliation job voids the refunded order's commission");
@@ -671,10 +643,10 @@ try {
       async () => latestOrderOf((await api.subscription(purchase.token)) ?? {}) !== firstOrder,
       10 * 60_000,
     );
-    const before = ledger().length;
+    const before = (await ledger()).length;
     await syncNow(owner);
-    await waitFor("the renewal's commission", () => ledger().length > before, 60_000);
-    const rows = ledger();
+    await waitFor("the renewal's commission", async () => (await ledger()).length > before, 60_000);
+    const rows = await ledger();
     check(
       rows.every((row) => /^earning [1-9]\d* pending$/.test(row)),
       `the renewal earns through the reconciliation job (${rows.join(", ")})`,
@@ -704,10 +676,10 @@ try {
     await syncNow(owner);
     await waitFor(
       "the refunded order's commission to be void",
-      () => ledger().some((row) => row.endsWith(" void google_play_refunded")),
+      async () => (await ledger()).some((row) => row.endsWith(" void google_play_refunded")),
       60_000,
     );
-    const afterRefund = ledger();
+    const afterRefund = await ledger();
     check(
       afterRefund.filter((row) => row.includes(" void ")).length === 1,
       `the refunded order's commission is void, the others stay (${afterRefund.join(", ")})`,
@@ -743,12 +715,12 @@ try {
       await waitFor(
         "the upgrade's report",
         async () =>
-          (await db(`select customer_key from referrals where click_id = '${buyer.clickId}'`)) ===
+          (await referralStateForClick(db, buyer.clickId))?.customerKey ===
           `gplay:${upgrade.token}`,
         60_000,
       );
       check(
-        (await db(`select count(*) from referrals where click_id = '${buyer.clickId}'`)) === "1",
+        (await referralCountForClick(db, buyer.clickId)) === 1,
         "the upgrade stays on the same referral, which now follows the new token",
       );
       await waitFor("the replaced purchase's EXPIRED", () => seen(0, "EXPIRED"), 6 * 60_000);
@@ -763,8 +735,8 @@ try {
 
     step("each paid period earns 30%; test subscriptions renew every 5 minutes");
     // A first order inside a free trial pays nothing; the converted trial and renewals pay.
-    await waitFor("two paid periods", () => ledger().length >= 2, 20 * 60_000);
-    const rows = ledger();
+    await waitFor("two paid periods", async () => (await ledger()).length >= 2, 20 * 60_000);
+    const rows = await ledger();
     check(
       rows.every((row) => /^earning [1-9]\d* pending$/.test(row)),
       `each paid period earns a pending commission (${rows.join(", ")})`,
@@ -788,10 +760,10 @@ try {
     await waitFor("SUBSCRIPTION_REVOKED", () => seen(index, "REVOKED"), 10 * 60_000);
     await waitFor(
       "the revoked order's commission to be void",
-      () => ledger().some((row) => row.includes(" void ")),
+      async () => (await ledger()).some((row) => row.includes(" void ")),
       60_000,
     );
-    const afterRefund = ledger();
+    const afterRefund = await ledger();
     check(
       afterRefund.filter((row) => row.includes(" void ")).length === 1,
       `the revoked order's commission is void, the others stay (${afterRefund.join(", ")})`,
@@ -806,20 +778,21 @@ try {
     );
     check(true, `the referral ends (${await referralStatus(buyer.clickId)})`);
   }
-  check((await failedEventCount(db, "google_play")) === "0", "no Google Play delivery failed");
+  check((await failedEventCount(db, "google_play")) === 0, "no Google Play delivery failed");
   console.info(`\nALL GOOGLE PLAY CHECKS PASSED (other notifications dropped unread: ${dropped})`);
 } catch (error) {
   failed = true;
   console.error(error instanceof Error ? error.message : String(error));
   console.error(`\n-- notifications relayed\n${notifications.join("\n")}`);
   console.error(
-    `\n-- Google Play events\n${await db("select event_type || ' ' || status || ' ' || coalesce(outcome::text, '') || ' ' || coalesce(error, '') from billing_events where provider = 'google_play' order by received_at")}`,
+    `\n-- Google Play events\n${JSON.stringify(await providerEvents(db, "google_play"), null, 2)}`,
   );
-  console.error(`-- commissions: ${ledger().join(", ")}`);
+  console.error(`-- commissions: ${(await ledger()).join(", ")}`);
 } finally {
   relaying.on = false;
   await relay;
   await browser.close();
+  await closeDatabase(db);
   // Leave nothing renewing on the tester's account.
   const purchase = buyer.purchases.at(-1);
   if (purchase && !cancelled) await api.call("POST", cancelPath(purchase));

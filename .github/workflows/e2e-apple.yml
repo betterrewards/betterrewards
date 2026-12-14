@@ -34,7 +34,7 @@ on:
       - "scripts/e2e-apple/**"
       - "e2e/api/apple.sandbox.test.ts"
       - "e2e/api/vitest.config.ts"
-      - "scripts/_lib/**"
+      - "e2e/support/**"
       - ".github/workflows/e2e-apple.yml"
 
 permissions:

@@ -1,7 +1,7 @@
 name: RevenueCat billing end-to-end
 
 # The RevenueCat path against a real RevenueCat project and its Test Store
-# (scripts/e2e-revenuecat): RevenueCat sends real webhooks to the instance through a Cloudflare
+# (e2e/sandbox/revenuecat.spec.ts): RevenueCat sends real webhooks to the instance through a Cloudflare
 # quick tunnel.
 # - check (pushes to main that change RevenueCat code; a few minutes): Test Store purchases from a
 #   link click and a typed code are attributed and earn, through RevenueCat's real webhooks.
@@ -28,10 +28,14 @@ on:
     branches: [main]
     paths:
       - "plugins/billing/revenuecat/**"
-      - "apps/app/src/server/billing/revenuecat-*.ts"
-      - "apps/app/src/routes/api/webhooks/revenuecat.ts"
-      - "scripts/e2e-revenuecat/**"
-      - "scripts/_lib/**"
+      - "apps/app/src/server/billing/providers/revenuecat/**"
+      - "apps/app/src/server/billing/canonical.ts"
+      - "apps/app/src/routes/api/webhooks/billing/**"
+      - "e2e/sandbox/revenuecat.*"
+      - "e2e/support/**"
+      - "e2e/fixtures.ts"
+      - "e2e/playwright.config.ts"
+      - "e2e/stack.sh"
       - ".github/workflows/e2e-revenuecat.yml"
 
 permissions:
@@ -72,16 +76,26 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
-      - name: Install dependencies (the replay fixture recorder)
+      - name: Install dependencies and Playwright's Chromium
         if: steps.key.outputs.present == 'true'
-        run: pnpm install --frozen-lockfile
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
       - name: RevenueCat end-to-end
         if: steps.key.outputs.present == 'true'
         env:
-          CHROMIUM: /usr/bin/google-chrome
           # A replay fixture comes from a whole lifecycle only.
           RECORD_FIXTURE: ${{ env.TASK == 'lifecycle' && format('{0}/fixture/revenuecat.json.gz', runner.temp) || '' }}
-        run: scripts/e2e-revenuecat/ci.sh
+        run: e2e/sandbox/revenuecat.sh
+      - name: Playwright report
+        if: steps.key.outputs.present == 'true' && failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: revenuecat-playwright-report
+          path: |
+            playwright-report/
+            test-results/e2e/
+          if-no-files-found: ignore
       # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
       - name: Replay fixture of this run
         if: steps.key.outputs.present == 'true' && always()
