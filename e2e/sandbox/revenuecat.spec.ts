@@ -173,7 +173,10 @@ async function buyOnWeb(browser: Browser, label: string, attributionId: string):
   );
 
   // The link opens on its package selection page, even for an offering with a single package.
-  const pkg = page.getByRole("button", { name: /subscription/i }).first();
+  const pkg = page
+    .locator('[data-package-card="true"]')
+    .first()
+    .or(page.getByRole("button", { name: /subscription|start free trial/i }).first());
   if (await pkg.isVisible().catch(() => false)) {
     await pkg.click();
     await page.waitForURL(/\/checkout/, { timeout: 30_000 });
