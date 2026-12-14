@@ -82,6 +82,32 @@ export async function processedEventOutcome(
     : {};
 }
 
+/**
+ * The `result` of every processed event of this type for one object, in arrival order. A
+ * provider may send the same event type more than once for an object (Stripe sends several
+ * charge.refund.updated for one refund), each with its own outcome.
+ */
+export async function processedEventResults(
+  db: Database,
+  provider: Provider,
+  type: string,
+  objectId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ result: sql<string | null>`${billingEvents.outcome}->>'result'` })
+    .from(billingEvents)
+    .where(
+      and(
+        eq(billingEvents.provider, provider),
+        eq(billingEvents.eventType, type),
+        eq(billingEvents.objectId, objectId),
+        eq(billingEvents.status, "processed"),
+      ),
+    )
+    .orderBy(asc(billingEvents.receivedAt));
+  return rows.flatMap(({ result }) => (result === null ? [] : [result]));
+}
+
 /** When the provider says an event happened. */
 export async function providerCreatedAtForEvent(
   db: Database,

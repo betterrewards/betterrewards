@@ -26,6 +26,7 @@ import {
   payoutIdForBatch,
   payoutStatusForBatch,
   processedEventOutcome,
+  processedEventResults,
   programCouponId,
   programCouponIdsByNamePrefix,
   programIdByName,
@@ -884,17 +885,13 @@ test.describe.serial("stripe end-to-end money path", () => {
         timeout: 180_000,
       })
       .toBe("failed");
-    // Stripe sends more than one charge.refund.updated for the refund: wait for the one that
-    // reports it failed.
+    // Stripe sends more than one charge.refund.updated for the refund (the first ones are
+    // skipped): wait for the one that reports it failed.
     await expect
-      .poll(
-        async () =>
-          (await processedEventOutcome(db, "stripe", "charge.refund.updated", failing.id))?.result,
-        {
-          timeout: 180_000,
-        },
-      )
-      .toBe("restored");
+      .poll(() => processedEventResults(db, "stripe", "charge.refund.updated", failing.id), {
+        timeout: 180_000,
+      })
+      .toContain("restored");
     expect(await ledgerOf(refundFailCustomer.id), "failed: the reversal is voided").toEqual([
       "earning 2000 pending",
       "reversal -2000 void refund_failed",
