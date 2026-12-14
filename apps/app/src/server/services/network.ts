@@ -947,6 +947,8 @@ export async function syncNetwork(
           isNull(networkApplications.decisionSentAt),
         ),
       )
+      // Deterministic send order: the heap order flips once a decided row is updated.
+      .orderBy(asc(networkApplications.id))
       .limit(100);
     for (const decision of decisions) {
       if (decision.status === "pending") continue;
