@@ -64,7 +64,10 @@ export default defineConfig<SuiteOptions>({
       name: "revenuecat",
       testDir: "./sandbox",
       testMatch: "revenuecat.spec.ts",
-      timeout: 10 * 60_000,
+      // No test timeout: steps wait on RevenueCat's clocks (Test Store renews every 5 minutes
+      // and lapses up to 45 minutes after purchase), each bounded by its own poll timeout;
+      // the workflow's timeout-minutes bounds the job.
+      timeout: 0,
       expect: { timeout: 30_000 },
     },
   ],
