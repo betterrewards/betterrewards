@@ -177,6 +177,8 @@ async function buyOnWeb(browser: Browser, label: string, attributionId: string):
     .locator('[data-package-card="true"]')
     .first()
     .or(page.getByRole("button", { name: /subscription|start free trial/i }).first());
+  // The selection page renders asynchronously; wait for the card before deciding.
+  await pkg.waitFor({ timeout: 30_000 }).catch(() => undefined);
   if (await pkg.isVisible().catch(() => false)) {
     await pkg.click();
     await page.waitForURL(/\/checkout/, { timeout: 30_000 });
