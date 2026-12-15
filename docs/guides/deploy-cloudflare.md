@@ -7,16 +7,17 @@ use the same Postgres schema, so you can move between them with `pg_dump` and `p
 | | Docker | Cloudflare |
 |---|---|---|
 | Web app and API | `app` container (Node) | the Worker |
-| Background jobs | `worker` container, always running | the same Worker: right after each request that queued work, and an hourly cron trigger (`0 * * * *`) so serverless Postgres (Neon) can auto-suspend when idle |
-| Postgres | bundled container, or any Postgres | Neon (recommended) or any Postgres, through Hyperdrive |
+| Background jobs | `worker` container, always running | the same Worker: right after each request that queued work, and a 6-hourly cron trigger (`0 */6 * * *`) so serverless Postgres (Neon) can auto-suspend when idle |
+| Postgres | bundled container, or any Postgres | Neon (recommended, direct `-pooler` via `DATABASE_URL` secret to avoid Hyperdrive idle keepalive), or any Postgres through Hyperdrive |
 | Email | SMTP or Resend | Cloudflare Email Service or Resend |
 | HTTPS and domains | the Caddy profile | Cloudflare custom domains |
 | Migrations, owner | `docker compose exec worker …` | the same commands, run from your machine |
 
 Jobs use the same pg-boss queues, handlers, schedules (`*_CRON`) and retries in both. All default
-schedules align to the top of the hour (`0 …`) to match the hourly trigger and let Neon scale to
-zero between ticks; request-triggered jobs (Stripe events, notifications, initial outbound webhook
-deliveries, outbound network updates) still run immediately after the response.
+schedules align to the 6-hour UTC grid (`00:00, 06:00, 12:00, 18:00`) to match the 6-hourly trigger
+and let Neon scale to zero between ticks; request-triggered jobs (Stripe events, notifications,
+initial outbound webhook deliveries, outbound network updates) still run immediately after the
+response.
 
 ## One click
 
@@ -37,6 +38,13 @@ After the deploy, **turn Hyperdrive's query caching off**:
 Settings in the dashboard. Until then the app shows a page saying so. Then open the
 `workers.dev` address and sign in with `OWNER_EMAIL`. The first request creates the database
 tables and job queues, so it takes a few seconds (longer when the database is far away).
+
+> **Minimizing Neon compute hours:** Hyperdrive keeps pooled connections open to Postgres for 10
+> minutes after the last query, which extends each Neon wake-up from ~5 minutes to ~15 minutes. If
+> you use Neon and want the lowest possible compute usage, switch to Neon's built-in PgBouncer
+> (`-pooler`) connection string directly instead of Hyperdrive: put the pooled URL (with
+> `?sslmode=require`, without `channel_binding=require`) in a Worker secret named `DATABASE_URL`
+> and remove the `hyperdrive` block from `wrangler.jsonc`. See step 2 below.
 
 **Your own domain** needs no code change: Workers → your Worker → Settings → Domains & Routes →
 Add → Custom domain, e.g. `rewards.example.com`, then open the app there once. The app uses the
@@ -78,7 +86,18 @@ DATABASE_URL='postgres://…?sslmode=require' pnpm create-owner you@example.com
 
 `db:migrate` is the same `migrate` command docker compose runs.
 
-## 2. Hyperdrive
+## 2. Database connection (Neon `-pooler` or Hyperdrive)
+
+Choose one:
+
+- **Option A — Neon `-pooler` directly (recommended for Neon scale-to-zero):** copy Neon's
+  **pooled** connection string (the host contains `-pooler`), keep `?sslmode=require` (drop
+  `&channel_binding=require` if present, because Cloudflare Workers sockets do not expose peer
+  certificates for SCRAM channel binding), store it as the `DATABASE_URL` secret in step 4, and
+  remove the `hyperdrive` block from `wrangler.jsonc`. Every request closes its pool on completion,
+  so Neon auto-suspends cleanly after 5 minutes (or 1 minute on paid plans) with no 10-minute
+  Hyperdrive idle hold.
+- **Option B — Hyperdrive (best for self-hosted / RDS Postgres, or lowest warm latency):**
 
 ```sh
 cd apps/app
@@ -86,9 +105,10 @@ npx wrangler hyperdrive create betterrewards --connection-string='postgres://…
   --caching-disabled
 ```
 
-Note the id it prints. Keep caching off: Hyperdrive would otherwise answer reads from a cache
-for up to a minute, and betterrewards relies on reading what it just wrote (sign-in, rate
-limits, balances). With caching on, the app answers with a page explaining how to turn it off.
+Note the id it prints and put it in `hyperdrive[0].id`. Keep caching off: Hyperdrive would
+otherwise answer reads from a cache for up to a minute, and betterrewards relies on reading what
+it just wrote (sign-in, rate limits, balances). With caching on, the app answers with a page
+explaining how to turn it off.
 
 ## 3. Configuration
 
@@ -125,6 +145,7 @@ Sign-in is by magic link, so email is required. Pick one:
 ```sh
 cd apps/app
 openssl rand -base64 32 | npx wrangler secret put AUTH_SECRET
+npx wrangler secret put DATABASE_URL            # Option A: Neon -pooler URL (?sslmode=require)
 npx wrangler secret put OWNER_EMAIL             # or use create-owner, step 1
 npx wrangler secret put RESEND_API_KEY          # only with EMAIL_TRANSPORT=resend
 ```
@@ -178,7 +199,7 @@ pnpm dev:cf
 
 Hyperdrive uses `localConnectionString`; with `EMAIL_TRANSPORT=cloudflare`, emails are printed
 to the console instead of sent. Run the cron tick by hand with
-`curl "http://localhost:3000/cdn-cgi/handler/scheduled?cron=0+*+*+*+*"`.
+`curl "http://localhost:3000/cdn-cgi/handler/scheduled?cron=0+*/6+*+*+*"`.
 
 ## Moving between Docker and Cloudflare
 

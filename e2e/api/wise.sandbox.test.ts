@@ -251,10 +251,13 @@ describe("wise sandbox payouts", () => {
         `Unexpected rejection for ${res.payoutId}: ${"error" in res ? res.error : ""}`,
       ).not.toBe("rejected");
       const transferId = "providerPayoutId" in res ? res.providerPayoutId : null;
-      expect(transferId, `Expected Wise transferId for ${res.payoutId}`).toBeTruthy();
+      const detail = "error" in res ? res.error : "";
+      expect(
+        transferId,
+        `Expected Wise transferId for ${res.payoutId} (outcome=${res.outcome}, error=${detail})`,
+      ).toBeTruthy();
       // With an SCA key every transfer is funded. Without one a transfer may stay unfunded
       // ("uncertain"), and then its error must tell the owner to add the key.
-      const detail = "error" in res ? res.error : "";
       expect(
         scaPrivateKeyPem ? ["submitted"] : ["submitted", "uncertain"],
         `Unexpected outcome for ${res.payoutId}: ${detail}`,

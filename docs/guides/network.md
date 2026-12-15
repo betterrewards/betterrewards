@@ -61,7 +61,7 @@ The Network page shows the current product name from Settings, the bound product
 identity, and a link to the network console.
 
 Outbound changes (product details, listings, decisions) push immediately on save; the worker also
-syncs hourly (`NETWORK_SYNC_CRON`, default `0 * * * *`) to pull new applications, and sends a daily
+syncs every 6 hours (`NETWORK_SYNC_CRON`, default `0 */6 * * *`) to pull new applications, and sends a daily
 report at midnight UTC (`NETWORK_REPORT_CRON`, default `0 0 * * *`). A program that is archived or
 past its end date leaves the directory at the next sync.
 

@@ -24,6 +24,11 @@ overrides:
   # Transitive security fixes until the packages that pull them in upgrade:
   # cross-spawn via @vercel/functions -> @vercel/oidc -> @vercel/cli-exec -> execa@5
   # (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh); ws via wrangler, miniflare,
-  # @cloudflare/vite-plugin and @vercel/functions (GHSA-37g9-w4hg-h9qr).
+  # @cloudflare/vite-plugin and @vercel/functions (GHSA-37g9-w4hg-h9qr);
+  # glob/minimatch via testcontainers/archiver and @stryker-mutator/core;
+  # qs via @stryker-mutator/core -> typed-rest-client.
   cross-spawn@>=7.0.0 <7.1.0: ^7.1.0
   ws@>=8.0.0 <8.23.0: ^8.23.1
+  glob@>=9.0.0 <14.0.6: ">=14.0.6"
+  minimatch@>=7.0.0 <11.0.8: ">=11.0.8"
+  qs@>=6.7.0 <6.16.1: ">=6.16.1"

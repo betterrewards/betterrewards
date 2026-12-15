@@ -115,7 +115,7 @@ needed. Add your own domain in the dashboard afterwards; no code change.
 | Good for | a VPS or your own server, everything in one place | no server to look after, deploys from git | no server to look after, runs at the edge |
 | You need | Docker | a Vercel account (Hobby is free but non-commercial; Pro for running a business), a Postgres such as Neon | Workers Paid (USD 5 a month), a Postgres such as Neon |
 | Email | SMTP or Resend | SMTP or Resend | Cloudflare Email Service or Resend |
-| Background jobs | the `worker` container (or `JOBS_MODE=inline` for single-container / Neon scale-to-zero) | after each request, and a schedule (daily by default for Hobby, or hourly on Pro) | after each request, and hourly (`0 * * * *`) so Neon scales to zero |
+| Background jobs | the `worker` container (or `JOBS_MODE=inline` for single-container / Neon scale-to-zero) | after each request, and a schedule (daily by default for Hobby, or every 6 hours on Pro) | after each request, and every 6 hours (`0 */6 * * *`) so Neon scales to zero |
 | HTTPS | optional Caddy profile | Vercel domains | Cloudflare custom domains |
 | Guide | [Quickstart](#quickstart) below | [Deploy on Vercel](docs/guides/deploy-vercel.md) | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) |
 

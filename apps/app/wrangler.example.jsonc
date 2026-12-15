@@ -9,7 +9,10 @@
   "observability": { "enabled": true },
   "upload_source_maps": true,
 
-  // Postgres (Neon recommended) through Hyperdrive:
+  // Database: for Neon scale-to-zero, you can remove this `hyperdrive` block and set Neon's
+  // `-pooler` URL (`?sslmode=require`, without `channel_binding=require`) as a `DATABASE_URL`
+  // Worker secret — this avoids Hyperdrive's 10-minute idle pool hold.
+  // For self-hosted / RDS Postgres (or lowest warm latency), connect through Hyperdrive:
   //   npx wrangler hyperdrive create betterrewards --connection-string="postgres://…" --caching-disabled
   // (caching must stay off: the app reads back what it just wrote).
   // For local development (pnpm dev:cf) the Worker connects to localConnectionString instead,

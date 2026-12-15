@@ -33,7 +33,9 @@ With the daily default (`0 6 * * *`, which works on both plans without failing H
   earning at the end date right away; only the customer discount lingers;
 - betterrewards.network sync, if you use it.
 
-On Pro, set `BR_TICK_CRON` to `* * * * *` (and redeploy) to run them every minute, as Docker does.
+On Pro, set `BR_TICK_CRON` to `0 */6 * * *` (every 6 hours, matching the default job schedules while
+letting Neon auto-suspend between ticks) or `0 * * * *` if you prefer hourly checks, then redeploy.
+Avoid `* * * * *` with Neon: per-minute ticks prevent scale-to-zero.
 
 ## One click
 
@@ -114,7 +116,7 @@ Settings → Environment Variables, for **Production**:
 | `EMAIL_FROM` | e.g. `Rewards <rewards@example.com>` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` | for SMTP, or: |
 | `EMAIL_TRANSPORT`, `RESEND_API_KEY` | `resend` and your API key |
-| `BR_TICK_CRON` | optional, Pro only: `* * * * *` |
+| `BR_TICK_CRON` | optional, Pro only: `0 */6 * * *` (or `0 * * * *`) |
 
 Everything else in `.env.example` works the same way (`TRACKING_DOMAIN`, `GOOGLE_CLIENT_ID`,
 `STRIPE_API_KEY`, …). Billing and payout providers are usually connected in the setup wizard
