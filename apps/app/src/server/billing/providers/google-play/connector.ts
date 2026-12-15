@@ -66,7 +66,7 @@ export const googlePlayConnector = {
   store: googlePlayStore,
   webhook: {
     rateLimit: "billingWebhook",
-    rateLimitKey: "google-play",
+    rateLimitKey: "google_play",
     ingest: (deps) => ingestGooglePlayWebhook(deps),
   },
   conversion: {

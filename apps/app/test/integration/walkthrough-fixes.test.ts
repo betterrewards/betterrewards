@@ -49,7 +49,7 @@ describe("walkthrough fixes", () => {
     // RevenueCat-only: a discount is configured but nothing creates it.
     expect((await read()).has(id)).toBe(false);
     // An offer the owner set up in the store for their own paywall makes it real.
-    await db.update(programs).set({ appleOfferId: "lumen_ref_10" }).where(eq(programs.id, id));
+    await db.update(programs).set({ appStoreOfferId: "lumen_ref_10" }).where(eq(programs.id, id));
     expect((await read()).has(id)).toBe(true);
   });
 

@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # App Store lifecycle run against the real app: builds the image, starts the compose stack with
-# the App Store connected (sandbox), then runs scripts/e2e-apple/lifecycle.ts while a
+# the App Store connected (sandbox), then runs scripts/e2e-app-store/lifecycle.ts while a
 # tester buys in the app's TestFlight build. Apple's notifications are read back through its
 # Notification History API, by the run and by the instance's own sync job (every minute here),
 # so no public URL is needed and the app's notification URLs stay as they are.
 #
-#   APPLE_IAP_KEY_ID=… APPLE_IAP_ISSUER_ID=… APPLE_IAP_BUNDLE_ID=… APPLE_IAP_PRIVATE_KEY='…' \
+#   APP_STORE_KEY_ID=… APP_STORE_ISSUER_ID=… APP_STORE_BUNDLE_ID=… APP_STORE_PRIVATE_KEY='…' \
 #   CHROMIUM=<chrome binary> \
-#   scripts/e2e-apple/lifecycle.sh
+#   scripts/e2e-app-store/lifecycle.sh
 #
 # LIFECYCLE_MODE=live (default) or followup (see lifecycle.ts). SKIP_BUILD=1 reuses the image;
 # KEEP=1 leaves the stack running.
 set -euo pipefail
 
-for name in APPLE_IAP_KEY_ID APPLE_IAP_ISSUER_ID APPLE_IAP_BUNDLE_ID APPLE_IAP_PRIVATE_KEY; do
+for name in APP_STORE_KEY_ID APP_STORE_ISSUER_ID APP_STORE_BUNDLE_ID APP_STORE_PRIVATE_KEY; do
   if [ -z "${!name:-}" ]; then echo "$name is required" >&2; exit 1; fi
 done
 
@@ -55,13 +55,13 @@ SMTP_PORT=1025
 EMAIL_FROM=Rewards <rewards@example.com>
 MAILPIT_UI_PORT=8435
 MAILPIT_SMTP_PORT=1435
-APPLE_IAP_MODE=sandbox
-APPLE_IAP_SYNC_CRON=$sync_cron
+APP_STORE_MODE=sandbox
+APP_STORE_SYNC_CRON=$sync_cron
 ENV
 # The key goes through the environment (compose interpolates it from there) on one line, with
 # literal \n: an env file would cut it at the first newline.
-APPLE_IAP_PRIVATE_KEY=$(node -e 'process.stdout.write(process.env.APPLE_IAP_PRIVATE_KEY.trim().replace(/\r?\n/g, "\\n"))')
-export APPLE_IAP_PRIVATE_KEY APPLE_IAP_KEY_ID APPLE_IAP_ISSUER_ID APPLE_IAP_BUNDLE_ID
+APP_STORE_PRIVATE_KEY=$(node -e 'process.stdout.write(process.env.APP_STORE_PRIVATE_KEY.trim().replace(/\r?\n/g, "\\n"))')
+export APP_STORE_PRIVATE_KEY APP_STORE_KEY_ID APP_STORE_ISSUER_ID APP_STORE_BUNDLE_ID
 
 echo "== starting the stack"
 "${COMPOSE[@]}" up -d --quiet-pull
@@ -78,4 +78,4 @@ echo "== running the App Store lifecycle"
 cd "$ROOT/apps/app"
 TEST_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55453/betterrewards RECORD_EVENTS="$WORK/events.jsonl" RECORD_APPLE_API="$WORK/apple-api.jsonl" \
   RECORD_DATABASE_URL=postgres://betterrewards:betterrewards@localhost:55453/betterrewards \
-  pnpm exec tsx ../../scripts/e2e-apple/lifecycle.ts
+  pnpm exec tsx ../../scripts/e2e-app-store/lifecycle.ts

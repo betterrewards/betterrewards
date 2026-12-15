@@ -35,20 +35,20 @@ Under **Integrations → App Store** (or the billing step of onboarding):
 3. **Your app.** Type its bundle ID, or save the key and choose the app from the list.
 4. **Save**, then **Verify credentials**.
 
-To manage the key as configuration instead, set `APPLE_IAP_BUNDLE_ID`, `APPLE_IAP_ISSUER_ID`,
-`APPLE_IAP_KEY_ID` and `APPLE_IAP_PRIVATE_KEY` (the .p8 contents), and `APPLE_IAP_MODE`.
+To manage the key as configuration instead, set `APP_STORE_BUNDLE_ID`, `APP_STORE_ISSUER_ID`,
+`APP_STORE_KEY_ID` and `APP_STORE_PRIVATE_KEY` (the .p8 contents), and `APP_STORE_MODE`.
 
 ## 3. App Store Server Notifications
 
 Apple sends App Store Server Notifications to one URL per environment (App Information in App
 Store Connect). That URL is yours: betterrewards never changes it, because your own backend may
 be using it. Instead, it reads Apple's **Notification History** every 12 hours
-(`APPLE_IAP_SYNC_CRON`) to reconcile renewals, refunds and expirations, whatever URL is set.
+(`APP_STORE_SYNC_CRON`) to reconcile renewals, refunds and expirations, whatever URL is set.
 
 Apple records that history only for an environment with a **Version 2** URL. When the key is
 saved, the instance reads the app's URLs and warns about an environment (production or sandbox)
 that has none. Set one in App Store Connect: your own backend's, or, if nothing else needs it,
-`https://<your instance>/api/webhooks/billing/apple_iap`, which also delivers renewals and refunds in real
+`https://<your instance>/api/webhooks/billing/app_store`, which also delivers renewals and refunds in real
 time.
 
 ## Troubleshooting

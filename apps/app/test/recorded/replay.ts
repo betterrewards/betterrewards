@@ -7,7 +7,7 @@ import {
   type AppleAppStoreClient,
   type AppleNotificationHistoryItem,
   createAppleAppStoreClient,
-} from "@betterrewards/apple-iap";
+} from "@betterrewards/app-store";
 import {
   createGooglePlayClient,
   GOOGLE_OAUTH_TOKEN_URL,
@@ -16,12 +16,12 @@ import {
   parseGooglePlayServiceAccountJson,
 } from "@betterrewards/google-play";
 import { Stripe } from "stripe";
-import type { AppleIapEnv } from "../../src/server/billing/providers/apple-iap/config";
+import type { AppStoreEnv } from "../../src/server/billing/providers/app-store/config";
 import {
   ingestAppleWebhook,
   reportAppleConversion,
   syncAppleNotificationHistory,
-} from "../../src/server/billing/providers/apple-iap/process";
+} from "../../src/server/billing/providers/app-store/process";
 import type { GooglePlayEnv } from "../../src/server/billing/providers/google-play/config";
 import {
   ingestGooglePlayWebhook,
@@ -39,13 +39,13 @@ import { ingestStripeWebhook } from "../../src/server/billing/providers/stripe/i
 import { processStripeEvent } from "../../src/server/billing/providers/stripe/process";
 
 // Replays billing webhooks recorded from a real provider (e2e/sandbox/stripe.sh,
-// e2e/sandbox/revenuecat.sh, scripts/e2e-google-play and scripts/e2e-apple record them, see
+// e2e/sandbox/revenuecat.sh, scripts/e2e-google-play and scripts/e2e-app-store record them, see
 // record.ts) through the real intake and processing, against the setup the live run had, and
 // returns the resulting ledger. The live run's own ledger is the oracle: hand-written events only
 // show the code matches our reading of the provider's docs, recorded ones show it matches what the
 // provider sends.
 
-export type Provider = "stripe" | "revenuecat" | "google_play" | "apple_iap";
+export type Provider = "stripe" | "revenuecat" | "google_play" | "app_store";
 
 /**
  * One delivery as the live instance received it. `path` tells multi-intake providers apart:
@@ -53,7 +53,7 @@ export type Provider = "stripe" | "revenuecat" | "google_play" | "apple_iap";
  */
 export type RecordedEvent = { receivedAt: string; body: string; path?: string };
 
-export const GOOGLE_PLAY_WEBHOOK_PATH = "/api/webhooks/google-play";
+export const GOOGLE_PLAY_WEBHOOK_PATH = "/api/webhooks/billing/google_play";
 export const GOOGLE_PLAY_CONVERSION_PATH = "/api/track/conversion";
 /**
  * A run of the Google Play reconciliation job, as the owner's "Sync now" starts it. With
@@ -62,12 +62,12 @@ export const GOOGLE_PLAY_CONVERSION_PATH = "/api/track/conversion";
  */
 export const GOOGLE_PLAY_SYNC_PATH = "job:google-play-sync";
 
-export const APPLE_WEBHOOK_PATH = "/api/webhooks/apple";
+export const APPLE_WEBHOOK_PATH = "/api/webhooks/billing/app_store";
 export const APPLE_CONVERSION_PATH = "/api/track/conversion";
 /** A run of Apple Notification History sync during replay. */
-export const APPLE_SYNC_PATH = "job:apple-sync";
+export const APPLE_SYNC_PATH = "job:app-store-sync";
 
-/** One App Store Server API read recorded during a live Apple IAP run. */
+/** One App Store Server API read recorded during a live App Store run. */
 export type RecordedAppleCall = {
   recordedAt: string;
   method: string;
@@ -120,7 +120,7 @@ export type RecordedFixture = {
   /** Google Play: the app's package and the API reads, by time. */
   packageName?: string;
   googleApi?: RecordedGoogleCall[];
-  /** Apple IAP: the app's bundleId and recorded App Store Server API answers. */
+  /** App Store: the app's bundleId and recorded App Store Server API answers. */
   appleBundleId?: string;
   appleApi?: RecordedAppleCall[];
   expected: ReferralState[];
@@ -690,17 +690,17 @@ export async function replay(
   };
   const gpClient =
     fixture.provider === "google_play" ? googlePlayReplayClient(fixture, () => now) : undefined;
-  const appleEnv: AppleIapEnv = {
+  const appleEnv: AppStoreEnv = {
     AUTH_SECRET: REPLAY_AUTH_SECRET,
     PREVIOUS_AUTH_SECRET: undefined,
-    APPLE_IAP_BUNDLE_ID: fixture.appleBundleId,
-    APPLE_IAP_KEY_ID: fixture.provider === "apple_iap" ? "replay" : undefined,
-    APPLE_IAP_ISSUER_ID: fixture.provider === "apple_iap" ? "replay" : undefined,
-    APPLE_IAP_PRIVATE_KEY: fixture.provider === "apple_iap" ? appleReplayKeyPem() : undefined,
-    APPLE_IAP_MODE: "sandbox",
+    APP_STORE_BUNDLE_ID: fixture.appleBundleId,
+    APP_STORE_KEY_ID: fixture.provider === "app_store" ? "replay" : undefined,
+    APP_STORE_ISSUER_ID: fixture.provider === "app_store" ? "replay" : undefined,
+    APP_STORE_PRIVATE_KEY: fixture.provider === "app_store" ? appleReplayKeyPem() : undefined,
+    APP_STORE_MODE: "sandbox",
   };
   const appleClient =
-    fixture.provider === "apple_iap" ? appleReplayClient(fixture, () => now) : undefined;
+    fixture.provider === "app_store" ? appleReplayClient(fixture, () => now) : undefined;
 
   /** Delivers one event; resolves to an error message when it must be retried. */
   const deliver = async (index: number): Promise<string | null> => {
@@ -713,7 +713,7 @@ export async function replay(
           secret: STRIPE_WEBHOOK_SECRET,
         });
         const response = await ingestStripeWebhook({
-          request: new Request("https://replay.example.com/api/stripe/webhook", {
+          request: new Request("https://replay.example.com/api/webhooks/billing/stripe", {
             method: "POST",
             headers: { "stripe-signature": header, "content-type": "application/json" },
             body: event.body,
@@ -782,7 +782,7 @@ export async function replay(
         });
         return response.status >= 500 ? `webhook ${response.status}` : null;
       }
-      if (fixture.provider === "apple_iap") {
+      if (fixture.provider === "app_store") {
         if (event.path === APPLE_SYNC_PATH) {
           const job = event.body ? (JSON.parse(event.body) as { startDateMs?: number }) : {};
           const sync = await syncAppleNotificationHistory({
@@ -829,7 +829,7 @@ export async function replay(
         return response.status >= 500 ? `webhook ${response.status}` : null;
       }
       const response = await ingestRevenueCatWebhook({
-        request: new Request("https://replay.example.com/api/webhooks/revenuecat", {
+        request: new Request("https://replay.example.com/api/webhooks/billing/revenuecat", {
           method: "POST",
           headers: {
             authorization: `Bearer ${REVENUECAT_WEBHOOK_SECRET}`,

@@ -112,8 +112,8 @@ test.describe("owner setup wizard", () => {
         .getByLabel("3. Issuer ID", { exact: true })
         .fill("00000000-0000-0000-0000-000000000000");
       await owner.getByRole("button", { name: "Save", exact: true }).click();
-      await expect.poll(() => providerEnabled(db, "apple_iap")).toBe(true);
-      expect(await providerConfigValue(db, "apple_iap", "keyId")).toBe("ABCDE12345");
+      await expect.poll(() => providerEnabled(db, "app_store")).toBe(true);
+      expect(await providerConfigValue(db, "app_store", "keyId")).toBe("ABCDE12345");
     });
 
     await test.step("Google Play: Android by default, service account saved", async () => {
@@ -131,7 +131,7 @@ test.describe("owner setup wizard", () => {
       await owner.getByRole("button", { name: "Save", exact: true }).click();
       await expect.poll(() => providerEnabled(db, "google_play")).toBe(true);
       await expect(owner.getByText("2 connected", { exact: true })).toBeVisible();
-      expect(await enabledProviders(db)).toEqual(["apple_iap", "google_play"]);
+      expect(await enabledProviders(db)).toEqual(["app_store", "google_play"]);
     });
   });
 

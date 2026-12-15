@@ -49,7 +49,7 @@ export type CanonicalAttributionSignal = {
 /**
  * Platform-agnostic canonical billing events (L4).
  *
- * Every billing connector (Apple IAP, Google Play, RevenueCat, …) translates its native payload or
+ * Every billing connector (App Store, Google Play, RevenueCat, …) translates its native payload or
  * API snapshot into one of these events. All attribution, referral inheritance, commission ledger
  * mutations, Q4 refund/void guards, and notification dispatch happen in one place below.
  */

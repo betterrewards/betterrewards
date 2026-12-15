@@ -244,7 +244,7 @@ export function revenueCatCustomerKey(event: RevenueCatEvent): string {
   return `rc_user:${userId}`;
 }
 
-/** All candidate referral keys to match an existing referred customer across aliases, renewals, and Apple IAP. */
+/** All candidate referral keys to match an existing referred customer across aliases, renewals, and App Store. */
 export function revenueCatCandidateCustomerKeys(event: RevenueCatEvent): string[] {
   const keys = new Set<string>();
   if (event.original_transaction_id) {

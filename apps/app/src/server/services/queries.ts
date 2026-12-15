@@ -197,7 +197,7 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
         attributionWindowDays: programs.attributionWindowDays,
         discountBps: programs.discountBps,
         couponId: programs.couponId,
-        appleOfferId: programs.appleOfferId,
+        appStoreOfferId: programs.appStoreOfferId,
         googlePlayOfferId: programs.googlePlayOfferId,
         networkListed: programs.networkListed,
       })
@@ -256,7 +256,7 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     activePrograms: await (async () => {
       const live = await liveDiscountProgramIds(db, activePrograms);
       return activePrograms.map(
-        ({ couponId: _c, appleOfferId: _a, googlePlayOfferId: _g, ...p }) => ({
+        ({ couponId: _c, appStoreOfferId: _a, googlePlayOfferId: _g, ...p }) => ({
           ...p,
           discountLive: live.has(p.id),
         }),

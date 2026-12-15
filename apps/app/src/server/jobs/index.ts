@@ -241,7 +241,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [QUEUES.payoutBatch]: () => runPayoutBatchJob(deps),
     [QUEUES.payoutSchedule]: () => runPayoutScheduleJob(deps),
     [QUEUES.payoutSync]: () => runPayoutSyncJob(deps),
-    [QUEUES.appleIapSync]: (data) => runBillingQueueJob(deps, QUEUES.appleIapSync, data),
+    [QUEUES.appStoreSync]: (data) => runBillingQueueJob(deps, QUEUES.appStoreSync, data),
     [QUEUES.googlePlaySync]: (data) => runBillingQueueJob(deps, QUEUES.googlePlaySync, data),
     [QUEUES.exchangeRates]: () => runExchangeRatesJob(deps),
     [QUEUES.storeInfoSync]: () => runStoreInfoSyncJob(deps),

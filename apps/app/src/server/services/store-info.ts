@@ -1,6 +1,6 @@
 import type { Database } from "../db/index";
 import { settings } from "../db/schema/index";
-import { fetchAppStoreListing } from "../store-info/apple";
+import { fetchAppStoreListing } from "../store-info/app-store";
 import { storeProblem } from "../store-info/errors";
 import type { AppStoreListing } from "../../lib/store-listings";
 import { getAppLinkSettings } from "./app-links";

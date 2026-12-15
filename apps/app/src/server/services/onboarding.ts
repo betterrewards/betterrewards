@@ -387,7 +387,7 @@ export type AdminOnboardingStatus = {
   brandDone: boolean;
   /** Per-provider readiness keyed by protocol BillingProvider. */
   billingProviders: Record<BillingProvider, boolean>;
-  /** True when at least one billing provider (Stripe, Apple IAP, Google Play, or RevenueCat) is ready. */
+  /** True when at least one billing provider (Stripe, App Store, Google Play, or RevenueCat) is ready. */
   billingDone: boolean;
   programDone: boolean;
   installDone: boolean;

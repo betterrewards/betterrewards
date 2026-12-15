@@ -1,4 +1,4 @@
-import { clickIdToAppAccountToken } from "@betterrewards/apple-iap";
+import { clickIdToAppAccountToken } from "@betterrewards/app-store";
 import { parseClickId } from "@betterrewards/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";

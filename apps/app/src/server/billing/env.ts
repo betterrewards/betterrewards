@@ -1,7 +1,7 @@
 import type { BillingProvider } from "@betterrewards/protocol";
 import type { z } from "zod";
 import type { ProviderEnvOf } from "../env-fields";
-import { appleIapEnvShape } from "./providers/apple-iap/env";
+import { appStoreEnvShape } from "./providers/app-store/env";
 import { googlePlayEnvShape } from "./providers/google-play/env";
 import { revenueCatEnvShape } from "./providers/revenuecat/env";
 import { stripeEnvShape } from "./providers/stripe/env";
@@ -11,14 +11,14 @@ import { stripeEnvShape } from "./providers/stripe/env";
 
 const BILLING_ENV_SHAPES = {
   stripe: stripeEnvShape,
-  apple_iap: appleIapEnvShape,
+  app_store: appStoreEnvShape,
   google_play: googlePlayEnvShape,
   revenuecat: revenueCatEnvShape,
 } satisfies Record<BillingProvider, z.ZodRawShape>;
 
 export const billingProviderEnvShape = {
   ...BILLING_ENV_SHAPES.stripe,
-  ...BILLING_ENV_SHAPES.apple_iap,
+  ...BILLING_ENV_SHAPES.app_store,
   ...BILLING_ENV_SHAPES.google_play,
   ...BILLING_ENV_SHAPES.revenuecat,
 };

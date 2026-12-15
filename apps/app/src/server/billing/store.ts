@@ -20,7 +20,7 @@ export function storeForPlatform(platform: "ios" | "android"): StoreProvider | u
 
 /** One value per store, compile-time checked for every StoreProvider. */
 export function perStoreProvider<T>(fn: (provider: StoreProvider) => T): Record<StoreProvider, T> {
-  return { apple_iap: fn("apple_iap"), google_play: fn("google_play") };
+  return { app_store: fn("app_store"), google_play: fn("google_play") };
 }
 
 export type StoreProductRow = typeof storeProducts.$inferSelect;

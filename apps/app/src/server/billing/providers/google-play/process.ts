@@ -1027,7 +1027,7 @@ async function translateGooglePlayRtdn(input: {
 
 /**
  * Optional real-time Cloud Pub/Sub Push webhook handler for Google Play RTDN
- * (`POST /api/webhooks/google-play?token=...`). Translates RTDN messages into the same
+ * (`POST /api/webhooks/billing/google_play?token=...`). Translates RTDN messages into the same
  * `CanonicalBillingEvent` pipeline as `reportGooglePlayConversion` and `syncGooglePlayReconciliation`.
  */
 export async function ingestGooglePlayWebhook(input: {

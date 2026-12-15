@@ -15,7 +15,7 @@ import {
 import { Fragment, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
-import { AppleIapConnect } from "~/components/apple-iap-connect";
+import { AppStoreConnect } from "~/components/app-store-connect";
 import { BrandLogo } from "~/components/brand";
 import { BrandLogoField } from "~/components/brand-logo-field";
 import { GooglePlayConnect } from "~/components/google-play-connect";
@@ -99,7 +99,7 @@ const billingTracking = (provider: BillingProvider) => billingProviderInfo(provi
 /** Each billing provider's card text in the `onboarding.admin.billing.providers` messages. */
 const BILLING_CARD_TEXT = {
   stripe: "stripe",
-  apple_iap: "apple",
+  app_store: "apple",
   google_play: "googlePlay",
   revenuecat: "revenueCat",
 } as const satisfies Record<BillingProvider, string>;
@@ -896,8 +896,8 @@ function AdminOnboardingPage() {
             </>
           ) : billingProvider === "revenuecat" ? (
             <RevenueCatConnect config={data.billing.revenuecat} canEdit compact />
-          ) : billingProvider === "apple_iap" ? (
-            <AppleIapConnect config={data.billing.apple_iap} canEdit compact />
+          ) : billingProvider === "app_store" ? (
+            <AppStoreConnect config={data.billing.app_store} canEdit compact />
           ) : (
             <GooglePlayConnect config={data.billing.google_play} canEdit compact />
           )}
@@ -1163,7 +1163,7 @@ function AdminOnboardingPage() {
                       {tp("discount")}
                     </label>
                     <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
-                    {data.billing.stripe.apiKeyConfigured ? null : data.stores.apple_iap ||
+                    {data.billing.stripe.apiKeyConfigured ? null : data.stores.app_store ||
                       data.stores.google_play ? (
                       <p className="text-xs text-muted-foreground">{tp("discountWithoutStripe")}</p>
                     ) : (
@@ -1433,7 +1433,7 @@ const result = await applyCode(code, { externalAccountId: userId });`}
                   </a>
                 </Button>
                 <Button asChild size="sm" variant="ghost">
-                  <a href={DOCS.appleIapGuide} target="_blank" rel="noreferrer">
+                  <a href={DOCS.appStoreGuide} target="_blank" rel="noreferrer">
                     iOS StoreKit 2
                     <ExternalLink className="size-3.5" aria-hidden />
                   </a>

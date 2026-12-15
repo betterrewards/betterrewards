@@ -20,7 +20,7 @@ Plugins are split into two layers:
 | Plugin | Package | Provider | Status |
 |---|---|---|---|
 | [Stripe](billing/stripe/README.md) | `@betterrewards/stripe` | Reference for the Stripe side of web attribution (integrations copy the inline code, no package) | Reference |
-| [Apple IAP](billing/apple-iap/README.md) | `@betterrewards/apple-iap` | StoreKit 2 `appAccountToken`, App Store Server API (Get Transaction Info, 12-hourly Get Notification History) | Production |
+| [App Store](billing/app-store/README.md) | `@betterrewards/app-store` | StoreKit 2 `appAccountToken`, App Store Server API (Get Transaction Info, 12-hourly Get Notification History) | Production |
 | [Google Play](billing/google-play/README.md) | `@betterrewards/google-play` | Play Billing `obfuscatedAccountId`, Play Developer API v3, 12-hourly reconciliation, optional RTDN Pub/Sub | Production |
 | [RevenueCat](billing/revenuecat/README.md) | `@betterrewards/revenuecat` | One webhook for App Store, Google Play, Test Store and Web Billing; `betterrewards_referral` subscriber attribute | Production |
 

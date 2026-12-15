@@ -135,7 +135,7 @@ per product:
 
 ```json
 "mobileOffers": {
-  "appleOfferId": "pro_monthly_ref",
+  "appStoreOfferId": "pro_monthly_ref",
   "googlePlayOfferId": "br-launch-2000-3",
   "apple": [{ "productId": "pro_monthly", "referralProductId": "pro_monthly_ref" }],
   "googlePlay": [
@@ -144,7 +144,7 @@ per product:
 }
 ```
 
-`appleOfferId` and `googlePlayOfferId` are the single offer when there is one (or what you
+`appStoreOfferId` and `googlePlayOfferId` are the single offer when there is one (or what you
 entered under **Mobile offers**). With the Expo SDK, pass the product the paywall is about to
 sell:
 

@@ -9,11 +9,11 @@ export type PromotionCode = {
 
 export type MobileOffers = {
   /** The App Store product to sell referred customers (one product, or the owner's setting). */
-  appleOfferId: string | null;
+  appStoreOfferId: string | null;
   /** The Google Play offer for referred customers (one base plan, or the owner's setting). */
   googlePlayOfferId: string | null;
   /** Per App Store product: the referral product whose introductory offer has the discount. */
-  apple?: { productId: string; referralProductId: string }[];
+  appStore?: { productId: string; referralProductId: string }[];
   /** Per Google Play base plan: the developer-determined offer with the discount. */
   googlePlay?: { productId: string; basePlanId: string; offerId: string }[];
 };
@@ -85,7 +85,7 @@ export type IOSPurchaseAttribution = {
   referral: Referral | null;
   /**
    * The App Store product to sell instead: the referral product of `productId`
-   * (`mobileOffers.apple`), else `mobileOffers.appleOfferId`, unless overridden.
+   * (`mobileOffers.appStore`), else `mobileOffers.appStoreOfferId`, unless overridden.
    */
   offerId: string | null;
 };

@@ -178,7 +178,7 @@ export const programs = pgTable(
     /** The coupon made in the web payment provider when the program has a discount. */
     couponId: text("coupon_id"),
     /** Optional Apple StoreKit 2 Promotional Offer / Offer Code identifier shared by this program. */
-    appleOfferId: text("apple_offer_id"),
+    appStoreOfferId: text("app_store_offer_id"),
     /** Optional Google Play Developer-Determined Offer identifier shared by this program. */
     googlePlayOfferId: text("google_play_offer_id"),
     /**

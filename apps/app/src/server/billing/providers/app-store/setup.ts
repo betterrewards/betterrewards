@@ -2,11 +2,11 @@ import {
   type AppStoreConnectClient,
   type AppStoreNotificationUrls,
   createAppStoreConnectClient,
-} from "@betterrewards/apple-iap";
+} from "@betterrewards/app-store";
 import { billingWebhookUrl } from "../../connector";
 import type { Database } from "../../../db/index";
 import { ServiceError } from "../../../services/errors";
-import { type AppleIapEnv, readAppleIapConfig } from "./config";
+import { type AppStoreEnv, readAppStoreConfig } from "./config";
 
 // Setup help that needs the App Store Connect API key: picking the app, and checking that App
 // Store Server Notifications are on. The instance never changes the app's notification URLs:
@@ -25,10 +25,10 @@ export type AppleNotificationCheck = {
 
 async function connectClient(
   db: Database,
-  env: AppleIapEnv,
+  env: AppStoreEnv,
   options: { fetch?: typeof fetch; client?: AppStoreConnectClient },
 ) {
-  const cfg = await readAppleIapConfig(db, env);
+  const cfg = await readAppStoreConfig(db, env);
   if (!cfg.key) {
     throw new ServiceError(
       "apple_connect_not_configured",
@@ -45,7 +45,7 @@ async function connectClient(
 /** Apps the key can see, so the owner picks the bundle id instead of typing it. */
 export async function listAppleApps(
   db: Database,
-  env: AppleIapEnv,
+  env: AppStoreEnv,
   options: { fetch?: typeof fetch; client?: AppStoreConnectClient } = {},
 ) {
   const { client } = await connectClient(db, env, options);
@@ -55,7 +55,7 @@ export async function listAppleApps(
 /** Reads the app's App Store Server Notifications URLs (read only) and says which are missing. */
 export async function checkAppleNotificationUrls(
   db: Database,
-  env: AppleIapEnv,
+  env: AppStoreEnv,
   appUrl: string,
   options: { fetch?: typeof fetch; client?: AppStoreConnectClient } = {},
 ): Promise<AppleNotificationCheck | null> {
@@ -65,7 +65,7 @@ export async function checkAppleNotificationUrls(
   if (!appId) return null;
   const current = await client.getNotificationUrls(appId);
   return {
-    webhookUrl: billingWebhookUrl(appUrl, "apple_iap"),
+    webhookUrl: billingWebhookUrl(appUrl, "app_store"),
     current,
     missing: [
       ...(current.production ? [] : ["production" as const]),

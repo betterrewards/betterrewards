@@ -25,7 +25,7 @@ export type BillingProviderInfo<P extends BillingProvider = BillingProvider> = {
   /** The app store this provider is, for that platform's apps (null: not a store). */
   appStore: "ios" | "android" | null;
   /** The provider's setup page in the admin. */
-  adminPath: "/admin/stripe" | "/admin/apple" | "/admin/google-play" | "/admin/revenuecat";
+  adminPath: "/admin/stripe" | "/admin/app-store" | "/admin/google-play" | "/admin/revenuecat";
   docsUrl: string;
 };
 
@@ -40,15 +40,15 @@ const PROVIDERS: { readonly [P in BillingProvider]: BillingProviderInfo<P> } = {
     adminPath: "/admin/stripe",
     docsUrl: DOCS.stripeGuide,
   },
-  apple_iap: {
-    id: "apple_iap",
+  app_store: {
+    id: "app_store",
     label: "Apple App Store",
     shortLabel: "iOS",
     tracking: "app",
     defaultPlatforms: ["ios"],
     appStore: "ios",
-    adminPath: "/admin/apple",
-    docsUrl: DOCS.appleIapGuide,
+    adminPath: "/admin/app-store",
+    docsUrl: DOCS.appStoreGuide,
   },
   google_play: {
     id: "google_play",
@@ -87,7 +87,7 @@ export const APP_BILLING_PROVIDERS: BillingProvider[] = BILLING_PROVIDERS.filter
 export const BILLING_PROVIDER_PREFERENCE = [
   "stripe",
   "revenuecat",
-  "apple_iap",
+  "app_store",
   "google_play",
 ] as const satisfies readonly BillingProvider[];
 
@@ -107,7 +107,7 @@ export function perBillingProvider<T>(
 ): Record<BillingProvider, T> {
   return {
     stripe: fn("stripe"),
-    apple_iap: fn("apple_iap"),
+    app_store: fn("app_store"),
     google_play: fn("google_play"),
     revenuecat: fn("revenuecat"),
   };

@@ -15,7 +15,7 @@ import { createdAt, timestamptz, updatedAt } from "./columns";
 import { programs } from "./programs";
 
 /** App stores whose catalog the instance imports and whose referral offers it can manage. */
-export const storeProvider = pgEnum("store_provider", ["apple_iap", "google_play"]);
+export const storeProvider = pgEnum("store_provider", ["app_store", "google_play"]);
 
 /**
  * Subscriptions imported from the App Store (App Store Connect API) and Google Play (one row per

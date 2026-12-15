@@ -4,7 +4,7 @@ import {
   type AppStoreConnectClient,
   type AppStoreIntroductoryOffer,
   createAppStoreConnectClient,
-} from "@betterrewards/apple-iap";
+} from "@betterrewards/app-store";
 import {
   type AppleOfferDuration,
   appleSubscriptionPeriod,
@@ -20,7 +20,7 @@ import {
   StoreSyncError,
 } from "../../store";
 import type { Database } from "../../../db/index";
-import { type AppleIapEnv, readAppleIapConfig } from "./config";
+import { type AppStoreEnv, readAppStoreConfig } from "./config";
 
 // The App Store as a store (`billing/store.ts`): its subscriptions through the App Store Connect
 // API (Team key), and a program's discount as Pay As You Go introductory offers on the program's
@@ -223,10 +223,10 @@ export function appleStoreApi({ client, bundleId }: AppleStoreClient): StoreApi 
 /** The App Store connection's API client; null until the API key and bundle id are set. */
 export async function appleStoreClient(
   db: Database,
-  env: AppleIapEnv,
+  env: AppStoreEnv,
   options: { fetch?: typeof fetch; now?: () => Date } = {},
 ): Promise<AppleStoreClient | null> {
-  const apple = await readAppleIapConfig(db, env);
+  const apple = await readAppStoreConfig(db, env);
   if (!apple.key || !apple.bundleId) return null;
   return {
     bundleId: apple.bundleId,
@@ -234,7 +234,7 @@ export async function appleStoreClient(
   };
 }
 
-export const appleStore: StoreCapability<AppleIapEnv> = {
+export const appleStore: StoreCapability<AppStoreEnv> = {
   offers: {
     // The introductory offer goes to everyone who buys the product it is on, so it is made on
     // a separate referral product that only partners' customers are sent to.
@@ -247,5 +247,5 @@ export const appleStore: StoreCapability<AppleIapEnv> = {
     const client = await appleStoreClient(db, env, options);
     return client ? appleStoreApi(client) : null;
   },
-  appIdentifier: async (db, env) => (await readAppleIapConfig(db, env)).bundleId,
+  appIdentifier: async (db, env) => (await readAppStoreConfig(db, env)).bundleId,
 };

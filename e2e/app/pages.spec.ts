@@ -15,7 +15,7 @@ const ADMIN_PAGES = [
   "/admin/analytics",
   "/admin/install",
   "/admin/stripe",
-  "/admin/apple",
+  "/admin/app-store",
   "/admin/google-play",
   "/admin/revenuecat",
   "/admin/webhooks",

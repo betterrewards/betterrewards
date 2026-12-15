@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeDiscount } from "~/lib/referral-discount";
-import { fetchAppStoreListing } from "~/server/store-info/apple";
+import { fetchAppStoreListing } from "~/server/store-info/app-store";
 import { storeProblem } from "~/server/store-info/errors";
 
 const urlOf = (input: RequestInfo | URL) =>

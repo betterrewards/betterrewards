@@ -13,12 +13,12 @@ type DiscountProgram = {
   id: string;
   discountBps: number | null;
   couponId: string | null;
-  appleOfferId: string | null;
+  appStoreOfferId: string | null;
   googlePlayOfferId: string | null;
 };
 
 const hasOwnSource = (program: DiscountProgram) =>
-  Boolean(program.couponId || program.appleOfferId || program.googlePlayOfferId);
+  Boolean(program.couponId || program.appStoreOfferId || program.googlePlayOfferId);
 
 /** Ids of the programs whose discount can be given today. */
 export async function liveDiscountProgramIds(

@@ -209,7 +209,7 @@ pnpm typecheck && pnpm build
 | `packages/core` | Commission rules, ledger, attribution, payouts: pure TypeScript, no framework imports |
 | `packages/sdk` | Shared attribution constants: cookie and parameter names, the click id format |
 | `plugins/clients` | The browser snippet (`/v1/br.js`, about 2.5 KB gzipped) and the Expo SDK |
-| `plugins/billing` | Apple IAP, Google Play and RevenueCat: verifying purchases and normalizing events; Stripe: the reference for the customer's side (not published) |
+| `plugins/billing` | App Store, Google Play and RevenueCat: verifying purchases and normalizing events; Stripe: the reference for the customer's side (not published) |
 | `packages/protocol` | Wire types and signing for the optional network connection (off by default) |
 | `docs/` | Architecture, guides, product docs, decisions |
 

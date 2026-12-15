@@ -121,9 +121,9 @@ describe("parseEnv", () => {
   });
 
   it("parses optional provider modes and rejects invalid ones", () => {
-    expect(parseEnv(base).APPLE_IAP_MODE).toBeUndefined();
-    expect(parseEnv({ ...base, APPLE_IAP_MODE: "" }).APPLE_IAP_MODE).toBeUndefined();
-    expect(parseEnv({ ...base, APPLE_IAP_MODE: "sandbox" }).APPLE_IAP_MODE).toBe("sandbox");
+    expect(parseEnv(base).APP_STORE_MODE).toBeUndefined();
+    expect(parseEnv({ ...base, APP_STORE_MODE: "" }).APP_STORE_MODE).toBeUndefined();
+    expect(parseEnv({ ...base, APP_STORE_MODE: "sandbox" }).APP_STORE_MODE).toBe("sandbox");
     expect(parseEnv({ ...base, PAYPAL_MODE: "live" }).PAYPAL_MODE).toBe("live");
     expect(() => parseEnv({ ...base, WISE_MODE: "staging" })).toThrow(/WISE_MODE/);
   });

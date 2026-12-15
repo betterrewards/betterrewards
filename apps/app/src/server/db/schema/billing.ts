@@ -4,13 +4,13 @@ import { createdAt, timestamptz, updatedAt } from "./columns";
 import { clicks } from "./tracking";
 
 /**
- * Owner-configured billing providers (Stripe, Apple App Store IAP, Google Play Billing, RevenueCat).
+ * Owner-configured billing providers (Stripe, App Store, Google Play Billing, RevenueCat).
  * Secrets are encrypted at rest with AES-256-GCM (HKDF from AUTH_SECRET).
  * Environment variables take precedence when present.
  */
 export const billingProviderConfigs = pgTable("billing_provider_configs", {
   provider: text("provider", {
-    enum: ["stripe", "apple_iap", "google_play", "revenuecat"],
+    enum: ["stripe", "app_store", "google_play", "revenuecat"],
   }).primaryKey(),
   enabled: boolean("enabled").notNull().default(false),
   mode: text("mode", { enum: ["sandbox", "live"] })
@@ -32,7 +32,7 @@ export const billingProviderConfigs = pgTable("billing_provider_configs", {
  */
 export const billingProviderPlatforms = pgTable("billing_provider_platforms", {
   provider: text("provider", {
-    enum: ["stripe", "apple_iap", "google_play", "revenuecat"],
+    enum: ["stripe", "app_store", "google_play", "revenuecat"],
   }).primaryKey(),
   platforms: text("platforms")
     .array()
@@ -52,7 +52,7 @@ export const billingEvents = pgTable(
   {
     id: text("id").primaryKey(),
     provider: text("provider", {
-      enum: ["stripe", "apple_iap", "google_play", "revenuecat"],
+      enum: ["stripe", "app_store", "google_play", "revenuecat"],
     }).notNull(),
     eventType: text("event_type").notNull(),
     environment: text("environment").notNull().default("Production"),

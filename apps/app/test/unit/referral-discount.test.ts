@@ -10,9 +10,9 @@ import {
   periodMonths,
   stripePeriod,
 } from "~/lib/referral-discount";
-import { AppStoreConnectApiError } from "@betterrewards/apple-iap";
+import { AppStoreConnectApiError } from "@betterrewards/app-store";
 import { GooglePlayApiError } from "@betterrewards/google-play";
-import { pickPricePoint } from "~/server/billing/providers/apple-iap/store";
+import { pickPricePoint } from "~/server/billing/providers/app-store/store";
 import { googlePlayOfferId } from "~/server/billing/providers/google-play/store";
 import { classifyStoreError } from "~/server/billing/store";
 

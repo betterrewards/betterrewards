@@ -1,8 +1,8 @@
-name: Apple IAP sandbox end-to-end
+name: App Store sandbox end-to-end
 
 # Live API regression against Apple App Store Server API Sandbox
 # (https://api.storekit-sandbox.itunes.apple.com). Runs on demand, weekly on schedule,
-# and whenever Apple IAP plugin or server billing code changes on main. Skips gracefully
+# and whenever App Store plugin or server billing code changes on main. Skips gracefully
 # with a notice if secrets are unset.
 
 on:
@@ -28,20 +28,20 @@ on:
   push:
     branches: [main]
     paths:
-      - "plugins/billing/apple-iap/**"
+      - "plugins/billing/app-store/**"
       - "apps/app/src/server/billing/**"
       - "apps/app/src/routes/api/track/conversion.ts"
-      - "scripts/e2e-apple/**"
-      - "e2e/api/apple.sandbox.test.ts"
+      - "scripts/e2e-app-store/**"
+      - "e2e/api/app-store.sandbox.test.ts"
       - "e2e/api/vitest.config.ts"
       - "e2e/support/**"
-      - ".github/workflows/e2e-apple.yml"
+      - ".github/workflows/e2e-app-store.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: apple-iap-sandbox-e2e
+  group: app-store-sandbox-e2e
   cancel-in-progress: false
 
 jobs:
@@ -49,18 +49,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.task == 'lifecycle' && 100 || inputs.task == 'followup' && 40 || 10 }}
     env:
-      APPLE_IAP_KEY_ID: ${{ secrets.APPLE_IAP_KEY_ID }}
-      APPLE_IAP_ISSUER_ID: ${{ secrets.APPLE_IAP_ISSUER_ID }}
-      APPLE_IAP_BUNDLE_ID: ${{ secrets.APPLE_IAP_BUNDLE_ID }}
-      APPLE_IAP_PRIVATE_KEY: ${{ secrets.APPLE_IAP_PRIVATE_KEY }}
-      APPLE_IAP_TEST_TRANSACTION_ID: ${{ secrets.APPLE_IAP_TEST_TRANSACTION_ID }}
+      APP_STORE_KEY_ID: ${{ secrets.APPLE_IAP_KEY_ID }}
+      APP_STORE_ISSUER_ID: ${{ secrets.APPLE_IAP_ISSUER_ID }}
+      APP_STORE_BUNDLE_ID: ${{ secrets.APPLE_IAP_BUNDLE_ID }}
+      APP_STORE_PRIVATE_KEY: ${{ secrets.APPLE_IAP_PRIVATE_KEY }}
+      APP_STORE_TEST_TRANSACTION_ID: ${{ secrets.APPLE_IAP_TEST_TRANSACTION_ID }}
       TASK: ${{ inputs.task || 'check' }}
     steps:
-      - name: Check for Apple IAP sandbox credentials
+      - name: Check for App Store sandbox credentials
         id: key
         run: |
-          if [ -z "$APPLE_IAP_KEY_ID" ] || [ -z "$APPLE_IAP_ISSUER_ID" ] || [ -z "$APPLE_IAP_BUNDLE_ID" ] || [ -z "$APPLE_IAP_PRIVATE_KEY" ]; then
-            echo "::notice::APPLE_IAP_* sandbox secrets are not set; skipping Apple IAP Sandbox E2E."
+          if [ -z "$APP_STORE_KEY_ID" ] || [ -z "$APP_STORE_ISSUER_ID" ] || [ -z "$APP_STORE_BUNDLE_ID" ] || [ -z "$APP_STORE_PRIVATE_KEY" ]; then
+            echo "::notice::APP_STORE_* sandbox secrets are not set; skipping App Store Sandbox E2E."
             echo "present=false" >> "$GITHUB_OUTPUT"
           else
             echo "present=true" >> "$GITHUB_OUTPUT"
@@ -88,8 +88,8 @@ jobs:
           LIFECYCLE_MODE: ${{ env.TASK == 'followup' && 'followup' || 'live' }}
           ORIGINAL_TRANSACTION_ID: ${{ inputs.original_transaction_id }}
           SINCE: ${{ inputs.since }}
-          RECORD_FIXTURE: ${{ runner.temp }}/fixture/${{ env.TASK == 'followup' && 'apple-iap-followup' || 'apple-iap' }}.json.gz
-        run: scripts/e2e-apple/lifecycle.sh
+          RECORD_FIXTURE: ${{ runner.temp }}/fixture/${{ env.TASK == 'followup' && 'app-store-followup' || 'app-store' }}.json.gz
+        run: scripts/e2e-app-store/lifecycle.sh
       # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
       - name: Replay fixture of this run
         if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'followup') && always()

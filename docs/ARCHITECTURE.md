@@ -37,7 +37,7 @@ last tick is stored in `job_ticks`, so late or jittered triggers do not silently
 
 `apps/app` holds the UI, server functions, routes, Drizzle schema, services, provider adapters and
 job handlers. Each billing provider has its own folder under `server/billing/providers/`
-(`stripe`, `apple-iap`, `google-play`, `revenuecat`) with its settings, event processing and a
+(`stripe`, `app-store`, `google-play`, `revenuecat`) with its settings, event processing and a
 `connector.ts`; see [Billing providers](#billing-providers). `apps/worker` is the long-running process and CLI. `packages/core` is pure business
 logic with no Node, database or framework imports; `packages/protocol` holds the versioned `/v1`
 network wire types. `plugins/clients/` contains the browser and Expo SDKs; `plugins/billing/`

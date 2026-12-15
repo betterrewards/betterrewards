@@ -27,7 +27,7 @@
     "demo": "tsx scripts/demo.ts"
   },
   "dependencies": {
-    "@betterrewards/apple-iap": "workspace:*",
+    "@betterrewards/app-store": "workspace:*",
     "@betterrewards/core": "workspace:*",
     "@betterrewards/google-play": "workspace:*",
     "@betterrewards/protocol": "workspace:*",

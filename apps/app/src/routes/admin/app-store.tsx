@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useLocale, useTranslations } from "use-intl";
 import { AdminIntegrationsTabs } from "~/components/admin-sub-nav";
-import { AppleIapConnect } from "~/components/apple-iap-connect";
+import { AppStoreConnect } from "~/components/app-store-connect";
 import { Card, Empty, PageHeader, StatusBadge } from "~/components/kit";
 import {
   Table,
@@ -12,18 +12,18 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
-import { getAppleIapSetupFn } from "~/server/billing/providers/apple-iap/fns";
+import { getAppStoreSetupFn } from "~/server/billing/providers/app-store/fns";
 
-export const Route = createFileRoute("/admin/apple")({
-  loader: () => getAppleIapSetupFn(),
-  component: AppleIapPage,
+export const Route = createFileRoute("/admin/app-store")({
+  loader: () => getAppStoreSetupFn(),
+  component: AppStorePage,
 });
 
-function AppleIapPage() {
+function AppStorePage() {
   const tc = useTranslations("common");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
-  const t = useTranslations("appleIap");
+  const t = useTranslations("appStore");
   const tl = useTranslations("logs");
   const { config, events, canEdit } = Route.useLoaderData();
 
@@ -32,7 +32,7 @@ function AppleIapPage() {
       <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
       <AdminIntegrationsTabs />
 
-      <AppleIapConnect config={config} canEdit={canEdit} />
+      <AppStoreConnect config={config} canEdit={canEdit} />
 
       <Card title={t("logTitle")} className="mt-4">
         {events.length === 0 ? (

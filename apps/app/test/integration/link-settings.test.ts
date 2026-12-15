@@ -269,7 +269,12 @@ describe("referral link settings", () => {
       partner: { name: "Alice Reviews" },
       discount: null,
       promotionCode: null,
-      mobileOffers: { appleOfferId: null, googlePlayOfferId: null, apple: [], googlePlay: [] },
+      mobileOffers: {
+        appStoreOfferId: null,
+        googlePlayOfferId: null,
+        appStore: [],
+        googlePlay: [],
+      },
     });
     await db
       .update(programs)

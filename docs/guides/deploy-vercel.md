@@ -125,7 +125,7 @@ after signing in (stored encrypted); their variables override that when set:
 | Provider | Variables |
 |---|---|
 | Stripe | `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET` |
-| App Store | `APPLE_IAP_BUNDLE_ID`, `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID`, `APPLE_IAP_PRIVATE_KEY`, `APPLE_IAP_MODE` (an App Store Connect API Team key) |
+| App Store | `APP_STORE_BUNDLE_ID`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID`, `APP_STORE_PRIVATE_KEY`, `APP_STORE_MODE` (an App Store Connect API Team key) |
 | Google Play | `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, `GOOGLE_PLAY_WEBHOOK_TOKEN`, `GOOGLE_PLAY_MODE` |
 | RevenueCat | `REVENUECAT_WEBHOOK_SECRET`, `REVENUECAT_MODE` |
 | PayPal payouts | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`, `PAYPAL_MODE` |

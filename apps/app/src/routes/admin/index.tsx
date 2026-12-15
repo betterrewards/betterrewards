@@ -572,11 +572,11 @@ function NotReadyAlert({
   const t = useTranslations("overview");
   const tl = useTranslations("onboarding.admin.launch.readiness");
   const bp = readiness.billingProviders;
-  const mobile = bp.revenuecat || bp.apple_iap || bp.google_play;
+  const mobile = bp.revenuecat || bp.app_store || bp.google_play;
   const connectedNames = [
     bp.stripe && "Stripe",
     bp.revenuecat && "RevenueCat",
-    bp.apple_iap && "Apple App Store",
+    bp.app_store && "Apple App Store",
     bp.google_play && "Google Play",
   ].filter((name): name is string => Boolean(name));
   const items = [

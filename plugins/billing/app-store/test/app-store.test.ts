@@ -19,7 +19,7 @@ import {
 } from "../src/index";
 import { createTestAppleChain } from "./x509-helper";
 
-describe("@betterrewards/apple-iap helpers", () => {
+describe("@betterrewards/app-store helpers", () => {
   it("validates StoreKit 2 appAccountToken UUIDs and converts clickId losslessly", () => {
     const clickId = "clk_0123456789abcdef0123456789abcdef";
     const token = clickIdToAppAccountToken(clickId);
@@ -56,7 +56,7 @@ describe("@betterrewards/apple-iap helpers", () => {
   });
 });
 
-describe("@betterrewards/apple-iap JWS x5c verification", () => {
+describe("@betterrewards/app-store JWS x5c verification", () => {
   it("verifies a valid 3-tier x5c notification chain and decodes nested transaction + renewal", () => {
     const chain = createTestAppleChain();
     const clickId = "clk_0123456789abcdef0123456789abcdef";
@@ -185,7 +185,7 @@ describe("@betterrewards/apple-iap JWS x5c verification", () => {
   });
 });
 
-describe("@betterrewards/apple-iap App Store Server API client", () => {
+describe("@betterrewards/app-store App Store Server API client", () => {
   it("signs a valid ES256 JWT and calls sandbox / production endpoints", async () => {
     const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
     const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();

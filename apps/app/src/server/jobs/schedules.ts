@@ -32,7 +32,7 @@ export const scheduleEnvShape = {
   /** Poll submitted PayPal / Wise payouts as a webhook fallback. */
   PAYOUT_SYNC_CRON: cron("0 */6 * * *"),
   /** Twice-daily Apple App Store Notification History reconciliation (renewals, refunds, expirations). */
-  APPLE_IAP_SYNC_CRON: cron("0 */12 * * *"),
+  APP_STORE_SYNC_CRON: cron("0 */12 * * *"),
   /** Twice-daily Google Play reconciliation (voided purchases + targeted subscription renewal polling). */
   GOOGLE_PLAY_SYNC_CRON: cron("0 */12 * * *"),
   /** Daily reference exchange rates (published by the ECB around 15:00 UTC; aligned to 18:00 UTC). */
@@ -66,7 +66,7 @@ export function jobSchedules(
     { queue: QUEUES.payoutBatch, cron: env.PAYOUT_BATCH_CRON },
     { queue: QUEUES.payoutSchedule, cron: env.PAYOUT_SCHEDULE_CRON },
     { queue: QUEUES.payoutSync, cron: env.PAYOUT_SYNC_CRON },
-    { queue: QUEUES.appleIapSync, cron: env.APPLE_IAP_SYNC_CRON },
+    { queue: QUEUES.appStoreSync, cron: env.APP_STORE_SYNC_CRON },
     { queue: QUEUES.googlePlaySync, cron: env.GOOGLE_PLAY_SYNC_CRON },
     { queue: QUEUES.exchangeRates, cron: env.EXCHANGE_RATES_CRON },
     { queue: QUEUES.storeInfoSync, cron: env.STORE_INFO_SYNC_CRON },

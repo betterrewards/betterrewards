@@ -34,7 +34,7 @@ const mockReferralFetch: typeof fetch = async (input) => {
         partner: { name: "Ada" },
         discount: { percentOff: 20, duration: "once", months: null },
         promotionCode: null,
-        mobileOffers: { appleOfferId: "partner_20_off", googlePlayOfferId: "partner-20-off" },
+        mobileOffers: { appStoreOfferId: "partner_20_off", googlePlayOfferId: "partner-20-off" },
       }),
       { status: 200, headers: { "content-type": "application/json" } },
     );

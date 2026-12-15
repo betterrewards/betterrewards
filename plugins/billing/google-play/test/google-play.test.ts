@@ -103,11 +103,13 @@ describe("@betterrewards/google-play RTDN envelope & webhook auth", () => {
       parseGooglePlayPubSubEnvelope(envelope, { expectedPackageName: "com.other.app" }),
     ).toThrowError(GooglePlayRtdnError);
 
-    const reqQuery = new Request("https://rewards.example.com/api/webhooks/google-play?token=sec1");
+    const reqQuery = new Request(
+      "https://rewards.example.com/api/webhooks/billing/google_play?token=sec1",
+    );
     expect(verifyGooglePlayWebhookToken(reqQuery, "sec1")).toBe(true);
     expect(verifyGooglePlayWebhookToken(reqQuery, "wrong")).toBe(false);
 
-    const reqBearer = new Request("https://rewards.example.com/api/webhooks/google-play", {
+    const reqBearer = new Request("https://rewards.example.com/api/webhooks/billing/google_play", {
       headers: { authorization: "Bearer sec1" },
     });
     expect(verifyGooglePlayWebhookToken(reqBearer, "sec1")).toBe(true);

@@ -33,7 +33,7 @@ on:
     paths:
       - "plugins/billing/google-play/**"
       - "apps/app/src/server/billing/**"
-      - "apps/app/src/routes/api/webhooks/google-play.ts"
+      - "apps/app/src/routes/api/webhooks/billing/**"
       - "apps/app/src/routes/api/track/conversion.ts"
       - "scripts/e2e-google-play/**"
       - "e2e/api/google-play.sandbox.test.ts"

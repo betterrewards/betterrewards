@@ -1,4 +1,4 @@
-# `@betterrewards/apple-iap`
+# `@betterrewards/app-store`
 
 Attribution helpers and App Store Server API types for native iOS **StoreKit 2** purchases backed
 by a self-hosted [betterrewards](../../../README.md) instance.
@@ -11,16 +11,16 @@ by a self-hosted [betterrewards](../../../README.md) instance.
    (`reportConversion` in `@betterrewards/expo`). The instance fetches the Apple-signed transaction
    with **Get Transaction Info**, verifies the JWS against Apple Root CA G3 / G2 and books the
    commission (`paymentKey = apple:<transactionId>`). It never trusts amounts from the client.
-3. Every 12 hours (`APPLE_IAP_SYNC_CRON`, or **Sync history now**), the instance reads
+3. Every 12 hours (`APP_STORE_SYNC_CRON`, or **Sync history now**), the instance reads
    **Get Notification History** to reconcile renewals (`DID_RENEW`), refunds and revocations
    (`REFUND` / `REVOKE`, reversing pending commissions; `REFUND_REVERSED` restores a reversed
    commission) and expirations. Your own App Store Server Notification URL stays as it is; an
-   optional real-time V2 webhook at `/api/webhooks/billing/apple_iap` is also supported.
+   optional real-time V2 webhook at `/api/webhooks/billing/app_store` is also supported.
 
 Referred subscribers get their discount from a second subscription product (a "referral
 product") whose introductory offer is the program's discount, returned to the paywall per product
-in `mobileOffers.apple` (and as `mobileOffers.appleOfferId` when there is one). No offer signing
-is involved. Setup: <https://betterrewards.network/docs/connect-apple-iap>.
+in `mobileOffers.apple` (and as `mobileOffers.appStoreOfferId` when there is one). No offer signing
+is involved. Setup: <https://betterrewards.network/docs/connect-app-store>.
 
 ## App Store Connect API
 

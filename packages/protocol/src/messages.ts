@@ -117,7 +117,7 @@ export const upsertProductSchema = z
   .strict();
 export type UpsertProduct = z.infer<typeof upsertProductSchema>;
 
-export const billingProviderSchema = z.enum(["stripe", "apple_iap", "google_play", "revenuecat"]);
+export const billingProviderSchema = z.enum(["stripe", "app_store", "google_play", "revenuecat"]);
 export type BillingProvider = z.infer<typeof billingProviderSchema>;
 
 /** Platforms a billing provider actually covers. Add mac/windows here when supported. */
@@ -195,7 +195,7 @@ export const listingSchema = z
     /** Customer discount through the partner's Stripe promotion code, basis points. */
     discountBps: z.number().int().min(1).max(10_000).nullable(),
     /** Whether this program configures an Apple App Store promotional offer for referred buyers. */
-    appleOffer: z.boolean(),
+    appStoreOffer: z.boolean(),
     /** Whether this program configures a Google Play offer for referred buyers. */
     googlePlayOffer: z.boolean(),
     /** The landing page partners send traffic to (its domain is verified by the network). */

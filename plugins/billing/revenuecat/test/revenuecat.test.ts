@@ -18,16 +18,16 @@ const CLK = "clk_0123456789abcdef0123456789abcdef";
 
 describe("@betterrewards/revenuecat", () => {
   it("verifies Authorization header in both Bearer and raw forms", () => {
-    const reqBearer = new Request("https://rewards.example.com/api/webhooks/revenuecat", {
+    const reqBearer = new Request("https://rewards.example.com/api/webhooks/billing/revenuecat", {
       headers: { authorization: "Bearer rc_secret_123" },
     });
-    const reqRaw = new Request("https://rewards.example.com/api/webhooks/revenuecat", {
+    const reqRaw = new Request("https://rewards.example.com/api/webhooks/billing/revenuecat", {
       headers: { authorization: "rc_secret_123" },
     });
-    const reqBad = new Request("https://rewards.example.com/api/webhooks/revenuecat", {
+    const reqBad = new Request("https://rewards.example.com/api/webhooks/billing/revenuecat", {
       headers: { authorization: "Bearer wrong_secret" },
     });
-    const reqEmpty = new Request("https://rewards.example.com/api/webhooks/revenuecat");
+    const reqEmpty = new Request("https://rewards.example.com/api/webhooks/billing/revenuecat");
 
     expect(verifyRevenueCatAuthHeader(reqBearer, "rc_secret_123")).toBe(true);
     expect(verifyRevenueCatAuthHeader(reqRaw, "rc_secret_123")).toBe(true);

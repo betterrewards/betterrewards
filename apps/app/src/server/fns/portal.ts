@@ -367,7 +367,7 @@ export const getJoinPage = createServerFn({ method: "GET" })
         destinationUrl: programs.destinationUrl,
         discountBps: programs.discountBps,
         couponId: programs.couponId,
-        appleOfferId: programs.appleOfferId,
+        appStoreOfferId: programs.appStoreOfferId,
         googlePlayOfferId: programs.googlePlayOfferId,
         description: programs.description,
         status: programs.status,
@@ -395,7 +395,12 @@ export const getJoinPage = createServerFn({ method: "GET" })
       priceContext.prices,
       priceContext.eligibleByProgram.get(program.id) ?? [],
     );
-    const { couponId: _coupon, appleOfferId: _apple, googlePlayOfferId: _play, ...shown } = program;
+    const {
+      couponId: _coupon,
+      appStoreOfferId: _apple,
+      googlePlayOfferId: _play,
+      ...shown
+    } = program;
     return {
       // A discount nothing can give yet is not promised (see discount-live).
       program: { ...shown, discountBps: shownDiscountBps(program, liveDiscounts) },

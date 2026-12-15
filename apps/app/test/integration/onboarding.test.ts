@@ -164,7 +164,7 @@ describe("product and partner onboarding flows", () => {
     expect(ready).toMatchObject({
       billingProviders: {
         stripe: false,
-        apple_iap: false,
+        app_store: false,
         google_play: false,
         revenuecat: false,
       },
@@ -174,11 +174,11 @@ describe("product and partner onboarding flows", () => {
       launchReady: false,
     });
 
-    // Mobile-only billing (Apple IAP or Google Play) needs no Stripe or web snippet, but a saved
+    // Mobile-only billing (App Store or Google Play) needs no Stripe or web snippet, but a saved
     // config alone is not "ready": a store event must arrive and one purchase must carry a
     // click (the wizard's test code), or partners would be told their links work when not.
     await db.insert(billingProviderConfigs).values({
-      provider: "apple_iap",
+      provider: "app_store",
       enabled: true,
       mode: "sandbox",
       config: { bundleId: "com.acme.ios" },
@@ -186,7 +186,7 @@ describe("product and partner onboarding flows", () => {
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
       billingProviders: {
         stripe: false,
-        apple_iap: true,
+        app_store: true,
         google_play: false,
         revenuecat: false,
       },
@@ -196,7 +196,7 @@ describe("product and partner onboarding flows", () => {
     });
     await db.insert(billingEvents).values({
       id: "apple:test-event",
-      provider: "apple_iap",
+      provider: "app_store",
       eventType: "TEST",
       environment: "Sandbox",
       status: "processed",
@@ -220,7 +220,7 @@ describe("product and partner onboarding flows", () => {
     });
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
       billingProviders: {
-        apple_iap: true,
+        app_store: true,
         google_play: true,
       },
       billingDone: true,
@@ -229,7 +229,7 @@ describe("product and partner onboarding flows", () => {
     await db.delete(billingProviderConfigs);
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
       billingProviders: {
-        apple_iap: false,
+        app_store: false,
         google_play: false,
         revenuecat: false,
       },

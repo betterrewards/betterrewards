@@ -13,7 +13,7 @@ import {
   type VerifiedAppleNotification,
   verifyAppleNotificationV2,
   verifyAppleTransactionJws,
-} from "@betterrewards/apple-iap";
+} from "@betterrewards/app-store";
 import { eq } from "drizzle-orm";
 import type { Database } from "../../../db/index";
 import { clicks } from "../../../db/schema/index";
@@ -25,9 +25,9 @@ import {
   verifyAndBindConversionAttribution,
 } from "../../mobile-attribution";
 import {
-  type AppleIapEnv,
-  type AppleIapResolvedConfig,
-  readAppleIapConfig,
+  type AppStoreEnv,
+  type AppStoreResolvedConfig,
+  readAppStoreConfig,
   touchAppleLastSyncedAt,
 } from "./config";
 import {
@@ -96,7 +96,7 @@ async function resolveAppleAttribution(
 }
 
 function createConfiguredAppleClient(
-  cfg: AppleIapResolvedConfig,
+  cfg: AppStoreResolvedConfig,
   override?: AppleAppStoreClient,
   fetchImpl?: typeof fetch,
 ): AppleAppStoreClient | null {
@@ -163,7 +163,7 @@ async function translateAppleNotification(input: {
   if (action === "test") {
     return {
       kind: "test",
-      provider: "apple_iap",
+      provider: "app_store",
       eventId: input.eventId,
       eventType: notification.notificationType,
       environment: input.environment,
@@ -179,7 +179,7 @@ async function translateAppleNotification(input: {
     if (!transaction) {
       return {
         kind: "ignored",
-        provider: "apple_iap",
+        provider: "app_store",
         eventId: input.eventId,
         eventType: notification.notificationType,
         environment: input.environment,
@@ -189,7 +189,7 @@ async function translateAppleNotification(input: {
     if (transaction.inAppOwnershipType === "FAMILY_SHARED") {
       return {
         kind: "ignored",
-        provider: "apple_iap",
+        provider: "app_store",
         eventId: input.eventId,
         eventType: notification.notificationType,
         environment: input.environment,
@@ -203,7 +203,7 @@ async function translateAppleNotification(input: {
     const customerKey = appleCustomerKey(transaction.originalTransactionId);
     return {
       kind: "transaction.succeeded",
-      provider: "apple_iap",
+      provider: "app_store",
       eventId: input.eventId,
       eventType: notification.notificationType,
       environment: input.environment,
@@ -230,7 +230,7 @@ async function translateAppleNotification(input: {
     if (!transaction) {
       return {
         kind: "ignored",
-        provider: "apple_iap",
+        provider: "app_store",
         eventId: input.eventId,
         eventType: notification.notificationType,
         environment: input.environment,
@@ -239,7 +239,7 @@ async function translateAppleNotification(input: {
     }
     return {
       kind: "transaction.refunded",
-      provider: "apple_iap",
+      provider: "app_store",
       eventId: input.eventId,
       eventType: notification.notificationType,
       environment: input.environment,
@@ -256,7 +256,7 @@ async function translateAppleNotification(input: {
     if (!transaction) {
       return {
         kind: "ignored",
-        provider: "apple_iap",
+        provider: "app_store",
         eventId: input.eventId,
         eventType: notification.notificationType,
         environment: input.environment,
@@ -265,7 +265,7 @@ async function translateAppleNotification(input: {
     }
     return {
       kind: "transaction.refund_reversed",
-      provider: "apple_iap",
+      provider: "app_store",
       eventId: input.eventId,
       eventType: notification.notificationType,
       environment: input.environment,
@@ -279,7 +279,7 @@ async function translateAppleNotification(input: {
     if (!originalTransactionId) {
       return {
         kind: "ignored",
-        provider: "apple_iap",
+        provider: "app_store",
         eventId: input.eventId,
         eventType: notification.notificationType,
         environment: input.environment,
@@ -288,7 +288,7 @@ async function translateAppleNotification(input: {
     }
     return {
       kind: "subscription.expired",
-      provider: "apple_iap",
+      provider: "app_store",
       eventId: input.eventId,
       eventType: notification.notificationType,
       environment: input.environment,
@@ -304,7 +304,7 @@ async function translateAppleNotification(input: {
 
   return {
     kind: "ignored",
-    provider: "apple_iap",
+    provider: "app_store",
     eventId: input.eventId,
     eventType: notification.notificationType,
     environment: input.environment,
@@ -330,7 +330,7 @@ export type ReportAppleConversionResult =
     };
 
 /**
- * Primary Apple App Store IAP ingestion path (`POST /api/track/conversion` with `platform: "ios"`).
+ * Primary App Store ingestion path (`POST /api/track/conversion` with `platform: "ios"`).
  *
  * Fetches the Apple-signed `signedTransactionInfo` JWS directly from Apple's `Get Transaction Info`
  * API, verifies the Apple Root CA `x5c` certificate chain, optionally verifies and binds an inline
@@ -342,7 +342,7 @@ export async function reportAppleConversion(input: {
   attributionId?: string;
   externalAccountId?: string;
   db: Database;
-  env: AppleIapEnv;
+  env: AppStoreEnv;
   jobs: JobSender;
   now?: () => Date;
   client?: AppleAppStoreClient;
@@ -351,14 +351,14 @@ export async function reportAppleConversion(input: {
   trustedRootFingerprints?: readonly string[];
   skipDateCheck?: boolean;
 }): Promise<ReportAppleConversionResult> {
-  const cfg = await readAppleIapConfig(input.db, input.env);
+  const cfg = await readAppStoreConfig(input.db, input.env);
   const client = createConfiguredAppleClient(cfg, input.client, input.fetch);
   if (!cfg.enabled || !cfg.bundleId || !client) {
     return {
       ok: false,
       status: 503,
       code: "not_configured",
-      message: "Apple App Store IAP is not configured",
+      message: "App Store is not configured",
     };
   }
 
@@ -435,7 +435,7 @@ export async function reportAppleConversion(input: {
   if (action === "ignore") {
     canonical = {
       kind: "ignored",
-      provider: "apple_iap",
+      provider: "app_store",
       eventId,
       eventType,
       environment,
@@ -446,7 +446,7 @@ export async function reportAppleConversion(input: {
   } else if (action === "reversal") {
     canonical = {
       kind: "transaction.refunded",
-      provider: "apple_iap",
+      provider: "app_store",
       eventId,
       eventType,
       environment,
@@ -467,7 +467,7 @@ export async function reportAppleConversion(input: {
     const customerKey = appleCustomerKey(transaction.originalTransactionId);
     canonical = {
       kind: "transaction.succeeded",
-      provider: "apple_iap",
+      provider: "app_store",
       eventId,
       eventType,
       environment,
@@ -520,7 +520,7 @@ export type SyncAppleHistoryResult = {
  */
 export async function syncAppleNotificationHistory(input: {
   db: Database;
-  env: AppleIapEnv;
+  env: AppStoreEnv;
   jobs: JobSender;
   now?: () => Date;
   client?: AppleAppStoreClient;
@@ -531,7 +531,7 @@ export async function syncAppleNotificationHistory(input: {
   trustedRootFingerprints?: readonly string[];
   skipDateCheck?: boolean;
 }): Promise<SyncAppleHistoryResult> {
-  const cfg = await readAppleIapConfig(input.db, input.env);
+  const cfg = await readAppStoreConfig(input.db, input.env);
   const client = createConfiguredAppleClient(cfg, input.client, input.fetch);
   if (!cfg.enabled || !cfg.bundleId || !client) {
     return {
@@ -600,7 +600,7 @@ export async function syncAppleNotificationHistory(input: {
         else processed += 1;
       } catch (error) {
         failed += 1;
-        console.error("[apple-iap] failed to process historical notification", error);
+        console.error("[app-store] failed to process historical notification", error);
       }
     }
     if (!res.hasMore || !res.paginationToken) break;
@@ -627,22 +627,22 @@ export async function syncAppleNotificationHistory(input: {
 }
 
 /**
- * Optional real-time App Store Server Notifications V2 webhook handler (`POST /api/webhooks/apple`).
+ * Optional real-time App Store Server Notifications V2 webhook handler (`POST /api/webhooks/billing/app_store`).
  * Verifies the Apple-signed `signedPayload` JWS against Apple Root CA G3/G2 and projects it
  * through the exact same canonical pipeline as `syncAppleNotificationHistory`.
  */
 export async function ingestAppleWebhook(input: {
   request: Request;
   db: Database;
-  env: AppleIapEnv;
+  env: AppStoreEnv;
   jobs: JobSender;
   now?: () => Date;
   trustedRootFingerprints?: readonly string[];
   skipDateCheck?: boolean;
 }): Promise<Response> {
-  const cfg = await readAppleIapConfig(input.db, input.env);
+  const cfg = await readAppStoreConfig(input.db, input.env);
   if (!cfg.enabled || !cfg.bundleId) {
-    return errorResponse(503, "not_configured", "Apple App Store IAP is not configured");
+    return errorResponse(503, "not_configured", "App Store is not configured");
   }
 
   let rawBody: string;

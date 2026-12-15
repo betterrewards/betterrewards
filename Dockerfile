@@ -17,7 +17,7 @@ COPY packages/protocol/package.json packages/protocol/
 COPY plugins/clients/web/package.json plugins/clients/web/
 COPY plugins/clients/expo/package.json plugins/clients/expo/
 COPY plugins/billing/stripe/package.json plugins/billing/stripe/
-COPY plugins/billing/apple-iap/package.json plugins/billing/apple-iap/
+COPY plugins/billing/app-store/package.json plugins/billing/app-store/
 COPY plugins/billing/google-play/package.json plugins/billing/google-play/
 COPY plugins/billing/revenuecat/package.json plugins/billing/revenuecat/
 RUN pnpm install --frozen-lockfile

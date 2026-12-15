@@ -112,7 +112,7 @@ function AdminLayout() {
               includes: [
                 "/admin/stripe",
                 "/admin/revenuecat",
-                "/admin/apple",
+                "/admin/app-store",
                 "/admin/google-play",
                 "/admin/install",
                 "/admin/webhooks",

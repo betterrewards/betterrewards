@@ -6,36 +6,36 @@ import {
   createAppleAppStoreClient,
   verifyAppleNotificationV2,
   verifyAppleTransactionJws,
-} from "../../plugins/billing/apple-iap/src/index";
+} from "../../plugins/billing/app-store/src/index";
 
 // Real Apple App Store Server API Sandbox regression test
 // (https://api.storekit-sandbox.itunes.apple.com).
 //
 // Required env vars:
-//   APPLE_IAP_KEY_ID          - 10-char Key ID of the App Store Connect API (Team) key
-//   APPLE_IAP_ISSUER_ID       - App Store Connect Issuer ID (UUID)
-//   APPLE_IAP_BUNDLE_ID       - iOS App Bundle ID (e.g. com.example.app)
-//   APPLE_IAP_PRIVATE_KEY     - PEM contents of .p8 key (supports literal \n)
-//     (or APPLE_IAP_PRIVATE_KEY_FILE - path to local .p8 file)
+//   APP_STORE_KEY_ID          - 10-char Key ID of the App Store Connect API (Team) key
+//   APP_STORE_ISSUER_ID       - App Store Connect Issuer ID (UUID)
+//   APP_STORE_BUNDLE_ID       - iOS App Bundle ID (e.g. com.example.app)
+//   APP_STORE_PRIVATE_KEY     - PEM contents of .p8 key (supports literal \n)
+//     (or APP_STORE_PRIVATE_KEY_FILE - path to local .p8 file)
 //
 // Optional env vars:
-//   APPLE_IAP_TEST_TRANSACTION_ID  - a real Sandbox transactionId to verify getTransactionInfo()
+//   APP_STORE_TEST_TRANSACTION_ID  - a real Sandbox transactionId to verify getTransactionInfo()
 
 describe("apple sandbox checks", () => {
   let client: ReturnType<typeof createAppleAppStoreClient>;
   let bundleId: string;
   beforeAll(async () => {
-    const keyId = process.env.APPLE_IAP_KEY_ID?.trim();
-    const issuerId = process.env.APPLE_IAP_ISSUER_ID?.trim();
-    bundleId = process.env.APPLE_IAP_BUNDLE_ID?.trim() ?? "";
-    const privateKeyFile = process.env.APPLE_IAP_PRIVATE_KEY_FILE?.trim();
+    const keyId = process.env.APP_STORE_KEY_ID?.trim();
+    const issuerId = process.env.APP_STORE_ISSUER_ID?.trim();
+    bundleId = process.env.APP_STORE_BUNDLE_ID?.trim() ?? "";
+    const privateKeyFile = process.env.APP_STORE_PRIVATE_KEY_FILE?.trim();
     const privateKeyPem =
-      process.env.APPLE_IAP_PRIVATE_KEY?.trim() ||
+      process.env.APP_STORE_PRIVATE_KEY?.trim() ||
       (privateKeyFile ? fs.readFileSync(privateKeyFile, "utf8").trim() : "");
 
     if (!keyId || !issuerId || !bundleId || !privateKeyPem) {
       throw new Error(
-        "Set APPLE_IAP_KEY_ID, APPLE_IAP_ISSUER_ID, APPLE_IAP_BUNDLE_ID, and APPLE_IAP_PRIVATE_KEY (or APPLE_IAP_PRIVATE_KEY_FILE)",
+        "Set APP_STORE_KEY_ID, APP_STORE_ISSUER_ID, APP_STORE_BUNDLE_ID, and APP_STORE_PRIVATE_KEY (or APP_STORE_PRIVATE_KEY_FILE)",
       );
     }
 
@@ -87,10 +87,10 @@ describe("apple sandbox checks", () => {
     }
     expect(verified.every(({ notification }) => notification.notificationUUID)).toBe(true);
   });
-  it.skipIf(!process.env.APPLE_IAP_TEST_TRANSACTION_ID?.trim())(
+  it.skipIf(!process.env.APP_STORE_TEST_TRANSACTION_ID?.trim())(
     "verifies a sandbox transaction when one is configured",
     async () => {
-      const txId = process.env.APPLE_IAP_TEST_TRANSACTION_ID?.trim() ?? "";
+      const txId = process.env.APP_STORE_TEST_TRANSACTION_ID?.trim() ?? "";
       console.info(`[apple-e2e] 3. Fetching and verifying sandbox transaction ${txId}...`);
       const { signedTransactionInfo } = await client.getTransactionInfo(txId);
       const tx = verifyAppleTransactionJws(signedTransactionInfo);

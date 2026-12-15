@@ -159,7 +159,7 @@ describe("one store payment through two integrations", () => {
   });
 
   it("App Store purchases are matched the same way", async () => {
-    await apply(paid("apple_iap", "apple:2000000123456789", "apple:orig_e"));
+    await apply(paid("app_store", "apple:2000000123456789", "apple:orig_e"));
     expect(await apply(paid("revenuecat", "rc:2000000123456789", "rc:orig_e"))).toMatchObject({
       outcome: { result: "skipped", reason: "earned_through_another_integration" },
     });
@@ -249,10 +249,10 @@ describe("one store payment through two integrations", () => {
     ).toMatchObject({ result: "reversed", amount: -300 });
   });
 
-  it("Apple IAP and RevenueCat APP_STORE share the same referral across initial purchase and renewal", async () => {
+  it("App Store and RevenueCat APP_STORE share the same referral across initial purchase and renewal", async () => {
     expect(
       await apply(
-        paid("apple_iap", "apple:2000000888000001", "apple:2000000888000001", {
+        paid("app_store", "apple:2000000888000001", "apple:2000000888000001", {
           candidateCustomerKeys: ["apple:2000000888000001", "rc:2000000888000001"],
         }),
       ),

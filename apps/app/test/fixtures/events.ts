@@ -1,4 +1,4 @@
-import type { TestAppleChain } from "../../../../plugins/billing/apple-iap/test/x509-helper";
+import type { TestAppleChain } from "../../../../plugins/billing/app-store/test/x509-helper";
 
 /**
  * Event builders for the provider integration suites: each carries the fields a real

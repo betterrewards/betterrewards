@@ -612,13 +612,13 @@ export function createBetterRewardsClient(
       const productId = params?.productId?.trim();
       if (platform === "ios") {
         const forProduct = productId
-          ? offers?.apple?.find((offer) => offer.productId === productId)?.referralProductId
+          ? offers?.appStore?.find((offer) => offer.productId === productId)?.referralProductId
           : undefined;
         return {
           platform: "ios",
           clickId,
           referral,
-          offerId: params?.offerId ?? forProduct ?? offers?.appleOfferId ?? null,
+          offerId: params?.offerId ?? forProduct ?? offers?.appStoreOfferId ?? null,
         };
       }
 

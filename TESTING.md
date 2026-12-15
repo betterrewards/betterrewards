@@ -27,7 +27,7 @@ screenshot and a video in the HTML report (`playwright-report/`), uploaded by CI
 - **The sandbox projects are one lifecycle each** (`test.describe.serial`): Stripe test
   clocks and RevenueCat's renewal clock drive a single real history, phase by phase.
 - The App Store and Google Play lifecycles need a human buying on a device while the
-  script follows the store, so they are interactive harnesses (`scripts/e2e-apple`,
+  script follows the store, so they are interactive harnesses (`scripts/e2e-app-store`,
   `scripts/e2e-google-play`, run with tsx) on the same typed helpers
   (`e2e/support/harness.ts`).
 

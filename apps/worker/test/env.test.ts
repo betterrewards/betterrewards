@@ -23,7 +23,7 @@ describe("parseWorkerEnv", () => {
       env.PROGRAM_SWEEP_CRON,
       env.PAYOUT_SCHEDULE_CRON,
       env.PAYOUT_SYNC_CRON,
-      env.APPLE_IAP_SYNC_CRON,
+      env.APP_STORE_SYNC_CRON,
       env.GOOGLE_PLAY_SYNC_CRON,
       env.EXCHANGE_RATES_CRON,
       env.STORE_INFO_SYNC_CRON,
@@ -47,8 +47,8 @@ describe("parseWorkerEnv", () => {
     const env = parseWorkerEnv({
       ...base,
       PREVIOUS_AUTH_SECRET: "p".repeat(32),
-      APPLE_IAP_BUNDLE_ID: "com.acme.app",
-      APPLE_IAP_MODE: "live",
+      APP_STORE_BUNDLE_ID: "com.acme.app",
+      APP_STORE_MODE: "live",
       GOOGLE_PLAY_PACKAGE_NAME: "com.acme.android",
       REVENUECAT_WEBHOOK_SECRET: "rc_wh_secret",
       PAYPAL_CLIENT_ID: "pp_id",
@@ -58,8 +58,8 @@ describe("parseWorkerEnv", () => {
       WISE_MODE: "",
     });
     expect(env.PREVIOUS_AUTH_SECRET).toBe("p".repeat(32));
-    expect(env.APPLE_IAP_BUNDLE_ID).toBe("com.acme.app");
-    expect(env.APPLE_IAP_MODE).toBe("live");
+    expect(env.APP_STORE_BUNDLE_ID).toBe("com.acme.app");
+    expect(env.APP_STORE_MODE).toBe("live");
     expect(env.GOOGLE_PLAY_PACKAGE_NAME).toBe("com.acme.android");
     expect(env.REVENUECAT_WEBHOOK_SECRET).toBe("rc_wh_secret");
     expect(env.PAYPAL_CLIENT_ID).toBe("pp_id");

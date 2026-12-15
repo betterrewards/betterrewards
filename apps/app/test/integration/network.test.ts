@@ -404,7 +404,7 @@ describe("network connection (instance side)", () => {
         programId: listedProgram,
         rate: { type: "percent", bps: 2000 },
         attributionWindowDays: 60,
-        appleOffer: false,
+        appStoreOffer: false,
         googlePlayOffer: false,
       }),
     ]);
@@ -433,7 +433,7 @@ describe("network connection (instance side)", () => {
     // Enabling billing & payout providers updates the capabilities hash and syncs immediately.
     await db.insert(billingProviderConfigs).values([
       {
-        provider: "apple_iap",
+        provider: "app_store",
         enabled: true,
         mode: "live",
         config: { bundleId: "com.acme.ios" },
@@ -465,7 +465,7 @@ describe("network connection (instance side)", () => {
     expect(network.state.capabilities).toEqual({
       billing: [
         {
-          provider: "apple_iap",
+          provider: "app_store",
           mode: "live",
           verified: true,
           platforms: ["ios"],

@@ -627,7 +627,7 @@ export async function listingsToPublish(db: Database, at = new Date()): Promise<
     attributionWindowDays: program.attributionWindowDays,
     // Only a discount checkout can give is listed (see discount-live).
     discountBps: shownDiscountBps(program, liveDiscounts),
-    appleOffer: Boolean(program.appleOfferId?.trim()),
+    appStoreOffer: Boolean(program.appStoreOfferId?.trim()),
     googlePlayOffer: Boolean(program.googlePlayOfferId?.trim()),
     landingUrl: program.destinationUrl,
   }));

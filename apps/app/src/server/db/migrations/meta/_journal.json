@@ -239,6 +239,13 @@
       "when": 1797812922061,
       "tag": "0033_account_binding_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797899322061,
+      "tag": "0034_app_store_provider",
+      "breakpoints": true
     }
   ]
 }

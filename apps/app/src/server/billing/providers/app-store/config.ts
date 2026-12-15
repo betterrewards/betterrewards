@@ -1,4 +1,4 @@
-import type { AppleIapEnv } from "./env";
+import type { AppStoreEnv } from "./env";
 import {
   AppleAppStoreApiError,
   type AppleEnvironment,
@@ -6,7 +6,7 @@ import {
   createAppleAppStoreClient,
   createAppStoreConnectClient,
   normalizePem,
-} from "@betterrewards/apple-iap";
+} from "@betterrewards/app-store";
 import type { Database } from "../../../db/index";
 import {
   assertNotManagedByEnvironment,
@@ -22,11 +22,11 @@ import { ServiceError } from "../../../services/errors";
 // history) and App Store Connect API requests (subscriptions, introductory offers, the
 // notification URL).
 
-const store = providerConfigStore("billing", "apple_iap");
+const store = providerConfigStore("billing", "app_store");
 
 export type BillingMode = ProviderMode;
 
-export type { AppleIapEnv };
+export type { AppStoreEnv };
 
 /** An App Store Connect API Team key. */
 export type AppStoreConnectKey = {
@@ -35,8 +35,8 @@ export type AppStoreConnectKey = {
   privateKeyPem: string;
 };
 
-export type AppleIapResolvedConfig = {
-  provider: "apple_iap";
+export type AppStoreResolvedConfig = {
+  provider: "app_store";
   enabled: boolean;
   mode: BillingMode;
   environment: AppleEnvironment;
@@ -50,7 +50,7 @@ export type AppleIapResolvedConfig = {
   lastSyncedAt: string | null;
 };
 
-export type AppleIapPublicView = {
+export type AppStorePublicView = {
   enabled: boolean;
   configured: boolean;
   mode: BillingMode;
@@ -69,12 +69,12 @@ function toAppleEnvironment(mode: BillingMode): AppleEnvironment {
   return mode === "live" ? "Production" : "Sandbox";
 }
 
-function hasEnvAppleConfig(env: AppleIapEnv): boolean {
+function hasEnvAppleConfig(env: AppStoreEnv): boolean {
   return Boolean(
-    env.APPLE_IAP_BUNDLE_ID ||
-    env.APPLE_IAP_KEY_ID ||
-    env.APPLE_IAP_ISSUER_ID ||
-    env.APPLE_IAP_PRIVATE_KEY,
+    env.APP_STORE_BUNDLE_ID ||
+    env.APP_STORE_KEY_ID ||
+    env.APP_STORE_ISSUER_ID ||
+    env.APP_STORE_PRIVATE_KEY,
   );
 }
 
@@ -87,24 +87,24 @@ function completeKey(
 }
 
 /** Reads effective Apple App Store config; environment variables take precedence over DB. */
-export async function readAppleIapConfig(
+export async function readAppStoreConfig(
   db: Database,
-  env: AppleIapEnv,
-): Promise<AppleIapResolvedConfig> {
+  env: AppStoreEnv,
+): Promise<AppStoreResolvedConfig> {
   const row = await store.read(db, env);
   const dbLastSyncedAt = row ? configString(row.config, "lastSyncedAt") : null;
 
   if (hasEnvAppleConfig(env)) {
-    const mode: BillingMode = env.APPLE_IAP_MODE ?? "sandbox";
-    const bundleId = env.APPLE_IAP_BUNDLE_ID ?? null;
-    const keyId = env.APPLE_IAP_KEY_ID ?? null;
-    const issuerId = env.APPLE_IAP_ISSUER_ID ?? null;
-    const privateKeyPem = env.APPLE_IAP_PRIVATE_KEY
-      ? normalizePem(env.APPLE_IAP_PRIVATE_KEY)
+    const mode: BillingMode = env.APP_STORE_MODE ?? "sandbox";
+    const bundleId = env.APP_STORE_BUNDLE_ID ?? null;
+    const keyId = env.APP_STORE_KEY_ID ?? null;
+    const issuerId = env.APP_STORE_ISSUER_ID ?? null;
+    const privateKeyPem = env.APP_STORE_PRIVATE_KEY
+      ? normalizePem(env.APP_STORE_PRIVATE_KEY)
       : null;
     const key = completeKey(keyId, issuerId, privateKeyPem);
     return {
-      provider: "apple_iap",
+      provider: "app_store",
       enabled: Boolean(bundleId && key),
       mode,
       environment: toAppleEnvironment(mode),
@@ -120,7 +120,7 @@ export async function readAppleIapConfig(
 
   if (!row) {
     return {
-      provider: "apple_iap",
+      provider: "app_store",
       enabled: false,
       mode: "sandbox",
       environment: "Sandbox",
@@ -143,7 +143,7 @@ export async function readAppleIapConfig(
   const key = completeKey(keyId, issuerId, privateKeyPem);
 
   return {
-    provider: "apple_iap",
+    provider: "app_store",
     enabled: row.enabled && Boolean(bundleId && key),
     mode,
     environment: toAppleEnvironment(mode),
@@ -157,12 +157,12 @@ export async function readAppleIapConfig(
   };
 }
 
-export async function getAppleIapPublicView(
+export async function getAppStorePublicView(
   db: Database,
-  env: AppleIapEnv,
+  env: AppStoreEnv,
   appUrl: string,
-): Promise<AppleIapPublicView> {
-  const cfg = await readAppleIapConfig(db, env);
+): Promise<AppStorePublicView> {
+  const cfg = await readAppStoreConfig(db, env);
   return {
     enabled: cfg.enabled,
     configured: Boolean(cfg.bundleId),
@@ -175,13 +175,13 @@ export async function getAppleIapPublicView(
     hasPrivateKey: Boolean(cfg.privateKeyPem),
     lastSyncedAt: cfg.lastSyncedAt,
     reportConversionUrl: new URL("/api/track/conversion", appUrl).toString(),
-    webhookUrl: billingWebhookUrl(appUrl, "apple_iap"),
+    webhookUrl: billingWebhookUrl(appUrl, "app_store"),
   };
 }
 
-export async function saveAppleIapConfig(
+export async function saveAppStoreConfig(
   db: Database,
-  env: AppleIapEnv,
+  env: AppStoreEnv,
   input: {
     enabled: boolean;
     mode: BillingMode;
@@ -193,7 +193,7 @@ export async function saveAppleIapConfig(
   },
 ): Promise<void> {
   assertNotManagedByEnvironment(hasEnvAppleConfig(env), "Apple App Store");
-  const existing = await readAppleIapConfig(db, env);
+  const existing = await readAppStoreConfig(db, env);
   const bundleId =
     input.bundleId !== undefined ? input.bundleId?.trim() || null : existing.bundleId;
   const keyId = input.keyId !== undefined ? input.keyId?.trim() || null : existing.keyId;
@@ -236,9 +236,9 @@ export async function saveAppleIapConfig(
   });
 }
 
-export async function disconnectAppleIapConfig(
+export async function disconnectAppStoreConfig(
   db: Database,
-  env: AppleIapEnv,
+  env: AppStoreEnv,
   actorUserId: string,
 ): Promise<void> {
   assertNotManagedByEnvironment(hasEnvAppleConfig(env), "Apple App Store");
@@ -260,12 +260,12 @@ export type AppleConnectionTestResult = {
  * Verifies the App Store Connect API key with both APIs it is used for: the App Store Server API
  * (purchases) and the App Store Connect API (the app, its subscriptions and offers).
  */
-export async function testAppleIapConnection(
+export async function testAppStoreConnection(
   db: Database,
-  env: AppleIapEnv,
+  env: AppStoreEnv,
   options: { fetch?: typeof fetch } = {},
 ): Promise<AppleConnectionTestResult> {
-  const cfg = await readAppleIapConfig(db, env);
+  const cfg = await readAppStoreConfig(db, env);
   if (!cfg.bundleId || !cfg.key) {
     throw new ServiceError(
       "apple_api_not_configured",

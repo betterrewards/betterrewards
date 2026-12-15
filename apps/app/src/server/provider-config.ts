@@ -78,7 +78,7 @@ export type ProviderConfigStore = {
 
 type ProviderName<K extends ProviderKind> = (typeof KINDS)[K]["table"]["$inferInsert"]["provider"];
 
-/** The stored settings of one provider, e.g. `providerConfigStore("billing", "apple_iap")`. */
+/** The stored settings of one provider, e.g. `providerConfigStore("billing", "app_store")`. */
 export function providerConfigStore<K extends ProviderKind>(
   kind: K,
   provider: ProviderName<K>,

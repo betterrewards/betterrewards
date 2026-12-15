@@ -5,16 +5,16 @@ import { providerConfigStore } from "../../../provider-config";
 import { QUEUES } from "../../../queue";
 import { importStoreCatalog } from "../../../services/store-catalog";
 import { listBillingEvents } from "../../events";
-import { appleIapConfigInput } from "./schema";
+import { appStoreConfigInput } from "./schema";
 import { configSave } from "../../../provider-admin";
 import type { BillingConnector } from "../../connector";
 import {
-  type AppleIapEnv,
-  disconnectAppleIapConfig,
-  getAppleIapPublicView,
-  readAppleIapConfig,
-  saveAppleIapConfig,
-  testAppleIapConnection,
+  type AppStoreEnv,
+  disconnectAppStoreConfig,
+  getAppStorePublicView,
+  readAppStoreConfig,
+  saveAppStoreConfig,
+  testAppStoreConnection,
 } from "./config";
 import { ingestAppleWebhook, reportAppleConversion, syncAppleNotificationHistory } from "./process";
 import { type AppleNotificationCheck, checkAppleNotificationUrls } from "./setup";
@@ -34,36 +34,36 @@ const iosConversionSchema = z.object({
   externalAccountId: z.string().trim().min(1).max(128).optional(),
 });
 
-export const appleIapConnector = {
-  ...billingProviderInfo("apple_iap"),
+export const appStoreConnector = {
+  ...billingProviderInfo("app_store"),
   async connection(db, env) {
     if (!env) {
-      const state = await providerConfigStore("billing", "apple_iap").readState(db);
+      const state = await providerConfigStore("billing", "app_store").readState(db);
       return { connected: state?.enabled ?? false, verified: true, mode: state?.mode ?? "sandbox" };
     }
-    const config = await readAppleIapConfig(db, env);
+    const config = await readAppStoreConfig(db, env);
     return { connected: config.enabled, verified: true, mode: config.mode };
   },
   admin: {
-    view: ({ db, env, appUrl }) => getAppleIapPublicView(db, env, appUrl),
-    save: configSave(appleIapConfigInput, async ({ db, env, appUrl }, input, actorUserId) => {
-      await saveAppleIapConfig(db, env, { ...input, actorUserId });
-      const cfg = await readAppleIapConfig(db, env);
+    view: ({ db, env, appUrl }) => getAppStorePublicView(db, env, appUrl),
+    save: configSave(appStoreConfigInput, async ({ db, env, appUrl }, input, actorUserId) => {
+      await saveAppStoreConfig(db, env, { ...input, actorUserId });
+      const cfg = await readAppStoreConfig(db, env);
       let notifications: AppleNotificationCheck | null = null;
       if (cfg.key && cfg.bundleId && cfg.enabled) {
         // Best effort, like Stripe's: the catalog is ready when the owner sets up a program, and
         // the owner hears if Apple keeps no notification history (read only: their URLs stay).
         const api = await appleStore.open(db, env);
-        if (api) await importStoreCatalog(db, { apple_iap: api }, actorUserId).catch(() => null);
+        if (api) await importStoreCatalog(db, { app_store: api }, actorUserId).catch(() => null);
         notifications = await checkAppleNotificationUrls(db, env, appUrl).catch(() => null);
       }
       return { ok: true as const, notifications };
     }),
-    disconnect: ({ db, env }, actorUserId) => disconnectAppleIapConfig(db, env, actorUserId),
-    test: ({ db, env }) => testAppleIapConnection(db, env),
+    disconnect: ({ db, env }, actorUserId) => disconnectAppStoreConfig(db, env, actorUserId),
+    test: ({ db, env }) => testAppStoreConnection(db, env),
   },
   events: {
-    list: (db, limit) => listBillingEvents(db, "apple_iap", limit),
+    list: (db, limit) => listBillingEvents(db, "app_store", limit),
   },
   store: appleStore,
   webhook: {
@@ -108,7 +108,7 @@ export const appleIapConnector = {
     },
   },
   sync: {
-    queue: QUEUES.appleIapSync,
+    queue: QUEUES.appStoreSync,
     run: (deps) =>
       syncAppleNotificationHistory({
         db: deps.db,
@@ -118,4 +118,4 @@ export const appleIapConnector = {
         now: deps.now,
       }),
   },
-} satisfies BillingConnector<AppleIapEnv>;
+} satisfies BillingConnector<AppStoreEnv>;

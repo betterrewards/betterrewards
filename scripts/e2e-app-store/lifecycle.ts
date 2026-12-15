@@ -25,7 +25,7 @@ import {
   createAppleAppStoreClient,
   verifyAppleNotificationV2,
   verifyAppleTransactionJws,
-} from "../../plugins/billing/apple-iap/src/index";
+} from "../../plugins/billing/app-store/src/index";
 
 // App Store lifecycle against the real app, run by lifecycle.sh. A tester buys a subscription in
 // the app's TestFlight build (the sandbox environment) while it runs. Apple has no pull
@@ -65,7 +65,7 @@ const FOLLOWUP = process.env.LIFECYCLE_MODE === "followup";
 const RECORD_EVENTS = process.env.RECORD_EVENTS ?? "";
 const RECORD_APPLE_API = process.env.RECORD_APPLE_API ?? "";
 const CONVERSION_PATH = "/api/track/conversion";
-const SYNC_PATH = "job:apple-sync";
+const SYNC_PATH = "job:app-store-sync";
 const RUN = `br-e2e-${Date.now().toString(36)}`;
 
 function recordEvent(path: string, payload: string, receivedAt = new Date().toISOString()) {
@@ -86,12 +86,12 @@ function recordAppleCall(
   );
 }
 
-const bundleId = process.env.APPLE_IAP_BUNDLE_ID?.trim() ?? "";
+const bundleId = process.env.APP_STORE_BUNDLE_ID?.trim() ?? "";
 const apple = createAppleAppStoreClient({
   bundleId,
-  keyId: process.env.APPLE_IAP_KEY_ID?.trim() ?? "",
-  issuerId: process.env.APPLE_IAP_ISSUER_ID?.trim() ?? "",
-  privateKeyPem: process.env.APPLE_IAP_PRIVATE_KEY ?? "",
+  keyId: process.env.APP_STORE_KEY_ID?.trim() ?? "",
+  issuerId: process.env.APP_STORE_ISSUER_ID?.trim() ?? "",
+  privateKeyPem: process.env.APP_STORE_PRIVATE_KEY ?? "",
   environment: "Sandbox",
 });
 
@@ -137,7 +137,7 @@ const ledgerFor = (clickId: string) => ledgerDetailForClick(db, clickId);
 const referralEnded = async (clickId: string) =>
   (await referralStateForClick(db, clickId))?.ended ?? false;
 /** Apple notifications the instance failed to process. */
-const failedEvents = () => failedEventCount(db, "apple_iap");
+const failedEvents = () => failedEventCount(db, "app_store");
 
 // ---- Following the tester through Notification History ---------------------------------
 
@@ -290,7 +290,7 @@ try {
     const lastSyncedAt = new Date(historyFrom).toISOString();
     await db
       .insert(billingProviderConfigs)
-      .values({ provider: "apple_iap", enabled: false, mode: "sandbox", config: { lastSyncedAt } })
+      .values({ provider: "app_store", enabled: false, mode: "sandbox", config: { lastSyncedAt } })
       .onConflictDoUpdate({
         target: billingProviderConfigs.provider,
         set: { config: sql`${billingProviderConfigs.config} || excluded.config` },
@@ -307,7 +307,7 @@ try {
       return tester.notifications.length > 0;
     });
     // The owner's "Sync history now" reads the same history into the instance.
-    await owner.goto("/admin/apple");
+    await owner.goto("/admin/app-store");
     await owner.getByRole("button", { name: "Sync history now" }).click();
     await owner.getByText(/Notification history synced/).waitFor();
     await readHistory();
@@ -337,7 +337,7 @@ try {
     }
   } else {
     await waitFor("the instance's Apple sync job", () =>
-      providerConfigValue(db, "apple_iap", "lastSyncedAt"),
+      providerConfigValue(db, "app_store", "lastSyncedAt"),
     );
     check(true, "the instance's Apple sync job reads Notification History every minute");
     step("the tester subscribes in the TestFlight build");
@@ -460,7 +460,7 @@ if (!failed && process.env.RECORD_FIXTURE && RECORD_EVENTS && RECORD_APPLE_API) 
     stdio: "inherit",
     env: {
       ...process.env,
-      PROVIDER: "apple_iap",
+      PROVIDER: "app_store",
       SCENARIO: FOLLOWUP
         ? "Apple App Store followup: prior purchase, then renewals and expiry synced from Notification History"
         : "Apple App Store TestFlight subscription: subscribe, upgrade, downgrade, and turn off auto-renew",

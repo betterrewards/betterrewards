@@ -24,7 +24,7 @@ export const QUEUES = {
   /** Poll submitted API payouts (PayPal / Wise) to reconcile async terminal states. */
   payoutSync: "payout-sync",
   /** Low-frequency reconciliation of Apple App Store Notification History (renewals, refunds, expirations). */
-  appleIapSync: "apple-iap-sync",
+  appStoreSync: "app-store-sync",
   /** Low-frequency Google Play reconciliation (voidedpurchases.list + targeted expiry-based renewal polling). */
   googlePlaySync: "google-play-sync",
   /** Daily reference exchange rates for the display currency (only once one is chosen). */

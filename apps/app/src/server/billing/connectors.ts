@@ -14,7 +14,7 @@ import {
   type StoreOffers,
   type StoreProvider,
 } from "./store";
-import { appleIapConnector } from "./providers/apple-iap/connector";
+import { appStoreConnector } from "./providers/app-store/connector";
 import { googlePlayConnector } from "./providers/google-play/connector";
 import { revenueCatConnector } from "./providers/revenuecat/connector";
 import { stripeConnector } from "./providers/stripe/connector";
@@ -26,7 +26,7 @@ import { stripeConnector } from "./providers/stripe/connector";
  */
 const CONNECTORS = {
   stripe: stripeConnector,
-  apple_iap: appleIapConnector,
+  app_store: appStoreConnector,
   google_play: googlePlayConnector,
   revenuecat: revenueCatConnector,
 } satisfies { readonly [P in BillingProvider]: BillingConnector<BillingConnectorEnv> & { id: P } };
@@ -114,16 +114,16 @@ export async function promotionCodeIssuer(deps: {
 export async function readBillingViews(
   deps: ProviderAdminDeps<BillingConnectorEnv>,
 ): Promise<BillingViews> {
-  const [platforms, stripe, apple_iap, google_play, revenuecat] = await Promise.all([
+  const [platforms, stripe, app_store, google_play, revenuecat] = await Promise.all([
     readBillingPlatformsMap(deps.db),
     CONNECTORS.stripe.admin.view(deps),
-    CONNECTORS.apple_iap.admin.view(deps),
+    CONNECTORS.app_store.admin.view(deps),
     CONNECTORS.google_play.admin.view(deps),
     CONNECTORS.revenuecat.admin.view(deps),
   ]);
   return {
     stripe: { ...stripe, platforms: platforms.stripe },
-    apple_iap: { ...apple_iap, platforms: platforms.apple_iap },
+    app_store: { ...app_store, platforms: platforms.app_store },
     google_play: { ...google_play, platforms: platforms.google_play },
     revenuecat: { ...revenuecat, platforms: platforms.revenuecat },
   };

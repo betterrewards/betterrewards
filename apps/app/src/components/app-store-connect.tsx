@@ -9,14 +9,14 @@ import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import type { WithPlatforms } from "~/server/billing/connector";
-import type { AppleIapPublicView } from "~/server/billing/providers/apple-iap/config";
+import type { AppStorePublicView } from "~/server/billing/providers/app-store/config";
 import { APP_STORE_CONNECT_KEYS_URL, parseAppleKeyFileName } from "~/lib/store-setup";
 import {
   listAppleAppsFn,
-  saveAppleIapConfigFn,
-  syncAppleIapHistoryFn,
-  testAppleIapConnectionFn,
-} from "~/server/billing/providers/apple-iap/fns";
+  saveAppStoreConfigFn,
+  syncAppStoreHistoryFn,
+  testAppStoreConnectionFn,
+} from "~/server/billing/providers/app-store/fns";
 import { disconnectBillingProviderFn } from "~/server/fns/providers";
 
 const STOREKIT_SNIPPET = `// 1. Before purchase (@betterrewards/expo):
@@ -27,19 +27,19 @@ const appAccountToken = await br.getAppleAppAccountToken();
 await br.reportConversion({ transactionId: String(transaction.id) });
 // Server verifies via Apple Get Transaction Info API (zero client trust).`;
 
-export function AppleIapConnect({
+export function AppStoreConnect({
   config,
   canEdit,
   compact = false,
 }: {
-  config: WithPlatforms<AppleIapPublicView>;
+  config: WithPlatforms<AppStorePublicView>;
   canEdit: boolean;
   compact?: boolean;
 }) {
   const tc = useTranslations("common");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
-  const t = useTranslations("appleIap");
+  const t = useTranslations("appStore");
   const { run, pending } = useAction();
 
   // Default to enabled when configuring for the first time so saving immediately activates it.
@@ -62,7 +62,7 @@ export function AppleIapConnect({
     setTestResult(null);
     const res = await run(
       () =>
-        saveAppleIapConfigFn({
+        saveAppStoreConfigFn({
           data: {
             enabled,
             mode,
@@ -113,14 +113,14 @@ export function AppleIapConnect({
 
   async function handleTest() {
     setTestResult(null);
-    const res = await run(() => testAppleIapConnectionFn());
+    const res = await run(() => testAppStoreConnectionFn());
     if (!res) return;
     setTestResult(t("authOk", { bundleId: res.bundleId, environment: res.environment }));
   }
 
   async function handleSyncHistory() {
     setTestResult(null);
-    const res = await run(() => syncAppleIapHistoryFn());
+    const res = await run(() => syncAppStoreHistoryFn());
     if (!res) return;
     if (res.skipped) {
       setTestResult(t("syncSkipped"));
@@ -138,7 +138,7 @@ export function AppleIapConnect({
 
   async function handleDisconnect() {
     setTestResult(null);
-    const res = await run(() => disconnectBillingProviderFn({ data: { provider: "apple_iap" } }));
+    const res = await run(() => disconnectBillingProviderFn({ data: { provider: "app_store" } }));
     if (res?.ok) {
       setBundleId("");
       setKeyId("");
@@ -185,7 +185,7 @@ export function AppleIapConnect({
         </div>
 
         <BillingPlatformsPicker
-          provider="apple_iap"
+          provider="app_store"
           platforms={config.platforms}
           canEdit={canEdit}
         />

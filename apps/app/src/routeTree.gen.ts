@@ -17,7 +17,7 @@ import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin/analytics'
-import { Route as AdminAppleRouteImport } from './routes/admin/apple'
+import { Route as AdminAppStoreRouteImport } from './routes/admin/app-store'
 import { Route as AdminAuditRouteImport } from './routes/admin/audit'
 import { Route as AdminCommissionsRouteImport } from './routes/admin/commissions'
 import { Route as AdminConversionsRouteImport } from './routes/admin/conversions'
@@ -109,9 +109,9 @@ const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => AdminRouteRoute,
 } as any)
-const AdminAppleRoute = AdminAppleRouteImport.update({
-  id: '/apple',
-  path: '/apple',
+const AdminAppStoreRoute = AdminAppStoreRouteImport.update({
+  id: '/app-store',
+  path: '/app-store',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminAuditRoute = AdminAuditRouteImport.update({
@@ -379,7 +379,7 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
-  '/admin/apple': typeof AdminAppleRoute
+  '/admin/app-store': typeof AdminAppStoreRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
@@ -438,7 +438,7 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
-  '/admin/apple': typeof AdminAppleRoute
+  '/admin/app-store': typeof AdminAppStoreRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
@@ -500,7 +500,7 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
-  '/admin/apple': typeof AdminAppleRoute
+  '/admin/app-store': typeof AdminAppStoreRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
@@ -563,7 +563,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/admin/analytics'
-    | '/admin/apple'
+    | '/admin/app-store'
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
@@ -622,7 +622,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/admin/analytics'
-    | '/admin/apple'
+    | '/admin/app-store'
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
@@ -683,7 +683,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/admin/analytics'
-    | '/admin/apple'
+    | '/admin/app-store'
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
@@ -833,11 +833,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAnalyticsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/apple': {
-      id: '/admin/apple'
-      path: '/apple'
-      fullPath: '/admin/apple'
-      preLoaderRoute: typeof AdminAppleRouteImport
+    '/admin/app-store': {
+      id: '/admin/app-store'
+      path: '/app-store'
+      fullPath: '/admin/app-store'
+      preLoaderRoute: typeof AdminAppStoreRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/audit': {
@@ -1195,7 +1195,7 @@ declare module '@tanstack/react-router' {
 
 interface AdminRouteRouteChildren {
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
-  AdminAppleRoute: typeof AdminAppleRoute
+  AdminAppStoreRoute: typeof AdminAppStoreRoute
   AdminAuditRoute: typeof AdminAuditRoute
   AdminCommissionsRoute: typeof AdminCommissionsRoute
   AdminConversionsRoute: typeof AdminConversionsRoute
@@ -1215,7 +1215,7 @@ interface AdminRouteRouteChildren {
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminAnalyticsRoute: AdminAnalyticsRoute,
-  AdminAppleRoute: AdminAppleRoute,
+  AdminAppStoreRoute: AdminAppStoreRoute,
   AdminAuditRoute: AdminAuditRoute,
   AdminCommissionsRoute: AdminCommissionsRoute,
   AdminConversionsRoute: AdminConversionsRoute,

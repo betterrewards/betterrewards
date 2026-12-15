@@ -50,13 +50,13 @@ confirmation) sends a signed `payout.confirmed` notification to systems you cont
   can make themselves owner through the web. Once an owner exists, `OWNER_EMAIL` does nothing.
   Every admin server function checks the session role. Partners only see their own data.
 - Sessions are httpOnly cookies managed by better-auth. State-changing requests must be
-  same-origin (CSRF middleware); only `/api/stripe/*`, `/api/webhooks/*` (Apple, Google Play,
+  same-origin (CSRF middleware); only `/api/webhooks/*` (Stripe, the App Store, Google Play,
   RevenueCat, PayPal, Wise), `/api/track/*`, `/api/network/sso` and `/api/cron/*` are exempt, and
   each is authenticated by cryptographic signature, bearer/query token, or is anonymous by design.
 
 ### Public endpoints
 
-`/api/stripe/webhook`, `/api/webhooks/*`, `/api/track/*` and short links on `TRACKING_DOMAIN` are
+`/api/webhooks/*`, `/api/track/*` and short links on `TRACKING_DOMAIN` are
 rate limited per client IP. Billing and payout webhooks verify signatures or tokens before storing
 events once; mobile conversion reports (`POST /api/track/conversion`) are verified with Apple or
 Google before booking commissions. `X-Forwarded-For` is trusted only when `TRUST_PROXY=true`;

@@ -5,7 +5,7 @@ export const DOCS = {
   productGuide: `${BASE}/getting-started-product`,
   partnerGuide: `${BASE}/getting-started-partner`,
   stripeGuide: `${BASE}/connect-stripe`,
-  appleIapGuide: `${BASE}/connect-apple-iap`,
+  appStoreGuide: `${BASE}/connect-app-store`,
   googlePlayGuide: `${BASE}/connect-google-play`,
   revenueCatGuide: `${BASE}/connect-revenuecat`,
   expoGuide: `${BASE}/integrate-expo`,

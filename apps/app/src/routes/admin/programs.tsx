@@ -138,9 +138,9 @@ function ProgramsPage() {
               <div className="sm:col-span-2">
                 <dt className="text-muted-foreground">{t("mobileOffers")}</dt>
                 <dd className="break-all">
-                  {program.appleOfferId || program.googlePlayOfferId
+                  {program.appStoreOfferId || program.googlePlayOfferId
                     ? [
-                        program.appleOfferId ? `iOS ${program.appleOfferId}` : null,
+                        program.appStoreOfferId ? `iOS ${program.appStoreOfferId}` : null,
                         program.googlePlayOfferId ? `Android ${program.googlePlayOfferId}` : null,
                       ]
                         .filter(Boolean)
@@ -222,7 +222,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
         : p?.couponDuration === "forever"
           ? "12"
           : "1",
-    appleOfferId: p?.appleOfferId ?? "",
+    appStoreOfferId: p?.appStoreOfferId ?? "",
     googlePlayOfferId: p?.googlePlayOfferId ?? "",
     appLinks: p?.appLinks ?? true,
     eligible: p?.webProductIds ?? [],
@@ -263,7 +263,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
       holdDays: Number(form.holdDays),
       attributionWindowDays: Number(form.windowDays),
       attributionModel: form.attributionModel,
-      appleOfferId: form.appleOfferId.trim() || null,
+      appStoreOfferId: form.appStoreOfferId.trim() || null,
       googlePlayOfferId: form.googlePlayOfferId.trim() || null,
       appLinks: form.appLinks,
       webProductIds: form.eligible,
@@ -566,11 +566,11 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
         </Field>
 
         <div className="grid gap-3 md:col-span-2 sm:grid-cols-2">
-          <Field label={t("appleOfferId")} hint={t("appleOfferIdHint")}>
+          <Field label={t("appStoreOfferId")} hint={t("appStoreOfferIdHint")}>
             <Input
-              value={form.appleOfferId}
+              value={form.appStoreOfferId}
               placeholder="pro_yearly_referral"
-              onChange={(e) => set({ appleOfferId: e.target.value })}
+              onChange={(e) => set({ appStoreOfferId: e.target.value })}
             />
           </Field>
           <Field label={t("googlePlayOfferId")} hint={t("googlePlayOfferIdHint")}>

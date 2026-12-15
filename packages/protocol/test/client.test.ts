@@ -64,7 +64,7 @@ describe("message schemas", () => {
       holdDays: 30,
       attributionWindowDays: 90,
       discountBps: null,
-      appleOffer: false,
+      appStoreOffer: false,
       googlePlayOffer: true,
       landingUrl: "https://saas.example.com/",
     };
@@ -80,7 +80,7 @@ describe("message schemas", () => {
           platforms: ["web"],
         },
         {
-          provider: "apple_iap",
+          provider: "app_store",
           mode: "live",
           verified: true,
           platforms: ["ios"],

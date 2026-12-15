@@ -5,7 +5,7 @@ import type {
   AppStorePrice,
   AppStorePricePoint,
   AppStoreSubscription,
-} from "@betterrewards/apple-iap";
+} from "@betterrewards/app-store";
 import {
   GooglePlayApiError,
   type GooglePlayCatalogClient,
@@ -19,7 +19,7 @@ import {
   type CanonicalBillingEvent,
   recordAndApplyCanonicalEvent,
 } from "~/server/billing/canonical";
-import { appleStoreApi } from "~/server/billing/providers/apple-iap/store";
+import { appleStoreApi } from "~/server/billing/providers/app-store/store";
 import { googlePlayStoreApi } from "~/server/billing/providers/google-play/store";
 import type { StoreApis } from "~/server/billing/store";
 import type { Database } from "~/server/db/index";
@@ -245,7 +245,7 @@ describe("store catalog and referral offers", () => {
   const play = fakePlay();
   // A sync reads Play's catalog once, so each run gets fresh store APIs, as the job does.
   const storeApis = (): StoreApis => ({
-    apple_iap: appleStoreApi({ client: apple.client, bundleId: "com.example.app" }),
+    app_store: appleStoreApi({ client: apple.client, bundleId: "com.example.app" }),
     google_play: googlePlayStoreApi(play.client),
   });
   const clients = storeApis();
@@ -279,13 +279,13 @@ describe("store catalog and referral offers", () => {
 
   it("imports App Store subscriptions and Play base plans with their billing periods", async () => {
     const result = await importStoreCatalog(db, clients, "usr_o");
-    expect(result).toEqual({ imported: { apple_iap: 5, google_play: 3 }, errors: [] });
+    expect(result).toEqual({ imported: { app_store: 5, google_play: 3 }, errors: [] });
     const rows = await db.select().from(storeProducts);
     const row = (provider: string, productId: string, basePlanId = "") =>
       rows.find(
         (r) => r.provider === provider && r.productId === productId && r.basePlanId === basePlanId,
       );
-    expect(row("apple_iap", "pro_monthly")).toMatchObject({
+    expect(row("app_store", "pro_monthly")).toMatchObject({
       billingPeriod: "P1M",
       referencePriceMinor: 999,
       referenceCurrency: "usd",
@@ -293,8 +293,8 @@ describe("store catalog and referral offers", () => {
       groupName: "Plans",
       active: true,
     });
-    expect(row("apple_iap", "pro_yearly")?.billingPeriod).toBe("P1Y");
-    expect(row("apple_iap", "pro_old")?.active).toBe(false);
+    expect(row("app_store", "pro_yearly")?.billingPeriod).toBe("P1Y");
+    expect(row("app_store", "pro_old")?.active).toBe(false);
     expect(row("google_play", "pro", "monthly")).toMatchObject({
       billingPeriod: "P1M",
       referencePriceMinor: 999,
@@ -308,13 +308,13 @@ describe("store catalog and referral offers", () => {
 
     // A store that refuses keeps its catalog; the other still imports.
     const broken: StoreApis = {
-      apple_iap: appleStoreApi({ client: apple.client, bundleId: "com.example.other" }),
+      app_store: appleStoreApi({ client: apple.client, bundleId: "com.example.other" }),
       google_play: googlePlayStoreApi(play.client),
     };
     const again = await importStoreCatalog(db, broken, "usr_o");
-    expect(again.imported).toEqual({ apple_iap: null, google_play: 3 });
+    expect(again.imported).toEqual({ app_store: null, google_play: 3 });
     expect(again.errors).toEqual([
-      { provider: "apple_iap", message: expect.stringContaining("com.example.other") },
+      { provider: "app_store", message: expect.stringContaining("com.example.other") },
     ]);
     expect(await db.$count(storeProducts)).toBe(8);
   });
@@ -340,16 +340,16 @@ describe("store catalog and referral offers", () => {
     await expect(
       create([
         {
-          id: await id("apple_iap pro_monthly"),
-          referralProductId: await id("apple_iap pro_monthly"),
+          id: await id("app_store pro_monthly"),
+          referralProductId: await id("app_store pro_monthly"),
         },
       ]),
     ).rejects.toMatchObject({ code: "invalid_referral_product" });
     await expect(
       create([
         {
-          id: await id("apple_iap pro_monthly"),
-          referralProductId: await id("apple_iap pro_yearly_ref"),
+          id: await id("app_store pro_monthly"),
+          referralProductId: await id("app_store pro_yearly_ref"),
         },
       ]),
     ).rejects.toMatchObject({ code: "invalid_referral_product" });
@@ -368,10 +368,10 @@ describe("store catalog and referral offers", () => {
       { id: await id("google_play pro:monthly") },
       { id: await id("google_play pro:yearly") },
       {
-        id: await id("apple_iap pro_monthly"),
-        referralProductId: await id("apple_iap pro_monthly_ref"),
+        id: await id("app_store pro_monthly"),
+        referralProductId: await id("app_store pro_monthly_ref"),
       },
-      { id: await id("apple_iap pro_yearly"), referralProductId: null },
+      { id: await id("app_store pro_yearly"), referralProductId: null },
     ];
     const programId = await createProgramForTest(
       db,
@@ -414,7 +414,7 @@ describe("store catalog and referral offers", () => {
       numberOfPeriods: 3,
     });
     const views = await listStoreOffers(db);
-    const appleView = views.find((v) => v.provider === "apple_iap" && v.programId === programId);
+    const appleView = views.find((v) => v.provider === "app_store" && v.programId === programId);
     expect(appleView).toMatchObject({
       status: "active",
       targetProductId: "pro_monthly_ref",
@@ -428,7 +428,7 @@ describe("store catalog and referral offers", () => {
 
     // The app is told which product to sell and which Play offer to use.
     expect(await liveStoreOffers(db, programId)).toEqual({
-      apple: [{ productId: "pro_monthly", referralProductId: "pro_monthly_ref" }],
+      appStore: [{ productId: "pro_monthly", referralProductId: "pro_monthly_ref" }],
       googlePlay: expect.arrayContaining([
         { productId: "pro", basePlanId: "monthly", offerId: "br-launch-2000-3" },
         { productId: "pro", basePlanId: "yearly", offerId: "br-launch-2000-1" },
@@ -482,7 +482,7 @@ describe("store catalog and referral offers", () => {
     expect(closed.every((r) => r.status === "removed")).toBe(true);
     expect(play.offers.get("pro/monthly/br-launch-2500-3")?.state).toBe("INACTIVE");
     expect(apple.offers.get("sub_pm_ref")?.map((offer) => offer.id)).toEqual(["intro_owner_trial"]);
-    expect(await liveStoreOffers(db, programId)).toEqual({ apple: [], googlePlay: [] });
+    expect(await liveStoreOffers(db, programId)).toEqual({ appStore: [], googlePlay: [] });
   });
 
   it("says what a store cannot do instead of guessing", async () => {
@@ -495,17 +495,17 @@ describe("store catalog and referral offers", () => {
         storeProducts: [
           { id: await id("google_play pro:monthly") },
           {
-            id: await id("apple_iap pro_yearly"),
-            referralProductId: await id("apple_iap pro_yearly_ref"),
+            id: await id("app_store pro_yearly"),
+            referralProductId: await id("app_store pro_yearly_ref"),
           },
         ],
       },
       { actorUserId: "usr_o" },
     );
     // No App Store Connect key: Play still syncs, the App Store row says why it did not.
-    const results = await sync(programId, { apple_iap: undefined });
+    const results = await sync(programId, { app_store: undefined });
     expect(results.find((r) => r.provider === "google_play")?.status).toBe("active");
-    expect(results.find((r) => r.provider === "apple_iap")).toMatchObject({
+    expect(results.find((r) => r.provider === "app_store")).toMatchObject({
       status: "failed",
       message: expect.stringContaining("App Store Connect API key"),
     });
@@ -515,7 +515,7 @@ describe("store catalog and referral offers", () => {
         .map((view) => [view.provider, view.status, view.errorCode])
         .toSorted((a, b) => String(a[0]).localeCompare(String(b[0])));
     expect(await reasons()).toEqual([
-      ["apple_iap", "failed", "not_connected"],
+      ["app_store", "failed", "not_connected"],
       ["google_play", "active", null],
     ]);
 
@@ -535,7 +535,7 @@ describe("store catalog and referral offers", () => {
       },
       "usr_o",
     );
-    await sync(programId, { apple_iap: undefined, google_play: googlePlayStoreApi(refusing) });
+    await sync(programId, { app_store: undefined, google_play: googlePlayStoreApi(refusing) });
     expect((await reasons())[1]).toEqual(["google_play", "failed", "permission"]);
     // The offer made for the earlier terms came down before the new one was refused.
     expect(play.offers.get("pro/monthly/br-limits-2000-3")?.state).toBe("INACTIVE");
@@ -560,7 +560,7 @@ describe("store catalog and referral offers", () => {
       .where(eq(programStoreOffers.programId, programId));
     expect(rows.every((row) => row.status === "unsupported")).toBe(true);
     expect(await reasons()).toEqual([
-      ["apple_iap", "unsupported", "discount_forever"],
+      ["app_store", "unsupported", "discount_forever"],
       ["google_play", "unsupported", "discount_forever"],
     ]);
   });
@@ -575,8 +575,8 @@ describe("store catalog and referral offers", () => {
         storeProducts: [
           { id: await id("google_play pro:monthly") },
           {
-            id: await id("apple_iap pro_monthly"),
-            referralProductId: await id("apple_iap pro_monthly_ref"),
+            id: await id("app_store pro_monthly"),
+            referralProductId: await id("app_store pro_monthly_ref"),
           },
         ],
       },
@@ -584,8 +584,8 @@ describe("store catalog and referral offers", () => {
     );
     expect(await storeProductEligible(db, programId, "google_play", "pro")).toBe(true);
     expect(await storeProductEligible(db, programId, "google_play", "other")).toBe(false);
-    expect(await storeProductEligible(db, programId, "apple_iap", "pro_monthly_ref")).toBe(true);
-    expect(await storeProductEligible(db, programId, "apple_iap", "pro_yearly")).toBe(false);
+    expect(await storeProductEligible(db, programId, "app_store", "pro_monthly_ref")).toBe(true);
+    expect(await storeProductEligible(db, programId, "app_store", "pro_yearly")).toBe(false);
     expect(await storeProductEligible(db, programId, "revenuecat", "anything")).toBe(true);
 
     const partnerId = await createPartnerForTest(
@@ -609,7 +609,7 @@ describe("store catalog and referral offers", () => {
     const jobs: JobSender = { send: async () => "job" };
     const paid = (productId: string, n: number): CanonicalBillingEvent => ({
       kind: "transaction.succeeded",
-      provider: "apple_iap",
+      provider: "app_store",
       eventId: `evt_${n}`,
       eventType: "PURCHASE",
       environment: "Sandbox",

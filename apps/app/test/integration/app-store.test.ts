@@ -4,16 +4,16 @@ import {
   type AppleAppStoreClient,
   type AppleNotificationHistoryItem,
   clickIdToAppAccountToken,
-} from "@betterrewards/apple-iap";
+} from "@betterrewards/app-store";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createTestAppleChain } from "../../../../plugins/billing/apple-iap/test/x509-helper";
+import { createTestAppleChain } from "../../../../plugins/billing/app-store/test/x509-helper";
 import {
-  type AppleIapEnv,
-  disconnectAppleIapConfig,
-  readAppleIapConfig,
-  saveAppleIapConfig,
-} from "~/server/billing/providers/apple-iap/config";
+  type AppStoreEnv,
+  disconnectAppStoreConfig,
+  readAppStoreConfig,
+  saveAppStoreConfig,
+} from "~/server/billing/providers/app-store/config";
 import { listBillingEvents } from "~/server/billing/events";
 import { bindAppAccount, bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
 import { installCheckClickId } from "~/server/services/install";
@@ -21,7 +21,7 @@ import {
   ingestAppleWebhook,
   reportAppleConversion,
   syncAppleNotificationHistory,
-} from "~/server/billing/providers/apple-iap/process";
+} from "~/server/billing/providers/app-store/process";
 import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,
@@ -58,18 +58,18 @@ import {
 const AUTH_SECRET = "a".repeat(32);
 const BUNDLE_ID = "com.hardhackerlabs.murmur";
 const DUMMY_KEY_PEM = "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----";
-const BASE_ENV: AppleIapEnv = {
+const BASE_ENV: AppStoreEnv = {
   AUTH_SECRET,
   PREVIOUS_AUTH_SECRET: undefined,
-  APPLE_IAP_KEY_ID: undefined,
-  APPLE_IAP_ISSUER_ID: undefined,
-  APPLE_IAP_BUNDLE_ID: undefined,
-  APPLE_IAP_PRIVATE_KEY: undefined,
-  APPLE_IAP_MODE: undefined,
+  APP_STORE_KEY_ID: undefined,
+  APP_STORE_ISSUER_ID: undefined,
+  APP_STORE_BUNDLE_ID: undefined,
+  APP_STORE_PRIVATE_KEY: undefined,
+  APP_STORE_MODE: undefined,
 };
 
 function appleWebhookRequest(body: string): Request {
-  return new Request("https://rewards.example.com/api/webhooks/billing/apple_iap", {
+  return new Request("https://rewards.example.com/api/webhooks/billing/app_store", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body,
@@ -115,7 +115,7 @@ function makeFakeAppleClient(input: {
   };
 }
 
-describe("Apple App Store IAP end-to-end", () => {
+describe("App Store end-to-end", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let programId: string;
@@ -184,7 +184,7 @@ describe("Apple App Store IAP end-to-end", () => {
     const { partnerId, clickId } = await seedPartnerAndClick("alice");
     const appAccountToken = clickIdToAppAccountToken(clickId)!;
 
-    await saveAppleIapConfig(db, BASE_ENV, {
+    await saveAppStoreConfig(db, BASE_ENV, {
       enabled: true,
       mode: "sandbox",
       bundleId: BUNDLE_ID,
@@ -194,7 +194,7 @@ describe("Apple App Store IAP end-to-end", () => {
       actorUserId: "usr_owner",
     });
 
-    const loaded = await readAppleIapConfig(db, BASE_ENV);
+    const loaded = await readAppStoreConfig(db, BASE_ENV);
     expect(loaded.enabled).toBe(true);
     expect(loaded.environment).toBe("Sandbox");
     expect(loaded.bundleId).toBe(BUNDLE_ID);
@@ -302,7 +302,7 @@ describe("Apple App Store IAP end-to-end", () => {
       failed: 0,
     });
     expect(syncRes.syncedAt).not.toBeNull();
-    expect((await readAppleIapConfig(db, BASE_ENV)).lastSyncedAt).toBe(syncRes.syncedAt);
+    expect((await readAppStoreConfig(db, BASE_ENV)).lastSyncedAt).toBe(syncRes.syncedAt);
     expect(sentJobs).toHaveLength(2); // tx1 + tx2 only (NOT duplicated by SUBSCRIBED history)
 
     // Re-running history sync deduplicates by notificationUUID
@@ -389,11 +389,11 @@ describe("Apple App Store IAP end-to-end", () => {
     expect(refRow?.subscriptionEndedAt).not.toBeNull();
 
     // Event log tracks all processed transaction reports + history notifications
-    const events = await listBillingEvents(db, "apple_iap");
+    const events = await listBillingEvents(db, "app_store");
     expect(events).toHaveLength(8);
 
-    await disconnectAppleIapConfig(db, BASE_ENV, "usr_owner");
-    expect((await readAppleIapConfig(db, BASE_ENV)).enabled).toBe(false);
+    await disconnectAppStoreConfig(db, BASE_ENV, "usr_owner");
+    expect((await readAppStoreConfig(db, BASE_ENV)).enabled).toBe(false);
   });
 
   it("supports custom user UUID binding via mobile_attribution_tokens and $0 free trials converting on renewal", async () => {
@@ -412,13 +412,13 @@ describe("Apple App Store IAP end-to-end", () => {
       .set({ createdAt: NOW, updatedAt: NOW })
       .where(eq(mobileAttributionTokens.externalAccountId, customUserUuid.toUpperCase()));
 
-    const envWithApple: AppleIapEnv = {
+    const envWithApple: AppStoreEnv = {
       ...BASE_ENV,
-      APPLE_IAP_BUNDLE_ID: BUNDLE_ID,
-      APPLE_IAP_KEY_ID: "HGQ5L79GPT",
-      APPLE_IAP_ISSUER_ID: "2721d40f-17b2-4792-8b93-8cde24d66872",
-      APPLE_IAP_PRIVATE_KEY: DUMMY_KEY_PEM,
-      APPLE_IAP_MODE: "sandbox",
+      APP_STORE_BUNDLE_ID: BUNDLE_ID,
+      APP_STORE_KEY_ID: "HGQ5L79GPT",
+      APP_STORE_ISSUER_ID: "2721d40f-17b2-4792-8b93-8cde24d66872",
+      APP_STORE_PRIVATE_KEY: DUMMY_KEY_PEM,
+      APP_STORE_MODE: "sandbox",
     };
 
     const now = NOW;
@@ -504,11 +504,11 @@ describe("Apple App Store IAP end-to-end", () => {
       db,
       env: {
         ...BASE_ENV,
-        APPLE_IAP_BUNDLE_ID: BUNDLE_ID,
-        APPLE_IAP_KEY_ID: "HGQ5L79GPT",
-        APPLE_IAP_ISSUER_ID: "2721d40f-17b2-4792-8b93-8cde24d66872",
-        APPLE_IAP_PRIVATE_KEY: DUMMY_KEY_PEM,
-        APPLE_IAP_MODE: "sandbox",
+        APP_STORE_BUNDLE_ID: BUNDLE_ID,
+        APP_STORE_KEY_ID: "HGQ5L79GPT",
+        APP_STORE_ISSUER_ID: "2721d40f-17b2-4792-8b93-8cde24d66872",
+        APP_STORE_PRIVATE_KEY: DUMMY_KEY_PEM,
+        APP_STORE_MODE: "sandbox",
       },
       jobs,
       client: makeFakeAppleClient({ transactions: { "2000000210000001": purchase } }),
@@ -522,7 +522,7 @@ describe("Apple App Store IAP end-to-end", () => {
   it("an upgrade earns on its new transaction from the notification alone; a downgrade waits for the renewal", async () => {
     const { partnerId, clickId } = await seedPartnerAndClick("uma");
     const appAccountToken = clickIdToAppAccountToken(clickId)!;
-    await saveAppleIapConfig(db, BASE_ENV, {
+    await saveAppStoreConfig(db, BASE_ENV, {
       enabled: true,
       mode: "sandbox",
       bundleId: BUNDLE_ID,
@@ -604,13 +604,13 @@ describe("Apple App Store IAP end-to-end", () => {
   });
 
   it("rejects untrusted signatures, environment mismatch, bundleId mismatch, and missing transactions", async () => {
-    const envLive: AppleIapEnv = {
+    const envLive: AppStoreEnv = {
       ...BASE_ENV,
-      APPLE_IAP_BUNDLE_ID: BUNDLE_ID,
-      APPLE_IAP_KEY_ID: "HGQ5L79GPT",
-      APPLE_IAP_ISSUER_ID: "2721d40f-17b2-4792-8b93-8cde24d66872",
-      APPLE_IAP_PRIVATE_KEY: DUMMY_KEY_PEM,
-      APPLE_IAP_MODE: "live",
+      APP_STORE_BUNDLE_ID: BUNDLE_ID,
+      APP_STORE_KEY_ID: "HGQ5L79GPT",
+      APP_STORE_ISSUER_ID: "2721d40f-17b2-4792-8b93-8cde24d66872",
+      APP_STORE_PRIVATE_KEY: DUMMY_KEY_PEM,
+      APP_STORE_MODE: "live",
     };
 
     const sandboxTx = appleTransaction(chain, BUNDLE_ID, NOW, {
@@ -678,7 +678,7 @@ describe("Apple App Store IAP end-to-end", () => {
     const stored = await db
       .select()
       .from(billingEvents)
-      .where(and(eq(billingEvents.provider, "apple_iap")));
+      .where(and(eq(billingEvents.provider, "app_store")));
     expect(stored).toHaveLength(0);
   });
 
@@ -687,26 +687,26 @@ describe("Apple App Store IAP end-to-end", () => {
 
     await db
       .update(programs)
-      .set({ appleOfferId: "pro_yearly_referral", googlePlayOfferId: "partner-20-off" })
+      .set({ appStoreOfferId: "pro_yearly_referral", googlePlayOfferId: "partner-20-off" })
       .where(eq(programs.id, programId));
 
     const { clickId } = await seedPartnerAndClick("carol");
 
     const referralInfo = await referralForClick(db, clickId);
     expect(referralInfo?.mobileOffers).toEqual({
-      appleOfferId: "pro_yearly_referral",
+      appStoreOfferId: "pro_yearly_referral",
       googlePlayOfferId: "partner-20-off",
-      apple: [],
+      appStore: [],
       googlePlay: [],
     });
 
-    const envWithKey: AppleIapEnv = {
+    const envWithKey: AppStoreEnv = {
       ...BASE_ENV,
-      APPLE_IAP_BUNDLE_ID: BUNDLE_ID,
-      APPLE_IAP_KEY_ID: "HGQ5L79GPT",
-      APPLE_IAP_ISSUER_ID: "2721d40f-17b2-4792-8b93-8cde24d66872",
-      APPLE_IAP_PRIVATE_KEY: privateKeyPem,
-      APPLE_IAP_MODE: "sandbox",
+      APP_STORE_BUNDLE_ID: BUNDLE_ID,
+      APP_STORE_KEY_ID: "HGQ5L79GPT",
+      APP_STORE_ISSUER_ID: "2721d40f-17b2-4792-8b93-8cde24d66872",
+      APP_STORE_PRIVATE_KEY: privateKeyPem,
+      APP_STORE_MODE: "sandbox",
     };
 
     const now = NOW;
@@ -737,13 +737,13 @@ describe("Apple App Store IAP end-to-end", () => {
   it("verifies and binds inline externalAccountId + attributionId on reportAppleConversion, rejecting mismatches and retro-attributions", async () => {
     const privateKeyPem = ecPrivateKeyPem;
     const { clickId } = await seedPartnerAndClick("inlineapple");
-    const envWithKey: AppleIapEnv = {
+    const envWithKey: AppStoreEnv = {
       ...BASE_ENV,
-      APPLE_IAP_BUNDLE_ID: BUNDLE_ID,
-      APPLE_IAP_KEY_ID: "HGQ5L79GPT",
-      APPLE_IAP_ISSUER_ID: "11111111-2222-3333-4444-555555555555",
-      APPLE_IAP_PRIVATE_KEY: privateKeyPem,
-      APPLE_IAP_MODE: "sandbox",
+      APP_STORE_BUNDLE_ID: BUNDLE_ID,
+      APP_STORE_KEY_ID: "HGQ5L79GPT",
+      APP_STORE_ISSUER_ID: "11111111-2222-3333-4444-555555555555",
+      APP_STORE_PRIVATE_KEY: privateKeyPem,
+      APP_STORE_MODE: "sandbox",
     };
 
     const now = NOW;
@@ -850,7 +850,7 @@ describe("Apple App Store IAP end-to-end", () => {
   it("supports real-time ingestAppleWebhook (OFFER_REDEEMED, REFUND -> REFUND_REVERSED, 400/413 guards), keeps sync cursor on failed history items, and ignores Stripe product filter", async () => {
     const { clickId } = await seedPartnerAndClick("whapple");
     const appAccountToken = clickIdToAppAccountToken(clickId)!;
-    await saveAppleIapConfig(db, BASE_ENV, {
+    await saveAppStoreConfig(db, BASE_ENV, {
       enabled: true,
       mode: "sandbox",
       bundleId: BUNDLE_ID,
@@ -952,13 +952,13 @@ describe("Apple App Store IAP end-to-end", () => {
       trustedRootFingerprints: [chain.rootFingerprint],
     });
     expect(syncFail).toMatchObject({ fetched: 1, failed: 1, syncedAt: null });
-    expect((await readAppleIapConfig(db, BASE_ENV)).lastSyncedAt).toBeNull();
+    expect((await readAppStoreConfig(db, BASE_ENV)).lastSyncedAt).toBeNull();
 
     await db.delete(programWebProducts).where(eq(programWebProducts.programId, programId));
   });
 
   it("attributes from store notifications alone once the app's user id is bound, keeps an active subscriber with their partner, and moves a lapsed one who returns with another partner's code", async () => {
-    await saveAppleIapConfig(db, BASE_ENV, {
+    await saveAppStoreConfig(db, BASE_ENV, {
       enabled: true,
       mode: "sandbox",
       bundleId: BUNDLE_ID,
@@ -1124,7 +1124,7 @@ describe("Apple App Store IAP end-to-end", () => {
   });
 
   it("proves the mobile install check from a Sandbox purchase by the owner's own app account", async () => {
-    await saveAppleIapConfig(db, BASE_ENV, {
+    await saveAppStoreConfig(db, BASE_ENV, {
       enabled: true,
       mode: "sandbox",
       bundleId: BUNDLE_ID,
@@ -1175,7 +1175,7 @@ describe("Apple App Store IAP end-to-end", () => {
     ).toEqual([]);
   });
 
-  it("replays recorded apple_iap conversion, sync, and webhook deliveries identically across orders", async () => {
+  it("replays recorded app_store conversion, sync, and webhook deliveries identically across orders", async () => {
     const { clickId } = await seedPartnerAndClick("replayapple");
     const partnerEmail = "replayapple@example.com";
     const now = NOW;
@@ -1227,8 +1227,8 @@ describe("Apple App Store IAP end-to-end", () => {
 
     const fixture: RecordedFixture = {
       version: 1,
-      provider: "apple_iap",
-      scenario: "synthetic apple_iap replay verification",
+      provider: "app_store",
+      scenario: "synthetic app_store replay verification",
       endedAt: t3,
       partnerEmails: [partnerEmail],
       setup: await snapshotSetup(db),

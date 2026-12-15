@@ -233,13 +233,13 @@ export type ClickReferral = {
   mobileOffers: {
     /**
      * The App Store product to sell referred customers: the one product with the program's
-     * introductory offer, or the owner's manual setting. With several, use `apple`.
+     * introductory offer, or the owner's manual setting. With several, use `appStore`.
      */
-    appleOfferId: string | null;
+    appStoreOfferId: string | null;
     /** The Google Play offer for referred customers; with several base plans, use `googlePlay`. */
     googlePlayOfferId: string | null;
     /** Per App Store product: the referral product whose introductory offer has the discount. */
-    apple: { productId: string; referralProductId: string }[];
+    appStore: { productId: string; referralProductId: string }[];
     /** Per Google Play base plan: the developer-determined offer with the discount. */
     googlePlay: { productId: string; basePlanId: string; offerId: string }[];
   };
@@ -251,7 +251,7 @@ const single = <T>(items: T[]) => (items.length === 1 ? items[0] : undefined);
 export async function liveStoreOffers(
   db: Database,
   programId: string,
-): Promise<Pick<ClickReferral["mobileOffers"], "apple" | "googlePlay">> {
+): Promise<Pick<ClickReferral["mobileOffers"], "appStore" | "googlePlay">> {
   const rows = await db
     .select({
       provider: programStoreOffers.provider,
@@ -266,8 +266,8 @@ export async function liveStoreOffers(
       and(eq(programStoreOffers.programId, programId), eq(programStoreOffers.status, "active")),
     );
   return {
-    apple: rows.flatMap((row) =>
-      row.provider === "apple_iap" && row.targetProductId
+    appStore: rows.flatMap((row) =>
+      row.provider === "app_store" && row.targetProductId
         ? [{ productId: row.productId, referralProductId: row.targetProductId }]
         : [],
     ),
@@ -296,7 +296,7 @@ export async function referralForClick(
       discountBps: programs.discountBps,
       couponDuration: programs.couponDuration,
       couponDurationMonths: programs.couponDurationMonths,
-      appleOfferId: programs.appleOfferId,
+      appStoreOfferId: programs.appStoreOfferId,
       googlePlayOfferId: programs.googlePlayOfferId,
     })
     .from(clicks)
@@ -318,9 +318,9 @@ export async function referralForClick(
         : null,
     promotionCode: await promotionCodeForClick(db, clickId, now),
     mobileOffers: {
-      appleOfferId: row.appleOfferId ?? single(live.apple)?.referralProductId ?? null,
+      appStoreOfferId: row.appStoreOfferId ?? single(live.appStore)?.referralProductId ?? null,
       googlePlayOfferId: row.googlePlayOfferId ?? single(live.googlePlay)?.offerId ?? null,
-      apple: live.apple,
+      appStore: live.appStore,
       googlePlay: live.googlePlay,
     },
   };

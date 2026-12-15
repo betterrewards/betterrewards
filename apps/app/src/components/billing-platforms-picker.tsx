@@ -9,7 +9,7 @@ const PLATFORMS: readonly BillingPlatform[] = ["web", "ios", "android"];
 
 /**
  * Which platforms a connected billing provider covers. Saved independently of credentials so
- * it also works for providers configured through APPLE_IAP_* / GOOGLE_PLAY_* / REVENUECAT_*.
+ * it also works for providers configured through APP_STORE_* / GOOGLE_PLAY_* / REVENUECAT_*.
  */
 export function BillingPlatformsPicker({
   provider,

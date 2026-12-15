@@ -117,20 +117,20 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **O35.** As the owner, I connect the App Store (one App Store Connect key, uploaded as the
   .p8 file Apple gave me), Google Play (a service account a Cloud Shell script creates) or
   RevenueCat (one webhook), and test with sandbox purchases that never create live commissions.
-  *(`apple-iap.test.ts`, `apple-setup.test.ts`, `google-play.test.ts`, `store-setup.test.ts`,
+  *(`app-store.test.ts`, `app-store-setup.test.ts`, `google-play.test.ts`, `store-setup.test.ts`,
   `revenuecat.test.ts`)*
 - **O36.** My app reports a StoreKit 2 `transactionId` or Play `purchaseToken` to
   `POST /api/track/conversion`; the instance verifies it with Apple or Google, never trusting the
-  amount from the device, and books the commission. *(`apple-iap.test.ts`, `google-play.test.ts`)*
+  amount from the device, and books the commission. *(`app-store.test.ts`, `google-play.test.ts`)*
 - **O37.** Renewals, refunds and expirations are reconciled every 12 hours without changing my
-  own store notification setup. *(`apple-iap.test.ts`, `google-play.test.ts`)*
+  own store notification setup. *(`app-store.test.ts`, `google-play.test.ts`)*
 - **O38.** A user who types a partner code in the app (`POST /api/track/attribution`) is
   attributed without counting as a link click. *(`google-play.test.ts`)*
 - **O39.** If my app already uses its own user id as `appAccountToken` / `obfuscatedAccountId`, I
   report it as `externalAccountId`; it is checked against the store's signed data before it is
-  bound. *(`apple-iap.test.ts`, `google-play.test.ts`)*
+  bound. *(`app-store.test.ts`, `google-play.test.ts`)*
 - **O40.** Referred users see the program's referral SKU or Play offer on the paywall
-  (`mobileOffers`, per product). *(`apple-iap.test.ts`, `store-offers.test.ts`)*
+  (`mobileOffers`, per product). *(`app-store.test.ts`, `store-offers.test.ts`)*
 - **O41.** As an admin, I import my App Store subscriptions (App Store Connect Team key) and
   Google Play base plans, with their billing periods, and pick which ones a program pays on.
   Purchases of other products of that store earn nothing. *(`store-offers.test.ts`)*

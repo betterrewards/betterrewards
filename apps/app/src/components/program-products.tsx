@@ -37,7 +37,7 @@ export type WebCatalogProduct = {
 
 export type StoreCatalogProduct = {
   id: string;
-  provider: "apple_iap" | "google_play";
+  provider: "app_store" | "google_play";
   productId: string;
   basePlanId: string;
   name: string;
@@ -278,19 +278,19 @@ export function ProgramProductsField(props: {
     (a, b) => periodRank(a) - periodRank(b),
   );
 
-  const storeRow = (period: string, provider: "apple_iap" | "google_play") => {
+  const storeRow = (period: string, provider: "app_store" | "google_play") => {
     const products = (storeByPeriod.get(period) ?? []).filter((row) => row.provider === provider);
     if (products.length === 0) return null;
     const chosen = products.filter((row) => selected.has(row.id));
     const extra =
-      provider === "apple_iap"
+      provider === "app_store"
         ? (key: string) => {
             const row = selected.get(key);
             const product = products.find((item) => item.id === key);
             if (!row || !product) return null;
             const referralOptions = props.storeCatalog.filter(
               (other) =>
-                other.provider === "apple_iap" &&
+                other.provider === "app_store" &&
                 other.id !== product.id &&
                 other.billingPeriod === product.billingPeriod &&
                 (other.active || other.id === row.referralProductId),
@@ -324,7 +324,7 @@ export function ProgramProductsField(props: {
         : undefined;
     return (
       <PickerRow
-        label={provider === "apple_iap" ? t("storeAppStore") : t("storeGooglePlay")}
+        label={provider === "app_store" ? t("storeAppStore") : t("storeGooglePlay")}
         chosen={chosen.map(storeOption)}
         available={products.filter((row) => !selected.has(row.id)).map(storeOption)}
         onAdd={(key) =>
@@ -344,7 +344,7 @@ export function ProgramProductsField(props: {
   };
 
   const anyAppleChosen = props.selection.some(
-    (row) => props.storeCatalog.find((item) => item.id === row.id)?.provider === "apple_iap",
+    (row) => props.storeCatalog.find((item) => item.id === row.id)?.provider === "app_store",
   );
 
   return (
@@ -374,7 +374,7 @@ export function ProgramProductsField(props: {
                 }
               />
             ) : null}
-            {storeRow(period, "apple_iap")}
+            {storeRow(period, "app_store")}
             {storeRow(period, "google_play")}
           </section>
         );
@@ -383,15 +383,15 @@ export function ProgramProductsField(props: {
         {props.webCatalog.length === 0 ? <p>{t("allProducts")}</p> : null}
         {props.eligible.length > 0 ? <p>{t("stripeWholeProduct")}</p> : null}
         {anyAppleChosen ? <p>{t("referralProductHint")}</p> : null}
-        {!props.stores.apple_iap ? <p>{t("appleNotConnected")}</p> : null}
+        {!props.stores.app_store ? <p>{t("appleNotConnected")}</p> : null}
         {!props.stores.google_play ? <p>{t("googleNotConnected")}</p> : null}
-        {props.stores.apple_iap || props.stores.google_play ? (
+        {props.stores.app_store || props.stores.google_play ? (
           props.storeCatalog.length === 0 ? (
             <p>{t("noStoreProducts")}</p>
           ) : null
         ) : null}
       </div>
-      {props.stores.apple_iap || props.stores.google_play ? (
+      {props.stores.app_store || props.stores.google_play ? (
         <div>
           <Button
             type="button"
@@ -550,7 +550,7 @@ export function StoreOfferStatus(props: {
   const byId = new Map(props.storeCatalog.map((row) => [row.id, row]));
   const shown = props.offers.filter((offer) => offer.status !== "removed");
   /** The reason in the owner's words; plan reasons share the preview's wording. */
-  const offerErrorText = (code: string, provider: "apple_iap" | "google_play") => {
+  const offerErrorText = (code: string, provider: "app_store" | "google_play") => {
     if (t.has(`unsupported.${code}`)) return t(`unsupported.${code}`);
     if (code === "permission") return t(`offerError.permission_${provider}`);
     return t.has(`offerError.${code}`) ? t(`offerError.${code}`) : t("offerError.unknown");
@@ -579,7 +579,7 @@ export function StoreOfferStatus(props: {
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge state={offer.status} />
                 <span>
-                  {offer.provider === "apple_iap" ? t("storeAppStore") : t("storeGooglePlay")}
+                  {offer.provider === "app_store" ? t("storeAppStore") : t("storeGooglePlay")}
                 </span>
                 <span className="font-mono text-xs text-muted-foreground">
                   {product
@@ -588,7 +588,7 @@ export function StoreOfferStatus(props: {
                       : product.productId
                     : offer.storeProductId}
                   {offer.externalOfferId ? ` → ${offer.externalOfferId}` : ""}
-                  {offer.provider === "apple_iap" && offer.targetProductId
+                  {offer.provider === "app_store" && offer.targetProductId
                     ? ` → ${offer.targetProductId}`
                     : ""}
                 </span>

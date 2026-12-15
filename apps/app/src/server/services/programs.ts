@@ -87,7 +87,7 @@ export const programInputSchema = z.object({
   attributionModel: z.enum(["last_click", "first_click"]).optional(),
   discount: discountSchema.nullable(),
   /** Optional Apple StoreKit 2 Offer ID shared by all partners in this program. */
-  appleOfferId: z.string().trim().max(128).nullable().optional(),
+  appStoreOfferId: z.string().trim().max(128).nullable().optional(),
   /** Optional Google Play Developer-Determined Offer ID shared by all partners in this program. */
   googlePlayOfferId: z.string().trim().max(128).nullable().optional(),
   /** Short links send phone visitors to the owner's app once it is set up (default on). */
@@ -285,7 +285,7 @@ export async function createProgram(
       couponDuration: input.discount?.duration ?? null,
       couponDurationMonths: input.discount?.months ?? null,
       couponId,
-      appleOfferId: input.appleOfferId?.trim() || null,
+      appStoreOfferId: input.appStoreOfferId?.trim() || null,
       googlePlayOfferId: input.googlePlayOfferId?.trim() || null,
       appLinks: input.appLinks ?? true,
       endsAt: input.endsAt ?? null,
@@ -364,8 +364,8 @@ export async function updateProgram(
         holdDays: input.holdDays,
         attributionWindowDays: input.attributionWindowDays,
         ...(input.attributionModel ? { attributionModel: input.attributionModel } : {}),
-        ...(input.appleOfferId !== undefined
-          ? { appleOfferId: input.appleOfferId?.trim() || null }
+        ...(input.appStoreOfferId !== undefined
+          ? { appStoreOfferId: input.appStoreOfferId?.trim() || null }
           : {}),
         ...(input.googlePlayOfferId !== undefined
           ? { googlePlayOfferId: input.googlePlayOfferId?.trim() || null }

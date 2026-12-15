@@ -126,7 +126,7 @@ export const en = {
     payouts: "Payouts",
     stripe: "Stripe",
     revenueCat: "RevenueCat",
-    appleIap: "Apple IAP",
+    appStore: "App Store",
     googlePlay: "Google Play",
     webhooks: "Outbound webhooks",
     network: "Network",
@@ -356,8 +356,8 @@ export const en = {
       "Talking points, brand assets, banned claims. Partners see this on their links page.",
     endsOnHint:
       "Optional. After this day the program takes no new customers; existing ones keep earning.",
-    appleOfferId: "App Store referral product ID",
-    appleOfferIdHint:
+    appStoreOfferId: "App Store referral product ID",
+    appStoreOfferIdHint:
       "Optional, for products not picked above: a subscription in App Store Connect with an introductory offer you set up yourself (e.g. pro_yearly_referral). iOS paywalls sell it to customers with this program's codes; commissions still follow this program's terms.",
     googlePlayOfferId: "Google Play offer ID",
     googlePlayOfferIdHint:
@@ -469,7 +469,7 @@ export const en = {
         "This store is not connected, or the App Store has no App Store Connect API key. Connect it under Integrations, then sync again.",
       permission_google_play:
         "The service account may not manage this app's offers: give it Manage store presence in Play Console (Users and permissions), then sync again. New permissions can take up to a day.",
-      permission_apple_iap:
+      permission_app_store:
         "The App Store Connect API key may not change this app's subscriptions: it needs the App Manager role. Create a new key with that role and upload it.",
       duration_unsupported:
         "The store does not accept this discount length for the subscription's billing period.",
@@ -1179,7 +1179,7 @@ export const en = {
       "Cloudflare: Worker → Settings → Variables and Secrets (or wrangler secret put), then deploy.",
     envDocker: "Docker Compose: add them to .env, then run docker compose up -d.",
   },
-  appleIap: {
+  appStore: {
     setupCreateKey: "1. Create an App Store Connect API key",
     setupCreateKeyHint:
       "In Team Keys, click +, name it (for example betterrewards) and give it the App Manager role. Download the .p8 file: Apple lets you download it only once. This one key verifies purchases, imports your subscriptions, gives programs' discounts as introductory offers and checks that App Store Server Notifications are on. In-App Purchase keys are not accepted.",
@@ -1207,7 +1207,7 @@ export const en = {
     pageDescription:
       "Verify Apple-signed transactions on demand via POST /api/track/conversion for instant attribution, plus twice-daily Get Notification History reconciliation for renewals and refunds — without touching your existing App Store Server Notification URL.",
     enable: "Track App Store purchases",
-    managedByEnv: "Managed by APPLE_IAP_* environment variables. Remove them to edit here.",
+    managedByEnv: "Managed by APP_STORE_* environment variables. Remove them to edit here.",
     environment: "Environment",
     sandbox: "Sandbox",
     live: "Production (Live)",
@@ -1222,7 +1222,7 @@ export const en = {
     syncHistory: "Sync history now",
     lastSync: "Last history sync: {date}",
     authOk: "Apple App Store API authenticated for {bundleId} ({environment})",
-    syncSkipped: "Apple IAP is not enabled or missing credentials.",
+    syncSkipped: "The App Store connection is off or missing credentials.",
     synced:
       "Notification history synced: {fetched} fetched, {processed} processed, {duplicates} duplicate(s){failed, plural, =0 {} other {, # failed}}.",
     step1: "App Store connection",
@@ -2187,7 +2187,7 @@ export const zh: DeepStrings<Messages> = {
     payouts: "打款",
     stripe: "Stripe",
     revenueCat: "RevenueCat",
-    appleIap: "Apple 内购",
+    appStore: "App Store",
     googlePlay: "Google Play",
     webhooks: "对外通知",
     network: "网络",
@@ -2406,8 +2406,8 @@ export const zh: DeepStrings<Messages> = {
     promoNotes: "推广素材",
     promoNotesHint: "卖点、品牌素材、禁止的宣传说法。推广者会在链接页看到。",
     endsOnHint: "可选。这天之后计划不再接收新客户，已有客户继续产生佣金。",
-    appleOfferId: "App Store 推荐商品 ID",
-    appleOfferIdHint:
+    appStoreOfferId: "App Store 推荐商品 ID",
+    appStoreOfferIdHint:
       "可选，用于上面没有选中的商品：你自己在 App Store Connect 里设置好推介促销优惠的订阅商品（例如 pro_yearly_referral）。客户用这个计划的推荐码时，iOS 付费墙改卖这个商品；佣金仍按这个计划的规则计算。",
     googlePlayOfferId: "Google Play 优惠 ID",
     googlePlayOfferIdHint:
@@ -2507,7 +2507,7 @@ export const zh: DeepStrings<Messages> = {
         "这个商店还没连接，或者 App Store 还没有 App Store Connect API 密钥。请在「集成」里连接后再重新同步。",
       permission_google_play:
         "服务账号没有管理这个 App 优惠的权限：请在 Play Console 的「用户和权限」里给它加上「管理商店发布信息」，然后重新同步。新权限生效可能需要一天。",
-      permission_apple_iap:
+      permission_app_store:
         "App Store Connect API 密钥无权修改这个 App 的订阅：它需要 App Manager 角色。请用这个角色新建一把密钥并上传。",
       duration_unsupported: "商店不接受这个订阅计费周期下的这种折扣时长。",
       catalog_stale: "商店里已经找不到导入时的这个商品：请重新导入商品，然后重新同步。",
@@ -3175,7 +3175,7 @@ export const zh: DeepStrings<Messages> = {
       "Cloudflare：Worker → Settings → Variables and Secrets（或 wrangler secret put），然后部署。",
     envDocker: "Docker Compose：写进 .env，然后运行 docker compose up -d。",
   },
-  appleIap: {
+  appStore: {
     setupCreateKey: "1. 创建 App Store Connect API 密钥",
     setupCreateKeyHint:
       "在「团队密钥」里点 +，起个名字（例如 betterrewards），角色选 App Manager。下载 .p8 文件：Apple 只允许下载一次。这一把密钥就能校验购买、导入订阅、用推介促销优惠提供计划折扣，并检查 App Store 服务器通知是否已开启。不支持 In-App Purchase 密钥。",
@@ -3202,7 +3202,7 @@ export const zh: DeepStrings<Messages> = {
     pageDescription:
       "主力通过 POST /api/track/conversion 反查 Apple 签名交易实现首购秒级归因，并每 12 小时自动拉取 Apple Get Notification History 对账续费与退款，无需抢占你主后端的 App Store 通知 URL。",
     enable: "追踪 App Store 购买",
-    managedByEnv: "当前由环境变量 APPLE_IAP_* 接管配置，如需在页面修改请先移除环境变量。",
+    managedByEnv: "当前由环境变量 APP_STORE_* 接管配置，如需在页面修改请先移除环境变量。",
     environment: "运行环境",
     sandbox: "沙盒（Sandbox）",
     live: "正式环境（Live）",
@@ -3217,7 +3217,7 @@ export const zh: DeepStrings<Messages> = {
     syncHistory: "立即同步历史通知",
     lastSync: "上次历史通知对账：{date}",
     authOk: "Apple API 鉴权成功：{bundleId}（{environment}）",
-    syncSkipped: "Apple IAP 尚未启用或凭据不完整，无法同步。",
+    syncSkipped: "App Store 连接尚未启用或凭据不完整，无法同步。",
     synced:
       "历史通知同步完成：拉取 {fetched} 条，新处理 {processed} 条，去重 {duplicates} 条{failed, plural, =0 {} other {，失败 # 条}}。",
     step1: "App Store 连接",

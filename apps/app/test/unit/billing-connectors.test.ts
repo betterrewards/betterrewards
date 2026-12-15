@@ -45,13 +45,13 @@ describe("billing connector registry", () => {
   it("keeps each provider's default platforms and tracking proof", () => {
     expect(perProvider((connector) => defaultBillingPlatforms(connector.id))).toEqual({
       stripe: ["web"],
-      apple_iap: ["ios"],
+      app_store: ["ios"],
       google_play: ["android"],
       revenuecat: ["ios", "android"],
     });
     expect(perProvider((connector) => connector.tracking)).toEqual({
       stripe: "web",
-      apple_iap: "app",
+      app_store: "app",
       google_play: "app",
       revenuecat: "app",
     });
@@ -61,7 +61,7 @@ describe("billing connector registry", () => {
     const syncQueues = billingConnectors().flatMap((connector) =>
       connector.sync ? [connector.sync.queue] : [],
     );
-    expect(syncQueues).toEqual(["apple-iap-sync", "google-play-sync"]);
+    expect(syncQueues).toEqual(["app-store-sync", "google-play-sync"]);
     const schedules = jobSchedules(scheduleEnvSchema.parse({}), { appUrl: undefined });
     const handlers = createJobHandlers({} as JobDeps);
     for (const queue of syncQueues) {
@@ -83,7 +83,7 @@ describe("billing connector registry", () => {
       expect(connector.webhook).toHaveProperty("ingest");
     }
     expect(isBillingProvider("paddle")).toBe(false);
-    expect(billingConnectorForConversion("ios")?.id).toBe("apple_iap");
+    expect(billingConnectorForConversion("ios")?.id).toBe("app_store");
     expect(billingConnectorForConversion("android")?.id).toBe("google_play");
   });
 
@@ -127,7 +127,7 @@ describe("billing connector registry", () => {
         retry: true,
         promotionCodes: true,
       },
-      apple_iap: {
+      app_store: {
         save: true,
         disconnect: true,
         test: true,
@@ -179,9 +179,9 @@ describe("billing connector registry", () => {
     const none = perBillingProvider(() => false);
     expect(primaryBillingProvider(none)).toBe("stripe");
     expect(isAppOnlyBilling(none)).toBe(false);
-    const stores = { ...none, apple_iap: true, google_play: true };
-    expect(readyBillingProviders(stores)).toEqual(["apple_iap", "google_play"]);
-    expect(primaryBillingProvider(stores)).toBe("apple_iap");
+    const stores = { ...none, app_store: true, google_play: true };
+    expect(readyBillingProviders(stores)).toEqual(["app_store", "google_play"]);
+    expect(primaryBillingProvider(stores)).toBe("app_store");
     expect(isAppOnlyBilling(stores)).toBe(true);
     expect(primaryBillingProvider({ ...stores, revenuecat: true })).toBe("revenuecat");
     expect(primaryBillingProvider({ ...stores, stripe: true })).toBe("stripe");

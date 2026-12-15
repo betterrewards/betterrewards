@@ -326,7 +326,7 @@ export async function enqueueStoreOfferSync(db: Database, jobs: JobSender, progr
 export type StoreOfferView = {
   programId: string;
   storeProductId: string;
-  provider: "apple_iap" | "google_play";
+  provider: "app_store" | "google_play";
   status: OfferRow["status"];
   targetProductId: string | null;
   externalOfferId: string | null;

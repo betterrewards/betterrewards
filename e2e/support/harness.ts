@@ -2,7 +2,7 @@ import type { Page } from "playwright-core";
 import type { Mailbox } from "./mail";
 import { pollUntil, sleep } from "./wait";
 
-// For the interactive store harnesses (scripts/e2e-apple, scripts/e2e-google-play): a human
+// For the interactive store harnesses (scripts/e2e-app-store, scripts/e2e-google-play): a human
 // buys on a device while the script follows the store, so they run as scripts (tsx), not
 // Playwright tests. Same typed reads (support/db.ts) and mailbox as the suites.
 
