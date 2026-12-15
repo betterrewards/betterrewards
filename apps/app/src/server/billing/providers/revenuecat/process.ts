@@ -1,6 +1,6 @@
 import {
   classifyRevenueCatEvent,
-  extractRevenueCatClickId,
+  extractRevenueCatReferral,
   extractRevenueCatCustomerEmail,
   isRevenueCatSandboxEvent,
   parseRevenueCatWebhook,
@@ -12,12 +12,16 @@ import {
   RevenueCatWebhookError,
   verifyRevenueCatAuthHeader,
 } from "@betterrewards/revenuecat";
-import { and, desc, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lte, max, min, ne } from "drizzle-orm";
 import type { Database } from "../../../db/index";
-import { mobileAttributionTokens } from "../../../db/schema/index";
+import { billingEvents, mobileAttributionTokens } from "../../../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
 import type { JobSender } from "../../../queue";
-import { type CanonicalBillingEvent, recordAndApplyCanonicalEvent } from "../../canonical";
+import {
+  type CanonicalBillingEvent,
+  CLICK_CLOCK_SKEW_MS,
+  recordAndApplyCanonicalEvent,
+} from "../../canonical";
 import { readRevenueCatConfig, type RevenueCatEnv } from "./config";
 
 const MAX_REVENUECAT_WEBHOOK_BYTES = 1024 * 1024;
@@ -50,6 +54,84 @@ async function resolveClickIdFromBoundUserIds(
     .orderBy(desc(mobileAttributionTokens.updatedAt))
     .limit(1);
   return bound ?? null;
+}
+
+/**
+ * When the subscription a RENEWAL pays for started: its first payment since it last expired, as
+ * far as this instance has recorded (provider times, so out-of-order deliveries do not matter).
+ * A lapsed customer who pays again starts a new run, as RevenueCat reports a resubscribe as a
+ * RENEWAL. Without that history (events recorded before provider times were kept) it is the
+ * payment itself.
+ */
+async function subscriptionRunStart(
+  db: Database,
+  originalTransactionId: string | null,
+  paidAt: Date,
+): Promise<Date> {
+  if (!originalTransactionId) return paidAt;
+  const thisSubscriptionBefore = and(
+    eq(billingEvents.provider, "revenuecat"),
+    eq(billingEvents.originalTransactionId, originalTransactionId),
+    ne(billingEvents.status, "ignored"),
+    lte(billingEvents.providerCreatedAt, paidAt),
+  );
+  const [ended] = await db
+    .select({ at: max(billingEvents.providerCreatedAt) })
+    .from(billingEvents)
+    .where(and(thisSubscriptionBefore, eq(billingEvents.eventType, "EXPIRATION")));
+  const [started] = await db
+    .select({ at: min(billingEvents.providerCreatedAt) })
+    .from(billingEvents)
+    .where(
+      and(
+        thisSubscriptionBefore,
+        inArray(billingEvents.eventType, ["INITIAL_PURCHASE", "RENEWAL"]),
+        ended?.at ? gt(billingEvents.providerCreatedAt, ended.at) : undefined,
+      ),
+    );
+  return started?.at && started.at < paidAt ? started.at : paidAt;
+}
+
+type RevenueCatClaim = { clickId: string; claimedAt: Date | null };
+
+/**
+ * The click a payment credits, from the referral attribute and from the app's user id binding,
+ * with when the customer took it up and when what the payment pays for was bought. A click taken
+ * up after that cannot claim the customer (the ledger refuses it), so an organic subscriber who
+ * opens a partner's link later does not hand that partner their renewals. Of the clicks taken up
+ * in time, the latest wins (last click); an attribute without a time (older payloads) keeps its
+ * precedence.
+ */
+async function resolveRevenueCatAttribution(
+  db: Database,
+  event: RevenueCatEvent,
+  originalTransactionId: string | null,
+  paidAt: Date,
+): Promise<{ clickId: string | null; claimedAt: Date | null; purchasedAt: Date }> {
+  const attribute = extractRevenueCatReferral(event);
+  const bound = await resolveClickIdFromBoundUserIds(db, event);
+  const claims: RevenueCatClaim[] = [
+    ...(attribute ? [{ clickId: attribute.clickId, claimedAt: attribute.updatedAt }] : []),
+    ...(bound ? [{ clickId: bound.clickId, claimedAt: bound.boundAt }] : []),
+  ];
+  if (claims.length === 0) return { clickId: null, claimedAt: null, purchasedAt: paidAt };
+
+  const purchasedAt =
+    event.type === "RENEWAL"
+      ? await subscriptionRunStart(db, originalTransactionId, paidAt)
+      : paidAt;
+  const inTime = (claim: RevenueCatClaim) =>
+    !claim.claimedAt || claim.claimedAt.getTime() <= purchasedAt.getTime() + CLICK_CLOCK_SKEW_MS;
+  const latestFirst = (a: RevenueCatClaim, b: RevenueCatClaim) =>
+    (b.claimedAt?.getTime() ?? Number.POSITIVE_INFINITY) -
+    (a.claimedAt?.getTime() ?? Number.POSITIVE_INFINITY);
+  const [chosen] = [
+    ...claims.filter(inTime).toSorted(latestFirst),
+    ...claims.filter((claim) => !inTime(claim)).toSorted(latestFirst),
+  ];
+  return chosen
+    ? { clickId: chosen.clickId, claimedAt: chosen.claimedAt, purchasedAt }
+    : { clickId: null, claimedAt: null, purchasedAt };
 }
 
 /** A refund event's amount without tax, in minor units of the purchase's currency; 0 if none. */
@@ -190,9 +272,12 @@ async function translateRevenueCatEvent(input: {
   }
 
   // Earning: INITIAL_PURCHASE / RENEWAL / NON_RENEWING_PURCHASE
-  const attributeClickId = extractRevenueCatClickId(event);
-  const bound = attributeClickId ? null : await resolveClickIdFromBoundUserIds(input.db, event);
-  const clickId = attributeClickId ?? bound?.clickId ?? null;
+  const { clickId, claimedAt, purchasedAt } = await resolveRevenueCatAttribution(
+    input.db,
+    event,
+    originalTransactionId,
+    occurredAt,
+  );
   const customerEmail = extractRevenueCatCustomerEmail(event);
 
   const hasPurchasedPrice =
@@ -224,9 +309,10 @@ async function translateRevenueCatEvent(input: {
     taxMinor,
     currency,
     occurredAt,
+    purchasedAt,
     isOneTime: event.type === "NON_RENEWING_PURCHASE",
     subscriptionExpiresAt: event.expiration_at_ms ? new Date(event.expiration_at_ms) : null,
-    attribution: { clickId, customerEmail, boundAt: bound?.boundAt },
+    attribution: { clickId, customerEmail, boundAt: claimedAt },
     extraOutcome: {
       store: event.store ?? null,
       ...(amountMinor <= 0 ? { periodType: event.period_type ?? null } : {}),

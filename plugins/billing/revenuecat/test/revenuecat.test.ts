@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   classifyRevenueCatEvent,
   extractRevenueCatClickId,
+  extractRevenueCatReferral,
   extractRevenueCatCustomerEmail,
   isRevenueCatSandboxEvent,
   parseRevenueCatWebhook,
@@ -126,6 +127,30 @@ describe("@betterrewards/revenuecat", () => {
     expect(classifyRevenueCatEvent(unsub.event)).toBe("ignore");
     expect(classifyRevenueCatEvent(expired.event)).toBe("subscription_ended");
     expect(classifyRevenueCatEvent(testEvent.event)).toBe("test");
+  });
+
+  it("reads when the referral attribute was set, when RevenueCat says", () => {
+    const base = { id: "evt_1", type: "INITIAL_PURCHASE" };
+    expect(
+      extractRevenueCatReferral({
+        ...base,
+        subscriber_attributes: {
+          betterrewards_referral: { value: ` ${CLK} `, updated_at_ms: 1_800_000_000_000 },
+        },
+      }),
+    ).toEqual({ clickId: CLK, updatedAt: new Date(1_800_000_000_000) });
+    expect(
+      extractRevenueCatReferral({
+        ...base,
+        subscriber_attributes: { betterrewards_referral: { value: CLK } },
+      }),
+    ).toEqual({ clickId: CLK, updatedAt: null });
+    expect(
+      extractRevenueCatReferral({
+        ...base,
+        subscriber_attributes: { betterrewards_referral: { value: "not-a-click" } },
+      }),
+    ).toBeNull();
   });
 
   it("converts decimal currency amounts to ISO minor units accurately", () => {

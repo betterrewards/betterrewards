@@ -38,9 +38,10 @@ export type CanonicalAttributionSignal = {
   /** Optional buyer email (e.g. RevenueCat `$email`) for self-referral blocking. */
   customerEmail?: string | null;
   /**
-   * When the app bound its own user id to `clickId`, if the click came from that binding
-   * (`mobile_attribution_tokens`). A binding made after the purchase cannot claim it, so a code
-   * entered once subscribed does not take over the renewals.
+   * When the customer took `clickId` up, when the provider can tell: the app binding its own user
+   * id to it (`mobile_attribution_tokens`), or RevenueCat's referral attribute being set. A click
+   * taken up after the purchase cannot claim it, so a code entered (or a link opened) once
+   * subscribed does not take over the renewals.
    */
   boundAt?: Date | null;
 };
@@ -213,7 +214,7 @@ async function reverseEarning(
 }
 
 /** Device and store clocks drift: a binding this soon after a purchase still counts as before it. */
-const CLICK_CLOCK_SKEW_MS = 5_000;
+export const CLICK_CLOCK_SKEW_MS = 5_000;
 
 type ReferralInput = {
   provider: BillingProviderName;
@@ -657,6 +658,13 @@ export async function recordAndApplyCanonicalEvent(input: {
       environment: event.environment,
       transactionId,
       originalTransactionId,
+      // When the provider says it happened: read back to place a payment within its subscription.
+      providerCreatedAt:
+        event.kind === "transaction.succeeded"
+          ? event.occurredAt
+          : event.kind === "subscription.expired"
+            ? event.endedAt
+            : null,
       status: "received",
       // Kept for a payment recorded later: a whole refund, or an incremental one with its amount
       // (a cumulative share is read again from the order).

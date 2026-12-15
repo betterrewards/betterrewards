@@ -209,8 +209,21 @@ export function isRevenueCatSandboxEvent(event: RevenueCatEvent): boolean {
 
 /** Extracts a valid BetterRewards click id from `subscriber_attributes.betterrewards_referral`. */
 export function extractRevenueCatClickId(event: RevenueCatEvent): string | null {
-  const raw = event.subscriber_attributes?.[REVENUECAT_REFERRAL_ATTRIBUTE]?.value?.trim();
-  return raw && CLICK_ID_PATTERN.test(raw) ? raw : null;
+  return extractRevenueCatReferral(event)?.clickId ?? null;
+}
+
+/**
+ * The referral attribute with when it was set (`updated_at_ms`, absent in older payloads): the
+ * app sets it when the user takes up a link or code, so it says when the click was claimed.
+ */
+export function extractRevenueCatReferral(
+  event: RevenueCatEvent,
+): { clickId: string; updatedAt: Date | null } | null {
+  const attribute = event.subscriber_attributes?.[REVENUECAT_REFERRAL_ATTRIBUTE];
+  const raw = attribute?.value?.trim();
+  if (!raw || !CLICK_ID_PATTERN.test(raw)) return null;
+  const at = attribute?.updated_at_ms;
+  return { clickId: raw, updatedAt: typeof at === "number" && at > 0 ? new Date(at) : null };
 }
 
 /** Extracts `$email` from RevenueCat subscriber attributes for self-referral checks. */

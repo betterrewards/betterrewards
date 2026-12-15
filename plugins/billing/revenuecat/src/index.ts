@@ -1,6 +1,7 @@
 export {
   classifyRevenueCatEvent,
   extractRevenueCatClickId,
+  extractRevenueCatReferral,
   extractRevenueCatCustomerEmail,
   isRevenueCatSandboxEvent,
   parseRevenueCatWebhook,

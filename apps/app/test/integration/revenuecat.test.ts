@@ -14,6 +14,7 @@ import {
   billingEvents,
   commissionEntries,
   commissionEntryItems,
+  mobileAttributionTokens,
   referrals,
   settings,
   users,
@@ -23,7 +24,8 @@ import { approveDue } from "~/server/services/ledger";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
 import { createTestDatabase } from "../helpers/test-db";
 import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
-import { NOW } from "../helpers/clock";
+import { at, NOW } from "../helpers/clock";
+import { ledgerOf } from "../helpers/ledger";
 import { revenueCatEvent } from "../fixtures/events";
 
 const AUTH_SECRET = "r".repeat(32);
@@ -35,6 +37,11 @@ const BASE_ENV: RevenueCatEnv = {
   REVENUECAT_WEBHOOK_SECRET: undefined,
   REVENUECAT_MODE: undefined,
 };
+
+/** RevenueCat's referral attribute as the app set it at `updatedAt`. */
+const referralAttribute = (clickId: string, updatedAt: Date) => ({
+  betterrewards_referral: { value: clickId, updated_at_ms: updatedAt.getTime() },
+});
 
 describe("RevenueCat billing end-to-end", () => {
   let db: Database;
@@ -552,7 +559,7 @@ describe("RevenueCat billing end-to-end", () => {
         transaction_id: transactionId,
         price_in_purchased_currency: -amount,
       });
-    const ledgerOf = async (paymentKey: string) => {
+    const paymentLedger = async (paymentKey: string) => {
       const rows = await db.select().from(commissionEntries);
       const earning = rows.find((row) => row.paymentKey === paymentKey);
       return [
@@ -581,13 +588,13 @@ describe("RevenueCat billing end-to-end", () => {
       result: "reversed",
       amount: -40,
     });
-    expect(await ledgerOf("rc:txn_partial_0")).toEqual([
+    expect(await paymentLedger("rc:txn_partial_0")).toEqual([
       "earning 199 pending",
       "reversal -40 pending",
       "reversal -99 pending",
     ]);
     expect(await refund("evt_partial_r3", "txn_partial_0", 3)).toMatchObject({ result: "voided" });
-    expect(await ledgerOf("rc:txn_partial_0")).toEqual([
+    expect(await paymentLedger("rc:txn_partial_0")).toEqual([
       "earning 199 void",
       "reversal -40 void",
       "reversal -99 void",
@@ -970,5 +977,140 @@ describe("RevenueCat billing end-to-end", () => {
       }),
     });
     expect(tooBig.status).toBe(413);
+  });
+
+  describe("when the customer took the click up", () => {
+    const DAY = 86_400_000;
+
+    /** Sends one event of a Test Store subscription; returns the ledger's outcome. */
+    async function subscription(name: string) {
+      await saveRevenueCatConfig(db, BASE_ENV, {
+        enabled: true,
+        mode: "sandbox",
+        webhookSecret: WEBHOOK_SECRET,
+        actorUserId: "usr_owner",
+      });
+      const send = async (event: Record<string, unknown>) => {
+        const res = await ingestRevenueCatWebhook({
+          db,
+          env: BASE_ENV,
+          jobs,
+          now: () => at(NOW, 400 * DAY),
+          request: revenueCatEvent(NOW, {
+            app_user_id: `user_${name}`,
+            original_app_user_id: `user_${name}`,
+            original_transaction_id: `orig_${name}`,
+            ...event,
+          }),
+        });
+        expect(res.status).toBe(200);
+        return ((await res.json()) as { outcome: Record<string, unknown> }).outcome;
+      };
+      return { send, referral: referralAttribute, customerKey: `rc:orig_${name}` };
+    }
+
+    it("does not hand an organic subscriber's renewals to a partner whose link they open later", async () => {
+      const { clickId } = await seedPartnerAndClick("rclatelink");
+      const { send, referral, customerKey } = await subscription("organic_later_link");
+
+      expect(
+        await send({ id: "evt_oll_1", type: "INITIAL_PURCHASE", transaction_id: "t_oll_1" }),
+      ).toMatchObject({ result: "unattributed" });
+      expect(
+        await send({
+          id: "evt_oll_2",
+          type: "RENEWAL",
+          transaction_id: "t_oll_2",
+          purchased_at_ms: at(NOW, 30 * DAY).getTime(),
+          subscriber_attributes: referral(clickId, at(NOW, 10 * DAY)),
+        }),
+      ).toMatchObject({ result: "unattributed" });
+      expect(await ledgerOf(db, { customerKey })).toEqual([]);
+    });
+
+    it("does not let a user id bound during the subscription take over its renewals", async () => {
+      const { clickId } = await seedPartnerAndClick("rclatebind");
+      const { send, customerKey } = await subscription("organic_later_bind");
+
+      await send({ id: "evt_olb_1", type: "INITIAL_PURCHASE", transaction_id: "t_olb_1" });
+      await db.insert(mobileAttributionTokens).values({
+        platform: "ios",
+        externalAccountId: "user_organic_later_bind",
+        clickId,
+        updatedAt: at(NOW, 10 * DAY),
+      });
+      expect(
+        await send({
+          id: "evt_olb_2",
+          type: "RENEWAL",
+          transaction_id: "t_olb_2",
+          purchased_at_ms: at(NOW, 30 * DAY).getTime(),
+        }),
+      ).toMatchObject({ result: "unattributed" });
+      expect(await ledgerOf(db, { customerKey })).toEqual([]);
+    });
+
+    it("credits a renewal whose attribute predates the subscription, though its first payment never arrived", async () => {
+      const { partnerId, clickId } = await seedPartnerAndClick("rcmissedinit");
+      const { send, referral } = await subscription("missed_initial");
+
+      expect(
+        await send({
+          id: "evt_mi_2",
+          type: "RENEWAL",
+          transaction_id: "t_mi_2",
+          purchased_at_ms: at(NOW, 30 * DAY).getTime(),
+          subscriber_attributes: referral(clickId, at(NOW, -60_000)),
+        }),
+      ).toMatchObject({ result: "earned" });
+      expect(await ledgerOf(db, { partnerId })).toHaveLength(1);
+    });
+
+    it("credits a lapsed subscriber who comes back through a partner's link", async () => {
+      const { partnerId, clickId } = await seedPartnerAndClick("rcwinback");
+      const { send, referral } = await subscription("win_back");
+
+      await send({ id: "evt_wb_1", type: "INITIAL_PURCHASE", transaction_id: "t_wb_1" });
+      await send({
+        id: "evt_wb_2",
+        type: "EXPIRATION",
+        transaction_id: "t_wb_1",
+        expiration_at_ms: at(NOW, 30 * DAY).getTime(),
+      });
+      // RevenueCat reports a resubscribe as a RENEWAL of the same subscription.
+      expect(
+        await send({
+          id: "evt_wb_3",
+          type: "RENEWAL",
+          transaction_id: "t_wb_3",
+          purchased_at_ms: at(NOW, 45 * DAY).getTime(),
+          subscriber_attributes: referral(clickId, at(NOW, 40 * DAY)),
+        }),
+      ).toMatchObject({ result: "earned" });
+      expect(await ledgerOf(db, { partnerId })).toHaveLength(1);
+    });
+
+    it("credits the click taken up last before buying: a newer user id binding beats a stale attribute", async () => {
+      const stale = await seedPartnerAndClick("rcstaleattr");
+      const fresh = await seedPartnerAndClick("rcfreshbind");
+      const { send, referral } = await subscription("binding_beats_attribute");
+      await db.insert(mobileAttributionTokens).values({
+        platform: "ios",
+        externalAccountId: "user_binding_beats_attribute",
+        clickId: fresh.clickId,
+        updatedAt: at(NOW, -1 * DAY),
+      });
+
+      expect(
+        await send({
+          id: "evt_bba_1",
+          type: "INITIAL_PURCHASE",
+          transaction_id: "t_bba_1",
+          subscriber_attributes: referral(stale.clickId, at(NOW, -2 * DAY)),
+        }),
+      ).toMatchObject({ result: "earned" });
+      expect(await ledgerOf(db, { partnerId: fresh.partnerId })).toHaveLength(1);
+      expect(await ledgerOf(db, { partnerId: stale.partnerId })).toEqual([]);
+    });
   });
 });
