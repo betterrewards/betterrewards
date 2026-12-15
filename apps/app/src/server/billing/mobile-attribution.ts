@@ -1,13 +1,40 @@
-import { and, eq } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { constantTimeEqual } from "../crypto";
 import type { Database } from "../db/index";
 import { clicks, mobileAttributionTokens, partners, programs, settings } from "../db/schema/index";
 
 type MobilePlatform = "ios" | "android";
 
-/** StoreKit 2 UUIDs compare case-insensitively; Play's obfuscated account id compares as is. */
+/** StoreKit 2 UUIDs are stored lower case; Play's obfuscated account id is stored as given. */
 export function normalizeExternalAccountId(platform: MobilePlatform, id: string): string {
   return platform === "ios" ? id.trim().toLowerCase() : id.trim();
+}
+
+/** How an account id is matched: trimmed, case-insensitive (a UUID may arrive in either case). */
+const accountKey = (id: string) => id.trim().toLowerCase();
+
+/**
+ * The click an app account is bound to, whichever platform bound it: a user who enters a code
+ * on an iPhone and subscribes on an Android phone is the same customer. Ids match ignoring case;
+ * when the account was bound on both platforms the latest binding counts, which the binding
+ * rules ({@link keepsBoundClick}) only let move forward.
+ */
+export async function findAccountBinding(
+  db: Database,
+  accountIds: readonly string[],
+): Promise<{ clickId: string; boundAt: Date } | null> {
+  const keys = [...new Set(accountIds.map(accountKey).filter(Boolean))];
+  if (keys.length === 0) return null;
+  const [bound] = await db
+    .select({
+      clickId: mobileAttributionTokens.clickId,
+      boundAt: mobileAttributionTokens.updatedAt,
+    })
+    .from(mobileAttributionTokens)
+    .where(inArray(sql`lower(${mobileAttributionTokens.externalAccountId})`, keys))
+    .orderBy(desc(mobileAttributionTokens.updatedAt))
+    .limit(1);
+  return bound ?? null;
 }
 
 /**
@@ -45,11 +72,10 @@ export async function bindAppAccount(
 /**
  * The install check's click for a purchase by one of these accounts (the store's verified
  * `appAccountToken` / `obfuscatedAccountId`, or RevenueCat's user ids), when the owner's test
- * device bound it. `platform` null matches either (RevenueCat).
+ * device bound it, on either platform, matched like {@link findAccountBinding}.
  */
 export async function installCheckClickFor(
   db: Database,
-  platform: MobilePlatform | null,
   accountIds: readonly string[],
 ): Promise<{ clickId: string; boundAt: Date } | null> {
   const [row] = await db
@@ -57,10 +83,8 @@ export async function installCheckClickFor(
     .from(settings)
     .where(eq(settings.id, 1));
   const binding = row?.binding;
-  if (!binding || (platform && binding.platform !== platform)) return null;
-  const matches = accountIds.some(
-    (id) => normalizeExternalAccountId(binding.platform, id) === binding.externalAccountId,
-  );
+  if (!binding) return null;
+  const matches = accountIds.some((id) => accountKey(id) === accountKey(binding.externalAccountId));
   return matches ? { clickId: binding.clickId, boundAt: new Date(binding.boundAt) } : null;
 }
 
@@ -111,7 +135,7 @@ function keepsBoundClick(current: BindingClick, next: BindingClick, now: Date): 
 /**
  * Persists a mapping from an app-managed mobile account identifier (StoreKit 2 UUID or Google Play
  * obfuscatedExternalAccountId) to a tracked BetterRewards click, unless the account keeps the
- * click it is bound to ({@link keepsBoundClick}).
+ * click it is bound to on either platform ({@link keepsBoundClick}).
  */
 export async function bindMobileAttributionToken(
   db: Database,
@@ -126,15 +150,8 @@ export async function bindMobileAttributionToken(
   if (!click) return { ok: false, reason: "unknown_click" };
 
   const normalizedId = normalizeExternalAccountId(input.platform, input.externalAccountId);
-  const [existing] = await db
-    .select({ clickId: mobileAttributionTokens.clickId })
-    .from(mobileAttributionTokens)
-    .where(
-      and(
-        eq(mobileAttributionTokens.platform, input.platform),
-        eq(mobileAttributionTokens.externalAccountId, normalizedId),
-      ),
-    );
+  // The click purchases on either platform resolve to, so the rules hold across platforms.
+  const existing = await findAccountBinding(db, [normalizedId]);
   const current = existing ? await bindingClick(db, existing.clickId) : null;
   if (current && keepsBoundClick(current, click, input.now ?? new Date())) {
     return { ok: true, bound: false };

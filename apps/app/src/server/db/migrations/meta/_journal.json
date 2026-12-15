@@ -232,6 +232,13 @@
       "when": 1797726522061,
       "tag": "0032_install_check_binding",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797812922061,
+      "tag": "0033_account_binding_lookup",
+      "breakpoints": true
     }
   ]
 }

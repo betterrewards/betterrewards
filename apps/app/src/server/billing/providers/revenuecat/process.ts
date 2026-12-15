@@ -12,10 +12,10 @@ import {
   RevenueCatWebhookError,
   verifyRevenueCatAuthHeader,
 } from "@betterrewards/revenuecat";
-import { and, desc, eq, gt, inArray, lte, max, min, ne } from "drizzle-orm";
+import { and, eq, gt, inArray, lte, max, min, ne } from "drizzle-orm";
 import type { Database } from "../../../db/index";
-import { billingEvents, mobileAttributionTokens } from "../../../db/schema/index";
-import { installCheckClickFor } from "../../mobile-attribution";
+import { billingEvents } from "../../../db/schema/index";
+import { findAccountBinding, installCheckClickFor } from "../../mobile-attribution";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
 import type { JobSender } from "../../../queue";
 import {
@@ -39,23 +39,9 @@ async function resolveClickIdFromBoundUserIds(
   ].filter((id): id is string => Boolean(id && id.trim().length > 0));
   if (candidates.length === 0) return null;
 
-  const normalized = [
-    ...new Set([
-      ...candidates.map((id) => id.trim()),
-      ...candidates.map((id) => id.trim().toLowerCase()),
-    ]),
-  ];
-  const [bound] = await db
-    .select({
-      clickId: mobileAttributionTokens.clickId,
-      boundAt: mobileAttributionTokens.updatedAt,
-    })
-    .from(mobileAttributionTokens)
-    .where(and(inArray(mobileAttributionTokens.externalAccountId, normalized)))
-    .orderBy(desc(mobileAttributionTokens.updatedAt))
-    .limit(1);
+  const bound = await findAccountBinding(db, candidates);
   // Else the owner's test device, bound to the install check's code.
-  return bound ?? (await installCheckClickFor(db, null, candidates));
+  return bound ?? (await installCheckClickFor(db, candidates));
 }
 
 /**

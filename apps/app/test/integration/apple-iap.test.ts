@@ -477,6 +477,48 @@ describe("Apple App Store IAP end-to-end", () => {
     });
   });
 
+  it("credits an iPhone purchase by a user who entered the code in the Android app", async () => {
+    const { clickId } = await seedPartnerAndClick("andy");
+    // The app uses one user UUID everywhere; Play stores it as given, here in upper case.
+    const userUuid = "5D2C1B0A-9F8E-4D7C-8B6A-5F4E3D2C1B0A";
+    expect(
+      await bindMobileAttributionToken(db, {
+        platform: "android",
+        externalAccountId: userUuid,
+        clickId,
+      }),
+    ).toEqual({ ok: true, bound: true });
+    await db
+      .update(mobileAttributionTokens)
+      .set({ createdAt: at(NOW, -60_000), updatedAt: at(NOW, -60_000) })
+      .where(eq(mobileAttributionTokens.externalAccountId, userUuid));
+
+    const purchase = appleTransaction(chain, BUNDLE_ID, NOW, {
+      transactionId: "2000000210000001",
+      originalTransactionId: "2000000210000001",
+      productId: `${BUNDLE_ID}.pro.yearly`,
+      appAccountToken: userUuid.toLowerCase(),
+      price: 59990,
+    });
+    const res = await reportAppleConversion({
+      db,
+      env: {
+        ...BASE_ENV,
+        APPLE_IAP_BUNDLE_ID: BUNDLE_ID,
+        APPLE_IAP_KEY_ID: "HGQ5L79GPT",
+        APPLE_IAP_ISSUER_ID: "2721d40f-17b2-4792-8b93-8cde24d66872",
+        APPLE_IAP_PRIVATE_KEY: DUMMY_KEY_PEM,
+        APPLE_IAP_MODE: "sandbox",
+      },
+      jobs,
+      client: makeFakeAppleClient({ transactions: { "2000000210000001": purchase } }),
+      now: () => NOW,
+      trustedRootFingerprints: [chain.rootFingerprint],
+      transactionId: "2000000210000001",
+    });
+    expect(res).toMatchObject({ ok: true, outcome: { result: "earned", amount: 1199 } });
+  });
+
   it("an upgrade earns on its new transaction from the notification alone; a downgrade waits for the renewal", async () => {
     const { partnerId, clickId } = await seedPartnerAndClick("uma");
     const appAccountToken = clickIdToAppAccountToken(clickId)!;

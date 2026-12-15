@@ -23,6 +23,7 @@ import type { Database } from "~/server/db/index";
 import {
   commissionEntries,
   commissionEntryItems,
+  mobileAttributionTokens,
   referrals,
   settings,
   users,
@@ -947,6 +948,70 @@ describe("Google Play Billing end-to-end", () => {
     });
     expect(liveRes.status).toBe(200);
     expect(await liveRes.json()).toMatchObject({
+      outcome: { result: "earned", amount: 1199, currency: "usd" },
+    });
+  });
+
+  it("credits an Android purchase by a user who entered the code in the iPhone app", async () => {
+    const { clickId } = await seedPartnerAndClick("gpiris");
+    // The app uses one user UUID everywhere; the iOS binding stores it in lower case.
+    const userUuid = "6E3D2C1B-0A9F-4E8D-9C7B-6A5F4E3D2C1B";
+    expect(
+      await bindMobileAttributionToken(db, {
+        platform: "ios",
+        externalAccountId: userUuid,
+        clickId,
+      }),
+    ).toEqual({ ok: true, bound: true });
+    await db
+      .update(mobileAttributionTokens)
+      .set({
+        createdAt: new Date(NOW.getTime() - 60_000),
+        updatedAt: new Date(NOW.getTime() - 60_000),
+      })
+      .where(eq(mobileAttributionTokens.externalAccountId, userUuid.toLowerCase()));
+
+    const client: GooglePlayClient = {
+      packageName: PACKAGE_NAME,
+      async verifyCredentials() {
+        return { authenticated: true, packageName: PACKAGE_NAME };
+      },
+      async getSubscriptionV2() {
+        return {
+          latestOrderId: "GPA.CROSS-0001",
+          obfuscatedExternalAccountId: userUuid,
+          isTestPurchase: false,
+          lineItems: [
+            {
+              productId: "murmur_pro_yearly",
+              recurringPrice: { currencyCode: "USD", units: "59", nanos: 990_000_000 },
+            },
+          ],
+        };
+      },
+      async getProductPurchase() {
+        throw new Error("unused");
+      },
+    };
+    const res = await ingestGooglePlayWebhook({
+      db,
+      env: {
+        ...BASE_ENV,
+        GOOGLE_PLAY_PACKAGE_NAME: PACKAGE_NAME,
+        GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: serviceAccountJson,
+        GOOGLE_PLAY_WEBHOOK_TOKEN: WEBHOOK_TOKEN,
+        GOOGLE_PLAY_MODE: "live",
+      },
+      jobs,
+      client,
+      now: () => NOW,
+      request: rtdnEvent(PACKAGE_NAME, "m_cross_platform", NOW, {
+        purchaseToken: "gp_tok_cross_platform",
+        notificationType: GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION.PURCHASED,
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
       outcome: { result: "earned", amount: 1199, currency: "usd" },
     });
   });

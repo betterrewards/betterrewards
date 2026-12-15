@@ -114,5 +114,7 @@ export const mobileAttributionTokens = pgTable(
   (table) => [
     primaryKey({ columns: [table.platform, table.externalAccountId] }),
     index("mobile_attribution_tokens_click_idx").on(table.clickId),
+    // Purchases look an account up on either platform, ignoring case.
+    index("mobile_attribution_tokens_account_idx").on(sql`lower(${table.externalAccountId})`),
   ],
 );

@@ -14,12 +14,16 @@ import {
   verifyAppleNotificationV2,
   verifyAppleTransactionJws,
 } from "@betterrewards/apple-iap";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Database } from "../../../db/index";
-import { clicks, mobileAttributionTokens } from "../../../db/schema/index";
+import { clicks } from "../../../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
 import type { JobSender } from "../../../queue";
-import { installCheckClickFor, verifyAndBindConversionAttribution } from "../../mobile-attribution";
+import {
+  findAccountBinding,
+  installCheckClickFor,
+  verifyAndBindConversionAttribution,
+} from "../../mobile-attribution";
 import {
   type AppleIapEnv,
   type AppleIapResolvedConfig,
@@ -52,19 +56,8 @@ async function resolveAppleAttribution(
   let derivedClickId: string | null = null;
   if (transaction.appAccountToken) {
     const normalized = transaction.appAccountToken.trim().toLowerCase();
-    const [bound] = await db
-      .select({
-        clickId: mobileAttributionTokens.clickId,
-        boundAt: mobileAttributionTokens.updatedAt,
-      })
-      .from(mobileAttributionTokens)
-      .where(
-        and(
-          eq(mobileAttributionTokens.platform, "ios"),
-          eq(mobileAttributionTokens.externalAccountId, normalized),
-        ),
-      );
-    if (bound?.clickId) {
+    const bound = await findAccountBinding(db, [normalized]);
+    if (bound) {
       clickId = bound.clickId;
       boundAt = bound.boundAt;
     } else {
@@ -80,8 +73,7 @@ async function resolveAppleAttribution(
         if (directClick) clickId = directClick.id;
       }
       // The owner's test device, bound to the install check's code.
-      if (!clickId)
-        clickId = (await installCheckClickFor(db, "ios", [normalized]))?.clickId ?? null;
+      if (!clickId) clickId = (await installCheckClickFor(db, [normalized]))?.clickId ?? null;
     }
   }
 

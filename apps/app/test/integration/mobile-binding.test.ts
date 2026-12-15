@@ -1,6 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
+import {
+  bindMobileAttributionToken,
+  findAccountBinding,
+} from "~/server/billing/mobile-attribution";
 import type { Database } from "~/server/db/index";
 import { mobileAttributionTokens } from "~/server/db/schema/index";
 import { findActiveCode, recordClick, recordCodeAttribution } from "~/server/tracking/clicks";
@@ -140,6 +143,42 @@ describe("binding an app account to a click", () => {
     });
     expect(await bind(later)).toEqual({ ok: true, bound: true });
     expect(await boundClick()).toBe(later);
+  });
+
+  it("finds the account whichever platform bound it, ignoring case", async () => {
+    const click = await linkClick("ada", new Date(NOW.getTime() - HOUR));
+    const userUuid = "7F4E3D2C-1B0A-4F9E-8D7C-6B5A4F3E2D1C";
+    await bindMobileAttributionToken(db, {
+      platform: "android",
+      externalAccountId: userUuid,
+      clickId: click,
+      now: NOW,
+    });
+
+    expect(await findAccountBinding(db, [userUuid.toLowerCase()])).toMatchObject({
+      clickId: click,
+    });
+    expect(await findAccountBinding(db, [` ${userUuid} `])).toMatchObject({ clickId: click });
+    expect(await findAccountBinding(db, ["someone-else"])).toBeNull();
+    expect(await findAccountBinding(db, [])).toBeNull();
+  });
+
+  it("applies the binding rules across platforms", async () => {
+    const first = await linkClick("linus", new Date(NOW.getTime() - 2 * DAY));
+    const later = await linkClick("ken", new Date(NOW.getTime() - DAY));
+    const userUuid = "8A5F4E3D-2C1B-4A0F-9E8D-7C6B5A4F3E2D";
+    const bindOn = (platform: "ios" | "android", clickId: string) =>
+      bindMobileAttributionToken(db, { platform, externalAccountId: userUuid, clickId, now: NOW });
+
+    // First click on the iPhone holds; a later link opened on Android does not take over.
+    expect(await bindOn("ios", first)).toEqual({ ok: true, bound: true });
+    expect(await bindOn("android", later)).toEqual({ ok: true, bound: false });
+    expect(await findAccountBinding(db, [userUuid])).toMatchObject({ clickId: first });
+
+    // A code entered on Android replaces it, for purchases on both platforms.
+    const code = await enteredCode("ken", new Date(NOW.getTime() - HOUR));
+    expect(await bindOn("android", code)).toEqual({ ok: true, bound: true });
+    expect(await findAccountBinding(db, [userUuid.toLowerCase()])).toMatchObject({ clickId: code });
   });
 
   it("refuses a click the instance never issued", async () => {

@@ -17,10 +17,14 @@ import {
 import { isClickId } from "@betterrewards/sdk";
 import { and, asc, eq, like, lte } from "drizzle-orm";
 import type { Database } from "../../../db/index";
-import { commissionEntries, mobileAttributionTokens, referrals } from "../../../db/schema/index";
+import { commissionEntries, referrals } from "../../../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
 import type { JobSender } from "../../../queue";
-import { installCheckClickFor, verifyAndBindConversionAttribution } from "../../mobile-attribution";
+import {
+  findAccountBinding,
+  installCheckClickFor,
+  verifyAndBindConversionAttribution,
+} from "../../mobile-attribution";
 import {
   type CanonicalBillingEvent,
   type CanonicalOutcome,
@@ -64,22 +68,11 @@ async function resolveClickIdForAndroidAccount(
 ): Promise<{ clickId: string | null; boundAt?: Date }> {
   if (obfuscatedAccountId) {
     const trimmed = obfuscatedAccountId.trim();
-    const [bound] = await db
-      .select({
-        clickId: mobileAttributionTokens.clickId,
-        boundAt: mobileAttributionTokens.updatedAt,
-      })
-      .from(mobileAttributionTokens)
-      .where(
-        and(
-          eq(mobileAttributionTokens.platform, "android"),
-          eq(mobileAttributionTokens.externalAccountId, trimmed),
-        ),
-      );
-    if (bound?.clickId) return { clickId: bound.clickId, boundAt: bound.boundAt };
+    const bound = await findAccountBinding(db, [trimmed]);
+    if (bound) return bound;
     if (isClickId(trimmed)) return { clickId: trimmed };
     // The owner's test device, bound to the install check's code.
-    const installCheck = await installCheckClickFor(db, "android", [trimmed]);
+    const installCheck = await installCheckClickFor(db, [trimmed]);
     if (installCheck) return { clickId: installCheck.clickId };
   }
   if (claim) {
