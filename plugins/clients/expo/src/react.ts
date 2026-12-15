@@ -196,6 +196,8 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
           await client.captureInstallReferrer().catch(() => null);
         }
         if (!active) return;
+        // A user id binding that failed last time (offline, timeout) is retried on each start.
+        await client.retryPendingBinding().catch(() => null);
         await sync();
         if (active) nextCallbacks.onReady();
       })();
@@ -340,7 +342,10 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     [client],
   );
 
-  const refresh = useCallback(() => controller.sync(), [controller]);
+  const refresh = useCallback(async () => {
+    await client.retryPendingBinding().catch(() => null);
+    await controller.sync();
+  }, [client, controller]);
 
   const value = useMemo<BetterRewardsContextValue>(
     () => ({

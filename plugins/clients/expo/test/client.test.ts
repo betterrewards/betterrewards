@@ -786,13 +786,61 @@ describe("@betterrewards/expo client", () => {
       body: { attributionId: CLK_1, platform: "android", externalAccountId: "user-2" },
     });
 
+    // Already bound to that user: nothing to send.
+    calls.length = 0;
+    expect(await client.bindAccount("user-2")).toEqual({ ok: true, bound: true });
+    expect(calls).toHaveLength(0);
+
     bindStatus = 404;
-    expect(await client.bindAccount("user-2")).toEqual({
+    expect(await client.bindAccount("user-3")).toEqual({
       ok: false,
       reason: "unknown_attribution",
     });
     bindStatus = 503;
-    expect(await client.bindAccount("user-2")).toEqual({ ok: false, reason: "server_error" });
+    expect(await client.bindAccount("user-4")).toEqual({ ok: false, reason: "server_error" });
     expect(await client.bindAccount(null)).toEqual({ ok: true, bound: false });
+  });
+
+  it("retries a binding that failed, until the instance has it", async () => {
+    const binds: unknown[] = [];
+    let online = false;
+    const client = createBetterRewardsClient(
+      {
+        instanceUrl: "https://rewards.example.com",
+        storage: createMemoryStorage(),
+        now: () => 1_700_000_000_000,
+        fetch: async (input, init) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (url.endsWith("/api/track/bind")) {
+            binds.push(typeof init?.body === "string" ? JSON.parse(init.body) : null);
+            if (!online) throw new TypeError("Network request failed");
+            return respond(200, { ok: true, attributionId: CLK_1 });
+          }
+          return respond(404, null);
+        },
+      },
+      { platform: "ios", getInstallReferrerAsync: async () => null },
+    );
+    await client.bindAccount("user-9");
+
+    // Offline when the link is opened: the click is kept, the binding stays pending.
+    expect(await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`)).toBe(
+      CLK_1,
+    );
+    expect(binds).toHaveLength(1);
+
+    online = true;
+    await client.retryPendingBinding();
+    expect(binds).toHaveLength(2);
+    expect(binds.at(-1)).toEqual({
+      attributionId: CLK_1,
+      platform: "ios",
+      externalAccountId: "user-9",
+    });
+
+    // Bound now: later retries send nothing.
+    await client.retryPendingBinding();
+    expect(binds).toHaveLength(2);
   });
 });

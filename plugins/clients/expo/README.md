@@ -125,7 +125,7 @@ Partner short links on the instance's `TRACKING_DOMAIN` (`https://go.your-app.co
 | Inside another app's browser | The same page; "Already installed? Open …" when you set an app URL scheme | The link carries the click id |
 | Computer | The website, as before | The web snippet |
 
-Each click reaches `storeClick`, which binds the remembered user id (`bindAccount`), so store notifications credit the partner without a code. Codes stay as the fallback, and an entered code always replaces a link.
+A short link's click request carries the remembered user id, so the instance records the click and binds the user in one step; a click id from a link or the Install Referrer is bound right after it is stored. A binding that fails (offline, server error) is kept pending and retried by the provider's `refresh()`, the next app start, or `retryPendingBinding()`, so store notifications still credit the partner without a code. Codes stay as the fallback, and an entered code always replaces a link.
 
 For the iPhone case, a paste button avoids iOS's paste permission prompt (iOS 16 and later; check `isPasteButtonAvailable` from `expo-clipboard` and show a text field otherwise):
 

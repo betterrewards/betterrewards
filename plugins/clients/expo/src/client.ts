@@ -19,6 +19,7 @@ import type {
   ConversionReportInput,
   ConversionReportResult,
   LinkingLike,
+  MobilePlatform,
   PurchaseAttribution,
   PurchaseAttributionParams,
   Referral,
@@ -147,6 +148,12 @@ export type BetterRewardsClient = {
    * once the user is known, e.g. after sign-in. `null` forgets it.
    */
   bindAccount(externalAccountId: string | null): Promise<BindAccountResult>;
+  /**
+   * Retries binding the remembered user id to the stored click if an earlier attempt failed
+   * (offline, timeout). `<BetterRewardsProvider>` and `startAutoCapture` call it on start and on
+   * refresh; apps without either can call it when they come to the foreground.
+   */
+  retryPendingBinding(): Promise<void>;
   /** Clears the stored attribution and the remembered user id (e.g. on sign-out or QA reset). */
   clearAttribution(): Promise<void>;
   /** Returns the currently stored, unexpired click id (if any). */
@@ -270,25 +277,62 @@ export function createBetterRewardsClient(
     return { ok: false, reason: failureFor(status) };
   }
 
+  /**
+   * Binds the remembered user id to the stored click unless the instance already has. A binding
+   * that fails (offline, timeout) stays pending: the stored click records which user it was
+   * bound to, and the next `retryPendingBinding`, capture or `bindAccount` tries again.
+   */
+  async function ensureBound(): Promise<BindAccountResult> {
+    const account = await readStoredAccount(storage);
+    if (!account) return { ok: true, bound: false };
+    const stored = await readStoredAttribution(storage, now());
+    if (!stored) return { ok: true, bound: false };
+    if (stored.boundAccount === account) return { ok: true, bound: true };
+    const result = await bindRemembered(stored.clickId, account);
+    if (result.ok) {
+      // Re-read: a capture may have replaced the click while the request was out.
+      const latest = await readStoredAttribution(storage, now());
+      if (latest?.clickId === stored.clickId) {
+        await writeStoredAttribution(storage, { ...latest, boundAccount: account });
+      }
+    }
+    return result;
+  }
+
+  /** The binding to send along with a capture, so the instance binds in the same request. */
+  async function bindingToSend(): Promise<{
+    platform: MobilePlatform;
+    externalAccountId: string;
+  } | null> {
+    const account = await readStoredAccount(storage);
+    return account && defaultPlatform
+      ? { platform: defaultPlatform, externalAccountId: account }
+      : null;
+  }
+
   async function storeClick(
     clickId: string,
     days: number,
     attribution: AttributionModel,
-    storeOptions: { force?: boolean; bound?: boolean } = {},
+    storeOptions: { force?: boolean; boundAccount?: string | null } = {},
   ): Promise<string> {
     const existing = await readStoredAttribution(storage, now());
-    if (!storeOptions.force && attribution === "first_click" && existing) return existing.clickId;
+    if (!storeOptions.force && attribution === "first_click" && existing) {
+      await ensureBound();
+      return existing.clickId;
+    }
+    const boundAccount =
+      storeOptions.boundAccount ??
+      (existing?.clickId === clickId ? existing.boundAccount : undefined);
     await writeStoredAttribution(storage, {
       clickId,
       expiresAt: now() + clampDays(days) * 86_400_000,
       attribution,
+      ...(boundAccount ? { boundAccount } : {}),
     });
-    if (existing?.clickId !== clickId) {
-      // Keep a signed-in user's binding on the click their next purchase should credit.
-      const account = storeOptions.bound ? null : await readStoredAccount(storage);
-      if (account) await bindRemembered(clickId, account);
-      emit(clickId);
-    }
+    // Keep a signed-in user's binding on the click their next purchase should credit.
+    await ensureBound();
+    if (existing?.clickId !== clickId) emit(clickId);
     return clickId;
   }
 
@@ -303,15 +347,21 @@ export function createBetterRewardsClient(
         captured: false,
       };
     }
+    // The signed-in user is bound in the same request, so no second call can fail alone.
+    const binding = await bindingToSend();
     const result = await request("/api/track/click", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: clean, url }),
+      body: JSON.stringify({ code: clean, url, ...binding }),
     });
     if (isRecord(result) && isClickId(result.clickId)) {
       const attribution: AttributionModel =
         result.attribution === "first_click" ? "first_click" : "last_click";
-      const clickId = await storeClick(result.clickId, clampDays(result.cookieDays), attribution);
+      // Instances before `bound` was reported bound what was sent.
+      const bound = typeof result.bound === "boolean" ? result.bound : Boolean(binding);
+      const clickId = await storeClick(result.clickId, clampDays(result.cookieDays), attribution, {
+        boundAccount: bound ? binding?.externalAccountId : null,
+      });
       return { clickId, captured: true };
     }
     const existing = await readStoredAttribution(storage, now());
@@ -358,7 +408,7 @@ export function createBetterRewardsClient(
     // The user typed this code: it replaces what is stored.
     await storeClick(issuedId, clampDays(data.expiresInDays ?? data.cookieDays), attribution, {
       force: true,
-      bound,
+      boundAccount: bound ? binding?.externalAccountId : null,
     });
     return {
       ok: true,
@@ -439,9 +489,11 @@ export function createBetterRewardsClient(
       if (account && account.length > 128) return { ok: false, reason: "invalid_account" };
       await writeStoredAccount(storage, account);
       if (!account) return { ok: true, bound: false };
-      const clickId = (await readStoredAttribution(storage, now()))?.clickId;
-      if (!clickId) return { ok: true, bound: false };
-      return bindRemembered(clickId, account);
+      return ensureBound();
+    },
+
+    async retryPendingBinding() {
+      await ensureBound();
     },
 
     async clearAttribution() {
@@ -556,6 +608,7 @@ export function createBetterRewardsClient(
 
     startAutoCapture({ linking, installReferrer = true } = {}) {
       let stopped = false;
+      void client.retryPendingBinding().catch(() => null);
       if (linking) {
         void Promise.resolve(linking.getInitialURL())
           .then((url) => {

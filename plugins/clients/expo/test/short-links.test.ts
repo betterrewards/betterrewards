@@ -55,10 +55,18 @@ describe("short links that open the app", () => {
     });
     await client.bindAccount("user-42");
     await client.captureUrl("https://go.example.com/alice");
-    expect(calls.at(-1)).toEqual({
-      url: "https://rewards.example.com/api/track/bind",
-      body: { attributionId: CLK_1, platform: "android", externalAccountId: "user-42" },
-    });
+    // One request records the click and binds the user, so no second call can fail alone.
+    expect(calls).toEqual([
+      {
+        url: "https://rewards.example.com/api/track/click",
+        body: {
+          code: "alice",
+          url: "https://go.example.com/alice",
+          platform: "android",
+          externalAccountId: "user-42",
+        },
+      },
+    ]);
   });
 
   it("takes the click id the instance already recorded instead of recording another", async () => {

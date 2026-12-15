@@ -93,7 +93,12 @@ export async function readStoredAttribution(
       return null;
     }
     const attribution = parsed.attribution === "first_click" ? "first_click" : "last_click";
-    return { clickId: parsed.clickId, expiresAt: parsed.expiresAt, attribution };
+    return {
+      clickId: parsed.clickId,
+      expiresAt: parsed.expiresAt,
+      attribution,
+      ...(typeof parsed.boundAccount === "string" ? { boundAccount: parsed.boundAccount } : {}),
+    };
   } catch {
     return null;
   }

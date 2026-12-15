@@ -44,6 +44,8 @@ export type StoredAttribution = {
   clickId: string;
   expiresAt: number;
   attribution: AttributionModel;
+  /** The app user id the instance has bound to `clickId`; absent until a binding succeeds. */
+  boundAccount?: string;
 };
 
 export type PlayInstallReferrer = {
