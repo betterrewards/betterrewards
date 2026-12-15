@@ -88,16 +88,17 @@ export const Route = createFileRoute("/api/track/click")({
           ip,
           authSecret: ctx.env.AUTH_SECRET,
         });
-        const bound = Boolean(parsed.data.platform && parsed.data.externalAccountId);
-        if (parsed.data.platform && parsed.data.externalAccountId) {
-          await bindAppAccount(ctx.db, {
-            platform: parsed.data.platform,
-            externalAccountId: parsed.data.externalAccountId,
-            clickId,
-            installCheckClickId: installCheckClickId(ctx.env.AUTH_SECRET),
-            now: new Date(),
-          });
-        }
+        const binding =
+          parsed.data.platform && parsed.data.externalAccountId
+            ? await bindAppAccount(ctx.db, {
+                platform: parsed.data.platform,
+                externalAccountId: parsed.data.externalAccountId,
+                clickId,
+                installCheckClickId: installCheckClickId(ctx.env.AUTH_SECRET),
+                now: new Date(),
+              })
+            : null;
+        const bound = binding?.ok === true && binding.bound;
         // The cookie lasts the program's attribution window; the server enforces it again when
         // the payment arrives, so a longer-lived cookie never credits a stale click.
         return json(

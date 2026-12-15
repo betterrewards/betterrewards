@@ -28,7 +28,8 @@ const bodySchema = z.object({
  * Binds an attribution id the app already holds (from a link or an entered code) to the app's own
  * user id, e.g. once the user signs in after entering a code. Store notifications then attribute
  * the user's purchases from the `appAccountToken` / `obfuscatedAccountId` the app sets itself,
- * without the app reporting each purchase.
+ * without the app reporting each purchase. An account keeps a newer click, and under first-click
+ * attribution its first click for the window, unless the user entered a code.
  */
 export const Route = createFileRoute("/api/track/bind")({
   server: {
@@ -63,7 +64,12 @@ export const Route = createFileRoute("/api/track/bind")({
             headers: cors,
           });
         }
-        return json({ ok: true, attributionId: parsed.data.attributionId }, { headers: cors });
+        // `bound: false`: the account keeps the click it is bound to (a newer one, or a first
+        // click still in its window). Not an error: retrying would not change it.
+        return json(
+          { ok: true, attributionId: parsed.data.attributionId, bound: bound.bound },
+          { headers: cors },
+        );
       },
     },
   },

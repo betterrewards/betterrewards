@@ -120,14 +120,14 @@ export const Route = createFileRoute("/api/track/attribution")({
           authSecret: ctx.env.AUTH_SECRET,
         });
 
-        if (binding) {
-          await bindAppAccount(ctx.db, {
-            ...binding,
-            clickId: attributionId,
-            installCheckClickId: testClickId,
-            now: new Date(),
-          });
-        }
+        const bindResult = binding
+          ? await bindAppAccount(ctx.db, {
+              ...binding,
+              clickId: attributionId,
+              installCheckClickId: testClickId,
+              now: new Date(),
+            })
+          : null;
 
         const referral = await referralForClick(ctx.db, attributionId);
 
@@ -140,7 +140,7 @@ export const Route = createFileRoute("/api/track/attribution")({
             expiresInDays: code.attributionWindowDays,
             attribution: code.attributionModel,
             referral,
-            bound: Boolean(binding),
+            bound: bindResult?.ok === true && bindResult.bound,
           },
           { headers: cors },
         );

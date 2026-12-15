@@ -405,7 +405,7 @@ describe("Apple App Store IAP end-to-end", () => {
       externalAccountId: customUserUuid.toUpperCase(),
       clickId,
     });
-    expect(bound).toEqual({ ok: true });
+    expect(bound).toEqual({ ok: true, bound: true });
     // The binding is stamped with the wall clock; the purchase is at fixed NOW.
     await db
       .update(mobileAttributionTokens)

@@ -107,6 +107,7 @@ Requirements and rules:
 - **Configure store notifications** on your instance: App Store Server Notifications V2 for iOS and Real-time developer notifications (Pub/Sub) for Android. Google Play offers no way to list purchases, so on Android a purchase that is neither notified nor reported is never seen.
 - **Pass exactly the same id** to `applyCode` / `bindAccount` and to the store. On iOS `appAccountToken` must be a UUID (compared case-insensitively); on Android `obfuscatedAccountId` is compared as is. With RevenueCat, pass RevenueCat's `appUserID`.
 - **Use ids nobody can guess** (random UUIDs, not sequential numbers): anyone who knows an id can change its binding, which decides who is credited for that user's next purchase.
+- **A binding only moves forward.** An account moves to a newer click and never back to an older one; under first-click attribution it keeps its first click for the window unless the user enters a code. When the instance keeps the earlier click, `bindAccount` returns `{ ok: true, bound: false }`.
 - **The code must be entered before buying.** A binding made after a purchase never claims that purchase or its renewals.
 - **Active subscriptions stay with their partner.** A code entered while subscribed changes nothing.
 - **Lapsed subscribers can come back through a new partner.** When a subscription has ended and the user enters another partner's code before subscribing again, the new subscription and its renewals are credited to the new partner. The earlier partner keeps what they already earned.

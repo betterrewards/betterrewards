@@ -268,12 +268,16 @@ export function createBetterRewardsClient(
     externalAccountId: string,
   ): Promise<BindAccountResult> {
     if (!defaultPlatform) return { ok: false, reason: "unknown_platform" };
-    const { status } = await postJson("/api/track/bind", {
+    const { status, data } = await postJson("/api/track/bind", {
       attributionId,
       platform: defaultPlatform,
       externalAccountId,
     });
-    if (status >= 200 && status < 300) return { ok: true, bound: true };
+    // `bound: false`: the account keeps a newer click, or a first click in its window. Settled
+    // either way, so it is not retried.
+    if (status >= 200 && status < 300) {
+      return { ok: true, bound: !isRecord(data) || data.bound !== false };
+    }
     if (status === 404) return { ok: false, reason: "unknown_attribution" };
     if (status === 400) return { ok: false, reason: "invalid_account" };
     return { ok: false, reason: failureFor(status) };

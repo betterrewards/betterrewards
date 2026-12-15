@@ -157,7 +157,10 @@ export type ApplyCodeResult =
 export type BindAccountResult =
   | {
       ok: true;
-      /** False when there is no attribution yet: the user id is bound to the next one. */
+      /**
+       * False when there is no attribution yet (the user id is bound to the next one), or when the
+       * instance kept the user's newer click, or a first click still in its window.
+       */
       bound: boolean;
     }
   | {

@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { constantTimeEqual } from "../crypto";
 import type { Database } from "../db/index";
-import { clicks, mobileAttributionTokens, settings } from "../db/schema/index";
+import { clicks, mobileAttributionTokens, partners, programs, settings } from "../db/schema/index";
 
 type MobilePlatform = "ios" | "android";
 
@@ -25,7 +25,7 @@ export async function bindAppAccount(
     installCheckClickId: string;
     now: Date;
   },
-): Promise<{ ok: true } | { ok: false; reason: "unknown_click" }> {
+): Promise<BindResult> {
   if (constantTimeEqual(input.clickId, input.installCheckClickId)) {
     const binding = {
       platform: input.platform,
@@ -37,7 +37,7 @@ export async function bindAppAccount(
       .insert(settings)
       .values({ id: 1, installCheckBinding: binding })
       .onConflictDoUpdate({ target: settings.id, set: { installCheckBinding: binding } });
-    return { ok: true };
+    return { ok: true, bound: true };
   }
   return bindMobileAttributionToken(db, input);
 }
@@ -64,9 +64,54 @@ export async function installCheckClickFor(
   return matches ? { clickId: binding.clickId, boundAt: new Date(binding.boundAt) } : null;
 }
 
+/** `bound: false` when the account stays with the click it was bound to before. */
+export type BindResult = { ok: true; bound: boolean } | { ok: false; reason: "unknown_click" };
+
+const DAY_MS = 86_400_000;
+
+type BindingClick = {
+  id: string;
+  source: "snippet" | "short_link" | "code";
+  createdAt: Date;
+  attributionModel: "last_click" | "first_click";
+  attributionWindowDays: number;
+};
+
+async function bindingClick(db: Database, clickId: string): Promise<BindingClick | null> {
+  const [row] = await db
+    .select({
+      id: clicks.id,
+      source: clicks.source,
+      createdAt: clicks.createdAt,
+      attributionModel: programs.attributionModel,
+      attributionWindowDays: programs.attributionWindowDays,
+    })
+    .from(clicks)
+    .innerJoin(partners, eq(partners.id, clicks.partnerId))
+    .innerJoin(programs, eq(programs.id, partners.programId))
+    .where(eq(clicks.id, clickId));
+  return row ?? null;
+}
+
+/**
+ * Whether an account keeps the click it is bound to rather than take `next`. The binding routes
+ * are public, so they follow the same rules the SDK keeps on the device:
+ * - a click older than the bound one never replaces it (a delayed retry from another device, a
+ *   replayed id);
+ * - under first-click attribution the first click holds for its window, unless the user enters a
+ *   code, which always replaces a link.
+ */
+function keepsBoundClick(current: BindingClick, next: BindingClick, now: Date): boolean {
+  if (current.id === next.id) return false;
+  if (next.createdAt.getTime() < current.createdAt.getTime()) return true;
+  if (next.source === "code" || current.attributionModel !== "first_click") return false;
+  return current.createdAt.getTime() + current.attributionWindowDays * DAY_MS > now.getTime();
+}
+
 /**
  * Persists a mapping from an app-managed mobile account identifier (StoreKit 2 UUID or Google Play
- * obfuscatedExternalAccountId) to a tracked BetterRewards click.
+ * obfuscatedExternalAccountId) to a tracked BetterRewards click, unless the account keeps the
+ * click it is bound to ({@link keepsBoundClick}).
  */
 export async function bindMobileAttributionToken(
   db: Database,
@@ -74,15 +119,26 @@ export async function bindMobileAttributionToken(
     platform: "ios" | "android";
     externalAccountId: string;
     clickId: string;
+    now?: Date;
   },
-): Promise<{ ok: true } | { ok: false; reason: "unknown_click" }> {
-  const [click] = await db
-    .select({ id: clicks.id })
-    .from(clicks)
-    .where(eq(clicks.id, input.clickId));
+): Promise<BindResult> {
+  const click = await bindingClick(db, input.clickId);
   if (!click) return { ok: false, reason: "unknown_click" };
 
   const normalizedId = normalizeExternalAccountId(input.platform, input.externalAccountId);
+  const [existing] = await db
+    .select({ clickId: mobileAttributionTokens.clickId })
+    .from(mobileAttributionTokens)
+    .where(
+      and(
+        eq(mobileAttributionTokens.platform, input.platform),
+        eq(mobileAttributionTokens.externalAccountId, normalizedId),
+      ),
+    );
+  const current = existing ? await bindingClick(db, existing.clickId) : null;
+  if (current && keepsBoundClick(current, click, input.now ?? new Date())) {
+    return { ok: true, bound: false };
+  }
 
   await db
     .insert(mobileAttributionTokens)
@@ -98,7 +154,7 @@ export async function bindMobileAttributionToken(
         updatedAt: new Date(),
       },
     });
-  return { ok: true };
+  return { ok: true, bound: true };
 }
 
 /**
