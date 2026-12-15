@@ -15,7 +15,8 @@ import {
   saveAppleIapConfig,
 } from "~/server/billing/providers/apple-iap/config";
 import { listBillingEvents } from "~/server/billing/events";
-import { bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
+import { bindAppAccount, bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
+import { installCheckClickId } from "~/server/services/install";
 import {
   ingestAppleWebhook,
   reportAppleConversion,
@@ -1078,6 +1079,58 @@ describe("Apple App Store IAP end-to-end", () => {
         purchaseDate: offsetMs(0) + 60_000,
       }),
     ).toMatchObject({ result: "unattributed", reason: "click_after_purchase" });
+  });
+
+  it("proves the mobile install check from a Sandbox purchase by the owner's own app account", async () => {
+    await saveAppleIapConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      bundleId: BUNDLE_ID,
+      keyId: "HGQ5L79GPT",
+      issuerId: "2721d40f-17b2-4792-8b93-8cde24d66872",
+      privateKeyPem: DUMMY_KEY_PEM,
+      actorUserId: "usr_owner",
+    });
+    await db.update(settings).set({ attributionVerifiedAt: null, installCheckBinding: null });
+    // The app passes its own user id to StoreKit; the owner typed the test code on their device.
+    const ownerAccount = "0D7A6C3B-9E21-4F5A-8B3C-2E1D0F9A8B7C";
+    const testClick = installCheckClickId(AUTH_SECRET);
+    await bindAppAccount(db, {
+      platform: "ios",
+      externalAccountId: ownerAccount,
+      clickId: testClick,
+      installCheckClickId: testClick,
+      now: NOW,
+    });
+
+    const signedTransactionInfo = appleTransaction(chain, BUNDLE_ID, at(NOW, 60_000), {
+      transactionId: "2000000700000001",
+      originalTransactionId: "2000000700000001",
+      appAccountToken: ownerAccount.toLowerCase(),
+    });
+    const res = await ingestAppleWebhook({
+      request: appleWebhookRequest(
+        JSON.stringify({
+          signedPayload: appleNotification(chain, BUNDLE_ID, signedTransactionInfo, NOW, {
+            notificationType: "SUBSCRIBED",
+            subtype: "INITIAL_BUY",
+            notificationUUID: "00000000-0000-0000-0000-000000000701",
+          }),
+        }),
+      ),
+      db,
+      env: BASE_ENV,
+      jobs,
+      now: () => at(NOW, 120_000),
+      trustedRootFingerprints: [chain.rootFingerprint],
+    });
+    expect(res.status).toBe(200);
+
+    const [row] = await db.select({ verifiedAt: settings.attributionVerifiedAt }).from(settings);
+    expect(row?.verifiedAt).not.toBeNull();
+    expect(
+      await db.select().from(referrals).where(eq(referrals.customerKey, "apple:2000000700000001")),
+    ).toEqual([]);
   });
 
   it("replays recorded apple_iap conversion, sync, and webhook deliveries identically across orders", async () => {

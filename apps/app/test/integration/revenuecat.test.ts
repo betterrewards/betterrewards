@@ -7,7 +7,9 @@ import {
   type RevenueCatEnv,
   saveRevenueCatConfig,
 } from "~/server/billing/providers/revenuecat/config";
+import { bindAppAccount } from "~/server/billing/mobile-attribution";
 import { ingestRevenueCatWebhook } from "~/server/billing/providers/revenuecat/process";
+import { installCheckClickId } from "~/server/services/install";
 import type { Database } from "~/server/db/index";
 import {
   billingProviderConfigs,
@@ -977,6 +979,44 @@ describe("RevenueCat billing end-to-end", () => {
       }),
     });
     expect(tooBig.status).toBe(413);
+  });
+
+  it("proves the mobile install check from a Sandbox purchase by the owner's own app user id", async () => {
+    await saveRevenueCatConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      webhookSecret: WEBHOOK_SECRET,
+      actorUserId: "usr_owner",
+    });
+    await db.update(settings).set({ attributionVerifiedAt: null, installCheckBinding: null });
+    const testClick = installCheckClickId(AUTH_SECRET);
+    await bindAppAccount(db, {
+      platform: "android",
+      externalAccountId: "owner-test-device",
+      clickId: testClick,
+      installCheckClickId: testClick,
+      now: NOW,
+    });
+
+    const res = await ingestRevenueCatWebhook({
+      db,
+      env: BASE_ENV,
+      jobs,
+      now: () => at(NOW, 120_000),
+      request: revenueCatEvent(at(NOW, 60_000), {
+        id: "evt_install_check",
+        type: "INITIAL_PURCHASE",
+        app_user_id: "owner-test-device",
+        original_app_user_id: "owner-test-device",
+        original_transaction_id: "orig_install_check",
+        transaction_id: "txn_install_check",
+      }),
+    });
+    expect(res.status).toBe(200);
+
+    const [row] = await db.select({ verifiedAt: settings.attributionVerifiedAt }).from(settings);
+    expect(row?.verifiedAt).not.toBeNull();
+    expect(await ledgerOf(db, { customerKey: "rc:orig_install_check" })).toEqual([]);
   });
 
   describe("when the customer took the click up", () => {

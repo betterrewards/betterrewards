@@ -353,16 +353,18 @@ export function createBetterRewardsClient(
 
     const attribution: AttributionModel =
       data.attribution === "first_click" ? "first_click" : "last_click";
-    // The user typed this code, and the instance bound the user to it: it replaces what is stored.
+    // What the instance says it bound (instances before `bound` was reported bound what was sent).
+    const bound = typeof data.bound === "boolean" ? data.bound : Boolean(binding);
+    // The user typed this code: it replaces what is stored.
     await storeClick(issuedId, clampDays(data.expiresInDays ?? data.cookieDays), attribution, {
       force: true,
-      bound: Boolean(binding),
+      bound,
     });
     return {
       ok: true,
       attributionId: issuedId,
       referral: isReferral(data.referral) ? data.referral : null,
-      bound: Boolean(binding),
+      bound,
     };
   }
 

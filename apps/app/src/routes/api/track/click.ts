@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
+import { bindAppAccount } from "~/server/billing/mobile-attribution";
 import { constantTimeEqual } from "~/server/crypto";
 import { getContext } from "~/server/context";
 import {
@@ -60,12 +60,19 @@ export const Route = createFileRoute("/api/track/click")({
           constantTimeEqual(parsed.data.code.toLowerCase(), installCheckCode(ctx.env.AUTH_SECRET))
         ) {
           await recordInstallCheck(ctx.db, request.headers.get("origin"), new Date());
+          const testClickId = installCheckClickId(ctx.env.AUTH_SECRET);
+          const bound = Boolean(parsed.data.platform && parsed.data.externalAccountId);
+          if (parsed.data.platform && parsed.data.externalAccountId) {
+            await bindAppAccount(ctx.db, {
+              platform: parsed.data.platform,
+              externalAccountId: parsed.data.externalAccountId,
+              clickId: testClickId,
+              installCheckClickId: testClickId,
+              now: new Date(),
+            });
+          }
           return json(
-            {
-              installCheck: true,
-              clickId: installCheckClickId(ctx.env.AUTH_SECRET),
-              cookieDays: 1,
-            },
+            { installCheck: true, clickId: testClickId, cookieDays: 1, bound },
             { headers: cors },
           );
         }
@@ -81,11 +88,14 @@ export const Route = createFileRoute("/api/track/click")({
           ip,
           authSecret: ctx.env.AUTH_SECRET,
         });
+        const bound = Boolean(parsed.data.platform && parsed.data.externalAccountId);
         if (parsed.data.platform && parsed.data.externalAccountId) {
-          await bindMobileAttributionToken(ctx.db, {
+          await bindAppAccount(ctx.db, {
             platform: parsed.data.platform,
             externalAccountId: parsed.data.externalAccountId,
             clickId,
+            installCheckClickId: installCheckClickId(ctx.env.AUTH_SECRET),
+            now: new Date(),
           });
         }
         // The cookie lasts the program's attribution window; the server enforces it again when
@@ -95,6 +105,7 @@ export const Route = createFileRoute("/api/track/click")({
             clickId,
             cookieDays: code.attributionWindowDays,
             attribution: code.attributionModel,
+            bound,
           },
           { headers: cors },
         );

@@ -15,6 +15,15 @@ import type { AppStoreListing } from "../../../lib/store-listings";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 
 /** Instance-wide settings: exactly one row (id = 1). */
+/** The test device's binding for the mobile install check (`settings.install_check_binding`). */
+export type InstallCheckBinding = {
+  platform: "ios" | "android";
+  externalAccountId: string;
+  clickId: string;
+  /** ISO time of the binding. */
+  boundAt: string;
+};
+
 export const settings = pgTable(
   "settings",
   {
@@ -33,6 +42,12 @@ export const settings = pgTable(
     installVerifiedOrigin: text("install_verified_origin"),
     /** A Stripe payment arrived carrying the install-check click id: the click reaches Stripe. */
     attributionVerifiedAt: timestamptz("attribution_verified_at"),
+    /**
+     * The mobile install check in an app that passes its own user id to the store: the user id
+     * the owner's test device bound to the test code. Its click id is not a real click, so it
+     * cannot live in mobile_attribution_tokens; a store purchase for this account proves the path.
+     */
+    installCheckBinding: jsonb("install_check_binding").$type<InstallCheckBinding>(),
     /** New partner sign-ups are approved without owner review. */
     autoApprovePartners: boolean("auto_approve_partners").notNull().default(false),
     /**

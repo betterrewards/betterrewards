@@ -225,6 +225,13 @@
       "when": 1797640122061,
       "tag": "0031_provider_neutral_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797726522061,
+      "tag": "0032_install_check_binding",
+      "breakpoints": true
     }
   ]
 }

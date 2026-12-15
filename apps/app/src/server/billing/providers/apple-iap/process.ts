@@ -19,7 +19,7 @@ import type { Database } from "../../../db/index";
 import { clicks, mobileAttributionTokens } from "../../../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
 import type { JobSender } from "../../../queue";
-import { verifyAndBindConversionAttribution } from "../../mobile-attribution";
+import { installCheckClickFor, verifyAndBindConversionAttribution } from "../../mobile-attribution";
 import {
   type AppleIapEnv,
   type AppleIapResolvedConfig,
@@ -79,6 +79,9 @@ async function resolveAppleAttribution(
           .where(eq(clicks.id, derivedClickId));
         if (directClick) clickId = directClick.id;
       }
+      // The owner's test device, bound to the install check's code.
+      if (!clickId)
+        clickId = (await installCheckClickFor(db, "ios", [normalized]))?.clickId ?? null;
     }
   }
 

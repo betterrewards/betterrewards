@@ -617,6 +617,38 @@ describe("@betterrewards/expo client", () => {
       },
     ]);
   });
+  it("says a code is bound only when the instance bound it", async () => {
+    const client = createBetterRewardsClient(
+      {
+        instanceUrl: "https://rewards.example.com",
+        storage: createMemoryStorage(),
+        now: () => 1_700_000_000_000,
+        fetch: async (input) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (url.endsWith("/api/track/attribution")) {
+            return respond(200, {
+              attributionId: CLK_2,
+              clickId: CLK_2,
+              expiresInDays: 1,
+              attribution: "last_click",
+              referral: null,
+              bound: false,
+            });
+          }
+          return respond(404, { error: { code: "unknown_attribution", message: "x" } });
+        },
+      },
+      { platform: "ios", getInstallReferrerAsync: async () => null },
+    );
+
+    expect(
+      await client.applyCode("brcheck0123", {
+        externalAccountId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      }),
+    ).toMatchObject({ ok: true, attributionId: CLK_2, bound: false });
+  });
+
   it("binds the app's own user id when a code is entered, so store notifications attribute purchases without a report", async () => {
     const calls: Array<{ url: string; body: unknown }> = [];
     let attributionStatus = 200;

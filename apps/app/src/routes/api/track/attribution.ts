@@ -3,7 +3,7 @@ import { parseClickId } from "@betterrewards/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
+import { bindAppAccount } from "~/server/billing/mobile-attribution";
 import { getContext } from "~/server/context";
 import {
   clientIp,
@@ -70,19 +70,35 @@ export const Route = createFileRoute("/api/track/attribution")({
           );
         }
 
+        const testClickId = installCheckClickId(ctx.env.AUTH_SECRET);
+        const binding =
+          parsed.data.platform && parsed.data.externalAccountId
+            ? { platform: parsed.data.platform, externalAccountId: parsed.data.externalAccountId }
+            : null;
+
         // The owner's mobile install check: the test code from the setup wizard, typed into the
-        // app's paywall. It records no click; a Sandbox purchase carrying its click id proves the
-        // whole path (app → store → webhook) without crediting anyone.
+        // app's paywall. It records no click; a Sandbox purchase carrying its click id (or, in an
+        // app that passes its own user id to the store, bought by the account bound here) proves
+        // the whole path (app → store → webhook) without crediting anyone.
         if (
           constantTimeEqual(
             parsed.data.code.trim().toLowerCase(),
             installCheckCode(ctx.env.AUTH_SECRET),
           )
         ) {
-          const clickId = installCheckClickId(ctx.env.AUTH_SECRET);
+          const clickId = testClickId;
+          if (binding) {
+            await bindAppAccount(ctx.db, {
+              ...binding,
+              clickId,
+              installCheckClickId: testClickId,
+              now: new Date(),
+            });
+          }
           return json(
             {
               installCheck: true,
+              bound: Boolean(binding),
               attributionId: clickId,
               clickId,
               appAccountToken: clickIdToAppAccountToken(clickId),
@@ -104,11 +120,12 @@ export const Route = createFileRoute("/api/track/attribution")({
           authSecret: ctx.env.AUTH_SECRET,
         });
 
-        if (parsed.data.platform && parsed.data.externalAccountId) {
-          await bindMobileAttributionToken(ctx.db, {
-            platform: parsed.data.platform,
-            externalAccountId: parsed.data.externalAccountId,
+        if (binding) {
+          await bindAppAccount(ctx.db, {
+            ...binding,
             clickId: attributionId,
+            installCheckClickId: testClickId,
+            now: new Date(),
           });
         }
 
@@ -123,6 +140,7 @@ export const Route = createFileRoute("/api/track/attribution")({
             expiresInDays: code.attributionWindowDays,
             attribution: code.attributionModel,
             referral,
+            bound: Boolean(binding),
           },
           { headers: cors },
         );

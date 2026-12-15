@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
+import { bindAppAccount } from "~/server/billing/mobile-attribution";
 import { getContext } from "~/server/context";
 import {
   clientIp,
@@ -12,6 +12,7 @@ import {
   tooManyRequests,
 } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
+import { installCheckClickId } from "~/server/services/install";
 
 const bodySchema = z.object({
   attributionId: z
@@ -50,10 +51,12 @@ export const Route = createFileRoute("/api/track/bind")({
           );
         }
 
-        const bound = await bindMobileAttributionToken(ctx.db, {
+        const bound = await bindAppAccount(ctx.db, {
           platform: parsed.data.platform,
           externalAccountId: parsed.data.externalAccountId,
           clickId: parsed.data.attributionId,
+          installCheckClickId: installCheckClickId(ctx.env.AUTH_SECRET),
+          now: new Date(),
         });
         if (!bound.ok) {
           return errorResponse(404, "unknown_attribution", "Unknown attribution id", {

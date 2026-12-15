@@ -20,7 +20,7 @@ import type { Database } from "../../../db/index";
 import { commissionEntries, mobileAttributionTokens, referrals } from "../../../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
 import type { JobSender } from "../../../queue";
-import { verifyAndBindConversionAttribution } from "../../mobile-attribution";
+import { installCheckClickFor, verifyAndBindConversionAttribution } from "../../mobile-attribution";
 import {
   type CanonicalBillingEvent,
   type CanonicalOutcome,
@@ -78,6 +78,9 @@ async function resolveClickIdForAndroidAccount(
       );
     if (bound?.clickId) return { clickId: bound.clickId, boundAt: bound.boundAt };
     if (isClickId(trimmed)) return { clickId: trimmed };
+    // The owner's test device, bound to the install check's code.
+    const installCheck = await installCheckClickFor(db, "android", [trimmed]);
+    if (installCheck) return { clickId: installCheck.clickId };
   }
   if (claim) {
     const clickId = await verifyAndBindConversionAttribution(db, {
