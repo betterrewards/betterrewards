@@ -34,11 +34,14 @@ export function createMemoryStorage(): AttributionStorage {
 }
 
 /**
- * Resolves the native Expo SecureStore module when present in an Expo build,
- * otherwise falls back to in-memory storage.
+ * Resolves the native Expo SecureStore module when present in an Expo build, otherwise falls back
+ * to in-memory storage, with a warning in a native build: there the click would be lost on the
+ * next launch, and Android would read the Install Referrer and report it again on every launch.
  */
-export function createDefaultStorage(): AttributionStorage {
-  const root: unknown = globalThis;
+export function createDefaultStorage(
+  root: unknown = globalThis,
+  warn: (message: string) => void = console.warn,
+): AttributionStorage {
   if (isRecord(root) && isRecord(root.expo) && isRecord(root.expo.modules)) {
     const secure = root.expo.modules.ExpoSecureStore;
     if (
@@ -63,6 +66,10 @@ export function createDefaultStorage(): AttributionStorage {
         },
       };
     }
+    warn(
+      "[betterrewards] expo-secure-store is not installed, so referrals are kept in memory and " +
+        "lost when the app restarts. Install expo-secure-store or pass a `storage` adapter.",
+    );
   }
   return createMemoryStorage();
 }

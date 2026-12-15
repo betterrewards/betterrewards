@@ -139,4 +139,11 @@ describe("isReferralLink", () => {
     expect(isReferralLink("/settings")).toBe(false);
     expect(isReferralLink("::not a url::", domains)).toBe(false);
   });
+
+  it("recognizes the extra params a client is configured with", () => {
+    expect(isReferralLink("/pricing?ref=alice")).toBe(false);
+    expect(isReferralLink("/pricing?ref=alice", [], ["ref"])).toBe(true);
+    expect(isReferralLink("/pricing?REF=alice", [], ["REF"])).toBe(false);
+    expect(isReferralLink("/pricing?ref=alice", [], [" Ref "])).toBe(true);
+  });
 });

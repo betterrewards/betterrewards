@@ -22,22 +22,44 @@ const isPlayInstallReferrer = (value: unknown): value is PlayInstallReferrer =>
 const readPlatform = (value: unknown): MobilePlatform | undefined =>
   value === "ios" || value === "android" ? value : undefined;
 
+declare const require: ((id: string) => unknown) | undefined;
+
+function loadReactNative(): unknown {
+  return typeof require === "function" ? require("react-native") : null;
+}
+
+/**
+ * React Native's `Platform.OS` when it is iOS or Android: the platform in Expo Go and builds
+ * without this module's native code, where the module cannot report it.
+ */
+export function readReactNativePlatform(
+  load: () => unknown = loadReactNative,
+): MobilePlatform | undefined {
+  try {
+    const reactNative = load();
+    if (!isRecord(reactNative) || !isRecord(reactNative.Platform)) return undefined;
+    return readPlatform(reactNative.Platform.OS);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Resolves the native Expo module when running inside an Expo build, or falls back to a safe
- * no-op implementation in web/Node/test environments.
+ * no-op implementation in Expo Go, web, Node and tests.
  */
 export function getNativeModule(): BetterRewardsNativeModule {
   const root: unknown = globalThis;
   if (!isRecord(root) || !isRecord(root.expo) || !isRecord(root.expo.modules)) {
-    return fallbackModule;
+    return { ...fallbackModule, platform: readReactNativePlatform() };
   }
   const native = root.expo.modules.BetterRewardsExpo;
   if (!isRecord(native) || typeof native.getInstallReferrerAsync !== "function") {
-    return fallbackModule;
+    return { ...fallbackModule, platform: readReactNativePlatform() };
   }
   const readReferrer = native.getInstallReferrerAsync;
   return {
-    platform: readPlatform(native.platform),
+    platform: readPlatform(native.platform) ?? readReactNativePlatform(),
     async getInstallReferrerAsync() {
       const value: unknown = await readReferrer.call(native);
       return isPlayInstallReferrer(value) ? value : null;
@@ -52,8 +74,6 @@ export type BetterRewardsPluginConfig = {
   /** The instance's short-link domain, from the plugin's `trackingDomain`. */
   linkDomains?: string[];
 };
-
-declare const require: ((id: string) => unknown) | undefined;
 
 function loadExpoConstants(): unknown {
   // Metro treats a require inside try/catch as optional, so apps without expo-constants still bundle.

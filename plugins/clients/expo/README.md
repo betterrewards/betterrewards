@@ -10,7 +10,7 @@ npx expo install @betterrewards/expo expo-secure-store
 
 After adding the Config Plugin below, run `npx expo prebuild` (or build an Expo development build) so the iOS Associated Domains, Android App Links, and Android Play Install Referrer native module are linked.
 
-> Expo Go does not load custom native modules. `@betterrewards/expo` degrades gracefully in Expo Go, Web, and tests (skipping the Android Play Install Referrer bridge and falling back to in-memory storage when `expo-secure-store` is absent).
+> Expo Go does not load custom native modules. `@betterrewards/expo` degrades gracefully in Expo Go, Web, and tests (skipping the Android Play Install Referrer bridge and falling back to in-memory storage when `expo-secure-store` is absent, with a console warning in a native build). Without the native module the platform comes from React Native's `Platform.OS`.
 
 ## Setup
 
@@ -148,6 +148,7 @@ import { isReferralLink } from "@betterrewards/expo";
 
 export function redirectSystemPath({ path }: { path: string; initial: boolean }) {
   // The provider captures the referral; open the app where it normally starts.
+  // Pass the provider's `params` as the third argument if you use custom ones.
   return isReferralLink(path, ["go.your-app.com"]) ? "/" : path;
 }
 ```

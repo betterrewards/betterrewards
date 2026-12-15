@@ -4,6 +4,7 @@ import {
   ATTRIBUTION_STORAGE_KEY,
   clickIdToAppleAppAccountToken,
   createBetterRewardsClient,
+  createDefaultStorage,
   createMemoryStorage,
   getNativeModule,
   INSTALL_REFERRER_STORAGE_KEY,
@@ -11,6 +12,16 @@ import {
   type LinkingLike,
   type SecureStoreLike,
 } from "../src/index";
+import { readReactNativePlatform } from "../src/native";
+
+/** A promise the test settles itself (`Promise.withResolvers` needs ES2024). */
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+}
 
 const CLK_1 = "clk_0123456789abcdef0123456789abcdef";
 const CLK_2 = "clk_fedcba9876543210fedcba9876543210";
@@ -396,6 +407,30 @@ describe("@betterrewards/expo client", () => {
     expect(getNativeModule().platform).toBe("ios");
   });
 
+  it("takes the platform from React Native when the native module cannot say", () => {
+    expect(readReactNativePlatform(() => ({ Platform: { OS: "android" } }))).toBe("android");
+    expect(readReactNativePlatform(() => ({ Platform: { OS: "ios" } }))).toBe("ios");
+    expect(readReactNativePlatform(() => ({ Platform: { OS: "web" } }))).toBeUndefined();
+    expect(readReactNativePlatform(() => null)).toBeUndefined();
+    expect(
+      readReactNativePlatform(() => {
+        throw new Error("Cannot find module 'react-native'");
+      }),
+    ).toBeUndefined();
+  });
+
+  it("warns when a native build has no secure storage, and stays quiet in tests and on the web", async () => {
+    const warn = vi.fn<(message: string) => void>();
+    const memory = createDefaultStorage({ expo: { modules: {} } }, warn);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain("expo-secure-store");
+    await memory.setItem("k", "v");
+    expect(await memory.getItem("k")).toBe("v");
+
+    createDefaultStorage({}, warn);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it("merges associatedDomains in the Expo Config Plugin without duplicates or bare hosts", () => {
     const result = withBetterRewards(
       { ios: { associatedDomains: ["applinks:existing.example.com"] } },
@@ -581,6 +616,44 @@ describe("@betterrewards/expo client", () => {
     stop();
     unsub();
     expect(removed).toHaveBeenCalledTimes(1);
+  });
+
+  it("auto-captures the link that opened the app before it reads the install referrer", async () => {
+    const initialUrl = deferred<string>();
+    const releaseInitialUrl = initialUrl.resolve;
+    const linking: LinkingLike = {
+      getInitialURL: () => initialUrl.promise,
+      addEventListener: () => ({ remove: () => {} }),
+    };
+    const storedWhenReferrerRead: Array<string | null> = [];
+    const client = createBetterRewardsClient(
+      {
+        instanceUrl: "https://rewards.example.com",
+        storage: createMemoryStorage(),
+        now: () => 1_700_000_000_000,
+      },
+      {
+        platform: "android",
+        getInstallReferrerAsync: async () => {
+          storedWhenReferrerRead.push(await client.getClickId());
+          return { installReferrer: `betterrewards_referral=${CLK_2}&br_first=1` };
+        },
+      },
+    );
+    const seen: Array<string | null> = [];
+    client.subscribe((id) => seen.push(id));
+    const stop = client.startAutoCapture({ linking });
+
+    await Promise.resolve();
+    expect(storedWhenReferrerRead).toEqual([]);
+    releaseInitialUrl(`https://example.com/?betterrewards_referral=${CLK_1}&br_first=1`);
+    await vi.waitFor(() => {
+      expect(storedWhenReferrerRead).toEqual([CLK_1]);
+    });
+    // First-click: the link that opened the app is kept.
+    expect(seen).toEqual([CLK_1]);
+    expect(await client.getClickId()).toBe(CLK_1);
+    stop();
   });
 
   it("reports iOS transactionIds and Android purchaseTokens (with optional inline externalAccountId) to /api/track/conversion", async () => {

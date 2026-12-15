@@ -95,15 +95,21 @@ function shortLinkCode(url: URL, linkHosts: ReadonlySet<string>): string | null 
 }
 
 /**
- * True for a URL the SDK captures attribution from: one carrying a click id or `?via=`, a short
- * link on one of `linkDomains`, or the app-scheme link of the instance's iOS link page. For
- * Expo Router's `+native-intent` `redirectSystemPath`, which must not open a missing screen
- * for these links. Relative paths are read against no host.
+ * True for a URL the SDK captures attribution from: one carrying a click id, `?via=` or one of
+ * the extra `params` the client is configured with, a short link on one of `linkDomains`, or the
+ * app-scheme link of the instance's iOS link page. For Expo Router's `+native-intent`
+ * `redirectSystemPath`, which must not open a missing screen for these links. Relative paths are
+ * read against no host.
  */
-export function isReferralLink(url: string, linkDomains: readonly string[] = []): boolean {
+export function isReferralLink(
+  url: string,
+  linkDomains: readonly string[] = [],
+  params: readonly string[] = [],
+): boolean {
   try {
     const parsed = new URL(url, "https://betterrewards.invalid");
-    if (parsed.searchParams.has(CLICK_PARAM) || parsed.searchParams.has(VIA_PARAM)) return true;
+    if (parsed.searchParams.has(CLICK_PARAM)) return true;
+    if (normalizeParams(params).some((name) => parsed.searchParams.has(name))) return true;
     const hosts = new Set(linkDomains.map(cleanHost).filter((host): host is string => !!host));
     return shortLinkCode(parsed, hosts) !== null;
   } catch {
@@ -189,8 +195,9 @@ export type BetterRewardsClient = {
    */
   getPurchaseAttribution(params?: PurchaseAttributionParams): Promise<PurchaseAttribution | null>;
   /**
-   * Captures the initial URL, subscribes to future URL events, and reads Android Play Install
-   * Referrer (no-op on iOS). Returns a cleanup function suitable for `useEffect`.
+   * Subscribes to URL events, then captures the initial URL, reads the Android Play Install
+   * Referrer (no-op on iOS) and retries a pending binding, one after another, as the provider
+   * does. Returns a cleanup function suitable for `useEffect`.
    */
   startAutoCapture(options?: { linking?: LinkingLike; installReferrer?: boolean }): () => void;
   /** Subscribes to click id changes caused by captureUrl, captureInstallReferrer, applyCode, or clearAttribution. */
@@ -632,24 +639,26 @@ export function createBetterRewardsClient(
 
     startAutoCapture({ linking, installReferrer = true } = {}) {
       let stopped = false;
-      void client.retryPendingBinding().catch(() => null);
-      if (linking) {
-        void Promise.resolve(linking.getInitialURL())
-          .then((url) => {
-            if (!stopped && url) return client.captureUrl(url);
-            return null;
-          })
-          .catch(() => null);
-      }
       const subscription = linking
         ? linking.addEventListener("url", ({ url }) => {
             if (!stopped && url) void client.captureUrl(url);
           })
         : null;
 
-      if (installReferrer) {
-        void client.captureInstallReferrer().catch(() => null);
-      }
+      // One after another, so the link that opened the app and the install referrer are stored
+      // in a fixed order (under first-click attribution the first one stored is kept).
+      void (async () => {
+        if (linking) {
+          try {
+            const url = await linking.getInitialURL();
+            if (!stopped && url) await client.captureUrl(url);
+          } catch {
+            // A linking failure never blocks the rest.
+          }
+        }
+        if (installReferrer && !stopped) await client.captureInstallReferrer().catch(() => null);
+        if (!stopped) await client.retryPendingBinding().catch(() => null);
+      })();
 
       return () => {
         stopped = true;
