@@ -11,7 +11,7 @@ cannot catch its failures; no layer repeats the one below it.
 | Component | `apps/app/test/components` | Interactive components in jsdom with Testing Library, found by role and label with the real English messages: what they show, what they send, what they refuse. Server functions are mocked at their module. |
 | Recorded replay | `apps/app/test/recorded` | Provider lifecycles recorded from real sandboxes replayed hermetically — in order, duplicated, and shuffled — reaching the same ledger. |
 | Browser (gate) | `e2e/app` | The product in a real browser against the built image: setup wizards, a partner's journey, the money path from click to payout email, every admin and portal page. No external account (RevenueCat webhooks are signed locally). Runs on every PR. |
-| Sandbox API | `e2e/api` | The provider clients (Apple, Google Play, PayPal, Wise) against the real sandboxes: a Vitest project, `pnpm test:sandbox <name>`, run by the e2e-* workflows with credentials. |
+| Sandbox API | `e2e/api` | The provider clients (App Store, Google Play, PayPal, Wise) against the real sandboxes: a Vitest project, `pnpm test:sandbox <name>`, run by the e2e-* workflows with credentials. |
 | Sandbox browser | `e2e/sandbox` | The money paths against real Stripe and RevenueCat accounts. Path-gated on push and weekly, so upstream API changes surface early: smoke checks against the outside world, **not** the merge gate. |
 
 All browser suites share one Playwright config (`e2e/playwright.config.ts`, projects `app`,
