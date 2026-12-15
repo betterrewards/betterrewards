@@ -2,12 +2,12 @@ import { z } from "zod";
 import { QUEUES, type QueueName } from "../queue";
 
 // When scheduled jobs run, as UTC cron expressions (empty = never). The Docker worker hands
-// them to pg-boss; on Cloudflare the hourly cron tick checks them (jobs/tick.ts).
+// them to pg-boss; on Cloudflare the 6-hourly cron tick checks them (jobs/tick.ts).
 //
-// All defaults are aligned to the top of the hour (`0 ...`) so serverless Postgres (Neon) wakes
-// up at most once an hour when idle instead of staying awake 24/7; latency-sensitive work
-// (Stripe events, notifications, initial webhook deliveries, outbound network sync) is enqueued
-// directly by requests and worked immediately via `workAfterResponse`.
+// All defaults align to the 6-hour UTC grid (`00:00, 06:00, 12:00, 18:00`) so serverless Postgres
+// (Neon) wakes up at most 4 times a day when idle; latency-sensitive work (Stripe events,
+// notifications, initial webhook deliveries, outbound network sync) is enqueued directly by
+// requests and worked immediately via `workAfterResponse`.
 
 const cron = (fallback: string) =>
   z
@@ -20,27 +20,27 @@ export const scheduleEnvShape = {
   /** Approve pending commissions whose hold period has elapsed (hold periods are measured in days). */
   APPROVE_CRON: cron("0 */6 * * *"),
   /** Retry due outbound webhooks (initial delivery is enqueued immediately when a payout is paid). */
-  WEBHOOK_DELIVERY_CRON: cron("0 * * * *"),
+  WEBHOOK_DELIVERY_CRON: cron("0 */6 * * *"),
   /** Re-enqueue stalled billing events and prune expired rate limits / network nonces. */
-  MAINTENANCE_CRON: cron("0 * * * *"),
+  MAINTENANCE_CRON: cron("0 */6 * * *"),
   /** Archive programs past their end date and deactivate their promotion codes. */
-  PROGRAM_SWEEP_CRON: cron("0 * * * *"),
+  PROGRAM_SWEEP_CRON: cron("0 */6 * * *"),
   /** Create a payout batch automatically, e.g. "0 9 1 * *". Empty = only from the admin UI. */
   PAYOUT_BATCH_CRON: cron(""),
   /** Checks daily whether today is the payout day chosen in Settings. */
   PAYOUT_SCHEDULE_CRON: cron("0 6 * * *"),
   /** Poll submitted PayPal / Wise payouts as a webhook fallback. */
-  PAYOUT_SYNC_CRON: cron("0 * * * *"),
+  PAYOUT_SYNC_CRON: cron("0 */6 * * *"),
   /** Twice-daily Apple App Store Notification History reconciliation (renewals, refunds, expirations). */
   APPLE_IAP_SYNC_CRON: cron("0 */12 * * *"),
   /** Twice-daily Google Play reconciliation (voided purchases + targeted subscription renewal polling). */
   GOOGLE_PLAY_SYNC_CRON: cron("0 */12 * * *"),
-  /** Daily reference exchange rates (published by the ECB around 15:00 UTC). */
-  EXCHANGE_RATES_CRON: cron("0 16 * * *"),
+  /** Daily reference exchange rates (published by the ECB around 15:00 UTC; aligned to 18:00 UTC). */
+  EXCHANGE_RATES_CRON: cron("0 18 * * *"),
   /** Daily App Store listing for the app link page (no-op without an App Store ID). */
   STORE_INFO_SYNC_CRON: cron("0 6 * * *"),
   /** Network sync (pull new applications; outbound changes push immediately) and the daily report. */
-  NETWORK_SYNC_CRON: cron("0 * * * *"),
+  NETWORK_SYNC_CRON: cron("0 */6 * * *"),
   NETWORK_REPORT_CRON: cron("0 0 * * *"),
 };
 

@@ -3,6 +3,7 @@ import { getContext } from "../context";
 import { ensureDatabaseReady } from "../db/setup";
 import { type JobSender, type QueueName, withBoss } from "../queue";
 import { platformFetch } from "../url-safety";
+import { cronMatches, parseCron } from "./cron";
 import { tickSchedules } from "./cron-endpoint";
 import { createJobHandlers, type JobDeps } from "./index";
 import type { JobSchedule } from "./schedules";
@@ -109,12 +110,36 @@ export function msUntilNextHour(nowMs = Date.now()): number {
   return HOUR_MS - (nowMs % HOUR_MS) + HOUR_BOUNDARY_CUSHION_MS;
 }
 
+/**
+ * Milliseconds until the next UTC top-of-hour where at least one schedule is due (at most 24 h).
+ * With the default 6-hour schedules this sleeps 6 hours between ticks, while still honoring custom
+ * hourly crons.
+ */
+export function msUntilNextScheduledTick(
+  schedules: readonly JobSchedule[],
+  nowMs = Date.now(),
+): number {
+  const specs = schedules
+    .map((schedule) => (schedule.cron ? parseCron(schedule.cron) : null))
+    .filter((spec): spec is NonNullable<typeof spec> => spec !== null);
+  const firstHourMs = nowMs + (HOUR_MS - (nowMs % HOUR_MS));
+  if (specs.length === 0) return firstHourMs - nowMs + HOUR_BOUNDARY_CUSHION_MS;
+  for (let offsetHours = 0; offsetHours < 24; offsetHours += 1) {
+    const candidateMs = firstHourMs + offsetHours * HOUR_MS;
+    const candidate = new Date(candidateMs);
+    if (specs.some((spec) => cronMatches(spec, candidate))) {
+      return candidateMs - nowMs + HOUR_BOUNDARY_CUSHION_MS;
+    }
+  }
+  return firstHourMs - nowMs + HOUR_BOUNDARY_CUSHION_MS;
+}
+
 let inlineSchedulerTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * Starts the hourly top-of-the-hour scheduler for Docker/Node deployments running with
+ * Starts the top-of-the-hour scheduler for Docker/Node deployments running with
  * `JOBS_MODE=inline` (no polling worker container). Does not touch the database while sleeping,
- * so serverless Postgres such as Neon can auto-suspend between hourly ticks and user requests.
+ * so serverless Postgres such as Neon can auto-suspend between ticks and user requests.
  */
 export function ensureInlineTickScheduler(): void {
   if (inlineSchedulerTimer) return;
@@ -128,13 +153,14 @@ export function ensureInlineTickScheduler(): void {
         budgetMs: INLINE_TICK_BUDGET_MS,
       });
     } catch (error) {
-      console.error("[jobs] inline hourly tick failed", error);
+      console.error("[jobs] inline scheduled tick failed", error);
     } finally {
       if (inlineSchedulerTimer) scheduleNext();
     }
   };
   const scheduleNext = () => {
-    const delay = msUntilNextHour();
+    const schedules = tickSchedules(getContext().env);
+    const delay = msUntilNextScheduledTick(schedules);
     inlineSchedulerTimer = setTimeout(() => {
       void runTickSafely();
     }, delay);

@@ -9,7 +9,8 @@ import { handleTrackingHost } from "./server/tracking/redirect";
 // database themselves: the first request after a deploy applies pending migrations and creates
 // the job queues. Skip /api/health so Docker's liveness probe never times out on a cold migrate.
 const databaseReady = createMiddleware().server(async ({ request, next }) => {
-  if (usesInlineJobs() && new URL(request.url).pathname !== "/api/health") {
+  const { pathname } = new URL(request.url);
+  if (usesInlineJobs() && pathname !== "/api/health" && pathname !== "/robots.txt") {
     const { ensureDatabaseReady } = await import("./server/db/setup");
     const { db, env } = getContext();
     await ensureDatabaseReady(db, env.DATABASE_URL);

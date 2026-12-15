@@ -1,6 +1,6 @@
 import type { PgBoss } from "pg-boss";
 import { type Auth, createAuth } from "./auth/auth";
-import { createDatabase, type Database } from "./db/index";
+import { closeDatabase, createDatabase, type Database } from "./db/index";
 import { createMailerFromEnv, type Mailer } from "./email/mailer";
 import { type Env, getEnv } from "./env";
 import { createBoss, ensureQueues, type JobSender, QUEUES, withBoss } from "./queue";
@@ -98,4 +98,13 @@ export function getContext(): AppContext {
   }
   context ??= createContext(getEnv(), undefined);
   return context;
+}
+
+/** Closes the database pool of the current request/cron scope, if one was created (Cloudflare). */
+export async function closeScopedContext(): Promise<void> {
+  const scope = currentScope();
+  if (!scope || !isAppContext(scope.context)) return;
+  const { db } = scope.context;
+  scope.context = undefined;
+  await closeDatabase(db);
 }

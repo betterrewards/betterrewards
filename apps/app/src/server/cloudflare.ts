@@ -1,11 +1,12 @@
 import { and, eq, isNull, like, ne, or } from "drizzle-orm";
-import { getContext } from "./context";
+import { closeScopedContext, getContext } from "./context";
 import { closeDatabase, createDatabase } from "./db/index";
 import { jobTicks, settings } from "./db/schema/index";
 import { ensureDatabaseReady } from "./db/setup";
 import { type Env, parseEnv } from "./env";
 import { type JobSchedule, jobSchedules, scheduleEnvSchema } from "./jobs/schedules";
 import { runScheduledTick, workAfterResponse } from "./jobs/serverless";
+import type { QueueName } from "./queue";
 import { type CloudflareBindings, runInScope, trackQueuedJobs } from "./runtime";
 
 // The Cloudflare Worker (entry: src/server.cloudflare.ts). Every request and cron tick runs in
@@ -184,11 +185,36 @@ Then reload this page (allow a minute for the change to reach every location).
 // Once per isolate, before the first request touches the database.
 let workerReady = false;
 
-async function prepareWorker(env: Env): Promise<void> {
+async function prepareWorker(env: Env, hasHyperdrive: boolean): Promise<void> {
   if (workerReady) return;
   await ensureDatabaseReady(getContext().db, env.DATABASE_URL);
-  await assertFreshReads();
+  // Only Hyperdrive can serve stale cached reads; direct Postgres / Neon -pooler connections do not.
+  if (hasHyperdrive) await assertFreshReads();
   workerReady = true;
+}
+
+const STATIC_NON_DB_PATHS = new Set([
+  "/api/health",
+  "/robots.txt",
+  "/favicon.ico",
+  "/favicon.svg",
+  "/apple-touch-icon.png",
+  "/apple-touch-icon-precomposed.png",
+]);
+
+/**
+ * Paths that never need the database (health probes, robots.txt, icons, and common scanner 404s
+ * on the app host), so cold requests to them never wake a scale-to-zero Postgres database.
+ */
+export function skipsDatabaseSetup(pathname: string, onTrackingHost: boolean): boolean {
+  if (STATIC_NON_DB_PATHS.has(pathname)) return true;
+  if (onTrackingHost) return false;
+  return (
+    pathname.startsWith("/wp-") ||
+    pathname.startsWith("/.env") ||
+    pathname.startsWith("/.git") ||
+    pathname.endsWith(".php")
+  );
 }
 
 /**
@@ -213,8 +239,11 @@ export async function handleFetch(
 ): Promise<Response> {
   const configured = configuredAppUrl(bindings);
   const trackingDomain = stringVars(bindings).TRACKING_DOMAIN;
-  const onTrackingHost =
-    !configured && trackingDomain && new URL(request.url).hostname === trackingDomain.toLowerCase();
+  const requestUrl = new URL(request.url);
+  const onTrackingHost = Boolean(
+    !configured && trackingDomain && requestUrl.hostname === trackingDomain.toLowerCase(),
+  );
+  const skipSetup = skipsDatabaseSetup(requestUrl.pathname, onTrackingHost);
   const appUrl =
     configured ??
     requestAppUrl(
@@ -223,27 +252,55 @@ export async function handleFetch(
       onTrackingHost ? await storedAppUrl(databaseUrlOf(bindings), true) : null,
     );
   const { env } = workerConfig(bindings, appUrl);
+  const hasHyperdrive = Boolean(bindings.HYPERDRIVE);
   return runInScope({ env, bindings }, async () => {
-    try {
-      await prepareWorker(env);
-    } catch (error) {
-      if (!(error instanceof QueryCacheError)) throw error;
-      console.error(`[setup] ${QUERY_CACHE_HELP}`);
-      return new Response(QUERY_CACHE_HELP, {
-        status: 503,
-        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-      });
+    if (!skipSetup) {
+      try {
+        await prepareWorker(env, hasHyperdrive);
+      } catch (error) {
+        if (!(error instanceof QueryCacheError)) {
+          await closeScopedContext();
+          throw error;
+        }
+        await closeScopedContext();
+        console.error(`[setup] ${QUERY_CACHE_HELP}`);
+        return new Response(QUERY_CACHE_HELP, {
+          status: 503,
+          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+        });
+      }
     }
-    const { result, queued } = await trackQueuedJobs(() => app.fetch(request));
+    let result: Response;
+    let queued: ReadonlySet<QueueName>;
+    try {
+      ({ result, queued } = await trackQueuedJobs(() => app.fetch(request)));
+    } catch (error) {
+      await closeScopedContext();
+      throw error;
+    }
     // After the response: the request's writes are committed, and the visitor does not wait.
+    const background: Promise<unknown>[] = [];
     if (queued.size > 0) {
-      ctx.waitUntil(
+      background.push(
         jobsAppUrl(env.APP_URL, configured, bindings).then((jobsUrl) =>
           workAfterResponse(queued, { appUrl: jobsUrl }),
         ),
       );
     }
-    if (!configured && !onTrackingHost) ctx.waitUntil(rememberAppUrl(env.APP_URL));
+    if (!configured && !onTrackingHost && !skipSetup && result.status < 400) {
+      background.push(rememberAppUrl(env.APP_URL));
+    }
+    ctx.waitUntil(
+      (async () => {
+        try {
+          await Promise.allSettled(background);
+        } finally {
+          await closeScopedContext().catch((error) =>
+            console.error("[db] failed to close scoped database pool", error),
+          );
+        }
+      })(),
+    );
     return result;
   });
 }
@@ -258,12 +315,17 @@ export async function handleScheduled(
     return;
   }
   const { env, schedules } = workerConfig(bindings, appUrl);
+  const hasHyperdrive = Boolean(bindings.HYPERDRIVE);
   await runInScope({ env, bindings }, async () => {
-    await prepareWorker(env);
-    await runScheduledTick({
-      now: new Date(controller.scheduledTime),
-      schedules,
-      budgetMs: TICK_BUDGET_MS,
-    });
+    try {
+      await prepareWorker(env, hasHyperdrive);
+      await runScheduledTick({
+        now: new Date(controller.scheduledTime),
+        schedules,
+        budgetMs: TICK_BUDGET_MS,
+      });
+    } finally {
+      await closeScopedContext();
+    }
   });
 }

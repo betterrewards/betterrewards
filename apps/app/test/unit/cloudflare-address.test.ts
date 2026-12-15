@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isPlatformAddress, requestAppUrl, shouldRemember } from "~/server/cloudflare";
+import {
+  isPlatformAddress,
+  requestAppUrl,
+  shouldRemember,
+  skipsDatabaseSetup,
+} from "~/server/cloudflare";
 
 const WORKERS = "https://betterrewards.acme.workers.dev";
 const CUSTOM = "https://rewards.podwise.example.com";
@@ -29,5 +34,18 @@ describe("the app's address on Cloudflare without APP_URL", () => {
     expect(
       requestAppUrl("https://go.podwise.example.com/ada", "go.podwise.example.com", null),
     ).toBe("https://go.podwise.example.com");
+  });
+
+  it("skips database setup for health probes, static icons, and scanner 404s on the app host", () => {
+    expect(skipsDatabaseSetup("/api/health", false)).toBe(true);
+    expect(skipsDatabaseSetup("/robots.txt", false)).toBe(true);
+    expect(skipsDatabaseSetup("/favicon.ico", false)).toBe(true);
+    expect(skipsDatabaseSetup("/wp-login.php", false)).toBe(true);
+    expect(skipsDatabaseSetup("/.env", false)).toBe(true);
+    expect(skipsDatabaseSetup("/login", false)).toBe(false);
+    expect(skipsDatabaseSetup("/api/webhooks/billing/stripe", false)).toBe(false);
+    // Tracking hosts serve arbitrary referral codes and still check health/robots without DB.
+    expect(skipsDatabaseSetup("/ada", true)).toBe(false);
+    expect(skipsDatabaseSetup("/api/health", true)).toBe(true);
   });
 });

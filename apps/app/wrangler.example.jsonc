@@ -22,9 +22,9 @@
     },
   ],
 
-  // Background jobs: hourly on the hour (Workers Paid; Free plan allows 10 ms CPU). Keeps
+  // Background jobs: every 6 hours on the hour (Workers Paid; Free plan allows 10 ms CPU). Keeps
   // serverless Postgres (Neon) able to auto-suspend while request-triggered jobs run via waitUntil.
-  "triggers": { "crons": ["0 * * * *"] },
+  "triggers": { "crons": ["0 */6 * * *"] },
 
   // Only for EMAIL_TRANSPORT=cloudflare: Cloudflare Email Service, with EMAIL_FROM on a domain
   // onboarded under Email Service → Email Sending. Remove the block for Resend or SMTP.

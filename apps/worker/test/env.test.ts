@@ -10,11 +10,12 @@ describe("parseWorkerEnv", () => {
     expect(env.JOBS_MODE).toBe("worker");
     expect(parseWorkerEnv({ ...base, JOBS_MODE: "inline" }).JOBS_MODE).toBe("inline");
     expect(env.APPROVE_CRON).toBe("0 */6 * * *");
-    expect(env.WEBHOOK_DELIVERY_CRON).toBe("0 * * * *");
-    expect(env.NETWORK_SYNC_CRON).toBe("0 * * * *");
+    expect(env.WEBHOOK_DELIVERY_CRON).toBe("0 */6 * * *");
+    expect(env.NETWORK_SYNC_CRON).toBe("0 */6 * * *");
+    expect(env.EXCHANGE_RATES_CRON).toBe("0 18 * * *");
     expect(env.PAYOUT_BATCH_CRON).toBe("");
     expect(env.STRIPE_API_KEY).toBeUndefined();
-    // Every enabled default cron aligns to minute 0 so serverless Postgres wakes at most hourly.
+    // Every enabled default cron aligns to the 6-hour UTC grid so serverless Postgres wakes at most 4x/day.
     const defaultCrons = [
       env.APPROVE_CRON,
       env.WEBHOOK_DELIVERY_CRON,

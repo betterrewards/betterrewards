@@ -6,7 +6,7 @@ import { clientIp } from "~/server/http";
 import { cronDueBetween, cronMatches, parseCron } from "~/server/jobs/cron";
 import { cronAuthorized } from "~/server/jobs/cron-endpoint";
 import { jobSchedules, scheduleEnvSchema } from "~/server/jobs/schedules";
-import { msUntilNextHour } from "~/server/jobs/serverless";
+import { msUntilNextHour, msUntilNextScheduledTick } from "~/server/jobs/serverless";
 import { QUEUES } from "~/server/queue";
 import {
   currentScope,
@@ -79,15 +79,26 @@ describe("cron matching (Cloudflare tick)", () => {
     const withNetwork = jobSchedules(env, { appUrl: "https://rewards.example.com" });
     expect(withNetwork.find((s) => s.queue === QUEUES.approveDue)?.cron).toBe("0 */6 * * *");
     expect(withNetwork.find((s) => s.queue === QUEUES.payoutBatch)?.cron).toBe("0 9 1 * *");
-    expect(withNetwork.find((s) => s.queue === QUEUES.networkSync)?.cron).toBe("0 * * * *");
+    expect(withNetwork.find((s) => s.queue === QUEUES.networkSync)?.cron).toBe("0 */6 * * *");
     const offline = jobSchedules(env, { appUrl: undefined });
     expect(offline.find((s) => s.queue === QUEUES.networkSync)?.cron).toBe("");
   });
 
-  it("aligns the Docker inline tick scheduler to the next UTC top of the hour (+500ms cushion)", () => {
+  it("aligns the Docker inline tick scheduler to the next due UTC hour (+500ms cushion)", () => {
     expect(msUntilNextHour(Date.UTC(2026, 10, 26, 14, 0, 0, 0))).toBe(60 * 60 * 1000 + 500);
     expect(msUntilNextHour(Date.UTC(2026, 10, 26, 14, 30, 0, 0))).toBe(30 * 60 * 1000 + 500);
     expect(msUntilNextHour(Date.UTC(2026, 10, 26, 14, 59, 59, 900))).toBe(600);
+    const defaults = jobSchedules(scheduleEnvSchema.parse({}), {
+      appUrl: "https://rewards.example.com",
+    });
+    // At 12:00:00 UTC the next due default schedule is 18:00:00 UTC (6 hours away).
+    expect(msUntilNextScheduledTick(defaults, Date.UTC(2026, 10, 26, 12, 0, 0, 0))).toBe(
+      6 * 60 * 60 * 1000 + 500,
+    );
+    // At 14:30:00 UTC the next due default schedule is 18:00:00 UTC (3.5 hours away).
+    expect(msUntilNextScheduledTick(defaults, Date.UTC(2026, 10, 26, 14, 30, 0, 0))).toBe(
+      3.5 * 60 * 60 * 1000 + 500,
+    );
   });
 
   it("enables inline jobs when JOBS_MODE=inline without needing a worker container", () => {
