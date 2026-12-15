@@ -61,7 +61,7 @@ On startup, the provider:
 - Captures Universal Links / App Links via `linking` (both cold-start initial URL and live URL events), including partner short links on `trackingDomain`.
 - Reads the Android Google Play Install Referrer **once per install** (automatically skipped on subsequent launches once consumed, and a safe no-op on iOS).
 - Stores the active `clickId` in `expo-secure-store` automatically when installed (or pass a custom `storage` adapter such as AsyncStorage).
-- Syncs `betterrewards_referral` to RevenueCat whenever it changes (when `revenueCat` is provided).
+- Syncs `betterrewards_referral` to RevenueCat whenever it changes (when `revenueCat` is provided). Call `Purchases.configure()` before the provider mounts (at module scope or in the root layout before rendering it); if RevenueCat is not configured yet, the provider retries for about two minutes and then on the next `refresh()` or app start.
 
 With **RevenueCat**, purchases are attributed through the RevenueCat webhook. Also bind RevenueCat's `appUserID` (step 3) so attribution does not depend on attributes surviving `Purchases.logIn` into an existing user.
 

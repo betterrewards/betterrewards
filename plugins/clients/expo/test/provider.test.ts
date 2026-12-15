@@ -256,4 +256,67 @@ describe("BetterRewardsProvider session lifecycle", () => {
     expect(rcCalls).toHaveLength(1);
     session.stop();
   });
+
+  it("keeps retrying the RevenueCat attribute until Purchases is configured, and stops on unmount", async () => {
+    vi.useFakeTimers();
+    try {
+      const storage = createMemoryStorage();
+      const client = createBetterRewardsClient({
+        instanceUrl: "https://rewards.example.com",
+        storage,
+        fetch: async () =>
+          new Response(JSON.stringify(REF_1), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+      });
+      await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
+
+      let configured = false;
+      let attempts = 0;
+      const rcCalls: Array<Record<string, string | null>> = [];
+      const revenueCat = {
+        setAttributes: (attrs: Record<string, string | null>) => {
+          attempts += 1;
+          if (!configured) throw new Error("There is no singleton instance");
+          rcCalls.push(attrs);
+        },
+      };
+      const session = createProviderSession(
+        { client, revenueCat, captureInstallReferrer: false },
+        { onClickId: () => {}, onReferral: () => {}, onReady: () => {} },
+      );
+      await session.readyPromise;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(attempts).toBe(1);
+
+      // The app configures RevenueCat after mounting the provider: the next retry delivers it.
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(attempts).toBe(2);
+      configured = true;
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(rcCalls).toEqual([{ betterrewards_referral: CLK_1 }]);
+
+      // Delivered: nothing more is scheduled.
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(attempts).toBe(3);
+      session.stop();
+
+      // A session that never gets RevenueCat configured stops retrying once it unmounts.
+      configured = false;
+      attempts = 0;
+      const second = createProviderSession(
+        { client, revenueCat, captureInstallReferrer: false },
+        { onClickId: () => {}, onReferral: () => {}, onReady: () => {} },
+      );
+      await second.readyPromise;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(attempts).toBe(1);
+      second.stop();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(attempts).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

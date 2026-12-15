@@ -95,6 +95,9 @@ export type ProviderSessionCallbacks = {
   onReady(): void;
 };
 
+/** Waits between attempts to set the RevenueCat attribute after a failure; then it waits for a sync. */
+const REVENUECAT_RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000, 60_000];
+
 /**
  * Pure controller backing `<BetterRewardsProvider>`: allocates no subscriptions until `start()`
  * runs inside `useEffect`, and coordinates deduplicated RevenueCat syncing and race protection.
@@ -106,16 +109,40 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
   // undefined: never synced (or the last sync failed), so the next sync sets the attribute.
   let lastRevenueCatId: string | null | undefined = null;
   let inFlightSync: { clickId: string | null; promise: Promise<void> } | null = null;
+  let revenueCatRetry: ReturnType<typeof setTimeout> | null = null;
+  let revenueCatFailures = 0;
 
-  /** Sets the RevenueCat attribute, forgetting it on failure so the next sync tries again. */
+  function cancelRevenueCatRetry(): void {
+    if (revenueCatRetry) clearTimeout(revenueCatRetry);
+    revenueCatRetry = null;
+  }
+
+  /**
+   * Sets the RevenueCat attribute. A failure (most often `Purchases.configure()` not having run
+   * yet) is forgotten so the next sync sends it again, and a sync is scheduled with backoff, so a
+   * referral reaches RevenueCat before the purchase without waiting for `refresh()` or a restart.
+   */
   function setRevenueCatReferral(value: string | null): void {
     if (!revenueCat) return;
+    cancelRevenueCatRetry();
     lastRevenueCatId = value;
     void Promise.resolve()
       .then(() => revenueCat.setAttributes({ betterrewards_referral: value }))
-      .catch(() => {
-        if (lastRevenueCatId === value) lastRevenueCatId = undefined;
-      });
+      .then(
+        () => {
+          if (lastRevenueCatId === value) revenueCatFailures = 0;
+        },
+        () => {
+          if (lastRevenueCatId !== value) return;
+          lastRevenueCatId = undefined;
+          const delay = REVENUECAT_RETRY_DELAYS_MS[revenueCatFailures++];
+          if (!active || delay === undefined) return;
+          revenueCatRetry = setTimeout(() => {
+            revenueCatRetry = null;
+            if (active) void sync().catch(() => null);
+          }, delay);
+        },
+      );
   }
 
   async function sync(knownClickId?: string | null): Promise<void> {
@@ -207,6 +234,7 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
         stop() {
           active = false;
           callbacks = null;
+          cancelRevenueCatRetry();
           unsubscribe();
           if (typeof subscription === "function") {
             subscription();
