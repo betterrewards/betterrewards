@@ -32,6 +32,8 @@ const FIRST_CLICK_PARAM = "br_first";
 const DEFAULT_COOKIE_DAYS = 90;
 const MAX_COOKIE_DAYS = 365;
 const DEFAULT_TIMEOUT_MS = 4_000;
+/** The native module gives up after 10s; this covers a native side that never answers at all. */
+const INSTALL_REFERRER_TIMEOUT_MS = 12_000;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -278,6 +280,26 @@ export function createBetterRewardsClient(
   }
 
   /**
+   * Reads the Play Install Referrer string, or null when there is none or Play does not answer in
+   * time; null leaves the referrer unhandled, so the next launch reads it again.
+   */
+  async function readNativeInstallReferrer(): Promise<string | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), INSTALL_REFERRER_TIMEOUT_MS);
+    });
+    try {
+      const details = await Promise.race([
+        nativeModule.getInstallReferrerAsync().catch(() => null),
+        timedOut,
+      ]);
+      return details?.installReferrer ?? null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
    * Binds the remembered user id to the stored click unless the instance already has. A binding
    * that fails (offline, timeout) stays pending: the stored click records which user it was
    * bound to, and the next `retryPendingBinding`, capture or `bindAccount` tries again.
@@ -461,9 +483,7 @@ export function createBetterRewardsClient(
         return (await readStoredAttribution(storage, now()))?.clickId ?? null;
       }
 
-      const referrerString = isAutoRead
-        ? ((await nativeModule.getInstallReferrerAsync())?.installReferrer ?? null)
-        : rawReferrer;
+      const referrerString = isAutoRead ? await readNativeInstallReferrer() : rawReferrer;
 
       if (!referrerString) {
         return (await readStoredAttribution(storage, now()))?.clickId ?? null;

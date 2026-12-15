@@ -258,6 +258,35 @@ describe("@betterrewards/expo client", () => {
     expect(attempt).toBe(2);
   });
 
+  it("gives up on a Play Install Referrer that never answers, and reads it again next launch", async () => {
+    vi.useFakeTimers();
+    try {
+      const storage = createMemoryStorage();
+      let reads = 0;
+      const client = createBetterRewardsClient(
+        { instanceUrl: "https://rewards.example.com", storage },
+        {
+          platform: "android",
+          getInstallReferrerAsync: () => {
+            reads += 1;
+            return new Promise(() => {});
+          },
+        },
+      );
+      const capture = client.captureInstallReferrer();
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(await capture).toBeNull();
+      expect(await storage.getItem(INSTALL_REFERRER_STORAGE_KEY)).toBeNull();
+
+      const nextLaunch = client.captureInstallReferrer();
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(await nextLaunch).toBeNull();
+      expect(reads).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("clears stored attribution and notifies subscribers", async () => {
     const client = createBetterRewardsClient({
       instanceUrl: "https://rewards.example.com",
