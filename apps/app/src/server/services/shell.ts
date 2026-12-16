@@ -3,7 +3,11 @@ import type { SecretList } from "../crypto";
 import type { Database } from "../db/index";
 import type { Env } from "../env";
 import { adminMenu } from "./admin-home";
-import { getAdminOnboardingStatus, getPartnerOnboardingStatus } from "./onboarding";
+import {
+  getAdminOnboardingStatus,
+  getPartnerOnboardingStatus,
+  type PartnerAccount,
+} from "./onboarding";
 import { partnerNavCounts } from "./partner-nav";
 
 // What the admin and portal layouts need when someone enters them, read in one request: who is
@@ -50,11 +54,15 @@ export async function partnerShell(
   db: Database,
   secrets: SecretList,
   viewer: SessionUser | null,
+  /** The viewer's account row as the session read it, so the check does not read it again. */
+  account?: PartnerAccount,
 ): Promise<PartnerShell> {
   if (!viewer) return { status: "signed-out" };
   // The owner and admins may look at the portal; it has no onboarding for them.
   const [onboarding, counts] = await Promise.all([
-    viewer.role === "partner" ? getPartnerOnboardingStatus(db, secrets, viewer.id) : null,
+    viewer.role === "partner"
+      ? getPartnerOnboardingStatus(db, secrets, viewer.id, new Date(), account)
+      : null,
     partnerNavCounts(db, viewer.id),
   ]);
   if (!onboarding) return { status: "ready", viewer, approved: true, canDiscover: false, counts };

@@ -75,12 +75,15 @@ import { API_PAYOUT_PROVIDERS, payeeMethodsFor } from "../../lib/payout-channels
 import { getEnabledPayoutProviders, type PayoutProviderEnv } from "../payout-providers/registry";
 import { resolveProviderEnv } from "../provider-env";
 import { type JobSender, QUEUES } from "../queue";
+import { oncePerRequest, requestSlot } from "../request-cache";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { balances } from "./ledger";
 import { isPayoutReady } from "./partner-nav";
 import { createPartner } from "./partners";
+import { countPendingNetworkApplications } from "./queries";
+import { readSettings } from "./settings";
 
 // Optional connection to betterrewards.network. Configured either via one-click OAuth2
 // (private key encrypted at rest with AUTH_SECRET) or via NETWORK_PRIVATE_KEY.
@@ -212,10 +215,19 @@ export async function networkInUse(db: Database, env: NetworkEnv): Promise<boole
   return networkConfig(env) !== null || (await getConnection(db)) !== null;
 }
 
-async function getConnection(db: Database) {
-  const [row] = await db.select().from(networkConnection);
-  return row ?? null;
+/**
+ * The connection row. Once per page load: the admin menu, the network page and the config each
+ * read it. Page loads never change it (connecting, syncing and keys change it in POSTs, jobs and
+ * the OAuth callback, which read afresh).
+ */
+function getConnection(db: Database) {
+  return oncePerRequest(connectionSlot, async () => {
+    const [row] = await db.select().from(networkConnection);
+    return row ?? null;
+  });
 }
+
+const connectionSlot = requestSlot<typeof networkConnection.$inferSelect | null>();
 
 /**
  * Whether a partner may be offered "Connect to the network": linking needs a live connection
@@ -247,10 +259,11 @@ function clientFor(
 
 /** Settings → Network. */
 export async function networkStatus(db: Database, env: NetworkEnv) {
-  const config = await resolveNetworkConfig(db, env);
-  const [connection, [productConfig]] = await Promise.all([
+  const [config, connection, productConfig, pendingApplications] = await Promise.all([
+    resolveNetworkConfig(db, env),
     getConnection(db),
-    db.select({ businessName: settings.businessName }).from(settings).limit(1),
+    readSettings(db),
+    countPendingNetworkApplications(db),
   ]);
   const publicKey = config ? await publicKeyFromPrivateKey(config.privateKey) : null;
   const previousPublicKey = config?.previousPrivateKey
@@ -291,10 +304,7 @@ export async function networkStatus(db: Database, env: NetworkEnv) {
           connectedAt: connection.connectedAt,
         }
       : null,
-    pendingApplications: await db.$count(
-      networkApplications,
-      eq(networkApplications.status, "pending"),
-    ),
+    pendingApplications,
   };
 }
 

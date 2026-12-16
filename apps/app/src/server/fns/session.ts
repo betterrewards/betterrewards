@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getCookie } from "@tanstack/react-start/server";
 import type { SessionUser } from "../auth/auth";
-import { currentUser, storedUserLocale } from "../auth/session.server";
+import { currentAccount, currentUser, storedUserLocale } from "../auth/session.server";
 import { getContext } from "../context";
 import { unsealSecret } from "../crypto";
 import { getBranding } from "../services/branding";
@@ -45,7 +45,9 @@ export const getAdminShell = createServerFn({ method: "GET" }).handler(() => {
 export const getPartnerShell = createServerFn({ method: "GET" }).handler(() => {
   const { db, env } = getContext();
   const secrets = [env.AUTH_SECRET, env.PREVIOUS_AUTH_SECRET];
-  return withViewer((user) => partnerShell(db, secrets, user));
+  return withViewer(async (user) =>
+    partnerShell(db, secrets, user, (await currentAccount()) ?? undefined),
+  );
 });
 
 /** The company running this instance, shown to everyone on every page. */

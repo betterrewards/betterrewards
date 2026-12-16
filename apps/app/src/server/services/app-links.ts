@@ -27,6 +27,24 @@ export async function getAppLinkSettings(db: Pick<Database, "select">): Promise<
       appUrlScheme: settings.appUrlScheme,
     })
     .from(settings);
+  return appLinkSettingsOf(row);
+}
+
+/** The app link settings in a settings row (say, the one a page load already read). */
+export function appLinkSettingsOf(
+  row:
+    | Pick<
+        typeof settings.$inferSelect,
+        | "iosTeamId"
+        | "iosBundleId"
+        | "appStoreId"
+        | "androidPackageName"
+        | "androidCertFingerprints"
+        | "appUrlScheme"
+      >
+    | null
+    | undefined,
+): AppLinkSettings {
   return {
     iosTeamId: row?.iosTeamId ?? null,
     iosBundleId: row?.iosBundleId ?? null,

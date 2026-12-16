@@ -19,7 +19,6 @@ import {
   promotionCodes,
   referralCodes,
   referrals,
-  settings,
   webPrices,
   webProducts,
   users,
@@ -606,13 +605,15 @@ export async function listWebhooks(db: Database) {
 
 /** The settings page's data. Never the stored (encrypted) Stripe credentials. */
 export async function getSettings(db: Database) {
-  const [row] = await db.select().from(settings);
-  const team = await db
-    .select({ id: users.id, email: users.email, name: users.name, role: users.role })
-    .from(users)
-    .where(inArray(users.role, ["owner", "admin"]))
-    .orderBy(asc(users.createdAt));
-  return { settings: row ?? null, team };
+  const [row, team] = await Promise.all([
+    readSettings(db),
+    db
+      .select({ id: users.id, email: users.email, name: users.name, role: users.role })
+      .from(users)
+      .where(inArray(users.role, ["owner", "admin"]))
+      .orderBy(asc(users.createdAt)),
+  ]);
+  return { settings: row, team };
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -2,7 +2,7 @@ import { isProgramOpen } from "@betterrewards/core";
 import { createServerFn } from "@tanstack/react-start";
 import { asc, desc, eq } from "drizzle-orm";
 import { partnerShortLink } from "../../lib/links";
-import { requireOwner, requireUser } from "../auth/session.server";
+import { currentAccount, requireOwner, requireUser } from "../auth/session.server";
 import { readBillingViews, storeConnections } from "../billing/connectors";
 import { getContext } from "../context";
 import { clicks, programs, settings } from "../db/schema/index";
@@ -134,7 +134,9 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
     allPrograms,
     net,
   ] = await Promise.all([
-    getPartnerOnboardingStatus(ctx.db, secrets, user.id, now),
+    currentAccount().then((account) =>
+      getPartnerOnboardingStatus(ctx.db, secrets, user.id, now, account ?? undefined),
+    ),
     getPartnerProfile(ctx.db, user.id),
     partnersForUser(ctx.db, user.id),
     getPayeeDetails(ctx.db, secrets, user.id),

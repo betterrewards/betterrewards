@@ -17,8 +17,9 @@ import {
   storeAppIdentifiers,
   storeConnections,
 } from "../billing/connectors";
-import { getAppLinkSettings, saveAppLinkSettings } from "../services/app-links";
-import { getAppStoreListing, syncAppStoreListing } from "../services/store-info";
+import { appLinkSettingsOf, saveAppLinkSettings } from "../services/app-links";
+import { syncAppStoreListing } from "../services/store-info";
+import { readSettings } from "../services/settings";
 import { requireOwner, requireStaff } from "../auth/session.server";
 import { getContext } from "../context";
 import {
@@ -671,10 +672,9 @@ export const syncPayoutStatusFn = createServerFn({ method: "POST" })
 export const getInstallFn = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
   const ctx = getContext();
-  const [[config], programRows, app, storeApps] = await Promise.all([
-    ctx.db.select().from(settings),
+  const [config, programRows, storeApps] = await Promise.all([
+    readSettings(ctx.db),
     listPrograms(ctx.db),
-    getAppLinkSettings(ctx.db),
     // Only to suggest the app's identifiers.
     storeAppIdentifiers(ctx.db, ctx.env),
   ]);
@@ -682,12 +682,12 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
     appUrl: ctx.env.APP_URL,
     trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
     appLinks: {
-      settings: app,
+      settings: appLinkSettingsOf(config),
       suggested: { iosBundleId: storeApps.ios, androidPackageName: storeApps.android },
       trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
       appUrl: ctx.env.APP_URL,
       canEdit: viewer.role === "owner",
-      appStore: await getAppStoreListing(ctx.db),
+      appStore: config?.appStoreListing ?? null,
     },
     checkCode: installCheckCode(ctx.env.AUTH_SECRET),
     verifiedAt: config?.installVerifiedAt ?? null,

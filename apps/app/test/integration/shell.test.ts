@@ -137,6 +137,33 @@ describe("the layouts' shells", () => {
     });
   });
 
+  it("takes the account row from the session instead of reading it again", async () => {
+    await memberApplication("approved");
+    const [row] = await db.select().from(users).where(eq(users.id, member.id));
+    const account = {
+      name: row?.name ?? "",
+      onboardingCompletedAt: row?.onboardingCompletedAt ?? null,
+    };
+    const read: string[] = [];
+    const pool = db.$client;
+    const query = pool.query.bind(pool);
+    const recording = (...args: Parameters<typeof pool.query>) => {
+      const [config] = args as unknown as [string | { text: string }];
+      const text = typeof config === "string" ? config : config.text;
+      if (text.includes('from "users"')) read.push(text);
+      return query(...args);
+    };
+    pool.query = recording as typeof pool.query;
+    let given: unknown;
+    try {
+      given = await partnerShell(db, SECRET, member, account);
+    } finally {
+      pool.query = query;
+    }
+    expect(read).toEqual([]);
+    expect(given).toEqual(await partnerShell(db, SECRET, member));
+  });
+
   it("reads nothing twice in a portal page load", async () => {
     await memberApplication("approved");
     const statements: string[] = [];

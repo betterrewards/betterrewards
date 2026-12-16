@@ -12,6 +12,8 @@ import {
 import { type Env, parseEnv } from "~/server/env";
 import { providerConfigStore } from "~/server/provider-config";
 import { withRequestCache } from "~/server/request-cache";
+import { adminMenu } from "~/server/services/admin-home";
+import { networkStatus } from "~/server/services/network";
 import { getAdminOnboardingStatus, isBillingReady } from "~/server/services/onboarding";
 import { countReadyPayouts, payoutPreview } from "~/server/services/payouts";
 import { createTestDatabase } from "../helpers/test-db";
@@ -175,17 +177,43 @@ describe("the layout's reads", () => {
     }
   });
 
-  it("knows from the session the language the viewer last used", async () => {
+  it("knows from the session the viewer's language and onboarding", async () => {
+    const completedAt = new Date("2026-05-01T08:00:00.000Z");
     const userId = await seedUser(db, {
       id: "usr_reader",
       email: "reader@example.com",
       role: "partner",
       locale: "zh",
+      onboardingCompletedAt: completedAt,
     });
     const auth = createAuth({ db, env, mailer: { send: async () => undefined } });
     const [cookie = ""] = (await issueSessionCookie(auth, userId)).split(";");
     const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
-    expect(session?.user).toMatchObject({ id: userId, locale: "zh" });
+    expect(session?.user).toMatchObject({
+      id: userId,
+      locale: "zh",
+      onboardingCompletedAt: completedAt,
+    });
+  });
+
+  it("reads the network connection once in a page load", async () => {
+    const statements: string[] = [];
+    const pool = db.$client;
+    const query = pool.query.bind(pool);
+    const recording = (...args: Parameters<typeof pool.query>) => {
+      const [config] = args as unknown as [string | { text: string }];
+      const text = typeof config === "string" ? config : config.text;
+      if (text.includes("network_connection")) statements.push(text);
+      return query(...args);
+    };
+    pool.query = recording as typeof pool.query;
+    try {
+      // The admin menu, then the network page.
+      await withRequestCache(() => Promise.all([adminMenu(db, env), networkStatus(db, env)]));
+    } finally {
+      pool.query = query;
+    }
+    expect(statements).toHaveLength(1);
   });
 
   it("tells the portal whether billing is ready as the onboarding status does", async () => {

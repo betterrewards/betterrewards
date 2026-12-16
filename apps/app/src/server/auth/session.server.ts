@@ -2,6 +2,7 @@ import { getRequestHeaders } from "@tanstack/react-start/server";
 import { SIGN_IN_REQUIRED } from "../../lib/auth-errors";
 import { getContext } from "../context";
 import { oncePerRequest, requestSlot } from "../request-cache";
+import type { PartnerAccount } from "../services/onboarding";
 import type { Role, SessionUser } from "./auth";
 
 type Session = Awaited<ReturnType<ReturnType<typeof getContext>["auth"]["api"]["getSession"]>>;
@@ -41,6 +42,23 @@ export async function storedUserLocale(): Promise<string | null> {
   const session = await currentSession();
   const locale: unknown = session && "locale" in session.user ? session.user.locale : null;
   return typeof locale === "string" ? locale : null;
+}
+
+/** The signed-in account's name and onboarding as the session read them; null when signed out. */
+export async function currentAccount(): Promise<PartnerAccount | null> {
+  const session = await currentSession();
+  if (!session) return null;
+  const completed: unknown =
+    "onboardingCompletedAt" in session.user ? session.user.onboardingCompletedAt : null;
+  return {
+    name: session.user.name,
+    onboardingCompletedAt:
+      completed instanceof Date
+        ? completed
+        : typeof completed === "string"
+          ? new Date(completed)
+          : null,
+  };
 }
 
 function currentSession(): Promise<Session> {

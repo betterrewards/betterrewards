@@ -542,14 +542,27 @@ export type PartnerOnboardingStatus = {
   completedAt: Date | null;
 };
 
+/** What the partner onboarding status needs of the account row. */
+export type PartnerAccount = { name: string; onboardingCompletedAt: Date | null };
+
+/**
+ * `account`, when given, is the account row as the caller already has it (the session reads it),
+ * so it is not read again.
+ */
 export async function getPartnerOnboardingStatus(
   db: Database,
   authSecret: SecretList,
   userId: string,
   now = new Date(),
+  account?: PartnerAccount,
 ): Promise<PartnerOnboardingStatus> {
-  const [[user], profile, memberships, payee, allPrograms, rules] = await Promise.all([
-    db.select().from(users).where(eq(users.id, userId)),
+  const [user, profile, memberships, payee, allPrograms, rules] = await Promise.all([
+    account ??
+      db
+        .select({ name: users.name, onboardingCompletedAt: users.onboardingCompletedAt })
+        .from(users)
+        .where(eq(users.id, userId))
+        .then(([row]) => row),
     getPartnerProfile(db, userId),
     partnersForUser(db, userId),
     getPayeeDetails(db, authSecret, userId),
