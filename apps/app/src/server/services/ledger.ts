@@ -125,9 +125,17 @@ export async function balances(db: Database, partnerId?: string): Promise<Balanc
   const rows = await db
     .select({
       currency: commissionEntries.currency,
-      pending: sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} = 'pending'), 0)::int`,
-      approved: sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} = 'approved'), 0)::int`,
-      paid: sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} = 'paid'), 0)::int`,
+      pending:
+        sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} = 'pending'), 0)::bigint`.mapWith(
+          Number,
+        ),
+      approved:
+        sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} = 'approved'), 0)::bigint`.mapWith(
+          Number,
+        ),
+      paid: sql<number>`coalesce(sum(${commissionEntries.amount}) filter (where ${commissionEntries.state} = 'paid'), 0)::bigint`.mapWith(
+        Number,
+      ),
     })
     .from(commissionEntries)
     .where(partnerId ? eq(commissionEntries.partnerId, partnerId) : undefined)

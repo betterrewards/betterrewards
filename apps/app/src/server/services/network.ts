@@ -1533,7 +1533,7 @@ export async function getPartnerSummaryForNetwork(
       .select({
         partnerId: payouts.partnerId,
         currency: payouts.currency,
-        amount: sql<number>`coalesce(sum(${payouts.amount}), 0)::int`,
+        amount: sql<number>`coalesce(sum(${payouts.amount}), 0)::bigint`.mapWith(Number),
       })
       .from(payouts)
       .where(
@@ -1548,7 +1548,7 @@ export async function getPartnerSummaryForNetwork(
         partnerId: payouts.partnerId,
         month: sql<string>`to_char(${payouts.paidAt} at time zone 'UTC', 'YYYY-MM')`,
         currency: payouts.currency,
-        amount: sql<number>`sum(${payouts.amount})::int`,
+        amount: sql<number>`sum(${payouts.amount})::bigint`.mapWith(Number),
       })
       .from(payouts)
       .where(

@@ -90,6 +90,9 @@ export const billingEvents = pgTable(
     index("billing_events_object_id_idx")
       .on(table.objectId)
       .where(sql`${table.objectId} is not null`),
+    index("billing_events_original_transaction_idx")
+      .on(table.provider, table.originalTransactionId, table.providerCreatedAt)
+      .where(sql`${table.originalTransactionId} is not null`),
     index("billing_events_refunded_payment_idx")
       .on(table.refundedPaymentKey)
       .where(sql`${table.refundedPaymentKey} is not null`),

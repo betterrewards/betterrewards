@@ -51,8 +51,11 @@ async function dailyLedger(db: Database, range: { from: Date; to?: Date }, partn
     .select({
       day: sql<string>`to_char(date_trunc('day', ${commissionEntries.createdAt} at time zone 'UTC'), 'YYYY-MM-DD')`,
       currency: commissionEntries.currency,
-      earnings: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::int`,
-      revenue: sql<number>`coalesce(sum(${commissionEntries.commissionableRevenue}) filter (where ${commissionEntries.kind} = 'earning' and ${notFullyReversed}), 0)::int`,
+      earnings: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::bigint`.mapWith(Number),
+      revenue:
+        sql<number>`coalesce(sum(${commissionEntries.commissionableRevenue}) filter (where ${commissionEntries.kind} = 'earning' and ${notFullyReversed}), 0)::bigint`.mapWith(
+          Number,
+        ),
     })
     .from(commissionEntries)
     .where(
@@ -481,14 +484,17 @@ export async function listPayoutBatches(db: Database) {
 }
 
 export async function payableSummary(db: Database) {
-  return db
-    .execute<{ currency: string; amount: number; partners: number }>(sql`
-    select e.currency, sum(e.amount)::int as amount, count(distinct e.partner_id)::int as partners
+  return (
+    db
+      .execute<{ currency: string; amount: string; partners: number }>(sql`
+    select e.currency, sum(e.amount)::bigint as amount, count(distinct e.partner_id)::int as partners
     from ${commissionEntries} e
     left join payout_items i on i.entry_id = e.id
     where e.state = 'approved' and i.entry_id is null
     group by e.currency order by e.currency`)
-    .then((result) => result.rows);
+      // A total can pass 2^31 minor units (VND, IDR) though no single entry does: bigint, read as number.
+      .then((result) => result.rows.map((row) => ({ ...row, amount: Number(row.amount) })))
+  );
 }
 
 /** Stripe products with their prices (amount and billing period, for discount previews). */

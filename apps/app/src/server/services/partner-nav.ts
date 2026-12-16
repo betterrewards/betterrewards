@@ -38,7 +38,7 @@ export async function partnerNavCounts(db: Database, userId: string, now = new D
           .select({
             partnerId: payouts.partnerId,
             currency: payouts.currency,
-            amount: sql<number>`coalesce(sum(${payouts.amount}), 0)::int`,
+            amount: sql<number>`coalesce(sum(${payouts.amount}), 0)::bigint`.mapWith(Number),
           })
           .from(payouts)
           .where(

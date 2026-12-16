@@ -145,8 +145,13 @@ export async function analyticsReport(
         partnerId: commissionEntries.partnerId,
         currency: commissionEntries.currency,
         conversions: sql<number>`(count(*) filter (where ${commissionEntries.kind} = 'earning' and ${notFullyReversed}))::int`,
-        revenue: sql<number>`coalesce(sum(${commissionEntries.commissionableRevenue}) filter (where ${commissionEntries.kind} = 'earning' and ${notFullyReversed}), 0)::int`,
-        commission: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::int`,
+        revenue:
+          sql<number>`coalesce(sum(${commissionEntries.commissionableRevenue}) filter (where ${commissionEntries.kind} = 'earning' and ${notFullyReversed}), 0)::bigint`.mapWith(
+            Number,
+          ),
+        commission: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::bigint`.mapWith(
+          Number,
+        ),
       })
       .from(commissionEntries)
       .where(

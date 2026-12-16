@@ -64,6 +64,10 @@ export const commissionEntries = pgTable(
     index("commission_entries_partner_state_idx").on(table.partnerId, table.state),
     index("commission_entries_referral_idx").on(table.referralId, table.createdAt),
     index("commission_entries_reverses_idx").on(table.reversesEntryId),
+    index("commission_entries_created_idx").on(table.createdAt),
+    index("commission_entries_approved_idx")
+      .on(table.createdAt)
+      .where(sql`${table.state} = 'approved'`),
     index("commission_entries_pending_available_idx")
       .on(table.availableAt)
       .where(sql`${table.state} = 'pending'`),

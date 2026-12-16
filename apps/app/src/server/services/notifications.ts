@@ -375,7 +375,11 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           : Promise.resolve([]),
         // What the partner will have to be paid in this currency, this commission included.
         deps.db
-          .select({ amount: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::int` })
+          .select({
+            amount: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::bigint`.mapWith(
+              Number,
+            ),
+          })
           .from(commissionEntries)
           .leftJoin(payoutItems, eq(payoutItems.entryId, commissionEntries.id))
           .where(
@@ -444,7 +448,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
       const balances = await deps.db
         .select({
           currency: commissionEntries.currency,
-          amount: sql<number>`sum(${commissionEntries.amount})::int`,
+          amount: sql<number>`sum(${commissionEntries.amount})::bigint`.mapWith(Number),
         })
         .from(commissionEntries)
         .leftJoin(payoutItems, eq(payoutItems.entryId, commissionEntries.id))
