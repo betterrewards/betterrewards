@@ -29,8 +29,12 @@ export const Route = createFileRoute("/")({
     if (directory.programs.length === 0) throw redirect({ to: "/login" });
     return { directory };
   },
-  head: ({ match }) => {
-    const company = match.context.directory.company;
+  loader: ({ context }) => context.directory,
+  // Without loader data (beforeLoad failed, e.g. the database timed out) the error page shows the
+  // real error; reading the directory here would replace it with a TypeError.
+  head: ({ loaderData }) => {
+    if (!loaderData) return {};
+    const { company } = loaderData;
     const title = company.name ? `${company.name} · Partner programs` : "Partner programs";
     const description = company.about
       ? company.about.slice(0, 200)
