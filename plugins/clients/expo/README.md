@@ -124,7 +124,24 @@ Requirements and rules:
 - **Active subscriptions stay with their partner.** A code entered while subscribed changes nothing.
 - **Lapsed subscribers can come back through a new partner.** When a subscription has ended and the user enters another partner's code before subscribing again, the new subscription and its renewals are credited to the new partner. The earlier partner keeps what they already earned.
 
-`getAppleAppAccountToken()` and `getGooglePlayObfuscatedAccountId()` remain for apps that do not use those fields themselves and want to carry the attribution in the purchase instead.
+### Apps without user accounts (no-login mode)
+
+If your app has no login flow, skip `identify()` and call `applyCode(code)` without a `userId`:
+
+- **RevenueCat**: Pass `revenueCat={Purchases}` to `<BetterRewardsProvider>`. The provider automatically syncs `betterrewards_referral` to RevenueCat's anonymous `$RCAnonymousID` subscriber (with backoff retry), so your purchase code does not change.
+- **Direct StoreKit 2 / Google Play Billing**: Read the store identifier directly from `useBetterRewards().client` right before buying:
+
+```tsx
+const { client } = useBetterRewards();
+
+// iOS (StoreKit 2): converts clk_<32 hex> to a valid UUID locally (zero network calls)
+const appAccountToken = await client.getAppleAppAccountToken();
+
+// Android (Google Play Billing): returns the 36-char clickId
+const obfuscatedAccountId = await client.getGooglePlayObfuscatedAccountId();
+```
+
+Clicks, conversions, revenue, renewals, and refunds all work in no-login mode (renewals follow `originalTransactionId` / `purchaseToken`). Only Analytics **Users / Sign-ups** counts require `identify()`.
 
 ### Partner links on phones (optional)
 
