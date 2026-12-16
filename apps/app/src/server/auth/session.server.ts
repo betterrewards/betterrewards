@@ -1,4 +1,5 @@
 import { getRequestHeaders } from "@tanstack/react-start/server";
+import { SIGN_IN_REQUIRED } from "../../lib/auth-errors";
 import { getContext } from "../context";
 import { oncePerRequest, requestSlot } from "../request-cache";
 import type { Role, SessionUser } from "./auth";
@@ -39,7 +40,7 @@ export async function currentUser(): Promise<SessionUser | null> {
 
 export async function requireUser(): Promise<SessionUser> {
   const user = await currentUser();
-  if (!user) throw new HttpError(401, "Sign in required");
+  if (!user) throw new HttpError(401, SIGN_IN_REQUIRED);
   return user;
 }
 

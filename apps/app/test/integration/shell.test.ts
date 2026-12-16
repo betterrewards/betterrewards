@@ -1,0 +1,134 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { SessionUser } from "~/server/auth/auth";
+import type { Database } from "~/server/db/index";
+import { partners, settings, users } from "~/server/db/schema/index";
+import { type Env, parseEnv } from "~/server/env";
+import { adminShell, partnerShell } from "~/server/services/shell";
+import { createTestDatabase } from "../helpers/test-db";
+import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
+
+const SECRET = "x".repeat(32);
+
+const owner: SessionUser = {
+  id: "usr_owner",
+  email: "owner@example.com",
+  name: "Owner",
+  role: "owner",
+};
+const admin: SessionUser = { id: "usr_admin", email: "admin@example.com", name: "", role: "admin" };
+const newcomer: SessionUser = {
+  id: "usr_newcomer",
+  email: "newcomer@example.com",
+  name: "",
+  role: "partner",
+};
+const member: SessionUser = {
+  id: "usr_member",
+  email: "member@example.com",
+  name: "Member",
+  role: "partner",
+};
+
+describe("the layouts' shells", () => {
+  let db: Database;
+  let drop: () => Promise<void>;
+  let env: Env;
+  let memberPartnerId = "";
+
+  // Tests run shuffled: each one states the member's application and the setup it starts from.
+  async function memberApplication(status: "pending" | "approved") {
+    await db.update(partners).set({ status }).where(eq(partners.id, memberPartnerId));
+  }
+
+  beforeAll(async () => {
+    ({ db, drop } = await createTestDatabase());
+    env = parseEnv({
+      APP_URL: "http://localhost:3000",
+      DATABASE_URL: db.$client.options.connectionString ?? "",
+      AUTH_SECRET: SECRET,
+      SMTP_HOST: "smtp.example.com",
+      EMAIL_FROM: "Rewards <rewards@example.com>",
+    });
+    for (const user of [owner, admin, newcomer, member]) {
+      await seedUser(db, { id: user.id, email: user.email, name: user.name, role: user.role });
+    }
+    const programId = await createProgramForTest(db);
+    await createProgramForTest(db, { name: "Second" });
+    memberPartnerId = await createPartnerForTest(db, programId, {
+      name: "Member",
+      email: member.email,
+      approve: false,
+    });
+    await db
+      .update(partners)
+      .set({ userId: member.id, status: "pending" })
+      .where(eq(partners.id, memberPartnerId));
+    await db
+      .update(users)
+      .set({ onboardingCompletedAt: new Date() })
+      .where(eq(users.id, member.id));
+  });
+
+  afterAll(async () => {
+    await drop();
+  });
+
+  describe("admin", () => {
+    it("sends the signed-out to sign in and partners to the portal", async () => {
+      expect(await adminShell(db, env, null)).toEqual({ status: "signed-out" });
+      expect(await adminShell(db, env, member)).toEqual({ status: "partner" });
+    });
+
+    it("sends the owner to the wizard until setup is finished; admins skip it", async () => {
+      await memberApplication("pending");
+      await db.update(settings).set({ onboardingCompletedAt: null });
+      expect(await adminShell(db, env, owner)).toEqual({ status: "onboarding" });
+      expect(await adminShell(db, env, admin)).toMatchObject({
+        status: "ready",
+        viewer: admin,
+        menu: { pendingPartners: 1 },
+      });
+      await db.update(settings).set({ onboardingCompletedAt: new Date() });
+      expect(await adminShell(db, env, owner)).toMatchObject({
+        status: "ready",
+        viewer: owner,
+        menu: { pendingPartners: 1, activePartners: 0 },
+      });
+    });
+  });
+
+  describe("portal", () => {
+    it("sends the signed-out to sign in and an unfinished application to the wizard", async () => {
+      expect(await partnerShell(db, SECRET, null)).toEqual({ status: "signed-out" });
+      expect(await partnerShell(db, SECRET, newcomer)).toEqual({ status: "onboarding" });
+    });
+
+    it("shows a partner's pages once a program approves them", async () => {
+      await memberApplication("pending");
+      expect(await partnerShell(db, SECRET, member)).toMatchObject({
+        status: "ready",
+        viewer: member,
+        approved: false,
+        canDiscover: false,
+      });
+      await memberApplication("approved");
+      expect(await partnerShell(db, SECRET, member)).toMatchObject({
+        status: "ready",
+        approved: true,
+        // The second program is open and not joined.
+        canDiscover: true,
+        counts: { openPrograms: 1 },
+      });
+    });
+
+    it("lets the owner look at the portal without a wizard", async () => {
+      expect(await partnerShell(db, SECRET, owner)).toMatchObject({
+        status: "ready",
+        viewer: owner,
+        approved: true,
+        canDiscover: false,
+      });
+    });
+  });
+});

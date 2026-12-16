@@ -16,7 +16,6 @@ import { customCodeSchema, isCodeAvailable } from "../services/codes";
 import { notFound } from "@tanstack/react-router";
 import { ServiceError } from "../services/errors";
 import { portalChecklist } from "../services/insights";
-import { partnerNavCounts } from "../services/partner-nav";
 import {
   enqueueNetworkSync,
   partnerNetworkLinkAvailable,
@@ -48,12 +47,6 @@ import { liveDiscountProgramIds, shownDiscountBps } from "../services/discount-l
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 
 // Partner portal and the public join page.
-
-/** Sidebar badges: payouts ready to be paid and open programs the partner has not joined. */
-export const getPartnerNav = createServerFn({ method: "GET" }).handler(async () => {
-  const user = await requireUser();
-  return partnerNavCounts(getContext().db, user.id);
-});
 
 /** The portal for one of the account's programs (`program`), defaulting to the first. */
 export const getPortal = createServerFn({ method: "GET" })

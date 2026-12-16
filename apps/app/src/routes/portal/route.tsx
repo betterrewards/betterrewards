@@ -1,42 +1,43 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, type ParsedLocation, Outlet, redirect } from "@tanstack/react-router";
 import { Banknote, BarChart3, Compass, LayoutDashboard, Link2, UserRound } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
-import { getPartnerOnboardingStatusFn } from "~/server/fns/onboarding";
-import { getPartnerNav } from "~/server/fns/portal";
-import { getViewer } from "~/server/fns/session";
+import { getPartnerShell } from "~/server/fns/session";
+import type { PartnerShell } from "~/server/services/shell";
+
+/** The shell, for someone who may see the portal; anyone else is sent where they belong. */
+function admitted(shell: PartnerShell, location: ParsedLocation) {
+  switch (shell.status) {
+    case "signed-out":
+      throw redirect({ to: "/login", search: { next: location.href } });
+    case "onboarding": {
+      // Keep the program the partner came from (the join page links here with ?program=).
+      const search: Record<string, unknown> = location.search;
+      const program = typeof search.program === "string" ? search.program : undefined;
+      throw redirect({ to: "/portal/onboarding", search: program ? { program } : {} });
+    }
+    default:
+      return shell;
+  }
+}
 
 export const Route = createFileRoute("/portal")({
-  beforeLoad: async ({ location }) => {
-    const viewer = await getViewer();
-    if (!viewer) throw redirect({ to: "/login", search: { next: location.href } });
-    let approved = true;
-    let canDiscover = false;
-    if (viewer.role === "partner") {
-      const onboarding = await getPartnerOnboardingStatusFn();
-      approved = onboarding.hasApprovedProgram;
-      canDiscover = onboarding.hasApprovedProgram && onboarding.hasOtherOpenPrograms;
-      // Only an unfinished application sends the partner back to the wizard. One who applied
-      // and closed the tab before its summary step goes straight in, e.g. from the welcome
-      // email's "get your link".
-      if (onboarding.needsOnboarding && !onboarding.requiredComplete) {
-        // Keep the program the partner came from (the join page links here with ?program=).
-        const search: Record<string, unknown> = location.search;
-        const program = typeof search.program === "string" ? search.program : undefined;
-        throw redirect({ to: "/portal/onboarding", search: program ? { program } : {} });
-      }
-    }
-    return { viewer, approved, canDiscover };
-  },
-  // Re-run after every action (router.invalidate), so the badges stay current.
-  loader: () => getPartnerNav(),
+  // Checked on entering the portal (a page load, or a link from elsewhere), in one request.
+  // Moving between its pages skips it: each page's server function checks the session itself,
+  // and an expired session sends the visitor to sign in (ErrorPage).
+  beforeLoad: async ({ location, cause }) => ({
+    shell: cause === "enter" ? admitted(await getPartnerShell(), location) : undefined,
+  }),
+  // The shell the guard just read; after an action (router.invalidate) a fresh one, so the
+  // badges and the approved partner's pages stay current.
+  loader: async ({ context, location }) =>
+    context.shell ?? admitted(await getPartnerShell(), location),
   component: PortalLayout,
 });
 
 function PortalLayout() {
   const t = useTranslations("nav");
-  const { viewer, approved, canDiscover } = Route.useRouteContext();
-  const counts = Route.useLoaderData();
+  const { viewer, approved, canDiscover, counts } = Route.useLoaderData();
   return (
     <AppShell
       email={viewer.email}

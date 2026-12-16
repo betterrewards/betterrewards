@@ -1,6 +1,8 @@
-import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
+import { type ErrorComponentProps, Link, Navigate, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { Button } from "~/components/ui/button";
+import { SIGN_IN_REQUIRED } from "~/lib/auth-errors";
 
 function Message(props: { title: string; body: string; children: React.ReactNode }) {
   return (
@@ -25,10 +27,22 @@ export function NotFoundPage() {
   );
 }
 
-/** Replaces the router's bare error text. Service "not found" errors read as a missing page. */
+/** The session ended while the visitor moved between pages: sign in, then come back here. */
+function SignInAgain() {
+  const router = useRouter();
+  // The page that failed, read once: while the redirect runs, the location already is /login.
+  const [next] = useState(() => router.state.location.href);
+  return <Navigate to="/login" search={{ next }} replace />;
+}
+
+/**
+ * Replaces the router's bare error text. Service "not found" errors read as a missing page; an
+ * ended session goes to sign in (the layouts check the session only on entering them).
+ */
 export function ErrorPage({ error, reset }: ErrorComponentProps) {
   const t = useTranslations("errors");
   const router = useRouter();
+  if (error instanceof Error && error.message === SIGN_IN_REQUIRED) return <SignInAgain />;
   if (error instanceof Error && error.message.endsWith(" not found")) return <NotFoundPage />;
   return (
     <Message title={t("errorTitle")} body={t("errorBody")}>

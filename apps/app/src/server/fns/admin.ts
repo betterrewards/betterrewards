@@ -9,7 +9,7 @@ import {
   analyticsPrograms,
   analyticsReport,
 } from "../services/analytics";
-import { adminHome, adminMenu } from "../services/admin-home";
+import { adminHome } from "../services/admin-home";
 import { listAuditEvents, listConversions } from "../services/insights";
 import {
   promotionCodeIssuer,
@@ -470,13 +470,6 @@ export const approveEntryNowFn = createServerFn({ method: "POST" })
     const { partnerId } = await approveEntryNow(ctx.db, data.id, user.id);
     await ctx.jobs.send(QUEUES.notification, { type: "commissions_approved", partnerId, count: 1 });
   });
-
-/** What the admin menu needs: which optional pages to show and what waits for action. */
-export const getAdminNav = createServerFn({ method: "GET" }).handler(async () => {
-  await requireStaff();
-  const { db, env } = getContext();
-  return adminMenu(db, env);
-});
 
 export const getPayouts = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();

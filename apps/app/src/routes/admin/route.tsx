@@ -1,4 +1,10 @@
-import { createFileRoute, Outlet, redirect, useRouterState } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  type ParsedLocation,
+  Outlet,
+  redirect,
+  useRouterState,
+} from "@tanstack/react-router";
 import {
   Banknote,
   BarChart3,
@@ -11,30 +17,40 @@ import {
 } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
-import { getAdminNav } from "~/server/fns/admin";
-import { getAdminOnboardingStatusFn } from "~/server/fns/onboarding";
-import { getViewer } from "~/server/fns/session";
+import { getAdminShell } from "~/server/fns/session";
+import type { AdminShell } from "~/server/services/shell";
+
+/** The shell, for someone who may see the admin pages; anyone else is sent where they belong. */
+function admitted(shell: AdminShell, location: ParsedLocation) {
+  switch (shell.status) {
+    case "signed-out":
+      throw redirect({ to: "/login", search: { next: location.href } });
+    case "partner":
+      throw redirect({ to: "/portal" });
+    case "onboarding":
+      throw redirect({ to: "/admin/onboarding" });
+    default:
+      return shell;
+  }
+}
 
 export const Route = createFileRoute("/admin")({
-  beforeLoad: async ({ location }) => {
-    const viewer = await getViewer();
-    if (!viewer) throw redirect({ to: "/login", search: { next: location.href } });
-    if (viewer.role === "partner") throw redirect({ to: "/portal" });
-    if (viewer.role === "owner") {
-      const onboarding = await getAdminOnboardingStatusFn();
-      if (onboarding.needsOnboarding) throw redirect({ to: "/admin/onboarding" });
-    }
-    return { viewer };
-  },
-  // Re-run after every action (router.invalidate), so the badges stay current.
-  loader: () => getAdminNav(),
+  // Checked on entering the admin pages (a page load, or a link from elsewhere), in one request.
+  // Moving between them skips it: each page's server function checks the session itself, and an
+  // expired session sends the visitor to sign in (ErrorPage).
+  beforeLoad: async ({ location, cause }) => ({
+    shell: cause === "enter" ? admitted(await getAdminShell(), location) : undefined,
+  }),
+  // The shell the guard just read; after an action (router.invalidate) a fresh one, so the
+  // badges stay current.
+  loader: async ({ context, location }) =>
+    context.shell ?? admitted(await getAdminShell(), location),
   component: AdminLayout,
 });
 
 function AdminLayout() {
   const t = useTranslations("nav");
-  const { viewer } = Route.useRouteContext();
-  const counts = Route.useLoaderData();
+  const { viewer, menu: counts } = Route.useLoaderData();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const showRecruitPromo = counts.activePartners === 0 && !pathname.startsWith("/admin/partners");
   return (

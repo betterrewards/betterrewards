@@ -1,9 +1,8 @@
 import { isProgramOpen } from "@betterrewards/core";
 import { createServerFn } from "@tanstack/react-start";
 import { asc, desc, eq } from "drizzle-orm";
-import { billingProviderInfo, perBillingProvider } from "../../lib/billing-providers";
 import { partnerShortLink } from "../../lib/links";
-import { requireOwner, requireStaff, requireUser } from "../auth/session.server";
+import { requireOwner, requireUser } from "../auth/session.server";
 import { readBillingViews, storeConnections } from "../billing/connectors";
 import { getContext } from "../context";
 import { clicks, programs, settings } from "../db/schema/index";
@@ -33,31 +32,6 @@ import { listStoreOffers } from "../services/store-offers";
 import { partnersForUser, portalOverview } from "../services/queries";
 
 // --- Product (Owner) onboarding -----------------------------------------------------------------
-
-export const getAdminOnboardingStatusFn = createServerFn({ method: "GET" }).handler(async () => {
-  const viewer = await requireStaff();
-  if (viewer.role !== "owner") {
-    return {
-      needsOnboarding: false,
-      brandDone: true,
-      // Admins skip the wizard: shown as set up for the web.
-      billingProviders: perBillingProvider(
-        (provider) => billingProviderInfo(provider).tracking === "web",
-      ),
-      billingDone: true,
-      programDone: true,
-      installDone: true,
-      attributionDone: true,
-      mobileEventsDone: true,
-      payoutsDone: true,
-      requiredComplete: true,
-      launchReady: true,
-      completedAt: null,
-    };
-  }
-  const ctx = getContext();
-  return getAdminOnboardingStatus(ctx.db, ctx.env);
-});
 
 export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(async () => {
   await requireOwner();
@@ -143,28 +117,6 @@ export const completeAdminOnboardingFn = createServerFn({ method: "POST" }).hand
 });
 
 // --- Partner onboarding -------------------------------------------------------------------------
-
-export const getPartnerOnboardingStatusFn = createServerFn({ method: "GET" }).handler(async () => {
-  const viewer = await requireUser();
-  if (viewer.role !== "partner") {
-    return {
-      needsOnboarding: false,
-      reviewRequired: false,
-      requireProof: false,
-      profileDone: true,
-      programDone: true,
-      payoutDone: true,
-      requiredComplete: true,
-      hasApprovedProgram: false,
-      hasOpenPrograms: false,
-      hasOtherOpenPrograms: false,
-      completedAt: null,
-    };
-  }
-  const ctx = getContext();
-  const secrets = [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET];
-  return getPartnerOnboardingStatus(ctx.db, secrets, viewer.id);
-});
 
 export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(async () => {
   const user = await requireUser();
