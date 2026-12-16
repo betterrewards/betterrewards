@@ -96,6 +96,26 @@ function ledgerSeries(
   );
 }
 
+/**
+ * Daily clicks of the current 30 days and the 30 before, read in one pass: the previous period
+ * ends the day before the current one starts.
+ */
+async function clicksWithPrevious(
+  analytics: ReturnType<typeof createPostgresAnalyticsStore>,
+  range: { previousSince: Date; since: Date; now: Date; partnerId?: string },
+) {
+  const rows = await analytics.dailyClicks({
+    from: range.previousSince,
+    to: range.now,
+    ...(range.partnerId ? { partnerId: range.partnerId } : {}),
+  });
+  const firstCurrentDay = range.since.toISOString().slice(0, 10);
+  return {
+    daily: rows.filter((row) => row.day >= firstCurrentDay),
+    previousDaily: rows.filter((row) => row.day < firstCurrentDay),
+  };
+}
+
 /** Per-day attributed customers. */
 async function dailyReferrals(db: Database, from: Date, partnerId?: string) {
   return db
@@ -140,8 +160,7 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
   const previousTo = new Date(now.getTime() - 30 * DAY);
   const analytics = createPostgresAnalyticsStore(db);
   const [
-    daily,
-    previousDaily,
+    { daily, previousDaily },
     referrers,
     totals,
     newReferrals,
@@ -158,8 +177,7 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     pendingNetworkApplications,
     reportCurrency,
   ] = await Promise.all([
-    analytics.dailyClicks({ from: since, to: now }),
-    analytics.dailyClicks({ from: previousSince, to: previousTo }),
+    clicksWithPrevious(analytics, { previousSince, since, now }),
     analytics.topReferrers({ from: since, to: now }, 5),
     balances(db),
     db.$count(referrals, gte(referrals.createdAt, since)),
@@ -582,8 +600,7 @@ export async function portalOverview(
   const previousTo = new Date(now.getTime() - 30 * DAY);
   const analytics = createPostgresAnalyticsStore(db);
   const [
-    daily,
-    previousDaily,
+    { daily, previousDaily },
     totals,
     referralCount,
     periodReferrals,
@@ -597,8 +614,7 @@ export async function portalOverview(
     settingsRows,
     reportCurrency,
   ] = await Promise.all([
-    analytics.dailyClicks({ from: since, to: now, partnerId }),
-    analytics.dailyClicks({ from: previousSince, to: previousTo, partnerId }),
+    clicksWithPrevious(analytics, { previousSince, since, now, partnerId }),
     balances(db, partnerId),
     db.$count(referrals, eq(referrals.partnerId, partnerId)),
     db.$count(referrals, and(eq(referrals.partnerId, partnerId), gte(referrals.createdAt, since))),

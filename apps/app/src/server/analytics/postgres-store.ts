@@ -32,20 +32,27 @@ export function createPostgresAnalyticsStore(db: Database): AnalyticsStore {
     },
 
     async dailyClicks(range: AnalyticsRange): Promise<DailyClicks[]> {
+      // Whole UTC days from the day of `from` to the day of `to`. The clicks are filtered on
+      // created_at itself, so the (partner_id, created_at) and created_at indexes apply; the days
+      // are counted once, then laid over the calendar.
+      const firstDay = sql`date_trunc('day', ${range.from}::timestamptz at time zone 'UTC')`;
+      const lastDay = sql`date_trunc('day', ${range.to}::timestamptz at time zone 'UTC')`;
       const result = await db.execute<{ day: string; clicks: number; visits: number }>(sql`
         select to_char(d.day, 'YYYY-MM-DD') as day,
-               coalesce(count(c.id), 0)::int as clicks,
-               coalesce(count(c.id) filter (where not c.is_bot), 0)::int as visits
-        from generate_series(
-               date_trunc('day', ${range.from}::timestamptz at time zone 'UTC'),
-               date_trunc('day', ${range.to}::timestamptz at time zone 'UTC'),
-               interval '1 day') as d(day)
-        left join ${clicks} c
-          on (c.created_at at time zone 'UTC') >= d.day
-         and (c.created_at at time zone 'UTC') < d.day + interval '1 day'
-         and c.source <> 'code'
-         ${partnerFilter(range, sql`c.partner_id`)}
-        group by d.day
+               coalesce(c.clicks, 0)::int as clicks,
+               coalesce(c.visits, 0)::int as visits
+        from generate_series(${firstDay}, ${lastDay}, interval '1 day') as d(day)
+        left join (
+          select date_trunc('day', created_at at time zone 'UTC') as day,
+                 count(*) as clicks,
+                 count(*) filter (where not is_bot) as visits
+          from ${clicks}
+          where created_at >= (${firstDay}) at time zone 'UTC'
+            and created_at < (${lastDay} + interval '1 day') at time zone 'UTC'
+            and source <> 'code'
+            ${partnerFilter(range, sql`partner_id`)}
+          group by 1
+        ) c on c.day = d.day
         order by d.day`);
       return result.rows;
     },
