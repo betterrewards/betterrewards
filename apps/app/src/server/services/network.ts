@@ -1182,47 +1182,47 @@ export async function buildReport(
   const amount = (rows: typeof earned, currency: string) =>
     Math.max(0, Number(rows.find((row) => row.currency === currency)?.total ?? 0));
 
-  // Lifetime counts (no amounts) for partners linked to a network profile.
-  const linked = await db
-    .select({ id: partners.id, profileId: partners.networkProfileId })
-    .from(partners)
-    .where(isNotNull(partners.networkProfileId));
-  const partnerStats: AggregateReport["partners"] = [];
-  for (const partner of linked) {
-    const [refs] = await db
+  // Lifetime counts (no amounts) for partners linked to a network profile. A partner in several
+  // programs reports once, with the programs added up.
+  const profileId = sql<string>`${partners.networkProfileId}`;
+  const [customerRows, entryRows] = await Promise.all([
+    db
       .select({
-        total: count(),
-        active: count(sql`case when ${referrals.subscriptionEndedAt} is null then 1 end`),
+        profileId,
+        referrals: count(referrals.id),
+        activeCustomers: count(
+          sql`case when ${referrals.id} is not null and ${referrals.subscriptionEndedAt} is null then 1 end`,
+        ),
       })
-      .from(referrals)
-      .where(eq(referrals.partnerId, partner.id));
-    const [entries] = await db
+      .from(partners)
+      .leftJoin(referrals, eq(referrals.partnerId, partners.id))
+      .where(isNotNull(partners.networkProfileId))
+      .groupBy(partners.networkProfileId)
+      .orderBy(partners.networkProfileId),
+    db
       .select({
+        profileId,
         approved: count(
           sql`case when ${commissionEntries.state} in ('approved', 'paid') then 1 end`,
         ),
         voided: count(sql`case when ${commissionEntries.state} = 'void' then 1 end`),
       })
-      .from(commissionEntries)
-      .where(
-        and(eq(commissionEntries.partnerId, partner.id), eq(commissionEntries.kind, "earning")),
-      );
-    // A partner in several programs reports once, with the programs added up.
-    const profileId = partner.profileId ?? "";
-    const current = partnerStats.find((row) => row.profileId === profileId);
-    const row = current ?? {
-      profileId,
-      referrals: 0,
-      activeCustomers: 0,
-      approvedCommissions: 0,
-      voidedCommissions: 0,
-    };
-    row.referrals += refs?.total ?? 0;
-    row.activeCustomers += refs?.active ?? 0;
-    row.approvedCommissions += entries?.approved ?? 0;
-    row.voidedCommissions += entries?.voided ?? 0;
-    if (!current) partnerStats.push(row);
-  }
+      .from(partners)
+      .innerJoin(
+        commissionEntries,
+        and(eq(commissionEntries.partnerId, partners.id), eq(commissionEntries.kind, "earning")),
+      )
+      .where(isNotNull(partners.networkProfileId))
+      .groupBy(partners.networkProfileId),
+  ]);
+  const entriesByProfile = new Map(entryRows.map((row) => [row.profileId, row]));
+  const partnerStats: AggregateReport["partners"] = customerRows.map((row) => ({
+    profileId: row.profileId,
+    referrals: row.referrals,
+    activeCustomers: row.activeCustomers,
+    approvedCommissions: entriesByProfile.get(row.profileId)?.approved ?? 0,
+    voidedCommissions: entriesByProfile.get(row.profileId)?.voided ?? 0,
+  }));
 
   return {
     instanceId,
