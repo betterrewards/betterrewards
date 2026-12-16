@@ -31,7 +31,7 @@ export const Route = createFileRoute("/api/track/conversion")({
           return errorResponse(
             400,
             "invalid_request",
-            'Expected { platform: "ios", transactionId, attributionId?, externalAccountId? } or { platform: "android", purchaseToken, productId?, purchaseKind?, attributionId?, externalAccountId? }',
+            'Expected { platform: "ios", transactionId, attributionId?, userId? } or { platform: "android", purchaseToken, productId?, purchaseKind?, attributionId?, userId? }',
             { headers: cors },
           );
         }

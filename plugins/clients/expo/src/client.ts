@@ -146,12 +146,12 @@ export type BetterRewardsClient = {
   captureInstallReferrer(rawReferrer?: string | null): Promise<string | null>;
   /**
    * Applies a partner code the user entered (e.g. on the paywall, before buying) and, with the
-   * app's user id (`externalAccountId`, or the one given to `identify`), binds that user to it
+   * app's user id (`userId`, or the one given to `identify`), binds that user to it
    * in the same request. Store notifications then attribute the user's purchases from the
    * `appAccountToken` / `obfuscatedAccountId` the app sets itself, even if no purchase is reported.
    * An entered code replaces the stored attribution, whatever the attribution model.
    */
-  applyCode(code: string, options?: { externalAccountId?: string }): Promise<ApplyCodeResult>;
+  applyCode(code: string, options?: { userId?: string }): Promise<ApplyCodeResult>;
   /**
    * Tells the instance who the user is: remembers the app's own user id (the value it passes to
    * StoreKit `appAccountToken`, Play `obfuscatedAccountId` or RevenueCat's `logIn`) and binds it
@@ -188,7 +188,7 @@ export type BetterRewardsClient = {
    * betterrewards instance (`POST /api/track/conversion`) so it immediately verifies the purchase
    * with Apple / Google Play APIs and books or reverses commissions.
    *
-   * The user id given to `identify` is sent as `externalAccountId` unless one is passed, with
+   * The user id given to `identify` is sent as `userId` unless one is passed, with
    * the stored `attributionId`, so the instance can verify it against the store-signed purchase.
    * Store notifications attribute bound users' purchases too, so this mainly makes earnings
    * appear sooner.
@@ -345,12 +345,10 @@ export function createBetterRewardsClient(
   /** The binding to send along with a capture, so the instance binds in the same request. */
   async function bindingToSend(): Promise<{
     platform: MobilePlatform;
-    externalAccountId: string;
+    userId: string;
   } | null> {
     const account = await readStoredAccount(storage);
-    return account && defaultPlatform
-      ? { platform: defaultPlatform, externalAccountId: account }
-      : null;
+    return account && defaultPlatform ? { platform: defaultPlatform, userId: account } : null;
   }
 
   async function storeClick(
@@ -403,7 +401,7 @@ export function createBetterRewardsClient(
       // Instances before `bound` was reported bound what was sent.
       const bound = typeof result.bound === "boolean" ? result.bound : Boolean(binding);
       const clickId = await storeClick(result.clickId, clampDays(result.cookieDays), attribution, {
-        boundAccount: bound ? binding?.externalAccountId : null,
+        boundAccount: bound ? binding?.userId : null,
       });
       return { clickId, captured: true };
     }
@@ -413,7 +411,7 @@ export function createBetterRewardsClient(
 
   async function exchangeCodeAttribution(
     code: string,
-    applyOptions?: { externalAccountId?: string },
+    applyOptions?: { userId?: string },
   ): Promise<ApplyCodeResult> {
     const stored = async () => (await readStoredAttribution(storage, now()))?.clickId ?? null;
     const fail = async (reason: ApplyCodeFailure): Promise<ApplyCodeResult> => ({
@@ -424,11 +422,11 @@ export function createBetterRewardsClient(
 
     const clean = code.trim();
     if (!clean || clean.length > 64) return fail("invalid_code");
-    const given = applyOptions?.externalAccountId?.trim();
+    const given = applyOptions?.userId?.trim();
     if (given) await writeStoredAccount(storage, given);
     const account = given || (await readStoredAccount(storage));
     const binding =
-      account && defaultPlatform ? { platform: defaultPlatform, externalAccountId: account } : null;
+      account && defaultPlatform ? { platform: defaultPlatform, userId: account } : null;
 
     const { status, data } = await postJson("/api/track/attribution", { code: clean, ...binding });
     if (status === 404) return fail("unknown_code");
@@ -451,7 +449,7 @@ export function createBetterRewardsClient(
     // The user typed this code: it replaces what is stored.
     await storeClick(issuedId, clampDays(data.expiresInDays ?? data.cookieDays), attribution, {
       force: true,
-      boundAccount: bound ? binding?.externalAccountId : null,
+      boundAccount: bound ? binding?.userId : null,
     });
     return {
       ok: true,
@@ -520,7 +518,7 @@ export function createBetterRewardsClient(
       return outcome.clickId;
     },
 
-    async applyCode(code: string, applyOptions?: { externalAccountId?: string }) {
+    async applyCode(code: string, applyOptions?: { userId?: string }) {
       return exchangeCodeAttribution(code, applyOptions);
     },
 
@@ -572,10 +570,9 @@ export function createBetterRewardsClient(
     },
 
     async reportConversion(input: ConversionReportInput) {
-      const externalAccountId =
-        input.externalAccountId?.trim() || (await readStoredAccount(storage)) || undefined;
+      const userId = input.userId?.trim() || (await readStoredAccount(storage)) || undefined;
       let attributionId = input.attributionId?.trim() || undefined;
-      if (!attributionId && externalAccountId) {
+      if (!attributionId && userId) {
         attributionId = (await readStoredAttribution(storage, now()))?.clickId;
       }
 
@@ -588,7 +585,7 @@ export function createBetterRewardsClient(
         payload = {
           platform: "ios",
           transactionId: cleanId,
-          ...(externalAccountId ? { externalAccountId } : {}),
+          ...(userId ? { userId } : {}),
           ...(attributionId ? { attributionId } : {}),
         };
       } else {
@@ -601,7 +598,7 @@ export function createBetterRewardsClient(
           purchaseToken: cleanToken,
           ...(input.productId?.trim() ? { productId: input.productId.trim() } : {}),
           ...(input.purchaseKind ? { purchaseKind: input.purchaseKind } : {}),
-          ...(externalAccountId ? { externalAccountId } : {}),
+          ...(userId ? { userId } : {}),
           ...(attributionId ? { attributionId } : {}),
         };
       }

@@ -18,17 +18,12 @@ import { constantTimeEqual } from "~/server/crypto";
 import { installCheckClickId, installCheckCode } from "~/server/services/install";
 import { findActiveCode, recordCodeAttribution, referralForClick } from "~/server/tracking/clicks";
 
-const bodySchema = z
-  .object({
-    code: z.string().trim().min(1).max(64),
-    /** Optional: bind your own app user UUID / account ID in the same roundtrip. */
-    platform: z.enum(["ios", "android"]).optional(),
-    externalAccountId: z.string().trim().min(1).max(128).optional(),
-  })
-  .refine(
-    (data) => !data.externalAccountId || Boolean(data.platform),
-    "platform is required when externalAccountId is provided",
-  );
+const bodySchema = z.object({
+  code: z.string().trim().min(1).max(64),
+  /** Optional: identify your own user id in the same roundtrip. */
+  platform: z.enum(["ios", "android", "web"]).optional(),
+  userId: z.string().trim().min(1).max(128).optional(),
+});
 
 /**
  * Attribution resource:
@@ -62,19 +57,18 @@ export const Route = createFileRoute("/api/track/attribution")({
 
         const parsed = bodySchema.safeParse(await readJson(request).catch(() => null));
         if (!parsed.success) {
-          return errorResponse(
-            400,
-            "invalid_request",
-            "Expected { code, platform?, externalAccountId? } (platform is required when externalAccountId is set)",
-            { headers: cors },
-          );
+          return errorResponse(400, "invalid_request", "Expected { code, platform?, userId? }", {
+            headers: cors,
+          });
         }
 
         const testClickId = installCheckClickId(ctx.env.AUTH_SECRET);
-        const binding =
-          parsed.data.platform && parsed.data.externalAccountId
-            ? { platform: parsed.data.platform, externalAccountId: parsed.data.externalAccountId }
-            : null;
+        const binding = parsed.data.userId
+          ? {
+              platform: parsed.data.platform ?? ("web" as const),
+              externalAccountId: parsed.data.userId,
+            }
+          : null;
 
         // The owner's mobile install check: the test code from the setup wizard, typed into the
         // app's paywall. It records no click; a Sandbox purchase carrying its click id (or, in an

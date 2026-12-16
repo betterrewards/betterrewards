@@ -6,7 +6,7 @@ by a self-hosted [betterrewards](../../../README.md) instance.
 ## How it works
 
 1. On purchase, pass `appAccountToken`: the click id converted losslessly to a UUID, or your own
-   user UUID (then report it as `externalAccountId`, bound to the click id).
+   user UUID (then report it as `userId`, bound to the click id).
 2. Report the transaction to `POST /api/track/conversion` with `{ platform: "ios", transactionId }`
    (`reportConversion` in `@betterrewards/expo`). The instance fetches the Apple-signed transaction
    with **Get Transaction Info**, verifies the JWS against Apple Root CA G3 / G2 and books the

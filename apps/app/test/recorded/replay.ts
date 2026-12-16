@@ -586,7 +586,7 @@ export function pseudonymizeGooglePlay(fixture: RecordedFixture): RecordedFixtur
     if (event.path === GOOGLE_PLAY_SYNC_PATH) return { event, body };
     if (event.path === GOOGLE_PLAY_CONVERSION_PATH) {
       add(body.purchaseToken, (n) => `purchase-token-${n}`);
-      add(body.externalAccountId, (n) => `app-user-${n}`);
+      add(body.userId ?? body.externalAccountId, (n) => `app-user-${n}`);
       return { event, body };
     }
     const message = asRecord(body.message);
@@ -760,7 +760,7 @@ export async function replay(
             productId: report.productId,
             purchaseKind: report.purchaseKind as "subscription" | "one_time" | undefined,
             attributionId: report.attributionId,
-            externalAccountId: report.externalAccountId,
+            externalAccountId: report.userId ?? report.externalAccountId,
             db,
             env: gpEnv,
             jobs,
@@ -802,7 +802,7 @@ export async function replay(
           const result = await reportAppleConversion({
             transactionId: report.transactionId ?? "",
             attributionId: report.attributionId,
-            externalAccountId: report.externalAccountId,
+            externalAccountId: report.userId ?? report.externalAccountId,
             db,
             env: appleEnv,
             jobs,

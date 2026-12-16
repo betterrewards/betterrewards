@@ -6,7 +6,7 @@ purchases backed by a self-hosted [betterrewards](../../../README.md) instance.
 ## How it works
 
 1. On purchase, pass `obfuscatedAccountId` (up to 64 characters): the click id as is, or your own
-   user id (then report it as `externalAccountId`, bound to the click id).
+   user id (then report it as `userId`, bound to the click id).
 2. Report the purchase to `POST /api/track/conversion` with
    `{ platform: "android", purchaseToken }` (`productId` and `purchaseKind: "one_time"` for
    one-time products). The instance verifies it with `purchases.subscriptionsv2.get` or

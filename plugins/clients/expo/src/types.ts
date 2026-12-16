@@ -109,8 +109,8 @@ export type ConversionReportInput =
       /** StoreKit 2 numeric Transaction.id */
       transactionId: string;
       /** The app's user UUID it passes to StoreKit `appAccountToken`. Defaults to the one given to `identify`. */
-      externalAccountId?: string;
-      /** Optional explicit attribution/click id override (auto-read from storage when `externalAccountId` is set). */
+      userId?: string;
+      /** Optional explicit attribution/click id override (auto-read from storage when `userId` is set). */
       attributionId?: string;
     }
   | {
@@ -122,8 +122,8 @@ export type ConversionReportInput =
       /** Defaults to "subscription". */
       purchaseKind?: "subscription" | "one_time";
       /** The app's user id it passes to Play `obfuscatedAccountId`. Defaults to the one given to `identify`. */
-      externalAccountId?: string;
-      /** Optional explicit attribution/click id override (auto-read from storage when `externalAccountId` is set). */
+      userId?: string;
+      /** Optional explicit attribution/click id override (auto-read from storage when `userId` is set). */
       attributionId?: string;
     };
 

@@ -31,7 +31,7 @@ const iosConversionSchema = z.object({
     .trim()
     .regex(/^clk_[0-9a-f]{32}$/)
     .optional(),
-  externalAccountId: z.string().trim().min(1).max(128).optional(),
+  userId: z.string().trim().min(1).max(128).optional(),
 });
 
 export const appStoreConnector = {
@@ -79,14 +79,14 @@ export const appStoreConnector = {
         return errorResponse(
           400,
           "invalid_request",
-          'Expected { platform: "ios", transactionId, attributionId?, externalAccountId? }',
+          'Expected { platform: "ios", transactionId, attributionId?, userId? }',
           { headers: cors },
         );
       }
       const result = await reportAppleConversion({
         transactionId: parsed.data.transactionId,
         attributionId: parsed.data.attributionId,
-        externalAccountId: parsed.data.externalAccountId,
+        externalAccountId: parsed.data.userId,
         db,
         env,
         jobs,

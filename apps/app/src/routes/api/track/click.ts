@@ -20,19 +20,14 @@ import {
 } from "~/server/services/install";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
 
-const bodySchema = z
-  .object({
-    code: z.string().min(1).max(64),
-    url: z.string().max(2048).optional(),
-    referrer: z.string().max(2048).optional(),
-    /** Optional: bind your own app user UUID / account id right on link capture. */
-    platform: z.enum(["ios", "android"]).optional(),
-    externalAccountId: z.string().trim().min(1).max(128).optional(),
-  })
-  .refine(
-    (data) => !data.externalAccountId || Boolean(data.platform),
-    "platform is required when externalAccountId is provided",
-  );
+const bodySchema = z.object({
+  code: z.string().min(1).max(64),
+  url: z.string().max(2048).optional(),
+  referrer: z.string().max(2048).optional(),
+  /** Optional: identify your own user id right on link capture. */
+  platform: z.enum(["ios", "android", "web"]).optional(),
+  userId: z.string().trim().min(1).max(128).optional(),
+});
 
 // Records a referral link click for conversion funnel analytics (Web snippet ?via=<code>,
 // Universal Links / App Links, and Android Play Install Referrer) and returns the click id.
@@ -50,9 +45,14 @@ export const Route = createFileRoute("/api/track/click")({
 
         const parsed = bodySchema.safeParse(await readJson(request).catch(() => null));
         if (!parsed.success) {
-          return errorResponse(400, "invalid_request", "Expected { code, url?, referrer? }", {
-            headers: cors,
-          });
+          return errorResponse(
+            400,
+            "invalid_request",
+            "Expected { code, url?, referrer?, platform?, userId? }",
+            {
+              headers: cors,
+            },
+          );
         }
         // The owner's install check: proves the snippet runs, records no click. The test click
         // id lets the owner's next checkout prove that the click reaches Stripe too.
@@ -61,11 +61,11 @@ export const Route = createFileRoute("/api/track/click")({
         ) {
           await recordInstallCheck(ctx.db, request.headers.get("origin"), new Date());
           const testClickId = installCheckClickId(ctx.env.AUTH_SECRET);
-          const bound = Boolean(parsed.data.platform && parsed.data.externalAccountId);
-          if (parsed.data.platform && parsed.data.externalAccountId) {
+          const bound = Boolean(parsed.data.userId);
+          if (parsed.data.userId) {
             await identifyAccount(ctx.db, {
-              platform: parsed.data.platform,
-              externalAccountId: parsed.data.externalAccountId,
+              platform: parsed.data.platform ?? "web",
+              externalAccountId: parsed.data.userId,
               clickId: testClickId,
               installCheckClickId: testClickId,
               now: new Date(),
@@ -86,16 +86,15 @@ export const Route = createFileRoute("/api/track/click")({
           referrer: parsed.data.referrer,
           userAgent: request.headers.get("user-agent"),
         });
-        const binding =
-          parsed.data.platform && parsed.data.externalAccountId
-            ? await identifyAccount(ctx.db, {
-                platform: parsed.data.platform,
-                externalAccountId: parsed.data.externalAccountId,
-                clickId,
-                installCheckClickId: installCheckClickId(ctx.env.AUTH_SECRET),
-                now: new Date(),
-              })
-            : null;
+        const binding = parsed.data.userId
+          ? await identifyAccount(ctx.db, {
+              platform: parsed.data.platform ?? "web",
+              externalAccountId: parsed.data.userId,
+              clickId,
+              installCheckClickId: installCheckClickId(ctx.env.AUTH_SECRET),
+              now: new Date(),
+            })
+          : null;
         const bound = binding?.ok === true && binding.bound;
         // The cookie lasts the program's attribution window; the server enforces it again when
         // the payment arrives, so a longer-lived cookie never credits a stale click.

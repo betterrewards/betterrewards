@@ -30,7 +30,7 @@ export type BetterRewardsContextValue = {
   /** True once initial storage, deep link, and Play Install Referrer checks have completed. */
   ready: boolean;
   /** Apply a partner code entered on the paywall, binding the app's user id when given or known. */
-  applyCode: (code: string, options?: { externalAccountId?: string }) => Promise<ApplyCodeResult>;
+  applyCode: (code: string, options?: { userId?: string }) => Promise<ApplyCodeResult>;
   /**
    * Tell the instance who the user is (the id the app gives StoreKit `appAccountToken`, Play
    * `obfuscatedAccountId` or RevenueCat), after sign-in and on launch with a session; pass
@@ -184,7 +184,7 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
 
   return {
     sync,
-    async applyCode(code: string, options?: { externalAccountId?: string }) {
+    async applyCode(code: string, options?: { userId?: string }) {
       const result = await client.applyCode(code, options);
       await sync(result.attributionId);
       return result;
@@ -272,7 +272,7 @@ export function createProviderSession(
   return {
     readyPromise: handle.readyPromise,
     sync: (knownClickId?: string | null) => controller.sync(knownClickId),
-    applyCode: (code: string, applyOptions?: { externalAccountId?: string }) =>
+    applyCode: (code: string, applyOptions?: { userId?: string }) =>
       controller.applyCode(code, applyOptions),
     identify: (userId: string | null, identifyOptions?: { signup?: boolean }) =>
       controller.identify(userId, identifyOptions),
@@ -354,7 +354,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
   }, [controller, linking, captureInstallReferrer]);
 
   const applyCode = useCallback(
-    (code: string, options?: { externalAccountId?: string }) => controller.applyCode(code, options),
+    (code: string, options?: { userId?: string }) => controller.applyCode(code, options),
     [controller],
   );
 

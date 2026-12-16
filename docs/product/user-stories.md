@@ -127,7 +127,7 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **O38.** A user who types a partner code in the app (`POST /api/track/attribution`) is
   attributed without counting as a link click. *(`google-play.test.ts`)*
 - **O39.** If my app already uses its own user id as `appAccountToken` / `obfuscatedAccountId`, I
-  report it as `externalAccountId`; it is checked against the store's signed data before it is
+  report it as `userId`; it is checked against the store's signed data before it is
   bound. *(`app-store.test.ts`, `google-play.test.ts`)*
 - **O40.** Referred users see the program's referral SKU or Play offer on the paywall
   (`mobileOffers`, per product). *(`app-store.test.ts`, `store-offers.test.ts`)*

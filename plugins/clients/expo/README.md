@@ -89,7 +89,7 @@ export function Paywall({ userId }: { userId: string }) {
   const { referral, applyCode, getPurchaseAttribution, reportConversion } = useBetterRewards();
 
   async function onApplyCode(code: string) {
-    const result = await applyCode(code, { externalAccountId: userId });
+    const result = await applyCode(code, { userId });
     if (!result.ok) {
       // "unknown_code" | "invalid_code" | "rate_limited" | "network_error" | "server_error"
       return showError(result.reason);
@@ -110,7 +110,7 @@ export function Paywall({ userId }: { userId: string }) {
 
 How it attributes:
 
-- `applyCode(code, { externalAccountId })` calls `POST /api/track/attribution`, which records the code and binds `(platform, userId)` to it in one request. The SDK remembers the user id and binds it to any later code or link too. If the user signs in after entering a code, `identify(userId)` binds it; call `clearAttribution()` on sign-out.
+- `applyCode(code, { userId })` calls `POST /api/track/attribution`, which records the code and binds `(platform, userId)` to it in one request. The SDK remembers the user id and binds it to any later code or link too. If the user signs in after entering a code, `identify(userId)` binds it; call `clearAttribution()` on sign-out.
 - Every purchase that carries that user id is then attributed, from whichever channel reaches your instance first: App Store Server Notifications (and the 12-hourly notification history sync), Google Play RTDN, the RevenueCat webhook, or `reportConversion`. A report that never arrives costs nothing as long as the store notifications are configured.
 - `reportConversion` only makes earnings appear sooner. It sends the remembered user id with the stored attribution, and returns the instance's error code (e.g. `transaction_not_found`) or `network_error` when it fails.
 

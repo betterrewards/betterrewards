@@ -107,7 +107,7 @@ or a Play `purchaseToken`. The instance verifies it with Apple or Google before 
 
 **Account token**: the field that carries the attribution id through a store purchase: StoreKit's
 `appAccountToken` (the click id as a UUID) or Play Billing's `obfuscatedAccountId`. An app that
-uses it for its own user id reports that id as `externalAccountId` instead.
+uses it for its own user id reports that id as `userId` instead.
 
 **Mobile offers**: a program's referral SKU (App Store, typically with a Pay Up Front
 Introductory Offer) and Play offer id, returned to the paywall for referred users.

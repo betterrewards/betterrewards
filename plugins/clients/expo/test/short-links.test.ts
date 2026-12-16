@@ -63,7 +63,7 @@ describe("short links that open the app", () => {
           code: "alice",
           url: "https://go.example.com/alice",
           platform: "android",
-          externalAccountId: "user-42",
+          userId: "user-42",
         },
       },
     ]);

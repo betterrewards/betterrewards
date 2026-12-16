@@ -656,7 +656,7 @@ describe("@betterrewards/expo client", () => {
     stop();
   });
 
-  it("reports iOS transactionIds and Android purchaseTokens (with optional inline externalAccountId) to /api/track/conversion", async () => {
+  it("reports iOS transactionIds and Android purchaseTokens (with optional inline userId) to /api/track/conversion", async () => {
     const calls: Array<{ url: string; body: string }> = [];
     const client = createBetterRewardsClient({
       instanceUrl: "https://rewards.example.com",
@@ -687,7 +687,7 @@ describe("@betterrewards/expo client", () => {
 
     const iosRes = await client.reportConversion({
       transactionId: "2000000100000001",
-      externalAccountId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      userId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
     });
     expect(iosRes).toEqual({ ok: true, result: "earned", reason: undefined });
 
@@ -704,7 +704,7 @@ describe("@betterrewards/expo client", () => {
         body: JSON.stringify({
           platform: "ios",
           transactionId: "2000000100000001",
-          externalAccountId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+          userId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
           attributionId: CLK_1,
         }),
       },
@@ -746,7 +746,7 @@ describe("@betterrewards/expo client", () => {
 
     expect(
       await client.applyCode("brcheck0123", {
-        externalAccountId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+        userId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
       }),
     ).toMatchObject({ ok: true, attributionId: CLK_2, bound: false });
   });
@@ -795,7 +795,7 @@ describe("@betterrewards/expo client", () => {
       reason: "invalid_code",
       attributionId: null,
     });
-    expect(await client.applyCode("grace", { externalAccountId: userId })).toEqual({
+    expect(await client.applyCode("grace", { userId })).toEqual({
       ok: true,
       attributionId: CLK_2,
       referral: { partner: { name: "Grace" }, discount: null, promotionCode: null },
@@ -803,7 +803,7 @@ describe("@betterrewards/expo client", () => {
     });
     expect(calls.at(-1)).toEqual({
       url: "https://rewards.example.com/api/track/attribution",
-      body: { code: "grace", platform: "ios", externalAccountId: userId },
+      body: { code: "grace", platform: "ios", userId },
     });
 
     // An unknown or rate-limited code keeps what is stored and says why.
@@ -824,7 +824,7 @@ describe("@betterrewards/expo client", () => {
     expect(calls.at(-1)?.body).toEqual({
       platform: "ios",
       transactionId: "2000000100000001",
-      externalAccountId: userId,
+      userId,
       attributionId: CLK_2,
     });
 

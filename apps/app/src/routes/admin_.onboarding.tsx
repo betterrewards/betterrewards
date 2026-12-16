@@ -1357,7 +1357,7 @@ import { useBetterRewards } from "@betterrewards/expo";
 
 const { applyCode } = useBetterRewards();
 // userId = the id your app gives the store${bp.revenuecat ? " (RevenueCat appUserID)" : " (appAccountToken / obfuscatedAccountId)"}
-const result = await applyCode(code, { externalAccountId: userId });`}
+const result = await applyCode(code, { userId });`}
                 />
               </div>
 

@@ -33,7 +33,7 @@ const androidConversionSchema = z.object({
     .trim()
     .regex(/^clk_[0-9a-f]{32}$/)
     .optional(),
-  externalAccountId: z.string().trim().min(1).max(128).optional(),
+  userId: z.string().trim().min(1).max(128).optional(),
 });
 
 export const googlePlayConnector = {
@@ -77,7 +77,7 @@ export const googlePlayConnector = {
         return errorResponse(
           400,
           "invalid_request",
-          'Expected { platform: "android", purchaseToken, productId?, purchaseKind?, attributionId?, externalAccountId? }',
+          'Expected { platform: "android", purchaseToken, productId?, purchaseKind?, attributionId?, userId? }',
           { headers: cors },
         );
       }
@@ -86,7 +86,7 @@ export const googlePlayConnector = {
         productId: parsed.data.productId,
         purchaseKind: parsed.data.purchaseKind,
         attributionId: parsed.data.attributionId,
-        externalAccountId: parsed.data.externalAccountId,
+        externalAccountId: parsed.data.userId,
         db,
         env,
         jobs,
