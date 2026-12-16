@@ -3,6 +3,8 @@ import type { AttributionStorage, SecureStoreLike, StoredAttribution } from "./t
 export const ATTRIBUTION_STORAGE_KEY = "betterrewards.attribution.v1";
 export const INSTALL_REFERRER_STORAGE_KEY = "betterrewards.install_referrer_handled.v1";
 export const ACCOUNT_STORAGE_KEY = "betterrewards.account.v1";
+/** The user id whose sign-up `identify` has not told the instance yet. */
+export const SIGNUP_STORAGE_KEY = "betterrewards.signup.v1";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -146,7 +148,7 @@ export async function markInstallReferrerHandled(storage: AttributionStorage): P
   }
 }
 
-/** The app's own user id given to `bindAccount`, remembered until sign-out. */
+/** The app's own user id given to `identify`, remembered until sign-out. */
 export async function readStoredAccount(storage: AttributionStorage): Promise<string | null> {
   try {
     const value = await storage.getItem(ACCOUNT_STORAGE_KEY);
@@ -165,6 +167,30 @@ export async function writeStoredAccount(
       await storage.setItem(ACCOUNT_STORAGE_KEY, externalAccountId);
     } else {
       await storage.removeItem(ACCOUNT_STORAGE_KEY);
+    }
+  } catch {
+    // Never crash the host app on storage errors.
+  }
+}
+
+/** The user id whose sign-up is still to be sent, if any. */
+export async function readPendingSignup(storage: AttributionStorage): Promise<string | null> {
+  try {
+    return (await storage.getItem(SIGNUP_STORAGE_KEY))?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writePendingSignup(
+  storage: AttributionStorage,
+  externalAccountId: string | null,
+): Promise<void> {
+  try {
+    if (externalAccountId) {
+      await storage.setItem(SIGNUP_STORAGE_KEY, externalAccountId);
+    } else {
+      await storage.removeItem(SIGNUP_STORAGE_KEY);
     }
   } catch {
     // Never crash the host app on storage errors.

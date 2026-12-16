@@ -63,11 +63,23 @@ On startup, the provider:
 - Stores the active `clickId` in `expo-secure-store` automatically when installed (or pass a custom `storage` adapter such as AsyncStorage).
 - Syncs `betterrewards_referral` to RevenueCat whenever it changes (when `revenueCat` is provided). Call `Purchases.configure()` before the provider mounts (at module scope or in the root layout before rendering it); if RevenueCat is not configured yet, the provider retries for about two minutes and then on the next `refresh()` or app start.
 
-With **RevenueCat**, purchases are attributed through the RevenueCat webhook. Also bind RevenueCat's `appUserID` (step 3) so attribution does not depend on attributes surviving `Purchases.logIn` into an existing user.
+With **RevenueCat**, purchases are attributed through the RevenueCat webhook. Also identify the user with RevenueCat's `appUserID` (step 3) so attribution does not depend on attributes surviving `Purchases.logIn` into an existing user.
 
-### 3. Referral codes on the paywall
+### 3. Identify your user and take partner codes
 
-The simplest setup that works on both stores: the user enters the partner's code on the paywall, before buying, and the SDK binds **your own user id** to it. Your app keeps StoreKit `appAccountToken` and Play `obfuscatedAccountId` for itself; the SDK never writes to them.
+Tell the SDK who the user is with **your own user id**, the one your app passes to the store, and buy with that same id. Your app keeps StoreKit `appAccountToken` and Play `obfuscatedAccountId` for itself; the SDK never writes to them.
+
+```tsx
+// After sign-in, and on launch with a restored session:
+const { identify } = useBetterRewards();
+await identify(userId);
+// Right after the user signed up, so the partner also sees a sign-up:
+await identify(userId, { signup: true });
+```
+
+`identify` binds the referral already on the phone (a tapped link, the Install Referrer, a code) and every later one to the user, and counts the user for the partner in the instance's Analytics: users, and of those, sign-ups. A sign-up counts only when a referral is stored by then.
+
+Give users without a link a place to type a code on the paywall, before buying:
 
 ```tsx
 // components/Paywall.tsx
@@ -98,16 +110,16 @@ export function Paywall({ userId }: { userId: string }) {
 
 How it attributes:
 
-- `applyCode(code, { externalAccountId })` calls `POST /api/track/attribution`, which records the code and binds `(platform, userId)` to it in one request. The SDK remembers the user id and binds it to any later code or link too. If the user signs in after entering a code, call `bindAccount(userId)`; call `clearAttribution()` on sign-out.
+- `applyCode(code, { externalAccountId })` calls `POST /api/track/attribution`, which records the code and binds `(platform, userId)` to it in one request. The SDK remembers the user id and binds it to any later code or link too. If the user signs in after entering a code, `identify(userId)` binds it; call `clearAttribution()` on sign-out.
 - Every purchase that carries that user id is then attributed, from whichever channel reaches your instance first: App Store Server Notifications (and the 12-hourly notification history sync), Google Play RTDN, the RevenueCat webhook, or `reportConversion`. A report that never arrives costs nothing as long as the store notifications are configured.
 - `reportConversion` only makes earnings appear sooner. It sends the remembered user id with the stored attribution, and returns the instance's error code (e.g. `transaction_not_found`) or `network_error` when it fails.
 
 Requirements and rules:
 
 - **Configure store notifications** on your instance: App Store Server Notifications V2 for iOS and Real-time developer notifications (Pub/Sub) for Android. Google Play offers no way to list purchases, so on Android a purchase that is neither notified nor reported is never seen.
-- **Pass exactly the same id** to `applyCode` / `bindAccount` and to the store. On iOS `appAccountToken` must be a UUID; on Android `obfuscatedAccountId` is any id up to 64 characters. Ids are compared ignoring case, and across platforms: use the same id for a user on iOS and Android, and a code entered on one phone credits a purchase on the other. With RevenueCat, pass RevenueCat's `appUserID`.
+- **Pass exactly the same id** to `identify` / `applyCode` and to the store. On iOS `appAccountToken` must be a UUID; on Android `obfuscatedAccountId` is any id up to 64 characters. Ids are compared ignoring case, and across platforms: use the same id for a user on iOS and Android, and a code entered on one phone credits a purchase on the other. With RevenueCat, pass RevenueCat's `appUserID`.
 - **Use ids nobody can guess** (random UUIDs, not sequential numbers): anyone who knows an id can change its binding, which decides who is credited for that user's next purchase.
-- **A binding only moves forward.** An account moves to a newer click and never back to an older one; under first-click attribution it keeps its first click for the window unless the user enters a code. When the instance keeps the earlier click, `bindAccount` returns `{ ok: true, bound: false }`.
+- **A binding only moves forward.** An account moves to a newer click and never back to an older one; under first-click attribution it keeps its first click for the window unless the user enters a code. When the instance keeps the earlier click, `identify` returns `{ ok: true, bound: false }`.
 - **The code must be entered before buying.** A binding made after a purchase never claims that purchase or its renewals.
 - **Active subscriptions stay with their partner.** A code entered while subscribed changes nothing.
 - **Lapsed subscribers can come back through a new partner.** When a subscription has ended and the user enters another partner's code before subscribing again, the new subscription and its renewals are credited to the new partner. The earlier partner keeps what they already earned.
@@ -126,7 +138,7 @@ Partner short links on the instance's `TRACKING_DOMAIN` (`https://go.your-app.co
 | Inside another app's browser | The same page; "Already installed? Open …" when you set an app URL scheme | The link carries the click id |
 | Computer | The website, as before | The web snippet |
 
-A short link's click request carries the remembered user id, so the instance records the click and binds the user in one step; a click id from a link or the Install Referrer is bound right after it is stored. A binding that fails (offline, server error) is kept pending and retried by the provider's `refresh()`, the next app start, or `retryPendingBinding()`, so store notifications still credit the partner without a code. Codes stay as the fallback, and an entered code always replaces a link.
+A short link's click request carries the remembered user id, so the instance records the click and binds the user in one step; a click id from a link or the Install Referrer is bound right after it is stored. A binding that fails (offline, server error) is kept pending and retried by the provider's `refresh()`, the next app start, or `retryPendingIdentify()`, so store notifications still credit the partner without a code. Codes stay as the fallback, and an entered code always replaces a link.
 
 For the iPhone case, a paste button avoids iOS's paste permission prompt (iOS 16 and later; check `isPasteButtonAvailable` from `expo-clipboard` and show a text field otherwise):
 

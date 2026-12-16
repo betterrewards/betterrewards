@@ -833,8 +833,8 @@ describe("@betterrewards/expo client", () => {
     await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
     expect(calls).toEqual([
       {
-        url: "https://rewards.example.com/api/track/bind",
-        body: { attributionId: CLK_1, platform: "ios", externalAccountId: userId },
+        url: "https://rewards.example.com/api/track/identify",
+        body: { attributionId: CLK_1, userId, platform: "ios" },
       },
     ]);
 
@@ -845,7 +845,7 @@ describe("@betterrewards/expo client", () => {
     expect(calls).toEqual([]);
   });
 
-  it("binds a user who signs in after entering a code, and says why a binding fails", async () => {
+  it("identifies a user who signs in after entering a code, and says why it fails", async () => {
     const calls: Array<{ url: string; body: unknown }> = [];
     let bindStatus = 200;
     const fetchImpl: typeof fetch = async (input, init) => {
@@ -862,7 +862,7 @@ describe("@betterrewards/expo client", () => {
       fetch: fetchImpl,
     });
     await noPlatform.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
-    expect(await noPlatform.bindAccount("user-1")).toEqual({
+    expect(await noPlatform.identify("user-1")).toEqual({
       ok: false,
       reason: "unknown_platform",
     });
@@ -876,34 +876,34 @@ describe("@betterrewards/expo client", () => {
       },
       { platform: "android", getInstallReferrerAsync: async () => null },
     );
-    expect(await client.bindAccount("  ")).toEqual({ ok: false, reason: "invalid_account" });
+    expect(await client.identify("  ")).toEqual({ ok: false, reason: "invalid_account" });
     // No attribution yet: remembered for the next one.
-    expect(await client.bindAccount("user-1")).toEqual({ ok: true, bound: false });
+    expect(await client.identify("user-1")).toEqual({ ok: true, bound: false });
     expect(calls).toHaveLength(0);
 
     await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
-    expect(await client.bindAccount("user-2")).toEqual({ ok: true, bound: true });
+    expect(await client.identify("user-2")).toEqual({ ok: true, bound: true });
     expect(calls.at(-1)).toEqual({
-      url: "https://rewards.example.com/api/track/bind",
-      body: { attributionId: CLK_1, platform: "android", externalAccountId: "user-2" },
+      url: "https://rewards.example.com/api/track/identify",
+      body: { attributionId: CLK_1, userId: "user-2", platform: "android" },
     });
 
     // Already bound to that user: nothing to send.
     calls.length = 0;
-    expect(await client.bindAccount("user-2")).toEqual({ ok: true, bound: true });
+    expect(await client.identify("user-2")).toEqual({ ok: true, bound: true });
     expect(calls).toHaveLength(0);
 
     bindStatus = 404;
-    expect(await client.bindAccount("user-3")).toEqual({
+    expect(await client.identify("user-3")).toEqual({
       ok: false,
       reason: "unknown_attribution",
     });
     bindStatus = 503;
-    expect(await client.bindAccount("user-4")).toEqual({ ok: false, reason: "server_error" });
-    expect(await client.bindAccount(null)).toEqual({ ok: true, bound: false });
+    expect(await client.identify("user-4")).toEqual({ ok: false, reason: "server_error" });
+    expect(await client.identify(null)).toEqual({ ok: true, bound: false });
   });
 
-  it("retries a binding that failed, until the instance has it", async () => {
+  it("retries identifying the user, until the instance has it", async () => {
     const binds: unknown[] = [];
     let online = false;
     const client = createBetterRewardsClient(
@@ -914,7 +914,7 @@ describe("@betterrewards/expo client", () => {
         fetch: async (input, init) => {
           const url =
             typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-          if (url.endsWith("/api/track/bind")) {
+          if (url.endsWith("/api/track/identify")) {
             binds.push(typeof init?.body === "string" ? JSON.parse(init.body) : null);
             if (!online) throw new TypeError("Network request failed");
             return respond(200, { ok: true, attributionId: CLK_1 });
@@ -924,7 +924,7 @@ describe("@betterrewards/expo client", () => {
       },
       { platform: "ios", getInstallReferrerAsync: async () => null },
     );
-    await client.bindAccount("user-9");
+    await client.identify("user-9");
 
     // Offline when the link is opened: the click is kept, the binding stays pending.
     expect(await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`)).toBe(
@@ -933,16 +933,61 @@ describe("@betterrewards/expo client", () => {
     expect(binds).toHaveLength(1);
 
     online = true;
-    await client.retryPendingBinding();
+    await client.retryPendingIdentify();
     expect(binds).toHaveLength(2);
-    expect(binds.at(-1)).toEqual({
-      attributionId: CLK_1,
-      platform: "ios",
-      externalAccountId: "user-9",
-    });
+    expect(binds.at(-1)).toEqual({ attributionId: CLK_1, userId: "user-9", platform: "ios" });
 
     // Bound now: later retries send nothing.
-    await client.retryPendingBinding();
+    await client.retryPendingIdentify();
     expect(binds).toHaveLength(2);
+  });
+
+  it("sends a sign-up once, only for a referred user, and keeps it through a failed call", async () => {
+    const sent: unknown[] = [];
+    let online = true;
+    const client = createBetterRewardsClient(
+      {
+        instanceUrl: "https://rewards.example.com",
+        storage: createMemoryStorage(),
+        now: () => 1_700_000_000_000,
+        fetch: async (input, init) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          if (url.endsWith("/api/track/identify")) {
+            sent.push(typeof init?.body === "string" ? JSON.parse(init.body) : null);
+            if (!online) throw new TypeError("Network request failed");
+            return respond(200, { ok: true, attributionId: CLK_1, bound: true });
+          }
+          return respond(404, null);
+        },
+      },
+      { platform: "android", getInstallReferrerAsync: async () => null },
+    );
+
+    // Signed up without a referral: a link opened later binds the user, as a user, not a sign-up.
+    expect(await client.identify("organic", { signup: true })).toEqual({ ok: true, bound: false });
+    await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
+    expect(sent).toEqual([{ attributionId: CLK_1, userId: "organic", platform: "android" }]);
+
+    // Referred, then signed up while offline: the sign-up waits for the next try.
+    await client.clearAttribution();
+    await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_2}`);
+    sent.length = 0;
+    online = false;
+    expect(await client.identify("new-user", { signup: true })).toEqual({
+      ok: false,
+      reason: "network_error",
+    });
+    online = true;
+    await client.retryPendingIdentify();
+    expect(sent).toEqual([
+      { attributionId: CLK_2, userId: "new-user", platform: "android", signup: true },
+      { attributionId: CLK_2, userId: "new-user", platform: "android", signup: true },
+    ]);
+
+    // Sent: signing in again on a later launch sends nothing.
+    await client.identify("new-user");
+    await client.retryPendingIdentify();
+    expect(sent).toHaveLength(2);
   });
 });

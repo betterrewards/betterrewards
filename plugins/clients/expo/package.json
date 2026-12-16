@@ -1,6 +1,6 @@
 {
   "name": "@betterrewards/expo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Expo Module and Config Plugin for referral attribution on iOS (StoreKit 2), Android (Google Play Billing), and RevenueCat backed by BetterRewards.",
   "keywords": [
     "affiliate",

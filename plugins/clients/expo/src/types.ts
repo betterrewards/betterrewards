@@ -77,7 +77,7 @@ export type RevenueCatLike = {
 
 /**
  * What a paywall needs for a referred purchase. It leaves StoreKit `appAccountToken` and Play
- * `obfuscatedAccountId` to the app: bind the app's own user id with `bindAccount` instead.
+ * `obfuscatedAccountId` to the app: bind the app's own user id with `identify` instead.
  */
 export type IOSPurchaseAttribution = {
   platform: "ios";
@@ -108,7 +108,7 @@ export type ConversionReportInput =
       platform?: "ios";
       /** StoreKit 2 numeric Transaction.id */
       transactionId: string;
-      /** The app's user UUID it passes to StoreKit `appAccountToken`. Defaults to the one given to `bindAccount`. */
+      /** The app's user UUID it passes to StoreKit `appAccountToken`. Defaults to the one given to `identify`. */
       externalAccountId?: string;
       /** Optional explicit attribution/click id override (auto-read from storage when `externalAccountId` is set). */
       attributionId?: string;
@@ -121,7 +121,7 @@ export type ConversionReportInput =
       productId?: string;
       /** Defaults to "subscription". */
       purchaseKind?: "subscription" | "one_time";
-      /** The app's user id it passes to Play `obfuscatedAccountId`. Defaults to the one given to `bindAccount`. */
+      /** The app's user id it passes to Play `obfuscatedAccountId`. Defaults to the one given to `identify`. */
       externalAccountId?: string;
       /** Optional explicit attribution/click id override (auto-read from storage when `externalAccountId` is set). */
       attributionId?: string;
@@ -154,7 +154,7 @@ export type ApplyCodeResult =
       attributionId: string | null;
     };
 
-export type BindAccountResult =
+export type IdentifyResult =
   | {
       ok: true;
       /**

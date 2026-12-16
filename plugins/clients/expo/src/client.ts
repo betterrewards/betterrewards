@@ -4,9 +4,11 @@ import {
   hasHandledInstallReferrer,
   isClickId,
   markInstallReferrerHandled,
+  readPendingSignup,
   readStoredAccount,
   readStoredAttribution,
   resolveStorage,
+  writePendingSignup,
   writeStoredAccount,
   writeStoredAttribution,
 } from "./storage.js";
@@ -14,7 +16,7 @@ import type {
   ApplyCodeFailure,
   ApplyCodeResult,
   AttributionModel,
-  BindAccountResult,
+  IdentifyResult,
   BetterRewardsExpoOptions,
   ConversionReportInput,
   ConversionReportResult,
@@ -144,36 +146,39 @@ export type BetterRewardsClient = {
   captureInstallReferrer(rawReferrer?: string | null): Promise<string | null>;
   /**
    * Applies a partner code the user entered (e.g. on the paywall, before buying) and, with the
-   * app's user id (`externalAccountId`, or the one given to `bindAccount`), binds that user to it
+   * app's user id (`externalAccountId`, or the one given to `identify`), binds that user to it
    * in the same request. Store notifications then attribute the user's purchases from the
    * `appAccountToken` / `obfuscatedAccountId` the app sets itself, even if no purchase is reported.
    * An entered code replaces the stored attribution, whatever the attribution model.
    */
   applyCode(code: string, options?: { externalAccountId?: string }): Promise<ApplyCodeResult>;
   /**
-   * Remembers the app's own user id (the value it passes to StoreKit `appAccountToken` or Play
-   * `obfuscatedAccountId`) and binds it to the stored attribution, and to any later one. Call it
-   * once the user is known, e.g. after sign-in. `null` forgets it.
+   * Tells the instance who the user is: remembers the app's own user id (the value it passes to
+   * StoreKit `appAccountToken`, Play `obfuscatedAccountId` or RevenueCat's `logIn`) and binds it
+   * to the stored attribution, and to any later one; the user then counts for the partner in
+   * Analytics. Call it once the user is known: after sign-in, and on launch with a restored
+   * session. Pass `{ signup: true }` right after the user signed up, so it also counts as a
+   * sign-up (only when a referral is stored by then). `null` forgets the user.
    */
-  bindAccount(externalAccountId: string | null): Promise<BindAccountResult>;
+  identify(userId: string | null, options?: { signup?: boolean }): Promise<IdentifyResult>;
   /**
-   * Retries binding the remembered user id to the stored click if an earlier attempt failed
+   * Retries telling the instance about the remembered user if an earlier attempt failed
    * (offline, timeout). `<BetterRewardsProvider>` and `startAutoCapture` call it on start and on
    * refresh; apps without either can call it when they come to the foreground.
    */
-  retryPendingBinding(): Promise<void>;
+  retryPendingIdentify(): Promise<void>;
   /** Clears the stored attribution and the remembered user id (e.g. on sign-out or QA reset). */
   clearAttribution(): Promise<void>;
   /** Returns the currently stored, unexpired click id (if any). */
   getClickId(): Promise<string | null>;
   /**
    * Only for apps that do not set StoreKit `appAccountToken` themselves: a UUID derived from the
-   * active click id to pass as `appAccountToken`. Apps with their own user id use `bindAccount`.
+   * active click id to pass as `appAccountToken`. Apps with their own user id use `identify`.
    */
   getAppleAppAccountToken(): Promise<string | null>;
   /**
    * Only for apps that do not set Play `obfuscatedAccountId` themselves: the active click id
-   * (36 characters) to pass to `setObfuscatedAccountId`. Apps with their own user id use `bindAccount`.
+   * (36 characters) to pass to `setObfuscatedAccountId`. Apps with their own user id use `identify`.
    */
   getGooglePlayObfuscatedAccountId(): Promise<string | null>;
   /** Fetches the referring partner's display name and discount details for the paywall. */
@@ -183,7 +188,7 @@ export type BetterRewardsClient = {
    * betterrewards instance (`POST /api/track/conversion`) so it immediately verifies the purchase
    * with Apple / Google Play APIs and books or reverses commissions.
    *
-   * The user id given to `bindAccount` is sent as `externalAccountId` unless one is passed, with
+   * The user id given to `identify` is sent as `externalAccountId` unless one is passed, with
    * the stored `attributionId`, so the instance can verify it against the store-signed purchase.
    * Store notifications attribute bound users' purchases too, so this mainly makes earnings
    * appear sooner.
@@ -270,15 +275,17 @@ export function createBetterRewardsClient(
       body: JSON.stringify(body),
     });
 
-  async function bindRemembered(
+  async function sendIdentify(
     attributionId: string,
-    externalAccountId: string,
-  ): Promise<BindAccountResult> {
+    userId: string,
+    signup: boolean,
+  ): Promise<IdentifyResult> {
     if (!defaultPlatform) return { ok: false, reason: "unknown_platform" };
-    const { status, data } = await postJson("/api/track/bind", {
+    const { status, data } = await postJson("/api/track/identify", {
       attributionId,
+      userId,
       platform: defaultPlatform,
-      externalAccountId,
+      ...(signup ? { signup: true } : {}),
     });
     // `bound: false`: the account keeps a newer click, or a first click in its window. Settled
     // either way, so it is not retried.
@@ -311,18 +318,21 @@ export function createBetterRewardsClient(
   }
 
   /**
-   * Binds the remembered user id to the stored click unless the instance already has. A binding
-   * that fails (offline, timeout) stays pending: the stored click records which user it was
-   * bound to, and the next `retryPendingBinding`, capture or `bindAccount` tries again.
+   * Identifies the remembered user to the instance for the stored click, unless it already knows
+   * them and has no sign-up to hear about. A call that fails (offline, timeout) stays pending:
+   * the stored click records which user it was bound to, a sign-up stays stored until it is
+   * sent, and the next `retryPendingIdentify`, capture or `identify` tries again.
    */
-  async function ensureBound(): Promise<BindAccountResult> {
+  async function ensureIdentified(): Promise<IdentifyResult> {
     const account = await readStoredAccount(storage);
     if (!account) return { ok: true, bound: false };
     const stored = await readStoredAttribution(storage, now());
     if (!stored) return { ok: true, bound: false };
-    if (stored.boundAccount === account) return { ok: true, bound: true };
-    const result = await bindRemembered(stored.clickId, account);
+    const signup = (await readPendingSignup(storage)) === account;
+    if (stored.boundAccount === account && !signup) return { ok: true, bound: true };
+    const result = await sendIdentify(stored.clickId, account, signup);
     if (result.ok) {
+      if (signup) await writePendingSignup(storage, null);
       // Re-read: a capture may have replaced the click while the request was out.
       const latest = await readStoredAttribution(storage, now());
       if (latest?.clickId === stored.clickId) {
@@ -351,7 +361,7 @@ export function createBetterRewardsClient(
   ): Promise<string> {
     const existing = await readStoredAttribution(storage, now());
     if (!storeOptions.force && attribution === "first_click" && existing) {
-      await ensureBound();
+      await ensureIdentified();
       return existing.clickId;
     }
     const boundAccount =
@@ -364,7 +374,7 @@ export function createBetterRewardsClient(
       ...(boundAccount ? { boundAccount } : {}),
     });
     // Keep a signed-in user's binding on the click their next purchase should credit.
-    await ensureBound();
+    await ensureIdentified();
     if (existing?.clickId !== clickId) emit(clickId);
     return clickId;
   }
@@ -514,23 +524,30 @@ export function createBetterRewardsClient(
       return exchangeCodeAttribution(code, applyOptions);
     },
 
-    async bindAccount(externalAccountId: string | null) {
-      const account = externalAccountId?.trim() || null;
-      if (externalAccountId !== null && !account) return { ok: false, reason: "invalid_account" };
+    async identify(userId: string | null, identifyOptions?: { signup?: boolean }) {
+      const account = userId?.trim() || null;
+      if (userId !== null && !account) return { ok: false, reason: "invalid_account" };
       if (account && account.length > 128) return { ok: false, reason: "invalid_account" };
       await writeStoredAccount(storage, account);
+      // A sign-up counts for the partner who referred it: only with a referral already stored.
+      const referred = account ? await readStoredAttribution(storage, now()) : null;
+      await writePendingSignup(
+        storage,
+        account && identifyOptions?.signup && referred ? account : null,
+      );
       if (!account) return { ok: true, bound: false };
-      return ensureBound();
+      return ensureIdentified();
     },
 
-    async retryPendingBinding() {
-      await ensureBound();
+    async retryPendingIdentify() {
+      await ensureIdentified();
     },
 
     async clearAttribution() {
       const existing = await readStoredAttribution(storage, now());
       await clearStoredAttribution(storage);
       await writeStoredAccount(storage, null);
+      await writePendingSignup(storage, null);
       if (existing) emit(null);
     },
 
@@ -657,7 +674,7 @@ export function createBetterRewardsClient(
           }
         }
         if (installReferrer && !stopped) await client.captureInstallReferrer().catch(() => null);
-        if (!stopped) await client.retryPendingBinding().catch(() => null);
+        if (!stopped) await client.retryPendingIdentify().catch(() => null);
       })();
 
       return () => {

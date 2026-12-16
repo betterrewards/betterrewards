@@ -19,7 +19,7 @@ function instance() {
       if (code !== "alice") return new Response(null, { status: 404 });
       return Response.json({ clickId: ids.shift(), cookieDays: 30, attribution: "last_click" });
     }
-    if (url.endsWith("/api/track/bind")) return Response.json({ ok: true });
+    if (url.endsWith("/api/track/identify")) return Response.json({ ok: true });
     return new Response(null, { status: 404 });
   };
   return { calls, fetchImpl };
@@ -53,7 +53,7 @@ describe("short links that open the app", () => {
       fetch: fetchImpl,
       platform: "android",
     });
-    await client.bindAccount("user-42");
+    await client.identify("user-42");
     await client.captureUrl("https://go.example.com/alice");
     // One request records the click and binds the user, so no second call can fail alone.
     expect(calls).toEqual([

@@ -33,7 +33,7 @@ export type {
   AttributionModel,
   AttributionStorage,
   BetterRewardsExpoOptions,
-  BindAccountResult,
+  IdentifyResult,
   ConversionReportInput,
   ConversionReportResult,
   IOSPurchaseAttribution,

@@ -13,7 +13,7 @@ import { type BetterRewardsPluginConfig, readPluginConfig } from "./native.js";
 import type {
   ApplyCodeResult,
   BetterRewardsExpoOptions,
-  BindAccountResult,
+  IdentifyResult,
   LinkingLike,
   PurchaseAttribution,
   PurchaseAttributionParams,
@@ -31,8 +31,12 @@ export type BetterRewardsContextValue = {
   ready: boolean;
   /** Apply a partner code entered on the paywall, binding the app's user id when given or known. */
   applyCode: (code: string, options?: { externalAccountId?: string }) => Promise<ApplyCodeResult>;
-  /** Bind the app's own user id (its `appAccountToken` / `obfuscatedAccountId`), e.g. after sign-in. */
-  bindAccount: (externalAccountId: string | null) => Promise<BindAccountResult>;
+  /**
+   * Tell the instance who the user is (the id the app gives StoreKit `appAccountToken`, Play
+   * `obfuscatedAccountId` or RevenueCat), after sign-in and on launch with a session; pass
+   * `{ signup: true }` right after a sign-up. `null` forgets the user.
+   */
+  identify: (userId: string | null, options?: { signup?: boolean }) => Promise<IdentifyResult>;
   /** Clear the stored attribution and user id (e.g. on sign-out or QA reset). */
   clearAttribution: () => Promise<void>;
   /** Report an iOS StoreKit 2 transactionId or Android Play Billing purchaseToken for server-verified attribution. */
@@ -185,8 +189,8 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
       await sync(result.attributionId);
       return result;
     },
-    bindAccount(externalAccountId: string | null) {
-      return client.bindAccount(externalAccountId);
+    identify(userId: string | null, options?: { signup?: boolean }) {
+      return client.identify(userId, options);
     },
     async clearAttribution() {
       await client.clearAttribution();
@@ -223,8 +227,8 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
           await client.captureInstallReferrer().catch(() => null);
         }
         if (!active) return;
-        // A user id binding that failed last time (offline, timeout) is retried on each start.
-        await client.retryPendingBinding().catch(() => null);
+        // Identifying the user failed last time (offline, timeout): retried on each start.
+        await client.retryPendingIdentify().catch(() => null);
         await sync();
         if (active) nextCallbacks.onReady();
       })();
@@ -270,7 +274,8 @@ export function createProviderSession(
     sync: (knownClickId?: string | null) => controller.sync(knownClickId),
     applyCode: (code: string, applyOptions?: { externalAccountId?: string }) =>
       controller.applyCode(code, applyOptions),
-    bindAccount: (externalAccountId: string | null) => controller.bindAccount(externalAccountId),
+    identify: (userId: string | null, identifyOptions?: { signup?: boolean }) =>
+      controller.identify(userId, identifyOptions),
     clearAttribution: () => controller.clearAttribution(),
     stop: () => handle.stop(),
   };
@@ -353,8 +358,8 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     [controller],
   );
 
-  const bindAccount = useCallback(
-    (externalAccountId: string | null) => controller.bindAccount(externalAccountId),
+  const identify = useCallback(
+    (userId: string | null, options?: { signup?: boolean }) => controller.identify(userId, options),
     [controller],
   );
 
@@ -371,7 +376,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
   );
 
   const refresh = useCallback(async () => {
-    await client.retryPendingBinding().catch(() => null);
+    await client.retryPendingIdentify().catch(() => null);
     await controller.sync();
   }, [client, controller]);
 
@@ -382,7 +387,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       referral,
       ready,
       applyCode,
-      bindAccount,
+      identify,
       clearAttribution,
       reportConversion,
       getPurchaseAttribution,
@@ -394,7 +399,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       referral,
       ready,
       applyCode,
-      bindAccount,
+      identify,
       clearAttribution,
       reportConversion,
       getPurchaseAttribution,
