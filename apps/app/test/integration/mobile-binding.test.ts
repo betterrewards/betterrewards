@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   bindMobileAttributionToken,
   findAccountBinding,
+  verifyAndBindConversionAttribution,
 } from "~/server/billing/mobile-attribution";
 import type { Database } from "~/server/db/index";
 import { mobileAttributionTokens } from "~/server/db/schema/index";
@@ -170,6 +171,46 @@ describe("binding an app account to a click", () => {
     const code = await enteredCode("ken", new Date(NOW.getTime() - HOUR));
     expect(await bindOn("android", code)).toEqual({ ok: true, bound: true });
     expect(await findAccountBinding(db, [userUuid.toLowerCase()])).toMatchObject({ clickId: code });
+  });
+
+  it("keeps the newer click when two bindings arrive at once, on either platform", async () => {
+    const older = await linkClick("ada", new Date(NOW.getTime() - 2 * HOUR));
+    const newer = await linkClick("grace", new Date(NOW.getTime() - HOUR));
+    for (let round = 0; round < 10; round += 1) {
+      await db.delete(mobileAttributionTokens);
+      const [first, second] = round % 2 === 0 ? [older, newer] : [newer, older];
+      await Promise.all([
+        bindMobileAttributionToken(db, {
+          platform: "ios",
+          externalAccountId: ACCOUNT,
+          clickId: first,
+          now: NOW,
+        }),
+        bindMobileAttributionToken(db, {
+          platform: "android",
+          externalAccountId: ACCOUNT,
+          clickId: second,
+          now: NOW,
+        }),
+      ]);
+      expect((await findAccountBinding(db, [ACCOUNT]))?.clickId).toBe(newer);
+    }
+  });
+
+  it("a verified purchase's click does not take over an account bound on the other platform", async () => {
+    const older = await linkClick("ada", new Date(NOW.getTime() - 2 * HOUR));
+    const newer = await linkClick("grace", new Date(NOW.getTime() - HOUR));
+    await bind(newer);
+    const attributed = await verifyAndBindConversionAttribution(db, {
+      platform: "ios",
+      verifiedExternalAccountId: ACCOUNT,
+      claimedExternalAccountId: ACCOUNT,
+      attributionId: older,
+      purchasedAt: NOW,
+    });
+    // The purchase itself is attributed as the app asked; the account stays bound to its click.
+    expect(attributed).toBe(older);
+    expect((await findAccountBinding(db, [ACCOUNT]))?.clickId).toBe(newer);
   });
 
   it("refuses a click the instance never issued", async () => {

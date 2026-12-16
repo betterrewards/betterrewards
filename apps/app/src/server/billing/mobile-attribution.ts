@@ -1,6 +1,6 @@
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import { constantTimeEqual } from "../crypto";
-import type { Database } from "../db/index";
+import type { Database, Executor, Transaction } from "../db/index";
 import { clicks, mobileAttributionTokens, partners, programs, settings } from "../db/schema/index";
 
 type MobilePlatform = "ios" | "android";
@@ -14,13 +14,23 @@ export function normalizeExternalAccountId(platform: MobilePlatform, id: string)
 const accountKey = (id: string) => id.trim().toLowerCase();
 
 /**
+ * Serializes the bindings of one account, on either platform: each reads the current binding
+ * before it writes, and two requests at once (a link opened while the app binds a code) must not
+ * both pass the rules and leave the older click.
+ */
+async function lockAccount(tx: Transaction, accountId: string): Promise<void> {
+  const key = `mobile-binding:${accountKey(accountId)}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+}
+
+/**
  * The click an app account is bound to, whichever platform bound it: a user who enters a code
  * on an iPhone and subscribes on an Android phone is the same customer. Ids match ignoring case;
  * when the account was bound on both platforms the latest binding counts, which the binding
  * rules ({@link keepsBoundClick}) only let move forward.
  */
 export async function findAccountBinding(
-  db: Database,
+  db: Executor,
   accountIds: readonly string[],
 ): Promise<{ clickId: string; boundAt: Date } | null> {
   const keys = [...new Set(accountIds.map(accountKey).filter(Boolean))];
@@ -101,7 +111,7 @@ type BindingClick = {
   attributionWindowDays: number;
 };
 
-async function bindingClick(db: Database, clickId: string): Promise<BindingClick | null> {
+async function bindingClick(db: Executor, clickId: string): Promise<BindingClick | null> {
   const [row] = await db
     .select({
       id: clicks.id,
@@ -150,28 +160,32 @@ export async function bindMobileAttributionToken(
   if (!click) return { ok: false, reason: "unknown_click" };
 
   const normalizedId = normalizeExternalAccountId(input.platform, input.externalAccountId);
-  // The click purchases on either platform resolve to, so the rules hold across platforms.
-  const existing = await findAccountBinding(db, [normalizedId]);
-  const current = existing ? await bindingClick(db, existing.clickId) : null;
-  if (current && keepsBoundClick(current, click, input.now ?? new Date())) {
-    return { ok: true, bound: false };
-  }
-
-  await db
-    .insert(mobileAttributionTokens)
-    .values({
-      platform: input.platform,
-      externalAccountId: normalizedId,
-      clickId: click.id,
-    })
-    .onConflictDoUpdate({
-      target: [mobileAttributionTokens.platform, mobileAttributionTokens.externalAccountId],
-      set: {
+  return db.transaction(async (tx): Promise<BindResult> => {
+    await lockAccount(tx, normalizedId);
+    // The click purchases on either platform resolve to, so the rules hold across platforms.
+    const existing = await findAccountBinding(tx, [normalizedId]);
+    const current = existing ? await bindingClick(tx, existing.clickId) : null;
+    if (current && keepsBoundClick(current, click, input.now ?? new Date())) {
+      return { ok: true, bound: false };
+    }
+    // The binding's time is read under the lock (not the transaction's start, which `now()`
+    // gives): the latest binding is the one purchases follow, so it must be the one written last.
+    const boundAt = sql`clock_timestamp()`;
+    await tx
+      .insert(mobileAttributionTokens)
+      .values({
+        platform: input.platform,
+        externalAccountId: normalizedId,
         clickId: click.id,
-        updatedAt: new Date(),
-      },
-    });
-  return { ok: true, bound: true };
+        createdAt: boundAt,
+        updatedAt: boundAt,
+      })
+      .onConflictDoUpdate({
+        target: [mobileAttributionTokens.platform, mobileAttributionTokens.externalAccountId],
+        set: { clickId: click.id, updatedAt: boundAt },
+      });
+    return { ok: true, bound: true };
+  });
 }
 
 /**
@@ -183,8 +197,9 @@ export async function bindMobileAttributionToken(
  *    matches `claimedExternalAccountId` in constant time (proves the caller owns the purchase).
  * 2. `attributionId` exists in `clicks` and was created at or before `purchasedAt` (+5s skew)
  *    to prevent post-purchase retro-attribution.
- * 3. Persists `(platform, verifiedExternalAccountId) -> attributionId` (`onConflictDoNothing`)
- *    so subsequent renewals and 12h reconciliation resolve automatically without re-sending.
+ * 3. Persists `(platform, verifiedExternalAccountId) -> attributionId` when the account has no
+ *    binding on either platform, so subsequent renewals and 12h reconciliation resolve
+ *    automatically without re-sending.
  */
 export async function verifyAndBindConversionAttribution(
   db: Database,
@@ -212,15 +227,23 @@ export async function verifyAndBindConversionAttribution(
   if (!click) return null;
   if (click.createdAt.getTime() > input.purchasedAt.getTime() + 5_000) return null;
 
-  await db
-    .insert(mobileAttributionTokens)
-    .values({
-      platform: input.platform,
-      externalAccountId: normVerified,
-      clickId: click.id,
-    })
-    .onConflictDoNothing({
-      target: [mobileAttributionTokens.platform, mobileAttributionTokens.externalAccountId],
-    });
+  // Remembered for later purchases only when the account has no binding yet, on either platform:
+  // a newer row on this platform would otherwise take over the account from its binding there.
+  await db.transaction(async (tx) => {
+    await lockAccount(tx, normVerified);
+    if (await findAccountBinding(tx, [normVerified])) return;
+    await tx
+      .insert(mobileAttributionTokens)
+      .values({
+        platform: input.platform,
+        externalAccountId: normVerified,
+        clickId: click.id,
+        createdAt: sql`clock_timestamp()`,
+        updatedAt: sql`clock_timestamp()`,
+      })
+      .onConflictDoNothing({
+        target: [mobileAttributionTokens.platform, mobileAttributionTokens.externalAccountId],
+      });
+  });
   return click.id;
 }
