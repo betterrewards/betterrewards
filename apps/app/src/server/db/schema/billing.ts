@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 import { createdAt, timestamptz, updatedAt } from "./columns";
+import { BILLING_PROVIDER_IDS, oneOf } from "./providers";
 import { clicks } from "./tracking";
 
 /**
@@ -8,38 +9,42 @@ import { clicks } from "./tracking";
  * Secrets are encrypted at rest with AES-256-GCM (HKDF from AUTH_SECRET).
  * Environment variables take precedence when present.
  */
-export const billingProviderConfigs = pgTable("billing_provider_configs", {
-  provider: text("provider", {
-    enum: ["stripe", "app_store", "google_play", "revenuecat"],
-  }).primaryKey(),
-  enabled: boolean("enabled").notNull().default(false),
-  mode: text("mode", { enum: ["sandbox", "live"] })
-    .notNull()
-    .default("sandbox"),
-  /** Non-secret metadata: bundleId, keyId, issuerId, packageName, etc. */
-  config: jsonb("config")
-    .$type<Record<string, unknown>>()
-    .notNull()
-    .default(sql`'{}'::jsonb`),
-  /** Encrypted JSON holding private keys / webhook signing secrets. */
-  secretsEncrypted: text("secrets_encrypted"),
-  updatedAt: updatedAt(),
-});
+export const billingProviderConfigs = pgTable(
+  "billing_provider_configs",
+  {
+    provider: text("provider", { enum: BILLING_PROVIDER_IDS }).primaryKey(),
+    enabled: boolean("enabled").notNull().default(false),
+    mode: text("mode", { enum: ["sandbox", "live"] })
+      .notNull()
+      .default("sandbox"),
+    /** Non-secret metadata: bundleId, keyId, issuerId, packageName, etc. */
+    config: jsonb("config")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    /** Encrypted JSON holding private keys / webhook signing secrets. */
+    secretsEncrypted: text("secrets_encrypted"),
+    updatedAt: updatedAt(),
+  },
+  (table) => [oneOf("billing_provider_configs_provider", table.provider, BILLING_PROVIDER_IDS)],
+);
 
 /**
  * Platforms each connected billing provider covers, chosen by the owner. Kept separate from
  * provider credentials so it can be edited even when credentials come from the environment.
  */
-export const billingProviderPlatforms = pgTable("billing_provider_platforms", {
-  provider: text("provider", {
-    enum: ["stripe", "app_store", "google_play", "revenuecat"],
-  }).primaryKey(),
-  platforms: text("platforms")
-    .array()
-    .notNull()
-    .default(sql`'{}'::text[]`),
-  updatedAt: updatedAt(),
-});
+export const billingProviderPlatforms = pgTable(
+  "billing_provider_platforms",
+  {
+    provider: text("provider", { enum: BILLING_PROVIDER_IDS }).primaryKey(),
+    platforms: text("platforms")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    updatedAt: updatedAt(),
+  },
+  (table) => [oneOf("billing_provider_platforms_provider", table.provider, BILLING_PROVIDER_IDS)],
+);
 
 /**
  * Deduplication and audit log of every inbound billing event, for every provider. Ids are the
@@ -51,9 +56,7 @@ export const billingEvents = pgTable(
   "billing_events",
   {
     id: text("id").primaryKey(),
-    provider: text("provider", {
-      enum: ["stripe", "app_store", "google_play", "revenuecat"],
-    }).notNull(),
+    provider: text("provider", { enum: BILLING_PROVIDER_IDS }).notNull(),
     eventType: text("event_type").notNull(),
     environment: text("environment").notNull().default("Production"),
     transactionId: text("transaction_id"),
@@ -83,6 +86,7 @@ export const billingEvents = pgTable(
     refundReversible: boolean("refund_reversible").notNull().default(false),
   },
   (table) => [
+    oneOf("billing_events_provider", table.provider, BILLING_PROVIDER_IDS),
     index("billing_events_provider_idx").on(table.provider, table.receivedAt),
     index("billing_events_pending_idx")
       .on(table.status, table.receivedAt)

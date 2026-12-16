@@ -13,9 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { programs } from "./programs";
-
-/** App stores whose catalog the instance imports and whose referral offers it can manage. */
-export const storeProvider = pgEnum("store_provider", ["app_store", "google_play"]);
+import { oneOf, STORE_PROVIDER_IDS } from "./providers";
 
 /**
  * Subscriptions imported from the App Store (App Store Connect API) and Google Play (one row per
@@ -25,7 +23,7 @@ export const storeProducts = pgTable(
   "store_products",
   {
     id: text("id").primaryKey(),
-    provider: storeProvider("provider").notNull(),
+    provider: text("provider", { enum: STORE_PROVIDER_IDS }).notNull(),
     /** App Store product id, or the Play subscription's product id. */
     productId: text("product_id").notNull(),
     /** Play base plan id; empty for the App Store. */
@@ -45,6 +43,7 @@ export const storeProducts = pgTable(
     importedAt: timestamptz("imported_at").notNull().defaultNow(),
   },
   (table) => [
+    oneOf("store_products_provider", table.provider, STORE_PROVIDER_IDS),
     uniqueIndex("store_products_identity").on(table.provider, table.productId, table.basePlanId),
   ],
 );
@@ -101,7 +100,7 @@ export const programStoreOffers = pgTable(
     storeProductId: text("store_product_id")
       .notNull()
       .references(() => storeProducts.id, { onDelete: "cascade" }),
-    provider: storeProvider("provider").notNull(),
+    provider: text("provider", { enum: STORE_PROVIDER_IDS }).notNull(),
     status: storeOfferStatus("status").notNull().default("pending"),
     /** The product the offer lives on: the App Store referral product, or the Play product. */
     targetProductId: text("target_product_id"),
@@ -121,6 +120,7 @@ export const programStoreOffers = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    oneOf("program_store_offers_provider", table.provider, STORE_PROVIDER_IDS),
     uniqueIndex("program_store_offers_product").on(table.programId, table.storeProductId),
     check(
       "program_store_offers_discount",

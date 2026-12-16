@@ -2,7 +2,7 @@ import { appStoreFor } from "../../lib/billing-providers";
 import type { ReferralDiscount, StoreOfferPlan } from "../../lib/referral-discount";
 import type { Database } from "../db/index";
 import type { programStoreOffers, storeProducts } from "../db/schema/index";
-import { storeProvider } from "../db/schema/store";
+import { STORE_PROVIDER_IDS } from "../db/schema/providers";
 
 // The app stores (App Store, Google Play): what a billing connector with a `store` capability
 // offers the catalog import (`services/store-catalog.ts`) and the offer sync
@@ -10,8 +10,8 @@ import { storeProvider } from "../db/schema/store";
 // file holds the contract and what every store shares.
 
 /** The stores a catalog can be imported from (`store_products.provider`). */
-export type StoreProvider = (typeof storeProvider.enumValues)[number];
-export const STORE_PROVIDERS: readonly StoreProvider[] = storeProvider.enumValues;
+export type StoreProvider = (typeof STORE_PROVIDER_IDS)[number];
+export const STORE_PROVIDERS: readonly StoreProvider[] = STORE_PROVIDER_IDS;
 
 /** The store a platform's apps are sold in. */
 export function storeForPlatform(platform: "ios" | "android"): StoreProvider | undefined {

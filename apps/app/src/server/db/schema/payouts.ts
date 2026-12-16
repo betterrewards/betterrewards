@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { createdAt, timestamptz, updatedAt } from "./columns";
+import { oneOf, PAYOUT_CHANNELS, PAYOUT_PROVIDER_IDS } from "./providers";
 import { commissionEntries } from "./ledger";
 import { partners } from "./partners";
 
@@ -41,9 +42,7 @@ export const payouts = pgTable(
     amount: integer("amount").notNull(),
     status: payoutStatus("status").notNull().default("pending"),
     /** Execution channel: manual, paypal, or wise. */
-    provider: text("provider", { enum: ["manual", "paypal", "wise"] })
-      .notNull()
-      .default("manual"),
+    provider: text("provider", { enum: PAYOUT_CHANNELS }).notNull().default("manual"),
     /** Deterministic idempotency key sent to API providers to prevent duplicate payouts. */
     idempotencyKey: text("idempotency_key"),
     /** Provider's payout/transfer id (PayPal payout_item_id or Wise transfer id). */
@@ -80,6 +79,7 @@ export const payouts = pgTable(
     index("payouts_partner_idx").on(table.partnerId, table.createdAt),
     index("payouts_submitted_idx").on(table.status, table.lastSyncedAt),
     check("payouts_amount_positive", sql`${table.amount} > 0`),
+    oneOf("payouts_provider", table.provider, PAYOUT_CHANNELS),
   ],
 );
 
@@ -88,28 +88,32 @@ export const payouts = pgTable(
  * Secrets are encrypted at rest with AES-256-GCM (HKDF from AUTH_SECRET).
  * Environment variables take precedence when present.
  */
-export const payoutProviderConfigs = pgTable("payout_provider_configs", {
-  provider: text("provider", { enum: ["paypal", "wise"] }).primaryKey(),
-  enabled: boolean("enabled").notNull().default(false),
-  mode: text("mode", { enum: ["sandbox", "live"] })
-    .notNull()
-    .default("sandbox"),
-  /** Non-secret metadata: webhookId, profileId, sourceCurrency, publicKeyPem, etc. */
-  config: jsonb("config")
-    .$type<Record<string, unknown>>()
-    .notNull()
-    .default(sql`'{}'::jsonb`),
-  /** Encrypted JSON holding API credentials and Wise SCA private key. */
-  secretsEncrypted: text("secrets_encrypted"),
-  updatedAt: updatedAt(),
-});
+export const payoutProviderConfigs = pgTable(
+  "payout_provider_configs",
+  {
+    provider: text("provider", { enum: PAYOUT_PROVIDER_IDS }).primaryKey(),
+    enabled: boolean("enabled").notNull().default(false),
+    mode: text("mode", { enum: ["sandbox", "live"] })
+      .notNull()
+      .default("sandbox"),
+    /** Non-secret metadata: webhookId, profileId, sourceCurrency, publicKeyPem, etc. */
+    config: jsonb("config")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    /** Encrypted JSON holding API credentials and Wise SCA private key. */
+    secretsEncrypted: text("secrets_encrypted"),
+    updatedAt: updatedAt(),
+  },
+  (table) => [oneOf("payout_provider_configs_provider", table.provider, PAYOUT_PROVIDER_IDS)],
+);
 
 /** Deduplication and audit log of inbound PayPal / Wise webhook events. */
 export const payoutProviderEvents = pgTable(
   "payout_provider_events",
   {
     id: text("id").primaryKey(),
-    provider: text("provider", { enum: ["paypal", "wise"] }).notNull(),
+    provider: text("provider", { enum: PAYOUT_PROVIDER_IDS }).notNull(),
     eventType: text("event_type").notNull(),
     payoutId: text("payout_id").references(() => payouts.id, { onDelete: "set null" }),
     status: text("status", { enum: ["received", "processed", "ignored", "failed"] })
@@ -120,7 +124,10 @@ export const payoutProviderEvents = pgTable(
     receivedAt: createdAt(),
     processedAt: timestamptz("processed_at"),
   },
-  (table) => [index("payout_provider_events_provider_idx").on(table.provider, table.receivedAt)],
+  (table) => [
+    oneOf("payout_provider_events_provider", table.provider, PAYOUT_PROVIDER_IDS),
+    index("payout_provider_events_provider_idx").on(table.provider, table.receivedAt),
+  ],
 );
 
 /** Ledger entries settled by a payout. An entry belongs to at most one live payout. */
