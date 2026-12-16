@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { formatMinorUnits } from "@betterrewards/core";
+import { LruMap } from "../../../lru";
 import { ServiceError } from "../../../services/errors";
 import type {
   PayoutProviderClient,
@@ -21,7 +22,9 @@ const PAYPAL_BASE = {
 const MAX_ITEMS_PER_BATCH = 500;
 
 type CachedToken = { token: string; expiresAt: number };
-const tokenCache = new Map<string, CachedToken>();
+// One token per set of credentials; bounded, as credentials change over time.
+const TOKEN_CACHE_LIMIT = 64;
+const tokenCache = new LruMap<string, CachedToken>(TOKEN_CACHE_LIMIT);
 
 /** Clears the in-memory OAuth token cache (useful in tests). */
 export function clearPayPalTokenCache(): void {
@@ -122,7 +125,10 @@ export function createPayPalPayoutClient(
         400,
       );
     }
-    const cacheKey = `${config.mode}:${config.clientId}`;
+    // The client secret is part of the credentials: a different secret with the same client id
+    // must not reuse (or read) another token.
+    const secretDigest = createHash("sha256").update(config.clientSecret).digest("hex");
+    const cacheKey = `${config.mode}:${config.clientId}:${secretDigest}`;
     const cached = tokenCache.get(cacheKey);
     if (cached && cached.expiresAt > nowFn() + 60_000) {
       return cached.token;
