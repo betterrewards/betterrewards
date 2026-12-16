@@ -74,6 +74,7 @@ export function Stat(props: {
   hint?: ReactNode;
   trend?: { change: number | null; label: string };
   highlight?: boolean;
+  className?: string;
 }) {
   const up = (props.trend?.change ?? 0) >= 0;
   return (
@@ -81,6 +82,7 @@ export function Stat(props: {
       className={cn(
         "min-w-0 rounded-[20px] border p-5",
         props.highlight ? "border-transparent bg-primary text-primary-foreground" : "bg-card",
+        props.className,
       )}
     >
       <div
@@ -92,7 +94,9 @@ export function Stat(props: {
         {props.label}
         {props.icon ? <props.icon className="size-4 flex-none" aria-hidden /> : null}
       </div>
-      <div className="mt-2 font-display text-[32px] leading-[1.1] tabular-nums">{props.value}</div>
+      <div className="mt-2 font-display text-[32px] leading-[1.1] break-words tabular-nums">
+        {props.value}
+      </div>
       {props.trend ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           <span

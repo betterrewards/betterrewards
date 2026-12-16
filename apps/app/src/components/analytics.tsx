@@ -204,25 +204,33 @@ export function AnalyticsReport({
         audience={showPartners ? "admin" : "partner"}
         className="-mt-3 mb-4"
       />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-6">
         <Stat
+          className="md:col-span-2"
           label={t("clicks")}
           value={totals.clicks}
           hint={t("visits", { count: totals.visits })}
         />
         <Stat
+          className="md:col-span-2"
           label={t("users")}
           value={totals.users}
           hint={t("usersHint", { count: totals.signups })}
         />
         <Stat
+          className="md:col-span-2"
           label={t("customers")}
           value={totals.customers}
           hint={t("conversionHint", { rate: rate(totals.customers, totals.visits) })}
         />
-        <Stat label={t("revenue")} value={<MoneyTotal total={totals.total.revenue} />} />
+        <Stat
+          className="md:col-span-3"
+          label={t("revenue")}
+          value={<MoneyTotal total={totals.total.revenue} />}
+        />
         <Stat
           highlight
+          className="sm:col-span-2 md:col-span-3"
           label={t("commission")}
           value={<MoneyTotal total={totals.total.commission} />}
           hint={t("conversions", { count: totals.conversions })}
