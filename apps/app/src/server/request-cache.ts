@@ -55,3 +55,34 @@ export function oncePerRequest<T>(slot: RequestSlot<T>, load: () => Promise<T>):
   });
   return loading;
 }
+
+/** Like RequestSlot, for a read that depends on one key (a user id, a partner id). */
+export type KeyedRequestSlot<T> = { readonly loads: WeakMap<object, Map<string, Promise<T>>> };
+
+export function keyedRequestSlot<T>(): KeyedRequestSlot<T> {
+  return { loads: new WeakMap() };
+}
+
+/** `load`'s result for `key`, loaded once per request into `slot`; as oncePerRequest. */
+export function oncePerRequestFor<T>(
+  slot: KeyedRequestSlot<T>,
+  key: string,
+  load: () => Promise<T>,
+): Promise<T> {
+  const request = storage.getStore();
+  if (!request) return load();
+  let loads = slot.loads.get(request);
+  if (!loads) {
+    loads = new Map();
+    slot.loads.set(request, loads);
+  }
+  const cached = loads.get(key);
+  if (cached) return cached;
+  const loading = Promise.resolve(load());
+  loads.set(key, loading);
+  const kept = loads;
+  loading.catch(() => {
+    if (kept.get(key) === loading) kept.delete(key);
+  });
+  return loading;
+}

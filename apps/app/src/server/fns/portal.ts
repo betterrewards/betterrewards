@@ -23,8 +23,8 @@ import {
 } from "../services/network";
 import {
   announceReadyApplications,
-  getAdminOnboardingStatus,
   getPartnerProfile,
+  isBillingReady,
   isPartnerReviewRequired,
 } from "../services/onboarding";
 import { applyToProgram } from "../services/partners";
@@ -40,6 +40,7 @@ import {
   partnerForUserInProgram,
   partnersForUser,
   portalOverview,
+  programStates,
 } from "../services/queries";
 import { QUEUES } from "../queue";
 import { estimateInCurrency, payeeCurrency } from "../services/exchange-rates";
@@ -59,42 +60,67 @@ export const getPortal = createServerFn({ method: "GET" })
     const membership = memberships.find((row) => row.program.id === data.program) ?? memberships[0];
     if (!membership) throw new HttpError(404, "No partner profile for this account");
     const { partner, program } = membership;
-    const net = await resolveNetworkConfig(ctx.db, ctx.env);
+    const now = new Date();
     const isLinked = memberships.some((row) => row.partner.networkProfileId);
+    // A partner not yet approved (or turned down) sees the program and their checklist only.
+    const earning = partner.status === "approved" || partner.status === "suspended";
+    const [
+      net,
+      [payee, availablePayeeMethods],
+      billingReady,
+      liveDiscounts,
+      allPrograms,
+      config,
+      [overview, entries],
+    ] = await Promise.all([
+      resolveNetworkConfig(ctx.db, ctx.env),
+      Promise.all([
+        getPayeeDetails(ctx.db, [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET], user.id),
+        getAvailablePayeeMethods(ctx.db, ctx.env),
+      ]),
+      // Pre-launch: applications are welcome before billing is connected, but no commission can
+      // be recorded until it is — the portal says so instead of letting partners share in vain.
+      isBillingReady(ctx.db),
+      liveDiscountProgramIds(ctx.db, [program]),
+      programStates(ctx.db),
+      earning
+        ? ctx.db
+            .select({
+              payoutDay: settings.payoutDay,
+              shortLinkTemplate: settings.shortLinkTemplate,
+            })
+            .from(settings)
+            .then(([row]) => row)
+        : undefined,
+      earning
+        ? Promise.all([
+            portalOverview(ctx.db, partner.id, now),
+            listEntries(ctx.db, { partnerId: partner.id, limit: 100, forPartner: true }),
+          ])
+        : [null, []],
+    ]);
     const networkProgramsUrl =
       net && isLinked ? new URL("/programs", net.networkUrl).toString() : null;
-    const canLinkNetwork = !isLinked && (await partnerNetworkLinkAvailable(ctx.db, net));
-    const switcher = memberships.map((row) => ({
-      programId: row.program.id,
-      name: row.program.name,
-      status: row.partner.status,
-    }));
-    const [payee, availablePayeeMethods] = await Promise.all([
-      getPayeeDetails(ctx.db, [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET], user.id),
-      getAvailablePayeeMethods(ctx.db, ctx.env),
-    ]);
-    const now = new Date();
-    const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
-    // Pre-launch: applications are welcome before billing is connected, but no commission can
-    // be recorded until it is — the portal says so instead of letting partners share in vain.
-    const billingReady = (await getAdminOnboardingStatus(ctx.db)).billingDone;
-    const liveDiscounts = await liveDiscountProgramIds(ctx.db, [program]);
-    const [checklist, allPrograms] = await Promise.all([
+    const [canLinkNetwork, checklist] = await Promise.all([
+      !isLinked && partnerNetworkLinkAvailable(ctx.db, net),
       portalChecklist(ctx.db, {
         partnerIds: memberships.map((row) => row.partner.id),
         approved: memberships.some((row) => row.partner.status === "approved"),
         hasPayee: payee !== null,
         programId: program.id,
       }),
-      ctx.db
-        .select({ id: programs.id, status: programs.status, endsAt: programs.endsAt })
-        .from(programs),
     ]);
+    const switcher = memberships.map((row) => ({
+      programId: row.program.id,
+      name: row.program.name,
+      status: row.partner.status,
+    }));
+    const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
     const joinedIds = new Set(memberships.map((row) => row.program.id));
     const hasOtherOpenPrograms = allPrograms.some(
       (item) => !joinedIds.has(item.id) && isProgramOpen(item, now),
     );
-    if (partner.status !== "approved" && partner.status !== "suspended") {
+    if (!earning || !overview) {
       return {
         partner,
         memberships: switcher,
@@ -130,13 +156,6 @@ export const getPortal = createServerFn({ method: "GET" })
         links: null,
       };
     }
-    const [config] = await ctx.db
-      .select({ payoutDay: settings.payoutDay, shortLinkTemplate: settings.shortLinkTemplate })
-      .from(settings);
-    const [overview, entries] = await Promise.all([
-      portalOverview(ctx.db, partner.id, new Date()),
-      listEntries(ctx.db, { partnerId: partner.id, limit: 100, forPartner: true }),
-    ]);
     const processingByCurrency = new Map<string, number>();
     for (const payout of overview.payouts) {
       if (payout.status !== "pending" && payout.status !== "submitted") continue;

@@ -12,6 +12,7 @@ import {
 import { type Env, parseEnv } from "~/server/env";
 import { providerConfigStore } from "~/server/provider-config";
 import { withRequestCache } from "~/server/request-cache";
+import { getAdminOnboardingStatus, isBillingReady } from "~/server/services/onboarding";
 import { countReadyPayouts, payoutPreview } from "~/server/services/payouts";
 import { createTestDatabase } from "../helpers/test-db";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
@@ -136,6 +137,8 @@ describe("the layout's reads", () => {
   it("reads every billing provider's settings at once, and sees a write made meanwhile", async () => {
     const appStore = providerConfigStore("billing", "app_store");
     const revenueCat = providerConfigStore("billing", "revenuecat");
+    // Tests run shuffled; the readiness test below leaves RevenueCat connected.
+    await revenueCat.remove(db, "usr_owner");
     const statements: string[] = [];
     const pool = db.$client;
     const query = pool.query.bind(pool);
@@ -183,5 +186,22 @@ describe("the layout's reads", () => {
     const [cookie = ""] = (await issueSessionCookie(auth, userId)).split(";");
     const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
     expect(session?.user).toMatchObject({ id: userId, locale: "zh" });
+  });
+
+  it("tells the portal whether billing is ready as the onboarding status does", async () => {
+    const revenueCat = providerConfigStore("billing", "revenuecat");
+    await revenueCat.remove(db, "usr_owner");
+    expect(await isBillingReady(db)).toBe(false);
+    expect((await getAdminOnboardingStatus(db)).billingDone).toBe(false);
+    await revenueCat.write(db, env, {
+      enabled: true,
+      mode: "live",
+      config: { projectId: "proj_2" },
+      secrets: {},
+      actorUserId: "usr_owner",
+      audit: {},
+    });
+    expect(await isBillingReady(db)).toBe(true);
+    expect((await getAdminOnboardingStatus(db)).billingDone).toBe(true);
   });
 });

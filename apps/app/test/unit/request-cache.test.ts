@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   forgetRequestLoad,
+  keyedRequestSlot,
   oncePerRequest,
+  oncePerRequestFor,
   outsideRequestCache,
   requestSlot,
   withRequestCache,
@@ -98,5 +100,26 @@ describe("oncePerRequest", () => {
       [2, 3],
       [4, 5],
     ]);
+  });
+
+  it("loads once per key within a request, and forgets a failed load", async () => {
+    const slot = keyedRequestSlot<string>();
+    const loads: string[] = [];
+    const read = (key: string) =>
+      oncePerRequestFor(slot, key, async () => {
+        loads.push(key);
+        if (key === "away") throw new Error("database away");
+        return `rows of ${key}`;
+      });
+    const results = await withRequestCache(async () => {
+      const first = await Promise.all([read("a"), read("b"), read("a")]);
+      await expect(read("away")).rejects.toThrow("database away");
+      await expect(read("away")).rejects.toThrow("database away");
+      return first;
+    });
+    expect(results).toEqual(["rows of a", "rows of b", "rows of a"]);
+    expect(loads).toEqual(["a", "b", "away", "away"]);
+    await read("a");
+    expect(loads).toHaveLength(5);
   });
 });

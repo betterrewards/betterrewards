@@ -9,6 +9,7 @@ import {
 import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database } from "../db/index";
 import { payeeDetails } from "../db/schema/index";
+import { keyedRequestSlot, oncePerRequestFor } from "../request-cache";
 import { recordAudit } from "./audit";
 import { ServiceError } from "./errors";
 
@@ -148,14 +149,19 @@ function readRow(authSecret: SecretList, row: typeof payeeDetails.$inferSelect):
   };
 }
 
-export async function getPayeeDetails(
+export function getPayeeDetails(
   db: Database,
   authSecret: SecretList,
   userId: string,
 ): Promise<PayeeDetails | null> {
-  const [row] = await db.select().from(payeeDetails).where(eq(payeeDetails.userId, userId));
-  return row ? readRow(authSecret, row) : null;
+  // Once per page load: the portal's onboarding check and its pages both show it.
+  return oncePerRequestFor(payeeSlot, userId, async () => {
+    const [row] = await db.select().from(payeeDetails).where(eq(payeeDetails.userId, userId));
+    return row ? readRow(authSecret, row) : null;
+  });
 }
+
+const payeeSlot = keyedRequestSlot<PayeeDetails | null>();
 
 /** Details for several accounts at once (payout CSV, partner pages, API payout execution). */
 export async function payeeDetailsByUser(

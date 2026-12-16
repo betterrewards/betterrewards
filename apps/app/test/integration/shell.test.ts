@@ -4,6 +4,11 @@ import type { SessionUser } from "~/server/auth/auth";
 import type { Database } from "~/server/db/index";
 import { partners, settings, users } from "~/server/db/schema/index";
 import { type Env, parseEnv } from "~/server/env";
+import { withRequestCache } from "~/server/request-cache";
+import { balances } from "~/server/services/ledger";
+import { getPartnerProfile } from "~/server/services/onboarding";
+import { getPayeeDetails } from "~/server/services/payees";
+import { partnersForUser, portalOverview, programStates } from "~/server/services/queries";
 import { adminShell, partnerShell } from "~/server/services/shell";
 import { createTestDatabase } from "../helpers/test-db";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
@@ -130,5 +135,35 @@ describe("the layouts' shells", () => {
         canDiscover: false,
       });
     });
+  });
+
+  it("reads nothing twice in a portal page load", async () => {
+    await memberApplication("approved");
+    const statements: string[] = [];
+    const pool = db.$client;
+    const query = pool.query.bind(pool);
+    const recording = (...args: Parameters<typeof pool.query>) => {
+      const [config, values] = args as unknown as [string | { text: string }, unknown[]?];
+      statements.push(JSON.stringify([typeof config === "string" ? config : config.text, values]));
+      return query(...args);
+    };
+    pool.query = recording as typeof pool.query;
+    try {
+      // The layout's shell, then what the overview page reads of the same things.
+      await withRequestCache(async () => {
+        await partnerShell(db, SECRET, member);
+        await Promise.all([
+          partnersForUser(db, member.id),
+          getPayeeDetails(db, [SECRET], member.id),
+          getPartnerProfile(db, member.id),
+          programStates(db),
+          balances(db, memberPartnerId),
+          portalOverview(db, memberPartnerId, new Date()),
+        ]);
+      });
+    } finally {
+      pool.query = query;
+    }
+    expect(statements.filter((text, index) => statements.indexOf(text) !== index)).toEqual([]);
   });
 });

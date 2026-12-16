@@ -1,6 +1,7 @@
 import { and, eq, lte, sql } from "drizzle-orm";
 import type { Database } from "../db/index";
 import { commissionEntries } from "../db/schema/index";
+import { keyedRequestSlot, oncePerRequestFor } from "../request-cache";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 
@@ -121,7 +122,16 @@ export type Balance = {
 };
 
 /** Per-currency totals by state, for one partner or all partners. Void entries are excluded. */
-export async function balances(db: Database, partnerId?: string): Promise<Balance[]> {
+export function balances(db: Database, partnerId?: string): Promise<Balance[]> {
+  // One partner's: once per page load (the portal's sidebar and overview both show them).
+  return partnerId
+    ? oncePerRequestFor(partnerBalancesSlot, partnerId, () => loadBalances(db, partnerId))
+    : loadBalances(db);
+}
+
+const partnerBalancesSlot = keyedRequestSlot<Balance[]>();
+
+async function loadBalances(db: Database, partnerId?: string): Promise<Balance[]> {
   const rows = await db
     .select({
       currency: commissionEntries.currency,

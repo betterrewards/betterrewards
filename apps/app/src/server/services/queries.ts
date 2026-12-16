@@ -2,7 +2,7 @@ import { liveDiscountProgramIds } from "./discount-live";
 import { nextPayoutDate } from "@betterrewards/core";
 import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
-import { oncePerRequest, requestSlot } from "../request-cache";
+import { keyedRequestSlot, oncePerRequest, oncePerRequestFor, requestSlot } from "../request-cache";
 import type { Database } from "../db/index";
 import {
   commissionEntries,
@@ -619,7 +619,15 @@ export async function getSettings(db: Database) {
 // Partner portal
 
 /** Every program membership of an account, oldest first. */
-export async function partnersForUser(db: Database, userId: string) {
+/**
+ * The account's memberships, oldest first, with their programs. Once per page load: the portal
+ * layout, its onboarding check and the page each ask.
+ */
+export function partnersForUser(db: Database, userId: string) {
+  return oncePerRequestFor(membershipsSlot, userId, () => loadMemberships(db, userId));
+}
+
+function loadMemberships(db: Database, userId: string) {
   return db
     .select({ partner: partners, program: programs })
     .from(partners)
@@ -627,6 +635,26 @@ export async function partnersForUser(db: Database, userId: string) {
     .where(eq(partners.userId, userId))
     .orderBy(asc(partners.createdAt));
 }
+
+const membershipsSlot = keyedRequestSlot<Awaited<ReturnType<typeof loadMemberships>>>();
+
+/**
+ * Every program's id and whether it takes partners (status, end), oldest first. Once per page
+ * load: the portal's sidebar, onboarding check and overview each look for open programs.
+ */
+export function programStates(db: Database) {
+  return oncePerRequest(programStatesSlot, () =>
+    db
+      .select({ id: programs.id, status: programs.status, endsAt: programs.endsAt })
+      .from(programs)
+      .orderBy(asc(programs.createdAt)),
+  );
+}
+
+const programStatesSlot =
+  requestSlot<
+    { id: string; status: (typeof programs.$inferSelect)["status"]; endsAt: Date | null }[]
+  >();
 
 /** The account's membership in one program, if any. */
 export async function partnerForUserInProgram(db: Database, userId: string, programId: string) {

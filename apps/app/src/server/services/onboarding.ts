@@ -1,6 +1,6 @@
 import { createId, isProgramOpen } from "@betterrewards/core";
 import type { BillingProvider } from "@betterrewards/protocol";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   AUDIENCE_SIZES,
@@ -30,7 +30,6 @@ import {
   partnerProofFiles,
   partners,
   payoutProviderConfigs,
-  programs,
   referrals,
   settings,
   users,
@@ -39,8 +38,8 @@ import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { getPayeeDetails } from "./payees";
-import { countActivePrograms, partnersForUser } from "./queries";
-import { oncePerRequest, requestSlot } from "../request-cache";
+import { countActivePrograms, partnersForUser, programStates } from "./queries";
+import { keyedRequestSlot, oncePerRequest, oncePerRequestFor, requestSlot } from "../request-cache";
 import { readSettings } from "./settings";
 
 const httpUrl = z
@@ -142,7 +141,17 @@ function sanitizeFileName(raw: string): string {
   return (cleaned || "proof").slice(0, 120);
 }
 
-export async function getPartnerProfile(
+export function getPartnerProfile(
+  db: Database,
+  userId: string,
+): Promise<PartnerProfileView | null> {
+  // Once per page load: the portal's onboarding check and the account page both read it.
+  return oncePerRequestFor(profileSlot, userId, () => loadPartnerProfile(db, userId));
+}
+
+const profileSlot = keyedRequestSlot<PartnerProfileView | null>();
+
+async function loadPartnerProfile(
   db: Database,
   userId: string,
 ): Promise<PartnerProfileView | null> {
@@ -313,14 +322,12 @@ export async function isPartnerReviewRequired(db: Database): Promise<boolean> {
 export async function partnerReviewRules(
   db: Database,
 ): Promise<{ reviewRequired: boolean; requireProof: boolean }> {
-  const [config] = await db
-    .select({
-      autoApprove: settings.autoApprovePartners,
-      requireProof: settings.requirePartnerProof,
-    })
-    .from(settings);
-  const reviewRequired = !(config?.autoApprove ?? false);
-  return { reviewRequired, requireProof: reviewRequired && (config?.requireProof ?? false) };
+  const config = await readSettings(db);
+  const reviewRequired = !(config?.autoApprovePartners ?? false);
+  return {
+    reviewRequired,
+    requireProof: reviewRequired && (config?.requirePartnerProof ?? false),
+  };
 }
 
 /**
@@ -424,6 +431,15 @@ export function getAdminOnboardingStatus(
 
 const onboardingSlot = requestSlot<AdminOnboardingStatus>();
 const storedOnboardingSlot = requestSlot<AdminOnboardingStatus>();
+
+/**
+ * Whether a billing provider is ready to record commissions: the onboarding status's
+ * `billingDone`, without the rest of the status.
+ */
+export async function isBillingReady(db: Database, env?: BillingStatusEnv): Promise<boolean> {
+  const connections = await readBillingConnections(db, env ?? null);
+  return billingConnectors().some((connector) => isReady(connections[connector.id]));
+}
 
 async function loadAdminOnboardingStatus(
   db: Database,
@@ -537,7 +553,7 @@ export async function getPartnerOnboardingStatus(
     getPartnerProfile(db, userId),
     partnersForUser(db, userId),
     getPayeeDetails(db, authSecret, userId),
-    db.select().from(programs).orderBy(asc(programs.createdAt)),
+    programStates(db),
     partnerReviewRules(db),
   ]);
   const { reviewRequired, requireProof } = rules;

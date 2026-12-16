@@ -1,9 +1,9 @@
 import { isProgramOpen } from "@betterrewards/core";
 import { and, inArray, sql } from "drizzle-orm";
 import type { Database } from "../db/index";
-import { payouts, programs, settings } from "../db/schema/index";
+import { payouts, settings } from "../db/schema/index";
 import { balances } from "./ledger";
-import { partnersForUser } from "./queries";
+import { partnersForUser, programStates } from "./queries";
 
 // Badges in the partner portal's sidebar, the partner-side counterpart of the admin's
 // pending-partner and payout badges.
@@ -31,7 +31,7 @@ export async function partnerNavCounts(db: Database, userId: string, now = new D
   );
   const partnerIds = paying.map((row) => row.partner.id);
   const [allPrograms, [config], processingRows, balanceRows] = await Promise.all([
-    db.select({ id: programs.id, status: programs.status, endsAt: programs.endsAt }).from(programs),
+    programStates(db),
     db.select({ payoutMinimums: settings.payoutMinimums }).from(settings),
     partnerIds.length
       ? db
