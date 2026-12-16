@@ -38,6 +38,23 @@ export function createDatabase(
   return drizzle({ client: pool, schema });
 }
 
+/**
+ * Opens the pool's free connections at once and returns them idle. A request's pool opens a
+ * connection only when a query needs one, so the session lookup's handshake and the handshakes of
+ * the queries after it come one after another; started together they overlap. A failed connect
+ * is left to the query that needs the connection to report.
+ */
+export function warmPool(db: Database): void {
+  const pool = db.$client;
+  const free = (pool.options.max ?? 10) - pool.totalCount;
+  for (let i = 0; i < free; i++) {
+    pool.connect().then(
+      (client) => client.release(),
+      () => undefined,
+    );
+  }
+}
+
 export async function closeDatabase(db: Database): Promise<void> {
   await db.$client.end();
 }

@@ -1,6 +1,8 @@
 import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
 import { getRequestIP } from "@tanstack/react-start/server";
+import { getSessionCookie } from "better-auth/cookies";
 import { getContext } from "./server/context";
+import { warmPool } from "./server/db/index";
 import { isServerless, onVercel, trackQueuedJobs, usesInlineJobs } from "./server/runtime";
 import { securityHeaderDefaults, withSecurityHeaders } from "./server/security-headers";
 import { handleTrackingHost } from "./server/tracking/redirect";
@@ -14,6 +16,17 @@ const databaseReady = createMiddleware().server(async ({ request, next }) => {
     const { ensureDatabaseReady } = await import("./server/db/setup");
     const { db, env } = getContext();
     await ensureDatabaseReady(db, env.DATABASE_URL);
+  }
+  return next();
+});
+
+// Serverless pools are small and new per request (Cloudflare) or instance (Vercel), and the
+// database is a network away: a signed-in page load fans out into parallel reads right after the
+// session lookup, so its connections are opened together up front instead of one handshake after
+// another. Anonymous requests (short links, the join page, webhooks) keep opening them on demand.
+const warmDatabase = createMiddleware().server(async ({ request, next }) => {
+  if (isServerless() && request.method === "GET" && getSessionCookie(request)) {
+    warmPool(getContext().db);
   }
   return next();
 });
@@ -74,6 +87,7 @@ const PUBLIC_PREFIXES = ["/api/webhooks/", "/api/track/", "/api/network/sso", "/
 export const startInstance = createStart(() => ({
   requestMiddleware: [
     databaseReady,
+    warmDatabase,
     securityHeaders,
     afterResponseJobs,
     trackingHost,
