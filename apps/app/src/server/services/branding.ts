@@ -126,7 +126,7 @@ export async function uploadBrandLogo(
   }
   const hash = createHash("sha256").update(input.bytes).digest("hex").slice(0, 12);
   const logoUrl = buildBrandLogoUrl(input.appUrl, hash);
-  const dataBase64 = Buffer.from(input.bytes).toString("base64");
+  const data = Buffer.from(input.bytes);
   const now = new Date();
 
   await db.transaction(async (tx) => {
@@ -137,7 +137,7 @@ export async function uploadBrandLogo(
         mimeType: detectedMime,
         sizeBytes: input.bytes.byteLength,
         hash,
-        dataBase64,
+        data,
         updatedAt: now,
       })
       .onConflictDoUpdate({
@@ -146,7 +146,7 @@ export async function uploadBrandLogo(
           mimeType: detectedMime,
           sizeBytes: input.bytes.byteLength,
           hash,
-          dataBase64,
+          data,
           updatedAt: now,
         },
       });

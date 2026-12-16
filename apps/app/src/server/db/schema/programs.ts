@@ -12,7 +12,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { AppStoreListing } from "../../../lib/store-listings";
-import { createdAt, timestamptz, updatedAt } from "./columns";
+import { bytea, createdAt, timestamptz, updatedAt } from "./columns";
 
 /** Instance-wide settings: exactly one row (id = 1). */
 /** The test device's binding for the mobile install check (`settings.install_check_binding`). */
@@ -131,7 +131,7 @@ export const brandLogos = pgTable(
     mimeType: text("mime_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
     hash: text("hash").notNull(),
-    dataBase64: text("data_base64").notNull(),
+    data: bytea("data").notNull(),
     updatedAt: updatedAt(),
   },
   (table) => [

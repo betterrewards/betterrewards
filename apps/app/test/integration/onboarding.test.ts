@@ -18,6 +18,7 @@ import {
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { deleteAccount, exportAccountData } from "~/server/services/account";
+import { getBrandLogo, uploadBrandLogo } from "~/server/services/branding";
 import {
   installCheckClickId,
   recordAttributionCheck,
@@ -95,6 +96,17 @@ describe("product and partner onboarding flows", () => {
 
   afterAll(async () => {
     await drop?.();
+  });
+
+  it("keeps an uploaded logo byte for byte", async () => {
+    await uploadBrandLogo(db, {
+      appUrl: "https://rewards.acme.test",
+      actorUserId: "usr_owner",
+      mimeType: "image/png",
+      bytes: SAMPLE_PNG,
+    });
+    const logo = await getBrandLogo(db);
+    expect(new Uint8Array(logo?.data ?? [])).toEqual(SAMPLE_PNG);
   });
 
   /** Brand + first program + completed admin onboarding, as the blocks-completing test leaves it. */
@@ -443,6 +455,8 @@ describe("product and partner onboarding flows", () => {
       bytes: SAMPLE_PNG,
     });
     expect(uploaded.fileName).toBe("youtube-studio.png");
+    const stored = await getPartnerProofFile(db, uploaded.id);
+    expect(new Uint8Array(stored?.data ?? [])).toEqual(SAMPLE_PNG);
 
     const afterProfile = await getPartnerOnboardingStatus(db, SECRET, "usr_creator");
     expect(afterProfile).toMatchObject({

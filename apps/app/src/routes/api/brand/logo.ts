@@ -26,7 +26,7 @@ export const Route = createFileRoute("/api/brand/logo")({
           });
         }
 
-        const bytes = Buffer.from(logo.dataBase64, "base64");
+        const bytes = logo.data;
         return new Response(bytes, {
           headers: {
             "content-type": logo.mimeType,

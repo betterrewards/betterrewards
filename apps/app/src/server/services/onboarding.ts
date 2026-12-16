@@ -265,7 +265,7 @@ export async function uploadPartnerProofFile(
       fileName,
       mimeType: detectedMime,
       sizeBytes: input.bytes.byteLength,
-      dataBase64: Buffer.from(input.bytes).toString("base64"),
+      data: Buffer.from(input.bytes),
     })
     .returning({
       id: partnerProofFiles.id,

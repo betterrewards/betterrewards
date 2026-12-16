@@ -16,7 +16,7 @@ export const Route = createFileRoute("/api/partner-proofs/$id")({
         if (user.role === "partner" && file.userId !== user.id) {
           return errorResponse(403, "forbidden", "Access denied");
         }
-        const bytes = Buffer.from(file.dataBase64, "base64");
+        const bytes = file.data;
         const safeName = file.fileName.replace(/["\\\r\n]/g, "_");
         return new Response(bytes, {
           headers: {

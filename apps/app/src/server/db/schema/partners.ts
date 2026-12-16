@@ -12,7 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AudienceSize, PartnerChannel, PartnerProofLink } from "../../../lib/onboarding";
 import { users } from "./auth";
-import { createdAt, timestamptz, updatedAt } from "./columns";
+import { bytea, createdAt, timestamptz, updatedAt } from "./columns";
 import { durationKind, programs, rateType } from "./programs";
 
 export const partnerStatus = pgEnum("partner_status", [
@@ -129,7 +129,7 @@ export const partnerProofFiles = pgTable(
     fileName: text("file_name").notNull(),
     mimeType: text("mime_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
-    dataBase64: text("data_base64").notNull(),
+    data: bytea("data").notNull(),
     createdAt: createdAt(),
   },
   (table) => [index("partner_proof_files_user_id_idx").on(table.userId)],
