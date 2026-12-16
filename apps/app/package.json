@@ -23,6 +23,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "db:custom": "drizzle-kit generate --custom",
+    "db:snapshot": "tsx scripts/db-snapshot.ts",
     "seed": "tsx scripts/seed.ts",
     "demo": "tsx scripts/demo.ts"
   },
