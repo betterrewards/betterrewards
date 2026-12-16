@@ -32,9 +32,12 @@ const warmDatabase = createMiddleware().server(async ({ request, next }) => {
   return next();
 });
 
-// A GET request's guards and loaders share what they read (server/request-cache.ts).
+// A page load's guards and loaders share what they read (server/request-cache.ts). API routes
+// (webhooks, tracking, cron) read and write as they go, so they read afresh.
 const requestCache = createMiddleware().server(({ request, next }) =>
-  request.method === "GET" ? withRequestCache(() => next()) : next(),
+  request.method === "GET" && !new URL(request.url).pathname.startsWith("/api/")
+    ? withRequestCache(() => next())
+    : next(),
 );
 
 // Without a polling worker (Vercel, or Docker with JOBS_MODE=inline): jobs a request queued

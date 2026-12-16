@@ -16,7 +16,6 @@ import { type JobSender, QUEUES } from "../queue";
 import { payeeDetailsByUser } from "./payees";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
-import { oncePerRequest, requestSlot } from "../request-cache";
 import { readSettings } from "./settings";
 import { enqueueWebhookEvent } from "./webhooks";
 
@@ -58,14 +57,7 @@ async function payableMembers(db: Executor, partnerIds: string[]) {
 }
 
 /** What the next batch would contain, and who is held back and why. */
-export function payoutPreview(db: Database) {
-  // Once per GET request: the admin menu counts the partners ready, the overview shows them.
-  return oncePerRequest(payoutPreviewSlot, () => loadPayoutPreview(db));
-}
-
-const payoutPreviewSlot = requestSlot<Awaited<ReturnType<typeof loadPayoutPreview>>>();
-
-async function loadPayoutPreview(db: Database) {
+export async function payoutPreview(db: Database) {
   const [config, entries] = await Promise.all([readSettings(db), payableEntries(db)]);
   const plan = buildPayoutBatch({
     entries,
@@ -103,6 +95,38 @@ async function loadPayoutPreview(db: Database) {
     belowMinimum: plan.carriedOver.filter((row) => row.reason === "below_minimum").map(describe),
     payoutDay: config?.payoutDay ?? null,
   };
+}
+
+/**
+ * How many payouts the next batch would hold, one per partner and currency: the admin menu's
+ * count. The length of payoutPreview's `ready`, from balances summed in the database instead of
+ * every entry and the people behind them.
+ */
+export async function countReadyPayouts(db: Database): Promise<number> {
+  const [config, balances] = await Promise.all([
+    readSettings(db),
+    db
+      .select({
+        partnerId: commissionEntries.partnerId,
+        currency: commissionEntries.currency,
+        amount: sql<number>`sum(${commissionEntries.amount})`.mapWith(Number),
+        // As payableMembers: a payout method, or an external id the owner's system pays by.
+        payable: sql<boolean>`bool_or(${payeeDetails.method} is not null or ${partners.externalId} is not null)`,
+      })
+      .from(commissionEntries)
+      .leftJoin(payoutItems, eq(payoutItems.entryId, commissionEntries.id))
+      .innerJoin(partners, eq(partners.id, commissionEntries.partnerId))
+      .leftJoin(payeeDetails, eq(payeeDetails.userId, partners.userId))
+      .where(and(eq(commissionEntries.state, "approved"), isNull(payoutItems.entryId)))
+      .groupBy(commissionEntries.partnerId, commissionEntries.currency),
+  ]);
+  const payable = new Set(balances.filter((row) => row.payable).map((row) => row.partnerId));
+  // The batch rules decide, with each balance standing in for its entries.
+  const plan = buildPayoutBatch({
+    entries: balances.map((row) => ({ ...row, id: `${row.partnerId}:${row.currency}` })),
+    minimumByCurrency: config?.payoutMinimums ?? {},
+  });
+  return plan.payouts.filter((row) => payable.has(row.partnerId)).length;
 }
 
 /** Tells partners held out of a batch that a payout method is all they need. */

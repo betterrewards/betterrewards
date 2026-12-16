@@ -25,9 +25,7 @@ export class HttpError extends Error {
  * a page load's guard and each of its loaders ask.
  */
 export async function currentUser(): Promise<SessionUser | null> {
-  const session = await oncePerRequest(sessionSlot, () =>
-    getContext().auth.api.getSession({ headers: getRequestHeaders() }),
-  );
+  const session = await currentSession();
   if (!session) return null;
   const role: unknown = "role" in session.user ? session.user.role : undefined;
   return {
@@ -36,6 +34,19 @@ export async function currentUser(): Promise<SessionUser | null> {
     name: session.user.name,
     role: isRole(role) ? role : "partner",
   };
+}
+
+/** The language the signed-in user last used the app in, as stored; null when none is. */
+export async function storedUserLocale(): Promise<string | null> {
+  const session = await currentSession();
+  const locale: unknown = session && "locale" in session.user ? session.user.locale : null;
+  return typeof locale === "string" ? locale : null;
+}
+
+function currentSession(): Promise<Session> {
+  return oncePerRequest(sessionSlot, () =>
+    getContext().auth.api.getSession({ headers: getRequestHeaders() }),
+  );
 }
 
 export async function requireUser(): Promise<SessionUser> {

@@ -3,6 +3,7 @@ import { sealSecret, unsealSecret } from "./crypto";
 import type { Database } from "./db/index";
 import { billingProviderConfigs, payoutProviderConfigs } from "./db/schema/index";
 import type { Env } from "./env";
+import { forgetRequestLoad, oncePerRequest, type RequestSlot, requestSlot } from "./request-cache";
 import { recordAudit } from "./services/audit";
 import { ServiceError } from "./services/errors";
 
@@ -76,6 +77,38 @@ export type ProviderConfigStore = {
   remove(db: Database, actorUserId: string): Promise<void>;
 };
 
+type StoredRow = {
+  provider: string;
+  enabled: boolean;
+  mode: string;
+  config: Record<string, unknown>;
+  secretsEncrypted: string | null;
+};
+
+const storedRowSlots: Record<ProviderKind, RequestSlot<StoredRow[]>> = {
+  billing: requestSlot(),
+  payout: requestSlot(),
+};
+
+/**
+ * Every stored provider of a kind, a row or two each: read together and once per page load, which
+ * asks for all of them (the onboarding status and the admin menu check each billing provider).
+ */
+function storedRows(db: Database, kind: ProviderKind): Promise<StoredRow[]> {
+  const { table } = KINDS[kind];
+  return oncePerRequest(storedRowSlots[kind], () =>
+    db
+      .select({
+        provider: table.provider,
+        enabled: table.enabled,
+        mode: table.mode,
+        config: table.config,
+        secretsEncrypted: table.secretsEncrypted,
+      })
+      .from(table),
+  );
+}
+
 type ProviderName<K extends ProviderKind> = (typeof KINDS)[K]["table"]["$inferInsert"]["provider"];
 
 /** The stored settings of one provider, e.g. `providerConfigStore("billing", "app_store")`. */
@@ -88,7 +121,7 @@ export function providerConfigStore<K extends ProviderKind>(
 
   return {
     async read(db, env) {
-      const [row] = await db.select().from(table).where(eq(table.provider, name));
+      const row = (await storedRows(db, kind)).find((stored) => stored.provider === name);
       if (!row) return null;
       const opened = openSecrets(env, purpose, row.secretsEncrypted);
       return {
@@ -102,15 +135,7 @@ export function providerConfigStore<K extends ProviderKind>(
     },
 
     async readState(db) {
-      const [row] = await db
-        .select({
-          enabled: table.enabled,
-          mode: table.mode,
-          config: table.config,
-          secretsEncrypted: table.secretsEncrypted,
-        })
-        .from(table)
-        .where(eq(table.provider, name));
+      const row = (await storedRows(db, kind)).find((stored) => stored.provider === name);
       return row
         ? {
             enabled: row.enabled,
@@ -141,6 +166,7 @@ export function providerConfigStore<K extends ProviderKind>(
         .insert(table)
         .values({ provider: name, ...values })
         .onConflictDoUpdate({ target: table.provider, set: { ...values, updatedAt: new Date() } });
+      forgetRequestLoad(storedRowSlots[kind]);
       await recordAudit(db, {
         type: `${subjectType}.updated`,
         actorUserId: input.actorUserId,
@@ -157,6 +183,7 @@ export function providerConfigStore<K extends ProviderKind>(
           .update(table)
           .set({ config: { ...existing.config, ...patch }, updatedAt: now })
           .where(eq(table.provider, name));
+        forgetRequestLoad(storedRowSlots[kind]);
         return;
       }
       await db
@@ -169,10 +196,12 @@ export function providerConfigStore<K extends ProviderKind>(
           secretsEncrypted: null,
         })
         .onConflictDoNothing({ target: table.provider });
+      forgetRequestLoad(storedRowSlots[kind]);
     },
 
     async remove(db, actorUserId) {
       await db.delete(table).where(eq(table.provider, name));
+      forgetRequestLoad(storedRowSlots[kind]);
       await recordAudit(db, {
         type: `${subjectType}.disconnected`,
         actorUserId,

@@ -72,6 +72,9 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
     user: {
       additionalFields: {
         role: { type: "string", required: false, defaultValue: "partner", input: false },
+        // The language they last used the app in (emails follow it); read with the session so a
+        // page load writes it only when it changed.
+        locale: { type: "string", required: false, input: false },
       },
     },
     rateLimit: { enabled: true, storage: "database", window: 60, max: 30 },

@@ -6,8 +6,10 @@ import { AsyncLocalStorage } from "node:async_hooks";
  * it needs; the admin layout and the overview, say, both need the onboarding status and the
  * settings row. Within one request those reads give the same answer, so they are made once.
  *
- * Only GET requests get a cache (see start.ts): they do not write what they read, while a POST
- * may read again after its own write. Outside a request (jobs, scripts, tests) every read loads.
+ * Only page loads get a cache: GET requests outside /api/ (see start.ts). They do not write what
+ * they read, while a POST may read again after its own write; the few writes a page load makes
+ * forget what they change (forgetRequestLoad). Outside a request (jobs, scripts, tests) every
+ * read loads.
  */
 const storage = new AsyncLocalStorage<object>();
 
@@ -15,11 +17,25 @@ export function withRequestCache<T>(fn: () => T): T {
   return storage.run({}, fn);
 }
 
+/**
+ * Runs `fn`, and everything it starts, outside the current request's cache: for work that outlives
+ * the request (jobs after the response, timers) and reads what it or others write meanwhile.
+ */
+export function outsideRequestCache<T>(fn: () => T): T {
+  return storage.exit(fn);
+}
+
 /** Where one read keeps its result, per request. Make one per read, at module level. */
 export type RequestSlot<T> = { readonly loads: WeakMap<object, Promise<T>> };
 
 export function requestSlot<T>(): RequestSlot<T> {
   return { loads: new WeakMap() };
+}
+
+/** Drops what `slot` holds for the current request, after a write that changes it. */
+export function forgetRequestLoad<T>(slot: RequestSlot<T>): void {
+  const request = storage.getStore();
+  if (request) slot.loads.delete(request);
 }
 
 /**

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { oncePerRequest, requestSlot, withRequestCache } from "~/server/request-cache";
+import {
+  forgetRequestLoad,
+  oncePerRequest,
+  outsideRequestCache,
+  requestSlot,
+  withRequestCache,
+} from "~/server/request-cache";
 
 describe("oncePerRequest", () => {
   it("loads once within a request, again in the next one", async () => {
@@ -56,5 +62,41 @@ describe("oncePerRequest", () => {
       return oncePerRequest(slot, async () => "back");
     });
     expect(result).toBe("back");
+  });
+
+  it("reads again after a write forgets what it changed", async () => {
+    const slot = requestSlot<number>();
+    let stored = 1;
+    const read = () => oncePerRequest(slot, async () => stored);
+    const results = await withRequestCache(async () => {
+      const before = await read();
+      stored = 2;
+      const stale = await read();
+      forgetRequestLoad(slot);
+      return [before, stale, await read()];
+    });
+    expect(results).toEqual([1, 1, 2]);
+  });
+
+  it("leaves work a request starts, and its timers, out of the request's cache", async () => {
+    const slot = requestSlot<number>();
+    let loads = 0;
+    const read = () => oncePerRequest(slot, async () => (loads += 1));
+    const later = await withRequestCache(async () => {
+      await read();
+      // Like the inline job scheduler: a timer the first request happens to start.
+      const timer = outsideRequestCache(
+        () =>
+          new Promise<number[]>((resolve) =>
+            setTimeout(() => void Promise.all([read(), read()]).then(resolve), 1),
+          ),
+      );
+      const job = await outsideRequestCache(() => Promise.all([read(), read()]));
+      return [job, await timer];
+    });
+    expect(later).toEqual([
+      [2, 3],
+      [4, 5],
+    ]);
   });
 });

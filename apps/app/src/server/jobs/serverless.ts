@@ -2,6 +2,7 @@ import { billingConnectors } from "../billing/connectors";
 import { getContext } from "../context";
 import { ensureDatabaseReady } from "../db/setup";
 import { type JobSender, type QueueName, withBoss } from "../queue";
+import { outsideRequestCache } from "../request-cache";
 import { platformFetch } from "../url-safety";
 import { cronMatches, parseCron } from "./cron";
 import { tickSchedules } from "./cron-endpoint";
@@ -28,30 +29,34 @@ export async function workQueues(options: {
   appUrl?: string;
 }): Promise<TickResult> {
   const ctx = getContext();
-  return withBoss(ctx.env.DATABASE_URL, async (boss) => {
-    const jobs: JobSender = {
-      send: (name, data, sendOptions) => boss.send(name, data, sendOptions ?? {}),
-    };
-    const deps: JobDeps = {
-      db: ctx.db,
-      jobs,
-      authSecret: ctx.env.AUTH_SECRET,
-      fetch: platformFetch,
-      now: () => new Date(),
-      network: ctx.network,
-      mailer: ctx.mailer,
-      appUrl: options.appUrl ?? ctx.env.APP_URL,
-      env: ctx.env,
-    };
-    return runTick(boss, createJobHandlers(deps), {
-      now: options.now,
-      schedules: options.schedules,
-      since: options.since,
-      queues: options.queues,
-      supervise: options.supervise,
-      deadline: Date.now() + options.budgetMs,
-    });
-  });
+  // A request may start this (after its response, or a cron call); jobs read what they write, so
+  // never through the request's cache (request-cache.ts).
+  return outsideRequestCache(() =>
+    withBoss(ctx.env.DATABASE_URL, async (boss) => {
+      const jobs: JobSender = {
+        send: (name, data, sendOptions) => boss.send(name, data, sendOptions ?? {}),
+      };
+      const deps: JobDeps = {
+        db: ctx.db,
+        jobs,
+        authSecret: ctx.env.AUTH_SECRET,
+        fetch: platformFetch,
+        now: () => new Date(),
+        network: ctx.network,
+        mailer: ctx.mailer,
+        appUrl: options.appUrl ?? ctx.env.APP_URL,
+        env: ctx.env,
+      };
+      return runTick(boss, createJobHandlers(deps), {
+        now: options.now,
+        schedules: options.schedules,
+        since: options.since,
+        queues: options.queues,
+        supervise: options.supervise,
+        deadline: Date.now() + options.budgetMs,
+      });
+    }),
+  );
 }
 
 /** The cron tick: queue what fell due since the previous tick, then work every queue. */
@@ -166,7 +171,8 @@ export function ensureInlineTickScheduler(): void {
     }, delay);
     inlineSchedulerTimer.unref();
   };
-  scheduleNext();
+  // The first request starts the timer; its ticks must not share that request's cache.
+  outsideRequestCache(scheduleNext);
 }
 
 /** Stops the inline scheduler (tests / graceful shutdown). */

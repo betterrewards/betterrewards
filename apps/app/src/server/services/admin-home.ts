@@ -5,7 +5,7 @@ import { adminChecklist } from "./insights";
 import { getJobsHealth } from "./jobs-health";
 import { networkInUse } from "./network";
 import { getAdminOnboardingStatus } from "./onboarding";
-import { payoutPreview } from "./payouts";
+import { countReadyPayouts, payoutPreview } from "./payouts";
 import {
   adminOverview,
   countPendingNetworkApplications,
@@ -18,11 +18,11 @@ import {
 
 /** What the admin menu needs: which optional pages to show and what waits for action. */
 export async function adminMenu(db: Database, env: Env) {
-  const [partnerCounts, networkApplications, network, preview, unpaid, status] = await Promise.all([
+  const [partnerCounts, networkApplications, network, ready, unpaid, status] = await Promise.all([
     partnerStatusCounts(db),
     countPendingNetworkApplications(db),
     networkInUse(db, env),
-    payoutPreview(db),
+    countReadyPayouts(db),
     countUnpaidPayouts(db),
     getAdminOnboardingStatus(db, env),
   ]);
@@ -35,7 +35,7 @@ export async function adminMenu(db: Database, env: Env) {
     pendingPartners: partnerCounts.pending,
     networkApplications,
     // Partners ready for a new batch, plus batch payouts not yet marked paid.
-    payoutsToAct: preview.ready.length + unpaid,
+    payoutsToAct: ready + unpaid,
   };
 }
 

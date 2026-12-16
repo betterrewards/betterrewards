@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getCookie } from "@tanstack/react-start/server";
 import type { SessionUser } from "../auth/auth";
-import { currentUser } from "../auth/session.server";
+import { currentUser, storedUserLocale } from "../auth/session.server";
 import { getContext } from "../context";
 import { unsealSecret } from "../crypto";
 import { getBranding } from "../services/branding";
@@ -24,11 +24,15 @@ export const getViewer = createServerFn({ method: "GET" }).handler(() =>
  */
 async function withViewer<T>(read: (user: SessionUser | null) => Promise<T>): Promise<T> {
   const user = await currentUser();
-  const [result] = await Promise.all([
-    read(user),
-    user ? rememberUserLocale(getContext().db, user.id, readLocale()) : undefined,
-  ]);
+  const [result] = await Promise.all([read(user), user ? rememberLocale(user) : undefined]);
   return result;
+}
+
+async function rememberLocale(user: SessionUser) {
+  const locale = readLocale();
+  // The session read the stored one: most page loads have nothing to write.
+  if ((await storedUserLocale()) === locale) return;
+  await rememberUserLocale(getContext().db, user.id, locale);
 }
 
 /** For the admin layout, on entering it: who may stay, and the sidebar (services/shell.ts). */
