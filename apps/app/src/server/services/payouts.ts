@@ -16,6 +16,8 @@ import { type JobSender, QUEUES } from "../queue";
 import { payeeDetailsByUser } from "./payees";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
+import { oncePerRequest, requestSlot } from "../request-cache";
+import { readSettings } from "./settings";
 import { enqueueWebhookEvent } from "./webhooks";
 
 /** Approved entries not already in a live payout. */
@@ -56,9 +58,15 @@ async function payableMembers(db: Executor, partnerIds: string[]) {
 }
 
 /** What the next batch would contain, and who is held back and why. */
-export async function payoutPreview(db: Database) {
-  const [config] = await db.select().from(settings);
-  const entries = await payableEntries(db);
+export function payoutPreview(db: Database) {
+  // Once per GET request: the admin menu counts the partners ready, the overview shows them.
+  return oncePerRequest(payoutPreviewSlot, () => loadPayoutPreview(db));
+}
+
+const payoutPreviewSlot = requestSlot<Awaited<ReturnType<typeof loadPayoutPreview>>>();
+
+async function loadPayoutPreview(db: Database) {
+  const [config, entries] = await Promise.all([readSettings(db), payableEntries(db)]);
   const plan = buildPayoutBatch({
     entries,
     minimumByCurrency: config?.payoutMinimums ?? {},

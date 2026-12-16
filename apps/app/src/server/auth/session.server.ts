@@ -1,6 +1,10 @@
 import { getRequestHeaders } from "@tanstack/react-start/server";
 import { getContext } from "../context";
+import { oncePerRequest, requestSlot } from "../request-cache";
 import type { Role, SessionUser } from "./auth";
+
+type Session = Awaited<ReturnType<ReturnType<typeof getContext>["auth"]["api"]["getSession"]>>;
+const sessionSlot = requestSlot<Session>();
 
 const isRole = (value: unknown): value is Role =>
   value === "owner" || value === "admin" || value === "partner";
@@ -15,9 +19,14 @@ export class HttpError extends Error {
   }
 }
 
-/** The signed-in user for the current request, or null. Server-only. */
+/**
+ * The signed-in user for the current request, or null. Server-only. Looked up once per request:
+ * a page load's guard and each of its loaders ask.
+ */
 export async function currentUser(): Promise<SessionUser | null> {
-  const session = await getContext().auth.api.getSession({ headers: getRequestHeaders() });
+  const session = await oncePerRequest(sessionSlot, () =>
+    getContext().auth.api.getSession({ headers: getRequestHeaders() }),
+  );
   if (!session) return null;
   const role: unknown = "role" in session.user ? session.user.role : undefined;
   return {

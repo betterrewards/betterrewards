@@ -57,25 +57,10 @@ const byBusiness = <T extends Counters>(rows: T[]) =>
     (a, b) => b.conversions - a.conversions || b.customers - a.customers || b.clicks - a.clicks,
   );
 
-/**
- * `partnerIds` limits the report to those memberships (the portal); `programId` to one program.
- * Void commissions are left out, like everywhere else money is summed.
- */
-export async function analyticsReport(
-  db: Database,
-  input: {
-    days: AnalyticsDays;
-    now: Date;
-    partnerIds?: readonly string[];
-    programId?: string;
-    /** Read from the settings when left out. */
-    report?: ReportCurrency;
-  },
-) {
-  const from = new Date(input.now.getTime() - (input.days - 1) * DAY);
-  const report = input.report ?? (await readReportCurrency(db, { now: input.now }));
-  /** Revenue and commission in the report currency, beside the per-currency rows. */
-  const withTotal = <T extends Counters>(row: T) => ({
+/** Revenue and commission in the report currency, beside the per-currency rows. */
+export const withReportTotal =
+  (report: ReportCurrency) =>
+  <T extends Counters>(row: T) => ({
     ...row,
     total: {
       revenue: inReportCurrency(
@@ -88,7 +73,12 @@ export async function analyticsReport(
       ),
     },
   });
-  const members = await db
+
+type Range = { from: Date; now: Date };
+
+/** Memberships with their program, all of them or those `partnerIds` / `programId` name. */
+function memberships(db: Database, input: { partnerIds?: readonly string[]; programId?: string }) {
+  return db
     .select({
       id: partners.id,
       name: partners.name,
@@ -103,27 +93,18 @@ export async function analyticsReport(
         input.programId ? eq(programs.id, input.programId) : undefined,
       ),
     );
-  const ids = members.map((member) => member.id);
-  const analytics = createPostgresAnalyticsStore(db);
-  const range = { from, to: input.now, partnerIds: ids };
-  if (ids.length === 0) {
-    return {
-      from,
-      to: input.now,
-      days: input.days,
-      reportCurrency: reportCurrencyLabel(report),
-      totals: withTotal(emptyCounters()),
-      daily: await analytics.dailyClicks(range),
-      byProgram: [],
-      byPartner: [],
-      referrers: [],
-      channels: [],
-    };
-  }
+}
 
-  const inRange = (column: typeof clicks.createdAt | typeof referrals.createdAt) =>
-    and(gte(column, from), lt(column, new Date(input.now.getTime() + 1)));
-  const [clickRows, customerRows, moneyRows, daily, referrers, channels] = await Promise.all([
+type Member = Awaited<ReturnType<typeof memberships>>[number];
+
+const inRange = (column: typeof clicks.createdAt | typeof referrals.createdAt, range: Range) =>
+  and(gte(column, range.from), lt(column, new Date(range.now.getTime() + 1)));
+
+/** Each member's clicks, customers, conversions and money in the range, in the members' order. */
+async function memberCounters(db: Database, members: Member[], range: Range) {
+  const ids = members.map((member) => member.id);
+  if (ids.length === 0) return [];
+  const [clickRows, customerRows, moneyRows] = await Promise.all([
     db
       .select({
         partnerId: clicks.partnerId,
@@ -132,13 +113,17 @@ export async function analyticsReport(
       })
       .from(clicks)
       .where(
-        and(inArray(clicks.partnerId, ids), inRange(clicks.createdAt), ne(clicks.source, "code")),
+        and(
+          inArray(clicks.partnerId, ids),
+          inRange(clicks.createdAt, range),
+          ne(clicks.source, "code"),
+        ),
       )
       .groupBy(clicks.partnerId),
     db
       .select({ partnerId: referrals.partnerId, customers: sql<number>`count(*)::int` })
       .from(referrals)
-      .where(and(inArray(referrals.partnerId, ids), inRange(referrals.createdAt)))
+      .where(and(inArray(referrals.partnerId, ids), inRange(referrals.createdAt, range)))
       .groupBy(referrals.partnerId),
     db
       .select({
@@ -157,32 +142,12 @@ export async function analyticsReport(
       .where(
         and(
           inArray(commissionEntries.partnerId, ids),
-          gte(commissionEntries.createdAt, from),
-          lt(commissionEntries.createdAt, new Date(input.now.getTime() + 1)),
+          gte(commissionEntries.createdAt, range.from),
+          lt(commissionEntries.createdAt, new Date(range.now.getTime() + 1)),
           sql`${commissionEntries.state} <> 'void'`,
         ),
       )
       .groupBy(commissionEntries.partnerId, commissionEntries.currency),
-    analytics.dailyClicks(range),
-    analytics.topReferrers(range, 10),
-    db
-      .select({
-        channel: sql<string>`${clicks.channel}`,
-        clicks: sql<number>`count(*)::int`,
-        visits: sql<number>`(count(*) filter (where not ${clicks.isBot}))::int`,
-      })
-      .from(clicks)
-      .where(
-        and(
-          inArray(clicks.partnerId, ids),
-          inRange(clicks.createdAt),
-          ne(clicks.source, "code"),
-          sql`${clicks.channel} is not null`,
-        ),
-      )
-      .groupBy(clicks.channel)
-      .orderBy(sql`count(*) desc`)
-      .limit(20),
   ]);
 
   const perPartner = new Map(ids.map((id) => [id, emptyCounters()]));
@@ -207,20 +172,100 @@ export async function analyticsReport(
       commission: row.commission,
     });
   }
+  return members.map((member) => ({
+    ...member,
+    ...(perPartner.get(member.id) ?? emptyCounters()),
+  }));
+}
+
+/**
+ * The overview's busiest partners in the range: those with clicks or customers, by conversions,
+ * then customers, then clicks. Totals in the report currency go on with `withReportTotal`.
+ */
+export async function topPartners(db: Database, range: Range, limit: number) {
+  const rows = await memberCounters(db, await memberships(db, {}), range);
+  return byBusiness(rows)
+    .filter((row) => row.clicks > 0 || row.customers > 0)
+    .slice(0, limit)
+    .map(({ programId: _programId, ...row }) => row);
+}
+
+/**
+ * `partnerIds` limits the report to those memberships (the portal); `programId` to one program.
+ * Void commissions are left out, like everywhere else money is summed.
+ */
+export async function analyticsReport(
+  db: Database,
+  input: {
+    days: AnalyticsDays;
+    now: Date;
+    partnerIds?: readonly string[];
+    programId?: string;
+    /** Read from the settings when left out. */
+    report?: ReportCurrency;
+  },
+) {
+  const from = new Date(input.now.getTime() - (input.days - 1) * DAY);
+  const range = { from, now: input.now };
+  const [report, members] = await Promise.all([
+    input.report ?? readReportCurrency(db, { now: input.now }),
+    memberships(db, input),
+  ]);
+  const withTotal = withReportTotal(report);
+  const ids = members.map((member) => member.id);
+  const analytics = createPostgresAnalyticsStore(db);
+  const clickRange = { from, to: input.now, partnerIds: ids };
+  if (ids.length === 0) {
+    return {
+      from,
+      to: input.now,
+      days: input.days,
+      reportCurrency: reportCurrencyLabel(report),
+      totals: withTotal(emptyCounters()),
+      daily: await analytics.dailyClicks(clickRange),
+      byProgram: [],
+      byPartner: [],
+      referrers: [],
+      channels: [],
+    };
+  }
+
+  const [counted, daily, referrers, channels] = await Promise.all([
+    memberCounters(db, members, range),
+    analytics.dailyClicks(clickRange),
+    analytics.topReferrers(clickRange, 10),
+    db
+      .select({
+        channel: sql<string>`${clicks.channel}`,
+        clicks: sql<number>`count(*)::int`,
+        visits: sql<number>`(count(*) filter (where not ${clicks.isBot}))::int`,
+      })
+      .from(clicks)
+      .where(
+        and(
+          inArray(clicks.partnerId, ids),
+          inRange(clicks.createdAt, range),
+          ne(clicks.source, "code"),
+          sql`${clicks.channel} is not null`,
+        ),
+      )
+      .groupBy(clicks.channel)
+      .orderBy(sql`count(*) desc`)
+      .limit(20),
+  ]);
 
   const totals = emptyCounters();
   const programsById = new Map<string, Counters & { id: string; name: string }>();
-  const byPartner = members.map((member) => {
-    const counters = perPartner.get(member.id) ?? emptyCounters();
+  const byPartner = counted.map(({ programId, programName, id, name, ...counters }) => {
     addCounters(totals, counters);
-    const program = programsById.get(member.programId) ?? {
-      id: member.programId,
-      name: member.programName,
+    const program = programsById.get(programId) ?? {
+      id: programId,
+      name: programName,
       ...emptyCounters(),
     };
     addCounters(program, counters);
-    programsById.set(member.programId, program);
-    return { id: member.id, name: member.name, programName: member.programName, ...counters };
+    programsById.set(programId, program);
+    return { id, name, programName, ...counters };
   });
 
   return {

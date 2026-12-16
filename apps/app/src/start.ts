@@ -3,6 +3,7 @@ import { getRequestIP } from "@tanstack/react-start/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { getContext } from "./server/context";
 import { warmPool } from "./server/db/index";
+import { withRequestCache } from "./server/request-cache";
 import { isServerless, onVercel, trackQueuedJobs, usesInlineJobs } from "./server/runtime";
 import { securityHeaderDefaults, withSecurityHeaders } from "./server/security-headers";
 import { handleTrackingHost } from "./server/tracking/redirect";
@@ -30,6 +31,11 @@ const warmDatabase = createMiddleware().server(async ({ request, next }) => {
   }
   return next();
 });
+
+// A GET request's guards and loaders share what they read (server/request-cache.ts).
+const requestCache = createMiddleware().server(({ request, next }) =>
+  request.method === "GET" ? withRequestCache(() => next()) : next(),
+);
 
 // Without a polling worker (Vercel, or Docker with JOBS_MODE=inline): jobs a request queued
 // (a Stripe event, a notification email) are worked off right after the response. On Vercel,
@@ -88,6 +94,7 @@ export const startInstance = createStart(() => ({
   requestMiddleware: [
     databaseReady,
     warmDatabase,
+    requestCache,
     securityHeaders,
     afterResponseJobs,
     trackingHost,

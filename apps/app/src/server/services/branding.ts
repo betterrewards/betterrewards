@@ -10,6 +10,7 @@ import type { Database } from "../db/index";
 import { brandLogos, settings } from "../db/schema/index";
 import { recordAudit } from "./audit";
 import { ServiceError } from "./errors";
+import { readSettings } from "./settings";
 
 // What partners see of the company running this instance.
 
@@ -17,7 +18,7 @@ export const termsVersion = (text: string) =>
   createHash("sha256").update(text).digest("hex").slice(0, 12);
 
 export async function getBranding(db: Database) {
-  const [row] = await db.select().from(settings);
+  const row = await readSettings(db);
   return {
     name: row?.businessName ?? "",
     logoUrl: row?.logoUrl ?? null,

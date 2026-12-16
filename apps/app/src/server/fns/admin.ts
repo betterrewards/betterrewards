@@ -9,15 +9,10 @@ import {
   analyticsPrograms,
   analyticsReport,
 } from "../services/analytics";
-import { adminChecklist, listAuditEvents, listConversions } from "../services/insights";
-import {
-  billingProviderInfo,
-  perBillingProvider,
-  primaryBillingProvider,
-} from "../../lib/billing-providers";
+import { adminHome, adminMenu } from "../services/admin-home";
+import { listAuditEvents, listConversions } from "../services/insights";
 import {
   promotionCodeIssuer,
-  readBillingConnections,
   resolveStoreApis,
   storeAppIdentifiers,
   storeConnections,
@@ -46,13 +41,12 @@ import { recordAudit } from "../services/audit";
 import { isOwnBrandLogoUrl } from "../services/branding";
 import { payeeCurrency, readDisplayCurrency } from "../services/exchange-rates";
 import { getPayeeDetails, payeeDetailsByUser } from "../services/payees";
-import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
-import { getJobsHealth } from "../services/jobs-health";
+import { getPartnerProfile } from "../services/onboarding";
 import { importStoreCatalog, listStoreProducts } from "../services/store-catalog";
 import { enqueueStoreOfferSync, listStoreOffers } from "../services/store-offers";
 import { installCheckCode } from "../services/install";
 import { invitePartners } from "../services/invites";
-import { enqueueNetworkSync, networkInUse } from "../services/network";
+import { enqueueNetworkSync } from "../services/network";
 import { notFound } from "@tanstack/react-router";
 import { ServiceError } from "../services/errors";
 import { approveEntryNow, voidEntry } from "../services/ledger";
@@ -81,11 +75,7 @@ import {
   updateProgram,
 } from "../services/programs";
 import {
-  adminOverview,
-  countActivePartners,
   countPendingNetworkApplications,
-  countPendingPartners,
-  countUnpaidPayouts,
   getSettings,
   listWebCatalog,
   listEntries,
@@ -160,37 +150,7 @@ const durationSchema = programInputSchema.shape.duration;
 export const getOverview = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
   const { db, env } = getContext();
-  const now = new Date();
-  const [overview, checklist, report, readiness, payoutStats, jobsHealth, connections] =
-    await Promise.all([
-      adminOverview(db, now),
-      adminChecklist(db),
-      analyticsReport(db, { days: 30, now }),
-      getAdminOnboardingStatus(db, env),
-      payoutPreview(db),
-      getJobsHealth(db),
-      readBillingConnections(db, env),
-    ]);
-  return {
-    ...overview,
-    jobsHealth,
-    payoutReadyCount: new Set(payoutStats.ready.map((row) => row.partnerId)).size,
-    payoutBlockedCount: new Set(payoutStats.missingMethod.map((row) => row.partnerId)).size,
-    checklist,
-    readiness: {
-      billingProviders: readiness.billingProviders,
-      billingDone: readiness.billingDone,
-      installDone: readiness.installDone,
-      attributionDone: readiness.attributionDone,
-      mobileEventsDone: readiness.mobileEventsDone,
-      launchReady: readiness.launchReady,
-    },
-    /** Saved and switched on (proven or not), per billing provider. */
-    billingConnected: perBillingProvider((provider) => connections[provider].connected),
-    topPartners: report.byPartner
-      .filter((partner) => partner.clicks > 0 || partner.customers > 0)
-      .slice(0, 5),
-  };
+  return adminHome(db, env, new Date());
 });
 
 // --- Partners ----------------------------------------------------------------------------------
@@ -515,27 +475,7 @@ export const approveEntryNowFn = createServerFn({ method: "POST" })
 export const getAdminNav = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
   const { db, env } = getContext();
-  const [activePartners, pendingPartners, networkApplications, network, preview, unpaid] =
-    await Promise.all([
-      countActivePartners(db),
-      countPendingPartners(db),
-      countPendingNetworkApplications(db),
-      networkInUse(db, env),
-      payoutPreview(db),
-      countUnpaidPayouts(db),
-    ]);
-  const status = await getAdminOnboardingStatus(db, env);
-  return {
-    // "Integrations" opens the provider the owner actually uses.
-    integrationsHome: billingProviderInfo(primaryBillingProvider(status.billingProviders))
-      .adminPath,
-    showNetwork: network || networkApplications > 0,
-    activePartners,
-    pendingPartners,
-    networkApplications,
-    // Partners ready for a new batch, plus batch payouts not yet marked paid.
-    payoutsToAct: preview.ready.length + unpaid,
-  };
+  return adminMenu(db, env);
 });
 
 export const getPayouts = createServerFn({ method: "GET" }).handler(async () => {

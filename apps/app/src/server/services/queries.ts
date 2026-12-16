@@ -1,7 +1,8 @@
 import { liveDiscountProgramIds } from "./discount-live";
 import { nextPayoutDate } from "@betterrewards/core";
-import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
+import { oncePerRequest, requestSlot } from "../request-cache";
 import type { Database } from "../db/index";
 import {
   commissionEntries,
@@ -32,7 +33,9 @@ import {
   reportCurrencyLabel,
   toReportCurrency,
 } from "./exchange-rates";
+import { topPartners, withReportTotal } from "./analytics";
 import { balances, notFullyReversed } from "./ledger";
+import { readSettings } from "./settings";
 import { overrideFromRow } from "./terms";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -45,10 +48,19 @@ function fillDays(days: string[], points: { day: string; value: number }[]) {
   return days.map((day) => ({ day, value: byDay.get(day) ?? 0 }));
 }
 
-/** Per-day, per-currency commission totals; void entries excluded (same rules as balances). */
-async function dailyLedger(db: Database, range: { from: Date; to?: Date }, partnerId?: string) {
-  return db
+/**
+ * Per-day, per-currency commission totals of the current period (from `since`) and the previous
+ * one (`previousSince` up to `previousTo`), read in one pass; void entries excluded (same rules
+ * as balances).
+ */
+async function ledgerWithPrevious(
+  db: Database,
+  range: { previousSince: Date; previousTo: Date; since: Date },
+  partnerId?: string,
+) {
+  const rows = await db
     .select({
+      current: sql<boolean>`${commissionEntries.createdAt} >= ${range.since}`,
       day: sql<string>`to_char(date_trunc('day', ${commissionEntries.createdAt} at time zone 'UTC'), 'YYYY-MM-DD')`,
       currency: commissionEntries.currency,
       earnings: sql<number>`coalesce(sum(${commissionEntries.amount}), 0)::bigint`.mapWith(Number),
@@ -60,16 +72,23 @@ async function dailyLedger(db: Database, range: { from: Date; to?: Date }, partn
     .from(commissionEntries)
     .where(
       and(
-        gte(commissionEntries.createdAt, range.from),
-        range.to ? sql`${commissionEntries.createdAt} < ${range.to}` : undefined,
+        gte(commissionEntries.createdAt, range.previousSince),
+        or(
+          lt(commissionEntries.createdAt, range.previousTo),
+          gte(commissionEntries.createdAt, range.since),
+        ),
         sql`${commissionEntries.state} <> 'void'`,
         partnerId ? eq(commissionEntries.partnerId, partnerId) : undefined,
       ),
     )
-    .groupBy(sql`1`, commissionEntries.currency);
+    .groupBy(sql`1`, sql`2`, commissionEntries.currency);
+  return {
+    ledger: rows.filter((row) => row.current),
+    previousLedger: rows.filter((row) => !row.current),
+  };
 }
 
-type LedgerRow = Awaited<ReturnType<typeof dailyLedger>>[number];
+type LedgerRow = Awaited<ReturnType<typeof ledgerWithPrevious>>["ledger"][number];
 
 /** A ledger field totalled in the report currency; amounts without a rate are listed apart. */
 const ledgerTotal = (report: ReportCurrency, rows: LedgerRow[], field: "revenue" | "earnings") =>
@@ -136,23 +155,49 @@ async function dailyReferrals(db: Database, from: Date, partnerId?: string) {
 const sumOf = <T>(rows: T[], pick: (row: T) => number) =>
   rows.reduce((total, row) => total + pick(row), 0);
 
-export function countPendingPartners(db: Database) {
-  return db.$count(partners, eq(partners.status, "pending"));
+/**
+ * Partners waiting for review and approved ones, in one read. Once per GET request: the admin
+ * menu, the overview and its checklist all show them.
+ */
+export function partnerStatusCounts(db: Database) {
+  return oncePerRequest(partnerStatusSlot, async () => {
+    const [row] = await db
+      .select({
+        pending: sql<number>`(count(*) filter (where ${partners.status} = 'pending'))::int`,
+        approved: sql<number>`(count(*) filter (where ${partners.status} = 'approved'))::int`,
+      })
+      .from(partners);
+    return { pending: row?.pending ?? 0, approved: row?.approved ?? 0 };
+  });
 }
 
-export function countActivePartners(db: Database) {
-  return db.$count(partners, eq(partners.status, "approved"));
+const partnerStatusSlot = requestSlot<{ pending: number; approved: number }>();
+
+/** Active programs. Once per GET request: the onboarding status and the checklist count them. */
+export function countActivePrograms(db: Database) {
+  return oncePerRequest(activeProgramsSlot, () =>
+    db.$count(programs, eq(programs.status, "active")),
+  );
 }
+
+const activeProgramsSlot = requestSlot<number>();
 
 /** Payouts in a batch that are not marked paid (or failed) yet. */
 export function countUnpaidPayouts(db: Database) {
   return db.$count(payouts, eq(payouts.status, "pending"));
 }
 
-/** Applications from the network, decided under Admin → Network. They have no partner row yet. */
+/**
+ * Applications from the network, decided under Admin → Network. They have no partner row yet.
+ * Once per GET request: the admin menu and the overview show them.
+ */
 export function countPendingNetworkApplications(db: Database) {
-  return db.$count(networkApplications, eq(networkApplications.status, "pending"));
+  return oncePerRequest(pendingApplicationsSlot, () =>
+    db.$count(networkApplications, eq(networkApplications.status, "pending")),
+  );
 }
+
+const pendingApplicationsSlot = requestSlot<number>();
 
 export async function adminOverview(db: Database, now: Date, report?: ReportCurrency) {
   const since = new Date(now.getTime() - 29 * DAY);
@@ -165,25 +210,24 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     totals,
     newReferrals,
     joinedPartners,
-    pendingPartners,
-    ledger,
+    partnerCounts,
+    { ledger, previousLedger },
     referralSeries,
     applications,
     activePrograms,
-    settingsRows,
-    previousLedger,
-    activePartners,
+    config,
     salesCount,
     pendingNetworkApplications,
     reportCurrency,
+    busiest,
   ] = await Promise.all([
     clicksWithPrevious(analytics, { previousSince, since, now }),
     analytics.topReferrers({ from: since, to: now }, 5),
     balances(db),
     db.$count(referrals, gte(referrals.createdAt, since)),
     db.$count(partners, and(eq(partners.status, "approved"), gte(partners.createdAt, since))),
-    db.$count(partners, eq(partners.status, "pending")),
-    dailyLedger(db, { from: since }),
+    partnerStatusCounts(db),
+    ledgerWithPrevious(db, { previousSince, previousTo, since }),
     dailyReferrals(db, since),
     db
       .select({
@@ -225,9 +269,7 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
       .from(programs)
       .where(eq(programs.status, "active"))
       .orderBy(asc(programs.createdAt)),
-    db.select().from(settings).limit(1),
-    dailyLedger(db, { from: previousSince, to: previousTo }),
-    db.$count(partners, eq(partners.status, "approved")),
+    readSettings(db),
     db.$count(
       commissionEntries,
       and(
@@ -239,9 +281,10 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     ),
     countPendingNetworkApplications(db),
     report ?? readReportCurrency(db, { now }),
+    topPartners(db, { from: since, now }, 5),
   ]);
   const days = daily.map((row) => row.day);
-  const payoutDay = settingsRows[0]?.payoutDay ?? null;
+  const payoutDay = config?.payoutDay ?? null;
   const owed = (state: "pending" | "approved" | "paid") =>
     inReportCurrency(
       reportCurrency,
@@ -255,8 +298,8 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     /** Everything owed to partners, by state, in the report currency. */
     owed: { pending: owed("pending"), approved: owed("approved"), paid: owed("paid") },
     sales30: salesCount,
-    activePartners,
-    autoApprove: settingsRows[0]?.autoApprovePartners ?? false,
+    activePartners: partnerCounts.approved,
+    autoApprove: config?.autoApprovePartners ?? false,
     payoutDay,
     nextPayoutOn: payoutDay ? nextPayoutDate(payoutDay, now) : null,
     daily,
@@ -270,9 +313,11 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     previousClicks: sumOf(previousDaily, (row) => row.clicks),
     newReferrals,
     joinedPartners,
-    pendingPartners,
+    pendingPartners: partnerCounts.pending,
     pendingNetworkApplications,
     applications,
+    /** Partners with clicks or customers in the period, busiest first. */
+    topPartners: busiest.map(withReportTotal(reportCurrency)),
     // The owner sees a discount nothing can give yet marked as not live (see discount-live).
     activePrograms: await (async () => {
       const live = await liveDiscountProgramIds(db, activePrograms);
@@ -283,8 +328,8 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
         }),
       );
     })(),
-    businessName: settingsRows[0]?.businessName ?? "",
-    payoutMinimums: settingsRows[0]?.payoutMinimums ?? {},
+    businessName: config?.businessName ?? "",
+    payoutMinimums: config?.payoutMinimums ?? {},
     periodFrom: since,
     periodTo: now,
   };
@@ -608,10 +653,9 @@ export async function portalOverview(
     codes,
     promos,
     payoutRows,
-    ledger,
-    previousLedger,
+    { ledger, previousLedger },
     referralSeries,
-    settingsRows,
+    config,
     reportCurrency,
   ] = await Promise.all([
     clicksWithPrevious(analytics, { previousSince, since, now, partnerId }),
@@ -649,10 +693,9 @@ export async function portalOverview(
       .where(eq(payouts.partnerId, partnerId))
       .orderBy(desc(payouts.createdAt))
       .limit(50),
-    dailyLedger(db, { from: since }, partnerId),
-    dailyLedger(db, { from: previousSince, to: previousTo }, partnerId),
+    ledgerWithPrevious(db, { previousSince, previousTo, since }, partnerId),
     dailyReferrals(db, since, partnerId),
-    db.select().from(settings).limit(1),
+    readSettings(db),
     report ?? readReportCurrency(db, { now }),
   ]);
   const days = daily.map((row) => row.day);
@@ -673,7 +716,7 @@ export async function portalOverview(
     codes: codes.map((row) => row.code),
     promotionCodes: promos,
     payouts: payoutRows,
-    payoutMinimums: settingsRows[0]?.payoutMinimums ?? {},
+    payoutMinimums: config?.payoutMinimums ?? {},
     periodFrom: since,
     periodTo: now,
     greeting:

@@ -5,9 +5,10 @@ import {
   type ExchangeRates,
   totalInCurrency,
 } from "@betterrewards/core";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import type { Database } from "../db/index";
-import { commissionEntries, exchangeRates, settings } from "../db/schema/index";
+import { commissionEntries, exchangeRates } from "../db/schema/index";
+import { readSettings } from "./settings";
 
 // Reference rates for showing reports in the owner's display currency. Nothing is converted for
 // commissions or payouts: those stay in the currency they were paid in.
@@ -67,10 +68,7 @@ export async function readDisplayCurrency(
   db: Database,
   options: { fetch?: typeof fetch; now?: Date; refresh?: boolean } = {},
 ): Promise<DisplayCurrency> {
-  const [row] = await db
-    .select({ displayCurrency: settings.displayCurrency })
-    .from(settings)
-    .where(eq(settings.id, 1));
+  const row = await readSettings(db);
   const currency = row?.displayCurrency ?? null;
   let stored = await db.select().from(exchangeRates);
   const newest = stored.reduce((max, rate) => Math.max(max, rate.updatedAt.getTime()), 0);

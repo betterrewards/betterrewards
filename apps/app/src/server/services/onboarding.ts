@@ -39,7 +39,9 @@ import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
 import { getPayeeDetails } from "./payees";
-import { partnersForUser } from "./queries";
+import { countActivePrograms, partnersForUser } from "./queries";
+import { oncePerRequest, requestSlot } from "../request-cache";
+import { readSettings } from "./settings";
 
 const httpUrl = z
   .url()
@@ -387,6 +389,8 @@ export type AdminOnboardingStatus = {
   brandDone: boolean;
   /** Per-provider readiness keyed by protocol BillingProvider. */
   billingProviders: Record<BillingProvider, boolean>;
+  /** Per provider: saved and switched on, proven or not. */
+  billingConnected: Record<BillingProvider, boolean>;
   /** True when at least one billing provider (Stripe, App Store, Google Play, or RevenueCat) is ready. */
   billingDone: boolean;
   programDone: boolean;
@@ -404,20 +408,37 @@ export type AdminOnboardingStatus = {
   completedAt: Date | null;
 };
 
-export async function getAdminOnboardingStatus(
+/**
+ * How far the owner is with setting up. Computed once per GET request: the admin layout's guard,
+ * its menu and the overview of one page load all ask. Without `env`, only stored provider
+ * settings count (env-configured keys are ignored), so that is a separate answer.
+ */
+export function getAdminOnboardingStatus(
+  db: Database,
+  env?: BillingStatusEnv,
+): Promise<AdminOnboardingStatus> {
+  return oncePerRequest(env ? onboardingSlot : storedOnboardingSlot, () =>
+    loadAdminOnboardingStatus(db, env),
+  );
+}
+
+const onboardingSlot = requestSlot<AdminOnboardingStatus>();
+const storedOnboardingSlot = requestSlot<AdminOnboardingStatus>();
+
+async function loadAdminOnboardingStatus(
   db: Database,
   env?: BillingStatusEnv,
 ): Promise<AdminOnboardingStatus> {
   const [
-    [config],
+    config,
     activeProgramCount,
     clickReferralCount,
     enabledProviderCount,
     connections,
     mobileEventCount,
   ] = await Promise.all([
-    db.select().from(settings),
-    db.$count(programs, eq(programs.status, "active")),
+    readSettings(db),
+    countActivePrograms(db),
     db.$count(referrals, eq(referrals.source, "click")),
     db.$count(payoutProviderConfigs, eq(payoutProviderConfigs.enabled, true)),
     readBillingConnections(db, env ?? null),
@@ -426,6 +447,7 @@ export async function getAdminOnboardingStatus(
   ]);
   const brandDone = Boolean(config?.businessName.trim() && config.websiteUrl?.trim());
   const billingProviders = perProvider((connector) => isReady(connections[connector.id]));
+  const billingConnected = perProvider((connector) => connections[connector.id].connected);
   const ready = (tracking?: "web" | "app") =>
     billingConnectors().some(
       (connector) =>
@@ -451,6 +473,7 @@ export async function getAdminOnboardingStatus(
     needsOnboarding,
     brandDone,
     billingProviders,
+    billingConnected,
     billingDone,
     programDone,
     installDone,

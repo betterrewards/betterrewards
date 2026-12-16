@@ -11,6 +11,7 @@ import {
   webProducts,
   users,
 } from "../db/schema/index";
+import { countActivePrograms, partnerStatusCounts } from "./queries";
 
 // Read models for the conversions list, the audit log and the setup checklists.
 
@@ -114,9 +115,9 @@ export type ChecklistStep = { key: string; done: boolean; href: string };
  * are not repeated here.
  */
 export async function adminChecklist(db: Database): Promise<ChecklistStep[]> {
-  const [activePrograms, approved, earnings] = await Promise.all([
-    db.$count(programs, eq(programs.status, "active")),
-    db.$count(partners, eq(partners.status, "approved")),
+  const [activePrograms, { approved }, earnings] = await Promise.all([
+    countActivePrograms(db),
+    partnerStatusCounts(db),
     db.$count(commissionEntries, eq(commissionEntries.kind, "earning")),
   ]);
   return [
