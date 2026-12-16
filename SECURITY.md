@@ -71,7 +71,7 @@ forward) and refuse deletes and truncation. Every transition is logged in the ap
 
 ### Data minimization
 
-- Clicks store a keyed hash of the IP, not the IP, and no user agent.
+- Clicks store no IP address (not even a hash) and no user agent.
 - Stripe event payloads are deleted once processed. The instance keeps billing ids (customer,
   payment/transaction), amounts and currencies, not customer names, emails or addresses.
 - The optional network connection (off by default; configured via one-click OAuth2 PKCE or

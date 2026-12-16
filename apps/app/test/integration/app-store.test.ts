@@ -173,8 +173,6 @@ describe("App Store end-to-end", () => {
       source: "snippet",
       landingUrl: `https://murmur.app/?via=${code}`,
       userAgent: "Murmur/1.0 iOS",
-      ip: "203.0.113.10",
-      authSecret: AUTH_SECRET,
       occurredAt: new Date(NOW.getTime() - 3_600_000),
     });
     return { partnerId, clickId };

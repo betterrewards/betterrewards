@@ -145,8 +145,6 @@ describe("Google Play Billing end-to-end", () => {
       source: "snippet",
       landingUrl: `https://murmur.app/?via=${code}`,
       userAgent: "Murmur/1.0 Android",
-      ip: "203.0.113.20",
-      authSecret: AUTH_SECRET,
     });
     return { partnerId, clickId };
   }
@@ -1027,8 +1025,6 @@ describe("Google Play Billing end-to-end", () => {
     // 1. Exchange coupon code via recordCodeAttribution (POST /api/track/attribution)
     const attributionId = await recordCodeAttribution(db, {
       code: activeCode!,
-      ip: "203.0.113.55",
-      authSecret: AUTH_SECRET,
       occurredAt: NOW,
     });
     const refMeta = await referralForClick(db, attributionId);
@@ -1042,8 +1038,6 @@ describe("Google Play Billing end-to-end", () => {
       landingUrl: "https://murmur.app/?via=codeonlypartner",
       userAgent:
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
-      ip: "203.0.113.56",
-      authSecret: AUTH_SECRET,
       occurredAt: NOW,
     });
 
@@ -1208,8 +1202,6 @@ describe("Google Play Billing end-to-end", () => {
       source: "snippet",
       landingUrl: "https://murmur.app/?via=fixedpartner",
       userAgent: "Murmur/1.0 Android",
-      ip: "203.0.113.70",
-      authSecret: AUTH_SECRET,
       occurredAt: NOW,
     });
     expect(fixedPartnerId).toBeTruthy();

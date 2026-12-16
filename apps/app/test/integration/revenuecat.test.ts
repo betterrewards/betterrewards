@@ -95,8 +95,6 @@ describe("RevenueCat billing end-to-end", () => {
       source: "snippet",
       landingUrl: `https://murmur.app/?via=${code}`,
       userAgent: "Murmur/1.0 iOS",
-      ip: "203.0.113.30",
-      authSecret: AUTH_SECRET,
     });
     return { partnerId, clickId };
   }
@@ -902,8 +900,6 @@ describe("RevenueCat billing end-to-end", () => {
       source: "snippet",
       landingUrl: "https://murmur.app/?via=fprefund",
       userAgent: "Murmur/1.0",
-      ip: "203.0.113.88",
-      authSecret: AUTH_SECRET,
       occurredAt: NOW,
     });
     expect(fpPartnerId).toBeTruthy();

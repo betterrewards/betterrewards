@@ -105,8 +105,6 @@ describe("one store payment through two integrations", () => {
       source: "snippet",
       landingUrl: "https://app.example.com/?via=twinpaths",
       userAgent: "Mozilla/5.0",
-      ip: "203.0.113.11",
-      authSecret: "x".repeat(32),
     });
   });
 

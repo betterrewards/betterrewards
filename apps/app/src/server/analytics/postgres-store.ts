@@ -27,7 +27,6 @@ export function createPostgresAnalyticsStore(db: Database): AnalyticsStore {
         channel: event.channel ?? null,
         country: event.country,
         isBot: event.isBot,
-        ipHash: event.ipHash,
         createdAt: event.occurredAt,
       });
     },

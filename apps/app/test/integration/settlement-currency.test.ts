@@ -134,8 +134,6 @@ describe("multi-currency payments keep their currency", () => {
       source: "snippet",
       landingUrl: "https://fx.example.com",
       userAgent: "Mozilla/5.0 Chrome/130",
-      ip: "203.0.113.10",
-      authSecret: SECRET,
     });
     gateway.customerMetadata.set("cus_jpy", referralMetadata(click1));
     gateway.invoicePaymentIntents.set("in_jpy", "pi_jpy");
@@ -201,8 +199,6 @@ describe("multi-currency payments keep their currency", () => {
       source: "snippet",
       landingUrl: "https://fx.example.com/flat",
       userAgent: "Mozilla/5.0 Chrome/130",
-      ip: "203.0.113.11",
-      authSecret: SECRET,
     });
     gateway.customerMetadata.set("cus_eur", referralMetadata(click2));
     gateway.invoicePaymentIntents.set("in_eur", "pi_eur");

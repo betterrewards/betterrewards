@@ -16,8 +16,6 @@ export type ClickEvent = {
   /** ISO 3166-1 alpha-2, when known from a trusted proxy header. */
   country: string | null;
   isBot: boolean;
-  /** Keyed hash of the client IP; the raw IP is never stored. */
-  ipHash: string | null;
   occurredAt: Date;
 };
 

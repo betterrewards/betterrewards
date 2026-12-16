@@ -294,6 +294,6 @@ If customers often buy weeks after their first visit, tag the Stripe customer at
 
 ## What is recorded per click
 
-Partner, code, source (snippet or short link), landing URL, referrer, a bot flag, and a keyed
-hash of the IP for de-duplication. Raw IPs and user agents are not stored. Bot clicks are counted
-as clicks but not as visits.
+Partner, code, source (snippet or short link), landing URL, referrer, the partner's channel tag,
+the country (when a trusted proxy reports it) and a bot flag. IP addresses and user agents are not
+stored, not even hashed. Bot clicks are counted as clicks but not as visits.

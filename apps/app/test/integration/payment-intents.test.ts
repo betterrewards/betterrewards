@@ -74,8 +74,6 @@ describe("one-time checkout fallback and PaymentIntent support", () => {
       code: active!,
       source: "snippet",
       userAgent: "Mozilla/5.0",
-      ip: "203.0.113.20",
-      authSecret: AUTH_SECRET,
     });
   });
 

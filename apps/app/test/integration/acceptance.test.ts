@@ -99,8 +99,6 @@ describe("acceptance: referral to paid payout", () => {
       landingUrl: `https://saas.example.com/?via=${code?.code}`,
       referrer: "https://video.example.org/watch",
       userAgent: "Mozilla/5.0",
-      ip: "203.0.113.7",
-      authSecret: "x".repeat(32),
     });
     const customer = `cus_${key}_1`;
     gateway.customerMetadata.set(customer, referralMetadata(clickId));

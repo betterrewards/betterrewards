@@ -85,8 +85,6 @@ export const Route = createFileRoute("/api/track/click")({
           landingUrl: parsed.data.url,
           referrer: parsed.data.referrer,
           userAgent: request.headers.get("user-agent"),
-          ip,
-          authSecret: ctx.env.AUTH_SECRET,
         });
         const binding =
           parsed.data.platform && parsed.data.externalAccountId

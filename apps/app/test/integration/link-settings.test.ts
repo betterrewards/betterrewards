@@ -254,8 +254,6 @@ describe("referral link settings", () => {
       code: code!,
       source: "snippet",
       userAgent: "Mozilla/5.0",
-      ip: "203.0.113.5",
-      authSecret: "s".repeat(32),
     });
     const target = new URL(redirectTarget(code!, clickId));
     expect(Object.fromEntries(target.searchParams)).toEqual({

@@ -116,8 +116,6 @@ export const Route = createFileRoute("/api/track/attribution")({
 
         const attributionId = await recordCodeAttribution(ctx.db, {
           code,
-          ip,
-          authSecret: ctx.env.AUTH_SECRET,
         });
 
         const bindResult = binding

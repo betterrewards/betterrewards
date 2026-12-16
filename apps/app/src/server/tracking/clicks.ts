@@ -1,5 +1,4 @@
 import { CLICK_DAYS_PARAM, CLICK_PARAM, FIRST_CLICK_PARAM, VIA_PARAM } from "@betterrewards/sdk";
-import { createHmac } from "node:crypto";
 import { createClickId, isProgramOpen } from "@betterrewards/core";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { isbot } from "isbot";
@@ -41,12 +40,6 @@ export function channelFromUrl(value: string | null | undefined): string | null 
 /** A real browser always sends a User-Agent; none at all is treated as a bot. */
 export function isLikelyBot(userAgent: string | null): boolean {
   return !userAgent || isbot(userAgent);
-}
-
-/** Keyed hash so raw IPs are never stored; the key is derived from AUTH_SECRET. */
-export function hashIp(ip: string, authSecret: string): string {
-  const key = createHmac("sha256", authSecret).update("betterrewards:ip-hash").digest();
-  return createHmac("sha256", key).update(ip).digest("hex").slice(0, 32);
 }
 
 function safeUrl(value: string | null | undefined, maxLength = 2048): string | null {
@@ -142,9 +135,7 @@ export async function recordClick(
     referrer?: string | null;
     channel?: string | null;
     userAgent: string | null;
-    ip: string;
     country?: string | null;
-    authSecret: string;
     /** When the click happened; defaults to when it is recorded (tests pin it). */
     occurredAt?: Date;
   },
@@ -160,7 +151,6 @@ export async function recordClick(
     channel: input.channel ?? channelFromUrl(input.landingUrl),
     country: input.country && /^[A-Z]{2}$/.test(input.country) ? input.country : null,
     isBot: isLikelyBot(input.userAgent),
-    ipHash: input.ip === "unknown" ? null : hashIp(input.ip, input.authSecret),
     occurredAt: input.occurredAt ?? new Date(),
   });
   return id;
@@ -175,9 +165,7 @@ export async function recordCodeAttribution(
   db: Database,
   input: {
     code: ActiveCode;
-    ip: string;
     country?: string | null;
-    authSecret: string;
     occurredAt?: Date;
   },
 ): Promise<string> {
@@ -192,7 +180,6 @@ export async function recordCodeAttribution(
     channel: null,
     country: input.country && /^[A-Z]{2}$/.test(input.country) ? input.country : null,
     isBot: false,
-    ipHash: input.ip === "unknown" ? null : hashIp(input.ip, input.authSecret),
     occurredAt: input.occurredAt ?? new Date(),
   });
   return id;

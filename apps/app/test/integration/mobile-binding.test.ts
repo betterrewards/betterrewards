@@ -10,15 +10,10 @@ import { findActiveCode, recordClick, recordCodeAttribution } from "~/server/tra
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 import { createTestDatabase } from "../helpers/test-db";
 
-const AUTH_SECRET = "test-secret-at-least-32-characters-long!!";
 const NOW = new Date("2026-03-01T12:00:00.000Z");
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const ACCOUNT = "app_user_42";
-
-let visitor = 0;
-/** A different visitor per click, so no click is folded into an earlier one. */
-const nextIp = () => `203.0.113.${++visitor}`;
 
 /**
  * `POST /api/track/bind`, the click and the code routes bind an app's user id to a click without
@@ -67,8 +62,6 @@ describe("binding an app account to a click", () => {
       source: "short_link",
       landingUrl: `https://go.example.com/${code}`,
       userAgent: "App/1.0 Android",
-      ip: nextIp(),
-      authSecret: AUTH_SECRET,
       occurredAt,
     });
   }
@@ -78,8 +71,6 @@ describe("binding an app account to a click", () => {
     expect(active).not.toBeNull();
     return recordCodeAttribution(db, {
       code: active!,
-      ip: nextIp(),
-      authSecret: AUTH_SECRET,
       occurredAt,
     });
   }

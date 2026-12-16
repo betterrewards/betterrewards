@@ -7,7 +7,7 @@ export const clickSource = pgEnum("click_source", ["snippet", "short_link", "cod
 
 /**
  * One row per tracked click. The id (`clk_...`) is what the SDK writes into Stripe; its
- * timestamp is ours, so the attribution window is enforced server-side. No raw IPs are stored.
+ * timestamp is ours, so the attribution window is enforced server-side. No IP is stored, hashed or not.
  */
 export const clicks = pgTable(
   "clicks",
@@ -25,8 +25,6 @@ export const clicks = pgTable(
     channel: text("channel"),
     country: text("country"),
     isBot: boolean("is_bot").notNull().default(false),
-    /** HMAC of the client IP with a key derived from AUTH_SECRET; for de-duplication only. */
-    ipHash: text("ip_hash"),
     createdAt: createdAt(),
   },
   (table) => [

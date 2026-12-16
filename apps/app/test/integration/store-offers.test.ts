@@ -603,8 +603,6 @@ describe("store catalog and referral offers", () => {
       source: "snippet",
       landingUrl: "https://app.example.com/?via=ada",
       userAgent: "Mozilla/5.0",
-      ip: "203.0.113.12",
-      authSecret: "x".repeat(32),
     });
     const jobs: JobSender = { send: async () => "job" };
     const paid = (productId: string, n: number): CanonicalBillingEvent => ({

@@ -128,8 +128,6 @@ describe("display currency", () => {
       source: "snippet",
       landingUrl: "https://app.example.com/?via=global",
       userAgent: "Mozilla/5.0",
-      ip: "203.0.113.12",
-      authSecret: "x".repeat(32),
     });
     // 30% of each: $10.00 twice, ¥1,500, A$9.99, and ₫100,000 (no ECB rate).
     for (const [currency, amount] of [

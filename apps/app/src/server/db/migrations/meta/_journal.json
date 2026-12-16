@@ -253,6 +253,13 @@
       "when": 1797985722061,
       "tag": "0035_ledger_and_event_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798072122061,
+      "tag": "0036_drop_click_ip_hash",
+      "breakpoints": true
     }
   ]
 }

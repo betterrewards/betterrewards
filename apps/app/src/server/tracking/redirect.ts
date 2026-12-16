@@ -303,8 +303,6 @@ export async function handleTrackingHost(
     channel: normalizeChannel(url.searchParams.get("br_ch")),
     referrer: request.headers.get("referer"),
     userAgent: request.headers.get("user-agent"),
-    ip,
-    authSecret: ctx.env.AUTH_SECRET,
   });
   return destination(request, ctx, code, clickId);
 }

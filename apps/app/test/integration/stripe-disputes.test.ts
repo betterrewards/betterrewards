@@ -138,8 +138,6 @@ describe("Stripe disputes and failed refunds", () => {
       source: "snippet",
       landingUrl: "https://saas.example.com/?via=deespute",
       userAgent: "Mozilla/5.0",
-      ip: "203.0.113.9",
-      authSecret: "x".repeat(32),
     });
   });
 

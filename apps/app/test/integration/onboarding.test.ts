@@ -614,8 +614,6 @@ describe("product and partner onboarding flows", () => {
       landingUrl: "https://acme.example.com/?via=alex20",
       referrer: "https://youtube.com/@alextech",
       userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130",
-      ip: "203.0.113.42",
-      authSecret: SECRET,
     });
     expect(clickId).toMatch(/^clk_[0-9a-f]{32}$/);
 
@@ -730,8 +728,6 @@ describe("product and partner onboarding flows", () => {
       source: "snippet",
       landingUrl: "https://acme.example.com/?via=auto20",
       userAgent: "Mozilla/5.0 Chrome/130",
-      ip: "203.0.113.99",
-      authSecret: SECRET,
     });
     gateway.customerMetadata.set("cus_buyer_2", referralMetadata(autoClick));
     gateway.invoicePaymentIntents.set("in_buyer_2", "pi_buyer_2");
