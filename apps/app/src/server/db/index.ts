@@ -25,6 +25,21 @@ export function normalizeConnectionString(connectionString: string): string {
   );
 }
 
+/**
+ * The database a connection string points at, without its password: the key for state kept per
+ * database (migrations checked, the address remembered), so a rotated password does not look
+ * like a new database.
+ */
+export function databaseIdentity(connectionString: string): string {
+  try {
+    const url = new URL(connectionString);
+    url.password = "";
+    return url.toString();
+  } catch {
+    return connectionString;
+  }
+}
+
 /** One pool per process. Plain Postgres over node-postgres (the driver pg-boss uses too). */
 export function createDatabase(
   connectionString: string,

@@ -1,11 +1,13 @@
+import { createHash } from "node:crypto";
 import { and, eq, isNull, like, ne, or } from "drizzle-orm";
 import { closeScopedContext, getContext } from "./context";
-import { closeDatabase, createDatabase } from "./db/index";
+import { closeDatabase, createDatabase, databaseIdentity } from "./db/index";
 import { jobTicks, settings } from "./db/schema/index";
 import { ensureDatabaseReady } from "./db/setup";
 import { type Env, parseEnv } from "./env";
 import { type JobSchedule, jobSchedules, scheduleEnvSchema } from "./jobs/schedules";
 import { runScheduledTick, workAfterResponse } from "./jobs/serverless";
+import { LruMap } from "./lru";
 import type { QueueName } from "./queue";
 import { type CloudflareBindings, runInScope, trackQueuedJobs } from "./runtime";
 
@@ -64,15 +66,27 @@ export function requestAppUrl(
   return url.origin;
 }
 
-// Parsed once per isolate. Hyperdrive's connection string is read on every request and the
-// configuration parsed again if it (or the address the app is reached at) ever changes.
-let configCache: { key: string; config: WorkerConfig } | undefined;
+// Parsed once per set of bindings in this isolate. Hyperdrive's connection string is read on
+// every request and the configuration parsed again if it, the address the app is reached at, or
+// any variable ever changes. Bounded, so an entry that calls handleFetch with many different
+// bindings keeps only the recent ones.
+const CONFIG_CACHE_LIMIT = 64;
+const configCache = new LruMap<string, WorkerConfig>(CONFIG_CACHE_LIMIT);
 
 function workerConfig(bindings: CloudflareBindings, appUrl: string): WorkerConfig {
   const vars = stringVars(bindings);
   const databaseUrl = databaseUrlOf(bindings);
-  const key = `${databaseUrl} ${appUrl}`;
-  if (configCache?.key === key) return configCache.config;
+  const fingerprint = createHash("sha256")
+    .update(
+      JSON.stringify([
+        databaseUrl,
+        appUrl,
+        Object.entries(vars).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+      ]),
+    )
+    .digest("hex");
+  const cached = configCache.get(fingerprint);
+  if (cached) return cached;
   const source = {
     ...vars,
     APP_URL: appUrl,
@@ -83,16 +97,21 @@ function workerConfig(bindings: CloudflareBindings, appUrl: string): WorkerConfi
   const env = parseEnv(source);
   const schedules = jobSchedules(scheduleEnvSchema.parse(source), { appUrl: env.APP_URL });
   const config = { env, schedules };
-  configCache = { key, config };
+  configCache.set(fingerprint, config);
   return config;
 }
 
-// The address last stored or read in this isolate, so the database is written only when it changes.
-let rememberedAppUrl: string | null | undefined;
+// The address last stored or read in this isolate, per database, so the database is written only
+// when it changes and one database's address is never used for another. Keyed without the
+// password (databaseIdentity).
+const REMEMBERED_APP_URL_LIMIT = 256;
+const rememberedAppUrls = new LruMap<string, string | null>(REMEMBERED_APP_URL_LIMIT);
 
 /** Without APP_URL: stores the address requests arrive at, for work outside requests. */
-async function rememberAppUrl(appUrl: string): Promise<void> {
-  if (rememberedAppUrl !== undefined && !shouldRemember(appUrl, rememberedAppUrl)) return;
+async function rememberAppUrl(databaseUrl: string, appUrl: string): Promise<void> {
+  const key = databaseIdentity(databaseUrl);
+  const remembered = rememberedAppUrls.get(key);
+  if (remembered !== undefined && !shouldRemember(appUrl, remembered)) return;
   try {
     const keepCustomDomain = isPlatformAddress(appUrl)
       ? or(isNull(settings.appUrlSeen), like(settings.appUrlSeen, "%.workers.dev"))
@@ -108,7 +127,9 @@ async function rememberAppUrl(appUrl: string): Promise<void> {
         ),
       );
     // Without a known address the database may hold a custom domain that workers.dev did not replace.
-    if (rememberedAppUrl !== undefined || !isPlatformAddress(appUrl)) rememberedAppUrl = appUrl;
+    if (remembered !== undefined || !isPlatformAddress(appUrl)) {
+      rememberedAppUrls.set(key, appUrl);
+    }
   } catch (error) {
     console.error("[setup] could not store the app address", error);
   }
@@ -120,15 +141,20 @@ async function rememberAppUrl(appUrl: string): Promise<void> {
  * been added since.
  */
 async function storedAppUrl(databaseUrl: string, cached = false): Promise<string | null> {
-  if (cached && rememberedAppUrl) return rememberedAppUrl;
+  const key = databaseIdentity(databaseUrl);
+  // Only a known address is served from memory: null (not opened yet) is read again, as the app
+  // may have been opened since through another isolate.
+  const remembered = cached ? rememberedAppUrls.get(key) : undefined;
+  if (remembered) return remembered;
   const db = createDatabase(databaseUrl, { max: 1 });
   try {
     const [row] = await db
       .select({ appUrl: settings.appUrlSeen })
       .from(settings)
       .where(eq(settings.id, 1));
-    rememberedAppUrl = row?.appUrl ?? null;
-    return rememberedAppUrl;
+    const appUrl = row?.appUrl ?? null;
+    rememberedAppUrls.set(key, appUrl);
+    return appUrl;
   } catch {
     return null; // Not set up yet.
   } finally {
@@ -182,15 +208,20 @@ configuration, open Settings and disable Caching. Or run:
 Then reload this page (allow a minute for the change to reach every location).
 `;
 
-// Once per isolate, before the first request touches the database.
-let workerReady = false;
+// Databases whose Hyperdrive read freshness was checked in this isolate (ensureDatabaseReady
+// remembers the migrations itself).
+const FRESH_READS_LIMIT = 512;
+const freshReadsChecked = new LruMap<string, true>(FRESH_READS_LIMIT);
 
+/** Before the first request for a database touches it: migrations, queues, fresh reads. */
 async function prepareWorker(env: Env, hasHyperdrive: boolean): Promise<void> {
-  if (workerReady) return;
   await ensureDatabaseReady(getContext().db, env.DATABASE_URL);
   // Only Hyperdrive can serve stale cached reads; direct Postgres / Neon -pooler connections do not.
-  if (hasHyperdrive) await assertFreshReads();
-  workerReady = true;
+  if (!hasHyperdrive) return;
+  const key = databaseIdentity(env.DATABASE_URL);
+  if (freshReadsChecked.get(key)) return;
+  await assertFreshReads();
+  freshReadsChecked.set(key, true);
 }
 
 const STATIC_NON_DB_PATHS = new Set([
@@ -288,7 +319,7 @@ export async function handleFetch(
       );
     }
     if (!configured && !onTrackingHost && !skipSetup && result.status < 400) {
-      background.push(rememberAppUrl(env.APP_URL));
+      background.push(rememberAppUrl(env.DATABASE_URL, env.APP_URL));
     }
     ctx.waitUntil(
       (async () => {

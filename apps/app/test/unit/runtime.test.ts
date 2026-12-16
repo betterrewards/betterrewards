@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getContext } from "~/server/context";
-import { normalizeConnectionString } from "~/server/db/index";
+import { databaseIdentity, normalizeConnectionString } from "~/server/db/index";
 import { getEnv, parseEnv, withPlatformDefaults } from "~/server/env";
 import { clientIp } from "~/server/http";
 import { cronDueBetween, cronMatches, parseCron } from "~/server/jobs/cron";
@@ -218,5 +218,23 @@ describe("hosted Postgres URLs", () => {
     ]) {
       expect(normalizeConnectionString(unchanged)).toBe(unchanged);
     }
+  });
+});
+
+describe("databaseIdentity", () => {
+  it("names the database without its password, so a rotated password keeps the same key", () => {
+    expect(databaseIdentity("postgres://u:old@h.hyperdrive.local:5432/db")).toBe(
+      databaseIdentity("postgres://u:new@h.hyperdrive.local:5432/db"),
+    );
+    expect(databaseIdentity("postgres://u:p@h:5432/db")).not.toContain(":p@");
+    // Another database, user or host is another key.
+    for (const other of [
+      "postgres://u:p@h:5432/other",
+      "postgres://v:p@h:5432/db",
+      "postgres://u:p@g:5432/db",
+    ]) {
+      expect(databaseIdentity(other)).not.toBe(databaseIdentity("postgres://u:p@h:5432/db"));
+    }
+    expect(databaseIdentity("not a url")).toBe("not a url");
   });
 });

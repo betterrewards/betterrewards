@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
+import { LruMap } from "../lru";
 import { ensureQueues, PG_BOSS_SCHEMA } from "../queue";
-import { type Database, normalizeConnectionString } from "./index";
+import { type Database, databaseIdentity, normalizeConnectionString } from "./index";
 import journal from "./migrations/meta/_journal.json";
 
 // Serverless deployments (Vercel, Cloudflare) set up their own database: the first request
@@ -97,20 +98,24 @@ export async function installQueues(connectionString: string): Promise<void> {
   }
 }
 
-// Once per process (Vercel) or isolate (Cloudflare). Only the outcome is shared, not the
-// promise: on Workers, a request may not wait on I/O that another request started.
-let ready = false;
+// Once per database in this process (Vercel) or isolate (Cloudflare), keyed without the
+// password and bounded, so an isolate that serves many databases does not hold them all. Only
+// the outcome is shared, not the promise: on Workers, a request may not wait on I/O that
+// another request started.
+const READY_LIMIT = 512;
+const ready = new LruMap<string, true>(READY_LIMIT);
 
 /** Makes sure the database is migrated and the queues exist before the first request uses it. */
 export async function ensureDatabaseReady(db: Database, connectionString: string): Promise<void> {
-  if (ready) return;
+  const key = databaseIdentity(connectionString);
+  if (ready.get(key)) return;
   const applied = await applyMigrations(db);
   await installQueues(connectionString);
   if (applied > 0) console.info(`[setup] applied ${applied} database migrations`);
-  ready = true;
+  ready.set(key, true);
 }
 
 /** Tests only. */
 export function resetDatabaseReady(): void {
-  ready = false;
+  ready.clear();
 }
