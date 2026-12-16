@@ -235,6 +235,58 @@ describe("serverless safety", () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  it("lists every piece of module-level server state with why it is safe in a shared isolate", () => {
+    // A Cloudflare isolate runs many requests, possibly with different bindings (database,
+    // secrets, address). State outside the request scope must be keyed by what it depends on,
+    // hold nothing configuration-specific, or only run off Workers. Add a new entry here only
+    // with that reason.
+    const known = new Map([
+      ["apps/app/src/server/context.ts:context", "Node only: Workers use the request scope"],
+      ["apps/app/src/server/env.ts:cached", "Node only: Workers read the scope's env"],
+      ["apps/app/src/server/url-safety.ts:pinnedFetch", "Node only: Workers use platform fetch"],
+      [
+        "apps/app/src/server/jobs/serverless.ts:inlineSchedulerTimer",
+        "Node only (JOBS_MODE=inline)",
+      ],
+      ["apps/app/src/server/cloudflare.ts:configCache", "keyed by every binding and the address"],
+      ["apps/app/src/server/cloudflare.ts:rememberedAppUrls", "keyed by database"],
+      ["apps/app/src/server/cloudflare.ts:freshReadsChecked", "keyed by database"],
+      ["apps/app/src/server/db/setup.ts:ready", "keyed by database"],
+      [
+        "apps/app/src/server/payout-providers/providers/paypal/client.ts:tokenCache",
+        "keyed by mode, client id and secret",
+      ],
+      [
+        "apps/app/src/server/services/network.ts:wellKnownCache",
+        "keyed by network URL (public key)",
+      ],
+      [
+        "apps/app/src/server/billing/providers/stripe/clients.ts:stripeCache",
+        "Node only: Workers use scopedStripe",
+      ],
+      ["apps/app/src/server/billing/providers/stripe/clients.ts:clientCache", "keyed by API key"],
+      ["apps/app/src/server/billing/providers/stripe/clients.ts:verifier", "holds no credentials"],
+      ["apps/app/src/server/billing/providers/stripe/clients.ts:scopedStripe", "keyed by scope"],
+      [
+        "apps/app/src/server/billing/providers/stripe/connector.ts:webhookVerifier",
+        "holds no credentials",
+      ],
+    ]);
+    const state =
+      /^(?:export )?(?:let (\w+)|const (\w+)(?::[^=]+)? = new (?:Map|WeakMap|LruMap)\b|const (\w+)(?::[^=]+)? = new Set(?:<[^>]*>)?\(\))/;
+    const found: string[] = [];
+    for (const file of walk(join(root, "apps/app/src/server"), (path) => path.endsWith(".ts"))) {
+      for (const line of read(file).split("\n")) {
+        const match = state.exec(line);
+        const name = match?.[1] ?? match?.[2] ?? match?.[3];
+        if (name) found.push(`${rel(file)}:${name}`);
+      }
+    }
+    const unlisted = found.filter((entry) => !known.has(entry));
+    const gone = [...known.keys()].filter((entry) => !found.includes(entry));
+    expect({ unlisted, gone }).toEqual({ unlisted: [], gone: [] });
+  });
 });
 
 describe("documentation references", () => {
