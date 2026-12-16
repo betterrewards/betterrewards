@@ -191,6 +191,7 @@ export const webhookDeliveries = pgTable(
   },
   (table) => [
     uniqueIndex("webhook_deliveries_endpoint_event_unique").on(table.endpointId, table.eventId),
+    index("webhook_deliveries_created_idx").on(table.createdAt),
     index("webhook_deliveries_due_idx")
       .on(table.nextAttemptAt)
       .where(sql`${table.status} = 'pending'`),

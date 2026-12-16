@@ -63,7 +63,9 @@ export const commissionEntries = pgTable(
       .where(sql`${table.kind} = 'earning'`),
     index("commission_entries_partner_state_idx").on(table.partnerId, table.state),
     index("commission_entries_referral_idx").on(table.referralId, table.createdAt),
-    index("commission_entries_reverses_idx").on(table.reversesEntryId),
+    index("commission_entries_reverses_idx")
+      .on(table.reversesEntryId)
+      .where(sql`${table.reversesEntryId} is not null`),
     index("commission_entries_created_idx").on(table.createdAt),
     index("commission_entries_approved_idx")
       .on(table.createdAt)

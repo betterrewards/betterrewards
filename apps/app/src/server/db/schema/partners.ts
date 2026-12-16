@@ -66,7 +66,6 @@ export const partners = pgTable(
       table.programId,
     ),
     index("partners_program_status_idx").on(table.programId, table.status),
-    index("partners_email_idx").on(sql`lower(${table.email})`),
     uniqueIndex("partners_requested_code_unique").on(sql`lower(${table.requestedCode})`),
   ],
 );

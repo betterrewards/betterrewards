@@ -68,6 +68,7 @@ export const referrals = pgTable(
   },
   (table) => [
     index("referrals_partner_created_idx").on(table.partnerId, table.createdAt),
+    index("referrals_created_idx").on(table.createdAt),
     index("referrals_next_sync_idx")
       .on(table.nextSyncAt)
       .where(sql`${table.nextSyncAt} is not null`),
