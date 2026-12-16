@@ -104,13 +104,14 @@ export const billingEvents = pgTable(
 );
 
 /**
- * Optional mapping from an app-managed mobile account identifier (StoreKit 2 appAccountToken UUID
- * or Google Play obfuscatedExternalAccountId) to a tracked BetterRewards click.
+ * Optional mapping from the app's own account id (StoreKit 2 appAccountToken UUID, Google Play
+ * obfuscatedExternalAccountId, RevenueCat app user id, or the site's user id for `web`) to a
+ * tracked BetterRewards click.
  */
 export const mobileAttributionTokens = pgTable(
   "mobile_attribution_tokens",
   {
-    platform: text("platform", { enum: ["ios", "android"] }).notNull(),
+    platform: text("platform", { enum: ["ios", "android", "web"] }).notNull(),
     externalAccountId: text("external_account_id").notNull(),
     clickId: text("click_id")
       .notNull()

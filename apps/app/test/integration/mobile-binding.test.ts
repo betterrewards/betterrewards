@@ -3,10 +3,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   bindMobileAttributionToken,
   findAccountBinding,
+  identifyAccount,
+  MAX_USERS_PER_CLICK,
   verifyAndBindConversionAttribution,
 } from "~/server/billing/mobile-attribution";
 import type { Database } from "~/server/db/index";
-import { mobileAttributionTokens } from "~/server/db/schema/index";
+import { mobileAttributionTokens, partners, referredUsers } from "~/server/db/schema/index";
+import { analyticsReport } from "~/server/services/analytics";
+import { installCheckClickId } from "~/server/services/install";
 import { findActiveCode, recordClick, recordCodeAttribution } from "~/server/tracking/clicks";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 import { createTestDatabase } from "../helpers/test-db";
@@ -17,7 +21,7 @@ const DAY = 24 * HOUR;
 const ACCOUNT = "app_user_42";
 
 /**
- * `POST /api/track/bind`, the click and the code routes bind an app's user id to a click without
+ * `POST /api/track/identify`, the click and the code routes bind an app's user id to a click without
  * authentication, so the instance decides which click an account keeps.
  */
 describe("binding an app account to a click", () => {
@@ -53,6 +57,7 @@ describe("binding an app account to a click", () => {
 
   beforeEach(async () => {
     await db.delete(mobileAttributionTokens);
+    await db.delete(referredUsers);
   });
 
   async function linkClick(code: string, occurredAt: Date): Promise<string> {
@@ -211,6 +216,114 @@ describe("binding an app account to a click", () => {
     // The purchase itself is attributed as the app asked; the account stays bound to its click.
     expect(attributed).toBe(older);
     expect((await findAccountBinding(db, [ACCOUNT]))?.clickId).toBe(newer);
+  });
+
+  const identify = (clickId: string, input: { account?: string; signup?: boolean } = {}) =>
+    identifyAccount(db, {
+      platform: "web",
+      externalAccountId: input.account ?? ACCOUNT,
+      clickId,
+      installCheckClickId: installCheckClickId("test-secret"),
+      now: NOW,
+      signup: input.signup,
+    });
+
+  async function counted() {
+    const rows = await db
+      .select({
+        partner: partners.name,
+        account: referredUsers.accountKey,
+        signedUp: referredUsers.signedUpAt,
+      })
+      .from(referredUsers)
+      .innerJoin(partners, eq(partners.id, referredUsers.partnerId));
+    return rows
+      .map((row) => ({
+        partner: row.partner,
+        account: row.account,
+        signedUp: row.signedUp !== null,
+      }))
+      .toSorted((a, b) => `${a.partner}${a.account}`.localeCompare(`${b.partner}${b.account}`));
+  }
+
+  it("counts a user once per partner, and their sign-up when the app says so", async () => {
+    const click = await linkClick("ada", new Date(NOW.getTime() - HOUR));
+
+    expect(await identify(click, { account: "App_User_42" })).toEqual({ ok: true, bound: true });
+    expect(await identify(click)).toEqual({ ok: true, bound: true });
+    expect(await counted()).toEqual([{ partner: "ada", account: ACCOUNT, signedUp: false }]);
+
+    await identify(click, { signup: true });
+    const [first] = await db.select({ at: referredUsers.signedUpAt }).from(referredUsers);
+    await identify(click, { signup: true });
+    const [again] = await db.select({ at: referredUsers.signedUpAt }).from(referredUsers);
+    expect(await counted()).toEqual([{ partner: "ada", account: ACCOUNT, signedUp: true }]);
+    // The first sign-up stands.
+    expect(again?.at).toEqual(first?.at);
+  });
+
+  it("counts the user for the partner the account stays with", async () => {
+    // First-click: a later link leaves the account, and its sign-up, with the first partner.
+    const first = await linkClick("linus", new Date(NOW.getTime() - 2 * DAY));
+    const later = await linkClick("ken", new Date(NOW.getTime() - DAY));
+    await identify(first);
+    expect(await identify(later, { signup: true })).toEqual({ ok: true, bound: false });
+    expect(await counted()).toEqual([{ partner: "linus", account: ACCOUNT, signedUp: true }]);
+
+    // Last-click: a newer link brings the user to its partner too, who counts them as well.
+    const newer = await linkClick("grace", new Date(NOW.getTime() - HOUR));
+    const older = await linkClick("ada", new Date(NOW.getTime() - 2 * HOUR));
+    await identify(older, { account: "someone" });
+    await identify(newer, { account: "someone" });
+    expect((await counted()).filter((row) => row.account === "someone")).toEqual([
+      { partner: "ada", account: "someone", signedUp: false },
+      { partner: "grace", account: "someone", signedUp: false },
+    ]);
+  });
+
+  it(`counts at most ${MAX_USERS_PER_CLICK} users for one click, and binds them all`, async () => {
+    const click = await linkClick("ada", new Date(NOW.getTime() - HOUR));
+    const accounts = ["u1", "u2", "u3", "u4", "u5"];
+    for (const account of accounts) {
+      expect(await identify(click, { account })).toEqual({ ok: true, bound: true });
+    }
+    expect(await counted()).toHaveLength(MAX_USERS_PER_CLICK);
+    for (const account of accounts) {
+      expect((await findAccountBinding(db, [account]))?.clickId).toBe(click);
+    }
+  });
+
+  it("counts no one for the install check", async () => {
+    expect(await identify(installCheckClickId("test-secret"), { signup: true })).toEqual({
+      ok: true,
+      bound: true,
+    });
+    expect(await counted()).toEqual([]);
+  });
+
+  it("reports users and sign-ups in Analytics", async () => {
+    const click = await linkClick("grace", new Date(NOW.getTime() - HOUR));
+    await identify(click, { account: "signed-up", signup: true });
+    await identify(click, { account: "signed-in" });
+    const [grace] = await db
+      .select({ id: partners.id })
+      .from(partners)
+      .where(eq(partners.name, "grace"));
+
+    const report = await analyticsReport(db, {
+      days: 7,
+      now: new Date(Date.now() + 1000),
+      partnerIds: [grace!.id],
+    });
+    expect(report.totals).toMatchObject({ users: 2, signups: 1 });
+    expect(report.byPartner[0]).toMatchObject({ name: "grace", users: 2, signups: 1 });
+
+    const longAgo = await analyticsReport(db, {
+      days: 7,
+      now: new Date(Date.now() - 30 * DAY),
+      partnerIds: [grace!.id],
+    });
+    expect(longAgo.totals).toMatchObject({ users: 0, signups: 0 });
   });
 
   it("refuses a click the instance never issued", async () => {

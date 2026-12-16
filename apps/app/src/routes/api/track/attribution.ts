@@ -3,7 +3,7 @@ import { parseClickId } from "@betterrewards/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { bindAppAccount } from "~/server/billing/mobile-attribution";
+import { identifyAccount } from "~/server/billing/mobile-attribution";
 import { getContext } from "~/server/context";
 import {
   clientIp,
@@ -88,7 +88,7 @@ export const Route = createFileRoute("/api/track/attribution")({
         ) {
           const clickId = testClickId;
           if (binding) {
-            await bindAppAccount(ctx.db, {
+            await identifyAccount(ctx.db, {
               ...binding,
               clickId,
               installCheckClickId: testClickId,
@@ -119,7 +119,7 @@ export const Route = createFileRoute("/api/track/attribution")({
         });
 
         const bindResult = binding
-          ? await bindAppAccount(ctx.db, {
+          ? await identifyAccount(ctx.db, {
               ...binding,
               clickId: attributionId,
               installCheckClickId: testClickId,

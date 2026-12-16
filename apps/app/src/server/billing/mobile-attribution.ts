@@ -1,12 +1,20 @@
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { constantTimeEqual } from "../crypto";
 import type { Database, Executor, Transaction } from "../db/index";
-import { clicks, mobileAttributionTokens, partners, programs, settings } from "../db/schema/index";
+import {
+  clicks,
+  mobileAttributionTokens,
+  partners,
+  programs,
+  referredUsers,
+  settings,
+} from "../db/schema/index";
 
-type MobilePlatform = "ios" | "android";
+/** Where the app identified the user: a store platform, or the website (`web`). */
+export type AccountPlatform = "ios" | "android" | "web";
 
 /** StoreKit 2 UUIDs are stored lower case; Play's obfuscated account id is stored as given. */
-export function normalizeExternalAccountId(platform: MobilePlatform, id: string): string {
+export function normalizeExternalAccountId(platform: AccountPlatform, id: string): string {
   return platform === "ios" ? id.trim().toLowerCase() : id.trim();
 }
 
@@ -48,19 +56,22 @@ export async function findAccountBinding(
 }
 
 /**
- * Binds the app's own user id to an attribution id the app holds, from any route that takes one
- * (an entered code, a link click, `POST /api/track/bind`). The install check's test click is not
- * a real click: it is remembered on its own, so a Sandbox purchase for the owner's test account
- * proves the path.
+ * Identifies the app's own user as the holder of an attribution id, from any route that takes one
+ * (`POST /api/track/identify`, an entered code, a link click): binds the account to the click and
+ * counts the user for the partner it ends up with ({@link countReferredUser}). The install
+ * check's test click is not a real click: it is remembered on its own, so a Sandbox purchase for
+ * the owner's test account proves the path, and it counts no one.
  */
-export async function bindAppAccount(
+export async function identifyAccount(
   db: Database,
   input: {
-    platform: MobilePlatform;
+    platform: AccountPlatform;
     externalAccountId: string;
     clickId: string;
     installCheckClickId: string;
     now: Date;
+    /** The app says the user just signed up. */
+    signup?: boolean;
   },
 ): Promise<BindResult> {
   if (constantTimeEqual(input.clickId, input.installCheckClickId)) {
@@ -105,6 +116,7 @@ const DAY_MS = 86_400_000;
 
 type BindingClick = {
   id: string;
+  partnerId: string;
   source: "snippet" | "short_link" | "code";
   createdAt: Date;
   attributionModel: "last_click" | "first_click";
@@ -115,6 +127,7 @@ async function bindingClick(db: Executor, clickId: string): Promise<BindingClick
   const [row] = await db
     .select({
       id: clicks.id,
+      partnerId: clicks.partnerId,
       source: clicks.source,
       createdAt: clicks.createdAt,
       attributionModel: programs.attributionModel,
@@ -142,18 +155,68 @@ function keepsBoundClick(current: BindingClick, next: BindingClick, now: Date): 
   return current.createdAt.getTime() + current.attributionWindowDays * DAY_MS > now.getTime();
 }
 
+/** How many users one click can count: a phone shared in a family, not a script. */
+export const MAX_USERS_PER_CLICK = 3;
+
 /**
- * Persists a mapping from an app-managed mobile account identifier (StoreKit 2 UUID or Google Play
- * obfuscatedExternalAccountId) to a tracked BetterRewards click, unless the account keeps the
- * click it is bound to on either platform ({@link keepsBoundClick}).
+ * Counts the account as a user the partner of `click` brought, once per partner, and stamps its
+ * sign-up when the app says it signed up. A click counts at most {@link MAX_USERS_PER_CLICK}
+ * users: the identify route is public, so a partner could otherwise inflate their own numbers
+ * with made-up ids. Runs under the account's lock, so one account never races itself.
+ */
+async function countReferredUser(
+  tx: Transaction,
+  click: BindingClick,
+  account: string,
+  signup: boolean,
+): Promise<void> {
+  const key = accountKey(account);
+  const own = and(eq(referredUsers.partnerId, click.partnerId), eq(referredUsers.accountKey, key));
+  const [counted] = await tx
+    .select({ signedUpAt: referredUsers.signedUpAt })
+    .from(referredUsers)
+    .where(own);
+  if (counted) {
+    if (signup && !counted.signedUpAt) {
+      await tx
+        .update(referredUsers)
+        .set({ signedUpAt: sql`clock_timestamp()` })
+        .where(own);
+    }
+    return;
+  }
+  const [{ users } = { users: 0 }] = await tx
+    .select({ users: count() })
+    .from(referredUsers)
+    .where(eq(referredUsers.clickId, click.id));
+  if (users >= MAX_USERS_PER_CLICK) return;
+  await tx
+    .insert(referredUsers)
+    .values({
+      partnerId: click.partnerId,
+      accountKey: key,
+      clickId: click.id,
+      firstSeenAt: sql`clock_timestamp()`,
+      signedUpAt: signup ? sql`clock_timestamp()` : null,
+    })
+    .onConflictDoNothing();
+}
+
+/**
+ * Persists a mapping from the app's own account id (StoreKit 2 UUID, Google Play
+ * obfuscatedExternalAccountId, RevenueCat app user id, or the site's user id) to a tracked
+ * BetterRewards click, unless the account keeps the click it is bound to on either platform
+ * ({@link keepsBoundClick}). Either way the account counts as a user of the partner it stays
+ * with.
  */
 export async function bindMobileAttributionToken(
   db: Database,
   input: {
-    platform: "ios" | "android";
+    platform: AccountPlatform;
     externalAccountId: string;
     clickId: string;
     now?: Date;
+    signup?: boolean;
   },
 ): Promise<BindResult> {
   const click = await bindingClick(db, input.clickId);
@@ -166,6 +229,7 @@ export async function bindMobileAttributionToken(
     const existing = await findAccountBinding(tx, [normalizedId]);
     const current = existing ? await bindingClick(tx, existing.clickId) : null;
     if (current && keepsBoundClick(current, click, input.now ?? new Date())) {
+      await countReferredUser(tx, current, normalizedId, input.signup ?? false);
       return { ok: true, bound: false };
     }
     // The binding's time is read under the lock (not the transaction's start, which `now()`
@@ -184,6 +248,7 @@ export async function bindMobileAttributionToken(
         target: [mobileAttributionTokens.platform, mobileAttributionTokens.externalAccountId],
         set: { clickId: click.id, updatedAt: boundAt },
       });
+    await countReferredUser(tx, click, normalizedId, input.signup ?? false);
     return { ok: true, bound: true };
   });
 }

@@ -1,7 +1,14 @@
-import { and, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import type { Database } from "../db/index";
-import { clicks, commissionEntries, partners, programs, referrals } from "../db/schema/index";
+import {
+  clicks,
+  commissionEntries,
+  partners,
+  programs,
+  referrals,
+  referredUsers,
+} from "../db/schema/index";
 import {
   inReportCurrency,
   type ReportCurrency,
@@ -21,6 +28,10 @@ type MoneyRow = { currency: string; revenue: number; commission: number };
 type Counters = {
   clicks: number;
   visits: number;
+  /** Users the app or the site identified as referred ({@link referredUsers}). */
+  users: number;
+  /** Of those, the ones the app said signed up. */
+  signups: number;
   customers: number;
   conversions: number;
   money: MoneyRow[];
@@ -29,6 +40,8 @@ type Counters = {
 const emptyCounters = (): Counters => ({
   clicks: 0,
   visits: 0,
+  users: 0,
+  signups: 0,
   customers: 0,
   conversions: 0,
   money: [],
@@ -47,6 +60,8 @@ function addMoney(rows: MoneyRow[], add: MoneyRow) {
 function addCounters(target: Counters, add: Counters) {
   target.clicks += add.clicks;
   target.visits += add.visits;
+  target.users += add.users;
+  target.signups += add.signups;
   target.customers += add.customers;
   target.conversions += add.conversions;
   for (const money of add.money) addMoney(target.money, money);
@@ -97,14 +112,23 @@ function memberships(db: Database, input: { partnerIds?: readonly string[]; prog
 
 type Member = Awaited<ReturnType<typeof memberships>>[number];
 
-const inRange = (column: typeof clicks.createdAt | typeof referrals.createdAt, range: Range) =>
+type TimeColumn =
+  | typeof clicks.createdAt
+  | typeof referrals.createdAt
+  | typeof referredUsers.firstSeenAt
+  | typeof referredUsers.signedUpAt;
+
+const inRange = (column: TimeColumn, range: Range) =>
   and(gte(column, range.from), lt(column, new Date(range.now.getTime() + 1)));
 
-/** Each member's clicks, customers, conversions and money in the range, in the members' order. */
+/**
+ * Each member's clicks, users, sign-ups, customers, conversions and money in the range, in the
+ * members' order.
+ */
 async function memberCounters(db: Database, members: Member[], range: Range) {
   const ids = members.map((member) => member.id);
   if (ids.length === 0) return [];
-  const [clickRows, customerRows, moneyRows] = await Promise.all([
+  const [clickRows, userRows, customerRows, moneyRows] = await Promise.all([
     db
       .select({
         partnerId: clicks.partnerId,
@@ -120,6 +144,20 @@ async function memberCounters(db: Database, members: Member[], range: Range) {
         ),
       )
       .groupBy(clicks.partnerId),
+    db
+      .select({
+        partnerId: referredUsers.partnerId,
+        users: sql<number>`(count(*) filter (where ${inRange(referredUsers.firstSeenAt, range)}))::int`,
+        signups: sql<number>`(count(*) filter (where ${inRange(referredUsers.signedUpAt, range)}))::int`,
+      })
+      .from(referredUsers)
+      .where(
+        and(
+          inArray(referredUsers.partnerId, ids),
+          or(inRange(referredUsers.firstSeenAt, range), inRange(referredUsers.signedUpAt, range)),
+        ),
+      )
+      .groupBy(referredUsers.partnerId),
     db
       .select({ partnerId: referrals.partnerId, customers: sql<number>`count(*)::int` })
       .from(referrals)
@@ -158,6 +196,13 @@ async function memberCounters(db: Database, members: Member[], range: Range) {
       counters.visits = row.visits;
     }
   }
+  for (const row of userRows) {
+    const counters = perPartner.get(row.partnerId);
+    if (counters) {
+      counters.users = row.users;
+      counters.signups = row.signups;
+    }
+  }
   for (const row of customerRows) {
     const counters = perPartner.get(row.partnerId);
     if (counters) counters.customers = row.customers;
@@ -179,13 +224,13 @@ async function memberCounters(db: Database, members: Member[], range: Range) {
 }
 
 /**
- * The overview's busiest partners in the range: those with clicks or customers, by conversions,
- * then customers, then clicks. Totals in the report currency go on with `withReportTotal`.
+ * The overview's busiest partners in the range: those with clicks, users or customers, by
+ * conversions, then customers, then clicks. Totals in the report currency go on with `withReportTotal`.
  */
 export async function topPartners(db: Database, range: Range, limit: number) {
   const rows = await memberCounters(db, await memberships(db, {}), range);
   return byBusiness(rows)
-    .filter((row) => row.clicks > 0 || row.customers > 0)
+    .filter((row) => row.clicks > 0 || row.users > 0 || row.customers > 0)
     .slice(0, limit)
     .map(({ programId: _programId, ...row }) => row);
 }

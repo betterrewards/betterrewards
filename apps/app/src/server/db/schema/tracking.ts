@@ -1,5 +1,13 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, boolean, index, pgEnum, pgTable, text } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  boolean,
+  index,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+} from "drizzle-orm/pg-core";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { partners, promotionCodes } from "./partners";
 
@@ -72,5 +80,35 @@ export const referrals = pgTable(
     index("referrals_next_sync_idx")
       .on(table.nextSyncAt)
       .where(sql`${table.nextSyncAt} is not null`),
+  ],
+);
+
+/**
+ * The users a partner brought, as the app or the site identified them (`POST /api/track/identify`,
+ * or a user id sent with a link or a code): one row per partner and account, written when the
+ * account is bound to the partner's click, and never moved after. Counts for Analytics only: no
+ * commission depends on it, and anyone can call the routes that write it.
+ */
+export const referredUsers = pgTable(
+  "referred_users",
+  {
+    partnerId: text("partner_id")
+      .notNull()
+      .references(() => partners.id, { onDelete: "cascade" }),
+    /** The app's own user id, trimmed and lower case: how bindings match accounts. */
+    accountKey: text("account_key").notNull(),
+    /** The click that brought the user; it caps how many users one click counts. */
+    clickId: text("click_id").references(() => clicks.id, { onDelete: "set null" }),
+    firstSeenAt: timestamptz("first_seen_at").notNull().defaultNow(),
+    /** When the app said this user signed up (`signup: true`), if it did while referred. */
+    signedUpAt: timestamptz("signed_up_at"),
+  },
+  (table) => [
+    primaryKey({ columns: [table.partnerId, table.accountKey] }),
+    index("referred_users_partner_seen_idx").on(table.partnerId, table.firstSeenAt),
+    index("referred_users_partner_signed_up_idx")
+      .on(table.partnerId, table.signedUpAt)
+      .where(sql`${table.signedUpAt} is not null`),
+    index("referred_users_click_idx").on(table.clickId),
   ],
 );

@@ -55,9 +55,9 @@ import { Route as ApiPartnerProofsIdRouteImport } from './routes/api/partner-pro
 import { Route as ApiPortalExportRouteImport } from './routes/api/portal/export'
 import { Route as ApiPortalProofsRouteImport } from './routes/api/portal/proofs'
 import { Route as ApiTrackAttributionRouteImport } from './routes/api/track/attribution'
-import { Route as ApiTrackBindRouteImport } from './routes/api/track/bind'
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackConversionRouteImport } from './routes/api/track/conversion'
+import { Route as ApiTrackIdentifyRouteImport } from './routes/api/track/identify'
 import { Route as ApiAdminCommissionsCsvRouteImport } from './routes/api/admin/commissions/csv'
 import { Route as ApiAdminConversionsCsvRouteImport } from './routes/api/admin/conversions/csv'
 import { Route as ApiNetworkOauthCallbackRouteImport } from './routes/api/network/oauth/callback'
@@ -299,11 +299,6 @@ const ApiTrackAttributionRoute = ApiTrackAttributionRouteImport.update({
   path: '/api/track/attribution',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiTrackBindRoute = ApiTrackBindRouteImport.update({
-  id: '/api/track/bind',
-  path: '/api/track/bind',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiTrackClickRoute = ApiTrackClickRouteImport.update({
   id: '/api/track/click',
   path: '/api/track/click',
@@ -312,6 +307,11 @@ const ApiTrackClickRoute = ApiTrackClickRouteImport.update({
 const ApiTrackConversionRoute = ApiTrackConversionRouteImport.update({
   id: '/api/track/conversion',
   path: '/api/track/conversion',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTrackIdentifyRoute = ApiTrackIdentifyRouteImport.update({
+  id: '/api/track/identify',
+  path: '/api/track/identify',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminCommissionsCsvRoute = ApiAdminCommissionsCsvRouteImport.update({
@@ -417,9 +417,9 @@ export interface FileRoutesByFullPath {
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
-  '/api/track/bind': typeof ApiTrackBindRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
+  '/api/track/identify': typeof ApiTrackIdentifyRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
@@ -476,9 +476,9 @@ export interface FileRoutesByTo {
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
-  '/api/track/bind': typeof ApiTrackBindRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
+  '/api/track/identify': typeof ApiTrackIdentifyRoute
   '/admin/partners': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
@@ -538,9 +538,9 @@ export interface FileRoutesById {
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
   '/api/track/attribution': typeof ApiTrackAttributionRoute
-  '/api/track/bind': typeof ApiTrackBindRoute
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
+  '/api/track/identify': typeof ApiTrackIdentifyRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
@@ -601,9 +601,9 @@ export interface FileRouteTypes {
     | '/api/portal/export'
     | '/api/portal/proofs'
     | '/api/track/attribution'
-    | '/api/track/bind'
     | '/api/track/click'
     | '/api/track/conversion'
+    | '/api/track/identify'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
@@ -660,9 +660,9 @@ export interface FileRouteTypes {
     | '/api/portal/export'
     | '/api/portal/proofs'
     | '/api/track/attribution'
-    | '/api/track/bind'
     | '/api/track/click'
     | '/api/track/conversion'
+    | '/api/track/identify'
     | '/admin/partners'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
@@ -721,9 +721,9 @@ export interface FileRouteTypes {
     | '/api/portal/export'
     | '/api/portal/proofs'
     | '/api/track/attribution'
-    | '/api/track/bind'
     | '/api/track/click'
     | '/api/track/conversion'
+    | '/api/track/identify'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
@@ -760,9 +760,9 @@ export interface RootRouteChildren {
   ApiPortalExportRoute: typeof ApiPortalExportRoute
   ApiPortalProofsRoute: typeof ApiPortalProofsRoute
   ApiTrackAttributionRoute: typeof ApiTrackAttributionRoute
-  ApiTrackBindRoute: typeof ApiTrackBindRoute
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackConversionRoute: typeof ApiTrackConversionRoute
+  ApiTrackIdentifyRoute: typeof ApiTrackIdentifyRoute
   ApiAdminCommissionsCsvRoute: typeof ApiAdminCommissionsCsvRoute
   ApiAdminConversionsCsvRoute: typeof ApiAdminConversionsCsvRoute
   ApiNetworkOauthCallbackRoute: typeof ApiNetworkOauthCallbackRoute
@@ -1099,13 +1099,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackAttributionRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/track/bind': {
-      id: '/api/track/bind'
-      path: '/api/track/bind'
-      fullPath: '/api/track/bind'
-      preLoaderRoute: typeof ApiTrackBindRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/track/click': {
       id: '/api/track/click'
       path: '/api/track/click'
@@ -1118,6 +1111,13 @@ declare module '@tanstack/react-router' {
       path: '/api/track/conversion'
       fullPath: '/api/track/conversion'
       preLoaderRoute: typeof ApiTrackConversionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/track/identify': {
+      id: '/api/track/identify'
+      path: '/api/track/identify'
+      fullPath: '/api/track/identify'
+      preLoaderRoute: typeof ApiTrackIdentifyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/commissions/csv': {
@@ -1284,9 +1284,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPortalExportRoute: ApiPortalExportRoute,
   ApiPortalProofsRoute: ApiPortalProofsRoute,
   ApiTrackAttributionRoute: ApiTrackAttributionRoute,
-  ApiTrackBindRoute: ApiTrackBindRoute,
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackConversionRoute: ApiTrackConversionRoute,
+  ApiTrackIdentifyRoute: ApiTrackIdentifyRoute,
   ApiAdminCommissionsCsvRoute: ApiAdminCommissionsCsvRoute,
   ApiAdminConversionsCsvRoute: ApiAdminConversionsCsvRoute,
   ApiNetworkOauthCallbackRoute: ApiNetworkOauthCallbackRoute,

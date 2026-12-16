@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getRequestIP } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { bindAppAccount } from "~/server/billing/mobile-attribution";
+import { identifyAccount } from "~/server/billing/mobile-attribution";
 import { constantTimeEqual } from "~/server/crypto";
 import { getContext } from "~/server/context";
 import {
@@ -63,7 +63,7 @@ export const Route = createFileRoute("/api/track/click")({
           const testClickId = installCheckClickId(ctx.env.AUTH_SECRET);
           const bound = Boolean(parsed.data.platform && parsed.data.externalAccountId);
           if (parsed.data.platform && parsed.data.externalAccountId) {
-            await bindAppAccount(ctx.db, {
+            await identifyAccount(ctx.db, {
               platform: parsed.data.platform,
               externalAccountId: parsed.data.externalAccountId,
               clickId: testClickId,
@@ -88,7 +88,7 @@ export const Route = createFileRoute("/api/track/click")({
         });
         const binding =
           parsed.data.platform && parsed.data.externalAccountId
-            ? await bindAppAccount(ctx.db, {
+            ? await identifyAccount(ctx.db, {
                 platform: parsed.data.platform,
                 externalAccountId: parsed.data.externalAccountId,
                 clickId,

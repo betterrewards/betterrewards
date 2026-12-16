@@ -7,7 +7,7 @@ import {
   type RevenueCatEnv,
   saveRevenueCatConfig,
 } from "~/server/billing/providers/revenuecat/config";
-import { bindAppAccount } from "~/server/billing/mobile-attribution";
+import { identifyAccount } from "~/server/billing/mobile-attribution";
 import { ingestRevenueCatWebhook } from "~/server/billing/providers/revenuecat/process";
 import { installCheckClickId } from "~/server/services/install";
 import type { Database } from "~/server/db/index";
@@ -986,7 +986,7 @@ describe("RevenueCat billing end-to-end", () => {
     });
     await db.update(settings).set({ attributionVerifiedAt: null, installCheckBinding: null });
     const testClick = installCheckClickId(AUTH_SECRET);
-    await bindAppAccount(db, {
+    await identifyAccount(db, {
       platform: "android",
       externalAccountId: "owner-test-device",
       clickId: testClick,

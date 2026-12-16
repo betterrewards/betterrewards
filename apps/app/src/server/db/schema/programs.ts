@@ -17,7 +17,7 @@ import { bytea, createdAt, timestamptz, updatedAt } from "./columns";
 /** Instance-wide settings: exactly one row (id = 1). */
 /** The test device's binding for the mobile install check (`settings.install_check_binding`). */
 export type InstallCheckBinding = {
-  platform: "ios" | "android";
+  platform: "ios" | "android" | "web";
   externalAccountId: string;
   clickId: string;
   /** ISO time of the binding. */

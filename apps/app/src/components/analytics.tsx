@@ -28,6 +28,9 @@ type Total = {
 type Counters = {
   clicks: number;
   visits: number;
+  /** Referred users the app or the site identified, and those who signed up. */
+  users: number;
+  signups: number;
   customers: number;
   conversions: number;
   /** Per currency, as paid. */
@@ -132,6 +135,8 @@ function Breakdown(props: {
             <TableRow>
               <TableHead>{t("name")}</TableHead>
               <TableHead className="text-right">{t("clicks")}</TableHead>
+              <TableHead className="text-right">{t("users")}</TableHead>
+              <TableHead className="text-right">{t("signups")}</TableHead>
               <TableHead className="text-right">{t("customers")}</TableHead>
               <TableHead className="text-right">{t("conversionRate")}</TableHead>
               <TableHead className="text-right">{t("revenue")}</TableHead>
@@ -148,6 +153,8 @@ function Breakdown(props: {
                   ) : null}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{row.clicks}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.users}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.signups}</TableCell>
                 <TableCell className="text-right tabular-nums">{row.customers}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {rate(row.customers, row.visits)}
@@ -197,11 +204,16 @@ export function AnalyticsReport({
         audience={showPartners ? "admin" : "partner"}
         className="-mt-3 mb-4"
       />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Stat
           label={t("clicks")}
           value={totals.clicks}
           hint={t("visits", { count: totals.visits })}
+        />
+        <Stat
+          label={t("users")}
+          value={totals.users}
+          hint={t("usersHint", { count: totals.signups })}
         />
         <Stat
           label={t("customers")}

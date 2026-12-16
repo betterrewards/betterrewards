@@ -15,7 +15,7 @@ import {
   saveAppStoreConfig,
 } from "~/server/billing/providers/app-store/config";
 import { listBillingEvents } from "~/server/billing/events";
-import { bindAppAccount, bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
+import { identifyAccount, bindMobileAttributionToken } from "~/server/billing/mobile-attribution";
 import { installCheckClickId } from "~/server/services/install";
 import {
   ingestAppleWebhook,
@@ -1140,7 +1140,7 @@ describe("App Store end-to-end", () => {
     // The app passes its own user id to StoreKit; the owner typed the test code on their device.
     const ownerAccount = "0D7A6C3B-9E21-4F5A-8B3C-2E1D0F9A8B7C";
     const testClick = installCheckClickId(AUTH_SECRET);
-    await bindAppAccount(db, {
+    await identifyAccount(db, {
       platform: "ios",
       externalAccountId: ownerAccount,
       clickId: testClick,
