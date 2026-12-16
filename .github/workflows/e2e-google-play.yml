@@ -1,8 +1,8 @@
 name: Google Play billing end-to-end
 
 # Live API regression against Google Play Developer API v3 (androidpublisher.googleapis.com).
-# Runs on demand, weekly on schedule, and whenever Google Play plugin or billing server code
-# changes on main. Skips gracefully with a notice if secrets are unset.
+# Runs on demand, weekly on schedule, and daily at 16:25 UTC when Google Play plugin or billing
+# server code changed on main. Skips gracefully with a notice if secrets are unset.
 
 on:
   workflow_dispatch:
@@ -28,21 +28,12 @@ on:
   schedule:
     # Weekly Monday 03:45 UTC to catch upstream Google Play Developer API changes early.
     - cron: "45 3 * * 1"
-  push:
-    branches: [main]
-    paths:
-      - "plugins/billing/google-play/**"
-      - "apps/app/src/server/billing/**"
-      - "apps/app/src/routes/api/webhooks/billing/**"
-      - "apps/app/src/routes/api/track/conversion.ts"
-      - "scripts/e2e-google-play/**"
-      - "e2e/api/google-play.sandbox.test.ts"
-      - "e2e/api/vitest.config.ts"
-      - "e2e/support/**"
-      - ".github/workflows/e2e-google-play.yml"
+    # Daily 16:25 UTC: runs `check` once if Google Play paths changed on main.
+    - cron: "25 16 * * *"
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: google-play-e2e
@@ -71,29 +62,48 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.key.outputs.present == 'true'
+        with:
+          fetch-depth: 0
+      - id: gate
+        if: steps.key.outputs.present == 'true'
+        uses: ./.github/actions/daily-gate
+        with:
+          workflow: e2e-google-play.yml
+          daily_cron: "25 16 * * *"
+          token: ${{ github.token }}
+          paths: |
+            plugins/billing/google-play/**
+            apps/app/src/server/billing/**
+            apps/app/src/routes/api/webhooks/billing/**
+            apps/app/src/routes/api/track/conversion.ts
+            scripts/e2e-google-play/**
+            e2e/api/google-play.sandbox.test.ts
+            e2e/api/vitest.config.ts
+            e2e/support/**
+            .github/workflows/e2e-google-play.yml
       - uses: pnpm/action-setup@v4
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
       - uses: actions/setup-node@v4
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
         with:
           node-version-file: .node-version
           cache: pnpm
       - name: Install dependencies
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
         run: pnpm install --frozen-lockfile
       - name: Run Google Play E2E
-        if: steps.key.outputs.present == 'true' && env.TASK == 'check'
+        if: steps.gate.outputs.should_run == 'true' && env.TASK == 'check'
         run: pnpm test:sandbox google-play
       - name: Readiness probe for the lifecycle run (read-only)
-        if: steps.key.outputs.present == 'true' && env.TASK == 'check'
+        if: steps.gate.outputs.should_run == 'true' && env.TASK == 'check'
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/probe.ts
       - name: Discover test purchases on the RTDN subscription
-        if: steps.key.outputs.present == 'true' && env.TASK == 'discover'
+        if: steps.gate.outputs.should_run == 'true' && env.TASK == 'discover'
         env:
           WAIT_MINUTES: ${{ inputs.wait_minutes }}
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/discover.ts
       - name: Google Play lifecycle with a license tester's purchases
-        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'chargeback' || env.TASK == 'observe')
+        if: steps.gate.outputs.should_run == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'chargeback' || env.TASK == 'observe')
         env:
           PURCHASE_WAIT_MINUTES: ${{ inputs.wait_minutes }}
           CHROMIUM: /usr/bin/google-chrome
@@ -102,20 +112,20 @@ jobs:
         run: scripts/e2e-google-play/lifecycle.sh
       # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
       - name: Replay fixture of this run
-        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'chargeback' || env.TASK == 'observe') && always()
+        if: steps.gate.outputs.should_run == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'reconcile' || env.TASK == 'partial' || env.TASK == 'chargeback' || env.TASK == 'observe') && always()
         uses: actions/upload-artifact@v4
         with:
           name: google-play-replay-fixture
           path: ${{ runner.temp }}/fixture/
           if-no-files-found: ignore
       - name: Voided purchases since a time (read-only)
-        if: steps.key.outputs.present == 'true' && env.TASK == 'voided'
+        if: steps.gate.outputs.should_run == 'true' && env.TASK == 'voided'
         env:
           SINCE: ${{ inputs.since }}
           UNTIL: ${{ inputs.until }}
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/voided.ts
       - name: One order (read-only)
-        if: steps.key.outputs.present == 'true' && env.TASK == 'order'
+        if: steps.gate.outputs.should_run == 'true' && env.TASK == 'order'
         env:
           ORDER_ID: ${{ inputs.order_id }}
         run: pnpm --filter @betterrewards/app exec tsx ../../scripts/e2e-google-play/order.ts

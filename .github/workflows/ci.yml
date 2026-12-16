@@ -1,20 +1,38 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
+  schedule:
+    # Daily at 16:00 UTC (00:00 Beijing / 03:00 Sydney AEDT): runs once if main has new commits.
+    - cron: "0 16 * * *"
 
 permissions:
   contents: read
+  actions: read
 
 # One run per PR branch: a new push supersedes the previous run.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.gate.outputs.should_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        uses: ./.github/actions/daily-gate
+        with:
+          workflow: ci.yml
+          daily_cron: "0 16 * * *"
+          token: ${{ github.token }}
+
   check:
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -72,6 +90,8 @@ jobs:
 
   deploy-builds:
     # Verifies the Vercel and Cloudflare targets in parallel with `check`.
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -113,6 +133,8 @@ jobs:
   e2e:
     # The merge-gate browser suite (Playwright project "app", e2e/app): the built image in a
     # compose stack with no external accounts; each test resets the instance it runs on.
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -138,6 +160,8 @@ jobs:
           if-no-files-found: ignore
 
   secrets:
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -147,6 +171,8 @@ jobs:
         run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.28.0 git /repo --redact --verbose
 
   docker:
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,8 +1,9 @@
 name: Stripe end-to-end
 
 # The money path against a real Stripe test account (e2e/sandbox/stripe.spec.ts):
-# - check (pushes to main; ~1-2 minutes): catalog import, program + discount, click and promo-code
-#   attribution, approval, payout batch + email, product eligibility and program archiving.
+# - check (daily at 16:15 UTC when relevant files changed on main; ~1-2 minutes): catalog import,
+#   program + discount, click and promo-code attribution, approval, payout batch + email, product
+#   eligibility and program archiving.
 # - lifecycle (weekly, and on demand by default; ~6 minutes): the same, plus Stripe test clocks
 #   (renewals under each duration, trials, proration, pre-approval refunds, disputes, failed
 #   refunds) and records a replay fixture.
@@ -21,27 +22,12 @@ on:
   schedule:
     # Weekly Monday 04:00 UTC to catch upstream Stripe API / SDK regressions early.
     - cron: "0 4 * * 1"
-  push:
-    branches: [main]
-    paths:
-      - "apps/app/src/server/billing/**"
-      - "apps/app/src/server/services/ledger.ts"
-      - "apps/app/src/server/services/payouts.ts"
-      - "apps/app/src/server/services/partners.ts"
-      - "apps/app/src/server/tracking/**"
-      - "packages/core/**"
-      - "packages/sdk/**"
-      - "plugins/billing/stripe/**"
-      - "plugins/clients/web/**"
-      - "e2e/sandbox/stripe.*"
-      - "e2e/support/**"
-      - "e2e/fixtures.ts"
-      - "e2e/playwright.config.ts"
-      - "e2e/stack.sh"
-      - ".github/workflows/e2e-stripe.yml"
+    # Daily 16:15 UTC: runs `check` once if Stripe-related paths changed on main.
+    - cron: "15 16 * * *"
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: stripe-e2e
@@ -50,10 +36,10 @@ concurrency:
 jobs:
   stripe:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'push' && 15 || 30 }}
+    timeout-minutes: ${{ (github.event_name == 'schedule' && github.event.schedule == '15 16 * * *') && 15 || 30 }}
     env:
-      # Pushes verify the core money path; weekly and manual runs drive the full test-clock lifecycle.
-      TASK: ${{ github.event_name == 'push' && 'check' || inputs.task || 'lifecycle' }}
+      # Daily runs verify the core money path; weekly and manual runs drive the full test-clock lifecycle.
+      TASK: ${{ (github.event_name == 'schedule' && github.event.schedule == '15 16 * * *') && 'check' || inputs.task || 'lifecycle' }}
       STRIPE_API_KEY: ${{ secrets.STRIPE_TEST_API_KEY }}
     steps:
       - name: Check for the Stripe test key
@@ -67,24 +53,49 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.key.outputs.present == 'true'
+        with:
+          fetch-depth: 0
+      - id: gate
+        if: steps.key.outputs.present == 'true'
+        uses: ./.github/actions/daily-gate
+        with:
+          workflow: e2e-stripe.yml
+          daily_cron: "15 16 * * *"
+          token: ${{ github.token }}
+          paths: |
+            apps/app/src/server/billing/**
+            apps/app/src/server/services/ledger.ts
+            apps/app/src/server/services/payouts.ts
+            apps/app/src/server/services/partners.ts
+            apps/app/src/server/tracking/**
+            packages/core/**
+            packages/sdk/**
+            plugins/billing/stripe/**
+            plugins/clients/web/**
+            e2e/sandbox/stripe.*
+            e2e/support/**
+            e2e/fixtures.ts
+            e2e/playwright.config.ts
+            e2e/stack.sh
+            .github/workflows/e2e-stripe.yml
       - uses: pnpm/action-setup@v4
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
       - uses: actions/setup-node@v4
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
       - uses: ./.github/actions/setup-playwright
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
       - name: Stripe end-to-end
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
         env:
           RECORD_FIXTURE: ${{ env.TASK == 'lifecycle' && format('{0}/fixture/stripe-lifecycle.json.gz', runner.temp) || '' }}
         run: e2e/sandbox/stripe.sh
       - name: Playwright report
-        if: steps.key.outputs.present == 'true' && failure()
+        if: steps.gate.outputs.should_run == 'true' && failure()
         uses: actions/upload-artifact@v4
         with:
           name: stripe-playwright-report
@@ -94,7 +105,7 @@ jobs:
           if-no-files-found: ignore
       # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
       - name: Replay fixture of this run
-        if: steps.key.outputs.present == 'true' && env.TASK == 'lifecycle' && always()
+        if: steps.gate.outputs.should_run == 'true' && env.TASK == 'lifecycle' && always()
         uses: actions/upload-artifact@v4
         with:
           name: stripe-replay-fixture

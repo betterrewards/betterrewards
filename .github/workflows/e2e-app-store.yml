@@ -2,8 +2,8 @@ name: App Store sandbox end-to-end
 
 # Live API regression against Apple App Store Server API Sandbox
 # (https://api.storekit-sandbox.itunes.apple.com). Runs on demand, weekly on schedule,
-# and whenever App Store plugin or server billing code changes on main. Skips gracefully
-# with a notice if secrets are unset.
+# and daily at 16:20 UTC when App Store plugin or server billing code changed on main. Skips
+# gracefully with a notice if secrets are unset.
 
 on:
   workflow_dispatch:
@@ -25,20 +25,12 @@ on:
   schedule:
     # Weekly Monday 03:30 UTC to catch upstream Apple StoreKit / Root CA regressions early.
     - cron: "30 3 * * 1"
-  push:
-    branches: [main]
-    paths:
-      - "plugins/billing/app-store/**"
-      - "apps/app/src/server/billing/**"
-      - "apps/app/src/routes/api/track/conversion.ts"
-      - "scripts/e2e-app-store/**"
-      - "e2e/api/app-store.sandbox.test.ts"
-      - "e2e/api/vitest.config.ts"
-      - "e2e/support/**"
-      - ".github/workflows/e2e-app-store.yml"
+    # Daily 16:20 UTC: runs `check` once if App Store paths changed on main.
+    - cron: "20 16 * * *"
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: app-store-sandbox-e2e
@@ -67,21 +59,39 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.key.outputs.present == 'true'
+        with:
+          fetch-depth: 0
+      - id: gate
+        if: steps.key.outputs.present == 'true'
+        uses: ./.github/actions/daily-gate
+        with:
+          workflow: e2e-app-store.yml
+          daily_cron: "20 16 * * *"
+          token: ${{ github.token }}
+          paths: |
+            plugins/billing/app-store/**
+            apps/app/src/server/billing/**
+            apps/app/src/routes/api/track/conversion.ts
+            scripts/e2e-app-store/**
+            e2e/api/app-store.sandbox.test.ts
+            e2e/api/vitest.config.ts
+            e2e/support/**
+            .github/workflows/e2e-app-store.yml
       - uses: pnpm/action-setup@v4
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
       - uses: actions/setup-node@v4
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
         with:
           node-version-file: .node-version
           cache: pnpm
       - name: Install dependencies
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
         run: pnpm install --frozen-lockfile
       - name: Run App Store sandbox E2E
-        if: steps.key.outputs.present == 'true' && env.TASK == 'check'
+        if: steps.gate.outputs.should_run == 'true' && env.TASK == 'check'
         run: pnpm test:sandbox app-store
       - name: App Store lifecycle with a TestFlight purchase
-        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'followup')
+        if: steps.gate.outputs.should_run == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'followup')
         env:
           WAIT_MINUTES: ${{ inputs.wait_minutes }}
           CHROMIUM: /usr/bin/google-chrome
@@ -92,7 +102,7 @@ jobs:
         run: scripts/e2e-app-store/lifecycle.sh
       # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
       - name: Replay fixture of this run
-        if: steps.key.outputs.present == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'followup') && always()
+        if: steps.gate.outputs.should_run == 'true' && (env.TASK == 'lifecycle' || env.TASK == 'followup') && always()
         uses: actions/upload-artifact@v4
         with:
           name: apple-replay-fixture

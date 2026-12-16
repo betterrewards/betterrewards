@@ -1,0 +1,91 @@
+name: Daily commit gate
+description: Decide whether a scheduled daily workflow should run based on commits since the last completed run on main.
+
+inputs:
+  workflow:
+    description: Workflow filename (e.g. ci.yml)
+    required: true
+  daily_cron:
+    description: Cron expression of the daily schedule (other triggers always run)
+    required: true
+  paths:
+    description: Optional newline-separated pathspecs; when set, only runs if matching paths changed since the last completed run
+    required: false
+    default: ""
+  token:
+    description: GitHub token with actions:read
+    required: true
+
+outputs:
+  should_run:
+    description: "'true' if the workflow should run, 'false' to skip"
+    value: ${{ steps.decide.outputs.should_run }}
+
+runs:
+  using: composite
+  steps:
+    - name: Decide whether to run
+      id: decide
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        EVENT_NAME: ${{ github.event_name }}
+        EVENT_SCHEDULE: ${{ github.event.schedule }}
+        DAILY_CRON: ${{ inputs.daily_cron }}
+        WORKFLOW: ${{ inputs.workflow }}
+        PATHS: ${{ inputs.paths }}
+      run: |
+        set -euo pipefail
+
+        # PRs, manual dispatches, and weekly upstream checks always run.
+        if [ "$EVENT_NAME" != "schedule" ] || [ "$EVENT_SCHEDULE" != "$DAILY_CRON" ]; then
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        last_sha=$(gh api \
+          "repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW}/runs?branch=main&status=completed&per_page=10" \
+          --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID} and .conclusion != \"cancelled\" and .conclusion != \"skipped\") | .head_sha" \
+          | head -n 1 || true)
+
+        if [ -z "$last_sha" ]; then
+          echo "::notice::No previous completed run found for ${WORKFLOW}; running."
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        if [ "$last_sha" = "$GITHUB_SHA" ]; then
+          echo "::notice::No new commits on main since last ${WORKFLOW} run (${last_sha:0:7}); skipping daily run."
+          echo "should_run=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        if [ -z "$PATHS" ]; then
+          echo "::notice::New commits on main (${last_sha:0:7}..${GITHUB_SHA:0:7}); running daily ${WORKFLOW}."
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        if ! git cat-file -e "${last_sha}^{commit}" 2>/dev/null; then
+          echo "::notice::Previous commit ${last_sha:0:7} not in history; running daily ${WORKFLOW}."
+          echo "should_run=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        pathspecs=()
+        while IFS= read -r line; do
+          line="${line#"${line%%[![:space:]]*}"}"
+          line="${line%"${line##*[![:space:]]}"}"
+          [ -n "$line" ] && pathspecs+=(":(glob)${line}")
+        done <<< "$PATHS"
+
+        changed=$(git diff --name-only "$last_sha" "$GITHUB_SHA" -- "${pathspecs[@]}")
+        if [ -z "$changed" ]; then
+          echo "::notice::Commits on main (${last_sha:0:7}..${GITHUB_SHA:0:7}) did not touch watched paths; skipping daily ${WORKFLOW}."
+          echo "should_run=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        echo "::notice::Watched paths changed (${last_sha:0:7}..${GITHUB_SHA:0:7}); running daily ${WORKFLOW}."
+        echo "$changed"
+        echo "should_run=true" >> "$GITHUB_OUTPUT"

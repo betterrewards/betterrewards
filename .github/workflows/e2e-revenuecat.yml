@@ -3,8 +3,8 @@ name: RevenueCat billing end-to-end
 # The RevenueCat path against a real RevenueCat project and its Test Store
 # (e2e/sandbox/revenuecat.spec.ts): RevenueCat sends real webhooks to the instance through a Cloudflare
 # quick tunnel.
-# - check (pushes to main that change RevenueCat code; a few minutes): Test Store purchases from a
-#   link click and a typed code are attributed and earn, through RevenueCat's real webhooks.
+# - check (daily at 16:30 UTC when RevenueCat code changed on main; a few minutes): Test Store
+#   purchases from a link click and a typed code are attributed and earn, through RevenueCat's real webhooks.
 # - lifecycle (weekly, and on demand by default; about 35 minutes): the same, then 5 renewals to
 #   expiry and, with REVENUECAT_WEB_PURCHASE_LINK, free trials and refunds on Web Billing in
 #   sandbox. It records a replay fixture.
@@ -24,22 +24,12 @@ on:
   schedule:
     # Weekly Monday 04:00 UTC to catch upstream RevenueCat API changes early.
     - cron: "0 4 * * 1"
-  push:
-    branches: [main]
-    paths:
-      - "plugins/billing/revenuecat/**"
-      - "apps/app/src/server/billing/providers/revenuecat/**"
-      - "apps/app/src/server/billing/canonical.ts"
-      - "apps/app/src/routes/api/webhooks/billing/**"
-      - "e2e/sandbox/revenuecat.*"
-      - "e2e/support/**"
-      - "e2e/fixtures.ts"
-      - "e2e/playwright.config.ts"
-      - "e2e/stack.sh"
-      - ".github/workflows/e2e-revenuecat.yml"
+    # Daily 16:30 UTC: runs `check` once if RevenueCat paths changed on main.
+    - cron: "30 16 * * *"
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: revenuecat-e2e
@@ -48,10 +38,10 @@ concurrency:
 jobs:
   revenuecat:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'push' && 20 || 60 }}
+    timeout-minutes: ${{ (github.event_name == 'schedule' && github.event.schedule == '30 16 * * *') && 20 || 60 }}
     env:
-      # Pushes check the first purchases; the weekly run and manual runs follow the lifecycle.
-      TASK: ${{ github.event_name == 'push' && 'check' || inputs.task || 'lifecycle' }}
+      # Daily runs check the first purchases; the weekly run and manual runs follow the lifecycle.
+      TASK: ${{ (github.event_name == 'schedule' && github.event.schedule == '30 16 * * *') && 'check' || inputs.task || 'lifecycle' }}
       REVENUECAT_TEST_PUBLIC_API_KEY: ${{ secrets.REVENUECAT_TEST_PUBLIC_API_KEY }}
       REVENUECAT_V2_SECRET_KEY: ${{ secrets.REVENUECAT_V2_SECRET_KEY }}
       REVENUECAT_PROJECT_ID: ${{ secrets.REVENUECAT_PROJECT_ID }}
@@ -69,25 +59,45 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.key.outputs.present == 'true'
+        with:
+          fetch-depth: 0
+      - id: gate
+        if: steps.key.outputs.present == 'true'
+        uses: ./.github/actions/daily-gate
+        with:
+          workflow: e2e-revenuecat.yml
+          daily_cron: "30 16 * * *"
+          token: ${{ github.token }}
+          paths: |
+            plugins/billing/revenuecat/**
+            apps/app/src/server/billing/providers/revenuecat/**
+            apps/app/src/server/billing/canonical.ts
+            apps/app/src/routes/api/webhooks/billing/**
+            e2e/sandbox/revenuecat.*
+            e2e/support/**
+            e2e/fixtures.ts
+            e2e/playwright.config.ts
+            e2e/stack.sh
+            .github/workflows/e2e-revenuecat.yml
       - uses: pnpm/action-setup@v4
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
       - uses: actions/setup-node@v4
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
       - uses: ./.github/actions/setup-playwright
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
       - name: RevenueCat end-to-end
-        if: steps.key.outputs.present == 'true'
+        if: steps.gate.outputs.should_run == 'true'
         env:
           # A replay fixture comes from a whole lifecycle only.
           RECORD_FIXTURE: ${{ env.TASK == 'lifecycle' && format('{0}/fixture/revenuecat.json.gz', runner.temp) || '' }}
         run: e2e/sandbox/revenuecat.sh
       - name: Playwright report
-        if: steps.key.outputs.present == 'true' && failure()
+        if: steps.gate.outputs.should_run == 'true' && failure()
         uses: actions/upload-artifact@v4
         with:
           name: revenuecat-playwright-report
@@ -97,7 +107,7 @@ jobs:
           if-no-files-found: ignore
       # Commit it to apps/app/test/fixtures/recorded/ to replay this run in every CI run.
       - name: Replay fixture of this run
-        if: steps.key.outputs.present == 'true' && always()
+        if: steps.gate.outputs.should_run == 'true' && always()
         uses: actions/upload-artifact@v4
         with:
           name: revenuecat-replay-fixture
