@@ -14,6 +14,7 @@ import {
   programStoreProducts,
   programs,
   storeProducts,
+  webProducts,
 } from "../db/schema/index";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { recordAudit } from "./audit";
@@ -170,6 +171,19 @@ type StoreSelection = z.infer<typeof storeProductsSchema>;
  * Checks the selection against the imported catalog: known products, and for the App Store a
  * referral product that is another App Store subscription with the same billing period.
  */
+/** Web products a program pays on must be in the imported catalog. */
+async function assertWebSelection(db: Executor, productIds: readonly string[]) {
+  const ids = [...new Set(productIds)];
+  if (ids.length === 0) return;
+  const known = await db
+    .select({ id: webProducts.id })
+    .from(webProducts)
+    .where(inArray(webProducts.id, ids));
+  if (known.length !== ids.length) {
+    throw new ServiceError("unknown_web_product", "Import the Stripe catalog again");
+  }
+}
+
 async function assertStoreSelection(db: Executor, selection: StoreSelection) {
   const ids = [
     ...new Set(
@@ -250,6 +264,7 @@ export async function createProgram(
   assertFutureEnd(input.endsAt, null);
   assertValidDiscount(input.discount);
   if (input.storeProducts) await assertStoreSelection(db, input.storeProducts);
+  await assertWebSelection(db, input.webProductIds);
   const id = createId("prg");
   // Checked first: a Stripe coupon cannot be taken back if the insert then fails.
   const slug = await resolveSlug(db, input.slug, input.name, id);
@@ -386,6 +401,7 @@ export async function updateProgram(
       await assertStoreSelection(tx, input.storeProducts);
       await writeStoreSelection(tx, programId, input.storeProducts);
     }
+    await assertWebSelection(tx, input.webProductIds);
     await tx.delete(programWebProducts).where(eq(programWebProducts.programId, programId));
     if (input.webProductIds.length > 0) {
       await tx

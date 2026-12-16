@@ -227,7 +227,9 @@ export const programWebProducts = pgTable(
     programId: text("program_id")
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
-    productId: text("product_id").notNull(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => webProducts.id, { onDelete: "cascade" }),
   },
   (table) => [primaryKey({ columns: [table.programId, table.productId] })],
 );

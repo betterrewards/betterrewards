@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, pgEnum, pgTable, text } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, index, pgEnum, pgTable, text } from "drizzle-orm/pg-core";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { partners, promotionCodes } from "./partners";
 
@@ -62,7 +62,7 @@ export const referrals = pgTable(
     /** Next scheduled pull-based reconciliation timestamp (e.g. Google Play renewal check). */
     nextSyncAt: timestamptz("next_sync_at"),
     /** Root referral id along plan upgrade/downgrade chains (e.g. Google Play linkedPurchaseToken). */
-    rootReferralId: text("root_referral_id"),
+    rootReferralId: text("root_referral_id").references((): AnyPgColumn => referrals.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -1,5 +1,5 @@
 import type { Database } from "~/server/db/index";
-import { settings, users } from "~/server/db/schema/index";
+import { settings, users, webProducts } from "~/server/db/schema/index";
 import { createPartner } from "~/server/services/partners";
 import { createProgram, type ProgramInput } from "~/server/services/programs";
 import type { PromotionCodeIssuer } from "~/server/billing/promotion-codes";
@@ -55,12 +55,15 @@ export async function createProgramForTest(
   overrides: Partial<ProgramInput> = {},
   options: { actorUserId?: string; promotions?: PromotionCodeIssuer | null } = {},
 ): Promise<string> {
-  return createProgram(
-    db,
-    options.promotions ?? null,
-    programInput(overrides),
-    options.actorUserId ?? "usr_owner",
-  );
+  const input = programInput(overrides);
+  // A program pays on products of the imported catalog: stand in for the import.
+  if (input.webProductIds.length > 0) {
+    await db
+      .insert(webProducts)
+      .values(input.webProductIds.map((id) => ({ id, name: id, active: true })))
+      .onConflictDoNothing();
+  }
+  return createProgram(db, options.promotions ?? null, input, options.actorUserId ?? "usr_owner");
 }
 
 export type PartnerInput = Parameters<typeof createPartner>[2];

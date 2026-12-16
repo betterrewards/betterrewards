@@ -61,7 +61,7 @@ export const payouts = pgTable(
     reference: text("reference"),
     error: text("error"),
     paidAt: timestamptz("paid_at"),
-    paidByUserId: text("paid_by_user_id").references(() => users.id),
+    paidByUserId: text("paid_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

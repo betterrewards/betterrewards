@@ -37,7 +37,7 @@ import {
   setProgramArchived,
   sweepPrograms,
 } from "~/server/services/program-lifecycle";
-import { updateProgram } from "~/server/services/programs";
+import { createProgram, updateProgram } from "~/server/services/programs";
 import type { StripeAccount } from "~/server/billing/providers/stripe/account";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import {
@@ -207,6 +207,17 @@ describe("program lifecycle, codes and insights", () => {
       { ...update, name: "Scoped 2", webProductIds: ["prod_pro"] },
       "usr_owner",
     );
+  });
+
+  it("pays only on products of the imported catalog", async () => {
+    const outside = { ...input, name: "Outside", webProductIds: ["prod_never_imported"] };
+    await expect(createProgram(db, null, outside, "usr_owner")).rejects.toMatchObject({
+      code: "unknown_web_product",
+    });
+    const id = await createProgramForTest(db, { ...input, name: "Inside" });
+    await expect(updateProgram(db, id, outside, "usr_owner")).rejects.toMatchObject({
+      code: "unknown_web_product",
+    });
   });
 
   it("archiving stops links, codes and new customers; existing customers keep earning", async () => {

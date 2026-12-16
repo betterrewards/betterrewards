@@ -260,6 +260,13 @@
       "when": 1798072122061,
       "tag": "0036_drop_click_ip_hash",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798158522061,
+      "tag": "0037_foreign_keys",
+      "breakpoints": true
     }
   ]
 }

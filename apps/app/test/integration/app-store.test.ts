@@ -31,6 +31,7 @@ import {
   commissionEntryItems,
   mobileAttributionTokens,
   programWebProducts,
+  webProducts,
   programs,
   referrals,
   settings,
@@ -859,6 +860,10 @@ describe("App Store end-to-end", () => {
     });
 
     // Setting Stripe-only webProductIds must NOT block mobile Apple SKUs.
+    await db
+      .insert(webProducts)
+      .values({ id: "prod_pro_only", name: "Pro (web)", active: true })
+      .onConflictDoNothing();
     await db
       .insert(programWebProducts)
       .values({ programId, productId: "prod_pro_only" })
