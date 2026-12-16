@@ -35,8 +35,12 @@ import {
  * Stripe Payment Links (buy.stripe.com) and <stripe-pricing-table> elements are automatically
  * tagged with client_reference_id / client-reference-id unless data-stripe="false" is set.
  *
- * Exposes window.BetterRewards = { ready, getClickId(), getReferral(), getPromotionCode() }.
- * Never throws.
+ * Exposes window.BetterRewards = { ready, getClickId(), getReferral(), getPromotionCode(),
+ * identify() }. Never throws.
+ *
+ * `identify(userId, { signup })` tells the instance who holds the click, at sign-up or sign-in:
+ * the user counts for the partner in Analytics, and when your app buys in the App Store or Google
+ * Play with the same user id, the purchase is credited to the partner too.
  */
 
 type PromotionCode = { code: string; id: string };
@@ -57,6 +61,12 @@ type BetterRewardsApi = {
   /** The referring partner's display name and the program's customer discount, if any. */
   getReferral(): Promise<Referral | null>;
   getPromotionCode(): Promise<PromotionCode | null>;
+  /**
+   * Tells the instance who holds this browser's click: your own user id, at sign-up (`signup:
+   * true`) or sign-in. Resolves to `{ bound }`, or null when there is no referral or the request
+   * failed.
+   */
+  identify(userId: string, options?: { signup?: boolean }): Promise<{ bound: boolean } | null>;
 };
 
 declare global {
@@ -353,6 +363,22 @@ const isReferral = (data: unknown): data is Referral =>
       return isRecord(promo) && typeof promo.code === "string" && typeof promo.id === "string"
         ? { code: promo.code, id: promo.id }
         : null;
+    },
+    async identify(userId, options) {
+      const id = typeof userId === "string" ? userId.trim() : "";
+      const clickId = (await ready) ?? readCookie();
+      if (!id || id.length > 128 || !clickId) return null;
+      const data = await request("/api/track/identify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          attributionId: clickId,
+          userId: id,
+          platform: "web",
+          ...(options?.signup ? { signup: true } : {}),
+        }),
+      });
+      return isRecord(data) && typeof data.bound === "boolean" ? { bound: data.bound } : null;
     },
   };
 })();

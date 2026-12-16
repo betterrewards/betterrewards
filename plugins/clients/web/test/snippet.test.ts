@@ -45,6 +45,7 @@ type BetterRewardsGlobal = {
   getClickId(): string | null;
   getReferral(): Promise<unknown>;
   getPromotionCode(): Promise<unknown>;
+  identify(userId: string, options?: { signup?: boolean }): Promise<{ bound: boolean } | null>;
 };
 
 type BrowserHarness = {
@@ -219,6 +220,45 @@ describe("@betterrewards/web snippet", () => {
     expect(api?.getClickId()).toBe(clickA);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(browser.cookieWrites).toHaveLength(0);
+  });
+
+  it("identifies the signed-up user with this browser's click", async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    const fetchMock: typeof fetch = async (input, init) => {
+      calls.push({
+        url: typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+      });
+      return new Response(JSON.stringify({ ok: true, attributionId: clickA, bound: true }), {
+        status: 200,
+      });
+    };
+    const browser = setupBrowser({
+      url: "https://app.acme.com/signup",
+      initialCookies: { betterrewards_referral: clickA },
+      fetchImpl: fetchMock,
+    });
+
+    await import("../src/snippet");
+    const api = browser.windowObj.BetterRewards;
+    expect(await api?.identify("  user-42 ", { signup: true })).toEqual({ bound: true });
+    expect(calls).toEqual([
+      {
+        url: "https://rewards.example.com/api/track/identify",
+        body: { attributionId: clickA, userId: "user-42", platform: "web", signup: true },
+      },
+    ]);
+    expect(await api?.identify("")).toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  it("identifies no one without a referral", async () => {
+    const fetchSpy = vi.fn<typeof fetch>();
+    const browser = setupBrowser({ url: "https://app.acme.com/signup", fetchImpl: fetchSpy });
+
+    await import("../src/snippet");
+    expect(await browser.windowObj.BetterRewards?.identify("user-42")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("reads legacy data-params and fetches cached referral + promotion code", async () => {
