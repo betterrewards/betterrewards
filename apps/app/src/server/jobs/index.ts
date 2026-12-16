@@ -3,6 +3,7 @@ import type { Database } from "../db/index";
 import { settings } from "../db/schema/index";
 import { type JobSender, QUEUES, type QueueName } from "../queue";
 import { pruneRateLimits } from "../rate-limit";
+import { pruneExpiredSessions } from "../services/account";
 import { refreshExchangeRates } from "../services/exchange-rates";
 import { syncAppStoreListing } from "../services/store-info";
 import { approveDue } from "../services/ledger";
@@ -149,7 +150,10 @@ export async function runWebhookDeliveryJob(deps: JobDeps) {
   });
 }
 
-/** Re-enqueues billing events recorded but never picked up; prunes rate limits and nonces. */
+/**
+ * Re-enqueues billing events recorded but never picked up; prunes rate limits, nonces and expired
+ * sessions.
+ */
 export async function runMaintenanceJob(deps: JobDeps) {
   let requeued = 0;
   for (const connector of billingConnectors()) {
@@ -157,6 +161,7 @@ export async function runMaintenanceJob(deps: JobDeps) {
   }
   await pruneRateLimits(deps.db, deps.now());
   await pruneNetworkNonces(deps.db, deps.now());
+  await pruneExpiredSessions(deps.db, deps.now());
   return { requeued };
 }
 

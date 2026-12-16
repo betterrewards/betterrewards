@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import type { SecretList } from "../crypto";
 import type { Database } from "../db/index";
 import {
@@ -9,6 +9,7 @@ import {
   programs,
   promotionCodes,
   referralCodes,
+  sessions,
   users,
 } from "../db/schema/index";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
@@ -240,4 +241,12 @@ export async function rememberUserLocale(db: Database, userId: string, locale: "
     .update(users)
     .set({ locale })
     .where(and(eq(users.id, userId), sql`${users.locale} is distinct from ${locale}`));
+}
+
+/**
+ * Deletes expired sessions (run by maintenance). better-auth removes an expired session only when
+ * its cookie comes back, so a browser that never returns would keep its row for good.
+ */
+export async function pruneExpiredSessions(db: Database, now = new Date()): Promise<void> {
+  await db.delete(sessions).where(lt(sessions.expiresAt, now));
 }

@@ -12,6 +12,7 @@ import {
   payouts,
   referrals,
   billingEvents,
+  sessions,
   webhookDeliveries,
   webhookEndpoints,
 } from "~/server/db/schema/index";
@@ -257,5 +258,25 @@ describe("worker jobs", () => {
     sent.length = 0;
     expect(await runMaintenanceJob(deps())).toEqual({ requeued: 1 });
     expect(sent).toEqual([{ name: "stripe-event", data: { eventId: "evt_stalled" } }]);
+  });
+
+  it("maintenance deletes expired sessions and keeps live ones", async () => {
+    await db.insert(sessions).values([
+      {
+        id: "ses_expired",
+        userId: "usr_owner",
+        token: "tok_expired",
+        expiresAt: new Date(clock.getTime() - 1000),
+      },
+      {
+        id: "ses_live",
+        userId: "usr_owner",
+        token: "tok_live",
+        expiresAt: new Date(clock.getTime() + 60 * 60 * 1000),
+      },
+    ]);
+    await runMaintenanceJob(deps());
+    const left = await db.select({ id: sessions.id }).from(sessions);
+    expect(left.map((row) => row.id)).toEqual(["ses_live"]);
   });
 });
