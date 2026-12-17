@@ -79,11 +79,29 @@ const programClosed = () =>
 export async function syncPromotionCode(
   db: Database,
   promotions: PromotionCodeIssuer,
-  code: { id: string; externalId: string },
+  code: { id: string; externalId: string; code?: string; couponId?: string; partnerId?: string },
   active: boolean,
 ): Promise<boolean> {
   try {
-    await promotions.setPromotionCodeActive(code.externalId, active);
+    const replaced = await promotions.setPromotionCodeActive(
+      code.externalId,
+      active,
+      code.code && code.couponId && code.partnerId
+        ? {
+            code: code.code,
+            couponId: code.couponId,
+            metadata: { betterrewards_partner_id: code.partnerId },
+          }
+        : undefined,
+    );
+    // The provider made the code again under a new id (it could not turn the old one back on).
+    if (replaced && replaced.id !== code.externalId) {
+      await db
+        .update(promotionCodes)
+        .set({ active, externalId: replaced.id })
+        .where(eq(promotionCodes.id, code.id));
+      return true;
+    }
   } catch (error) {
     const inStripe = await promotions.promotionCodeActive(code.externalId).catch(() => undefined);
     // A code deleted in Stripe counts as off.

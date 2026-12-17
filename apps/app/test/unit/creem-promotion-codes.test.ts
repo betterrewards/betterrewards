@@ -26,7 +26,6 @@ function fakeClient(overrides: Partial<CreemClient> = {}): CreemClient {
     findActiveDiscountByCode: unused,
     updateDiscount: unused,
     disableDiscount: unused,
-    enableDiscount: unused,
     deleteDiscount: unused,
     listWebhooks: unused,
     getWebhook: unused,
@@ -177,39 +176,54 @@ describe("Creem promotion codes", () => {
     });
   });
 
-  it("toggles active state and reports active through the discount status", async () => {
+  it("turns a code off by deleting it and back on by making the same code again", async () => {
     const disabled: string[] = [];
-    const enabled: string[] = [];
+    const created: unknown[] = [];
     const issuer = createCreemPromotionCodes(
       fakeClient({
         getDiscount: async (id) =>
           id === "dis_active"
             ? activeDiscount()
-            : id === "dis_expired"
-              ? activeDiscount({ status: "expired" })
-              : id === "dis_deleted"
-                ? activeDiscount({ status: "deleted" })
-                : null,
+            : id === "dis_deleted"
+              ? activeDiscount({ status: "deleted" })
+              : null,
         disableDiscount: async (id) => {
           disabled.push(id);
         },
-        enableDiscount: async (id) => {
-          enabled.push(id);
+        createDiscount: async (input) => {
+          created.push(input);
+          return activeDiscount({ id: "dis_again", code: input.code });
         },
       }),
     );
-    await issuer.setPromotionCodeActive("dis_active", true);
-    expect(enabled).toEqual([]);
+    const coupon = await issuer.createCoupon({
+      name: "Program",
+      percentOff: 10,
+      duration: "once",
+      durationInMonths: null,
+      appliesToProducts: ["prod_1"],
+    });
+    const context = { code: "PARTNER10", couponId: coupon, metadata: {} };
+
+    // Already on: nothing to do.
+    await expect(
+      issuer.setPromotionCodeActive("dis_active", true, context),
+    ).resolves.toBeUndefined();
     await issuer.setPromotionCodeActive("dis_active", false);
     expect(disabled).toEqual(["dis_active"]);
-    // A code turned off earlier (expired) comes back on.
-    await issuer.setPromotionCodeActive("dis_expired", true);
-    expect(enabled).toEqual(["dis_expired"]);
-    await expect(issuer.setPromotionCodeActive("missing", true)).rejects.toThrow(
-      "Creem discount not found",
-    );
+    // Off (deleted, or gone): the same code again, under a new id.
+    await expect(issuer.setPromotionCodeActive("dis_deleted", true, context)).resolves.toEqual({
+      id: "dis_again",
+      code: "PARTNER10",
+    });
+    await expect(issuer.setPromotionCodeActive("missing", true, context)).resolves.toMatchObject({
+      id: "dis_again",
+    });
+    expect(created).toHaveLength(2);
+    expect(created[0]).toMatchObject({ code: "PARTNER10", percentOff: 10 });
+    // Without the code and coupon it cannot be made again.
     await expect(issuer.setPromotionCodeActive("dis_deleted", true)).rejects.toThrow(
-      "cannot be re-enabled",
+      "needs its code and coupon",
     );
     expect(await issuer.promotionCodeActive("dis_active")).toBe(true);
     expect(await issuer.promotionCodeActive("dis_deleted")).toBe(false);

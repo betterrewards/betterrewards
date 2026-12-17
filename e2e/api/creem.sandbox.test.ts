@@ -44,9 +44,19 @@ describe.skipIf(!apiKey)("creem sandbox API", () => {
       expect(discount.id).toBeTruthy();
       expect(discount.code?.toUpperCase()).toBe(code);
       expect(await client.findActiveDiscountByCode(code)).toMatchObject({ id: discount.id });
+      // Off = deleted (Creem lets a discount's name change, nothing else); the code is free
+      // again, so turning it on makes it anew.
       await client.disableDiscount(discount.id);
       expect(await client.findActiveDiscountByCode(code)).toBeNull();
-      expect((await client.getDiscount(discount.id))?.status).toBe("deleted");
+      const again = await client.createDiscount({
+        name: `br-test-${run}`,
+        code,
+        percentOff: 10,
+        duration: "once",
+        appliesToProducts: [productId],
+      });
+      expect(await client.findActiveDiscountByCode(code)).toMatchObject({ id: again.id });
+      await client.deleteDiscount(again.id);
     } finally {
       await client.deleteDiscount(discount.id).catch(() => undefined);
     }

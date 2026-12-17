@@ -291,15 +291,6 @@ export function fakeCreemApi(
         ...(Array.isArray(patch.applies_to_products)
           ? { applies_to_products: patch.applies_to_products.map(String) }
           : {}),
-        // An expiry in the past expires the code; clearing it makes it active again.
-        ...("expiry_date" in patch
-          ? patch.expiry_date === null
-            ? { expiry_date: null, status: "active" }
-            : {
-                expiry_date: typeof patch.expiry_date === "string" ? patch.expiry_date : null,
-                status: "expired",
-              }
-          : {}),
       };
       discounts.set(id, updated);
       return jsonResponse({ ...updated, write_result: { result: "updated" } });
@@ -1616,13 +1607,24 @@ describe("Creem billing end-to-end", () => {
         applies_to_products: ["prod_pro"],
       });
 
-      // Toggle off expires the Creem discount (never deletes it), and toggling on restores it.
+      // Off deletes the Creem discount; on makes the same code again and records its new id.
       await syncPromotionCode(db, issuer, codeRow!, false);
-      expect(api.calls.some((call) => call.method === "DELETE")).toBe(false);
+      expect(
+        api.calls.some(
+          (call) =>
+            call.method === "DELETE" && call.path === `/v1/discounts/${codeRow?.externalId}/delete`,
+        ),
+      ).toBe(true);
       expect(await issuer.promotionCodeActive(codeRow!.externalId)).toBe(false);
-      await syncPromotionCode(db, issuer, codeRow!, true);
-      expect(await issuer.promotionCodeActive(codeRow!.externalId)).toBe(true);
-      await syncPromotionCode(db, issuer, codeRow!, false);
+      expect(await syncPromotionCode(db, issuer, codeRow!, true)).toBe(true);
+      const [reopened] = await db
+        .select()
+        .from(promotionCodes)
+        .where(eq(promotionCodes.id, codeRow!.id));
+      expect(reopened).toMatchObject({ active: true, code: codeRow!.code });
+      expect(reopened!.externalId).not.toBe(codeRow!.externalId);
+      expect(await issuer.promotionCodeActive(reopened!.externalId)).toBe(true);
+      await syncPromotionCode(db, issuer, reopened!, false);
       expect(await issuer.isPromotionCodeTaken("TAKEN10")).toBe(true);
       expect(await issuer.isPromotionCodeTaken("MISSING")).toBe(false);
       expect(

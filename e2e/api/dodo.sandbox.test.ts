@@ -59,7 +59,7 @@ describe.skipIf(!apiKey)("dodo payments sandbox", () => {
       });
       expect(updated.name).toContain("updated");
       const disabled = await client.disableDiscount(discountId);
-      expect(disabled.expires_at).toBe("1970-01-01T00:00:00.000Z");
+      expect(new Date(String(disabled.expires_at)).getTime()).toBe(0);
     } finally {
       if (discountId) await client.deleteDiscount(discountId).catch(() => {});
     }

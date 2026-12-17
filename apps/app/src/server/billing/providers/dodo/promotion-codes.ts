@@ -120,7 +120,11 @@ export function createDodoPromotionCodeIssuer(
       const metadata = metadataStrings(discount.metadata);
       const stored = metadata[DODO_DISABLED_METADATA_KEY];
       const hasMarker = typeof stored === "string";
-      const isDisabled = discount.expires_at === DODO_DISABLED_EXPIRES_AT || hasMarker;
+      // Compared as a time: Dodo answers `1970-01-01T00:00:00Z`, without the milliseconds sent.
+      const isDisabled =
+        (discount.expires_at != null &&
+          Date.parse(discount.expires_at) === Date.parse(DODO_DISABLED_EXPIRES_AT)) ||
+        hasMarker;
       if (active) {
         if (!isDisabled) return;
         const original = typeof stored === "string" && stored.length > 0 ? stored : null;

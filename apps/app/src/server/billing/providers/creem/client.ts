@@ -137,10 +137,8 @@ export type CreemClient = {
       appliesToProducts?: readonly string[];
     },
   ): Promise<CreemDiscountRecord>;
-  /** Stops the code working by expiring it now (restorable with `enableDiscount`). */
-  disableDiscount(id: string, now?: Date): Promise<void>;
-  /** Clears the expiry `disableDiscount` set, so the code works again. */
-  enableDiscount(id: string): Promise<void>;
+  /** Stops the code working. Creem can only delete a discount (see `disableDiscount`). */
+  disableDiscount(id: string): Promise<void>;
   deleteDiscount(id: string): Promise<void>;
   listWebhooks(): Promise<CreemWebhookEndpoint[]>;
   getWebhook(id: string): Promise<CreemWebhookEndpoint | null>;
@@ -412,22 +410,12 @@ export function createCreemClient(options: {
       }
     },
 
-    async disableDiscount(id, now = new Date()) {
-      // Creem discounts have no active flag, and a deleted one cannot come back: an expiry in
-      // the past turns the code off (status `expired`) and clearing it turns it back on.
-      await request(`/discounts/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        body: { expiry_date: now.toISOString() },
-      });
-    },
-
-    async enableDiscount(id) {
-      // Unverified: that PATCH accepts `expiry_date: null` to clear the expiry (the docs list
-      // `expiry_date` as writable but do not show clearing it); the sandbox run checks it.
-      await request(`/discounts/${encodeURIComponent(id)}`, {
-        method: "PATCH",
-        body: { expiry_date: null },
-      });
+    async disableDiscount(id) {
+      // Creem discounts have no active flag and, being Stripe coupons underneath, only let their
+      // name change (409 discount_managed_by_stripe; an expiry must be in the future): deleting
+      // is the only way to stop a code. Its text is free again afterwards, so turning it back on
+      // makes it anew (`promotion-codes.ts`).
+      await this.deleteDiscount(id);
     },
 
     listWebhooks() {

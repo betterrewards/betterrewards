@@ -30,7 +30,7 @@ function templateFromDiscount(discount: CreemDiscountRecord) {
 }
 
 export function createCreemPromotionCodes(client: CreemClient): PromotionCodeIssuer {
-  return {
+  const issuer: PromotionCodeIssuer = {
     async createCoupon(input) {
       // Creem has no coupon separate from its code: store the reusable template.
       return encodeCouponTemplate({
@@ -73,21 +73,22 @@ export function createCreemPromotionCodes(client: CreemClient): PromotionCodeIss
       return { id: discount.id, code: discount.code };
     },
 
-    async setPromotionCodeActive(id, active) {
+    async setPromotionCodeActive(id, active, code) {
       if (!active) {
-        // No active flag on Creem discounts: the client expires the code instead of deleting
-        // it, so restoring a program or re-approving a partner can turn it back on.
+        // Creem can only delete a discount (see the client's `disableDiscount`).
         await client.disableDiscount(id);
-        return;
+        return undefined;
       }
       const existing = await client.getDiscount(id);
-      if (!existing) throw new Error("Creem discount not found");
-      if (existing.status === "active") return;
-      if (existing.status === "deleted") {
-        // Only someone deleting it in Creem's dashboard gets here.
-        throw new Error("A deleted Creem discount cannot be re-enabled");
-      }
-      await client.enableDiscount(id);
+      if (existing?.status === "active") return undefined;
+      // Turned off (deleted): make the same code again from the program's coupon template and
+      // hand back the new id for the caller to record.
+      if (!code) throw new Error("A deleted Creem discount needs its code and coupon to come back");
+      return issuer.createPromotionCode({
+        couponId: code.couponId,
+        code: code.code,
+        metadata: code.metadata,
+      });
     },
 
     async isPromotionCodeTaken(code) {
@@ -110,4 +111,5 @@ export function createCreemPromotionCodes(client: CreemClient): PromotionCodeIss
       return discount.status === "active";
     },
   };
+  return issuer;
 }
