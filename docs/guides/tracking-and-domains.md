@@ -75,7 +75,7 @@ On every page of your marketing site and app where visitors can land:
 <script async src="https://rewards.example.com/v1/br.js"></script>
 ```
 
-It is about 2.5 KB gzipped, never throws, and does nothing without `?via=` or `?betterrewards_referral=` in the URL.
+It is about 3 KB gzipped, never throws, and does nothing without `?via=` or `?betterrewards_referral=` in the URL.
 It sets the cookie `betterrewards_referral` on the widest domain the browser accepts (your registrable domain,
 for example `.example.com`), so `www.example.com` and `app.example.com` share it. To pin the
 domain, add `data-domain="example.com"`. Client-side navigation (`pushState`) is handled.
