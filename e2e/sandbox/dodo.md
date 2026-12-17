@@ -7,7 +7,9 @@ required events (the app's `APP_URL` is the Cloudflare quick tunnel) and stores 
 secret. A 20% lifetime program and an approved partner are created, a click is recorded, and a
 Dodo checkout session is created with `metadata.betterrewards_referral=<clickId>` and opened in
 the Playwright browser. The customer pays with Dodo's test card `4242 4242 4242 4242`, expiry
-`06/32`, CVV `123` (https://docs.dodopayments.com/miscellaneous/testing-process). Dodo delivers
+`06/32`, CVV `123` (https://docs.dodopayments.com/miscellaneous/testing-process). Test-mode
+refunds also draw from the test account's balance (https://docs.dodopayments.com/features/transactions/refunds),
+so the account needs enough test balance for the refund step. Dodo delivers
 the real `payment.succeeded` webhook over the tunnel, the pending commission appears for the
 partner, and a refund created through the API (`POST /refunds`) delivers `refund.succeeded`, which
 voids the pending commission before approval.

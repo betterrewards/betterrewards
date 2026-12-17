@@ -129,6 +129,9 @@ async function paymentFiguresFor(db: Database, paymentId: string): Promise<Payme
  * Splits a payment's total across the one-time cart lines. Dodo's payment object has no
  * per-line amount, only product ids and quantities, so quantities proportion the net/tax
  * amounts (and the remainder stays exact on the last line). A single line is exact.
+ * // Unverified: a multi-product cart's per-line amounts are not in Dodo's payment payload
+ * // (https://docs.dodopayments.com/developer-resources/webhooks/intents/payment); splitting by
+ * // quantity is an approximation, conservative for single-product payments (the usual case).
  */
 function buildLineItems(
   payment: DodoPayment,
@@ -439,6 +442,8 @@ export async function translateDodoEvent(
       (grossTotal !== null && amountMinor >= grossTotal);
     let refunded: Refunded | undefined;
     if (!isFull) {
+      // Unverified: refund.amount is treated as tax-inclusive (Create Refund items default to
+      // tax inclusive) and scaled to the commission's net base by the payment's tax ratio.
       if (grossTotal !== null && netTotal !== null && grossTotal > 0) {
         const netRefund = Math.max(
           0,
@@ -507,6 +512,8 @@ export async function translateDodoEvent(
     }
     const occurredAt =
       parseDate(dispute.created_at) ?? parseDate(envelope.timestamp) ?? occurredFallback;
+    // Unverified: Dodo returns the dispute amount as a decimal string without documenting its
+    // minor/major unit, so the disputed payment is reversed in full (reversible; won restores).
     return [
       {
         kind: "transaction.refunded",
