@@ -35,6 +35,11 @@ Setup guide: <https://betterrewards.network/docs/connect-creem>.
    appears as `discount.id` (`dis_…`); the instance maps an active `promotion_codes.external_id`
    to its partner, and the partner from a code beats a click.
 
+   Hosted payment links (`creem.io/payment/prod_…`, test mode `creem.io/test/product/prod_…`)
+   take checkout metadata as `?metadata[betterrewards_referral]=<click id>`; the browser snippet
+   adds it to those links automatically. Checked against a test-mode link: the value reached the
+   checkout's `metadata`.
+
 2. Connect the instance from **Admin → Creem** (or set `CREEM_API_KEY` and
    `CREEM_WEBHOOK_SECRET`). The key prefixes select the API: `creem_test_` uses
    `https://test-api.creem.io/v1`, `creem_live_` uses `https://api.creem.io/v1`. The setup page

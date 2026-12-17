@@ -30,8 +30,14 @@ redirect(checkout.url);
 ```
 
 `withReferral` writes `betterrewards_referral` into both `metadata` and `customer_metadata`.
-Polar **Checkout Links** only accept `reference_id` and UTM query parameters on their URL, so
-they cannot carry the click id: use a Checkout Session created through the API instead.
+
+Polar **Checkout Links** only accept `reference_id` and UTM query parameters on their URL. Polar
+copies `reference_id` into the checkout's `metadata` (and from there to the order and the
+subscription), so the instance also reads a click id from `metadata.reference_id`. The browser
+snippet appends `?reference_id=<click id>` to Checkout Links (`buy.polar.sh/…`, or the API's
+`/v1/checkout-links/…/redirect`) automatically; a `reference_id` you set yourself that is not a
+click id is left alone and never treated as one. Checked against a sandbox link: the value reached
+the checkout session's `metadata.reference_id`.
 `customer.external_id` is your own user id, not a click id, and is not treated as one.
 
 Partner discount codes are matched by the `discount_id` on the paid order (the discount created

@@ -9,6 +9,7 @@ import {
   type PolarRefund,
   type PolarSubscription,
 } from "@betterrewards/polar";
+import { parseClickId } from "@betterrewards/core";
 import type { Database } from "../../../db/index";
 import type { JobSender } from "../../../queue";
 import type { CanonicalBillingEvent, CanonicalLineItem } from "../../canonical";
@@ -43,6 +44,17 @@ function isOrderItem(value: unknown): value is PolarOrderItem {
   );
 }
 
+/**
+ * The click id on a Polar order or subscription: under our key when the server created the
+ * checkout, or as `reference_id`, which a Checkout Link copies from its URL into the checkout's
+ * metadata (the snippet adds it): https://polar.sh/docs/features/checkout/links
+ */
+function polarClickId(metadata: unknown): string | null {
+  return (
+    clickIdFromMetadata(metadata) ??
+    (isRecord(metadata) ? parseClickId(metadata.reference_id) : null)
+  );
+}
 /** Verified webhook payload; each translator checks the fields it relies on. */
 // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- typed per event, checked by its translator
 function providerPayload<T>(data: Record<string, unknown>): T {
@@ -181,8 +193,8 @@ async function translateOrderPaid(input: {
   // The checkout's metadata is copied to the order and subscription; customer metadata is the
   // last fallback for checkouts whose session did not carry the click.
   const clickId =
-    clickIdFromMetadata(order.metadata) ??
-    clickIdFromMetadata(subscription?.metadata) ??
+    polarClickId(order.metadata) ??
+    polarClickId(subscription?.metadata) ??
     clickIdFromMetadata(order.customer?.metadata);
   const promotionCodePartnerId = await promotionCodePartner(
     input.db,

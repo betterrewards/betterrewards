@@ -263,6 +263,31 @@ describe("Polar billing end-to-end", () => {
     expect(rows[0]?.paymentKey).toBe(`polar:${order.id}`);
   });
 
+  it("1b. a Checkout Link's reference_id carries the click; someone else's reference is not one", async () => {
+    await savePolarCredentials();
+    const { partnerId, clickId } = await referred();
+    const fromLink = orderFor(null, {
+      product_id: "prod_polar_pro",
+      subtotal_amount: 5000,
+      billing_reason: "purchase",
+      metadata: { reference_id: clickId },
+    });
+    const result = await deliver("order.paid", fromLink);
+    expect(result.outcome).toMatchObject({ result: "earned", amount: 1000 });
+    expect(await ledgerFor(partnerId)).toEqual(["earning 1000 pending"]);
+
+    const ownReference = orderFor(null, {
+      product_id: "prod_polar_pro",
+      subtotal_amount: 5000,
+      billing_reason: "purchase",
+      metadata: { reference_id: "order_42" },
+    });
+    expect((await deliver("order.paid", ownReference)).outcome).not.toMatchObject({
+      result: "earned",
+    });
+    expect(await ledgerFor(partnerId)).toEqual(["earning 1000 pending"]);
+  });
+
   it("2. subscription first payment earns and renewals keep earning without a click", async () => {
     await savePolarCredentials();
     const { partnerId, clickId } = await referred();

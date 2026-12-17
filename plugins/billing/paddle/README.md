@@ -14,6 +14,11 @@ Setup guide: <https://betterrewards.network/docs/connect-paddle>.
   renewals keep crediting the same partner without a cookie.
   Docs: <https://developer.paddle.com/build/transactions/custom-data>,
   <https://developer.paddle.com/api-reference/about/custom-data/>.
+- Paddle.js HTML checkouts (elements with the `paddle_button` class) need no code: the browser
+  snippet adds `betterrewards_referral` to the element's `data-custom-data` when it is clicked,
+  before Paddle.js reads its data attributes (Paddle.js reads them in its own click handler).
+  Paddle payment links (`?_ptxn=`) take no custom data in the URL; create the transaction with
+  `custom_data` on your server instead.
 - A discount id used at checkout (`discount_id`) is matched against the instance's saved partner
   promotion codes; a code beats a click.
 - Customer email for self-referral blocking is read with `GET /customers/{id}` when the payment
