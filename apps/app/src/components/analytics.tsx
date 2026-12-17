@@ -17,7 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney } from "~/lib/format";
+import { formatConversion, formatDate, formatMoney } from "~/lib/format";
 
 type Money = { currency: string; revenue: number; commission: number };
 type Total = {
@@ -32,6 +32,8 @@ type Counters = {
   users: number;
   signups: number;
   customers: number;
+  /** Customers who came through a link: the conversion rate's numerator. */
+  linkCustomers: number;
   conversions: number;
   /** Per currency, as paid. */
   money: Money[];
@@ -115,10 +117,6 @@ function paidText(row: Counters, field: "revenue" | "commission", locale: string
   return row.money.map((money) => formatMoney(money[field], money.currency, locale)).join(" · ");
 }
 
-function rate(part: number, whole: number) {
-  return whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : "—";
-}
-
 function Breakdown(props: {
   title: string;
   rows: (Counters & { id: string; name: string; programName?: string })[];
@@ -157,7 +155,7 @@ function Breakdown(props: {
                 <TableCell className="text-right tabular-nums">{row.signups}</TableCell>
                 <TableCell className="text-right tabular-nums">{row.customers}</TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {rate(row.customers, row.visits)}
+                  {formatConversion(row.linkCustomers, row.visits)}
                 </TableCell>
                 <TableCell
                   className="text-right tabular-nums"
@@ -221,7 +219,16 @@ export function AnalyticsReport({
           className="md:col-span-2"
           label={t("customers")}
           value={totals.customers}
-          hint={t("conversionHint", { rate: rate(totals.customers, totals.visits) })}
+          hint={
+            totals.customers > totals.linkCustomers
+              ? t("conversionHintOther", {
+                  rate: formatConversion(totals.linkCustomers, totals.visits),
+                  count: totals.customers - totals.linkCustomers,
+                })
+              : t("conversionHint", {
+                  rate: formatConversion(totals.linkCustomers, totals.visits),
+                })
+          }
         />
         <Stat
           className="md:col-span-3"

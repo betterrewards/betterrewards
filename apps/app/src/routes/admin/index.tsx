@@ -39,7 +39,13 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney, percentChange, useDisplayTimeZone } from "~/lib/format";
+import {
+  formatConversion,
+  formatDate,
+  formatMoney,
+  percentChange,
+  useDisplayTimeZone,
+} from "~/lib/format";
 import type { PartnerChannel, PartnerProofLink } from "~/lib/onboarding";
 import { getOverview, setPartnerStatusFn } from "~/server/fns/admin";
 
@@ -473,9 +479,7 @@ function Overview() {
                     <TableCell className="text-right tabular-nums">{partner.clicks}</TableCell>
                     <TableCell className="text-right tabular-nums">{partner.customers}</TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {partner.visits > 0
-                        ? `${((partner.customers / partner.visits) * 100).toFixed(2)}%`
-                        : "—"}
+                      {formatConversion(partner.linkCustomers, partner.visits)}
                     </TableCell>
                     <TableCell className="text-right">
                       {hasMoney ? <MoneyTotal total={partner.total.revenue} /> : "—"}

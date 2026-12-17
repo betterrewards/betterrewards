@@ -1040,6 +1040,8 @@ export const en = {
     signups: "Sign-ups",
     customers: "New customers",
     conversionHint: "{rate} of visits",
+    conversionHintOther:
+      "{rate} of visits, plus {count, plural, one {# customer} other {# customers}} from codes or added by hand",
     conversionRate: "Conversion",
     conversions: "{count} paid conversions",
     revenue: "Commissionable revenue",
@@ -3197,6 +3199,7 @@ export const zh: DeepStrings<Messages> = {
     signups: "注册",
     customers: "新客户",
     conversionHint: "占访问的 {rate}",
+    conversionHintOther: "占访问的 {rate}，另有 {count} 位来自优惠码或手动添加",
     conversionRate: "转化率",
     conversions: "{count} 笔付费转化",
     revenue: "可计佣收入",

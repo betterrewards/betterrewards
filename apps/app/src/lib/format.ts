@@ -57,6 +57,15 @@ export function formatDateTime(
   }).format(new Date(value));
 }
 
+/**
+ * Customers who came through a link, as a share of the link's visits. A customer can buy in the
+ * range after a visit before it, so the share is capped at 100%.
+ */
+export function formatConversion(linkCustomers: number, visits: number): string {
+  if (visits <= 0) return "—";
+  return `${Math.min(100, (linkCustomers / visits) * 100).toFixed(1)}%`;
+}
+
 export function formatTime(value: Date | string, locale: string, timeZone = "UTC"): string {
   return new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone }).format(new Date(value));
 }
