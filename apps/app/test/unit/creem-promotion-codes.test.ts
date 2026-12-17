@@ -26,6 +26,7 @@ function fakeClient(overrides: Partial<CreemClient> = {}): CreemClient {
     findActiveDiscountByCode: unused,
     updateDiscount: unused,
     disableDiscount: unused,
+    enableDiscount: unused,
     deleteDiscount: unused,
     listWebhooks: unused,
     getWebhook: unused,
@@ -178,23 +179,32 @@ describe("Creem promotion codes", () => {
 
   it("toggles active state and reports active through the discount status", async () => {
     const disabled: string[] = [];
+    const enabled: string[] = [];
     const issuer = createCreemPromotionCodes(
       fakeClient({
         getDiscount: async (id) =>
           id === "dis_active"
             ? activeDiscount()
-            : id === "dis_deleted"
-              ? activeDiscount({ status: "deleted" })
-              : null,
+            : id === "dis_expired"
+              ? activeDiscount({ status: "expired" })
+              : id === "dis_deleted"
+                ? activeDiscount({ status: "deleted" })
+                : null,
         disableDiscount: async (id) => {
           disabled.push(id);
+        },
+        enableDiscount: async (id) => {
+          enabled.push(id);
         },
       }),
     );
     await issuer.setPromotionCodeActive("dis_active", true);
-    expect(disabled).toEqual([]);
+    expect(enabled).toEqual([]);
     await issuer.setPromotionCodeActive("dis_active", false);
     expect(disabled).toEqual(["dis_active"]);
+    // A code turned off earlier (expired) comes back on.
+    await issuer.setPromotionCodeActive("dis_expired", true);
+    expect(enabled).toEqual(["dis_expired"]);
     await expect(issuer.setPromotionCodeActive("missing", true)).rejects.toThrow(
       "Creem discount not found",
     );

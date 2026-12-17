@@ -202,12 +202,12 @@ function transactionAmounts(transaction: CreemTransaction): { gross: number; tax
   return { gross: Math.max(0, gross), tax: Math.max(0, tax) };
 }
 
-function currencyOf(...values: unknown[]): string {
+function currencyOf(...values: unknown[]): string | null {
   for (const value of values) {
     const currency = text(value);
     if (currency && /^[A-Za-z]{3}$/.test(currency)) return currency.toLowerCase();
   }
-  return "usd";
+  return null;
 }
 
 async function translateCheckoutCompleted(
@@ -254,6 +254,10 @@ async function translateCheckoutCompleted(
   const product = productOf(checkout.product);
   const { gross, tax } = orderAmounts(order);
   const currency = currencyOf(order.fx_currency, order.currency, product?.currency);
+  // Never guess the currency of money: a payment without one is recorded as skipped.
+  if (!currency) {
+    return ignored(eventId, eventType, environment, "no_currency", { transactionId: paymentId });
+  }
   const attribution = await attributionFor({
     db: deps.db,
     metadata: [metadataOf(checkout.metadata), customer.metadata],
@@ -333,6 +337,12 @@ async function translateSubscriptionPaid(
           return { gross: price, tax: 0 };
         })();
   const currency = currencyOf(transaction?.currency, product?.currency);
+  if (!currency) {
+    return ignored(eventId, eventType, environment, "no_currency", {
+      transactionId: paymentId,
+      originalTransactionId: subscriptionId,
+    });
+  }
   const attribution = await attributionFor({
     db: deps.db,
     metadata: [metadataOf(subscription.metadata), customer.metadata],
@@ -401,7 +411,8 @@ async function translateSubscriptionTrialing(
     productIdOf(subscription.product) ??
     text(items.find((item) => isRecord(item) && text(item.product_id))?.product_id) ??
     null;
-  const currency = currencyOf(product?.currency);
+  // A $0 trial earns nothing, so its currency only labels the locked referral.
+  const currency = currencyOf(product?.currency) ?? "usd";
   const attribution = await attributionFor({
     db: deps.db,
     metadata: [metadataOf(subscription.metadata), customer.metadata],

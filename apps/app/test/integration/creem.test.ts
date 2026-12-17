@@ -291,6 +291,15 @@ export function fakeCreemApi(
         ...(Array.isArray(patch.applies_to_products)
           ? { applies_to_products: patch.applies_to_products.map(String) }
           : {}),
+        // An expiry in the past expires the code; clearing it makes it active again.
+        ...("expiry_date" in patch
+          ? patch.expiry_date === null
+            ? { expiry_date: null, status: "active" }
+            : {
+                expiry_date: typeof patch.expiry_date === "string" ? patch.expiry_date : null,
+                status: "expired",
+              }
+          : {}),
       };
       discounts.set(id, updated);
       return jsonResponse({ ...updated, write_result: { result: "updated" } });
@@ -1607,15 +1616,13 @@ describe("Creem billing end-to-end", () => {
         applies_to_products: ["prod_pro"],
       });
 
-      // Toggle off deletes the Creem discount; code availability checks active discounts.
+      // Toggle off expires the Creem discount (never deletes it), and toggling on restores it.
       await syncPromotionCode(db, issuer, codeRow!, false);
-      expect(
-        api.calls.some(
-          (call) =>
-            call.method === "DELETE" && call.path === `/v1/discounts/${codeRow?.externalId}/delete`,
-        ),
-      ).toBe(true);
+      expect(api.calls.some((call) => call.method === "DELETE")).toBe(false);
       expect(await issuer.promotionCodeActive(codeRow!.externalId)).toBe(false);
+      await syncPromotionCode(db, issuer, codeRow!, true);
+      expect(await issuer.promotionCodeActive(codeRow!.externalId)).toBe(true);
+      await syncPromotionCode(db, issuer, codeRow!, false);
       expect(await issuer.isPromotionCodeTaken("TAKEN10")).toBe(true);
       expect(await issuer.isPromotionCodeTaken("MISSING")).toBe(false);
       expect(

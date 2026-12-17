@@ -362,11 +362,12 @@ describe("Creem client", () => {
       applies_to_products: ["prod_1"],
     });
 
-    await client.disableDiscount("dis_new");
-    expect(
-      calls.some((call) => call.method === "DELETE" && call.url === "/v1/discounts/dis_new/delete"),
-    ).toBe(true);
-    expect(await client.findActiveDiscountByCode("PARTNER20")).toBeNull();
+    const patches = () => calls.filter((call) => call.method === "PATCH").map((call) => call.body);
+    await client.disableDiscount("dis_new", new Date("2026-06-01T00:00:00.000Z"));
+    expect(patches().at(-1)).toEqual({ expiry_date: "2026-06-01T00:00:00.000Z" });
+    await client.enableDiscount("dis_new");
+    expect(patches().at(-1)).toEqual({ expiry_date: null });
+    expect(calls.some((call) => call.method === "DELETE")).toBe(false);
     // Already-deleted discounts are idempotent.
     await expect(client.deleteDiscount("dis_missing")).resolves.toBeUndefined();
   });

@@ -4,7 +4,7 @@ import { ServiceError } from "../../../services/errors";
 import type { CreemClient, CreemDiscountRecord } from "./client";
 
 /**
- * Great: one Creem discount per partner code. The program coupon is stored as an encoded
+ * One Creem discount per partner code. The program coupon is stored as an encoded
  * `web/coupons.ts` template (`couponId`); creating a partner code decodes it into a Creem
  * percentage discount with that code.
  */
@@ -75,15 +75,19 @@ export function createCreemPromotionCodes(client: CreemClient): PromotionCodeIss
 
     async setPromotionCodeActive(id, active) {
       if (!active) {
-        // Unverified: Creem's discount update API has no active/inactive field, so turning a code
-        // off deletes its discount (permanent; it cannot be restored).
+        // No active flag on Creem discounts: the client expires the code instead of deleting
+        // it, so restoring a program or re-approving a partner can turn it back on.
         await client.disableDiscount(id);
         return;
       }
       const existing = await client.getDiscount(id);
       if (!existing) throw new Error("Creem discount not found");
       if (existing.status === "active") return;
-      throw new Error("A deleted Creem discount cannot be re-enabled");
+      if (existing.status === "deleted") {
+        // Only someone deleting it in Creem's dashboard gets here.
+        throw new Error("A deleted Creem discount cannot be re-enabled");
+      }
+      await client.enableDiscount(id);
     },
 
     async isPromotionCodeTaken(code) {
