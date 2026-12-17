@@ -166,97 +166,62 @@ function JoinPage() {
         </header>
 
         <div className="grid flex-1 items-start gap-6 pt-8 pb-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.88fr)] lg:gap-8">
-          <div className="flex min-w-0 flex-col gap-6">
-            <section className="rounded-2xl border bg-card p-6">
-              <div className="flex flex-wrap items-center gap-2">
-                {autoApprove ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success-foreground">
-                    <Sparkles className="size-3" aria-hidden />
-                    {tl("instantBadge")}
-                  </span>
-                ) : null}
-                {platformsText ? (
-                  <span className="rounded-full border bg-background px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                    {platformsText}
-                  </span>
-                ) : null}
-              </div>
-
-              <h1 className="mt-3 font-display text-[clamp(28px,4vw,40px)] leading-[1.08] tracking-[-0.01em] text-primary">
-                {t(hasProgramWord(program.name) ? "titleDirect" : "title", {
-                  program: program.name,
-                })}
-              </h1>
-
-              <div className="mt-5 flex flex-wrap items-baseline gap-3 rounded-xl border bg-background/70 px-4 py-3.5">
-                <span className="font-display text-4xl leading-none text-primary sm:text-5xl">
-                  {headline}
+          <section className="min-w-0 rounded-2xl border bg-card p-6 lg:col-start-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {autoApprove ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success-foreground">
+                  <Sparkles className="size-3" aria-hidden />
+                  {tl("instantBadge")}
                 </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold">
-                    {durationShort(program.durationKind, program.durationMonths)}
-                  </p>
-                  <p className="text-xs text-muted-foreground">{commissionSentence}</p>
-                </div>
+              ) : null}
+              {platformsText ? (
+                <span className="rounded-full border bg-background px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                  {platformsText}
+                </span>
+              ) : null}
+            </div>
+
+            <h1 className="mt-3 font-display text-[clamp(28px,4vw,40px)] leading-[1.08] tracking-[-0.01em] text-primary">
+              {t(hasProgramWord(program.name) ? "titleDirect" : "title", {
+                program: program.name,
+              })}
+            </h1>
+
+            <div className="mt-5 flex flex-wrap items-baseline gap-3 rounded-xl border bg-background/70 px-4 py-3.5">
+              <span className="font-display text-4xl leading-none text-primary sm:text-5xl">
+                {headline}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">
+                  {durationShort(program.durationKind, program.durationMonths)}
+                </p>
+                <p className="text-xs text-muted-foreground">{commissionSentence}</p>
               </div>
+            </div>
 
-              {program.discountBps ? (
-                <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-sun/35 bg-secondary/75 px-3 py-1.5 text-xs font-semibold text-foreground">
-                  <Gift className="size-3.5 text-sun" aria-hidden />
-                  {t("discount", { percent: formatPercent(program.discountBps) })}
-                </div>
-              ) : null}
+            {program.discountBps ? (
+              <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-sun/35 bg-secondary/75 px-3 py-1.5 text-xs font-semibold text-foreground">
+                <Gift className="size-3.5 text-sun" aria-hidden />
+                {t("discount", { percent: formatPercent(program.discountBps) })}
+              </div>
+            ) : null}
 
-              {program.description ? (
-                <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-                  {program.description}
-                </p>
-              ) : null}
-              {company.about ? (
-                <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                  {company.about}
-                </p>
-              ) : null}
-            </section>
+            {program.description ? (
+              <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                {program.description}
+              </p>
+            ) : null}
+            {company.about ? (
+              <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                {company.about}
+              </p>
+            ) : null}
+          </section>
 
-            <ProgramEarningsCalculator programs={[programSummary]} compact />
-
-            <section className="rounded-2xl border bg-card p-6">
-              <h2 className="mb-2 text-sm font-semibold tracking-wider text-muted-foreground uppercase">
-                {t("termsHeading")}
-              </h2>
-              <dl className="m-0">
-                <Term label={t("termCommission")}>{commissionSentence}</Term>
-                <Term label={t("termHold")}>
-                  {program.holdDays > 0
-                    ? t("termHoldValue", { days: program.holdDays })
-                    : t("termHoldNone")}
-                </Term>
-                <Term label={t("termWindow")}>
-                  {program.attributionModel === "first_click"
-                    ? t("termWindowFirstValue", { days: program.attributionWindowDays })
-                    : t("termWindowValue", { days: program.attributionWindowDays })}
-                </Term>
-                <Term label={t("termMinimum")}>{minimumsText ?? t("termMinimumNone")}</Term>
-                <Term label={t("termPayout")}>
-                  {payoutDay ? t("termPayoutDay", { day: payoutDay }) : t("termPayoutManual")}
-                </Term>
-                <Term label={t("termPayoutMethods")}>{methodsText}</Term>
-                {platformsText ? <Term label={t("termPlatforms")}>{platformsText}</Term> : null}
-              </dl>
-            </section>
-
-            <DynamicProgramFaq
-              programs={[programSummary]}
-              autoApprove={autoApprove}
-              payoutDay={payoutDay}
-              payoutMinimums={payoutMinimums}
-              payoutMethods={payoutMethods}
-              platforms={platforms}
-            />
-          </div>
-
-          <aside id="apply" className="min-w-0 scroll-mt-6 lg:sticky lg:top-6">
+          <aside
+            id="apply"
+            className="min-w-0 scroll-mt-6 lg:col-start-2 lg:row-start-1 lg:row-end-[-1] lg:self-start lg:sticky lg:top-6"
+          >
             <div className="rounded-2xl border bg-card p-6 shadow-sm">
               <h2 className="font-display text-2xl leading-tight text-foreground">
                 {tp("joinCardHeading")}
@@ -379,6 +344,46 @@ function JoinPage() {
               </div>
             </div>
           </aside>
+
+          <div className="min-w-0 lg:col-start-1">
+            <ProgramEarningsCalculator programs={[programSummary]} compact />
+          </div>
+
+          <section className="min-w-0 rounded-2xl border bg-card p-6 lg:col-start-1">
+            <h2 className="mb-2 text-sm font-semibold tracking-wider text-muted-foreground uppercase">
+              {t("termsHeading")}
+            </h2>
+            <dl className="m-0">
+              <Term label={t("termCommission")}>{commissionSentence}</Term>
+              <Term label={t("termHold")}>
+                {program.holdDays > 0
+                  ? t("termHoldValue", { days: program.holdDays })
+                  : t("termHoldNone")}
+              </Term>
+              <Term label={t("termWindow")}>
+                {program.attributionModel === "first_click"
+                  ? t("termWindowFirstValue", { days: program.attributionWindowDays })
+                  : t("termWindowValue", { days: program.attributionWindowDays })}
+              </Term>
+              <Term label={t("termMinimum")}>{minimumsText ?? t("termMinimumNone")}</Term>
+              <Term label={t("termPayout")}>
+                {payoutDay ? t("termPayoutDay", { day: payoutDay }) : t("termPayoutManual")}
+              </Term>
+              <Term label={t("termPayoutMethods")}>{methodsText}</Term>
+              {platformsText ? <Term label={t("termPlatforms")}>{platformsText}</Term> : null}
+            </dl>
+          </section>
+
+          <div className="min-w-0 lg:col-start-1">
+            <DynamicProgramFaq
+              programs={[programSummary]}
+              autoApprove={autoApprove}
+              payoutDay={payoutDay}
+              payoutMinimums={payoutMinimums}
+              payoutMethods={payoutMethods}
+              platforms={platforms}
+            />
+          </div>
         </div>
 
         <PoweredByFooter className="mt-auto justify-start border-t pt-6" />
