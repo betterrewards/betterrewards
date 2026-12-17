@@ -71,11 +71,15 @@ export async function ingestWebBillingWebhook(input: {
     return errorResponse(400, "invalid_payload", "Webhook payload is not valid JSON");
   }
 
+  // A signed payload is the provider's own: a translation that throws (an API read it needed
+  // failed, or a shape we do not handle yet) answers 500 so the provider redelivers, instead of a
+  // 400 the provider takes as final. Translators return `ignored` events for what they skip.
   let events: CanonicalBillingEvent[];
   try {
     events = await input.translate(rawEvent, verified);
-  } catch {
-    return errorResponse(400, "invalid_payload", "Failed to parse webhook payload");
+  } catch (error) {
+    console.warn(`[${input.provider}] webhook translation failed`, error);
+    return errorResponse(500, "processing_failed", "Failed to process webhook");
   }
 
   const outcomes: Record<string, unknown>[] = [];

@@ -402,7 +402,7 @@ describe("shared web billing kernel", () => {
       expect(await db.$count(billingEvents)).toBe(0);
     });
 
-    it("applies translated events once and reports duplicates, and 400/500 on errors", async () => {
+    it("applies translated events once and reports duplicates, and 500 on errors so the provider redelivers", async () => {
       const ok = await ingestWebBillingWebhook({
         request: webhookRequest(JSON.stringify({ id: "evt_1" })),
         provider: "paddle",
@@ -434,7 +434,7 @@ describe("shared web billing kernel", () => {
       expect(await duplicate.json()).toMatchObject({ received: true, duplicate: true });
       expect(await db.$count(billingEvents)).toBe(1);
 
-      const badPayload = await ingestWebBillingWebhook({
+      const untranslatable = await ingestWebBillingWebhook({
         request: webhookRequest(JSON.stringify({ id: "throw" })),
         provider: "paddle",
         secret: "good",
@@ -444,7 +444,7 @@ describe("shared web billing kernel", () => {
         jobs: JOBS,
         env: ENV,
       });
-      expect(badPayload.status).toBe(400);
+      expect(untranslatable.status).toBe(500);
 
       const broken = await ingestWebBillingWebhook({
         request: webhookRequest(JSON.stringify({ id: "broken" })),
