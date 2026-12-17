@@ -684,6 +684,7 @@ export async function portalOverview(
     totals,
     referralCount,
     periodReferrals,
+    periodLinkReferrals,
     previousReferrals,
     codes,
     promos,
@@ -697,6 +698,14 @@ export async function portalOverview(
     balances(db, partnerId),
     db.$count(referrals, eq(referrals.partnerId, partnerId)),
     db.$count(referrals, and(eq(referrals.partnerId, partnerId), gte(referrals.createdAt, since))),
+    db.$count(
+      referrals,
+      and(
+        eq(referrals.partnerId, partnerId),
+        gte(referrals.createdAt, since),
+        eq(referrals.source, "click"),
+      ),
+    ),
     db.$count(
       referrals,
       and(
@@ -743,8 +752,12 @@ export async function portalOverview(
     balances: totals,
     referrals: referralCount,
     referrals30: periodReferrals,
+    /** Of those, the customers who came through a link: the conversion rate's numerator. */
+    linkReferrals30: periodLinkReferrals,
     referralsPrevious: previousReferrals,
     clicks: sumOf(daily, (row) => row.clicks),
+    /** Clicks without bots: the conversion rate's denominator, as in Analytics. */
+    visits: sumOf(daily, (row) => row.visits),
     previousClicks: sumOf(previousDaily, (row) => row.clicks),
     earned30: ledgerTotal(reportCurrency, ledger, "earnings"),
     earnedPrevious: ledgerTotal(reportCurrency, previousLedger, "earnings"),

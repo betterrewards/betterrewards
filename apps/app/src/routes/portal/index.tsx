@@ -28,7 +28,13 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney, percentChange, useDisplayTimeZone } from "~/lib/format";
+import {
+  formatConversion,
+  formatDate,
+  formatMoney,
+  percentChange,
+  useDisplayTimeZone,
+} from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { getPortal } from "~/server/fns/portal";
 
@@ -474,8 +480,9 @@ function PortalOverview() {
   const upcomingFirst = payable === 0 && !isProcessingOnly ? upcoming : null;
   const upcomingLater =
     (payable > 0 || isProcessingOnly) && upcoming && !upcoming.belowMinimum ? upcoming : null;
-  const conversion =
-    overview.clicks > 0 ? ((overview.referrals30 / overview.clicks) * 100).toFixed(2) : "0.00";
+  // Same rate as Analytics: customers who came through a link, out of visits (bots excluded).
+  const conversion = formatConversion(overview.linkReferrals30, overview.visits);
+  const otherCustomers = overview.referrals30 - overview.linkReferrals30;
   // A comparison against the previous 30 days is meaningless in the first month.
   const isNewPartner =
     new Date(overview.periodTo).getTime() - new Date(data.partner.createdAt).getTime() <
@@ -590,7 +597,11 @@ function PortalOverview() {
         <Stat
           label={t("customers")}
           value={overview.referrals30}
-          hint={t("conversion", { rate: `${conversion}%` })}
+          hint={
+            otherCustomers > 0
+              ? t("conversionOther", { rate: conversion, count: otherCustomers })
+              : t("conversion", { rate: conversion })
+          }
         />
         <Stat
           highlight

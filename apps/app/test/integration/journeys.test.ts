@@ -36,7 +36,7 @@ import {
 } from "~/server/services/payouts";
 import { upcomingPayout } from "~/server/services/payout-timeline";
 import { payoutBatchPaypalCsv } from "~/server/payout-providers/providers/paypal/batch-file";
-import { listEntries } from "~/server/services/queries";
+import { listEntries, portalOverview } from "~/server/services/queries";
 import { expectedPayoutDate } from "@betterrewards/core";
 import { payoutStatement, statementHtml } from "~/server/services/statement";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
@@ -542,6 +542,9 @@ describe("partner and owner journeys", () => {
     });
     expect(report.totals).toMatchObject({ visits: 2, customers: 3, linkCustomers: 1 });
     expect(formatConversion(report.totals.linkCustomers, report.totals.visits)).toBe("50.0%");
+    // The partner's overview counts the same way, so the two pages agree.
+    const overview = await portalOverview(db, partnerId, new Date(Date.now() + 1000));
+    expect(overview).toMatchObject({ visits: 2, referrals30: 3, linkReferrals30: 1 });
     expect(formatConversion(3, 2)).toBe("100.0%");
     expect(formatConversion(1, 0)).toBe("—");
   });
