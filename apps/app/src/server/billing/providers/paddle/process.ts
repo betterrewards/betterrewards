@@ -247,10 +247,20 @@ async function translateTransaction(
   let clickId: string | null = null;
   let promotionCodePartnerId: string | null = null;
   let customerEmail: string | null = null;
+  let subscriptionLookup: PaddleSubscription | null | undefined;
+  const loadSubscription = async (): Promise<PaddleSubscription | null> => {
+    if (subscriptionLookup === undefined) {
+      subscriptionLookup =
+        subscriptionId && deps.client
+          ? await deps.client.getSubscription(subscriptionId).catch(() => null)
+          : null;
+    }
+    return subscriptionLookup ?? null;
+  };
   if (needsSignals) {
     clickId = clickIdFromMetadata(transaction.custom_data);
     if (!clickId && subscriptionId && deps.client) {
-      const subscription = await deps.client.getSubscription(subscriptionId).catch(() => null);
+      const subscription = await loadSubscription();
       clickId = clickIdFromMetadata(subscription?.custom_data);
     }
     if (typeof transaction.discount_id === "string" && transaction.discount_id) {
@@ -265,8 +275,9 @@ async function translateTransaction(
 
   const isSubscriptionPayment = subscriptionId !== null;
   const purchasedAt =
-    isSubscriptionPayment && transaction.origin !== "web"
-      ? await subscriptionStartedAt(deps.db, subscriptionId, occurredAt)
+    subscriptionId !== null && transaction.origin !== "web" && needsSignals
+      ? (parseDate((await loadSubscription())?.started_at) ??
+        (await subscriptionStartedAt(deps.db, subscriptionId, occurredAt)))
       : occurredAt;
   const periodEnd = parseDate(transaction.billing_period?.ends_at);
   const primaryProductId =
