@@ -301,6 +301,9 @@ importers:
       '@betterrewards/core':
         specifier: workspace:*
         version: link:../../../packages/core
+      '@betterrewards/stripe':
+        specifier: workspace:*
+        version: link:../stripe
 
   plugins/billing/polar:
     dependencies:
