@@ -93,7 +93,11 @@ export const programInputSchema = z.object({
   googlePlayOfferId: z.string().trim().max(128).nullable().optional(),
   /** Short links send phone visitors to the owner's app once it is set up (default on). */
   appLinks: z.boolean().optional(),
-  webProductIds: z.array(z.string().regex(/^prod_[A-Za-z0-9]+$/)).max(200),
+  /**
+   * Products of the web catalog (Stripe `prod_…`, Paddle `pro_…`, Polar UUIDs, …): any provider's
+   * id shape, checked against the imported catalog by `assertWebSelection`.
+   */
+  webProductIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,200}$/)).max(200),
   /** Omitted = none on create, unchanged on update. */
   storeProducts: storeProductsSchema.optional(),
   endsAt: z.coerce.date().nullable().optional(),
@@ -180,7 +184,10 @@ async function assertWebSelection(db: Executor, productIds: readonly string[]) {
     .from(webProducts)
     .where(inArray(webProducts.id, ids));
   if (known.length !== ids.length) {
-    throw new ServiceError("unknown_web_product", "Import the Stripe catalog again");
+    throw new ServiceError(
+      "unknown_web_product",
+      "A selected product is not in the imported catalog; import it from your payment provider again",
+    );
   }
 }
 

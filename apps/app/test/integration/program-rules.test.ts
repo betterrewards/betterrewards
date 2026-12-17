@@ -37,7 +37,7 @@ import {
   setProgramArchived,
   sweepPrograms,
 } from "~/server/services/program-lifecycle";
-import { createProgram, updateProgram } from "~/server/services/programs";
+import { createProgram, programInputSchema, updateProgram } from "~/server/services/programs";
 import type { StripeAccount } from "~/server/billing/providers/stripe/account";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import {
@@ -207,6 +207,25 @@ describe("program lifecycle, codes and insights", () => {
       { ...update, name: "Scoped 2", webProductIds: ["prod_pro"] },
       "usr_owner",
     );
+  });
+
+  it("takes any web provider's product ids from the imported catalog", async () => {
+    const paddleProduct = "pro_01hv8y5ehszzq0yv20ttx3166y";
+    const polarProduct = "6f1d7a0e-2b7c-4c55-9a8e-6b1f3c2d4e5f";
+    await db.insert(webProducts).values([
+      { id: paddleProduct, provider: "paddle", name: "Paddle plan", active: true },
+      { id: polarProduct, provider: "polar", name: "Polar plan", active: true },
+    ]);
+    const id = await createProgram(
+      db,
+      null,
+      { ...input, name: "Any provider", webProductIds: [paddleProduct, polarProduct] },
+      "usr_owner",
+    );
+    expect(id).toMatch(/^prg_/);
+    const ids = programInputSchema.shape.webProductIds;
+    expect(ids.safeParse([paddleProduct, polarProduct, "prod_pro"]).success).toBe(true);
+    expect(ids.safeParse(["no spaces"]).success).toBe(false);
   });
 
   it("pays only on products of the imported catalog", async () => {
