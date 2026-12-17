@@ -4,6 +4,7 @@ import { billingEvents } from "../../../db/schema/index";
 import type { Database } from "../../../db/index";
 import type { StoredProviderState } from "../../../provider-config";
 import { type WebBillingCredentials, webCredentialStore } from "../../web/credentials";
+import { paddleModeFromApiKey } from "./client";
 import type { PaddleEnv } from "./env";
 
 /** Paddle's stored credentials, overridden by PADDLE_API_KEY / PADDLE_WEBHOOK_SECRET when set. */
@@ -12,6 +13,8 @@ export const paddleCredentials = webCredentialStore({
   env: (env: PaddleEnv) => ({
     apiKey: env.PADDLE_API_KEY,
     webhookSecret: env.PADDLE_WEBHOOK_SECRET,
+    // Paddle keys say which environment issued them (pdl_sdbx_ / pdl_live_).
+    mode: env.PADDLE_API_KEY ? (paddleModeFromApiKey(env.PADDLE_API_KEY) ?? undefined) : undefined,
   }),
 });
 

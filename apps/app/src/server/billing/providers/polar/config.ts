@@ -10,5 +10,6 @@ export const polarCredentials = webCredentialStore({
   env: (env: PolarEnv) => ({
     apiKey: env.POLAR_ACCESS_TOKEN,
     webhookSecret: env.POLAR_WEBHOOK_SECRET,
+    mode: env.POLAR_MODE,
   }),
 });

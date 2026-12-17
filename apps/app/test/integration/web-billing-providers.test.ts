@@ -98,4 +98,34 @@ describe("web billing providers: shared setup contract", () => {
       expect(await db.$count(billingProviderConfigs)).toBe(0);
     });
   }
+
+  // An instance configured only through its environment has no saved mode, so production keys must
+  // not fall back to the sandbox API: the key says which (Paddle, Creem, Dodo), or POLAR_MODE.
+  const LIVE_ENV: { provider: WebBillingProvider; env: Partial<BillingConnectorEnv> }[] = [
+    {
+      provider: "paddle",
+      env: { PADDLE_API_KEY: "pdl_live_apikey_01", PADDLE_WEBHOOK_SECRET: "s" },
+    },
+    {
+      provider: "polar",
+      env: { POLAR_ACCESS_TOKEN: "polar_oat_01", POLAR_WEBHOOK_SECRET: "s", POLAR_MODE: "live" },
+    },
+    { provider: "creem", env: { CREEM_API_KEY: "creem_live_01", CREEM_WEBHOOK_SECRET: "s" } },
+    { provider: "dodo", env: { DODO_API_KEY: "dodo_live_01", DODO_WEBHOOK_SECRET: "s" } },
+  ];
+  for (const { provider, env } of LIVE_ENV) {
+    it(`${provider}: production credentials from the environment run in live mode`, async () => {
+      const connection = await billingConnector(provider).connection(db, { AUTH_SECRET, ...env });
+      expect(connection.mode).toBe("live");
+    });
+  }
+
+  it("polar: a token from the environment stays in sandbox unless POLAR_MODE says live", async () => {
+    const connection = await billingConnector("polar").connection(db, {
+      AUTH_SECRET,
+      POLAR_ACCESS_TOKEN: "polar_oat_01",
+      POLAR_WEBHOOK_SECRET: "s",
+    });
+    expect(connection.mode).toBe("sandbox");
+  });
 });
