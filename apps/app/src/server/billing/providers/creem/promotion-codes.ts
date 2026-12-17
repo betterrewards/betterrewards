@@ -75,7 +75,8 @@ export function createCreemPromotionCodes(client: CreemClient): PromotionCodeIss
 
     async setPromotionCodeActive(id, active) {
       if (!active) {
-        // No active/inactive flag on a Creem discount: deleting stops the code working.
+        // Unverified: Creem's discount update API has no active/inactive field, so turning a code
+        // off deletes its discount (permanent; it cannot be restored).
         await client.disableDiscount(id);
         return;
       }

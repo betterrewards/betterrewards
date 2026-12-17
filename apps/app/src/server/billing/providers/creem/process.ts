@@ -392,6 +392,9 @@ async function translateSubscriptionTrialing(
   if (!customer.id) {
     return ignored(eventId, eventType, environment, "no_customer");
   }
+  // Unverified: Creem's trial docs do not say whether a paid trial's checkout fee also fires
+  // subscription.paid with the trial transaction; a free trial has no payment, so this $0 event
+  // locks the referral and any paid trial fee is conservatively left unearned.
   const product = productOf(subscription.product);
   const items = Array.isArray(subscription.items) ? subscription.items : [];
   const productId =
@@ -440,6 +443,9 @@ function translateSubscriptionUpdate(
   occurredAt: Date,
   mode: CreemMode,
 ): CanonicalBillingEvent {
+  // Unverified: Creem's upgrade docs describe prorated charges but do not name the webhook that
+  // carries them; we assume the charge arrives as subscription.paid (with its transaction) and
+  // this update only keeps the referral on the subscription's customer key.
   const subscription = subscriptionOf(event.object);
   const environment = creemEnvironment(modeOf(subscription), mode);
   if (!subscription) {
@@ -524,6 +530,8 @@ function translateRefund(
   }
   const { gross, tax } = transactionAmounts(transaction);
   const refundAmount = count(refund.refund_amount) ?? 0;
+  // Unverified: the documented full refund carries the gross paid amount (tax included); for a
+  // partial refund we scale its tax share proportionally because the docs do not separate it.
   const netReversal = creemNetReversalMinor({
     grossAmount: refundAmount,
     amountPaid: gross,

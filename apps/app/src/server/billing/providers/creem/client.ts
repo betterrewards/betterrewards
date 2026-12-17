@@ -15,7 +15,11 @@ export const CREEM_API_BASE: Record<CreemMode, string> = {
   live: "https://api.creem.io/v1",
 };
 
-/** `creem_test_` keys belong to the sandbox, `creem_live_` keys to production. */
+/**
+ * `creem_test_` keys belong to the sandbox (documented). // Unverified: the live key prefix
+ * `creem_live_` comes from ecosystem docs rather than docs.creem.io; other `creem_` values fall
+ * back to the saved mode and are verified by Test connection.
+ */
 export function creemModeFromKey(apiKey: string): CreemMode | null {
   const key = apiKey.trim();
   if (key.startsWith("creem_test_")) return "sandbox";
