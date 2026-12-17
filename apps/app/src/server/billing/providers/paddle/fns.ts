@@ -4,8 +4,10 @@ import {
   saveConfigAction,
   testConnectionAction,
 } from "../../../provider-actions";
-import { ServiceError } from "../../../services/errors";
+import { requireStaff } from "../../../auth/session.server";
+import { getContext } from "../../../context";
 import { paddleConnector } from "./connector";
+import { importPaddleCatalogFromCredentials } from "./setup";
 import { paddleConfigInput } from "./schema";
 
 // The Paddle setup page's server functions: the shared actions over this connector (see
@@ -23,11 +25,9 @@ export const testPaddleConnectionFn = createServerFn({ method: "POST" }).handler
   testConnectionAction(paddleConnector.admin),
 );
 
-/** Imports Paddle's products and prices; added with its API client. */
+/** Imports Paddle's products and prices programs can be limited to. */
 export const importPaddleCatalogFn = createServerFn({ method: "POST" }).handler(async () => {
-  throw new ServiceError(
-    "not_implemented",
-    "Paddle catalog import is added with its API client",
-    501,
-  );
+  await requireStaff();
+  const ctx = getContext();
+  return importPaddleCatalogFromCredentials(ctx.db, ctx.env);
 });

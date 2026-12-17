@@ -1,67 +1,69 @@
+import { PADDLE_REQUIRED_EVENTS } from "@betterrewards/paddle";
 import { billingProviderInfo } from "../../../../lib/billing-providers";
 import { latestBillingEventAt, listBillingEvents } from "../../events";
 import type { BillingConnector } from "../../connector";
 import { billingWebhookUrl } from "../../connector";
 import { configSave } from "../../../provider-admin";
-import { ServiceError } from "../../../services/errors";
 import { listProviderWebCatalog } from "../../web/catalog";
-import { webCredentialStore } from "../../web/credentials";
 import { buildWebBillingView } from "../../web/view";
+import { paddleCredentials, resolvePaddleConnection } from "./config";
 import type { PaddleEnv } from "./env";
+import { ingestPaddleWebhook } from "./process";
+import { paddlePromotionCodes } from "./promotion-codes";
 import { paddleConfigInput } from "./schema";
+import { savePaddleConfig, testPaddleConnection } from "./setup";
 
-export const paddleCredentials = webCredentialStore({
-  provider: "paddle",
-  env: (env: PaddleEnv) => ({
-    apiKey: env.PADDLE_API_KEY,
-    webhookSecret: env.PADDLE_WEBHOOK_SECRET,
-  }),
-});
+export { paddleCredentials };
 
-/** Paddle's setup actions; the API client, webhook and event mapping fill these in Phase 1. */
 export const paddleConnector = {
   ...billingProviderInfo("paddle"),
-  async connection(db) {
-    const state = await paddleCredentials.readState(db);
-    return { connected: false, verified: false, mode: state?.mode ?? "sandbox" };
+  async connection(db, env) {
+    return (await resolvePaddleConnection(db, env)).connection;
   },
   admin: {
     async view({ db, env, appUrl }) {
-      const credentials = await paddleCredentials.read(db, env);
-      const [catalog, lastEventAt] = await Promise.all([
+      const [{ credentials, connection }, catalog, lastEventAt] = await Promise.all([
+        resolvePaddleConnection(db, env),
         listProviderWebCatalog(db, "paddle"),
         latestBillingEventAt(db, "paddle"),
       ]);
       return buildWebBillingView({
         webhookUrl: billingWebhookUrl(appUrl, "paddle"),
-        credentials,
-        requiredEvents: [],
+        credentials: credentials ?? {
+          apiKey: null,
+          webhookSecret: null,
+          mode: connection.mode,
+          source: "none",
+          webhookEndpointId: null,
+        },
+        requiredEvents: PADDLE_REQUIRED_EVENTS,
         catalog,
         lastEventAt,
-        connected: false,
-        verified: false,
+        connected: connection.connected,
+        verified: connection.verified,
       });
     },
-    save: configSave(paddleConfigInput, async ({ db, env }, input, actorUserId) => {
-      await paddleCredentials.save(db, env, {
-        apiKey: input.apiKey,
-        webhookSecret: input.webhookSecret,
-        mode: input.mode,
+    save: configSave(paddleConfigInput, async ({ db, env, appUrl }, input, actorUserId) =>
+      savePaddleConfig(
+        { db, env, appUrl },
+        { apiKey: input.apiKey, webhookSecret: input.webhookSecret, mode: input.mode },
         actorUserId,
-        audit: { provider: "paddle" },
-      });
-      return { ok: true as const };
-    }),
+      ),
+    ),
     disconnect: ({ db, env }, actorUserId) => paddleCredentials.remove(db, env, actorUserId),
-    async test() {
-      throw new ServiceError(
-        "not_implemented",
-        "Paddle connection checks are added with its API client",
-        501,
-      );
+    async test({ db, env }) {
+      return testPaddleConnection(db, env);
     },
   },
   events: {
     list: (db, limit) => listBillingEvents(db, "paddle", limit),
+  },
+  webhook: {
+    rateLimit: "billingWebhook",
+    rateLimitKey: "paddle",
+    ingest: (deps) => ingestPaddleWebhook(deps),
+  },
+  async promotionCodes({ db, env }) {
+    return paddlePromotionCodes(db, env);
   },
 } satisfies BillingConnector<PaddleEnv>;
