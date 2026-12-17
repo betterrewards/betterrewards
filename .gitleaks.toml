@@ -10,3 +10,10 @@ paths = ['''(^|/)test/.*\.test\.ts$''']
 [[allowlists]]
 description = "Placeholder Apple .p8 in an earlier onboarding e2e commit"
 regexes = ['''MIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQg''']
+
+[[allowlists]]
+description = "Fake webhook secrets in test fixtures, since split into joined parts"
+fingerprints = [
+  "6a83eeead14912b7462b8878d70bf5c12c98c632:apps/app/test/fixtures/polar.ts:generic-api-key:23",
+  "831a5708cd3e0e795b08bd305e87af841483793b:e2e/app/creem.spec.ts:generic-api-key:14",
+]
