@@ -1,0 +1,87 @@
+name: Dodo Payments end-to-end
+
+# The Dodo Payments test-mode money path (e2e/sandbox/dodo.spec.ts): connect through setup,
+# real hosted checkout with Dodo's test card, real webhooks through a Cloudflare quick tunnel,
+# pending commission, API refund and reversal. Needs DODO_TEST_API_KEY; without it the job is
+# skipped with a notice. Runs weekly, daily when Dodo paths changed on main, and on demand.
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly Monday 04:00 UTC to catch upstream Dodo API changes early.
+    - cron: "0 4 * * 1"
+    # Daily 16:15 UTC: runs once if Dodo-related paths changed on main.
+    - cron: "15 16 * * *"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: dodo-e2e
+  cancel-in-progress: false
+
+jobs:
+  dodo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DODO_TEST_API_KEY: ${{ secrets.DODO_TEST_API_KEY }}
+    steps:
+      - name: Check for the Dodo test key
+        id: key
+        run: |
+          if [ -z "$DODO_TEST_API_KEY" ]; then
+            echo "::notice::DODO_TEST_API_KEY is not set; skipping the Dodo Payments end-to-end run."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          fetch-depth: 0
+      - id: gate
+        if: steps.key.outputs.present == 'true'
+        uses: ./.github/actions/daily-gate
+        with:
+          workflow: e2e-dodo.yml
+          daily_cron: "15 16 * * *"
+          token: ${{ github.token }}
+          paths: |
+            plugins/billing/dodo/**
+            plugins/billing/standard-webhooks/**
+            apps/app/src/server/billing/providers/dodo/**
+            apps/app/src/server/billing/web/**
+            apps/app/src/server/billing/canonical.ts
+            apps/app/src/routes/api/webhooks/billing/**
+            apps/app/src/routes/admin/dodo.tsx
+            e2e/sandbox/dodo.*
+            e2e/api/dodo.sandbox.test.ts
+            e2e/app/dodo.spec.ts
+            e2e/support/**
+            e2e/fixtures.ts
+            e2e/stack.sh
+            .github/workflows/e2e-dodo.yml
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.should_run == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.should_run == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.gate.outputs.should_run == 'true'
+      - uses: ./.github/actions/setup-playwright
+        if: steps.gate.outputs.should_run == 'true'
+      - name: Dodo Payments end-to-end
+        if: steps.gate.outputs.should_run == 'true'
+        run: e2e/sandbox/dodo.sh
+      - name: Playwright report
+        if: steps.gate.outputs.should_run == 'true' && failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dodo-playwright-report
+          path: |
+            playwright-report/
+            test-results/e2e-dodo/
+          if-no-files-found: ignore

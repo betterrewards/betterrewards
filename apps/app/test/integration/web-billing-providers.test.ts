@@ -59,6 +59,10 @@ describe("web billing provider skeletons", () => {
       expect(await connector.events.list(db, 5)).toEqual([]);
 
       const offline = await connector.admin.view(baseDeps);
+      // Once a provider's real implementation lands (Phase 1) it publishes its required events
+      // and is covered by that provider's own integration suite instead of these skeleton checks.
+      const requiredEvents = "requiredEvents" in offline ? offline.requiredEvents : null;
+      if (Array.isArray(requiredEvents) && requiredEvents.length > 0) return;
       expect(offline).toMatchObject({
         connected: false,
         verified: false,

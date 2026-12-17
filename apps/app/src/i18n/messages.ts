@@ -1402,10 +1402,10 @@ export const en = {
     pageDescription:
       "Connect Dodo Payments to track web checkout, subscription renewals, refunds and disputes.",
     apiKeyLabel: "Dodo Payments API key",
-    apiKeyPlaceholder: "dodo_…",
+    apiKeyPlaceholder: "dodo_test_… or dodo_live_…",
     webhookSecretLabel: "Dodo Payments webhook signing secret",
     webhookSecretPlaceholder: "whsec_…",
-    help: "Use a Dodo Payments API key with product, subscription, payment and webhook access. Dodo Payments signs webhooks with the Standard Webhooks format.",
+    help: "Use a Dodo Payments API key with product, subscription, payment and webhook access; test and live keys are detected automatically. betterrewards creates the webhook endpoint with its signing secret, or paste the secret of an endpoint you manage.",
   },
   logs: {
     type: "Type",
@@ -3484,10 +3484,10 @@ export const zh: DeepStrings<Messages> = {
     pageTitle: "Dodo Payments",
     pageDescription: "连接 Dodo Payments，追踪 Web 结账、订阅续费、退款与争议。",
     apiKeyLabel: "Dodo Payments API 密钥",
-    apiKeyPlaceholder: "dodo_…",
+    apiKeyPlaceholder: "dodo_test_… 或 dodo_live_…",
     webhookSecretLabel: "Dodo Payments Webhook 签名密钥",
     webhookSecretPlaceholder: "whsec_…",
-    help: "请使用具有商品、订阅、支付与 Webhook 访问权限的 Dodo Payments API 密钥。Dodo Payments Webhook 使用 Standard Webhooks 格式。",
+    help: "请使用具有商品、订阅、支付与 Webhook 访问权限的 Dodo Payments API 密钥；测试与正式密钥会自动识别。betterrewards 会创建 Webhook 端点并保存其签名密钥，也可以粘贴你自行创建端点的密钥。",
   },
   logs: {
     type: "类型",
