@@ -15,7 +15,11 @@ import {
   type StoreProvider,
 } from "./store";
 import { appStoreConnector } from "./providers/app-store/connector";
+import { creemConnector } from "./providers/creem/connector";
+import { dodoConnector } from "./providers/dodo/connector";
 import { googlePlayConnector } from "./providers/google-play/connector";
+import { paddleConnector } from "./providers/paddle/connector";
+import { polarConnector } from "./providers/polar/connector";
 import { revenueCatConnector } from "./providers/revenuecat/connector";
 import { stripeConnector } from "./providers/stripe/connector";
 
@@ -26,6 +30,10 @@ import { stripeConnector } from "./providers/stripe/connector";
  */
 const CONNECTORS = {
   stripe: stripeConnector,
+  paddle: paddleConnector,
+  polar: polarConnector,
+  creem: creemConnector,
+  dodo: dodoConnector,
   app_store: appStoreConnector,
   google_play: googlePlayConnector,
   revenuecat: revenueCatConnector,
@@ -114,19 +122,23 @@ export async function promotionCodeIssuer(deps: {
 export async function readBillingViews(
   deps: ProviderAdminDeps<BillingConnectorEnv>,
 ): Promise<BillingViews> {
-  const [platforms, stripe, app_store, google_play, revenuecat] = await Promise.all([
+  const [platforms, views] = await Promise.all([
     readBillingPlatformsMap(deps.db),
-    CONNECTORS.stripe.admin.view(deps),
-    CONNECTORS.app_store.admin.view(deps),
-    CONNECTORS.google_play.admin.view(deps),
-    CONNECTORS.revenuecat.admin.view(deps),
+    Promise.all(
+      billingConnectors().map(
+        async (connector) => [connector.id, await connector.admin.view(deps)] as const,
+      ),
+    ),
   ]);
-  return {
-    stripe: { ...stripe, platforms: platforms.stripe },
-    app_store: { ...app_store, platforms: platforms.app_store },
-    google_play: { ...google_play, platforms: platforms.google_play },
-    revenuecat: { ...revenuecat, platforms: platforms.revenuecat },
-  };
+  const byId = new Map<BillingProvider, object>(views);
+  // Each view came from its own connector's typed `admin.view`, keyed by the same provider list;
+  // the mapped result type follows each provider's view without naming providers here.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return perBillingProvider((provider) => {
+    const view = byId.get(provider);
+    if (!view) throw new Error(`Missing billing view for ${provider}`);
+    return { ...view, platforms: platforms[provider] };
+  }) as BillingViews;
 }
 
 /** A store's offer semantics (which product an offer goes on, its plan), from its connector. */

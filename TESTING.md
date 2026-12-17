@@ -20,6 +20,16 @@ All browser suites share one Playwright config (`e2e/playwright.config.ts`, proj
 (`e2e/app.sh`, `e2e/sandbox/*.sh`, sharing `e2e/stack.sh`). Failures keep a trace, a
 screenshot and a video in the HTML report (`playwright-report/`), uploaded by CI.
 
+The web payment providers (Paddle, Polar, Creem and Dodo Payments) share the kernel in
+`apps/app/src/server/billing/web`: its unit/DB suite is `apps/app/test/unit/web-coupons.test.ts`
+and `apps/app/test/integration/web-billing-kernel.test.ts`, the shared Standard Webhooks
+verifier has its own suite in `plugins/billing/standard-webhooks/test`, and each provider's
+plugin package test lives in `plugins/billing/<provider>/test`. Provider webhook integrations
+post through the real webhook handler with `apps/app/test/helpers/web-billing.ts`; the browser
+gate seeds a connection and posts locally signed webhooks with `e2e/support/web-billing.ts`.
+Canonical pipeline extensions (line-item eligibility, targeted refund restoration) are covered
+by `apps/app/test/integration/canonical-extensions.test.ts`.
+
 - **The gate (`app`) is independent tests.** The `freshInstance` option resets the instance
   before each test and seeds its owner; a test seeds the rest through the app's own
   services (`e2e/support/seed.ts`) and deep-links to what it is about. Any subset, in any

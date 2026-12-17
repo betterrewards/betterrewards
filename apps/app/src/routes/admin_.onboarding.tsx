@@ -31,6 +31,7 @@ import {
 import { CodeBlock, InstallGuide } from "~/components/install-guide";
 import { LinkSettings } from "~/components/link-settings";
 import { StripeConnect } from "~/components/stripe-connect";
+import { WebBillingConnect } from "~/components/web-billing-connect";
 import { OnboardingFrame, type OnboardingStepItem } from "~/components/onboarding-frame";
 import {
   DiscountFields,
@@ -99,6 +100,10 @@ const billingTracking = (provider: BillingProvider) => billingProviderInfo(provi
 /** Each billing provider's card text in the `onboarding.admin.billing.providers` messages. */
 const BILLING_CARD_TEXT = {
   stripe: "stripe",
+  paddle: "paddle",
+  polar: "polar",
+  creem: "creem",
+  dodo: "dodo",
   app_store: "apple",
   google_play: "googlePlay",
   revenuecat: "revenueCat",
@@ -896,6 +901,16 @@ function AdminOnboardingPage() {
             </>
           ) : billingProvider === "revenuecat" ? (
             <RevenueCatConnect config={data.billing.revenuecat} canEdit compact />
+          ) : billingProvider === "paddle" ||
+            billingProvider === "polar" ||
+            billingProvider === "creem" ||
+            billingProvider === "dodo" ? (
+            <WebBillingConnect
+              provider={billingProvider}
+              config={data.billing[billingProvider]}
+              canEdit
+              compact
+            />
           ) : billingProvider === "app_store" ? (
             <AppStoreConnect config={data.billing.app_store} canEdit compact />
           ) : (

@@ -127,6 +127,10 @@ function AdminLayout() {
                   : undefined,
               includes: [
                 "/admin/stripe",
+                "/admin/paddle",
+                "/admin/polar",
+                "/admin/creem",
+                "/admin/dodo",
                 "/admin/revenuecat",
                 "/admin/app-store",
                 "/admin/google-play",
