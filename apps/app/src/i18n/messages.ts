@@ -1392,10 +1392,10 @@ export const en = {
     pageDescription:
       "Connect Creem to track web checkout, subscription renewals, refunds and disputes.",
     apiKeyLabel: "Creem API key",
-    apiKeyPlaceholder: "creem_…",
+    apiKeyPlaceholder: "creem_test_…",
     webhookSecretLabel: "Creem webhook signing secret",
     webhookSecretPlaceholder: "whsec_…",
-    help: "Use a Creem API key with product, subscription, checkout and webhook access.",
+    help: "Use a Creem API key with product, subscription, checkout, discount and webhook access. The setup creates a webhook endpoint through the API, or you can paste the signing secret of an endpoint you created in Creem.",
   },
   dodo: {
     pageTitle: "Dodo Payments",
@@ -3475,10 +3475,10 @@ export const zh: DeepStrings<Messages> = {
     pageTitle: "Creem",
     pageDescription: "连接 Creem，追踪 Web 结账、订阅续费、退款与争议。",
     apiKeyLabel: "Creem API 密钥",
-    apiKeyPlaceholder: "creem_…",
+    apiKeyPlaceholder: "creem_test_…",
     webhookSecretLabel: "Creem Webhook 签名密钥",
     webhookSecretPlaceholder: "whsec_…",
-    help: "请使用具有商品、订阅、结账与 Webhook 访问权限的 Creem API 密钥。",
+    help: "请使用具有商品、订阅、结账、折扣与 Webhook 访问权限的 Creem API 密钥。保存时会通过 API 创建 Webhook 端点，也可以粘贴你在 Creem 中自建端点的签名密钥。",
   },
   dodo: {
     pageTitle: "Dodo Payments",
