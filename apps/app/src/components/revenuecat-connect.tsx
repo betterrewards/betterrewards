@@ -1,7 +1,14 @@
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
-import { Card, CopyField, nativeSelectClass, StatusBadge, useAction } from "~/components/kit";
+import {
+  Card,
+  ConfirmButton,
+  CopyField,
+  nativeSelectClass,
+  StatusBadge,
+  useAction,
+} from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import type { WithPlatforms } from "~/server/billing/connector";
@@ -128,15 +135,14 @@ export function RevenueCatConnect({
             </Button>
           ) : null}
           {canEdit && !managedByEnv && config.configured ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
+            <ConfirmButton
+              label={t("disconnect")}
+              title={tc("disconnectTitle", { provider: "RevenueCat" })}
+              description={tc("disconnectHint")}
+              variant="danger"
               disabled={pending}
-              onClick={() => void handleDisconnect()}
-            >
-              {t("disconnect")}
-            </Button>
+              onConfirm={() => void handleDisconnect()}
+            />
           ) : null}
         </div>
       </form>

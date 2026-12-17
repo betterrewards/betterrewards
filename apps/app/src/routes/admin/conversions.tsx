@@ -3,7 +3,16 @@ import { Download } from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { AdminMoneyTabs } from "~/components/admin-sub-nav";
-import { Card, Empty, Money, nativeSelectClass, PageHeader, StatusBadge } from "~/components/kit";
+import {
+  Card,
+  Empty,
+  FilterBar,
+  filterChipClass,
+  filterSelectClass,
+  Money,
+  PageHeader,
+  StatusBadge,
+} from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import {
   Table,
@@ -45,6 +54,7 @@ function ConversionsPage() {
   const tc = useTranslations("common");
   const ts = useTranslations("states");
   const ta = useTranslations("analytics");
+  const tp = useTranslations("partners");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const { conversions, hasMore, programs } = Route.useLoaderData();
@@ -97,48 +107,53 @@ function ConversionsPage() {
         title={t("title")}
         description={t("description")}
         actions={
-          <>
-            <select
-              aria-label={ta("program")}
-              className={nativeSelectClass}
-              value={program ?? ""}
-              onChange={(e) =>
-                void navigate({ search: { program: e.target.value || undefined, state } })
-              }
-            >
-              <option value="">{ta("allPrograms")}</option>
-              {programs.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label={t("status")}
-              className={nativeSelectClass}
-              value={state ?? ""}
-              onChange={(e) => {
-                const next = STATES.find((value) => value === e.target.value);
-                void navigate({ search: { program, state: next } });
-              }}
-            >
-              <option value="">{t("allStatuses")}</option>
-              {STATES.map((value) => (
-                <option key={value} value={value}>
-                  {ts(value)}
-                </option>
-              ))}
-            </select>
-            <Button asChild variant="outline" size="sm">
-              <a href={csvHref}>
-                <Download className="size-3.5" aria-hidden />
-                {tc("exportCsv")}
-              </a>
-            </Button>
-          </>
+          <Button asChild variant="outline" size="sm">
+            <a href={csvHref}>
+              <Download className="size-3.5" aria-hidden />
+              {tc("exportCsv")}
+            </a>
+          </Button>
         }
       />
       <AdminMoneyTabs />
+      <FilterBar>
+        <Link
+          to="/admin/conversions"
+          search={{ program }}
+          className={filterChipClass}
+          activeOptions={{ includeSearch: true }}
+        >
+          {tp("all")}
+        </Link>
+        {STATES.map((value) => (
+          <Link
+            key={value}
+            to="/admin/conversions"
+            search={{ program, state: value }}
+            className={filterChipClass}
+            activeOptions={{ includeSearch: true }}
+          >
+            {ts(value)}
+          </Link>
+        ))}
+        {programs.length > 1 ? (
+          <select
+            aria-label={ta("program")}
+            className={`${filterSelectClass} ml-auto`}
+            value={program ?? ""}
+            onChange={(e) =>
+              void navigate({ search: { program: e.target.value || undefined, state } })
+            }
+          >
+            <option value="">{ta("allPrograms")}</option>
+            {programs.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
+      </FilterBar>
       <Card>
         {conversions.length === 0 ? (
           <Empty>{t("empty")}</Empty>

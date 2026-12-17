@@ -4,7 +4,8 @@ import {
   ClicksChart,
   Empty,
   MoneyTotal,
-  nativeSelectClass,
+  FilterBar,
+  filterSelectClass,
   ReportCurrencyNote,
   Stat,
   unconvertedText,
@@ -63,7 +64,7 @@ export function AnalyticsFilters(props: {
 }) {
   const t = useTranslations("analytics");
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <FilterBar>
       <div
         role="group"
         aria-label={t("range")}
@@ -84,7 +85,7 @@ export function AnalyticsFilters(props: {
       {props.programs.length > 1 ? (
         <select
           aria-label={t("program")}
-          className={nativeSelectClass}
+          className={filterSelectClass}
           value={props.program ?? ""}
           onChange={(event) => {
             const days = RANGES.find((value) => value === props.days) ?? 30;
@@ -99,7 +100,7 @@ export function AnalyticsFilters(props: {
           ))}
         </select>
       ) : null}
-    </div>
+    </FilterBar>
   );
 }
 

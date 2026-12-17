@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { AdminSettingsTabs } from "~/components/admin-sub-nav";
-import { Card, Empty, nativeSelectClass, PageHeader } from "~/components/kit";
+import { Card, Empty, FilterBar, filterSelectClass, PageHeader } from "~/components/kit";
 import {
   Table,
   TableBody,
@@ -30,26 +30,23 @@ function AuditPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   return (
     <>
-      <PageHeader
-        title={t("title")}
-        description={t("description")}
-        actions={
-          <select
-            aria-label={t("event")}
-            className={nativeSelectClass}
-            value={type ?? ""}
-            onChange={(e) => void navigate({ search: { type: e.target.value || undefined } })}
-          >
-            <option value="">{t("allEvents")}</option>
-            {types.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        }
-      />
+      <PageHeader title={t("title")} description={t("description")} />
       <AdminSettingsTabs />
+      <FilterBar>
+        <select
+          aria-label={t("event")}
+          className={filterSelectClass}
+          value={type ?? ""}
+          onChange={(e) => void navigate({ search: { type: e.target.value || undefined } })}
+        >
+          <option value="">{t("allEvents")}</option>
+          {types.map((value) => (
+            <option key={value} value={value}>
+              {value}
+            </option>
+          ))}
+        </select>
+      </FilterBar>
       <Card>
         {events.length === 0 ? (
           <Empty>{t("empty")}</Empty>

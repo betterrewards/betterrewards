@@ -1,6 +1,13 @@
 import { useState } from "react";
 import { useTranslations } from "use-intl";
-import { Card, CopyField, Field, nativeSelectClass, useAction } from "~/components/kit";
+import {
+  Card,
+  ConfirmButton,
+  CopyField,
+  Field,
+  nativeSelectClass,
+  useAction,
+} from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { disconnectPayoutProviderFn, testPayoutProviderFn } from "~/server/fns/providers";
@@ -169,20 +176,19 @@ export function PayPalChannelCard({
               </Button>
             </div>
             {config.source === "database" ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
+              <ConfirmButton
+                label={t("disconnect")}
+                title={tc("disconnectTitle", { provider: "PayPal" })}
+                description={tc("disconnectPayoutHint")}
+                variant="danger"
                 disabled={pending}
-                onClick={() =>
+                onConfirm={() =>
                   void run(
                     () => disconnectPayoutProviderFn({ data: { provider: "paypal" } }),
                     t("channelDisconnected"),
                   )
                 }
-              >
-                {t("disconnect")}
-              </Button>
+              />
             ) : null}
           </div>
         ) : null}

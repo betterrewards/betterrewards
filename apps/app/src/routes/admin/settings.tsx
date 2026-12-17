@@ -4,7 +4,14 @@ import { DISPLAY_CURRENCIES } from "@betterrewards/core";
 import { useTranslations } from "use-intl";
 import { AdminSettingsTabs } from "~/components/admin-sub-nav";
 import { BrandLogoField } from "~/components/brand-logo-field";
-import { Card, Field, nativeSelectClass, PageHeader, useAction } from "~/components/kit";
+import {
+  Card,
+  ConfirmButton,
+  Field,
+  nativeSelectClass,
+  PageHeader,
+  useAction,
+} from "~/components/kit";
 import { PayoutMinimumsField } from "~/components/payout-minimums-field";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -210,14 +217,14 @@ function SettingsPage() {
                   </span>
                 </span>
                 {isOwner && member.role === "admin" ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
+                  <ConfirmButton
+                    label={t("remove")}
+                    title={t("removeTitle", { email: member.email })}
+                    description={t("removeHint")}
+                    variant="danger"
                     disabled={pending}
-                    onClick={() => void run(() => removeAdminFn({ data: { id: member.id } }))}
-                  >
-                    {t("remove")}
-                  </Button>
+                    onConfirm={() => void run(() => removeAdminFn({ data: { id: member.id } }))}
+                  />
                 ) : null}
               </li>
             ))}

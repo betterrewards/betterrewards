@@ -10,6 +10,11 @@ export const en = {
     save: "Save",
     saved: "Saved",
     cancel: "Cancel",
+    disconnectTitle: "Disconnect {provider}?",
+    disconnectHint:
+      "betterrewards stops recording its payments, so no new commissions come from it until you connect it again. What it already recorded stays.",
+    disconnectPayoutHint:
+      "Payouts through it stop until you connect it again. Partners' saved payout details stay.",
     create: "Create",
     createdToast: "Created",
     loading: "Loading…",
@@ -310,6 +315,9 @@ export const en = {
     approve: "Approve",
     reject: "Reject",
     suspend: "Suspend",
+    suspendTitle: "Suspend {name}?",
+    suspendHint:
+      "Their links and codes stop crediting new customers. You can reinstate them later.",
     reinstate: "Reinstate",
     code: "Code",
     referrals: "Customers",
@@ -347,6 +355,9 @@ export const en = {
     add: "New program",
     edit: "Edit",
     archive: "Archive",
+    archiveTitle: "Archive {name}?",
+    archiveHint:
+      "Nobody new can join, its links and codes stop crediting new customers, and partners are told it ended. Customers it already brought keep earning. You can restore it later.",
     restore: "Restore",
     default: "Default",
     makeDefault: "Default program",
@@ -517,6 +528,7 @@ export const en = {
     renewalPayment: "Renewal",
     refunded: "Customer refunded",
     approveNow: "Approve now",
+    approveNowTitle: "Approve now?",
     approveNowHint: "Make it payable before the hold ends",
     approveNowConfirm:
       "Approve this commission before its hold ends? It becomes payable now, and a later refund no longer reverses it.",
@@ -704,6 +716,7 @@ export const en = {
     reputationStats: "{referrals} referred customers at {companies} companies ({active} active)",
     noReferralsYet: "no referrals reported yet",
     disconnect: "Disconnect",
+    disconnectTitle: "Disconnect from betterrewards.network?",
     disconnectConfirm:
       "Disconnect? Your listings leave the directory; partners you already have stay.",
     listings: "Listed programs",
@@ -722,6 +735,8 @@ export const en = {
     awaitingConsent: "Waiting for the partner to share their details",
     approve: "Approve",
     reject: "Reject",
+    rejectTitle: "Reject {name}'s application?",
+    rejectHint: "They are told on the network. Nothing else changes.",
   },
   reportCurrency: {
     converted:
@@ -790,6 +805,8 @@ export const en = {
     team: "Team",
     addAdmin: "Add admin",
     remove: "Remove",
+    removeTitle: "Remove {email}?",
+    removeHint: "They can no longer sign in to this admin.",
     ownerOnly: "Only the owner can change settings.",
   },
   portal: {
@@ -1064,7 +1081,6 @@ export const en = {
     revenue: "Commissionable",
     commission: "Commission",
     status: "Status",
-    allStatuses: "All statuses",
     empty: "No conversions yet.",
     unknownProduct: "Unknown product",
     notEligible: "Not eligible for this program's commission",
@@ -2234,6 +2250,10 @@ export const zh: DeepStrings<Messages> = {
     save: "保存",
     saved: "已保存",
     cancel: "取消",
+    disconnectTitle: "断开 {provider}？",
+    disconnectHint:
+      "betterrewards 会停止记录它的付款，在重新连接之前不会再产生新佣金。已记录的数据保留。",
+    disconnectPayoutHint: "在重新连接之前，无法再通过它打款。推广者已保存的收款信息保留。",
     create: "创建",
     createdToast: "已创建",
     loading: "加载中…",
@@ -2521,6 +2541,8 @@ export const zh: DeepStrings<Messages> = {
     approve: "通过",
     reject: "拒绝",
     suspend: "暂停",
+    suspendTitle: "暂停 {name}？",
+    suspendHint: "其推广链接和优惠码将不再给新客户记归因。之后可以恢复。",
     reinstate: "恢复",
     code: "推广码",
     referrals: "客户数",
@@ -2558,6 +2580,9 @@ export const zh: DeepStrings<Messages> = {
     add: "新建推广计划",
     edit: "编辑",
     archive: "归档",
+    archiveTitle: "归档 {name}？",
+    archiveHint:
+      "不再接受新推广者加入，链接和优惠码不再给新客户记归因，并会通知推广者计划已结束。已带来的客户继续产生佣金。之后可以恢复。",
     restore: "恢复",
     default: "默认",
     makeDefault: "设为默认计划",
@@ -2707,6 +2732,7 @@ export const zh: DeepStrings<Messages> = {
     renewalPayment: "续费",
     refunded: "客户退款",
     approveNow: "提前批准",
+    approveNowTitle: "提前批准？",
     approveNowHint: "不等冻结期结束，现在就可结算",
     approveNowConfirm: "在冻结期结束前批准这笔佣金？它会立即变为可结算，之后客户退款也不会再扣回。",
     approvedNowToast: "已批准，现在可结算",
@@ -2885,6 +2911,7 @@ export const zh: DeepStrings<Messages> = {
     reputationStats: "在 {companies} 家公司推荐客户 {referrals} 位（{active} 位活跃）",
     noReferralsYet: "尚无上报的推荐",
     disconnect: "断开连接",
+    disconnectTitle: "与 betterrewards.network 断开？",
     disconnectConfirm: "确定断开？你的推广计划会从目录中移除，已有的推广者不受影响。",
     listings: "公开的推广计划",
     listingsHint:
@@ -2901,6 +2928,8 @@ export const zh: DeepStrings<Messages> = {
     awaitingConsent: "等待推广者共享资料",
     approve: "批准",
     reject: "拒绝",
+    rejectTitle: "拒绝 {name} 的申请？",
+    rejectHint: "会在网络上通知对方，其他不受影响。",
   },
   reportCurrency: {
     converted: "合计按欧洲央行 {date} 的汇率换算为 {currency}。每笔佣金仍保留付款时的原始货币。",
@@ -2965,6 +2994,8 @@ export const zh: DeepStrings<Messages> = {
     team: "团队",
     addAdmin: "添加管理员",
     remove: "移除",
+    removeTitle: "移除 {email}？",
+    removeHint: "对方将无法再登录这个后台。",
     ownerOnly: "只有所有者可以修改设置。",
   },
   portal: {
@@ -3222,7 +3253,6 @@ export const zh: DeepStrings<Messages> = {
     revenue: "可计佣",
     commission: "佣金",
     status: "状态",
-    allStatuses: "全部状态",
     empty: "还没有成交。",
     unknownProduct: "未知商品",
     notEligible: "不计入此计划的佣金",

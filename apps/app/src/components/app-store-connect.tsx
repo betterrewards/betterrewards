@@ -2,7 +2,14 @@ import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
-import { Card, CopyField, nativeSelectClass, StatusBadge, useAction } from "~/components/kit";
+import {
+  Card,
+  ConfirmButton,
+  CopyField,
+  nativeSelectClass,
+  StatusBadge,
+  useAction,
+} from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -356,15 +363,14 @@ export function AppStoreConnect({
             </>
           ) : null}
           {canEdit && !managedByEnv && config.configured ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
+            <ConfirmButton
+              label={t("disconnect")}
+              title={tc("disconnectTitle", { provider: "Apple App Store" })}
+              description={tc("disconnectHint")}
+              variant="danger"
               disabled={pending}
-              onClick={() => void handleDisconnect()}
-            >
-              {t("disconnect")}
-            </Button>
+              onConfirm={() => void handleDisconnect()}
+            />
           ) : null}
         </div>
 

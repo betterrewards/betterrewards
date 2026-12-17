@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
   Card,
+  ConfirmButton,
   CopyField,
   Field,
   nativeSelectClass,
@@ -246,15 +247,14 @@ export function WebBillingConnect({
             {t("importCatalog")}
           </Button>
           {canEdit && !managedByEnv && config.source === "database" ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
+            <ConfirmButton
+              label={t("disconnect")}
+              title={tc("disconnectTitle", { provider: providerName })}
+              description={tc("disconnectHint")}
+              variant="danger"
               disabled={pending}
-              onClick={() => void handleDisconnect()}
-            >
-              {t("disconnect")}
-            </Button>
+              onConfirm={() => void handleDisconnect()}
+            />
           ) : null}
         </div>
       </form>

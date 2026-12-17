@@ -289,7 +289,7 @@ function Overview() {
                         t("declinePresets.proof"),
                         t("declinePresets.policy"),
                       ]}
-                      variant="outline"
+                      variant="danger"
                       disabled={pending}
                       onConfirm={(reason) =>
                         void run(() =>

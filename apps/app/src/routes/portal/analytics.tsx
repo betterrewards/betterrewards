@@ -30,16 +30,12 @@ function PortalAnalytics() {
   }
   return (
     <>
-      <PageHeader
-        title={t("title")}
-        actions={
-          <AnalyticsFilters
-            days={days}
-            program={program}
-            programs={data.programs}
-            onChange={(search) => void navigate({ search })}
-          />
-        }
+      <PageHeader title={t("title")} />
+      <AnalyticsFilters
+        days={days}
+        program={program}
+        programs={data.programs}
+        onChange={(search) => void navigate({ search })}
       />
       <AnalyticsReport report={data.report} showPartners={false} />
     </>

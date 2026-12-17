@@ -2,7 +2,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
-import { Card, Empty, Field, PageHeader, StatusBadge, useAction } from "~/components/kit";
+import {
+  Card,
+  ConfirmButton,
+  Empty,
+  Field,
+  PageHeader,
+  StatusBadge,
+  useAction,
+} from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
@@ -138,16 +146,15 @@ function NetworkPage() {
               ) : null}
               {isOwner ? (
                 <div className="mt-2">
-                  <Button
-                    variant="outline"
+                  <ConfirmButton
+                    label={t("disconnect")}
+                    title={t("disconnectTitle")}
+                    description={t("disconnectConfirm")}
+                    size="default"
+                    variant="danger"
                     disabled={pending}
-                    onClick={() => {
-                      if (window.confirm(t("disconnectConfirm")))
-                        void run(() => disconnectNetworkFn());
-                    }}
-                  >
-                    {t("disconnect")}
-                  </Button>
+                    onConfirm={() => void run(() => disconnectNetworkFn())}
+                  />
                 </div>
               ) : null}
             </div>
@@ -327,20 +334,20 @@ function NetworkPage() {
                         >
                           {t("approve")}
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
+                        <ConfirmButton
+                          label={t("reject")}
+                          title={t("rejectTitle", { name: application.displayName })}
+                          description={t("rejectHint")}
+                          variant="danger"
                           disabled={pending}
-                          onClick={() =>
+                          onConfirm={() =>
                             void run(() =>
                               decideNetworkApplicationFn({
                                 data: { id: application.id, decision: "rejected" },
                               }),
                             )
                           }
-                        >
-                          {t("reject")}
-                        </Button>
+                        />
                       </div>
                     ) : null}
                   </TableCell>

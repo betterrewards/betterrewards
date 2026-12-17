@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
   Card,
+  ConfirmButton,
   CopyField,
   Field,
   nativeSelectClass,
@@ -76,20 +77,31 @@ function ProgramsPage() {
                 <Button size="sm" variant="outline" onClick={() => setEditing(program)}>
                   {t("edit")}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={pending}
-                  onClick={() =>
-                    void run(() =>
-                      archiveProgramFn({
-                        data: { id: program.id, archived: program.status === "active" },
-                      }),
-                    )
-                  }
-                >
-                  {program.status === "active" ? t("archive") : t("restore")}
-                </Button>
+                {program.status === "active" ? (
+                  <ConfirmButton
+                    label={t("archive")}
+                    title={t("archiveTitle", { name: program.name })}
+                    description={t("archiveHint")}
+                    variant="danger"
+                    disabled={pending}
+                    onConfirm={() =>
+                      void run(() => archiveProgramFn({ data: { id: program.id, archived: true } }))
+                    }
+                  />
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() =>
+                      void run(() =>
+                        archiveProgramFn({ data: { id: program.id, archived: false } }),
+                      )
+                    }
+                  >
+                    {t("restore")}
+                  </Button>
+                )}
               </div>
             }
           >

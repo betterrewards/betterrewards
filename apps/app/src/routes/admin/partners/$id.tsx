@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
   Card,
+  ConfirmButton,
   CopyField,
   Empty,
   Field,
@@ -98,7 +99,7 @@ function PartnerPage() {
                       to("declinePresets.proof"),
                       to("declinePresets.policy"),
                     ]}
-                    variant="ghost"
+                    variant="danger"
                     disabled={pending}
                     onConfirm={(reason) =>
                       void run(() =>
@@ -111,18 +112,18 @@ function PartnerPage() {
                 ) : null}
               </>
             ) : (
-              <Button
-                size="sm"
-                variant="outline"
+              <ConfirmButton
+                label={t("suspend")}
+                title={t("suspendTitle", { name: partner.name })}
+                description={t("suspendHint")}
+                variant="danger"
                 disabled={pending}
-                onClick={() =>
+                onConfirm={() =>
                   void run(() =>
                     setPartnerStatusFn({ data: { id: partner.id, status: "suspended" } }),
                   )
                 }
-              >
-                {t("suspend")}
-              </Button>
+              />
             )}
           </>
         }

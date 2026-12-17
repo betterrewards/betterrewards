@@ -519,7 +519,7 @@ export function PromptButton(props: {
   required?: boolean;
   minLength?: number;
   size?: "sm" | "default";
-  variant?: "default" | "outline" | "ghost";
+  variant?: "default" | "outline" | "ghost" | "danger";
   disabled?: boolean;
   /** Single-line field (a reference or short reason) instead of the default multi-line one. */
   singleLine?: boolean;
@@ -603,7 +603,11 @@ export function PromptButton(props: {
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               {t("cancel")}
             </Button>
-            <Button type="submit" disabled={tooShort}>
+            <Button
+              type="submit"
+              variant={props.variant === "danger" ? "destructive" : "default"}
+              disabled={tooShort}
+            >
               {props.confirmLabel ?? props.label}
             </Button>
           </DialogFooter>
@@ -612,6 +616,74 @@ export function PromptButton(props: {
     </Dialog>
   );
 }
+
+/** A button that asks "are you sure?" in a dialog before it acts. */
+export function ConfirmButton(props: {
+  label: string;
+  title: string;
+  description?: string;
+  confirmLabel?: string;
+  size?: "sm" | "default";
+  variant?: "default" | "outline" | "ghost" | "danger";
+  disabled?: boolean;
+  /** Shown as the button's tooltip. */
+  hint?: string;
+  onConfirm: () => void;
+}) {
+  const t = useTranslations("common");
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          size={props.size ?? "sm"}
+          variant={props.variant}
+          disabled={props.disabled}
+          title={props.hint}
+        >
+          {props.label}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{props.title}</DialogTitle>
+          {props.description ? <DialogDescription>{props.description}</DialogDescription> : null}
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            {t("cancel")}
+          </Button>
+          <Button
+            type="button"
+            variant={props.variant === "danger" ? "destructive" : "default"}
+            onClick={() => {
+              setOpen(false);
+              props.onConfirm();
+            }}
+          >
+            {props.confirmLabel ?? props.label}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * The row under a page's header (and its tabs) that narrows what the page lists: status chips,
+ * then selects and search. Every list page puts its filters here.
+ */
+export function FilterBar(props: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("mb-4 flex flex-wrap items-center gap-2 text-sm", props.className)}>
+      {props.children}
+    </div>
+  );
+}
+
+/** A status chip in a FilterBar (a Link, active when its search matches). */
+export const filterChipClass =
+  "rounded-md border px-3 py-1 hover:bg-accent/60 data-[status=active]:bg-accent data-[status=active]:font-medium";
 
 export function Field(props: {
   label: string;
@@ -646,3 +718,6 @@ export function Field(props: {
 
 export const nativeSelectClass =
   "native-select-chevron h-9 w-full cursor-pointer rounded-md border border-input bg-transparent py-1 pr-8 pl-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+/** A select in a FilterBar: as wide as its options, not the row. */
+export const filterSelectClass = cn(nativeSelectClass, "w-auto min-w-40");
