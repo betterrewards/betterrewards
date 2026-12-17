@@ -2117,14 +2117,12 @@ export const en = {
       previewAutoApprove: "Auto-approve partners",
       previewManualApprove: "Manual review",
       previewDefaultsNote:
-        "Payout day and minimums start from defaults — adjust them under Advanced below or in Settings.",
+        "Payout day and minimums start from defaults — adjust them on the program step or in Settings.",
       previewProgramTitle: "Program card preview",
       steps: {
         brand: "Brand",
-        billing: "Billing",
         program: "First program",
-        install: "Tracking",
-        payouts: "Payouts",
+        sales: "Make sales count",
         launch: "Launch",
       },
       brand: {
@@ -2252,6 +2250,7 @@ export const en = {
       },
       launch: {
         title: "Recruit your first partners",
+        liveTitle: "You're live",
         description: "Share your public join link or invite creators you already know.",
         readinessTitle: "Can partners earn from their links?",
         readiness: {
@@ -4345,14 +4344,12 @@ export const zh: DeepStrings<Messages> = {
       previewAboutFallback: "用几句话告诉推广者为什么值得推荐你的产品。",
       previewAutoApprove: "自动通过申请",
       previewManualApprove: "人工审核申请",
-      previewDefaultsNote: "打款日和最低金额从默认值开始——可在下方 Advanced 或设置中调整。",
+      previewDefaultsNote: "打款日和最低金额从默认值开始——可在计划步骤或设置中调整。",
       previewProgramTitle: "计划卡片预览",
       steps: {
         brand: "品牌信息",
-        billing: "支付与内购",
         program: "首个计划",
-        install: "安装追踪",
-        payouts: "打款通道",
+        sales: "让销售被记录",
         launch: "上线招募",
       },
       brand: {
@@ -4476,6 +4473,7 @@ export const zh: DeepStrings<Messages> = {
       },
       launch: {
         title: "开始招募推广者",
+        liveTitle: "已上线",
         description: "分享你的公开加入链接，或直接邮件邀请你认识的创作者。",
         readinessTitle: "推广者现在能通过链接赚钱吗？",
         readiness: {

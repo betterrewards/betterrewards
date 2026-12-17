@@ -38,23 +38,25 @@ test.describe("owner setup wizard", () => {
 
     const save = owner.getByRole("button", { name: "Save & continue" });
     await save.click();
-    await expect(owner).not.toHaveURL(/step=billing/);
+    await expect(owner).not.toHaveURL(/step=program/);
 
     await field(owner, "Product name").fill(BRAND.name);
     await field(owner, "Website").fill(BRAND.website);
     await field(owner, "About your product").fill("Privacy-first analytics for product teams.");
     await save.click();
-    await expect(owner).toHaveURL(/step=billing/);
+    await expect(owner).toHaveURL(/step=program/);
     expect(await businessNameSetting(db)).toBe(BRAND.name);
   });
 
   test("billing: every provider tab is offered under Both, and RevenueCat generates its secret", async ({
     db,
+    ownerId,
     signedIn,
   }) => {
     await seedBrand(db);
+    await seedProgram(db, ownerId);
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=billing");
+    await owner.goto("/admin/onboarding?step=sales");
     const tab = (name: string) =>
       owner.locator("button[aria-pressed]").filter({ hasText: name }).first();
     // The form picker narrows the cards to matching providers; Both shows them all.
@@ -78,11 +80,13 @@ test.describe("owner setup wizard", () => {
 
   test("billing: the App Store and Google Play save their credentials", async ({
     db,
+    ownerId,
     signedIn,
   }) => {
     await seedBrand(db);
+    await seedProgram(db, ownerId);
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=billing");
+    await owner.goto("/admin/onboarding?step=sales");
     const tab = (name: string) =>
       owner.locator("button[aria-pressed]").filter({ hasText: name }).first();
     await owner.getByRole("button", { name: "Both" }).click();
@@ -129,7 +133,7 @@ test.describe("owner setup wizard", () => {
     await field(owner, "Landing page URL").fill(BRAND.website);
     await field(owner, "Percent").fill("25");
     await owner.getByRole("button", { name: "Create program & continue" }).click();
-    await expect(owner).toHaveURL(/step=install/);
+    await expect(owner).toHaveURL(/step=sales/);
     expect(await firstProgramSlug(db)).toBeTruthy();
   });
 
@@ -141,7 +145,7 @@ test.describe("owner setup wizard", () => {
     await seedBrand(db);
     await seedProgram(db, ownerId);
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=install");
+    await owner.goto("/admin/onboarding?step=sales");
     await owner.getByRole("button", { name: "Mobile (iOS & Android)", exact: true }).click();
     await expect(owner.getByText("1. Install the SDK and add the plugin")).toBeVisible();
     await owner.getByRole("button", { name: "Web", exact: true }).click();
@@ -155,7 +159,7 @@ test.describe("owner setup wizard", () => {
     await owner.setContent(`<script async src="/v1/br.js"></script><h1>Install test</h1>`);
     await expect.poll(() => installVerified(db)).toBe(true);
 
-    await owner.goto("/admin/onboarding?step=install");
+    await owner.goto("/admin/onboarding?step=sales");
     await owner.getByRole("button", { name: "Web", exact: true }).click();
     await expect(owner.getByTestId("install-status")).toContainText(
       /Working: the snippet reported/i,
@@ -172,8 +176,7 @@ test.describe("owner setup wizard", () => {
     // An app store connected but no store event yet: launch is not ready.
     await seedRevenueCat(db, ownerId, "rc_e2e_launch_secret_0123456789");
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=payouts");
-    await owner.getByRole("button", { name: "Skip, use manual payouts" }).click();
+    await owner.goto("/admin/onboarding?step=launch");
     await expect(owner).toHaveURL(/step=launch/);
     await expect(
       owner.getByText(/no commission is recorded until every item above is done/),
