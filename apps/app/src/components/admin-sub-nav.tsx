@@ -13,18 +13,20 @@ type SubNavItem = {
   exact?: boolean;
 };
 
+/** The tab row under a page header; Payouts uses it with buttons instead of links. */
+export const subNavClass = "mb-5 flex flex-wrap gap-1.5 border-b pb-3 text-sm";
+export const subNavItemClass =
+  "cursor-pointer rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground data-[status=active]:bg-primary data-[status=active]:font-semibold data-[status=active]:text-primary-foreground";
+
 function SubNav({ items }: { items: SubNavItem[] }) {
   return (
-    <nav
-      aria-label="Section navigation"
-      className="mb-5 flex flex-wrap gap-1.5 border-b pb-3 text-sm"
-    >
+    <nav aria-label="Section navigation" className={subNavClass}>
       {items.map((item) => (
         <Link
           key={item.to}
           to={item.to}
           activeOptions={{ exact: item.exact ?? false }}
-          className="rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground data-[status=active]:bg-primary data-[status=active]:font-semibold data-[status=active]:text-primary-foreground"
+          className={subNavItemClass}
         >
           {item.label}
         </Link>

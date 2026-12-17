@@ -50,7 +50,7 @@ function WebhooksPage() {
 
   return (
     <>
-      <PageHeader title={t("title")} />
+      <PageHeader title={t("title")} description={t("pageDescription")} />
       <AdminSettingsTabs />
       <Card title={t("add")} className="mb-4">
         <form
@@ -91,11 +91,6 @@ function WebhooksPage() {
       </Card>
 
       <div className="grid gap-4">
-        {data.endpoints.length === 0 ? (
-          <Card>
-            <Empty>{t("empty")}</Empty>
-          </Card>
-        ) : null}
         {data.endpoints.map((endpoint) => (
           <Card
             key={endpoint.id}
@@ -168,41 +163,44 @@ function WebhooksPage() {
         ))}
       </div>
 
-      <Card title={t("deliveries")} className="mt-4">
-        {data.deliveries.length === 0 ? (
-          <Empty>{tc("none")}</Empty>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{tc("created")}</TableHead>
-                <TableHead>{tl("event")}</TableHead>
-                <TableHead>{tc("status")}</TableHead>
-                <TableHead className="text-right">{t("attempts")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.deliveries.map((delivery) => (
-                <TableRow key={delivery.id}>
-                  <TableCell className="text-xs">
-                    {formatDateTime(delivery.createdAt, locale, timeZone)}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">{delivery.eventType}</TableCell>
-                  <TableCell>
-                    <StatusBadge state={delivery.status} />
-                    {delivery.lastError ? (
-                      <span className="ml-2 text-xs text-muted-foreground">
-                        {delivery.lastError}
-                      </span>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{delivery.attempts}</TableCell>
+      {/* With no endpoint there is nothing to deliver; the form above is the whole page. */}
+      {data.endpoints.length === 0 && data.deliveries.length === 0 ? null : (
+        <Card title={t("deliveries")} className="mt-4">
+          {data.deliveries.length === 0 ? (
+            <Empty>{t("noDeliveries")}</Empty>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{tc("created")}</TableHead>
+                  <TableHead>{tl("event")}</TableHead>
+                  <TableHead>{tc("status")}</TableHead>
+                  <TableHead className="text-right">{t("attempts")}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
+              </TableHeader>
+              <TableBody>
+                {data.deliveries.map((delivery) => (
+                  <TableRow key={delivery.id}>
+                    <TableCell className="text-xs">
+                      {formatDateTime(delivery.createdAt, locale, timeZone)}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{delivery.eventType}</TableCell>
+                    <TableCell>
+                      <StatusBadge state={delivery.status} />
+                      {delivery.lastError ? (
+                        <span className="ml-2 text-xs text-muted-foreground">
+                          {delivery.lastError}
+                        </span>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{delivery.attempts}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Card>
+      )}
     </>
   );
 }

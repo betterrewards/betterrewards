@@ -1,17 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  BadgeCheck,
-  Check,
-  Circle,
-  Clock,
-  Copy,
-  MousePointerClick,
-  Plus,
-  TrendingUp,
-  Wallet,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Circle, Clock, Copy, Plus } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
@@ -549,7 +537,6 @@ function PortalOverview() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={t("clicks")}
-          icon={MousePointerClick}
           value={overview.clicks}
           trend={
             isNewPartner
@@ -563,14 +550,12 @@ function PortalOverview() {
         />
         <Stat
           label={t("customers")}
-          icon={BadgeCheck}
           value={overview.referrals30}
           hint={t("conversion", { rate: `${conversion}%` })}
         />
         <Stat
           highlight
           label={t("earned30")}
-          icon={TrendingUp}
           value={<MoneyTotal total={overview.earned30} />}
           trend={
             isNewPartner
@@ -584,7 +569,6 @@ function PortalOverview() {
         />
         <Stat
           label={t("payable")}
-          icon={Wallet}
           value={<Money amount={payable} currency={primaryCurrency} />}
           hint={
             processing > 0

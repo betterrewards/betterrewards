@@ -220,7 +220,9 @@ function NetworkPage() {
           )}
         </Card>
         <Card title={t("listings")}>
-          <p className="mb-3 text-sm text-muted-foreground">{t("listingsHint")}</p>
+          <p className="mb-3 text-sm text-muted-foreground">
+            {t(connected ? "listingsHint" : "listingsHintOffline")}
+          </p>
           {programs.length === 0 ? (
             <Empty>{t("noPrograms")}</Empty>
           ) : (
@@ -252,7 +254,7 @@ function NetworkPage() {
       <Card title={t("applications")} className="mt-4">
         <p className="mb-3 text-sm text-muted-foreground">{t("applicationsHint")}</p>
         {applications.length === 0 ? (
-          <Empty>{t("noApplications")}</Empty>
+          <Empty>{t(connected ? "noApplications" : "noApplicationsOffline")}</Empty>
         ) : (
           <Table>
             <TableHeader>

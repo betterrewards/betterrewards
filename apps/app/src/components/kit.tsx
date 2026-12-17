@@ -1,5 +1,5 @@
 import { Link, useRouter } from "@tanstack/react-router";
-import { Check, Copy, type LucideIcon } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "use-intl";
@@ -69,7 +69,6 @@ export function Card(props: {
 
 export function Stat(props: {
   label: string;
-  icon?: LucideIcon;
   value: ReactNode;
   hint?: ReactNode;
   trend?: { change: number | null; label: string };
@@ -92,7 +91,6 @@ export function Stat(props: {
         )}
       >
         {props.label}
-        {props.icon ? <props.icon className="size-4 flex-none" aria-hidden /> : null}
       </div>
       <div className="mt-2 font-display text-[32px] leading-[1.1] break-words tabular-nums">
         {props.value}

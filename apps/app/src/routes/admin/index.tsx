@@ -6,18 +6,7 @@ import {
   readyBillingProviders,
 } from "~/lib/billing-providers";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  AlertTriangle,
-  ArrowRight,
-  BadgeCheck,
-  Check,
-  Circle,
-  ExternalLink,
-  Plus,
-  TrendingUp,
-  Users,
-  Wallet,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, Circle, ExternalLink, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
 import { SetupChecklist } from "~/components/checklist";
 import {
@@ -47,6 +36,7 @@ import {
   useDisplayTimeZone,
 } from "~/lib/format";
 import type { PartnerChannel, PartnerProofLink } from "~/lib/onboarding";
+import { cn } from "~/lib/utils";
 import { getOverview, setPartnerStatusFn } from "~/server/fns/admin";
 
 export const Route = createFileRoute("/admin/")({
@@ -148,7 +138,6 @@ function Overview() {
         <Stat
           highlight
           label={t("revenueDriven")}
-          icon={TrendingUp}
           value={<MoneyTotal total={data.revenue30} />}
           trend={{
             change: percentChange(revenue30, data.revenuePrevious.amount),
@@ -157,25 +146,28 @@ function Overview() {
         />
         <Stat
           label={t("verifiedSales")}
-          icon={BadgeCheck}
           value={data.sales30}
           hint={t("averageSale", { amount: money(averageSale) })}
         />
         <Stat
           label={t("activePartners")}
-          icon={Users}
           value={data.activePartners}
           hint={t("joinedThisMonth", { count: data.joinedPartners })}
         />
         <Stat
           label={t("commissionAccrued")}
-          icon={Wallet}
           value={<MoneyTotal total={data.commission30} />}
           hint={t("ofRevenue", { rate: commissionShare })}
         />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[1.7fr_1fr]">
+      {/* Applications take the chart's side only while some are waiting. */}
+      <div
+        className={cn(
+          "mt-4 grid gap-4",
+          waitingApplications > 0 ? "lg:grid-cols-[1.7fr_1fr]" : undefined,
+        )}
+      >
         <Card className="flex flex-col">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -199,116 +191,114 @@ function Overview() {
             label={t("revenueVsCommission")}
           />
         </Card>
-        <Card
-          title={t("applications")}
-          className={waitingApplications > 0 ? "border-foreground" : undefined}
-          actions={
-            waitingApplications > 0 ? (
+        {waitingApplications > 0 ? (
+          <Card
+            title={t("applications")}
+            className="border-foreground"
+            actions={
               <span className="rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#17183b] uppercase">
                 {t("waiting", { count: waitingApplications })}
               </span>
-            ) : null
-          }
-        >
-          {data.pendingNetworkApplications > 0 ? (
-            <Link
-              to="/admin/network"
-              className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-secondary px-3 py-2.5 text-sm font-medium hover:opacity-85"
-            >
-              {t("networkWaiting", { count: data.pendingNetworkApplications })}
-              <ArrowRight className="size-4 flex-none" aria-hidden />
-            </Link>
-          ) : null}
-          {waitingApplications === 0 ? (
-            <Empty>{t("noApplications")}</Empty>
-          ) : data.applications.length === 0 ? null : (
-            <ul className="m-0 grid list-none gap-3 p-0">
-              {data.applications.map((application, index) => (
-                <li
-                  key={application.id}
-                  className="grid gap-2.5 border-b pb-3 last:border-0 last:pb-0"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={`flex size-9 flex-none items-center justify-center rounded-full font-display text-sm text-[#fcebd2] ${
-                          AVATAR_TONES[index % AVATAR_TONES.length]
-                        }`}
-                      >
-                        {initials(application.name)}
-                      </span>
-                      <div className="min-w-0">
-                        <Link
-                          to="/admin/partners/$id"
-                          params={{ id: application.id }}
-                          className="block truncate text-sm font-semibold hover:underline"
+            }
+          >
+            {data.pendingNetworkApplications > 0 ? (
+              <Link
+                to="/admin/network"
+                className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-secondary px-3 py-2.5 text-sm font-medium hover:opacity-85"
+              >
+                {t("networkWaiting", { count: data.pendingNetworkApplications })}
+                <ArrowRight className="size-4 flex-none" aria-hidden />
+              </Link>
+            ) : null}
+            {data.applications.length === 0 ? null : (
+              <ul className="m-0 grid list-none gap-3 p-0">
+                {data.applications.map((application, index) => (
+                  <li
+                    key={application.id}
+                    className="grid gap-2.5 border-b pb-3 last:border-0 last:pb-0"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`flex size-9 flex-none items-center justify-center rounded-full font-display text-sm text-[#fcebd2] ${
+                            AVATAR_TONES[index % AVATAR_TONES.length]
+                          }`}
                         >
-                          {application.name}
-                        </Link>
-                        <div className="truncate text-xs text-muted-foreground">
-                          {application.programName} · {application.email}
+                          {initials(application.name)}
+                        </span>
+                        <div className="min-w-0">
+                          <Link
+                            to="/admin/partners/$id"
+                            params={{ id: application.id }}
+                            className="block truncate text-sm font-semibold hover:underline"
+                          >
+                            {application.name}
+                          </Link>
+                          <div className="truncate text-xs text-muted-foreground">
+                            {application.programName} · {application.email}
+                          </div>
+                          <ApplicationEvidence
+                            id={application.id}
+                            channels={application.channels ?? []}
+                            proofLinks={application.proofLinks ?? []}
+                            proofFileCount={application.proofFileCount}
+                          />
                         </div>
-                        <ApplicationEvidence
-                          id={application.id}
-                          channels={application.channels ?? []}
-                          proofLinks={application.proofLinks ?? []}
-                          proofFileCount={application.proofFileCount}
-                        />
                       </div>
+                      <span className="flex-none font-mono text-[11px] text-muted-foreground">
+                        {formatDate(application.createdAt, locale, timeZone)}
+                      </span>
                     </div>
-                    <span className="flex-none font-mono text-[11px] text-muted-foreground">
-                      {formatDate(application.createdAt, locale, timeZone)}
-                    </span>
-                  </div>
-                  {application.note ? (
-                    <p className="m-0 line-clamp-2 text-[13px] leading-snug">
-                      “{application.note}”
-                    </p>
-                  ) : null}
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      disabled={pending}
-                      onClick={() =>
-                        void run(() =>
-                          setPartnerStatusFn({
-                            data: { id: application.id, status: "approved" },
-                          }),
-                        )
-                      }
-                    >
-                      {t("approve")}
-                    </Button>
-                    <PromptButton
-                      label={t("decline")}
-                      title={t("declineTitle", { name: application.name })}
-                      description={t("declineHint")}
-                      fieldLabel={t("declineReason")}
-                      presets={[
-                        t("declinePresets.audience"),
-                        t("declinePresets.proof"),
-                        t("declinePresets.policy"),
-                      ]}
-                      variant="danger"
-                      disabled={pending}
-                      onConfirm={(reason) =>
-                        void run(() =>
-                          setPartnerStatusFn({
-                            data: {
-                              id: application.id,
-                              status: "rejected",
-                              reason: reason || null,
-                            },
-                          }),
-                        )
-                      }
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+                    {application.note ? (
+                      <p className="m-0 line-clamp-2 text-[13px] leading-snug">
+                        “{application.note}”
+                      </p>
+                    ) : null}
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        disabled={pending}
+                        onClick={() =>
+                          void run(() =>
+                            setPartnerStatusFn({
+                              data: { id: application.id, status: "approved" },
+                            }),
+                          )
+                        }
+                      >
+                        {t("approve")}
+                      </Button>
+                      <PromptButton
+                        label={t("decline")}
+                        title={t("declineTitle", { name: application.name })}
+                        description={t("declineHint")}
+                        fieldLabel={t("declineReason")}
+                        presets={[
+                          t("declinePresets.audience"),
+                          t("declinePresets.proof"),
+                          t("declinePresets.policy"),
+                        ]}
+                        variant="danger"
+                        disabled={pending}
+                        onConfirm={(reason) =>
+                          void run(() =>
+                            setPartnerStatusFn({
+                              data: {
+                                id: application.id,
+                                status: "rejected",
+                                reason: reason || null,
+                              },
+                            }),
+                          )
+                        }
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        ) : null}
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.7fr_1fr]">
