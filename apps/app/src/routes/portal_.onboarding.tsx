@@ -234,7 +234,7 @@ function PartnerOnboardingPage() {
                   </li>
                 ))}
               </ul>
-              <div className="flex items-center justify-between gap-2 border-t pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
                 <Button type="button" variant="outline" onClick={() => goTo("profile")}>
                   {t("back")}
                 </Button>
@@ -247,7 +247,7 @@ function PartnerOnboardingPage() {
           ) : data.openPrograms.length === 0 ? (
             <div className="grid gap-4">
               <Empty>{tp("noOpenPrograms")}</Empty>
-              <div className="flex items-center justify-between gap-2 border-t pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
                 <Button type="button" variant="outline" onClick={() => goTo("profile")}>
                   {t("back")}
                 </Button>
@@ -345,7 +345,7 @@ function PartnerOnboardingPage() {
                   );
                 })}
               </ul>
-              <div className="flex items-center justify-between gap-2 border-t pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
                 <Button type="button" variant="outline" onClick={() => goTo("profile")}>
                   {t("back")}
                 </Button>
@@ -402,7 +402,7 @@ function PartnerOnboardingPage() {
               onTaxIdChange={setTaxId}
               idPrefix="ob-payee"
             />
-            <div className="flex items-center justify-between gap-2 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
               <Button
                 type="button"
                 variant="outline"
@@ -589,7 +589,7 @@ function PartnerOnboardingPage() {
                   <ArrowUpRight className="size-4 flex-none" aria-hidden />
                 </a>
               ) : null}
-              <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
                 <Button type="button" variant="outline" onClick={() => goTo("payout")}>
                   {t("back")}
                 </Button>
@@ -620,7 +620,7 @@ function PartnerOnboardingPage() {
                   <ArrowUpRight className="size-4 flex-none" aria-hidden />
                 </a>
               ) : null}
-              <div className="flex items-center justify-between gap-2 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={() => goTo("payout")}>
                   {t("back")}
                 </Button>
