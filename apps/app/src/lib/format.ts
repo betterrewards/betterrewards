@@ -57,6 +57,10 @@ export function formatDateTime(
   }).format(new Date(value));
 }
 
+export function formatTime(value: Date | string, locale: string, timeZone = "UTC"): string {
+  return new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone }).format(new Date(value));
+}
+
 /**
  * Stripe customer ids are opaque and not the partner's business; the portal only ever shows a
  * masked form, like `cus_…9vBq` (the previous product did the same and hid ids entirely).
