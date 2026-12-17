@@ -304,7 +304,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
                   data: {
                     id: p.id,
                     ...payload(),
-                    // A Stripe coupon's terms cannot change; anything else can.
+                    // A coupon in the payment provider cannot change its terms; anything else can.
                     ...(p.couponId ? {} : { discount }),
                   },
                 })

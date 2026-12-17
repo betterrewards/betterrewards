@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import type { APIRequestContext, APIResponse } from "@playwright/test";
 import { providerConfigStore } from "../../apps/app/src/server/provider-config";
 import type { Database } from "../../apps/app/src/server/db/index";
+import { webPrices, webProducts } from "../../apps/app/src/server/db/schema/index";
 import type { WebBillingProvider } from "../../apps/app/src/server/billing/web/credentials";
 import { env } from "./env";
 
@@ -21,6 +22,8 @@ export async function seedWebBilling(
     webhookSecret: string;
     mode?: "sandbox" | "live";
     webhookEndpointId?: string;
+    /** Marks the key as checked, so the provider counts as ready (connected and verified). */
+    keyValid?: boolean;
   },
 ): Promise<void> {
   if (!env.authSecret) throw new Error("AUTH_SECRET is not set: the stack's secret seals it");
@@ -30,7 +33,10 @@ export async function seedWebBilling(
     {
       enabled: true,
       mode: input.mode ?? "sandbox",
-      config: input.webhookEndpointId ? { webhookEndpointId: input.webhookEndpointId } : {},
+      config: {
+        ...(input.webhookEndpointId ? { webhookEndpointId: input.webhookEndpointId } : {}),
+        ...(input.keyValid ? { keyValid: true } : {}),
+      },
       secrets: { apiKey: input.apiKey, webhookSecret: input.webhookSecret },
       actorUserId: ownerId,
       audit: { provider, webhookEndpointManaged: Boolean(input.webhookEndpointId) },
@@ -72,5 +78,25 @@ export async function postWebBillingWebhook(
   return request.post(`/api/webhooks/billing/${provider}`, {
     headers: { "content-type": "application/json", ...input.headers },
     data: input.body,
+  });
+}
+
+/** One imported product of a web provider, with a monthly price, as its catalog import writes. */
+export async function seedWebProduct(
+  db: Database,
+  provider: WebBillingProvider,
+  product: { id: string; name: string; priceId: string; unitAmount: number },
+): Promise<void> {
+  await db
+    .insert(webProducts)
+    .values({ id: product.id, provider, name: product.name, active: true });
+  await db.insert(webPrices).values({
+    id: product.priceId,
+    productId: product.id,
+    currency: "usd",
+    unitAmount: product.unitAmount,
+    recurringInterval: "month",
+    recurringIntervalCount: 1,
+    active: true,
   });
 }

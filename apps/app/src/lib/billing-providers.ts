@@ -206,3 +206,13 @@ export function hasReadyTracking(ready: BillingReadiness, tracking: "web" | "app
 export function isAppOnlyBilling(ready: BillingReadiness): boolean {
   return !hasReadyTracking(ready, "web") && hasReadyTracking(ready, "app");
 }
+
+/** The ready providers proven by this kind of tracking, most preferred first. */
+export function readyBillingProvidersFor(
+  ready: BillingReadiness,
+  tracking: "web" | "app",
+): BillingProvider[] {
+  return readyBillingProviders(ready).filter(
+    (provider) => PROVIDERS[provider].tracking === tracking,
+  );
+}

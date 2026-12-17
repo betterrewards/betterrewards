@@ -3,6 +3,7 @@ import { payoutProviderSchema, upsertProductSchema } from "@betterrewards/protoc
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { readyBillingProvidersFor } from "../../lib/billing-providers";
 import {
   ANALYTICS_RANGES,
   type AnalyticsDays,
@@ -42,7 +43,7 @@ import { recordAudit } from "../services/audit";
 import { isOwnBrandLogoUrl } from "../services/branding";
 import { payeeCurrency, readDisplayCurrency } from "../services/exchange-rates";
 import { getPayeeDetails, payeeDetailsByUser } from "../services/payees";
-import { getPartnerProfile } from "../services/onboarding";
+import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
 import { importStoreCatalog, listStoreProducts } from "../services/store-catalog";
 import { enqueueStoreOfferSync, listStoreOffers } from "../services/store-offers";
 import { installCheckCode } from "../services/install";
@@ -334,7 +335,7 @@ export const createPromotionCodeFn = createServerFn({ method: "POST" })
     if (!result) {
       throw new ServiceError(
         "not_available",
-        "The partner must be approved and the program must have a discount (and Stripe connected)",
+        "The partner must be approved, the program must have a discount, and a payment provider that creates codes must be connected",
       );
     }
     return result;
@@ -672,11 +673,12 @@ export const syncPayoutStatusFn = createServerFn({ method: "POST" })
 export const getInstallFn = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
   const ctx = getContext();
-  const [config, programRows, storeApps] = await Promise.all([
+  const [config, programRows, storeApps, status] = await Promise.all([
     readSettings(ctx.db),
     listPrograms(ctx.db),
     // Only to suggest the app's identifiers.
     storeAppIdentifiers(ctx.db, ctx.env),
+    getAdminOnboardingStatus(ctx.db, ctx.env),
   ]);
   return {
     appUrl: ctx.env.APP_URL,
@@ -696,6 +698,7 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
     landingUrl: programRows.find((program) => program.status === "active")?.destinationUrl ?? null,
     legacyParams: config?.legacyReferralParams ?? [],
     outboundDomains: config?.outboundDomains ?? [],
+    webProviders: readyBillingProvidersFor(status.billingProviders, "web"),
     links: {
       legacyParams: config?.legacyReferralParams ?? [],
       outboundDomains: config?.outboundDomains ?? [],

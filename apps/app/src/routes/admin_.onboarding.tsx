@@ -279,7 +279,7 @@ function AdminOnboardingPage() {
     months: programForm.discountMonths,
   };
   const programPeriods = selectedPeriods(
-    data.billing.stripe.catalog,
+    data.webCatalog,
     programForm.eligible,
     data.storeCatalog,
     programForm.storeProducts,
@@ -1155,7 +1155,7 @@ function AdminOnboardingPage() {
 
               <div className="sm:col-span-2">
                 <ProgramProductsField
-                  webCatalog={data.billing.stripe.catalog}
+                  webCatalog={data.webCatalog}
                   storeCatalog={data.storeCatalog}
                   stores={data.stores}
                   eligible={programForm.eligible}
@@ -1178,7 +1178,7 @@ function AdminOnboardingPage() {
                       {tp("discount")}
                     </label>
                     <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
-                    {data.billing.stripe.apiKeyConfigured ? null : data.stores.app_store ||
+                    {data.promotionCodesAvailable ? null : data.stores.app_store ||
                       data.stores.google_play ? (
                       <p className="text-xs text-muted-foreground">{tp("discountWithoutStripe")}</p>
                     ) : (
@@ -1205,7 +1205,7 @@ function AdminOnboardingPage() {
                       <p className="text-xs text-muted-foreground">{tp("productsLockHint")}</p>
                       <DiscountPreview
                         form={discountForm}
-                        webCatalog={data.billing.stripe.catalog}
+                        webCatalog={data.webCatalog}
                         eligible={programForm.eligible}
                         storeCatalog={data.storeCatalog}
                         selection={programForm.storeProducts}

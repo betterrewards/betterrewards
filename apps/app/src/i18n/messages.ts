@@ -319,10 +319,10 @@ export const en = {
     empty: "No partners yet. Share your program's join link or add one here.",
     codes: "Referral codes",
     addCode: "Add code",
-    promotionCodes: "Stripe promotion codes",
+    promotionCodes: "Promotion codes",
     createPromotionCode: "Create promotion code",
     mapPromotionCode: "Map existing promotion code",
-    promotionCodeId: "Promotion code id (promo_…)",
+    promotionCodeId: "Promotion code id in your payment provider (Stripe: promo_…)",
     override: "Commission override",
     overrideHint: "Leave a field empty to use the program's terms.",
     clearOverride: "Clear override",
@@ -371,11 +371,11 @@ export const en = {
     appLinksHint:
       "When your app is set up under Tracking & links, short links send iPhones to a page with the partner's code and Android phones to Google Play. Off: phones land on the landing page like computers.",
     codesStuckOn:
-      "{count, plural, one {# Stripe promotion code is} other {# Stripe promotion codes are}} still on, so customers can still get the discount. Give your key Promotion codes: Write, or turn them off in Stripe.",
+      "{count, plural, one {# promotion code is} other {# promotion codes are}} still on in your payment provider, so customers can still get the discount. Check that its key may change promotion codes, or turn them off there.",
     codesStuckOff:
-      "{count, plural, one {# Stripe promotion code} other {# Stripe promotion codes}} could not be turned back on. Give your key Promotion codes: Write, or turn them on in Stripe.",
+      "{count, plural, one {# promotion code} other {# promotion codes}} could not be turned back on in your payment provider. Check that its key may change promotion codes, or turn them on there.",
     productsLocked:
-      "This program has a discount, so its products are fixed (Stripe coupons are immutable).",
+      "This program has a discount, so its products are fixed (the coupon in your payment provider cannot change).",
     productsLockHint:
       "The discount only applies to the products you select, and they cannot change later.",
     description: "Description",
@@ -407,9 +407,11 @@ export const en = {
     discount: "Customer discount",
     discountHint: "Offer referred buyers an automatic discount to boost partner conversions.",
     discountPercent: "Discount %",
-    discountLocked: "Discount terms cannot change after creation (Stripe coupons are immutable).",
+    discountLocked:
+      "Discount terms cannot change after creation (the coupon in your payment provider cannot change).",
     eligibleProducts: "Eligible products",
-    allProducts: "All Stripe products (import your catalog on the Stripe page to pick some)",
+    allProducts:
+      "All web products (import your catalog on your payment provider's page under Integrations to pick some)",
     joinLink: "Join link",
     previewJoin: "Preview join page",
     defaultName: "Partner Program",
@@ -418,9 +420,9 @@ export const en = {
     discountAppHint:
       'Partner short links show it on phones too (for example "20% off your first 3 months"). For the App Store and Google Play products picked below, the instance sets the offer up in the stores; for others, set it up yourself and enter it under Mobile offers.',
     discountWithoutStripe:
-      "Without Stripe it is not applied on the web; it is shown on the app link page, and can still be changed later.",
+      "No web payment provider that creates codes is connected, so it is not applied on the web; it is shown on the app link page, and can still be changed later.",
     discountNoSource:
-      "Nothing connected can give this discount yet: RevenueCat only reports purchases and creates no offers. Connect the App Store or Google Play (or Stripe) and betterrewards sets the offer up there. Until then, join pages and partners do not show a discount.",
+      "Nothing connected can give this discount yet: RevenueCat only reports purchases and creates no offers. Connect the App Store or Google Play (or a web payment provider: Stripe, Paddle, Polar, Creem or Dodo Payments) and betterrewards sets the offer up there. Until then, join pages and partners do not show a discount.",
     discountMonths: "Months discounted",
     discountMonthsHint:
       "1 = the first payment only. At most 12: yearly plans get their first year, monthly plans the first N months.",
@@ -429,7 +431,7 @@ export const en = {
     products: "Products",
     productsHint:
       "What the program pays on and discounts. Nothing picked in a store: every product there earns commissions, and nothing is discounted there.",
-    storeStripe: "Stripe",
+    storeWeb: "Web",
     storeAppStore: "App Store",
     storeGooglePlay: "Google Play",
     appleNotConnected:
@@ -448,7 +450,7 @@ export const en = {
     removeProduct: "Remove",
     periodOther: "Other billing",
     stripeWholeProduct:
-      "Stripe products are picked as a whole: a product's monthly and yearly prices count together.",
+      "Web products are picked as a whole: a product's monthly and yearly prices count together.",
     preview: "What customers pay",
     previewProduct: "Product",
     previewPeriod: "Billing",
@@ -1125,7 +1127,7 @@ export const en = {
     title: "Platforms covered",
     hint: "Shown on betterrewards.network. Select every platform this provider sells on.",
     defaults:
-      "Defaults: Stripe → Web · RevenueCat → iOS + Android · App Store → iOS · Google Play → Android.",
+      "Defaults: Stripe, Paddle, Polar, Creem, Dodo Payments → Web · RevenueCat → iOS + Android · App Store → iOS · Google Play → Android.",
     save: "Save platforms",
     empty: "Choose at least one platform.",
     web: "Web",
@@ -1472,15 +1474,47 @@ export const en = {
       "Four steps so that clicks and payments reach the right partner, then how partner links look.",
     step1: "1. Add the snippet to your site",
     step1Hint:
-      "On every page visitors can land on. It is about 2.5 KB and does nothing without a partner link.",
+      "On every page visitors can land on. It is about 3 KB and does nothing without a partner link.",
     localhostHint:
       "This instance runs on localhost, so the snippet URL points at your own machine. When you deploy this instance on a real domain, copy the snippet from there — never paste this localhost URL into your production site.",
-    step2: "2. Pass the click to Stripe",
+    step2: "2. Pass the click to your checkout",
     step2Hint: "This is what credits a sale to a partner, including renewals.",
-    pathPaymentLinks: "Stripe Payment Links / Pricing Table",
-    pathPaymentLinksHint: "No code — the snippet handles it automatically.",
-    pathCustom: "Custom Stripe Checkout",
-    pathCustomHint: "Your server passes the click id into the Checkout Session.",
+    step2Provider: "Your payment provider",
+    checkouts: {
+      stripe: {
+        noCode: "Stripe Payment Links / Pricing Table",
+        noCodeHint: "No code — the snippet handles it automatically.",
+        code: "Custom Stripe Checkout",
+        codeHint: "Your server passes the click id into the Checkout Session.",
+      },
+      paddle: {
+        noCode: "Paddle.js buttons",
+        noCodeHint:
+          "No code for buttons with the paddle_button class: the snippet adds the click id to their data-custom-data when they are clicked, and keeps your other custom data.",
+        code: "Paddle.Checkout.open",
+        codeHint:
+          "Pass the click id as customData when you open the checkout. If your server creates the transaction, put the same object in custom_data.",
+      },
+      polar: {
+        noCode: "Polar Checkout Links",
+        noCodeHint:
+          "No code — the snippet adds the click id to the link as reference_id. A link that already has your own reference_id is left alone.",
+        code: "Checkout sessions from your server",
+        codeHint: "Your server passes the click id in the checkout's metadata.",
+      },
+      creem: {
+        noCode: "Creem payment links",
+        noCodeHint: "No code — the snippet adds the click id to the link as checkout metadata.",
+        code: "Checkout sessions from your server",
+        codeHint: "Your server passes the click id in the checkout's metadata.",
+      },
+      dodo: {
+        noCode: "Dodo Payments payment links",
+        noCodeHint: "No code — the snippet adds the click id to the link as payment metadata.",
+        code: "Checkout sessions from your server",
+        codeHint: "Your server passes the click id in the checkout session's metadata.",
+      },
+    },
     step3: "3. Check that it works",
     step3Hint:
       "Open your site with a test link. The snippet reports back here, and no click is recorded.",
@@ -1491,10 +1525,10 @@ export const en = {
     verified: "Working: the snippet reported from {origin} on {date}.",
     step4: "4. Check that payments carry the click",
     step4Hint:
-      "In the same browser, right after opening the test page, sign up or pay on your site. When Stripe sends that payment with the test click, this turns green. Nobody is credited for it. With live keys, make a small real purchase and refund it.",
-    attributionWaiting: "Waiting for a Stripe payment that carries the test click…",
+      "In the same browser, right after opening the test page, sign up or pay on your site. When your payment provider sends that payment with the test click, this turns green. Nobody is credited for it. With live keys, make a small real purchase and refund it.",
+    attributionWaiting: "Waiting for a payment that carries the test click…",
     attributionNotVerified: "No payment with the test click yet.",
-    attributionVerified: "Working: a payment on {date} carried the click into Stripe.",
+    attributionVerified: "Working: a payment on {date} carried the click.",
     attributionWatch: "I've paid, check now",
   },
   appLinks: {
@@ -1952,7 +1986,7 @@ export const en = {
       billing: {
         title: "Connect billing & in-app purchases (optional)",
         description:
-          "Connect whichever platforms you sell on — Stripe (Web), Apple App Store (iOS), and/or Google Play (Android). Every provider is optional; you can skip any or all of them now and finish later under Integrations.",
+          "Connect whichever platforms you sell on — a web payment provider (Stripe, Paddle, Polar, Creem or Dodo Payments), Apple App Store (iOS), and/or Google Play (Android). Every provider is optional; you can skip any or all of them now and finish later under Integrations.",
         connectedCount: "{count} connected",
         noneConnected: "All optional",
         formLabel: "How do customers pay you?",
@@ -1998,7 +2032,7 @@ export const en = {
           },
         },
         skipWarning:
-          "No billing provider connected yet — you can still skip for now. Partners can share links, and commissions will record once you connect Stripe, RevenueCat, Apple App Store, or Google Play under Integrations.",
+          "No billing provider connected yet — you can still skip for now. Partners can share links, and commissions will record once you connect a web payment provider, RevenueCat, Apple App Store, or Google Play under Integrations.",
       },
       stripe: {
         title: "Connect Stripe",
@@ -2034,8 +2068,8 @@ export const en = {
         title: "Install & verify tracking",
         advancedLinks: "Optional: parameters for old links and custom short links",
         description:
-          "Add client tracking for the platforms you sell on — the Web snippet for Stripe, and/or @betterrewards/expo for iOS & Android apps.",
-        tabWeb: "Web (Stripe)",
+          "Add client tracking for the platforms you sell on — the Web snippet for your web checkout, and/or @betterrewards/expo for iOS & Android apps.",
+        tabWeb: "Web",
         tabMobile: "Mobile (iOS & Android)",
         mobileIntro:
           "Connecting the store only tells betterrewards about purchases. To know which partner sent each buyer, your app takes the partner's code (and links) with @betterrewards/expo. About 30 minutes for a developer.",
@@ -2068,12 +2102,12 @@ export const en = {
         readinessTitle: "Can partners earn from their links?",
         readiness: {
           billing: "Billing connected ({providers})",
-          billingMissing: "At least one billing provider connected (Stripe, iOS, or Android)",
+          billingMissing: "At least one billing provider connected (web, iOS, or Android)",
           mobileEvents: "Store events reach betterrewards",
           mobileAttribution: "A test purchase carried a partner code",
           stripe: "Stripe connected",
           install: "Tracking snippet installed",
-          attribution: "Checkout passes the click to Stripe",
+          attribution: "Checkout passes the click to your payment provider",
         },
         fix: "Fix",
         allReady: "Everything is connected. A partner's link will earn commission.",
@@ -2469,10 +2503,10 @@ export const zh: DeepStrings<Messages> = {
     empty: "还没有推广者。分享推广计划的加入链接，或在这里手动添加。",
     codes: "推广码",
     addCode: "添加推广码",
-    promotionCodes: "Stripe 优惠码",
+    promotionCodes: "推广码",
     createPromotionCode: "创建优惠码",
     mapPromotionCode: "关联已有优惠码",
-    promotionCodeId: "优惠码 ID（promo_…）",
+    promotionCodeId: "支付通道里的推广码 ID（Stripe 为 promo_…）",
     override: "单独佣金设置",
     overrideHint: "留空的字段沿用推广计划的设置。",
     clearOverride: "清除单独设置",
@@ -2518,10 +2552,10 @@ export const zh: DeepStrings<Messages> = {
     appLinksHint:
       "在「追踪与链接」里配置好 App 后，短链会把 iPhone 访客带到显示推荐码的页面，把 Android 访客带到 Google Play。关闭后，手机访客和电脑访客一样进入落地页。",
     codesStuckOn:
-      "还有 {count} 个 Stripe 折扣码没有关闭，客户仍可享受折扣。请给密钥开启 Promotion codes 写入权限，或直接在 Stripe 中关闭。",
+      "支付通道里还有 {count} 个推广码没有关闭，客户仍可享受折扣。请确认密钥有修改推广码的权限，或直接在支付通道里关闭。",
     codesStuckOff:
-      "有 {count} 个 Stripe 折扣码未能重新打开。请给密钥开启 Promotion codes 写入权限，或直接在 Stripe 中打开。",
-    productsLocked: "这个计划有折扣，商品范围已固定（Stripe 优惠券不可修改）。",
+      "支付通道里有 {count} 个推广码未能重新打开。请确认密钥有修改推广码的权限，或直接在支付通道里打开。",
+    productsLocked: "这个计划有折扣，商品范围已固定（支付通道里的优惠券不可修改）。",
     productsLockHint: "折扣只对选中的商品生效，之后不能修改。",
     description: "简介",
     descriptionHint: "推广者要推广的是什么。显示在加入页面上；如果公开到网络，也会显示在目录中。",
@@ -2549,9 +2583,9 @@ export const zh: DeepStrings<Messages> = {
     discount: "客户折扣",
     discountHint: "为通过推广链接来的买家自动提供折扣，显著提升推广转化率。",
     discountPercent: "折扣 %",
-    discountLocked: "折扣条款创建后不能修改（Stripe 优惠券不可编辑）。",
+    discountLocked: "折扣条款创建后不能修改（支付通道里的优惠券不可编辑）。",
     eligibleProducts: "参与计佣的商品",
-    allProducts: "全部 Stripe 商品（在 Stripe 页面导入商品后可以挑选）",
+    allProducts: "全部网页商品（在“集成”里对应支付通道的页面导入商品后可以挑选）",
     joinLink: "加入链接",
     previewJoin: "预览加入页",
     defaultName: "合作伙伴计划",
@@ -2560,9 +2594,9 @@ export const zh: DeepStrings<Messages> = {
     discountAppHint:
       "手机访客打开推广短链时也会看到它（例如「前 3 个月 8 折」）。对下面选中的 App Store 和 Google Play 商品，系统会自动在商店里设置优惠；其他商品请自行设置，并填在「移动端优惠」里。",
     discountWithoutStripe:
-      "没有连接 Stripe 时，网页上不会应用这个折扣，只显示在 App 推荐页上，之后也可以修改。",
+      "还没有连接能创建推广码的网页支付通道，网页上不会应用这个折扣，只显示在 App 推荐页上，之后也可以修改。",
     discountNoSource:
-      "目前没有能给出这个折扣的地方：RevenueCat 只负责上报购买，不会创建优惠。连接 App Store 或 Google Play（或 Stripe）后，系统会在那里自动创建优惠；在那之前，加入页和推广者都不会看到折扣。",
+      "目前没有能给出这个折扣的地方：RevenueCat 只负责上报购买，不会创建优惠。连接 App Store 或 Google Play（或网页支付通道：Stripe、Paddle、Polar、Creem、Dodo Payments）后，系统会在那里自动创建优惠；在那之前，加入页和推广者都不会看到折扣。",
     discountMonths: "打折月数",
     discountMonthsHint: "填 1 表示只打首期。最多 12 个月：年付按首年打折，月付按前 N 个月打折。",
     discountLegacyForever:
@@ -2570,7 +2604,7 @@ export const zh: DeepStrings<Messages> = {
     products: "商品",
     productsHint:
       "这个计划对哪些商品计佣和打折。某个商店一个都不选时：该商店的所有商品都计佣，但都不打折。",
-    storeStripe: "Stripe",
+    storeWeb: "网页",
     storeAppStore: "App Store",
     storeGooglePlay: "Google Play",
     appleNotConnected:
@@ -2587,7 +2621,7 @@ export const zh: DeepStrings<Messages> = {
     addAnotherProduct: "再添加一个商品…",
     removeProduct: "移除",
     periodOther: "其他计费方式",
-    stripeWholeProduct: "Stripe 按商品选择：同一个商品的月付和年付价格会一起生效。",
+    stripeWholeProduct: "网页商品按整个商品选择：同一个商品的月付和年付价格会一起生效。",
     preview: "客户实际支付",
     previewProduct: "商品",
     previewPeriod: "计费周期",
@@ -3219,7 +3253,7 @@ export const zh: DeepStrings<Messages> = {
     title: "覆盖平台",
     hint: "会在 betterrewards.network 上展示。勾选这个支付通道实际接入的所有平台。",
     defaults:
-      "默认：Stripe → Web · RevenueCat → iOS + Android · App Store → iOS · Google Play → Android。",
+      "默认：Stripe、Paddle、Polar、Creem、Dodo Payments → Web · RevenueCat → iOS + Android · App Store → iOS · Google Play → Android。",
     save: "保存平台",
     empty: "至少选择一个平台。",
     web: "Web",
@@ -3548,15 +3582,47 @@ export const zh: DeepStrings<Messages> = {
     title: "追踪与链接",
     subtitle: "四步，让点击和付款准确归到对应的推广者；下面再设置推广链接的样式。",
     step1: "1. 把代码片段加到你的网站",
-    step1Hint: "放在访客可能落地的每个页面。只有约 2.5 KB，没有推广链接时不做任何事。",
+    step1Hint: "放在访客可能落地的每个页面。只有约 3 KB，没有推广链接时不做任何事。",
     localhostHint:
       "本实例运行在本机上，片段地址指向的是你自己的电脑。等把实例部署到真实域名后，请从那里重新复制片段——千万不要把这个 localhost 地址粘到你的生产站点上。",
-    step2: "2. 把点击信息传给 Stripe",
+    step2: "2. 把点击信息传给收银台",
     step2Hint: "这一步决定成交（包括续费）归给哪位推广者。",
-    pathPaymentLinks: "Stripe Payment Links / 定价表",
-    pathPaymentLinksHint: "不需要任何代码——由代码片段自动处理。",
-    pathCustom: "自建 Stripe 收银台",
-    pathCustomHint: "由你的服务端把点击 ID 传进收银台会话。",
+    step2Provider: "你的支付通道",
+    checkouts: {
+      stripe: {
+        noCode: "Stripe Payment Links / 定价表",
+        noCodeHint: "不需要任何代码——由代码片段自动处理。",
+        code: "自建 Stripe 收银台",
+        codeHint: "由你的服务端把点击 ID 传进收银台会话。",
+      },
+      paddle: {
+        noCode: "Paddle.js 按钮",
+        noCodeHint:
+          "带 paddle_button 类名的按钮不需要写代码：点击时代码片段会把点击 ID 写进它的 data-custom-data，你原有的自定义数据会保留。",
+        code: "Paddle.Checkout.open",
+        codeHint:
+          "打开收银台时把点击 ID 放进 customData。如果交易由你的服务端创建，就把同样的内容放进 custom_data。",
+      },
+      polar: {
+        noCode: "Polar Checkout Links",
+        noCodeHint:
+          "不需要任何代码——代码片段会把点击 ID 作为 reference_id 加到链接上。链接上已经有你自己的 reference_id 时不会改动。",
+        code: "由服务端创建结账会话",
+        codeHint: "由你的服务端把点击 ID 放进结账会话的 metadata。",
+      },
+      creem: {
+        noCode: "Creem 支付链接",
+        noCodeHint: "不需要任何代码——代码片段会把点击 ID 作为结账 metadata 加到链接上。",
+        code: "由服务端创建结账会话",
+        codeHint: "由你的服务端把点击 ID 放进结账会话的 metadata。",
+      },
+      dodo: {
+        noCode: "Dodo Payments 支付链接",
+        noCodeHint: "不需要任何代码——代码片段会把点击 ID 作为付款 metadata 加到链接上。",
+        code: "由服务端创建结账会话",
+        codeHint: "由你的服务端把点击 ID 放进结账会话的 metadata。",
+      },
+    },
     step3: "3. 验证是否生效",
     step3Hint: "用测试链接打开你的网站。代码片段会回报到这里，不会记录为点击。",
     pageLabel: "已安装代码片段的页面",
@@ -3566,10 +3632,10 @@ export const zh: DeepStrings<Messages> = {
     verified: "已生效：代码片段于 {date} 从 {origin} 回报。",
     step4: "4. 验证付款带上了点击信息",
     step4Hint:
-      "打开测试页面后，在同一个浏览器里到你的网站注册或付款。Stripe 把这笔带测试点击的付款发过来后，这里会变绿。这笔付款不会算给任何人。如果用的是正式密钥，可以真实买一笔小额商品，再退款。",
-    attributionWaiting: "正在等待带有测试点击的 Stripe 付款…",
+      "打开测试页面后，在同一个浏览器里到你的网站注册或付款。支付通道把这笔带测试点击的付款发过来后，这里会变绿。这笔付款不会算给任何人。如果用的是正式密钥，可以真实买一笔小额商品，再退款。",
+    attributionWaiting: "正在等待带有测试点击的付款…",
     attributionNotVerified: "还没有收到带测试点击的付款。",
-    attributionVerified: "已生效：{date} 的一笔付款把点击信息带进了 Stripe。",
+    attributionVerified: "已生效：{date} 的一笔付款带上了点击信息。",
     attributionWatch: "我已付款，立即检查",
   },
   appLinks: {
@@ -4000,7 +4066,7 @@ export const zh: DeepStrings<Messages> = {
       billing: {
         title: "连接支付与内购（可选）",
         description:
-          "按你的产品形态自由接入 Stripe（Web）、Apple App Store（iOS）和/或 Google Play（Android）。所有通道均为可选，可现在接入任意一个或多个，也可先跳过，随时在后台“集成”页补齐。",
+          "按你的产品形态自由接入网页支付通道（Stripe、Paddle、Polar、Creem 或 Dodo Payments）、Apple App Store（iOS）和/或 Google Play（Android）。所有通道均为可选，可现在接入任意一个或多个，也可先跳过，随时在后台“集成”页补齐。",
         connectedCount: "已连接 {count} 个",
         noneConnected: "均为可选",
         formLabel: "你的客户通过什么方式付款？",
@@ -4046,7 +4112,7 @@ export const zh: DeepStrings<Messages> = {
           },
         },
         skipWarning:
-          "当前尚未连接任何支付通道，你仍然可以先跳过继续。推广者可先加入并分享链接，后续在后台“集成”页连接 Stripe、RevenueCat、Apple App Store 或 Google Play 后即可自动记录佣金。",
+          "当前尚未连接任何支付通道，你仍然可以先跳过继续。推广者可先加入并分享链接，后续在后台“集成”页连接网页支付通道、RevenueCat、Apple App Store 或 Google Play 后即可自动记录佣金。",
       },
       stripe: {
         title: "连接 Stripe",
@@ -4079,8 +4145,8 @@ export const zh: DeepStrings<Messages> = {
         title: "安装并验证追踪代码",
         advancedLinks: "可选：兼容旧链接的参数、自定义短链",
         description:
-          "按你的平台安装客户端追踪：Web 站点安装追踪脚本并透传给 Stripe；iOS / Android App 使用 @betterrewards/expo 透传点击归因。",
-        tabWeb: "Web（Stripe）",
+          "按你的平台安装客户端追踪：Web 站点安装追踪脚本并把点击传给收银台；iOS / Android App 使用 @betterrewards/expo 透传点击归因。",
+        tabWeb: "Web",
         tabMobile: "移动端（iOS / Android）",
         mobileIntro:
           "连接商店只能让 betterrewards 收到购买记录。要知道每位买家是哪位推广者带来的，App 需要用 @betterrewards/expo 接收推广者的推荐码（和链接）。开发同学大约 30 分钟。",
@@ -4113,12 +4179,12 @@ export const zh: DeepStrings<Messages> = {
         readinessTitle: "推广者现在能通过链接赚钱吗？",
         readiness: {
           billing: "已连接支付通道（{providers}）",
-          billingMissing: "至少连接一个支付通道（Stripe、iOS 或 Android）",
+          billingMissing: "至少连接一个支付通道（网页、iOS 或 Android）",
           mobileEvents: "已收到商店发来的事件",
           mobileAttribution: "一笔测试购买带上了推荐码",
           stripe: "已连接 Stripe",
           install: "已安装追踪脚本",
-          attribution: "结账时会把点击传给 Stripe",
+          attribution: "结账时会把点击传给支付通道",
         },
         fix: "去完成",
         allReady: "全部连通了。推广者的链接带来的成交会产生佣金。",

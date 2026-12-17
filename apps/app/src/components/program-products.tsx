@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { Field, nativeSelectClass, StatusBadge, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { billingProviderInfo, isBillingProvider } from "~/lib/billing-providers";
 import { formatMoney } from "~/lib/format";
 import { cn } from "~/lib/utils";
 import {
@@ -17,12 +18,14 @@ import { importStoreCatalogFn, syncStoreOffersFn } from "~/server/fns/admin";
 import type { StoreProvider } from "~/server/billing/store";
 import type { StoreOfferView } from "~/server/services/store-offers";
 
-// The products a program pays on and discounts (Stripe, App Store, Google Play), its customer
+// The products a program pays on and discounts (web providers, App Store, Google Play), its customer
 // discount (one percentage for the first N months), and what that discount comes to on each
 // selected product. Used by the program form and by onboarding.
 
 export type WebCatalogProduct = {
   id: string;
+  /** The web payment provider the product was imported from. */
+  provider?: string;
   name: string;
   active: boolean;
   prices: {
@@ -34,6 +37,11 @@ export type WebCatalogProduct = {
     active: boolean;
   }[];
 };
+
+/** A web product's provider name, as the admin shows it everywhere. */
+function webProviderLabel(provider: string | undefined): string | null {
+  return provider && isBillingProvider(provider) ? billingProviderInfo(provider).label : null;
+}
 
 export type StoreCatalogProduct = {
   id: string;
@@ -252,7 +260,8 @@ export function ProgramProductsField(props: {
 
   // Stripe products by the periods of their prices (a product can sit in several), and store
   // products by their own period.
-  const stripeByPeriod = new Map<string, PickOption[]>();
+  // Per billing period, the web products of each provider (one picker row per provider).
+  const webByPeriod = new Map<string, Map<string, PickOption[]>>();
   for (const product of props.webCatalog) {
     if (!product.active && !props.eligible.includes(product.id)) continue;
     const byPeriod = new Map<string, string[]>();
@@ -262,10 +271,13 @@ export function ProgramProductsField(props: {
       const amount = price(item.unitAmount, item.currency);
       byPeriod.set(period, [...(byPeriod.get(period) ?? []), ...(amount ? [amount] : [])]);
     }
+    const label = webProviderLabel(product.provider) ?? t("storeWeb");
     for (const [period, amounts] of byPeriod) {
-      const options = stripeByPeriod.get(period) ?? [];
+      const providers = webByPeriod.get(period) ?? new Map<string, PickOption[]>();
+      const options = providers.get(label) ?? [];
       options.push({ key: product.id, label: [product.name, ...amounts].join(" · ") });
-      stripeByPeriod.set(period, options);
+      providers.set(label, options);
+      webByPeriod.set(period, providers);
     }
   }
   const storeByPeriod = new Map<string, StoreCatalogProduct[]>();
@@ -274,7 +286,7 @@ export function ProgramProductsField(props: {
     const period = product.billingPeriod ?? OTHER_PERIOD;
     storeByPeriod.set(period, [...(storeByPeriod.get(period) ?? []), product]);
   }
-  const periods = [...new Set([...stripeByPeriod.keys(), ...storeByPeriod.keys()])].toSorted(
+  const periods = [...new Set([...webByPeriod.keys(), ...storeByPeriod.keys()])].toSorted(
     (a, b) => periodRank(a) - periodRank(b),
   );
 
@@ -355,17 +367,18 @@ export function ProgramProductsField(props: {
         <p className="text-xs text-muted-foreground">{t("productsLocked")}</p>
       ) : null}
       {periods.map((period) => {
-        const stripe = stripeByPeriod.get(period) ?? [];
+        const web = [...(webByPeriod.get(period) ?? new Map<string, PickOption[]>())];
         return (
           <section key={period} className="grid gap-3 rounded-lg border p-3">
             <div className="text-sm font-semibold">
               {period === OTHER_PERIOD ? t("periodOther") : periodLabel(period)}
             </div>
-            {stripe.length > 0 ? (
+            {web.map(([label, options]) => (
               <PickerRow
-                label={t("storeStripe")}
-                chosen={stripe.filter((option) => props.eligible.includes(option.key))}
-                available={stripe.filter((option) => !props.eligible.includes(option.key))}
+                key={label}
+                label={label}
+                chosen={options.filter((option) => props.eligible.includes(option.key))}
+                available={options.filter((option) => !props.eligible.includes(option.key))}
                 disabled={props.webLocked}
                 onAdd={(key) => props.onEligible([...props.eligible, key])}
                 onRemove={(key) => props.onEligible(props.eligible.filter((id) => id !== key))}
@@ -373,7 +386,7 @@ export function ProgramProductsField(props: {
                   props.onEligible([...props.eligible.filter((id) => id !== from), to])
                 }
               />
-            ) : null}
+            ))}
             {storeRow(period, "app_store")}
             {storeRow(period, "google_play")}
           </section>
@@ -455,7 +468,7 @@ export function DiscountPreview(props: {
       const period = stripePeriod(item.recurringInterval, item.recurringIntervalCount);
       rows.push({
         key: item.id,
-        store: t("storeStripe"),
+        store: webProviderLabel(product.provider) ?? t("storeWeb"),
         name: product.name,
         period,
         regular: money(item.unitAmount, item.currency),

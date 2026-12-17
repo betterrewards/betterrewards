@@ -1,6 +1,7 @@
 import type { BillingProvider } from "@betterrewards/protocol";
 import {
   billingProviderInfo,
+  hasReadyTracking,
   primaryBillingProvider,
   readyBillingProviders,
 } from "~/lib/billing-providers";
@@ -572,7 +573,8 @@ function NotReadyAlert({
   const t = useTranslations("overview");
   const tl = useTranslations("onboarding.admin.launch.readiness");
   const bp = readiness.billingProviders;
-  const mobile = bp.revenuecat || bp.app_store || bp.google_play;
+  const web = hasReadyTracking(bp, "web");
+  const mobile = hasReadyTracking(bp, "app");
   const connectedNames = readyBillingProviders(bp).map(
     (provider) => billingProviderInfo(provider).label,
   );
@@ -584,7 +586,7 @@ function NotReadyAlert({
         : tl("billingMissing"),
       done: readiness.billingDone,
     },
-    ...(bp.stripe || !readiness.billingDone
+    ...(web || !readiness.billingDone
       ? [
           { key: "install", label: tl("install"), done: readiness.installDone },
           { key: "attribution", label: tl("attribution"), done: readiness.attributionDone },
@@ -593,7 +595,7 @@ function NotReadyAlert({
     ...(mobile
       ? [
           { key: "mobileEvents", label: tl("mobileEvents"), done: readiness.mobileEventsDone },
-          ...(bp.stripe
+          ...(web
             ? []
             : [
                 {
@@ -606,8 +608,11 @@ function NotReadyAlert({
       : []),
   ];
   // App-only: the setup wizard's tracking step has the app code and the test code.
-  const mobileTest = mobile && !bp.stripe && readiness.billingDone;
-  const target = !readiness.billingDone ? "/admin/stripe" : "/admin/install";
+  const mobileTest = mobile && !web && readiness.billingDone;
+  // Not connected yet: the Integrations pages, whose menu lists every provider.
+  const target = readiness.billingDone
+    ? "/admin/install"
+    : billingProviderInfo(primaryBillingProvider(bp)).adminPath;
   return (
     <div
       role="alert"

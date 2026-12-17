@@ -158,7 +158,7 @@ test.describe("owner setup wizard", () => {
     await owner.goto("/admin/onboarding?step=install");
     await owner.getByRole("button", { name: "Mobile (iOS & Android)", exact: true }).click();
     await expect(owner.getByText("1. Install the SDK and add the plugin")).toBeVisible();
-    await owner.getByRole("button", { name: "Web (Stripe)", exact: true }).click();
+    await owner.getByRole("button", { name: "Web", exact: true }).click();
     const testLink = await owner.getByRole("link", { name: "Open test page" }).getAttribute("href");
     const checkCode = new URL(testLink ?? "", env.appUrl).searchParams.get("via");
     expect(checkCode).toBeTruthy();
@@ -170,7 +170,7 @@ test.describe("owner setup wizard", () => {
     await expect.poll(() => installVerified(db)).toBe(true);
 
     await owner.goto("/admin/onboarding?step=install");
-    await owner.getByRole("button", { name: "Web (Stripe)", exact: true }).click();
+    await owner.getByRole("button", { name: "Web", exact: true }).click();
     await expect(owner.getByTestId("install-status")).toContainText(
       /Working: the snippet reported/i,
     );
