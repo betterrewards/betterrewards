@@ -91,6 +91,22 @@ function RecentCommissions(props: {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const visible = rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const via = (entry: (typeof rows)[number]) =>
+    entry.source === "promotion_code"
+      ? (props.promoCode ?? t("viaCode"))
+      : props.code
+        ? `?via=${props.code}`
+        : "—";
+  const status = (entry: (typeof rows)[number]) => (
+    <span className="flex flex-wrap items-center gap-2">
+      <StatusBadge state={entry.state} />
+      {entry.state === "pending" ? (
+        <span className="text-xs text-muted-foreground">
+          {t("clearsOn", { date: formatDate(entry.availableAt, locale, "UTC") })}
+        </span>
+      ) : null}
+    </span>
+  );
   return (
     <Card className="mt-4">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -114,67 +130,90 @@ function RecentCommissions(props: {
         <Empty>{t("noCommissionsYet")}</Empty>
       ) : (
         <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("columnDate")}</TableHead>
-                <TableHead>{t("columnProgram")}</TableHead>
-                <TableHead>{t("columnVia")}</TableHead>
-                <TableHead className="text-right">{t("columnSale")}</TableHead>
-                <TableHead className="text-right">{t("columnRate")}</TableHead>
-                <TableHead className="text-right">{t("columnCommission")}</TableHead>
-                <TableHead>{t("columnStatus")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((entry) => (
-                <TableRow key={entry.id}>
-                  <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
-                  <TableCell>
-                    <div>{props.programName}</div>
-                    {entry.products.length > 0 ? (
-                      <div className="max-w-44 truncate text-xs text-muted-foreground">
-                        {entry.products.join(", ")}
-                      </div>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {entry.source === "promotion_code"
-                      ? (props.promoCode ?? t("viaCode"))
-                      : props.code
-                        ? `?via=${props.code}`
-                        : "—"}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {entry.revenue != null && entry.kind === "earning" ? (
-                      <Money amount={entry.revenue} currency={entry.currency} />
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{props.rate}</TableCell>
-                  <TableCell className="text-right font-semibold">
-                    <Money amount={entry.amount} currency={entry.currency} />
-                  </TableCell>
-                  <TableCell>
-                    <span className="flex flex-wrap items-center gap-2">
-                      <StatusBadge state={entry.state} />
-                      {entry.state === "pending" ? (
-                        <span className="text-xs text-muted-foreground">
-                          {t("clearsOn", {
-                            date: formatDate(entry.availableAt, locale, "UTC"),
-                          })}
-                        </span>
-                      ) : null}
-                    </span>
-                  </TableCell>
+          {/* A table from md up; below it, one card per commission with the amount in view. */}
+          <div className="hidden md:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("columnDate")}</TableHead>
+                  <TableHead>{t("columnProgram")}</TableHead>
+                  <TableHead>{t("columnVia")}</TableHead>
+                  <TableHead className="text-right">{t("columnSale")}</TableHead>
+                  <TableHead className="text-right">{t("columnRate")}</TableHead>
+                  <TableHead className="text-right">{t("columnCommission")}</TableHead>
+                  <TableHead>{t("columnStatus")}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>{t("showingCount", { shown: visible.length, total: rows.length })}</span>
-            {pages > 1 ? (
+              </TableHeader>
+              <TableBody>
+                {visible.map((entry) => (
+                  <TableRow key={entry.id}>
+                    <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
+                    <TableCell>
+                      <div>{props.programName}</div>
+                      {entry.products.length > 0 ? (
+                        <div className="max-w-44 truncate text-xs text-muted-foreground">
+                          {entry.products.join(", ")}
+                        </div>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{via(entry)}</TableCell>
+                    <TableCell className="text-right">
+                      {entry.revenue != null && entry.kind === "earning" ? (
+                        <Money amount={entry.revenue} currency={entry.currency} />
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{props.rate}</TableCell>
+                    <TableCell className="text-right font-semibold">
+                      <Money amount={entry.amount} currency={entry.currency} />
+                    </TableCell>
+                    <TableCell>{status(entry)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <ul className="m-0 grid list-none p-0 md:hidden">
+            {visible.map((entry) => (
+              <li
+                key={entry.id}
+                className="grid gap-1.5 border-b py-3 first:pt-0 last:border-0 last:pb-0"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-medium">{props.programName}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {formatDate(entry.createdAt, locale, timeZone)}
+                    </div>
+                  </div>
+                  <Money
+                    amount={entry.amount}
+                    currency={entry.currency}
+                    className="flex-none font-semibold"
+                  />
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {[
+                    entry.products.join(", "),
+                    entry.revenue != null && entry.kind === "earning"
+                      ? t("mobileSale", {
+                          sale: formatMoney(entry.revenue, entry.currency, locale),
+                          rate: props.rate,
+                        })
+                      : null,
+                    via(entry),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+                {status(entry)}
+              </li>
+            ))}
+          </ul>
+          {pages > 1 ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>{t("showingCount", { shown: visible.length, total: rows.length })}</span>
               <span className="flex gap-2">
                 <Button
                   size="sm"
@@ -193,8 +232,8 @@ function RecentCommissions(props: {
                   {t("nextPage")}
                 </Button>
               </span>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </>
       )}
     </Card>

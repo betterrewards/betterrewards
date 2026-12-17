@@ -105,6 +105,6 @@ test("the owner approves a commission, pays it in a batch, and the partner is to
     const partner = await signedIn(PARTNER.email);
     await partner.goto("/portal/payouts");
     await expect(partner.getByText("$50.00").first()).toBeVisible();
-    await expect(partner.getByText("PP-E2E-123")).toBeVisible();
+    await expect(partner.getByText("PP-E2E-123").first()).toBeVisible();
   });
 });
