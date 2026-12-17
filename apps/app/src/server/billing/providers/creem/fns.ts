@@ -1,10 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireStaff } from "../../../auth/session.server";
+import { getContext } from "../../../context";
 import {
   billingSetupAction,
   saveConfigAction,
   testConnectionAction,
 } from "../../../provider-actions";
 import { ServiceError } from "../../../services/errors";
+import { importCreemCatalog } from "./catalog";
+import { createCreemClient } from "./client";
+import { creemCredentials, creemEffectiveMode } from "./config";
 import { creemConnector } from "./connector";
 import { creemConfigInput } from "./schema";
 
@@ -23,11 +28,17 @@ export const testCreemConnectionFn = createServerFn({ method: "POST" }).handler(
   testConnectionAction(creemConnector.admin),
 );
 
-/** Imports Creem's products and prices; added with its API client. */
+/** Imports Creem's products and price versions into the shared web catalog. */
 export const importCreemCatalogFn = createServerFn({ method: "POST" }).handler(async () => {
-  throw new ServiceError(
-    "not_implemented",
-    "Creem catalog import is added with its API client",
-    501,
-  );
+  await requireStaff();
+  const ctx = getContext();
+  const credentials = await creemCredentials.read(ctx.db, ctx.env);
+  if (!credentials.apiKey) {
+    throw new ServiceError("not_implemented", "Connect Creem first", 501);
+  }
+  const client = createCreemClient({
+    apiKey: credentials.apiKey,
+    mode: creemEffectiveMode(credentials),
+  });
+  return importCreemCatalog(ctx.db, client);
 });
