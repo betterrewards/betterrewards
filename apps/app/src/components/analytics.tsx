@@ -126,7 +126,12 @@ type BreakdownRow = Counters & { id: string; name: string; programName?: string 
  * One table for the per-program and per-partner numbers. Owners switch between the two; with a
  * single program only partners are worth listing, and partners only ever see their programs.
  */
-function Breakdown(props: { byProgram: BreakdownRow[]; byPartner: BreakdownRow[] | null }) {
+function Breakdown(props: {
+  byProgram: BreakdownRow[];
+  byPartner: BreakdownRow[] | null;
+  /** False when nothing identifies users: their columns would be zero throughout. */
+  showUsers: boolean;
+}) {
   const t = useTranslations("analytics");
   const locale = useLocale();
   const canSwitch = props.byPartner !== null && props.byProgram.length > 1;
@@ -158,8 +163,12 @@ function Breakdown(props: { byProgram: BreakdownRow[]; byPartner: BreakdownRow[]
             <TableRow>
               <TableHead>{t("name")}</TableHead>
               <TableHead className="text-right">{t("clicks")}</TableHead>
-              <TableHead className="text-right">{t("users")}</TableHead>
-              <TableHead className="text-right">{t("signups")}</TableHead>
+              {props.showUsers ? (
+                <>
+                  <TableHead className="text-right">{t("users")}</TableHead>
+                  <TableHead className="text-right">{t("signups")}</TableHead>
+                </>
+              ) : null}
               <TableHead className="text-right">{t("customers")}</TableHead>
               <TableHead className="text-right">{t("conversionRate")}</TableHead>
               <TableHead className="text-right">{t("revenue")}</TableHead>
@@ -176,8 +185,12 @@ function Breakdown(props: { byProgram: BreakdownRow[]; byPartner: BreakdownRow[]
                   ) : null}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{row.clicks}</TableCell>
-                <TableCell className="text-right tabular-nums">{row.users}</TableCell>
-                <TableCell className="text-right tabular-nums">{row.signups}</TableCell>
+                {props.showUsers ? (
+                  <>
+                    <TableCell className="text-right tabular-nums">{row.users}</TableCell>
+                    <TableCell className="text-right tabular-nums">{row.signups}</TableCell>
+                  </>
+                ) : null}
                 <TableCell className="text-right tabular-nums">{row.customers}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatConversion(row.linkCustomers, row.visits)}
@@ -214,6 +227,8 @@ export function AnalyticsReport({
   const t = useTranslations("analytics");
   const locale = useLocale();
   const { totals } = report;
+  // Users come from the app or site identifying them; without that, hide the empty numbers.
+  const tracksUsers = totals.users > 0 || totals.signups > 0;
   return (
     <>
       <p className="mb-4 text-sm text-muted-foreground">
@@ -229,19 +244,21 @@ export function AnalyticsReport({
       />
       <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-6">
         <Stat
-          className="md:col-span-2"
+          className={tracksUsers ? "md:col-span-2" : "md:col-span-3"}
           label={t("clicks")}
           value={totals.clicks}
           hint={t("visits", { count: totals.visits })}
         />
+        {tracksUsers ? (
+          <Stat
+            className="md:col-span-2"
+            label={t("users")}
+            value={totals.users}
+            hint={t("usersHint", { count: totals.signups })}
+          />
+        ) : null}
         <Stat
-          className="md:col-span-2"
-          label={t("users")}
-          value={totals.users}
-          hint={t("usersHint", { count: totals.signups })}
-        />
-        <Stat
-          className="md:col-span-2"
+          className={tracksUsers ? "md:col-span-2" : "md:col-span-3"}
           label={t("customers")}
           value={totals.customers}
           hint={
@@ -292,6 +309,12 @@ export function AnalyticsReport({
           )}
         </Card>
       </div>
+      {report.channels.length === 0 && !showPartners ? (
+        // Partners learn the channel tag exists; owners see the card once someone uses it.
+        <Card title={t("channels")} className="mt-4">
+          <p className="text-sm text-muted-foreground">{t("channelsEmpty")}</p>
+        </Card>
+      ) : null}
       {report.channels.length > 0 ? (
         <Card title={t("channels")} className="mt-4">
           <ul className="grid gap-2 text-sm">
@@ -304,7 +327,11 @@ export function AnalyticsReport({
           </ul>
         </Card>
       ) : null}
-      <Breakdown byProgram={report.byProgram} byPartner={showPartners ? report.byPartner : null} />
+      <Breakdown
+        byProgram={report.byProgram}
+        byPartner={showPartners ? report.byPartner : null}
+        showUsers={tracksUsers}
+      />
     </>
   );
 }

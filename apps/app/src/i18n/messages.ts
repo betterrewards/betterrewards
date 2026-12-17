@@ -1082,6 +1082,8 @@ export const en = {
     direct: "Direct / unknown",
     byProgram: "By program",
     channels: "Your channels",
+    channelsEmpty:
+      "Add a channel tag to your link on Links & codes (youtube, newsletter…) to see which one brings clicks.",
     byPartner: "By partner",
     name: "Name",
     noData: "No data in this period.",
@@ -3356,6 +3358,8 @@ export const zh: DeepStrings<Messages> = {
     direct: "直接访问 / 未知",
     byProgram: "按计划",
     channels: "渠道",
+    channelsEmpty:
+      "在“链接与优惠码”页给链接加上渠道标签（youtube、newsletter…），就能看到哪个渠道带来点击。",
     byPartner: "按推广者",
     name: "名称",
     noData: "这段时间没有数据。",
