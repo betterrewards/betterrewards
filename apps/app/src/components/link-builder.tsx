@@ -2,7 +2,7 @@ import { Check, Copy, Download, ImageDown, Mail, Share2 } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
-import { Card, CopyField, Field } from "~/components/kit";
+import { Card, CopyField, Field, useHydrated } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
@@ -217,7 +217,11 @@ export function ShareKit(props: {
         : t("captionPlain", vars);
   };
   const caption = [captionLine(), props.link].join("\n");
-  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  // navigator.share only exists on the client; rendering the button during SSR would
+  // mismatch on phones that have it, so it appears only after hydration.
+  const hydrated = useHydrated();
+  const canShare =
+    hydrated && typeof navigator !== "undefined" && typeof navigator.share === "function";
   return (
     <Card title={t("kitTitle")}>
       <p className="mb-4 text-sm text-muted-foreground">{t("kitHint")}</p>
@@ -424,7 +428,9 @@ export function LinkBuilder({ baseLink, children }: { baseLink: string; children
           {result.error === "page" ? t("pageError") : t("channelError")}
         </p>
       )}
-      {children ? <div className="mt-4 grid gap-3 border-t pt-4">{children}</div> : null}
+      {children ? (
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-t pt-4">{children}</div>
+      ) : null}
     </Card>
   );
 }
