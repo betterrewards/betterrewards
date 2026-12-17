@@ -1,67 +1,76 @@
+import { verifyDodoWebhook } from "@betterrewards/dodo";
 import { billingProviderInfo } from "../../../../lib/billing-providers";
-import { latestBillingEventAt, listBillingEvents } from "../../events";
-import type { BillingConnector } from "../../connector";
-import { billingWebhookUrl } from "../../connector";
 import { configSave } from "../../../provider-admin";
-import { ServiceError } from "../../../services/errors";
-import { listProviderWebCatalog } from "../../web/catalog";
-import { webCredentialStore } from "../../web/credentials";
-import { buildWebBillingView } from "../../web/view";
+import type { BillingConnector } from "../../connector";
+import { latestBillingEventAt, listBillingEvents } from "../../events";
+import { ingestWebBillingWebhook } from "../../web/ingest";
+import { createDodoClient } from "./client";
+import { dodoCredentials } from "./config";
 import type { DodoEnv } from "./env";
+import { translateDodoEvent } from "./process";
+import { createDodoPromotionCodeIssuer } from "./promotion-codes";
 import { dodoConfigInput } from "./schema";
+import {
+  dodoAdminView,
+  dodoConnection,
+  importDodoCatalogForDeps,
+  saveDodoConfig,
+  testDodoConnection,
+} from "./setup";
 
-export const dodoCredentials = webCredentialStore({
-  provider: "dodo",
-  env: (env: DodoEnv) => ({
-    apiKey: env.DODO_API_KEY,
-    webhookSecret: env.DODO_WEBHOOK_SECRET,
-  }),
-});
+export { dodoCredentials };
 
-/** Dodo Payments' setup actions; the API client, webhook and event mapping fill these in Phase 1. */
 export const dodoConnector = {
   ...billingProviderInfo("dodo"),
-  async connection(db) {
-    const state = await dodoCredentials.readState(db);
-    return { connected: false, verified: false, mode: state?.mode ?? "sandbox" };
-  },
+  connection: (db, env) => dodoConnection(db, env),
   admin: {
-    async view({ db, env, appUrl }) {
-      const credentials = await dodoCredentials.read(db, env);
-      const [catalog, lastEventAt] = await Promise.all([
-        listProviderWebCatalog(db, "dodo"),
-        latestBillingEventAt(db, "dodo"),
-      ]);
-      return buildWebBillingView({
-        webhookUrl: billingWebhookUrl(appUrl, "dodo"),
-        credentials,
-        requiredEvents: [],
-        catalog,
-        lastEventAt,
-        connected: false,
-        verified: false,
-      });
-    },
-    save: configSave(dodoConfigInput, async ({ db, env }, input, actorUserId) => {
-      await dodoCredentials.save(db, env, {
-        apiKey: input.apiKey,
-        webhookSecret: input.webhookSecret,
-        mode: input.mode,
-        actorUserId,
-        audit: { provider: "dodo" },
-      });
-      return { ok: true as const };
-    }),
+    view: ({ db, env, appUrl }) => dodoAdminView({ db, env, appUrl }),
+    save: configSave(dodoConfigInput, async ({ db, env, appUrl }, input, actorUserId) =>
+      saveDodoConfig({ db, env, appUrl }, input, actorUserId),
+    ),
     disconnect: ({ db, env }, actorUserId) => dodoCredentials.remove(db, env, actorUserId),
-    async test() {
-      throw new ServiceError(
-        "not_implemented",
-        "Dodo Payments connection checks are added with its API client",
-        501,
-      );
-    },
+    test: ({ db, env }) => testDodoConnection({ db, env }),
   },
   events: {
     list: (db, limit) => listBillingEvents(db, "dodo", limit),
   },
+  webhook: {
+    rateLimit: "billingWebhook",
+    rateLimitKey: "dodo",
+    ingest: async ({ request, db, env, jobs }) => {
+      const credentials = await dodoCredentials.read(db, env);
+      const client = credentials.apiKey
+        ? createDodoClient({ apiKey: credentials.apiKey, mode: credentials.mode })
+        : null;
+      return ingestWebBillingWebhook({
+        request,
+        provider: "dodo",
+        secret: credentials.webhookSecret,
+        verify: ({ headers, body, secret, now }) =>
+          verifyDodoWebhook({ headers, body, secret, now }),
+        translate: (rawEvent, verified) =>
+          translateDodoEvent({
+            event: rawEvent,
+            webhookId: typeof verified === "string" ? verified : "",
+            mode: credentials.mode,
+            db,
+            client,
+          }),
+        db,
+        jobs,
+        env: {
+          AUTH_SECRET: env.AUTH_SECRET,
+          PREVIOUS_AUTH_SECRET: env.PREVIOUS_AUTH_SECRET,
+        },
+      });
+    },
+  },
+  async promotionCodes({ db, env }) {
+    const credentials = await dodoCredentials.read(db, env);
+    if (!credentials.apiKey) return null;
+    const client = createDodoClient({ apiKey: credentials.apiKey, mode: credentials.mode });
+    return createDodoPromotionCodeIssuer(client);
+  },
 } satisfies BillingConnector<DodoEnv>;
+
+export { importDodoCatalogForDeps, latestBillingEventAt };
