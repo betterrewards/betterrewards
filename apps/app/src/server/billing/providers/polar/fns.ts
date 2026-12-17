@@ -1,10 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireStaff } from "../../../auth/session.server";
+import { getContext } from "../../../context";
 import {
   billingSetupAction,
   saveConfigAction,
   testConnectionAction,
 } from "../../../provider-actions";
-import { ServiceError } from "../../../services/errors";
+import { importPolarCatalog } from "./catalog";
 import { polarConnector } from "./connector";
 import { polarConfigInput } from "./schema";
 
@@ -23,11 +25,9 @@ export const testPolarConnectionFn = createServerFn({ method: "POST" }).handler(
   testConnectionAction(polarConnector.admin),
 );
 
-/** Imports Polar's products and prices; added with its API client. */
+/** Imports Polar's products and prices into the shared web catalog. */
 export const importPolarCatalogFn = createServerFn({ method: "POST" }).handler(async () => {
-  throw new ServiceError(
-    "not_implemented",
-    "Polar catalog import is added with its API client",
-    501,
-  );
+  await requireStaff();
+  const ctx = getContext();
+  return importPolarCatalog({ db: ctx.db, env: ctx.env });
 });
