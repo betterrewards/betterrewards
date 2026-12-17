@@ -389,7 +389,7 @@ export function LinkBuilder({ baseLink }: { baseLink: string }) {
             <div className="min-w-0">
               <div className="mb-1 text-xs text-muted-foreground">{t("yourLink")}</div>
               <div data-testid="built-link" className="min-w-0">
-                <CopyField value={result.url} />
+                <CopyField value={result.url} label={t("copyBuiltLink")} />
               </div>
             </div>
             <div className="flex flex-wrap gap-2">

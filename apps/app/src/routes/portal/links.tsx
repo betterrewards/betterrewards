@@ -48,11 +48,15 @@ function PortalLinks() {
           ) : null}
           <Card title={t("yourLink")}>
             <div className="grid gap-2">
-              {data.links ? <CopyField value={data.links.via} /> : <Empty>{tc("none")}</Empty>}
+              {data.links ? (
+                <CopyField value={data.links.via} label={t("copyReferralLink")} />
+              ) : (
+                <Empty>{tc("none")}</Empty>
+              )}
               {data.links?.short ? (
                 <>
                   <div className="text-xs text-muted-foreground">{t("shortLink")}</div>
-                  <CopyField value={data.links.short} />
+                  <CopyField value={data.links.short} label={t("copyShortLink")} />
                 </>
               ) : null}
               {data.overview.promotionCodes
@@ -60,7 +64,7 @@ function PortalLinks() {
                 .map((promo) => (
                   <div key={promo.code}>
                     <div className="text-xs text-muted-foreground">{t("promotionCode")}</div>
-                    <CopyField value={promo.code} />
+                    <CopyField value={promo.code} label={t("copyPromoCode")} />
                   </div>
                 ))}
             </div>

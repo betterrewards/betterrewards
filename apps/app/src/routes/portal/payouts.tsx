@@ -30,6 +30,7 @@ const ENTRY_FILTERS = [
   { key: "pending", label: "filterPending" },
   { key: "approved", label: "filterPayable" },
   { key: "paid", label: "filterPaid" },
+  { key: "void", label: "filterVoid" },
 ] as const;
 
 /**

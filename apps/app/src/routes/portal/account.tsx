@@ -119,7 +119,7 @@ function AccountPage() {
                           title={t("leaveTitle", { program: row.programName })}
                           description={t("leaveConfirm")}
                           fieldLabel={t("leaveReason")}
-                          variant="ghost"
+                          variant="danger"
                           disabled={pending}
                           onConfirm={() =>
                             void run(() => leaveProgramFn({ data: { programId: row.programId } }))
@@ -146,7 +146,7 @@ function AccountPage() {
               description={t("deleteConfirm", { word: deleteWord })}
               fieldLabel={deleteWord}
               required
-              variant="outline"
+              variant="danger"
               disabled={pending}
               onConfirm={(value) => {
                 if (value.toLowerCase() !== deleteWord.toLowerCase()) return;

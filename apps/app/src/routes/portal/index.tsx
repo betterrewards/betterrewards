@@ -59,6 +59,7 @@ const COMMISSION_FILTERS = [
   { key: "pending", label: "filterPending" },
   { key: "approved", label: "filterPayable" },
   { key: "paid", label: "filterPaid" },
+  { key: "void", label: "filterVoid" },
 ] as const;
 const PAGE_SIZE = 6;
 
@@ -864,11 +865,15 @@ function PortalOverview() {
             </span>
           </div>
           <div className="grid min-w-0 gap-2">
-            {data.links ? <CopyField value={data.links.via} /> : <Empty>{t("programEnded")}</Empty>}
+            {data.links ? (
+              <CopyField value={data.links.via} label={t("copyReferralLink")} />
+            ) : (
+              <Empty>{t("programEnded")}</Empty>
+            )}
             {activePromo ? (
               <div>
                 <div className="mb-1 text-xs text-muted-foreground">{t("promotionCode")}</div>
-                <CopyField value={activePromo} />
+                <CopyField value={activePromo} label={t("copyPromoCode")} />
               </div>
             ) : null}
           </div>
