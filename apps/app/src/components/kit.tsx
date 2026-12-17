@@ -447,6 +447,7 @@ export function CopyField(props: { value: string; label?: string }) {
         type="button"
         variant="outline"
         size="sm"
+        className="flex-none"
         aria-label={props.label ?? t("copy")}
         onClick={() => {
           void navigator.clipboard.writeText(props.value).then(() => {

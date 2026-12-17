@@ -1529,7 +1529,7 @@ const result = await applyCode(code, { userId });`}
       {currentStep === "launch" ? (
         <Card title={t("launch.title")}>
           <p className="mb-4 text-sm text-muted-foreground">{t("launch.description")}</p>
-          <div className="grid gap-5">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
             <div
               className={`rounded-xl border p-4 ${
                 data.status.launchReady
@@ -1538,22 +1538,23 @@ const result = await applyCode(code, { userId });`}
               }`}
             >
               <div className="mb-2 text-sm font-semibold">{t("launch.readinessTitle")}</div>
-              <ul className="m-0 grid list-none gap-1.5 p-0 text-sm">
+              <ul className="m-0 grid grid-cols-[minmax(0,1fr)] list-none gap-1.5 p-0 text-sm">
                 {readiness.map((item) => (
                   <li key={item.key} className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2">
                       {item.done ? (
-                        <Check className="size-4 text-chart-3" aria-hidden />
+                        <Check className="size-4 flex-none text-chart-3" aria-hidden />
                       ) : (
-                        <Circle className="size-4 text-muted-foreground" aria-hidden />
+                        <Circle className="size-4 flex-none text-muted-foreground" aria-hidden />
                       )}
-                      {item.label}
+                      <span className="min-w-0">{item.label}</span>
                     </span>
                     {!item.done ? (
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
+                        className="flex-none"
                         onClick={() => goTo(item.step)}
                       >
                         {t("launch.fix")}
@@ -1676,7 +1677,7 @@ const result = await applyCode(code, { userId });`}
               </div>
             ) : null}
 
-            <div className="flex items-center justify-between gap-2 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
               <Button type="button" variant="outline" onClick={() => goTo("payouts")}>
                 {t("back")}
               </Button>

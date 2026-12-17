@@ -423,40 +423,42 @@ function PartnerOnboardingPage() {
           {data.share ? (
             <>
               <Card title={t("share.approvedTitle")}>
-                <p className="mb-4 text-sm text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   {t("share.approvedDescription", { program: data.share.programName })}
                 </p>
-                <div className="grid gap-4">
-                  {data.share.via ? (
-                    <div>
-                      <div className="mb-1 text-xs text-muted-foreground">{tp("yourLink")}</div>
-                      <CopyField value={data.share.via} />
+                {data.share.promoNotes ? (
+                  <div className="mt-4 rounded-xl border bg-muted/30 p-3 text-sm whitespace-pre-wrap">
+                    <div className="mb-1 text-xs font-semibold text-muted-foreground">
+                      {tpr("promoNotes")}
                     </div>
-                  ) : null}
-                  {data.share.short ? (
-                    <div>
-                      <div className="mb-1 text-xs text-muted-foreground">{tp("shortLink")}</div>
-                      <CopyField value={data.share.short} />
-                    </div>
-                  ) : null}
-                  {data.share.promoCode ? (
-                    <div>
-                      <div className="mb-1 text-xs text-muted-foreground">
-                        {tp("promotionCode")}
-                      </div>
-                      <CopyField value={data.share.promoCode} />
-                    </div>
-                  ) : null}
-                  {data.share.promoNotes ? (
-                    <div className="rounded-xl border bg-muted/30 p-3 text-sm whitespace-pre-wrap">
-                      <div className="mb-1 text-xs font-semibold text-muted-foreground">
-                        {tpr("promoNotes")}
-                      </div>
-                      {data.share.promoNotes}
-                    </div>
-                  ) : null}
-                </div>
+                    {data.share.promoNotes}
+                  </div>
+                ) : null}
               </Card>
+              {data.share.via ? (
+                <LinkBuilder baseLink={data.share.via}>
+                  {data.share.short || data.share.promoCode ? (
+                    <>
+                      {data.share.short ? (
+                        <div className="min-w-0">
+                          <div className="mb-1 text-xs text-muted-foreground">
+                            {tp("shortLink")}
+                          </div>
+                          <CopyField value={data.share.short} label={tp("copyShortLink")} />
+                        </div>
+                      ) : null}
+                      {data.share.promoCode ? (
+                        <div className="min-w-0">
+                          <div className="mb-1 text-xs text-muted-foreground">
+                            {tp("promotionCode")}
+                          </div>
+                          <CopyField value={data.share.promoCode} label={tp("copyPromoCode")} />
+                        </div>
+                      ) : null}
+                    </>
+                  ) : null}
+                </LinkBuilder>
+              ) : null}
               {data.share.via ? (
                 <Card title={t("share.testTitle")}>
                   <p className="mb-3 text-sm text-muted-foreground">{t("share.testHint")}</p>
@@ -522,7 +524,6 @@ function PartnerOnboardingPage() {
                   ) : null}
                 </ul>
               </Card>
-              {data.share.via ? <LinkBuilder baseLink={data.share.via} /> : null}
             </>
           ) : (
             <Card title={t("share.pendingTitle")}>
