@@ -34,7 +34,8 @@ export function CodeBlock({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="relative min-w-0">
-      <pre className="max-w-full overflow-x-auto rounded-md border bg-muted p-3 pr-20 font-mono text-xs leading-relaxed">
+      {/* w-0 min-w-full: long lines scroll inside the block instead of widening the page. */}
+      <pre className="w-0 max-w-full min-w-full overflow-x-auto rounded-md border bg-muted p-3 pr-20 font-mono text-xs leading-relaxed">
         <code>{code}</code>
       </pre>
       <Button

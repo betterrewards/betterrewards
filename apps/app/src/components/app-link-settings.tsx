@@ -409,7 +409,7 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
       <div className="grid gap-2 rounded-lg border p-3">
         <div className="text-sm font-medium">{t("appTitle")}</div>
         <p className="text-xs text-muted-foreground">{t("expoHint")}</p>
-        <pre className="max-w-full overflow-x-auto rounded-md border bg-muted p-2.5 font-mono text-xs leading-relaxed">
+        <pre className="w-0 max-w-full min-w-full overflow-x-auto rounded-md border bg-muted p-2.5 font-mono text-xs leading-relaxed">
           <code>{expoConfig}</code>
         </pre>
         <p className="text-xs text-muted-foreground">{t("nativeHint", { domain })}</p>

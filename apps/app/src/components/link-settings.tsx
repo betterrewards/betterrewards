@@ -32,7 +32,7 @@ export type LinkSettingsData = {
 
 function Code({ children }: { children: string }) {
   return (
-    <pre className="max-w-full overflow-x-auto rounded-md border bg-muted p-2.5 font-mono text-xs leading-relaxed">
+    <pre className="w-0 max-w-full min-w-full overflow-x-auto rounded-md border bg-muted p-2.5 font-mono text-xs leading-relaxed">
       <code>{children}</code>
     </pre>
   );

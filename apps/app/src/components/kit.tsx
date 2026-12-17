@@ -444,7 +444,8 @@ export function CopyField(props: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <code className="min-w-0 flex-1 truncate rounded-md border bg-muted px-3 py-2 font-mono text-xs">
+      {/* w-0: a long value never widens the parent (grids size columns by content); flex-1 fills. */}
+      <code className="w-0 min-w-0 flex-1 truncate rounded-md border bg-muted px-3 py-2 font-mono text-xs">
         {props.value}
       </code>
       <Button

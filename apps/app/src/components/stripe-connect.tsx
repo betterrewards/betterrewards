@@ -309,7 +309,7 @@ export function StripeConnect({
       <details className="rounded-lg border p-3 text-xs">
         <summary className="cursor-pointer font-medium">{t("envTitle")}</summary>
         <p className="mt-2 text-muted-foreground">{t("envHint")}</p>
-        <pre className="my-2 overflow-x-auto rounded-md border bg-muted p-2.5 font-mono">
+        <pre className="my-2 w-0 min-w-full overflow-x-auto rounded-md border bg-muted p-2.5 font-mono">
           {"STRIPE_API_KEY=rk_live_…\nSTRIPE_WEBHOOK_SECRET=whsec_…"}
         </pre>
         <ul className="m-0 grid list-disc gap-1 pl-5 text-muted-foreground">
