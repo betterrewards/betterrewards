@@ -670,6 +670,20 @@ export const syncPayoutStatusFn = createServerFn({ method: "POST" })
   });
 
 /** What the install page needs: the snippet's origin, a test code and the last check. */
+/** The Integrations page: which payment providers are connected and whether clicks are tracked. */
+export const getIntegrationsFn = createServerFn({ method: "GET" }).handler(async () => {
+  await requireStaff();
+  const ctx = getContext();
+  const status = await getAdminOnboardingStatus(ctx.db, ctx.env);
+  return {
+    /** Connected and proven, per provider. */
+    ready: status.billingProviders,
+    /** Saved and switched on, proven or not, per provider. */
+    connected: status.billingConnected,
+    installDone: status.installDone,
+  };
+});
+
 export const getInstallFn = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
   const ctx = getContext();

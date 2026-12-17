@@ -1,20 +1,11 @@
 import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "use-intl";
 
 type SubNavItem = {
   to:
     | "/admin/settings"
-    | "/admin/stripe"
-    | "/admin/paddle"
-    | "/admin/polar"
-    | "/admin/creem"
-    | "/admin/dodo"
-    | "/admin/revenuecat"
-    | "/admin/app-store"
-    | "/admin/google-play"
-    | "/admin/install"
     | "/admin/webhooks"
-    | "/admin/network"
     | "/admin/audit"
     | "/admin/commissions"
     | "/admin/conversions";
@@ -42,35 +33,28 @@ function SubNav({ items }: { items: SubNavItem[] }) {
   );
 }
 
-/** Shared horizontal tab bar across Integrations: Stripe, Tracking, Webhooks & Network. */
-export function AdminIntegrationsTabs() {
-  const t = useTranslations("nav");
+/** Above a provider's or the tracking page: back to the Integrations overview. */
+export function AdminIntegrationsBack() {
+  const t = useTranslations("integrations");
   return (
-    <SubNav
-      items={[
-        { to: "/admin/stripe", label: t("stripe") },
-        { to: "/admin/paddle", label: t("paddle") },
-        { to: "/admin/polar", label: t("polar") },
-        { to: "/admin/creem", label: t("creem") },
-        { to: "/admin/dodo", label: t("dodo") },
-        { to: "/admin/revenuecat", label: t("revenueCat") },
-        { to: "/admin/app-store", label: t("appStore") },
-        { to: "/admin/google-play", label: t("googlePlay") },
-        { to: "/admin/install", label: t("install") },
-        { to: "/admin/webhooks", label: t("webhooks") },
-        { to: "/admin/network", label: t("network") },
-      ]}
-    />
+    <Link
+      to="/admin/integrations"
+      className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      {t("back")}
+    </Link>
   );
 }
 
-/** Shared horizontal tab bar across Settings: General & Audit log. */
+/** Shared horizontal tab bar across Settings: General, Outbound webhooks & Audit log. */
 export function AdminSettingsTabs() {
   const t = useTranslations("nav");
   return (
     <SubNav
       items={[
         { to: "/admin/settings", label: t("general"), exact: true },
+        { to: "/admin/webhooks", label: t("webhooks") },
         { to: "/admin/audit", label: t("audit") },
       ]}
     />

@@ -13,6 +13,8 @@ const ADMIN_PAGES = [
   "/admin/conversions",
   "/admin/payouts",
   "/admin/analytics",
+  "/admin/network",
+  "/admin/integrations",
   "/admin/install",
   "/admin/stripe",
   "/admin/paddle",

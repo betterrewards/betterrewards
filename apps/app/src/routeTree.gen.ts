@@ -25,6 +25,7 @@ import { Route as AdminCreemRouteImport } from './routes/admin/creem'
 import { Route as AdminDodoRouteImport } from './routes/admin/dodo'
 import { Route as AdminGooglePlayRouteImport } from './routes/admin/google-play'
 import { Route as AdminInstallRouteImport } from './routes/admin/install'
+import { Route as AdminIntegrationsRouteImport } from './routes/admin/integrations'
 import { Route as AdminNetworkRouteImport } from './routes/admin/network'
 import { Route as AdminPaddleRouteImport } from './routes/admin/paddle'
 import { Route as AdminPayoutsRouteImport } from './routes/admin/payouts'
@@ -151,6 +152,11 @@ const AdminGooglePlayRoute = AdminGooglePlayRouteImport.update({
 const AdminInstallRoute = AdminInstallRouteImport.update({
   id: '/install',
   path: '/install',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminIntegrationsRoute = AdminIntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminNetworkRoute = AdminNetworkRouteImport.update({
@@ -411,6 +417,7 @@ export interface FileRoutesByFullPath {
   '/admin/dodo': typeof AdminDodoRoute
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
+  '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
@@ -474,6 +481,7 @@ export interface FileRoutesByTo {
   '/admin/dodo': typeof AdminDodoRoute
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
+  '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
@@ -540,6 +548,7 @@ export interface FileRoutesById {
   '/admin/dodo': typeof AdminDodoRoute
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
+  '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
@@ -607,6 +616,7 @@ export interface FileRouteTypes {
     | '/admin/dodo'
     | '/admin/google-play'
     | '/admin/install'
+    | '/admin/integrations'
     | '/admin/network'
     | '/admin/paddle'
     | '/admin/payouts'
@@ -670,6 +680,7 @@ export interface FileRouteTypes {
     | '/admin/dodo'
     | '/admin/google-play'
     | '/admin/install'
+    | '/admin/integrations'
     | '/admin/network'
     | '/admin/paddle'
     | '/admin/payouts'
@@ -735,6 +746,7 @@ export interface FileRouteTypes {
     | '/admin/dodo'
     | '/admin/google-play'
     | '/admin/install'
+    | '/admin/integrations'
     | '/admin/network'
     | '/admin/paddle'
     | '/admin/payouts'
@@ -935,6 +947,13 @@ declare module '@tanstack/react-router' {
       path: '/install'
       fullPath: '/admin/install'
       preLoaderRoute: typeof AdminInstallRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/integrations': {
+      id: '/admin/integrations'
+      path: '/integrations'
+      fullPath: '/admin/integrations'
+      preLoaderRoute: typeof AdminIntegrationsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/network': {
@@ -1279,6 +1298,7 @@ interface AdminRouteRouteChildren {
   AdminDodoRoute: typeof AdminDodoRoute
   AdminGooglePlayRoute: typeof AdminGooglePlayRoute
   AdminInstallRoute: typeof AdminInstallRoute
+  AdminIntegrationsRoute: typeof AdminIntegrationsRoute
   AdminNetworkRoute: typeof AdminNetworkRoute
   AdminPaddleRoute: typeof AdminPaddleRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
@@ -1303,6 +1323,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminDodoRoute: AdminDodoRoute,
   AdminGooglePlayRoute: AdminGooglePlayRoute,
   AdminInstallRoute: AdminInstallRoute,
+  AdminIntegrationsRoute: AdminIntegrationsRoute,
   AdminNetworkRoute: AdminNetworkRoute,
   AdminPaddleRoute: AdminPaddleRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,

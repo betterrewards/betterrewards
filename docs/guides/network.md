@@ -11,12 +11,12 @@ stay on your instance.
 | Data | Sent? |
 |---|---|
 | Product name, website, logo and about text from **Settings** | Yes |
-| Programs you tick under **Integrations → Network**: name, commission rate, duration, hold days, customer discount, landing page URL | Yes |
+| Programs you tick under **Network**: name, commission rate, duration, hold days, customer discount, landing page URL | Yes |
 | Instance capability flags: connected billing providers (provider, sandbox/live mode, platforms), tracking verification flags, supported payout methods & schedule day, and auto-approve setting | Yes |
 | Decisions on applications that came from the network (approved / rejected) | Yes |
 | Daily counts: clicks, new referred customers, active partners, commission totals per currency | Yes |
 | For partners who joined through the network and agreed to link their profile: lifetime counts of referred customers, active customers, approved and voided commissions (no amounts) | Yes |
-| Salted email hashes of existing partners (for automatic account claiming on the network; no plaintext emails) | Only if enabled under **Integrations → Network** |
+| Salted email hashes of existing partners (for automatic account claiming on the network; no plaintext emails) | Only if enabled under **Network** |
 | Customer names, emails, Stripe ids, per-customer revenue | Never |
 | Partner payout details, plaintext emails of unlinked partners | Never |
 
@@ -28,7 +28,7 @@ it with you.
 
 Connect in one click (recommended):
 
-1. On the last step of the setup wizard, or under **Integrations → Network**, click **Connect to
+1. On the last step of the setup wizard, or under **Network**, click **Connect to
    betterrewards.network** (the wizard calls it **Connect with OAuth**).
 2. Sign in on the network (or create your account), choose or create a company and product, and click
    **Authorize**. Product details from this instance's Settings (name, website URL, logo URL) are
@@ -54,7 +54,7 @@ registration code instead:
 
 2. On the network, create a company if needed, choose the product, verify your domain and create
    a registration code for it.
-3. Under **Integrations → Network**, choose **Or connect with a registration code**, paste it
+3. Under **Network**, choose **Or connect with a registration code**, paste it
    and connect.
 
 The Network page shows the current product name from Settings, the bound product and company
@@ -73,7 +73,7 @@ switcher. Applications show the partner's network reputation (level and counts r
 other companies) next to their channels.
 
 
-1. A partner applies on the network. The application shows up under **Integrations → Network**.
+1. A partner applies on the network. The application shows up under **Network**.
 2. You approve or reject it. The network tells the partner.
 3. An approved partner clicks **Share details** on the network. Their browser comes to
    `/api/network/link` on your instance, goes to the network's consent page, and returns to
@@ -111,11 +111,11 @@ in the environment:
 2. Put the current value of `NETWORK_PRIVATE_KEY` into `NETWORK_PREVIOUS_PRIVATE_KEY` and the
    new key into `NETWORK_PRIVATE_KEY`; restart the app and the worker. Syncing keeps working
    with the previous key.
-3. Integrations → Network → **Rotate key** (owner). The network now only accepts the new key.
+3. Network → **Rotate key** (owner). The network now only accepts the new key.
 4. Remove `NETWORK_PREVIOUS_PRIVATE_KEY`.
 
 ## Disconnecting
 
-**Integrations → Network → Disconnect** removes your listings from the directory and closes
+**Network → Disconnect** removes your listings from the directory and closes
 the partners' live balances and sign-in from the network. Partners you already have keep working
 on your instance. Connecting again restores the listings with a new key.

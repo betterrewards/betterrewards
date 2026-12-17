@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useTranslations } from "use-intl";
-import { AdminIntegrationsTabs } from "~/components/admin-sub-nav";
+import { AdminIntegrationsBack } from "~/components/admin-sub-nav";
 import { PageHeader } from "~/components/kit";
 import { WebBillingConnect } from "~/components/web-billing-connect";
 import { Button } from "~/components/ui/button";
@@ -19,6 +19,7 @@ function PolarPage() {
 
   return (
     <>
+      <AdminIntegrationsBack />
       <PageHeader
         title={t("pageTitle")}
         description={t("pageDescription")}
@@ -30,7 +31,6 @@ function PolarPage() {
           </Button>
         }
       />
-      <AdminIntegrationsTabs />
       <WebBillingConnect provider="polar" config={config} events={events} canEdit={canEdit} />
     </>
   );
