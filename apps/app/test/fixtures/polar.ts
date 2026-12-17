@@ -21,7 +21,14 @@ import type {
 export const POLAR_NOW = new Date("2026-06-10T08:00:00.000Z");
 export const POLAR_WEBHOOK_SECRET = `whsec_${Buffer.alloc(32, 11).toString("base64")}`;
 // Split so secret scanners skip the fake key.
-export const POLAR_LEGACY_WEBHOOK_SECRET = ["whsec", "legacy", "polar", "e2e", "secret", "0123456789"].join("_");
+export const POLAR_LEGACY_WEBHOOK_SECRET = [
+  "whsec",
+  "legacy",
+  "polar",
+  "e2e",
+  "secret",
+  "0123456789",
+].join("_");
 
 export function polarWebhook<T>(
   type: string,
