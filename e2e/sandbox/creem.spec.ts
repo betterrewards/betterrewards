@@ -1,9 +1,10 @@
-import type { Page } from "@playwright/test";
+import type { Frame, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { commissionEntries, referrals } from "../../apps/app/src/server/db/schema/index";
 import { expect, test } from "../fixtures";
 import { ledgerTextForClick, referralCodeForPartner, webProductExists } from "../support/db";
 import { env } from "../support/env";
+import { clickCheckoutLink, openReferredMerchantPage } from "../support/merchant";
 import { seedFinishedSetup, seedPartner, seedProgram } from "../support/seed";
 
 // The Creem money path against a real test-mode account through a public tunnel: the owner
@@ -38,11 +39,14 @@ async function creemApi(method: string, path: string, body?: unknown): Promise<u
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   const raw = await response.text();
-  const parsed: unknown = raw.length > 0 ? JSON.parse(raw) : null;
   if (!response.ok) {
-    throw new Error(`Creem ${method} ${path}: ${response.status} ${raw}`);
+    throw new Error(`Creem ${method} ${path}: ${response.status} ${raw.slice(0, 500)}`);
   }
-  return parsed;
+  try {
+    return raw.length > 0 ? JSON.parse(raw) : null;
+  } catch {
+    throw new Error(`Creem ${method} ${path}: ${response.status} non-JSON ${raw.slice(0, 500)}`);
+  }
 }
 
 async function trackClick(code: string): Promise<string> {
@@ -57,44 +61,59 @@ async function trackClick(code: string): Promise<string> {
   return clickId;
 }
 
-async function payOnHostedCheckout(page: Page, checkoutUrl: string): Promise<void> {
-  await page.goto(checkoutUrl);
+/** The frame (the page or an iframe) holding `selector`, waiting up to a minute for it. */
+async function frameWith(page: Page, selector: string): Promise<Frame> {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    for (const frame of page.frames()) {
+      if (
+        (await frame
+          .locator(selector)
+          .count()
+          .catch(() => 0)) > 0
+      )
+        return frame;
+    }
+    await page.waitForTimeout(500);
+  }
+  throw new Error(
+    `Creem hosted checkout: no ${selector}; rerun with CREEM_INTERACTIVE=1 to complete it by hand`,
+  );
+}
+
+/** Pays the hosted checkout open in `page` (after opening `checkoutUrl`, when given). */
+async function payOnHostedCheckout(
+  page: Page,
+  checkoutUrl: string | null,
+  buyer = `${RUN}@mailinator.com`,
+): Promise<void> {
+  if (checkoutUrl) await page.goto(checkoutUrl);
   if (process.env.CREEM_INTERACTIVE === "1") {
-    console.info(`[creem-e2e] Complete the hosted checkout at ${checkoutUrl}`);
+    console.info(`[creem-e2e] Complete the hosted checkout at ${page.url()}`);
     return;
   }
-  const email = page.getByLabel(/email/i).first();
-  if ((await email.count()) > 0) await email.fill(`${RUN}@example.com`);
-  const card = page
-    .locator(
-      'input[autocomplete="cc-number"], input[name="cardNumber"], input[name="card_number"], input[placeholder*="card number" i]',
-    )
-    .first();
-  const hasCard = await card.waitFor({ state: "visible", timeout: 20_000 }).then(
-    () => true,
-    () => false,
-  );
-  if (!hasCard) {
-    throw new Error(
-      "Creem hosted checkout card form was not recognised; rerun with CREEM_INTERACTIVE=1 to complete it by hand",
-    );
-  }
-  await card.fill("4111111111111111");
-  const expiry = page
-    .locator('input[autocomplete="cc-exp"], input[name*="exp" i], input[placeholder*="/" i]')
-    .first();
-  if ((await expiry.count()) > 0) await expiry.fill("12/34");
-  const cvc = page
-    .locator('input[autocomplete="cc-csc"], input[name*="cvc" i], input[name*="cvv" i]')
-    .first();
-  if ((await cvc.count()) > 0) await cvc.fill("123");
-  const name = page.locator('input[autocomplete="cc-name"], input[name*="name" i]').first();
-  if ((await name.count()) > 0) await name.fill("Test Buyer");
-  const pay = page.getByRole("button", { name: /pay|complete|purchase|subscribe/i }).last();
-  await pay.click();
+  // Step 1: contact details, then "Continue to payment".
+  await page.getByLabel("Email", { exact: true }).fill(buyer);
+  await page.getByLabel("Full name", { exact: true }).fill("Test Buyer");
+  await page.getByRole("button", { name: "Continue to payment" }).click();
+  // Step 2: the card fields live in the card processor's iframe; Creem's successful test card.
+  const frame = await frameWith(page, 'input[autocomplete="cc-number"]');
+  await frame.locator('input[autocomplete="cc-number"]').pressSequentially("4111111111111111");
+  await frame.locator('input[autocomplete="cc-exp"]').pressSequentially("1234");
+  await frame.locator('input[autocomplete="cc-csc"]').pressSequentially("123");
+  await page.locator('input[autocomplete="cc-name"]').fill("Test Buyer");
+  // The card form tokenizes asynchronously: a click right after typing can be ignored, so click
+  // again until the checkout moves to its return page.
+  await expect(async () => {
+    if (!/\/return/.test(page.url())) {
+      await page.getByRole("button", { name: /^Pay \$/ }).click({ timeout: 5_000 });
+    }
+    await expect(page).toHaveURL(/\/return/, { timeout: 15_000 });
+  }).toPass({ timeout: 90_000 });
 }
 
 test("Creem: setup, hosted checkout, commission and API refund", async ({
+  browser,
   db,
   ownerId,
   signedIn,
@@ -111,8 +130,8 @@ test("Creem: setup, hosted checkout, commission and API refund", async ({
         description: "betterrewards end-to-end test product",
         price: 1000,
         currency: "USD",
+        // Creem rejects billing_period on a one-time product ("once" now reads as recurring).
         billing_type: "onetime",
-        billing_period: "once",
         tax_mode: "exclusive",
         external_id: RUN,
       }),
@@ -186,10 +205,30 @@ test("Creem: setup, hosted checkout, commission and API refund", async ({
     expect(["pending", "succeeded"]).toContain(text(refunded.status));
 
     await expect
-      .poll(async () => (await ledgerTextForClick(db, clickId)).toSorted(), {
+      .poll(async () => await ledgerTextForClick(db, clickId), {
         timeout: 120_000,
       })
-      .toEqual([`earning ${commission} pending`, `earning ${commission} void refund`].toSorted());
+      // A refund during the hold voids the pending commission in place.
+      .toEqual([`earning ${commission} void refund`]);
+
+    // A referred visitor buys through the product's payment link, which the snippet tags.
+    const visitorContext = await browser.newContext();
+    const visitor = await visitorContext.newPage();
+    const linkClick = await openReferredMerchantPage(
+      visitor,
+      code,
+      `<a href="https://creem.io/test/product/${productId}">Buy with Creem</a>`,
+    );
+    const opened = await clickCheckoutLink(visitor, "Buy with Creem", (url) =>
+      url.pathname.endsWith(`/product/${productId}`),
+    );
+    expect(opened.searchParams.get("metadata[betterrewards_referral]")).toBe(linkClick);
+    // Another buyer: a customer who already has a referral keeps it.
+    await payOnHostedCheckout(visitor, null, `${RUN}-visitor@mailinator.com`);
+    await expect
+      .poll(async () => await ledgerTextForClick(db, linkClick), { timeout: 180_000 })
+      .toEqual([`earning ${commission} pending`]);
+    await visitorContext.close();
   } finally {
     if (endpointId) {
       await creemApi("DELETE", `/webhooks/${endpointId}`).catch(() => undefined);

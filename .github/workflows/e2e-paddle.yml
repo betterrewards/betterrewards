@@ -1,14 +1,13 @@
 name: Paddle end-to-end
 
 # The Paddle Billing sandbox path (e2e/sandbox/paddle.spec.ts): catalog import, webhook endpoint
-# through the setup page, program/partner/click, a checkout transaction, then the interactive
-# hosted-checkout harness and API refund. Also runs the sandbox client checks
-# (e2e/api/paddle.sandbox.test.ts).
+# through the setup page, program/partner/click, a checkout transaction paid in Paddle's checkout
+# with the test card, a paddle_button the snippet tagged, and the API refund. Also runs the
+# sandbox client checks (e2e/api/paddle.sandbox.test.ts).
 #
-# Needs PADDLE_SANDBOX_API_KEY; without it the job is skipped with a notice. The hosted checkout
-# step is interactive (a human enters Paddle's test card) and is skipped in CI; the automated
-# setup/catalog/API checks run weekly on schedule and on demand. PADDLE_SANDBOX_CLIENT_TOKEN is
-# optional and only used by the local interactive harness.
+# Needs PADDLE_SANDBOX_API_KEY; without it the job is skipped with a notice. The checkout,
+# paddle_button and refund steps also need PADDLE_SANDBOX_CLIENT_TOKEN and skip without it. Runs
+# weekly on schedule and on demand.
 
 on:
   workflow_dispatch:
@@ -27,7 +26,7 @@ concurrency:
 jobs:
   paddle:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       PADDLE_SANDBOX_API_KEY: ${{ secrets.PADDLE_SANDBOX_API_KEY }}
       PADDLE_SANDBOX_CLIENT_TOKEN: ${{ secrets.PADDLE_SANDBOX_CLIENT_TOKEN }}

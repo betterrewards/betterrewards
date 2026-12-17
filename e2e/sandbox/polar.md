@@ -6,19 +6,21 @@ detects the environment, creates a webhook endpoint through the Polar API pointi
 instance's public tunnel, stores its secret and imports the catalog); the owner creates a 25%
 lifetime program with a 30-day hold and adds a partner; a visitor's click is recorded through
 the partner's `?via=` code; a **Checkout Session** is created through the Polar API with
-`metadata.betterrewards_referral` (Polar Checkout Links cannot carry the click id); the
+`metadata.betterrewards_referral`; the
 checkout is paid with Stripe's test card `4242 4242 4242 4242`, any future expiry and any CVC;
 Polar's real `order.paid` webhook arrives over the tunnel, the commission is recorded; the
 order is refunded through `POST /v1/refunds/` and the real `refund.created` webhook voids the
-pending commission.
+pending commission. Then a second visitor arrives at the owner's site (served by the test, with
+the instance's snippet) from the partner's link and clicks a **Checkout Link** created through the
+API: the snippet adds `?reference_id=<click id>`, the visitor pays, and the order's commission is
+credited to that click.
 
-The hosted checkout DOM is automated heuristically in `polar.spec.ts` (email/name fields, the
-Stripe card iframe and the primary Continue/Pay button) because Polar controls that page. If
-Polar changes it, run the checkout step by hand: open the printed `checkout.url`, pay with the
-test card and leave the owner page signed in; the spec's poll waits for the ledger, then the
-refund step continues. The live run is not part of `pnpm verify`, so the Playwright selectors
-for the hosted checkout are `Unverified` against a real sandbox until the first credentialed
-run.
+The hosted checkout DOM is automated in `polar.spec.ts` (email, name, the billing address a US
+card needs, the Stripe card iframe and Pay now) because Polar controls that page. Polar refuses
+buyer emails whose domain takes no mail, so the buyers use `@mailinator.com`. If Polar changes
+the page, run the checkout step by hand: open the printed `checkout.url`, pay with the test card
+and leave the owner page signed in; the spec's poll waits for the ledger, then the refund step
+continues. First credentialed run: 2026-12-17, passed.
 
 ## Run
 
@@ -27,6 +29,13 @@ POLAR_SANDBOX_ACCESS_TOKEN=polar_oat_… POLAR_SANDBOX_PRODUCT_ID=<product uuid>
   e2e/sandbox/polar.sh
 # SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running.
 ```
+
+Quick tunnels are rate-limited after many runs. To use a Cloudflare named tunnel of your own,
+set `E2E_TUNNEL_URL=https://<hostname>`, whose public hostname serves
+`http://localhost:3400` (`E2E_APP_PORT` moves the app to another port), and
+`E2E_TUNNEL_TOKEN=<tunnel token>` to run its connector here. The connector stays up between
+runs (Cloudflare keeps routing to a stopped one for a while); `docker rm -f br-e2e-own-tunnel`
+stops it.
 
 The token needs access to products, orders, refunds, discounts and webhooks in the sandbox.
 `POLAR_SANDBOX_PRODUCT_ID` is a product in that sandbox organization with a fixed price (no

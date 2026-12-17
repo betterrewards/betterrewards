@@ -14,12 +14,18 @@ the real `payment.succeeded` webhook over the tunnel, the pending commission app
 partner, and a refund created through the API (`POST /refunds`) delivers `refund.succeeded`, which
 voids the pending commission before approval.
 
-Hosted checkout is Dodo's own page; the spec tries the card fields in the page or its iframes.
-If Dodo changes its hosted-checkout markup or adds a challenge, run with `PWDEBUG=1` or use the
-harness interactively and update the selectors in `dodo.spec.ts` (mark it as an interactive
-harness in the PR). Hosted checkout cannot be made deterministic for trials/plan changes without
-waiting for billing cycles; renewals, disputes, trials and promotion codes are covered
-hermetically in `apps/app/test/integration/dodo.test.ts`.
+Hosted checkout is Dodo's own page: a session prefills and locks the email, a payment link asks
+for it; the card, cardholder name, country, postal code and **Pay Now** are in the card iframe.
+The cardholder name must be letters only (a digit, as in "E2E", keeps the form incomplete).
+After the refund, a second visitor arrives at the owner's site (served by the test, with the
+instance's snippet) from the partner's link and clicks the product's payment link
+(`test.checkout.dodopayments.com/buy/<id>`): the snippet adds
+`?metadata_betterrewards_referral=<click id>`, and the payment earns for that click. If Dodo
+changes its hosted-checkout markup or adds a challenge, run with `PWDEBUG=1` and update the
+selectors in `dodo.spec.ts`. First credentialed run: 2026-12-17, passed. Hosted checkout cannot
+be made deterministic for trials/plan changes without waiting for billing cycles; renewals,
+disputes, trials and promotion codes are covered hermetically in
+`apps/app/test/integration/dodo.test.ts`.
 
 The run creates a one-time product `br-e2e-<run>` in the test account unless
 `DODO_TEST_PRODUCT_ID` is set, and archives it at the end (test-mode refunds/charges stay in the
@@ -38,6 +44,13 @@ DODO_TEST_API_KEY=dodo_test_… e2e/sandbox/dodo.sh
 # SKIP_BUILD=1 reuses the image; KEEP=1 leaves the stack running; extra arguments go to
 # `playwright test` (e.g. --grep refund).
 ```
+
+Quick tunnels are rate-limited after many runs. To use a Cloudflare named tunnel of your own,
+set `E2E_TUNNEL_URL=https://<hostname>`, whose public hostname serves
+`http://localhost:3400` (`E2E_APP_PORT` moves the app to another port), and
+`E2E_TUNNEL_TOKEN=<tunnel token>` to run its connector here. The connector stays up between
+runs (Cloudflare keeps routing to a stopped one for a while); `docker rm -f br-e2e-own-tunnel`
+stops it.
 
 The key needs product, payment, subscription, refund, dispute and webhook endpoint access
 (`GET /me`, `/products`, `/discounts`, `/webhooks`, `/checkouts`, `/payments`, `/refunds`).

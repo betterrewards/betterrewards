@@ -1,9 +1,10 @@
-import type { Page } from "@playwright/test";
+import type { Frame, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { expect, test } from "../fixtures";
 import { settings } from "../../apps/app/src/server/db/schema/index";
 import { signInWithMagicLink } from "../support/auth";
 import {
+  ledgerTextForClick,
   ledgerTextForCustomer,
   partnerIdByEmail,
   programIdByName,
@@ -13,16 +14,17 @@ import {
 } from "../support/db";
 import { env } from "../support/env";
 import type { Mailbox } from "../support/mail";
+import { openReferredMerchantPage } from "../support/merchant";
 import { eventually } from "../support/poll";
 import { addPartnerViaUI, createSimpleProgram, field } from "../support/ui";
 
 // Paddle Billing sandbox end-to-end: create a product and price, connect Paddle from the setup
 // page (validating the key, creating the notification destination through the API and importing
 // the catalog), add a program and partner, click the partner link and prepare a checkout
-// transaction carrying the click. The hosted checkout is an interactive harness (a buyer enters
-// Paddle's test card in a headed browser) because this suite does not automate Paddle's
-// checkout frame yet; after the payment the API full refund is created and its webhook (Paddle
-// auto-approves sandbox refunds about every ten minutes) must void the pending commission.
+// transaction carrying the click. The suite pays it in Paddle's checkout frame with the test card
+// (PADDLE_SANDBOX_INTERACTIVE=1 leaves the card to a person in a headed browser), buys again
+// through a paddle_button the snippet tagged, then creates the API full refund, whose webhook
+// (Paddle auto-approves sandbox refunds about every ten minutes) must void the pending commission.
 //
 // One real lifecycle, in order (test.describe.serial): later steps use the objects earlier steps
 // made in the sandbox account. Everything named br-e2e-<run> is cleaned up at the end.
@@ -67,6 +69,59 @@ const dataOf = (value: ApiRecord): ApiRecord => {
 };
 
 const quietly = (call: Promise<unknown>) => call.catch(() => undefined);
+
+/** Paddle's checkout frame once Paddle.js opened the overlay and showed one of its forms. */
+async function paddleCheckoutFrame(page: Page): Promise<Frame> {
+  for (let waited = 0; waited < 60_000; waited += 500) {
+    const frame = page
+      .frames()
+      .find((candidate) => /buy\.paddle\.com\/checkout/.test(candidate.url()));
+    if (frame) {
+      const forms = frame
+        .getByTestId("cardNumberInput")
+        .or(frame.getByTestId("combinedAuthenticationLocationFormSubmitButton"));
+      if ((await forms.count()) > 0) return frame;
+    }
+    await page.waitForTimeout(500);
+  }
+  throw new Error("Paddle's checkout frame did not open");
+}
+
+/** Pays the open Paddle overlay with the sandbox test card (CVV 100). */
+async function payPaddleOverlay(page: Page, email: string): Promise<void> {
+  const checkout = await paddleCheckoutFrame(page);
+  // Without a customer on the transaction (a paddle_button), Paddle first asks for the buyer's
+  // email, country and postcode, then shows the card form.
+  const details = checkout.getByTestId("combinedAuthenticationLocationFormSubmitButton");
+  if (await details.isVisible().catch(() => false)) {
+    await checkout.getByTestId("authenticationEmailInput").fill(email);
+    await checkout.getByTestId("countriesSelect").selectOption("US");
+    await checkout.getByTestId("postcodeInput").fill("10001");
+    await details.click();
+  }
+  await expect(checkout.getByTestId("cardNumberInput")).toBeVisible({ timeout: 30_000 });
+  const emailInput = checkout.getByTestId("authenticationEmailInput");
+  if ((await emailInput.isVisible().catch(() => false)) && !(await emailInput.inputValue())) {
+    await emailInput.fill(email);
+  }
+  await checkout.getByTestId("cardholderNameInput").fill("Paddle Buyer");
+  await checkout.getByTestId("cardNumberInput").pressSequentially("4242424242424242");
+  await checkout.getByTestId("expiryDateField").pressSequentially("1234");
+  await checkout.getByTestId("cardVerificationValueInput").pressSequentially("100");
+  const country = checkout.getByTestId("countriesSelect");
+  if ((await country.count()) > 0) await country.selectOption("US");
+  const postcode = checkout.getByTestId("postcodeInput");
+  if ((await postcode.isVisible().catch(() => false)) && !(await postcode.inputValue())) {
+    await postcode.fill("10001");
+  }
+  // Changing the country or postcode recalculates tax, and Paddle then asks for a second click
+  // ("Tax calculated! Click 'Subscribe now' to try again."): click until the form is gone.
+  const submit = checkout.getByTestId("cardPaymentFormSubmitButton");
+  await expect(async () => {
+    if (await submit.isVisible().catch(() => false)) await submit.click({ timeout: 5_000 });
+    await expect(submit).toBeHidden({ timeout: 15_000 });
+  }).toPass({ timeout: 90_000 });
+}
 
 test.describe.serial("paddle sandbox end-to-end money path", () => {
   test.skip(!API_KEY, "Set PADDLE_SANDBOX_API_KEY to run the Paddle sandbox suite");
@@ -199,7 +254,7 @@ test.describe.serial("paddle sandbox end-to-end money path", () => {
 
     const customer = dataOf(
       await paddleApi("POST", "/customers", {
-        email: `paddle-buyer-${RUN}@example.com`,
+        email: `paddle-buyer-${RUN}@mailinator.com`,
         name: "Paddle Buyer",
       }),
     );
@@ -216,11 +271,10 @@ test.describe.serial("paddle sandbox end-to-end money path", () => {
     expect(transactionId).toMatch(/^txn_/);
   });
 
-  test("the buyer pays in Paddle Checkout (interactive harness) and the webhook earns the commission", async () => {
-    test.skip(
-      !INTERACTIVE,
-      "Hosted Paddle Checkout is an interactive harness: run with PADDLE_SANDBOX_INTERACTIVE=1 and a headed browser",
-    );
+  test("the buyer pays in Paddle Checkout and the webhook earns the commission", async ({
+    page: checkoutPage,
+  }) => {
+    page = checkoutPage;
     test.skip(!CLIENT_TOKEN, "Set PADDLE_SANDBOX_CLIENT_TOKEN to open Paddle.js Checkout");
     test.setTimeout(20 * 60_000);
 
@@ -244,9 +298,13 @@ window.addEventListener("load", function () {
 </body></html>`,
       { waitUntil: "load" },
     );
-    console.info(
-      `[paddle-e2e] Complete the Paddle sandbox checkout in the browser: card 4242 4242 4242 4242, any future expiry, CVV 100, cardholder Paddle Buyer.`,
-    );
+    if (INTERACTIVE) {
+      console.info(
+        `[paddle-e2e] Complete the Paddle sandbox checkout in the browser: card 4242 4242 4242 4242, any future expiry, CVV 100, cardholder Paddle Buyer.`,
+      );
+    } else {
+      await payPaddleOverlay(page, `paddle-buyer-${RUN}@mailinator.com`);
+    }
 
     const ledger = await eventually(
       "the Paddle checkout webhook and commission",
@@ -259,8 +317,43 @@ window.addEventListener("load", function () {
     expect(ledger).toEqual(["earning 250 pending"]);
   });
 
+  test("a referred visitor buys through a paddle_button the snippet tagged", async ({
+    browser,
+  }) => {
+    test.skip(!CLIENT_TOKEN, "Set PADDLE_SANDBOX_CLIENT_TOKEN to open Paddle.js Checkout");
+    test.skip(INTERACTIVE, "The interactive harness pays by hand once");
+    test.setTimeout(10 * 60_000);
+    const visitor = await (await browser.newContext()).newPage();
+    const items = JSON.stringify([{ priceId, quantity: 1 }]).replaceAll('"', "&quot;");
+    const linkClick = await openReferredMerchantPage(
+      visitor,
+      partnerCode,
+      `<a href="#" class="paddle_button" data-items="${items}" data-custom-data="{&quot;plan&quot;:&quot;pro&quot;}">Buy with Paddle</a>
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script>Paddle.Environment.set("sandbox"); Paddle.Initialize({ token: ${JSON.stringify(CLIENT_TOKEN)} });</script>`,
+    );
+    const button = visitor.getByRole("link", { name: "Buy with Paddle" });
+    await button.click();
+    // The snippet merged the click into the button's custom data before Paddle.js read it.
+    const customData: unknown = JSON.parse(
+      (await button.getAttribute("data-custom-data")) ?? "null",
+    );
+    expect(customData).toEqual({ plan: "pro", betterrewards_referral: linkClick });
+    await payPaddleOverlay(visitor, `paddle-visitor-${RUN}@mailinator.com`);
+    const ledger = await eventually(
+      "transaction.completed for the paddle_button purchase and its commission",
+      async () => {
+        const lines = await ledgerTextForClick(db, linkClick);
+        return lines.length > 0 ? lines : null;
+      },
+      5 * 60_000,
+    );
+    expect(ledger).toEqual(["earning 250 pending"]);
+    await visitor.context().close();
+  });
+
   test("a full refund through the API voids the pending commission", async () => {
-    test.skip(!INTERACTIVE, "Needs the interactive checkout payment first");
+    test.skip(!CLIENT_TOKEN, "Needs the checkout payment first");
     test.setTimeout(20 * 60_000);
 
     const refund = dataOf(

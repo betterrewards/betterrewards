@@ -11,6 +11,7 @@ import {
   referralCodeForPartner,
 } from "../support/db";
 import { env } from "../support/env";
+import { clickCheckoutLink, openReferredMerchantPage } from "../support/merchant";
 import { eventually } from "../support/poll";
 import { addPartnerViaUI, createSimpleProgram, field } from "../support/ui";
 
@@ -89,14 +90,47 @@ async function fillCard(page: Page) {
   if ((await cvcOnPage.count().catch(() => 0)) > 0) await cvcOnPage.first().fill("123");
 }
 
-async function payCheckout(page: Page, url: string) {
-  await page.goto(url);
-  const email = page.locator('input[type="email"], input[name="email"]');
-  if ((await email.count().catch(() => 0)) > 0) {
-    await email.first().fill(`${RUN}-buyer@example.com`);
-  }
+/** Pays the hosted checkout open in `page` (after opening `url`, when given). */
+async function payCheckout(page: Page, url?: string, buyer = `${RUN}-buyer@mailinator.com`) {
+  if (url) await page.goto(url);
+  // Polar checks that the email's domain accepts mail, so example.com is refused.
+  const email = page.locator(
+    'input[type="email"], input[name="email"], input[name="customer_email"]',
+  );
+  await email.first().waitFor({ timeout: 60_000 });
+  if (!(await email.first().inputValue())) await email.first().fill(buyer);
   const name = page.locator('input[name="name"], input[name="customer_name"]');
   if ((await name.count().catch(() => 0)) > 0) await name.first().fill("Polar Buyer");
+  // The billing country is required (a session can prefill it; a Checkout Link cannot).
+  const country = page.getByRole("combobox").filter({ hasText: /^Country$/ });
+  if ((await country.count().catch(() => 0)) > 0) {
+    await country.first().click();
+    await page.keyboard.type("United States");
+    await page
+      .getByRole("option", { name: /^United States$/ })
+      .first()
+      .click();
+  }
+  // A US address also needs the street, postal code, city and state.
+  for (const [placeholder, value] of [
+    ["Street address", "1 Main St"],
+    ["Postal code", "10001"],
+    ["City", "New York"],
+  ] as const) {
+    const input = page.getByPlaceholder(placeholder, { exact: true });
+    if ((await input.count().catch(() => 0)) > 0 && !(await input.first().inputValue())) {
+      await input.first().fill(value);
+    }
+  }
+  const state = page.getByRole("combobox").filter({ hasText: /^State$/ });
+  if ((await state.count().catch(() => 0)) > 0) {
+    await state.first().click();
+    await page.keyboard.type("New York");
+    await page
+      .getByRole("option", { name: /^New York$/ })
+      .first()
+      .click();
+  }
 
   for (let step = 0; step < 6; step += 1) {
     await fillCard(page).catch(() => {});
@@ -127,6 +161,20 @@ async function trackClick(request: APIRequestContext, code: string): Promise<str
 }
 
 test.describe.serial("Polar sandbox money path", () => {
+  // The webhook endpoint setup created points at this run's tunnel: remove it, or Polar keeps
+  // retrying a dead URL and finally disables it.
+  test.afterAll(async () => {
+    const endpoints = await polarApi<{ items?: Array<{ id: string; url: string }> }>(
+      "GET",
+      "/webhooks/endpoints?limit=100",
+    ).catch(() => null);
+    for (const endpoint of endpoints?.items ?? []) {
+      if (endpoint.url.startsWith(env.appUrl)) {
+        await polarApi("DELETE", `/webhooks/endpoints/${endpoint.id}`).catch(() => undefined);
+      }
+    }
+  });
+
   test("setup, checkout, commission, refund through the API", async ({
     browser,
     db,
@@ -192,6 +240,14 @@ test.describe.serial("Polar sandbox money path", () => {
       external_customer_id: externalCustomerId,
       metadata: { betterrewards_referral: clickId },
       customer_metadata: { betterrewards_referral: clickId },
+      customer_email: `${RUN}-buyer@mailinator.com`,
+      customer_billing_address: {
+        country: "US",
+        line1: "1 Main St",
+        postal_code: "10001",
+        city: "New York",
+        state: "US-NY",
+      },
       success_url: `${env.appUrl}/api/health?paid=1`,
     });
     expect(checkout.url).toMatch(/^https:\/\//);
@@ -226,11 +282,18 @@ test.describe.serial("Polar sandbox money path", () => {
     await test.step("refund through the Polar API reverses the commission", async () => {
       const amount = order.refundable_amount ?? order.net_amount;
       expect(amount).toBeGreaterThan(0);
-      await polarApi("POST", "/refunds/", {
-        order_id: order.id,
-        reason: "customer_request",
-        amount,
-      });
+      // Polar records the payment transaction shortly after order.paid: retry until it exists.
+      await eventually(
+        "Polar to accept the refund",
+        () =>
+          polarApi("POST", "/refunds/", { order_id: order.id, reason: "customer_request", amount })
+            .then(() => true)
+            .catch((error: unknown) => {
+              if (String(error).includes("RefundPaymentTransactionNotFound")) return null;
+              throw error;
+            }),
+        60_000,
+      );
       await eventually(
         "the refund to reach the ledger",
         async () => {
@@ -239,6 +302,40 @@ test.describe.serial("Polar sandbox money path", () => {
         },
         180_000,
       );
+    });
+
+    await test.step("a referred visitor buys through a Checkout Link the snippet tagged", async () => {
+      const link = await polarApi<{ id: string; url: string }>("POST", "/checkout-links/", {
+        payment_processor: "stripe",
+        product_id: PRODUCT_ID,
+        label: `${RUN} link`,
+      });
+      try {
+        const visitorContext = await browser.newContext();
+        const visitor = await visitorContext.newPage();
+        const linkClick = await openReferredMerchantPage(
+          visitor,
+          referralCode,
+          `<a href="${link.url}">Buy with Polar</a>`,
+        );
+        const opened = await clickCheckoutLink(visitor, "Buy with Polar", (url) =>
+          url.pathname.includes("/checkout-links/"),
+        );
+        expect(opened.searchParams.get("reference_id")).toBe(linkClick);
+        // Another buyer: a customer who already has a referral keeps it.
+        await payCheckout(visitor, undefined, `${RUN}-visitor@mailinator.com`);
+        await eventually(
+          "order.paid for the Checkout Link and its commission",
+          async () => {
+            const lines = await ledgerTextForClick(db, linkClick);
+            return lines.some((line) => line.startsWith("earning ")) ? lines : null;
+          },
+          180_000,
+        );
+        await visitorContext.close();
+      } finally {
+        await polarApi("DELETE", `/checkout-links/${link.id}`).catch(() => undefined);
+      }
     });
 
     await owner.goto("/admin/commissions");

@@ -69,6 +69,32 @@ stack_env() {
 }
 
 stack_on_exit() { STACK_EXIT_HOOKS+=("$1"); }
+
+# The sandbox suites need a public URL for the providers' webhooks. By default each opens a
+# Cloudflare quick tunnel (falling back to localhost.run); both are rate-limited. A tunnel of your
+# own replaces them: a Cloudflare named tunnel whose public hostname serves the suite's app port
+# (E2E_APP_PORT overrides it), given as E2E_TUNNEL_URL=https://<hostname> and, to run its
+# connector here, E2E_TUNNEL_TOKEN=<tunnel token>. Sets tunnel_url and returns 0; returns 1 when
+# none is set.
+#
+# The connector (container br-e2e-own-tunnel) stays up between runs: after a connector stops,
+# Cloudflare keeps routing some requests to it for a while and they fail with 502, which would
+# lose the next run's webhooks. It serves the app port publicly while it runs; stop it when done
+# with `docker rm -f br-e2e-own-tunnel`.
+stack_own_tunnel() {
+  [ -n "${E2E_TUNNEL_URL:-}" ] || return 1
+  if [ -n "${E2E_TUNNEL_TOKEN:-}" ]; then
+    local name=br-e2e-own-tunnel
+    if [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" != "true" ]; then
+      docker rm -f "$name" >/dev/null 2>&1 || true
+      # The token goes through the environment, not the command line.
+      TUNNEL_TOKEN="$E2E_TUNNEL_TOKEN" docker run -d --name "$name" --network host -e TUNNEL_TOKEN \
+        cloudflare/cloudflared:2024.12.2 tunnel --no-autoupdate run >/dev/null
+    fi
+    stack_logs_on_failure "docker logs --tail 50 $name 2>&1"
+  fi
+  tunnel_url="${E2E_TUNNEL_URL%/}"
+}
 stack_logs_on_failure() { STACK_LOG_HOOKS+=("$1"); }
 
 stack_up() {

@@ -20,7 +20,7 @@ source "$(dirname "$0")/../stack.sh"
 CLOUDFLARED=cloudflare/cloudflared:2024.12.2
 TUNNEL=br-e2e-polar-tunnel
 
-stack_init br-e2e-polar 3400 55445 8345 1345
+stack_init br-e2e-polar "${E2E_APP_PORT:-3400}" 55445 8345 1345
 stack_on_exit "docker rm -f $TUNNEL"
 
 origin_port=$STACK_APP_PORT
@@ -33,32 +33,34 @@ if [ -n "${RECORD_FIXTURE:-}" ]; then
 fi
 
 echo "== opening a public tunnel for Polar's webhooks"
-docker rm -f "$TUNNEL" >/dev/null 2>&1 || true
-# Host network: the app port is published on loopback only (APP_BIND defaults to 127.0.0.1).
-docker run -d --name "$TUNNEL" --network host "$CLOUDFLARED" tunnel --no-autoupdate \
-  --url "http://localhost:$origin_port" >/dev/null
-stack_logs_on_failure "docker logs --tail 50 $TUNNEL 2>&1"
-stack_logs_on_failure "tail -20 $STACK_WORK/tunnel.log 2>/dev/null"
-tunnel_url=""
-for _ in $(seq 1 20); do
-  logs=$(docker logs "$TUNNEL" 2>&1 || true)
-  tunnel_url=$(printf '%s\n' "$logs" | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | head -1 || true)
-  [ -n "$tunnel_url" ] && break
-  printf '%s\n' "$logs" | grep -qiE "failed to|429|too many requests" && break
-  sleep 1
-done
-if [ -z "$tunnel_url" ]; then
-  echo "cloudflared unavailable; falling back to localhost.run" >&2
+if ! stack_own_tunnel; then
   docker rm -f "$TUNNEL" >/dev/null 2>&1 || true
-  ssh -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=30 \
-    -o ExitOnForwardFailure=yes -R "80:localhost:$origin_port" nokey@localhost.run \
-    >"$STACK_WORK/tunnel.log" 2>&1 &
-  stack_on_exit "kill $!"
-  for _ in $(seq 1 40); do
-    tunnel_url=$(grep -oE 'https://[a-z0-9.-]+\.lhr\.life' "$STACK_WORK/tunnel.log" | head -1 || true)
+  # Host network: the app port is published on loopback only (APP_BIND defaults to 127.0.0.1).
+  docker run -d --name "$TUNNEL" --network host "$CLOUDFLARED" tunnel --no-autoupdate \
+    --url "http://localhost:$origin_port" >/dev/null
+  stack_logs_on_failure "docker logs --tail 50 $TUNNEL 2>&1"
+  stack_logs_on_failure "tail -20 $STACK_WORK/tunnel.log 2>/dev/null"
+  tunnel_url=""
+  for _ in $(seq 1 20); do
+    logs=$(docker logs "$TUNNEL" 2>&1 || true)
+    tunnel_url=$(printf '%s\n' "$logs" | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | head -1 || true)
     [ -n "$tunnel_url" ] && break
+    printf '%s\n' "$logs" | grep -qiE "failed to|429|too many requests" && break
     sleep 1
   done
+  if [ -z "$tunnel_url" ]; then
+    echo "cloudflared unavailable; falling back to localhost.run" >&2
+    docker rm -f "$TUNNEL" >/dev/null 2>&1 || true
+    ssh -n -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ServerAliveInterval=30 \
+      -o ExitOnForwardFailure=yes -R "80:localhost:$origin_port" nokey@localhost.run \
+      >"$STACK_WORK/tunnel.log" 2>&1 &
+    stack_on_exit "kill $!"
+    for _ in $(seq 1 40); do
+      tunnel_url=$(grep -oE 'https://[a-z0-9.-]+\.lhr\.life' "$STACK_WORK/tunnel.log" | head -1 || true)
+      [ -n "$tunnel_url" ] && break
+      sleep 1
+    done
+  fi
 fi
 if [ -z "$tunnel_url" ]; then echo "no public tunnel" >&2; exit 1; fi
 
@@ -70,6 +72,8 @@ mv "$tmp_env" "$STACK_WORK/instance.env"
 export APP_URL="$tunnel_url"
 export TUNNEL_URL="$tunnel_url"
 
+# The browser loads the instance from the local port (e2e/fixtures.ts); webhooks use the tunnel.
+export E2E_LOCAL_APP_URL="http://localhost:$STACK_APP_PORT"
 stack_up
 echo "== running the Polar suite"
 stack_playwright polar "$@"
