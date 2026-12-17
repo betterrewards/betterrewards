@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { AdminSettingsTabs } from "~/components/admin-sub-nav";
 import { Card, Empty, FilterBar, filterSelectClass, PageHeader } from "~/components/kit";
+import { en } from "~/i18n/messages";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import { getAuditLogFn } from "~/server/fns/admin";
 
@@ -32,12 +33,23 @@ function prettyData(data: string | null) {
   }
 }
 
+type EventPaths<T> = {
+  [K in keyof T & string]: T[K] extends string ? K : `${K}.${EventPaths<T[K]>}`;
+}[keyof T & string];
+
+const hasEventPath = (type: string): type is EventPaths<typeof en.audit.events> => {
+  let node: unknown = en.audit.events;
+  for (const part of type.split(".")) {
+    if (typeof node !== "object" || node === null || !Object.hasOwn(node, part)) return false;
+    const next: unknown = Reflect.get(node, part);
+    node = next;
+  }
+  return typeof node === "string";
+};
+
 function useEventLabel() {
   const t = useTranslations("audit");
-  return (type: string) => {
-    const key = `events.${type}`;
-    return t.has(key) ? t(key) : humanize(type);
-  };
+  return (type: string) => (hasEventPath(type) ? t(`events.${type}`) : humanize(type));
 }
 
 /** What the event touched: a partner links to its page, a program to the programs list. */

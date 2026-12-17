@@ -9,6 +9,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Check, Copy, Mail, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { en } from "~/i18n/messages";
 import {
   Card,
   Empty,
@@ -109,6 +110,9 @@ function summarizeTotals(rows: readonly { currency: string; amount: number }[]) 
   }
   return [...totals.entries()].map(([currency, amount]) => ({ currency, amount }));
 }
+
+const isMethodKey = (method: string): method is keyof typeof en.portal.methods =>
+  Object.hasOwn(en.portal.methods, method);
 
 export const Route = createFileRoute("/admin/payouts")({
   loader: () => getPayouts(),
@@ -323,7 +327,9 @@ function PayoutsPage() {
                           {row.key === "ready" ? (
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span>
-                                {row.method ? tp(`methods.${row.method}`) : t("paidByYourSystem")}
+                                {row.method && isMethodKey(row.method)
+                                  ? tp(`methods.${row.method}`)
+                                  : t("paidByYourSystem")}
                               </span>
                               {row.payoutDetails ? (
                                 <CopyInline value={row.payoutDetails} label={t("copyDetails")} />

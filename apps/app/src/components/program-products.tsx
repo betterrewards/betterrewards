@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { Field, nativeSelectClass, StatusBadge, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { en } from "~/i18n/messages";
 import { billingProviderInfo, isBillingProvider } from "~/lib/billing-providers";
 import { formatMoney } from "~/lib/format";
 import { cn } from "~/lib/utils";
@@ -60,12 +61,19 @@ export type StoreSelection = { id: string; referralProductId: string | null };
 
 export type DiscountForm = { enabled: boolean; percent: string; months: string };
 
-const PERIOD_KEYS = new Set(["P1W", "P1M", "P2M", "P3M", "P6M", "P1Y"]);
+const PERIOD_VALUES = ["P1W", "P1M", "P2M", "P3M", "P6M", "P1Y"] as const;
+type PeriodKey = (typeof PERIOD_VALUES)[number];
+const PERIOD_KEYS: ReadonlySet<string> = new Set(PERIOD_VALUES);
+const isPeriodKey = (period: string): period is PeriodKey => PERIOD_KEYS.has(period);
+const isUnsupportedKey = (code: string): code is keyof typeof en.programs.unsupported =>
+  Object.hasOwn(en.programs.unsupported, code);
+const isOfferErrorKey = (code: string): code is keyof typeof en.programs.offerError =>
+  Object.hasOwn(en.programs.offerError, code);
 
 function usePeriodLabel() {
   const t = useTranslations("programs.period");
   return (period: string | null) =>
-    period === null ? t("none") : PERIOD_KEYS.has(period) ? t(period) : period;
+    period === null ? t("none") : isPeriodKey(period) ? t(period) : period;
 }
 
 /** The discount in the form, as the store mappers take it. */
@@ -564,9 +572,9 @@ export function StoreOfferStatus(props: {
   const shown = props.offers.filter((offer) => offer.status !== "removed");
   /** The reason in the owner's words; plan reasons share the preview's wording. */
   const offerErrorText = (code: string, provider: "app_store" | "google_play") => {
-    if (t.has(`unsupported.${code}`)) return t(`unsupported.${code}`);
+    if (isUnsupportedKey(code)) return t(`unsupported.${code}`);
     if (code === "permission") return t(`offerError.permission_${provider}`);
-    return t.has(`offerError.${code}`) ? t(`offerError.${code}`) : t("offerError.unknown");
+    return isOfferErrorKey(code) ? t(`offerError.${code}`) : t("offerError.unknown");
   };
   if (shown.length === 0) return null;
   return (

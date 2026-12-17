@@ -17,6 +17,7 @@ import {
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { Textarea } from "~/components/ui/textarea";
+import { en } from "~/i18n/messages";
 import { errorMessage, formatDate, formatMoney, isValidationError } from "~/lib/format";
 import { type Tone, toneClassName } from "~/lib/tone";
 import { cn } from "~/lib/utils";
@@ -348,10 +349,13 @@ const STATE_TONES: Record<string, Tone> = {
   failed: "critical",
 };
 
+const isStateKey = (state: string): state is keyof typeof en.states =>
+  Object.hasOwn(en.states, state);
+
 export function StatusBadge(props: { state: string }) {
   const t = useTranslations("states");
   const tone = STATE_TONES[props.state] ?? "neutral";
-  const label = t.has(props.state) ? t(props.state) : props.state;
+  const label = isStateKey(props.state) ? t(props.state) : props.state;
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium">
       <span className={cn("size-1.5 rounded-full", toneClassName(tone, "dot"))} aria-hidden />

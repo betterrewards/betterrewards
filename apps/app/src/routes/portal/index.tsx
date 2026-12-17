@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { SetupChecklist } from "~/components/checklist";
+import { en } from "~/i18n/messages";
 import {
   AreaTrend,
   Card,
@@ -50,6 +51,8 @@ type PortalData = NonNullable<Awaited<ReturnType<typeof getPortal>>>;
 type Entry = PortalData["entries"][number];
 
 const noSubscription = () => () => {};
+const isGreetingKey = (key: string): key is keyof typeof en.portal.greeting =>
+  Object.hasOwn(en.portal.greeting, key);
 const browserHour = () => new Date().getHours();
 const greetingFor = (hour: number) =>
   hour >= 5 && hour < 12 ? "morning" : hour >= 12 && hour < 18 ? "afternoon" : "evening";
@@ -521,9 +524,12 @@ function PortalOverview() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.01em] text-primary">
-            {t(`greeting.${hour === null ? overview.greeting : greetingFor(hour)}`, {
-              name: firstName,
-            })}
+            {t(
+              `greeting.${hour === null ? (isGreetingKey(overview.greeting) ? overview.greeting : "evening") : greetingFor(hour)}`,
+              {
+                name: firstName,
+              },
+            )}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("period", {
