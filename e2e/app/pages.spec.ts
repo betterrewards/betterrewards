@@ -1,4 +1,6 @@
 import type { Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { settings } from "../../apps/app/src/server/db/schema/index";
 import { expect, test } from "../fixtures";
 import {
   ADMIN_ONBOARDING_STEPS,
@@ -44,6 +46,9 @@ const PORTAL_PAGES = [
 ];
 
 const PHONE = { width: 390, height: 844 };
+
+/** The right edge of a bounding box (NaN when the element is not shown, failing comparisons). */
+const rightEdge = (box: { x: number; width: number } | null) => (box ? box.x + box.width : NaN);
 
 /**
  * The page does not scroll sideways on a 390px phone. On failure the message names the widest
@@ -128,4 +133,21 @@ test("portal pages and partner onboarding fit a 390px phone", async ({ db, owner
   for (const path of [...PORTAL_PAGES, ...onboarding]) {
     await test.step(path, () => expectFitsPhone(partner, path));
   }
+});
+
+test("a long company name stays inside the sidebar", async ({ db, ownerId, signedIn }) => {
+  await seedMoneyPath(db, ownerId);
+  const name = "The Extraordinarily Long Company Name Incorporated";
+  await db.update(settings).set({ businessName: name }).where(eq(settings.id, 1));
+  const owner = await signedIn("owner@acme.example.com");
+  await owner.goto("/admin");
+  // The sidebar's name wraps and steps down in size rather than running under the page.
+  const shown = owner.locator(`aside a[href="/"] [title="${name}"]`);
+  await expect(shown).toBeVisible();
+  const nameRight = rightEdge(await shown.boundingBox());
+  const sidebarRight = rightEdge(await owner.locator("aside").first().boundingBox());
+  expect(nameRight).toBeLessThanOrEqual(sidebarRight - 8);
+  expect(await shown.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await owner.setViewportSize(PHONE);
+  await expectFitsPhone(owner, "/admin");
 });

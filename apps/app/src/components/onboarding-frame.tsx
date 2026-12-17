@@ -37,14 +37,14 @@ export function OnboardingFrame(props: {
     <div className="min-h-screen bg-background text-foreground">
       <header className="halftone bg-sidebar text-sidebar-foreground">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             {props.company?.logoUrl ? (
               <BrandLogo
                 src={props.company.logoUrl}
                 className="size-8 rounded-lg bg-white/90 object-contain p-0.5"
               />
             ) : null}
-            <span className="font-display text-2xl leading-none">
+            <span className="min-w-0 font-display text-2xl leading-none break-words">
               {props.company?.name ? props.company.name : <BrandMark />}
             </span>
             <span className="hidden rounded-full border border-sidebar-foreground/30 px-2.5 py-0.5 font-mono text-[10px] tracking-[0.14em] uppercase sm:inline-flex">
