@@ -38,6 +38,7 @@ function AccountPage() {
   }, [navigate, search.tab]);
 
   const activeTab: AccountTab = search.tab ?? "profile";
+  const approved = data.memberships.some((row) => row.status === "approved");
 
   return (
     <>
@@ -76,11 +77,15 @@ function AccountPage() {
 
       {activeTab === "profile" ? (
         <Card title={t("promotionProfile")}>
+          {approved ? (
+            <p className="-mt-2 mb-4 text-sm text-muted-foreground">{t("profileApprovedHint")}</p>
+          ) : null}
           <PartnerProfileForm
             defaultName={data.name}
             initialProfile={data.profile}
             submitLabel={tc("save")}
-            requireDetails={data.reviewRequired}
+            // Once approved nothing is under review: keep it editable without required fields.
+            requireDetails={data.reviewRequired && !approved}
             requireProof={false}
           />
         </Card>
