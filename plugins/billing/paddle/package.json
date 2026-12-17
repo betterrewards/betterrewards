@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@betterrewards/core": "workspace:*"
+    "@betterrewards/core": "workspace:*",
+    "@betterrewards/stripe": "workspace:*"
   }
 }
