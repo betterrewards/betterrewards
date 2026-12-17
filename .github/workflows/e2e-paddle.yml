@@ -1,0 +1,94 @@
+name: Paddle end-to-end
+
+# The Paddle Billing sandbox path (e2e/sandbox/paddle.spec.ts): catalog import, webhook endpoint
+# through the setup page, program/partner/click, a checkout transaction, then the interactive
+# hosted-checkout harness and API refund. Also runs the sandbox client checks
+# (e2e/api/paddle.sandbox.test.ts).
+#
+# Needs PADDLE_SANDBOX_API_KEY; without it the job is skipped with a notice. The hosted checkout
+# step is interactive (a human enters Paddle's test card) and is skipped in CI; the automated
+# setup/catalog/API checks run weekly on schedule and on demand. PADDLE_SANDBOX_CLIENT_TOKEN is
+# optional and only used by the local interactive harness.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly Monday 03:45 UTC to catch upstream Paddle API changes early.
+    - cron: "45 3 * * 1"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: paddle-e2e
+  cancel-in-progress: false
+
+jobs:
+  paddle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PADDLE_SANDBOX_API_KEY: ${{ secrets.PADDLE_SANDBOX_API_KEY }}
+      PADDLE_SANDBOX_CLIENT_TOKEN: ${{ secrets.PADDLE_SANDBOX_CLIENT_TOKEN }}
+    steps:
+      - name: Check for the Paddle sandbox key
+        id: key
+        run: |
+          if [ -z "$PADDLE_SANDBOX_API_KEY" ]; then
+            echo "::notice::PADDLE_SANDBOX_API_KEY is not set; skipping the Paddle end-to-end run."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          fetch-depth: 0
+      - id: gate
+        if: steps.key.outputs.present == 'true'
+        uses: ./.github/actions/daily-gate
+        with:
+          workflow: e2e-paddle.yml
+          # No daily schedule: the weekly cron does not match this value, so it always runs.
+          daily_cron: "15 16 * * *"
+          token: ${{ github.token }}
+          paths: |
+            apps/app/src/server/billing/**
+            packages/core/**
+            plugins/billing/paddle/**
+            plugins/billing/standard-webhooks/**
+            e2e/sandbox/paddle.*
+            e2e/app/paddle.spec.ts
+            e2e/api/paddle.sandbox.test.ts
+            e2e/support/**
+            e2e/fixtures.ts
+            e2e/playwright.config.ts
+            e2e/stack.sh
+            .github/workflows/e2e-paddle.yml
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.should_run == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.should_run == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.gate.outputs.should_run == 'true'
+      - uses: ./.github/actions/setup-playwright
+        if: steps.gate.outputs.should_run == 'true'
+      - name: Paddle sandbox API client
+        if: steps.gate.outputs.should_run == 'true'
+        run: pnpm test:sandbox paddle
+      - name: Paddle sandbox setup and catalog
+        if: steps.gate.outputs.should_run == 'true'
+        run: e2e/sandbox/paddle.sh
+      - name: Playwright report
+        if: steps.gate.outputs.should_run == 'true' && failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paddle-playwright-report
+          path: |
+            playwright-report/
+            test-results/e2e/
+          if-no-files-found: ignore
