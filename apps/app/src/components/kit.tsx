@@ -159,14 +159,25 @@ export function DailyBars(props: { data: { day: string; value: number }[] }) {
 
 type Point = { day: string; value: number };
 
-const axisDate = (day: string | undefined) => (day ? day.slice(5).replace("-", "/") : "");
+/** A `YYYY-MM-DD` day as a short date ("Dec 17", "12月17日"). */
+function axisDate(day: string | undefined, locale: string) {
+  if (!day) return "";
+  const date = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return day;
+  return new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
 
-function ChartAxis({ data }: { data: Point[] }) {
+function ChartAxis({ data }: { data: { day: string }[] }) {
+  const locale = useLocale();
   return (
-    <div className="mt-2 flex justify-between font-mono text-[10px] text-muted-foreground">
-      <span>{axisDate(data[0]?.day)}</span>
-      <span>{axisDate(data[Math.floor(data.length / 2)]?.day)}</span>
-      <span>{axisDate(data.at(-1)?.day)}</span>
+    <div className="mt-2 flex justify-between text-xs text-muted-foreground tabular-nums">
+      <span>{axisDate(data[0]?.day, locale)}</span>
+      <span>{axisDate(data[Math.floor(data.length / 2)]?.day, locale)}</span>
+      <span>{axisDate(data.at(-1)?.day, locale)}</span>
     </div>
   );
 }
@@ -303,6 +314,7 @@ export function ChartTabs<T extends string>(props: {
         <button
           key={option.key}
           type="button"
+          aria-pressed={props.value === option.key}
           onClick={() => props.onChange(option.key)}
           className={cn(
             "cursor-pointer rounded-full px-3 py-1 font-medium",
@@ -452,33 +464,75 @@ export function CopyField(props: { value: string; label?: string }) {
   );
 }
 
-/** Daily clicks as bars (visits darker), no chart library. */
-export function ClicksChart(props: { data: { day: string; clicks: number; visits: number }[] }) {
+/**
+ * Daily clicks as bars, no chart library: each bar is that day's visits (solid) with the
+ * remaining clicks (repeats and bots) stacked on top, over a scale and a date axis.
+ */
+export function ClicksChart(props: {
+  data: { day: string; clicks: number; visits: number }[];
+  label: string;
+  visitsLabel: string;
+  otherLabel: string;
+}) {
   const t = useTranslations("common");
+  const locale = useLocale();
   const max = Math.max(1, ...props.data.map((d) => d.clicks));
   if (props.data.every((day) => day.clicks === 0)) return <Empty>{t("noActivity")}</Empty>;
+  const hasOther = props.data.some((day) => day.clicks > day.visits);
   return (
-    <div className="flex h-32 items-end gap-1" role="img" aria-label="Daily clicks">
-      {props.data.map((day) => {
-        const above = day.clicks - day.visits;
-        return (
-          <div
-            key={day.day}
-            className="group relative flex h-full flex-1 flex-col justify-end"
-            title={`${day.day}: ${day.clicks} / ${day.visits}`}
-          >
-            {/* Rounded on whichever segment ends up on top, so every bar has the same cap. */}
-            <div
-              className={`w-full bg-chart-5/60 ${above > 0 ? "rounded-t-sm" : ""}`}
-              style={{ height: `${(above / max) * 100}%` }}
-            />
-            <div
-              className={`w-full bg-chart-1 ${above > 0 ? "" : "rounded-t-sm"}`}
-              style={{ height: `${(day.visits / max) * 100}%` }}
-            />
+    <div className="flex flex-1 flex-col">
+      <div className="grid flex-1 grid-cols-[auto_1fr] grid-rows-[1fr_auto] gap-x-2">
+        <div className="flex flex-col justify-between text-right text-xs text-muted-foreground tabular-nums">
+          <span>{max}</span>
+          <span>0</span>
+        </div>
+        <div
+          className="relative min-h-40 flex-1 border-b border-border"
+          role="img"
+          aria-label={props.label}
+        >
+          <div aria-hidden="true" className="absolute inset-x-0 top-0 border-t border-dashed" />
+          <div aria-hidden="true" className="absolute inset-x-0 top-1/2 border-t border-dashed" />
+          <div className="absolute inset-0 flex items-end gap-px sm:gap-1">
+            {props.data.map((day) => {
+              const above = day.clicks - day.visits;
+              return (
+                <div
+                  key={day.day}
+                  className="flex h-full flex-1 flex-col justify-end hover:opacity-80"
+                  title={`${axisDate(day.day, locale)}: ${props.visitsLabel} ${day.visits}${
+                    above > 0 ? `, ${props.otherLabel} ${above}` : ""
+                  }`}
+                >
+                  {/* Rounded on whichever segment ends up on top, so every bar has the same cap. */}
+                  <div
+                    className={`w-full bg-chart-5/60 ${above > 0 ? "rounded-t-sm" : ""}`}
+                    style={{ height: `${(above / max) * 100}%` }}
+                  />
+                  <div
+                    className={`w-full bg-chart-1 ${above > 0 ? "" : "rounded-t-sm"}`}
+                    style={{ height: `${(day.visits / max) * 100}%` }}
+                  />
+                </div>
+              );
+            })}
           </div>
-        );
-      })}
+        </div>
+        <span />
+        <ChartAxis data={props.data} />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="size-2.5 rounded-sm bg-chart-1" />
+          {props.visitsLabel}
+        </span>
+        {hasOther ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2.5 rounded-sm bg-chart-5/60" />
+            {props.otherLabel}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }

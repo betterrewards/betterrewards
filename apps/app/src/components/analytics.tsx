@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
   Card,
+  ChartTabs,
   ClicksChart,
   Empty,
   MoneyTotal,
@@ -118,15 +120,37 @@ function paidText(row: Counters, field: "revenue" | "commission", locale: string
   return row.money.map((money) => formatMoney(money[field], money.currency, locale)).join(" · ");
 }
 
-function Breakdown(props: {
-  title: string;
-  rows: (Counters & { id: string; name: string; programName?: string })[];
-}) {
+type BreakdownRow = Counters & { id: string; name: string; programName?: string };
+
+/**
+ * One table for the per-program and per-partner numbers. Owners switch between the two; with a
+ * single program only partners are worth listing, and partners only ever see their programs.
+ */
+function Breakdown(props: { byProgram: BreakdownRow[]; byPartner: BreakdownRow[] | null }) {
   const t = useTranslations("analytics");
   const locale = useLocale();
+  const canSwitch = props.byPartner !== null && props.byProgram.length > 1;
+  const [view, setView] = useState<"partner" | "program">("partner");
+  const showing = props.byPartner === null ? "program" : canSwitch ? view : "partner";
+  const rows = showing === "program" ? props.byProgram : (props.byPartner ?? []);
   return (
-    <Card title={props.title} className="mt-4">
-      {props.rows.length === 0 ? (
+    <Card
+      title={t(showing === "program" ? "byProgram" : "byPartner")}
+      className="mt-4"
+      actions={
+        canSwitch ? (
+          <ChartTabs
+            value={view}
+            onChange={setView}
+            options={[
+              { key: "partner", label: t("partners") },
+              { key: "program", label: t("programs") },
+            ]}
+          />
+        ) : null
+      }
+    >
+      {rows.length === 0 ? (
         <Empty>{t("noData")}</Empty>
       ) : (
         <Table>
@@ -143,7 +167,7 @@ function Breakdown(props: {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {props.rows.map((row) => (
+            {rows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell>
                   <div className="font-medium">{row.name}</div>
@@ -245,8 +269,13 @@ export function AnalyticsReport({
         />
       </div>
       <div className="mt-4 grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card title={t("dailyClicks")}>
-          <ClicksChart data={report.daily} />
+        <Card title={t("dailyClicks")} className="flex flex-col">
+          <ClicksChart
+            data={report.daily}
+            label={t("dailyClicks")}
+            visitsLabel={t("chartVisits")}
+            otherLabel={t("chartBots")}
+          />
         </Card>
         <Card title={t("referrers")}>
           {report.referrers.length === 0 ? (
@@ -275,8 +304,7 @@ export function AnalyticsReport({
           </ul>
         </Card>
       ) : null}
-      <Breakdown title={t("byProgram")} rows={report.byProgram} />
-      {showPartners ? <Breakdown title={t("byPartner")} rows={report.byPartner} /> : null}
+      <Breakdown byProgram={report.byProgram} byPartner={showPartners ? report.byPartner : null} />
     </>
   );
 }

@@ -593,6 +593,9 @@ describe("program lifecycle, codes and insights", () => {
     expect(audit.types).toContain("partner.created");
     expect(audit.events.every((event) => event.type === "program.created")).toBe(true);
     expect(audit.events[0]?.actorEmail).toBe("owner@example.com");
+    expect(audit.events[0]?.subjectName).toBe("Stats");
+    const partnerAudit = await listAuditEvents(db, { type: "partner.created" });
+    expect(partnerAudit.events.find((event) => event.subjectId === a.id)?.subjectName).toBeTruthy();
     expect(await db.$count(auditEvents)).toBeGreaterThan(0);
 
     const steps = await adminChecklist(db);

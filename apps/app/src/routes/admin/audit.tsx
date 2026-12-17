@@ -1,16 +1,9 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { AdminSettingsTabs } from "~/components/admin-sub-nav";
 import { Card, Empty, FilterBar, filterSelectClass, PageHeader } from "~/components/kit";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "~/components/ui/table";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import { getAuditLogFn } from "~/server/fns/admin";
 
@@ -21,10 +14,77 @@ export const Route = createFileRoute("/admin/audit")({
   component: AuditPage,
 });
 
+type AuditEvent = Awaited<ReturnType<typeof getAuditLogFn>>["events"][number];
+
+/** "billing_provider.platforms_updated" → "Billing provider platforms updated". */
+function humanize(type: string) {
+  const text = type.replace(/[._]+/g, " ").trim();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The recorded data, indented, or nothing when there is none worth showing. */
+function prettyData(data: string | null) {
+  if (!data || data === "null" || data === "{}") return null;
+  try {
+    return JSON.stringify(JSON.parse(data), null, 2);
+  } catch {
+    return data;
+  }
+}
+
+function useEventLabel() {
+  const t = useTranslations("audit");
+  return (type: string) => {
+    const key = `events.${type}`;
+    return t.has(key) ? t(key) : humanize(type);
+  };
+}
+
+/** What the event touched: a partner links to its page, a program to the programs list. */
+function Subject({ event }: { event: AuditEvent }): ReactNode {
+  if (!event.subjectType) return null;
+  const name = event.subjectName;
+  if (event.subjectType === "partner" && name && event.subjectId) {
+    return (
+      <Link
+        to="/admin/partners/$id"
+        params={{ id: event.subjectId }}
+        className="underline underline-offset-4"
+      >
+        {name}
+      </Link>
+    );
+  }
+  if (event.subjectType === "program" && name) {
+    return (
+      <Link to="/admin/programs" className="underline underline-offset-4">
+        {name}
+      </Link>
+    );
+  }
+  if (name) return <span>{name}</span>;
+  if (event.subjectType === "settings") return null;
+  // The label already says which kind of provider; the id is its name ("revenuecat", "paypal").
+  if (
+    (event.subjectType === "billing_provider" || event.subjectType === "payout_provider") &&
+    event.subjectId
+  ) {
+    return <span className="text-muted-foreground">{event.subjectId}</span>;
+  }
+  // Anything else (a payout, a provider, a deleted partner) by its kind and id.
+  return (
+    <span className="font-mono text-xs text-muted-foreground" title={event.subjectId ?? undefined}>
+      {humanize(event.subjectType)}
+      {event.subjectId ? ` · ${event.subjectId}` : ""}
+    </span>
+  );
+}
+
 function AuditPage() {
   const t = useTranslations("audit");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
+  const label = useEventLabel();
   const { events, types } = Route.useLoaderData();
   const { type } = Route.useLoaderDeps();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -42,7 +102,7 @@ function AuditPage() {
           <option value="">{t("allEvents")}</option>
           {types.map((value) => (
             <option key={value} value={value}>
-              {value}
+              {label(value)}
             </option>
           ))}
         </select>
@@ -51,37 +111,45 @@ function AuditPage() {
         {events.length === 0 ? (
           <Empty>{t("empty")}</Empty>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("when")}</TableHead>
-                <TableHead>{t("event")}</TableHead>
-                <TableHead>{t("actor")}</TableHead>
-                <TableHead>{t("subject")}</TableHead>
-                <TableHead>{t("details")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {events.map((event) => (
-                <TableRow key={event.id}>
-                  <TableCell className="whitespace-nowrap">
+          <ul className="m-0 grid list-none divide-y p-0">
+            {events.map((event) => {
+              const details = prettyData(event.data);
+              return (
+                <li
+                  key={event.id}
+                  className="grid gap-x-6 gap-y-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[1fr_auto]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+                      <span className="font-medium">{label(event.type)}</span>
+                      <Subject event={event} />
+                    </div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      {event.actorEmail ?? t("system")}
+                      <span className="sm:hidden">
+                        {" · "}
+                        {formatDateTime(event.createdAt, locale, timeZone)}
+                      </span>
+                    </div>
+                    {details ? (
+                      <details className="mt-1 text-xs">
+                        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                          {t("showDetails")}
+                          <span className="ml-2 font-mono">{event.type}</span>
+                        </summary>
+                        <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-all">
+                          {details}
+                        </pre>
+                      </details>
+                    ) : null}
+                  </div>
+                  <div className="hidden text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums sm:block">
                     {formatDateTime(event.createdAt, locale, timeZone)}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">{event.type}</TableCell>
-                  <TableCell className="text-xs">{event.actorEmail ?? t("system")}</TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {event.subjectType ? `${event.subjectType}:${event.subjectId ?? ""}` : "—"}
-                  </TableCell>
-                  <TableCell
-                    className="max-w-xs truncate font-mono text-xs"
-                    title={event.data ?? ""}
-                  >
-                    {event.data ?? "—"}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </Card>
     </>
