@@ -1,5 +1,5 @@
 import type { BillingProvider } from "@betterrewards/protocol";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database, Transaction as Tx } from "../db/index";
 import { billingEvents, clicks, referrals } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
@@ -190,6 +190,27 @@ export type CanonicalBillingEvent =
       endedAt: Date;
       extraOutcome?: Record<string, unknown>;
     };
+
+/**
+ * Refunds and disputes a restoring event (a dispute won, a refund that failed) already named:
+ * providers do not order deliveries, so the restore can be recorded before what it restores.
+ * Such a refund or dispute is then never applied. Restores record the id they name as
+ * `restoresTransactionId` in their outcome.
+ */
+async function restoredTransactionIds(
+  tx: Tx,
+  provider: BillingProviderName,
+  transactionIds: readonly (string | null)[],
+): Promise<Set<string>> {
+  const ids = [...new Set(transactionIds.filter((id): id is string => Boolean(id)))];
+  if (ids.length === 0) return new Set();
+  const restoresId = sql<string>`${billingEvents.outcome}->>'restoresTransactionId'`;
+  const rows = await tx
+    .select({ id: restoresId })
+    .from(billingEvents)
+    .where(and(eq(billingEvents.provider, provider), inArray(restoresId, ids)));
+  return new Set(rows.map((row) => row.id));
+}
 
 /** Reverses (or voids, while pending) the earning for a refunded payment, if it is recorded. */
 async function reverseEarning(
@@ -528,12 +549,22 @@ export async function applyCanonicalBillingEvent(input: {
         referralId: earning.referralId,
       };
     });
-    return { ...outcome, ...event.extraOutcome };
+    return {
+      ...outcome,
+      // Read by `restoredTransactionIds`: a refund or dispute with this id arriving later
+      // (out of order) is not applied.
+      ...(event.match?.transactionId ? { restoresTransactionId: event.match.transactionId } : {}),
+      ...event.extraOutcome,
+    };
   }
 
   if (event.kind === "transaction.refunded") {
-    const outcome = await input.db.transaction(async (tx) => {
+    const outcome = await input.db.transaction(async (tx): Promise<CanonicalOutcome> => {
       await lockPayment(tx, event.paymentKey);
+      const transactionId = event.transactionId ?? null;
+      if ((await restoredTransactionIds(tx, event.provider, [transactionId])).size > 0) {
+        return { result: "skipped", reason: "already_restored" };
+      }
       // A refund delivered before its payment stays recorded with the event
       // (`refunded_payment_key`) and is applied when the payment's earning is.
       return (
@@ -548,10 +579,13 @@ export async function applyCanonicalBillingEvent(input: {
       );
     });
     if (outcome.result === "reversed" && typeof outcome.entryId === "string") {
-      // App stores have refunds, not disputes.
       await input.jobs.send(
         QUEUES.notification,
-        { type: "commission_reversed", entryId: outcome.entryId, reason: "refund" },
+        {
+          type: "commission_reversed",
+          entryId: outcome.entryId,
+          reason: event.reason === "dispute" ? "dispute" : "refund",
+        },
         { singletonKey: `reversed:${outcome.entryId}` },
       );
     }
@@ -643,6 +677,7 @@ export async function applyCanonicalBillingEvent(input: {
     const priorRefunds = await tx
       .select({
         id: billingEvents.id,
+        transactionId: billingEvents.transactionId,
         reason: billingEvents.refundReason,
         amountMinor: billingEvents.refundAmountMinor,
         reversible: billingEvents.refundReversible,
@@ -650,8 +685,14 @@ export async function applyCanonicalBillingEvent(input: {
       .from(billingEvents)
       .where(and(inArray(billingEvents.refundedPaymentKey, samePaymentKeys(event.paymentKey))))
       .orderBy(asc(billingEvents.receivedAt));
+    const restored = await restoredTransactionIds(
+      tx,
+      event.provider,
+      priorRefunds.map((refund) => refund.transactionId),
+    );
     let refunded: CanonicalOutcome | null = null;
     for (const refund of priorRefunds) {
+      if (refund.transactionId && restored.has(refund.transactionId)) continue;
       const reversal = await reverseEarning(tx, {
         paymentKey: event.paymentKey,
         reason: refund.reason ?? "refund",

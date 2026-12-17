@@ -928,6 +928,25 @@ describe("Paddle billing end-to-end", () => {
     expect(await ledgerFor("ctm_jpy_1")).toEqual(["earning 1800 pending"]);
   });
 
+  it("earns on what was charged when customer credit paid part of the transaction", async () => {
+    const { clickId } = await seedPartner();
+    const event = paymentEvent({
+      transactionId: "txn_credit_1",
+      customerId: "ctm_credit_1",
+      customData: { betterrewards_referral: clickId },
+      lines: [{ productId: "pro_fixture_a", subtotal: 5000, tax: 0 }],
+    });
+    // 2000 of the 5000 total came from the customer's credit balance.
+    event.data.details.totals.credit = "2000";
+    event.data.details.totals.grand_total = "3000";
+    await sendOk(event);
+    const [earning] = await db
+      .select()
+      .from(commissionEntries)
+      .where(eq(commissionEntries.paymentKey, "paddle:txn_credit_1"));
+    expect(earning).toMatchObject({ amount: 600, commissionableRevenue: 3000 });
+  });
+
   it("16. earns only on eligible product lines and counts a null product", async () => {
     const { clickId } = await seedPartner({ program: { webProductIds: ["pro_elig_a"] } });
     await sendOk(

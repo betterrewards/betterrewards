@@ -124,6 +124,28 @@ function transactionAmounts(transaction: PaddleTransaction): ParsedTransactionAm
     totals?.tax !== undefined
       ? taxFromTotals
       : (lineItems ?? []).reduce((sum, line) => sum + line.taxMinor, 0);
+  // Customer credit (from an earlier downgrade or adjustment) can pay part of a transaction:
+  // `grand_total` is what was charged. Scale to it, as Stripe scales an invoice to `amount_paid`.
+  const grandTotal =
+    totals?.grand_total === undefined ? null : paddleAmountToMinor(totals.grand_total);
+  if (grandTotal !== null && grandTotal >= 0 && grandTotal < amountMinor && amountMinor > 0) {
+    const scale = (value: number) => Math.floor((value * grandTotal) / amountMinor);
+    const scaledTax = scale(taxMinor);
+    return {
+      amountMinor: grandTotal,
+      taxMinor: scaledTax,
+      netMinor: grandTotal - scaledTax,
+      ...(lineItems
+        ? {
+            lineItems: lineItems.map((line) => ({
+              ...line,
+              amountMinor: scale(line.amountMinor),
+              taxMinor: scale(line.taxMinor),
+            })),
+          }
+        : {}),
+    };
+  }
   return {
     amountMinor,
     taxMinor,

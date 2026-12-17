@@ -69,6 +69,26 @@ const refund = (
   ...(input.reversible ? { reversible: true } : {}),
 });
 
+/** A won dispute (restores what the dispute with this id reversed). */
+const won = (ctx: ScenarioCtx, eventId: string, disputeId: string): CanonicalBillingEvent => ({
+  kind: "transaction.refund_reversed",
+  provider: "paddle",
+  eventId,
+  eventType: "dispute.won",
+  environment: "Sandbox",
+  transactionId: disputeId,
+  paymentKey: ctx.paymentKey,
+  match: { transactionId: disputeId },
+});
+
+/** A dispute opened: reverses the payment, reversibly. */
+const opened = (ctx: ScenarioCtx, eventId: string, disputeId: string) =>
+  refund(ctx.paymentKey, eventId, {
+    reason: "dispute",
+    transactionId: disputeId,
+    reversible: true,
+  });
+
 describe("canonical pipeline extensions for web providers", () => {
   let db: Database;
   let drop: () => Promise<void>;
@@ -268,6 +288,38 @@ describe("canonical pipeline extensions for web providers", () => {
         "reversal -200 pending",
         "reversal -800 void refund_reversed",
       ]),
+    );
+  });
+
+  it("a won dispute delivered before its opening keeps the commission", async () => {
+    // After the payment: won, then opened.
+    const paid = await scenario();
+    await apply(payment(paid, "paddle:evt_ooo_pay"));
+    expect((await apply(won(paid, "paddle:evt_ooo_won", "dp_ooo"))).outcome).toMatchObject({
+      result: "skipped",
+      reason: "nothing_to_restore",
+      restoresTransactionId: "dp_ooo",
+    });
+    expect((await apply(opened(paid, "paddle:evt_ooo_open", "dp_ooo"))).outcome).toMatchObject({
+      result: "skipped",
+      reason: "already_restored",
+    });
+    expect(await ledgerFor(paid.paymentKey)).toEqual(["earning 1000 pending"]);
+
+    // Before the payment: opened, won, then the payment.
+    const early = await scenario();
+    await apply(opened(early, "paddle:evt_early_open", "dp_early"));
+    await apply(won(early, "paddle:evt_early_won", "dp_early"));
+    expect((await apply(payment(early, "paddle:evt_early_pay"))).outcome).toMatchObject({
+      result: "earned",
+    });
+    expect(await ledgerFor(early.paymentKey)).toEqual(["earning 1000 pending"]);
+    // A dispute notifies the partner as a dispute, not a refund.
+    const disputed = await scenario();
+    await apply(payment(disputed, "paddle:evt_notify_pay"));
+    await apply(opened(disputed, "paddle:evt_notify_open", "dp_notify"));
+    expect(sent.map((job) => job.data)).toContainEqual(
+      expect.objectContaining({ type: "commission_reversed", reason: "dispute" }),
     );
   });
 
