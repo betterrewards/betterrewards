@@ -1,4 +1,4 @@
-import { notInArray, sql } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import type { Database } from "../../../db/index";
 import { webPrices, webProducts } from "../../../db/schema/index";
 import { recordAudit } from "../../../services/audit";
@@ -16,10 +16,20 @@ export async function importCatalog(
     for (const product of catalog) {
       await tx
         .insert(webProducts)
-        .values({ id: product.id, name: product.name, active: product.active })
+        .values({
+          id: product.id,
+          provider: "stripe",
+          name: product.name,
+          active: product.active,
+        })
         .onConflictDoUpdate({
           target: webProducts.id,
-          set: { name: product.name, active: product.active, importedAt: sql`now()` },
+          set: {
+            provider: "stripe",
+            name: product.name,
+            active: product.active,
+            importedAt: sql`now()`,
+          },
         });
       for (const price of product.prices) {
         const values = {
@@ -42,7 +52,10 @@ export async function importCatalog(
     }
     const ids = catalog.map((product) => product.id);
     if (ids.length > 0) {
-      await tx.update(webProducts).set({ active: false }).where(notInArray(webProducts.id, ids));
+      await tx
+        .update(webProducts)
+        .set({ active: false })
+        .where(and(eq(webProducts.provider, "stripe"), notInArray(webProducts.id, ids)));
     }
     await recordAudit(tx, {
       type: "stripe.catalog_imported",

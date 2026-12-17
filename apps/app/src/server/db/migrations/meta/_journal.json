@@ -295,6 +295,13 @@
       "when": 1797415323972,
       "tag": "0041_referred_users",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797469109801,
+      "tag": "0042_web_billing_foundation",
+      "breakpoints": true
     }
   ]
 }
