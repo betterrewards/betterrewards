@@ -196,7 +196,7 @@ export function GooglePlayConnect({
               <summary className="cursor-pointer text-xs text-muted-foreground">
                 {t("setupShowScript")}
               </summary>
-              <pre className="mt-2 max-h-64 overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
+              <pre className="mt-2 max-h-64 w-0 min-w-full overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
                 {script}
               </pre>
               <p className="mt-2 text-xs text-muted-foreground">
@@ -369,7 +369,7 @@ export function GooglePlayConnect({
       {!compact ? (
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("billing")}</p>
-          <pre className="overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs">
+          <pre className="w-0 min-w-full overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs">
             {PLAY_BILLING_SNIPPET}
           </pre>
         </div>

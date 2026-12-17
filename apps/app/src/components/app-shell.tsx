@@ -75,8 +75,8 @@ export function AppShell(props: {
     <div className="halftone min-h-screen bg-sidebar md:flex">
       <aside className="flex flex-none flex-col gap-4 px-3.5 pt-5 pb-3 text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-[241px] md:gap-[22px] md:overflow-y-auto md:pb-5">
         <div className="flex items-center justify-between gap-2 px-2.5 pt-1">
-          <Link to="/" className="min-w-0 font-display text-[25px] leading-none">
-            <BrandMark />
+          <Link to="/" className="flex min-w-0 flex-1 font-display">
+            <BrandMark fit />
           </Link>
           <span className="flex-none rounded-full border border-sidebar-foreground/40 px-2 py-1 font-mono text-[10px] leading-none tracking-[0.12em] uppercase md:hidden">
             {props.role}

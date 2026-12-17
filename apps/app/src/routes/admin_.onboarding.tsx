@@ -583,7 +583,7 @@ function AdminOnboardingPage() {
         <Card title={t("brand.title")}>
           <p className="mb-4 text-sm text-muted-foreground">{t("brand.description")}</p>
           <form
-            className="grid gap-4"
+            className="grid grid-cols-[minmax(0,1fr)] gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               void run(
@@ -655,7 +655,7 @@ function AdminOnboardingPage() {
                 onChange={(event) => setAbout(event.target.value)}
               />
             </Field>
-            <div className="flex items-center justify-between gap-2 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <span className="text-xs text-muted-foreground">{t("requiredNotice")}</span>
               <Button type="submit" disabled={pending}>
                 {t("saveAndContinue")}
@@ -872,7 +872,7 @@ function AdminOnboardingPage() {
             </p>
           ) : null}
 
-          <div className="mt-4 flex items-center justify-between gap-2 border-t pt-4">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
             <Button type="button" variant="outline" onClick={() => goTo("program")}>
               {t("back")}
             </Button>
@@ -905,7 +905,7 @@ function AdminOnboardingPage() {
             </div>
           ) : null}
           <form
-            className="grid gap-4"
+            className="grid grid-cols-[minmax(0,1fr)] gap-4"
             onSubmit={(event) => {
               event.preventDefault();
               if (primaryProgram) {
@@ -1271,11 +1271,11 @@ function AdminOnboardingPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
               <Button type="button" variant="outline" onClick={() => goTo("brand")}>
                 {t("back")}
               </Button>
-              <div className="flex items-center gap-3">
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
                 <span className="text-xs text-muted-foreground">{t("requiredNotice")}</span>
                 <Button type="submit" disabled={pending}>
                   {primaryProgram ? t("program.saveAndContinue") : t("program.createAndContinue")}
