@@ -2,7 +2,7 @@ import {
   StandardWebhookVerificationError,
   verifyStandardWebhook,
   type StandardWebhookHeaders,
-} from "./standard-webhooks.js";
+} from "@betterrewards/standard-webhooks";
 
 /**
  * Polar signs webhooks with Standard Webhooks (https://polar.sh/docs/integrate/webhooks/delivery):

@@ -29,8 +29,8 @@ account, as Stripe's do). Every call uses the test base `https://test.dodopaymen
 
 `e2e/sandbox/dodo.sh` builds the image, starts the compose stack (`br-e2e-dodo`), opens a
 Cloudflare quick tunnel (`cloudflared tunnel --url`, run in Docker like the Stripe CLI), points
-the app's `APP_URL` at it, runs `dodo.spec.ts` (Playwright project `dodo`, local config
-`e2e/sandbox/dodo.playwright.config.ts`), prints logs on failure and removes everything.
+the app's `APP_URL` at it, runs `dodo.spec.ts` (Playwright project `dodo` in
+`e2e/playwright.config.ts`), prints logs on failure and removes everything.
 
 ```sh
 pnpm exec playwright install chromium   # once

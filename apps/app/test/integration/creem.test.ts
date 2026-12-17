@@ -1513,10 +1513,10 @@ describe("Creem billing end-to-end", () => {
         code: "managed_by_environment",
       });
 
-      // No configured key: the shared skeleton contract reports not_implemented.
+      // No configured key: testing the connection says so.
       await connector.admin.disconnect?.(baseDeps, "usr_owner");
       await expect(connector.admin.test?.(baseDeps)).rejects.toMatchObject({
-        code: "not_implemented",
+        code: "not_configured",
       });
     } finally {
       spy.mockRestore();

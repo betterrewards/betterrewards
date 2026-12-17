@@ -205,8 +205,7 @@ export async function testCreemConnection(
 ): Promise<{ ok: true; mode: CreemMode }> {
   const credentials = await creemCredentials.read(deps.db, deps.env);
   if (!credentials.apiKey) {
-    // The shared skeleton contract: an unconfigured provider reports not_implemented.
-    throw new ServiceError("not_implemented", "Connect Creem before testing the connection", 501);
+    throw new ServiceError("not_configured", "No Creem API key is configured", 400);
   }
   const mode = creemEffectiveMode(credentials);
   const client = createCreemClient({

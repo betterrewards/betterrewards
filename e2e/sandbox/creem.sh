@@ -66,5 +66,4 @@ if [ -n "${RECORD_FIXTURE:-}" ]; then
 fi
 
 echo "== running the Creem suite"
-"$STACK_ROOT/node_modules/.bin/playwright" test \
-  --config "$STACK_ROOT/e2e/sandbox/creem.config.ts" "$@"
+stack_playwright creem "$@"

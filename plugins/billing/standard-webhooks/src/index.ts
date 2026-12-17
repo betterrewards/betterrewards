@@ -43,6 +43,12 @@ export type VerifyStandardWebhookInput = {
 
 const DEFAULT_TOLERANCE_SECONDS = 5 * 60;
 
+/**
+ * Bytes backed by a plain ArrayBuffer: what WebCrypto's `BufferSource` accepts under the DOM lib
+ * (a view over `ArrayBufferLike` may be a SharedArrayBuffer and is refused there).
+ */
+type Bytes = Uint8Array<ArrayBuffer>;
+
 function readHeader(headers: StandardWebhookHeaders, name: string): string | null {
   if (headers instanceof Headers) {
     const value = headers.get(name);
@@ -55,7 +61,7 @@ function readHeader(headers: StandardWebhookHeaders, name: string): string | nul
   return null;
 }
 
-function decodeBase64(value: string): Uint8Array | null {
+function decodeBase64(value: string): Bytes | null {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)) return null;
   const withoutPadding = normalized.replace(/=+$/, "");
@@ -72,7 +78,7 @@ function decodeBase64(value: string): Uint8Array | null {
   }
 }
 
-function secretKeyBytes(secret: string, encoding: StandardWebhookSecretEncoding): Uint8Array {
+function secretKeyBytes(secret: string, encoding: StandardWebhookSecretEncoding): Bytes {
   if (encoding === "utf8") {
     if (secret.length === 0) {
       throw new StandardWebhookVerificationError("invalid_secret", "Webhook secret is empty");
@@ -93,11 +99,12 @@ function secretKeyBytes(secret: string, encoding: StandardWebhookSecretEncoding)
   return bytes;
 }
 
-function bodyBytes(body: string | Uint8Array): Uint8Array {
-  return typeof body === "string" ? new TextEncoder().encode(body) : body;
+function bodyBytes(body: string | Uint8Array): Bytes {
+  // A copy, so the bytes sit in a plain ArrayBuffer whatever buffer the caller's view uses.
+  return typeof body === "string" ? new TextEncoder().encode(body) : new Uint8Array(body);
 }
 
-function signingContent(id: string, timestamp: string, body: Uint8Array): Uint8Array {
+function signingContent(id: string, timestamp: string, body: Bytes): Bytes {
   const prefix = new TextEncoder().encode(`${id}.${timestamp}.`);
   const content = new Uint8Array(prefix.length + body.length);
   content.set(prefix, 0);
@@ -105,7 +112,7 @@ function signingContent(id: string, timestamp: string, body: Uint8Array): Uint8A
   return content;
 }
 
-async function hmacSha256(key: Uint8Array, content: Uint8Array): Promise<Uint8Array> {
+async function hmacSha256(key: Bytes, content: Bytes): Promise<Bytes> {
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
     key,

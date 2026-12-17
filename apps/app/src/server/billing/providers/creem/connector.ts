@@ -72,7 +72,7 @@ export const creemConnector = {
       return buildWebBillingView({
         webhookUrl: billingWebhookUrl(appUrl, "creem"),
         credentials: { ...credentials, mode: creemEffectiveMode(credentials) },
-        requiredEvents: credentials.apiKey ? [...CREEM_REQUIRED_EVENTS] : [],
+        requiredEvents: [...CREEM_REQUIRED_EVENTS],
         catalog,
         lastEventAt,
         connected,

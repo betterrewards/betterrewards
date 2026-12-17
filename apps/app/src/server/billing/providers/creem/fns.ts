@@ -34,7 +34,7 @@ export const importCreemCatalogFn = createServerFn({ method: "POST" }).handler(a
   const ctx = getContext();
   const credentials = await creemCredentials.read(ctx.db, ctx.env);
   if (!credentials.apiKey) {
-    throw new ServiceError("not_implemented", "Connect Creem first", 501);
+    throw new ServiceError("not_configured", "No Creem API key is configured", 400);
   }
   const client = createCreemClient({
     apiKey: credentials.apiKey,

@@ -22,7 +22,9 @@ const PROVIDERS: {
   { provider: "dodo", apiKeyEnv: "DODO_API_KEY", webhookEnv: "DODO_WEBHOOK_SECRET" },
 ];
 
-describe("web billing provider skeletons", () => {
+// The contract every web provider shares through `web/credentials` and `web/view`; each provider's
+// own suite (`<provider>.test.ts`) covers its API, setup and webhooks.
+describe("web billing providers: shared setup contract", () => {
   let db: Database;
   let drop: () => Promise<void>;
 
@@ -40,7 +42,7 @@ describe("web billing provider skeletons", () => {
   });
 
   for (const { provider, apiKeyEnv, webhookEnv } of PROVIDERS) {
-    it(`${provider}: saves credentials, renders its view and refuses environment-managed edits`, async () => {
+    it(`${provider}: starts disconnected, takes environment credentials and refuses edits to them`, async () => {
       const connector = billingConnector(provider);
       const env = { AUTH_SECRET } as BillingConnectorEnv;
       const baseDeps = {
@@ -51,82 +53,47 @@ describe("web billing provider skeletons", () => {
         canEdit: true,
       };
 
-      await expect(connector.connection(db, null)).resolves.toEqual({
+      await expect(connector.connection(db, null)).resolves.toMatchObject({
         connected: false,
         verified: false,
-        mode: "sandbox",
       });
       expect(await connector.events.list(db, 5)).toEqual([]);
+      expect(connector.webhook).toBeDefined();
+      expect(typeof connector.promotionCodes).toBe("function");
 
-      const offline = await connector.admin.view(baseDeps);
-      // Once a provider's real implementation lands (Phase 1) it publishes its required events
-      // and is covered by that provider's own integration suite instead of these skeleton checks.
-      const requiredEvents = "requiredEvents" in offline ? offline.requiredEvents : null;
-      if (Array.isArray(requiredEvents) && requiredEvents.length > 0) return;
-      expect(offline).toMatchObject({
+      expect(await connector.admin.view(baseDeps)).toMatchObject({
         connected: false,
         verified: false,
-        mode: "sandbox",
         source: "none",
         apiKeyConfigured: false,
         webhookSecretConfigured: false,
         webhookUrl: `https://rewards.example.com/api/webhooks/billing/${provider}`,
-        webhookEndpointManaged: false,
-        requiredEvents: [],
         catalog: [],
         lastEventAt: null,
       });
 
-      const save = connector.admin.save;
-      if (!save) throw new Error(`${provider} has no save action`);
-      await save.run(
-        baseDeps,
-        {
-          apiKey: `${provider}_api_key_1234`,
-          webhookSecret: `${provider}_webhook_secret`,
-          mode: "live",
-        },
-        "usr_owner",
-      );
-      const conn = await connector.connection(db, env);
-      expect(conn).toMatchObject({ connected: false, verified: false, mode: "live" });
-      const saved = await connector.admin.view(baseDeps);
-      expect(saved).toMatchObject({
-        source: "database",
-        apiKeyConfigured: true,
-        webhookSecretConfigured: true,
-        mode: "live",
-      });
-      expect(JSON.stringify(saved)).not.toContain(`${provider}_api_key_1234`);
-      expect(JSON.stringify(saved)).not.toContain(`${provider}_webhook_secret`);
-
-      // environment-managed credentials override and refuse edits/removal
+      // Environment-managed credentials override the database and refuse edits and removal.
       const managedEnv = {
         AUTH_SECRET,
         [apiKeyEnv]: "env_key_9999",
-        [webhookEnv]: "env_secret",
+        [webhookEnv]: "env_secret_value",
       } as BillingConnectorEnv;
       const managedDeps = { ...baseDeps, env: managedEnv };
-      expect(await connector.admin.view(managedDeps)).toMatchObject({
+      const managed = await connector.admin.view(managedDeps);
+      expect(managed).toMatchObject({
         source: "environment",
         apiKeyConfigured: true,
         webhookSecretConfigured: true,
       });
+      expect(JSON.stringify(managed)).not.toContain("env_key_9999");
+      expect(JSON.stringify(managed)).not.toContain("env_secret_value");
+      const save = connector.admin.save;
+      if (!save) throw new Error(`${provider} has no save action`);
       await expect(save.run(managedDeps, { apiKey: "new_key" }, "usr_owner")).rejects.toMatchObject(
         { code: "managed_by_environment" },
       );
       await expect(connector.admin.disconnect?.(managedDeps, "usr_owner")).rejects.toMatchObject({
         code: "managed_by_environment",
-      });
-
-      await connector.admin.disconnect?.(baseDeps, "usr_owner");
-      expect(await connector.admin.view(baseDeps)).toMatchObject({
-        source: "none",
-        apiKeyConfigured: false,
-        webhookSecretConfigured: false,
-      });
-      await expect(connector.admin.test?.(baseDeps)).rejects.toMatchObject({
-        code: "not_implemented",
       });
       expect(await db.$count(billingProviderConfigs)).toBe(0);
     });
