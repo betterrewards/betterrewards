@@ -2,7 +2,11 @@ import type { BillingProvider } from "@betterrewards/protocol";
 import type { z } from "zod";
 import type { ProviderEnvOf } from "../env-fields";
 import { appStoreEnvShape } from "./providers/app-store/env";
+import { creemEnvShape } from "./providers/creem/env";
+import { dodoEnvShape } from "./providers/dodo/env";
 import { googlePlayEnvShape } from "./providers/google-play/env";
+import { paddleEnvShape } from "./providers/paddle/env";
+import { polarEnvShape } from "./providers/polar/env";
 import { revenueCatEnvShape } from "./providers/revenuecat/env";
 import { stripeEnvShape } from "./providers/stripe/env";
 
@@ -11,6 +15,10 @@ import { stripeEnvShape } from "./providers/stripe/env";
 
 const BILLING_ENV_SHAPES = {
   stripe: stripeEnvShape,
+  paddle: paddleEnvShape,
+  polar: polarEnvShape,
+  creem: creemEnvShape,
+  dodo: dodoEnvShape,
   app_store: appStoreEnvShape,
   google_play: googlePlayEnvShape,
   revenuecat: revenueCatEnvShape,
@@ -18,6 +26,10 @@ const BILLING_ENV_SHAPES = {
 
 export const billingProviderEnvShape = {
   ...BILLING_ENV_SHAPES.stripe,
+  ...BILLING_ENV_SHAPES.paddle,
+  ...BILLING_ENV_SHAPES.polar,
+  ...BILLING_ENV_SHAPES.creem,
+  ...BILLING_ENV_SHAPES.dodo,
   ...BILLING_ENV_SHAPES.app_store,
   ...BILLING_ENV_SHAPES.google_play,
   ...BILLING_ENV_SHAPES.revenuecat,

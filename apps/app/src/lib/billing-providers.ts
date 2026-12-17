@@ -25,7 +25,15 @@ export type BillingProviderInfo<P extends BillingProvider = BillingProvider> = {
   /** The app store this provider is, for that platform's apps (null: not a store). */
   appStore: "ios" | "android" | null;
   /** The provider's setup page in the admin. */
-  adminPath: "/admin/stripe" | "/admin/app-store" | "/admin/google-play" | "/admin/revenuecat";
+  adminPath:
+    | "/admin/stripe"
+    | "/admin/paddle"
+    | "/admin/polar"
+    | "/admin/creem"
+    | "/admin/dodo"
+    | "/admin/app-store"
+    | "/admin/google-play"
+    | "/admin/revenuecat";
   docsUrl: string;
 };
 
@@ -39,6 +47,46 @@ const PROVIDERS: { readonly [P in BillingProvider]: BillingProviderInfo<P> } = {
     appStore: null,
     adminPath: "/admin/stripe",
     docsUrl: DOCS.stripeGuide,
+  },
+  paddle: {
+    id: "paddle",
+    label: "Paddle",
+    shortLabel: "Paddle",
+    tracking: "web",
+    defaultPlatforms: ["web"],
+    appStore: null,
+    adminPath: "/admin/paddle",
+    docsUrl: DOCS.paddleGuide,
+  },
+  polar: {
+    id: "polar",
+    label: "Polar",
+    shortLabel: "Polar",
+    tracking: "web",
+    defaultPlatforms: ["web"],
+    appStore: null,
+    adminPath: "/admin/polar",
+    docsUrl: DOCS.polarGuide,
+  },
+  creem: {
+    id: "creem",
+    label: "Creem",
+    shortLabel: "Creem",
+    tracking: "web",
+    defaultPlatforms: ["web"],
+    appStore: null,
+    adminPath: "/admin/creem",
+    docsUrl: DOCS.creemGuide,
+  },
+  dodo: {
+    id: "dodo",
+    label: "Dodo Payments",
+    shortLabel: "Dodo Payments",
+    tracking: "web",
+    defaultPlatforms: ["web"],
+    appStore: null,
+    adminPath: "/admin/dodo",
+    docsUrl: DOCS.dodoGuide,
   },
   app_store: {
     id: "app_store",
@@ -86,6 +134,10 @@ export const APP_BILLING_PROVIDERS: BillingProvider[] = BILLING_PROVIDERS.filter
  */
 export const BILLING_PROVIDER_PREFERENCE = [
   "stripe",
+  "paddle",
+  "polar",
+  "creem",
+  "dodo",
   "revenuecat",
   "app_store",
   "google_play",
@@ -107,6 +159,10 @@ export function perBillingProvider<T>(
 ): Record<BillingProvider, T> {
   return {
     stripe: fn("stripe"),
+    paddle: fn("paddle"),
+    polar: fn("polar"),
+    creem: fn("creem"),
+    dodo: fn("dodo"),
     app_store: fn("app_store"),
     google_play: fn("google_play"),
     revenuecat: fn("revenuecat"),

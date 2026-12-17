@@ -117,7 +117,16 @@ export const upsertProductSchema = z
   .strict();
 export type UpsertProduct = z.infer<typeof upsertProductSchema>;
 
-export const billingProviderSchema = z.enum(["stripe", "app_store", "google_play", "revenuecat"]);
+export const billingProviderSchema = z.enum([
+  "stripe",
+  "paddle",
+  "polar",
+  "creem",
+  "dodo",
+  "app_store",
+  "google_play",
+  "revenuecat",
+]);
 export type BillingProvider = z.infer<typeof billingProviderSchema>;
 
 /** Platforms a billing provider actually covers. Add mac/windows here when supported. */
