@@ -11,7 +11,6 @@ import {
   partnerStatusByEmail,
   providerConfigValue,
   providerEnabled,
-  providerPlatforms,
   userOnboardingCompleted,
 } from "../support/db";
 import { env } from "../support/env";
@@ -49,7 +48,7 @@ test.describe("owner setup wizard", () => {
     expect(await businessNameSetting(db)).toBe(BRAND.name);
   });
 
-  test("billing: each provider offers its default platforms and saves the owner's choice", async ({
+  test("billing: every provider tab is offered under Both, and RevenueCat generates its secret", async ({
     db,
     signedIn,
   }) => {
@@ -58,30 +57,20 @@ test.describe("owner setup wizard", () => {
     await owner.goto("/admin/onboarding?step=billing");
     const tab = (name: string) =>
       owner.locator("button[aria-pressed]").filter({ hasText: name }).first();
-    const platform = (name: "web" | "ios" | "android") =>
-      owner.getByTestId(`billing-platform-${name}`);
+    // The form picker narrows the cards to matching providers; Both shows them all.
+    await owner.getByRole("button", { name: "Both" }).click();
     for (const name of ["Stripe", "RevenueCat", "Apple App Store", "Google Play"]) {
       await expect(tab(name)).toBeVisible();
     }
 
-    await test.step("Stripe defaults to Web and saves a changed selection", async () => {
+    await test.step("Stripe's panel opens from its card", async () => {
       await tab("Stripe").click();
-      await expect(platform("web")).toBeChecked();
-      await expect(platform("ios")).not.toBeChecked();
-      await platform("ios").check();
-      await owner.getByTestId("billing-platforms-save-stripe").click();
-      await expect.poll(() => providerPlatforms(db, "stripe")).toEqual(["web", "ios"]);
+      await expect(owner.getByLabel("4. Your app", { exact: true })).toHaveCount(0);
+      await expect(owner.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
     });
 
-    await test.step("RevenueCat defaults to iOS and Android, and generates its secret", async () => {
+    await test.step("RevenueCat enables and generates its secret from the wizard", async () => {
       await tab("RevenueCat").click();
-      await expect(platform("ios")).toBeChecked();
-      await expect(platform("android")).toBeChecked();
-      await expect(platform("web")).not.toBeChecked();
-      await platform("web").check();
-      await platform("android").uncheck();
-      await owner.getByTestId("billing-platforms-save-revenuecat").click();
-      await expect.poll(() => providerPlatforms(db, "revenuecat")).toEqual(["web", "ios"]);
       await owner.getByRole("button", { name: "Enable & generate webhook secret" }).click();
       await expect.poll(() => providerEnabled(db, "revenuecat")).toBe(true);
     });
@@ -96,11 +85,10 @@ test.describe("owner setup wizard", () => {
     await owner.goto("/admin/onboarding?step=billing");
     const tab = (name: string) =>
       owner.locator("button[aria-pressed]").filter({ hasText: name }).first();
+    await owner.getByRole("button", { name: "Both" }).click();
 
     await test.step("App Store: the Key ID is read from the uploaded key's file name", async () => {
       await tab("Apple App Store").click();
-      await expect(owner.getByTestId("billing-platform-ios")).toBeChecked();
-      await expect(owner.getByTestId("billing-platform-android")).not.toBeChecked();
       await owner.getByLabel("4. Your app", { exact: true }).fill("com.acme.ios");
       await owner.getByLabel("2. Upload the .p8 file", { exact: true }).setInputFiles({
         name: "AuthKey_ABCDE12345.p8",
@@ -118,8 +106,6 @@ test.describe("owner setup wizard", () => {
 
     await test.step("Google Play: Android by default, service account saved", async () => {
       await tab("Google Play").click();
-      await expect(owner.getByTestId("billing-platform-android")).toBeChecked();
-      await expect(owner.getByTestId("billing-platform-ios")).not.toBeChecked();
       await owner.getByLabel("Android Package Name", { exact: true }).fill("com.acme.android");
       await owner.getByLabel("Google Cloud Service Account JSON", { exact: true }).fill(
         JSON.stringify({

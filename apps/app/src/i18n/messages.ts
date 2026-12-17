@@ -431,8 +431,7 @@ export const en = {
       'Partner short links show it on phones too (for example "20% off your first 3 months"). For the App Store and Google Play products picked below, the instance sets the offer up in the stores; for others, set it up yourself and enter it under Mobile offers.',
     discountWithoutStripe:
       "No web payment provider that creates codes is connected, so it is not applied on the web; it is shown on the app link page, and can still be changed later.",
-    discountNoSource:
-      "Nothing connected can give this discount yet: RevenueCat only reports purchases and creates no offers. Connect the App Store or Google Play (or a web payment provider: Stripe, Paddle, Polar, Creem or Dodo Payments) and betterrewards sets the offer up there. Until then, join pages and partners do not show a discount.",
+    discountNoSource: "Connect a payment provider first to offer a customer discount.",
     discountMonths: "Months discounted",
     discountMonthsHint:
       "1 = the first payment only. At most 12: yearly plans get their first year, monthly plans the first N months.",
@@ -2139,11 +2138,11 @@ export const en = {
         httpsOnly: "Use an address that starts with https://",
       },
       billing: {
-        title: "Connect billing & in-app purchases (optional)",
+        title: "Connect billing & in-app purchases",
         description:
-          "Connect whichever platforms you sell on — a web payment provider (Stripe, Paddle, Polar, Creem or Dodo Payments), Apple App Store (iOS), and/or Google Play (Android). Every provider is optional; you can skip any or all of them now and finish later under Integrations.",
+          "Connect whichever platforms you sell on — a web payment provider (Stripe, Paddle, Polar, Creem or Dodo Payments), Apple App Store (iOS), and/or Google Play (Android). You can skip any or all of them now and finish later under Integrations.",
         connectedCount: "{count} connected",
-        noneConnected: "All optional",
+        noneConnected: "None connected",
         formLabel: "How do customers pay you?",
         formWeb: "On the web",
         formMobile: "In a mobile app",
@@ -2758,8 +2757,7 @@ export const zh: DeepStrings<Messages> = {
       "手机访客打开推广短链时也会看到它（例如「前 3 个月 8 折」）。对下面选中的 App Store 和 Google Play 商品，系统会自动在商店里设置优惠；其他商品请自行设置，并填在「移动端优惠」里。",
     discountWithoutStripe:
       "还没有连接能创建推广码的网页支付通道，网页上不会应用这个折扣，只显示在 App 推荐页上，之后也可以修改。",
-    discountNoSource:
-      "目前没有能给出这个折扣的地方：RevenueCat 只负责上报购买，不会创建优惠。连接 App Store 或 Google Play（或网页支付通道：Stripe、Paddle、Polar、Creem、Dodo Payments）后，系统会在那里自动创建优惠；在那之前，加入页和推广者都不会看到折扣。",
+    discountNoSource: "先连接一个支付服务商，才能给客户提供折扣。",
     discountMonths: "打折月数",
     discountMonthsHint: "填 1 表示只打首期。最多 12 个月：年付按首年打折，月付按前 N 个月打折。",
     discountLegacyForever:
@@ -4367,11 +4365,11 @@ export const zh: DeepStrings<Messages> = {
         httpsOnly: "请填写以 https:// 开头的地址",
       },
       billing: {
-        title: "连接支付与内购（可选）",
+        title: "连接支付与内购",
         description:
-          "按你的产品形态自由接入网页支付通道（Stripe、Paddle、Polar、Creem 或 Dodo Payments）、Apple App Store（iOS）和/或 Google Play（Android）。所有通道均为可选，可现在接入任意一个或多个，也可先跳过，随时在后台“集成”页补齐。",
+          "按你的产品形态自由接入网页支付通道（Stripe、Paddle、Polar、Creem 或 Dodo Payments）、Apple App Store（iOS）和/或 Google Play（Android）。可以现在接入任意一个或多个，也可以先跳过，随时在后台“集成”页补齐。",
         connectedCount: "已连接 {count} 个",
-        noneConnected: "均为可选",
+        noneConnected: "尚未连接",
         formLabel: "你的客户通过什么方式付款？",
         formWeb: "Web 端",
         formMobile: "移动 App 内",

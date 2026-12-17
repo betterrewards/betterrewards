@@ -548,6 +548,12 @@ function AdminOnboardingPage() {
   const orderedBillingCards = billingProviderCards.toSorted(
     (a, b) => Number(isPrimaryBilling(b.key)) - Number(isPrimaryBilling(a.key)),
   );
+  // The form picker already said where customers pay; the other ways are one click away
+  // under "Both", not a greyed-out row.
+  const visibleBillingCards =
+    billingForm === "both"
+      ? orderedBillingCards
+      : orderedBillingCards.filter((card) => isPrimaryBilling(card.key));
   const activeBillingCard = billingCard(billingProvider);
 
   return (
@@ -748,19 +754,12 @@ function AdminOnboardingPage() {
           </div>
 
           <div className="mb-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {orderedBillingCards.map((provider, index) => {
+            {visibleBillingCards.map((provider) => {
               const Icon = provider.icon;
               const selected = billingProvider === provider.key;
               const primary = isPrimaryBilling(provider.key);
-              const previous = orderedBillingCards[index - 1];
-              const firstSecondary = !primary && (!previous || isPrimaryBilling(previous.key));
               return (
                 <Fragment key={provider.key}>
-                  {firstSecondary ? (
-                    <div className="col-span-full pt-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                      {t("billing.otherWays")}
-                    </div>
-                  ) : null}
                   <button
                     type="button"
                     aria-pressed={selected}
@@ -777,18 +776,12 @@ function AdminOnboardingPage() {
                       <span className="flex size-8 items-center justify-center rounded-lg bg-background text-primary">
                         <Icon className="size-4" aria-hidden />
                       </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                          provider.done
-                            ? "border-chart-3/40 bg-chart-3/10 text-foreground"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        {provider.done ? (
+                      {provider.done ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-chart-3/40 bg-chart-3/10 px-2 py-0.5 text-[11px] font-medium text-foreground">
                           <Check className="size-3 text-chart-3" aria-hidden />
-                        ) : null}
-                        {provider.done ? t("billing.statusConnected") : t("billing.statusOptional")}
-                      </span>
+                          {t("billing.statusConnected")}
+                        </span>
+                      ) : null}
                     </div>
                     <div>
                       <div className="text-sm font-semibold">{provider.title}</div>
@@ -813,6 +806,7 @@ function AdminOnboardingPage() {
           {billingProvider === "stripe" ? (
             <>
               <StripeConnect
+                compact
                 data={{
                   connection: data.billing.stripe.connection,
                   webhookUrl: data.billing.stripe.webhookUrl,

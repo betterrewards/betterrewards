@@ -162,11 +162,13 @@ export function GooglePlayConnect({
           </select>
         </div>
 
-        <BillingPlatformsPicker
-          provider="google_play"
-          platforms={config.platforms}
-          canEdit={canEdit}
-        />
+        {compact ? null : (
+          <BillingPlatformsPicker
+            provider="google_play"
+            platforms={config.platforms}
+            canEdit={canEdit}
+          />
+        )}
 
         <ol className="grid min-w-0 gap-4 rounded-md border p-3 text-sm">
           <li className="grid min-w-0 gap-1.5">

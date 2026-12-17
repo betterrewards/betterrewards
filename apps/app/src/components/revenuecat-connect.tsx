@@ -57,9 +57,16 @@ export function RevenueCatConnect({
   const managedByEnv = config.source === "environment";
   const disabled = !canEdit || managedByEnv || pending;
 
+  // In the onboarding wizard there is no enable toggle to argue with: connecting is the point,
+  // and turning it off again lives under Integrations.
+  const effectiveEnabled = compact ? true : enabled;
+
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await run(() => saveRevenueCatConfigFn({ data: { enabled, mode } }), tc("saved"));
+    await run(
+      () => saveRevenueCatConfigFn({ data: { enabled: effectiveEnabled, mode } }),
+      tc("saved"),
+    );
   }
 
   async function handleDisconnect() {
@@ -78,18 +85,20 @@ export function RevenueCatConnect({
       ) : null}
 
       <form onSubmit={(e) => void handleSave(e)} className="grid gap-3">
-        <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-          <label htmlFor="rc-enabled" className="font-medium">
-            {t("enable")}
-          </label>
-          <input
-            id="rc-enabled"
-            type="checkbox"
-            checked={enabled}
-            disabled={disabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-          />
-        </div>
+        {compact ? null : (
+          <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
+            <label htmlFor="rc-enabled" className="font-medium">
+              {t("enable")}
+            </label>
+            <input
+              id="rc-enabled"
+              type="checkbox"
+              checked={enabled}
+              disabled={disabled}
+              onChange={(e) => setEnabled(e.target.checked)}
+            />
+          </div>
+        )}
 
         <div className="grid gap-1.5">
           <Label htmlFor="rc-mode">{t("environment")}</Label>
@@ -105,17 +114,19 @@ export function RevenueCatConnect({
           </select>
         </div>
 
-        <BillingPlatformsPicker
-          provider="revenuecat"
-          platforms={config.platforms}
-          canEdit={canEdit}
-        />
+        {compact ? null : (
+          <BillingPlatformsPicker
+            provider="revenuecat"
+            platforms={config.platforms}
+            canEdit={canEdit}
+          />
+        )}
 
         <p className="text-xs text-muted-foreground">{t("noKeys")}</p>
 
         <div className="flex flex-wrap gap-2 pt-1">
           <Button type="submit" size="sm" disabled={disabled}>
-            {config.configured ? tc("save") : t("enableGenerate")}
+            {config.configured && config.enabled ? tc("save") : t("enableGenerate")}
           </Button>
           {canEdit && !managedByEnv && config.hasWebhookSecret ? (
             <Button
@@ -126,7 +137,9 @@ export function RevenueCatConnect({
               onClick={() =>
                 void run(
                   () =>
-                    saveRevenueCatConfigFn({ data: { enabled, mode, rotateWebhookSecret: true } }),
+                    saveRevenueCatConfigFn({
+                      data: { enabled: effectiveEnabled, mode, rotateWebhookSecret: true },
+                    }),
                   tc("saved"),
                 )
               }

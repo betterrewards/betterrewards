@@ -191,11 +191,13 @@ export function AppStoreConnect({
           </select>
         </div>
 
-        <BillingPlatformsPicker
-          provider="app_store"
-          platforms={config.platforms}
-          canEdit={canEdit}
-        />
+        {compact ? null : (
+          <BillingPlatformsPicker
+            provider="app_store"
+            platforms={config.platforms}
+            canEdit={canEdit}
+          />
+        )}
 
         <ol className="grid gap-4 rounded-md border p-3 text-sm">
           <li className="grid gap-1.5">
