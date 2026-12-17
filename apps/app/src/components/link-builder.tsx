@@ -1,6 +1,6 @@
 import { Check, Copy, Download, ImageDown, Mail, Share2 } from "lucide-react";
 import qrcode from "qrcode-generator";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 import { Card, CopyField, Field } from "~/components/kit";
 import { Button } from "~/components/ui/button";
@@ -356,7 +356,11 @@ function QrCode({
   );
 }
 
-export function LinkBuilder({ baseLink }: { baseLink: string }) {
+/**
+ * The partner's one link card: the referral link ready to copy, pointed at another page or
+ * tagged with a channel if they want, and anything passed as children (short link, codes).
+ */
+export function LinkBuilder({ baseLink, children }: { baseLink: string; children?: ReactNode }) {
   const t = useTranslations("links");
   const [page, setPage] = useState("");
   const [channel, setChannel] = useState("");
@@ -389,7 +393,7 @@ export function LinkBuilder({ baseLink }: { baseLink: string }) {
             <div className="min-w-0">
               <div className="mb-1 text-xs text-muted-foreground">{t("yourLink")}</div>
               <div data-testid="built-link" className="min-w-0">
-                <CopyField value={result.url} />
+                <CopyField value={result.url} label={t("copyBuiltLink")} />
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -420,6 +424,7 @@ export function LinkBuilder({ baseLink }: { baseLink: string }) {
           {result.error === "page" ? t("pageError") : t("channelError")}
         </p>
       )}
+      {children ? <div className="mt-4 grid gap-3 border-t pt-4">{children}</div> : null}
     </Card>
   );
 }

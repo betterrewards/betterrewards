@@ -33,6 +33,11 @@ type Counters = {
   /** Of those, the ones the app said signed up. */
   signups: number;
   customers: number;
+  /**
+   * Of those, the ones who came through a partner's link: the conversion rate compares them with
+   * visits, as customers from a code or added by hand never visited.
+   */
+  linkCustomers: number;
   conversions: number;
   money: MoneyRow[];
 };
@@ -43,6 +48,7 @@ const emptyCounters = (): Counters => ({
   users: 0,
   signups: 0,
   customers: 0,
+  linkCustomers: 0,
   conversions: 0,
   money: [],
 });
@@ -63,6 +69,7 @@ function addCounters(target: Counters, add: Counters) {
   target.users += add.users;
   target.signups += add.signups;
   target.customers += add.customers;
+  target.linkCustomers += add.linkCustomers;
   target.conversions += add.conversions;
   for (const money of add.money) addMoney(target.money, money);
 }
@@ -159,7 +166,11 @@ async function memberCounters(db: Database, members: Member[], range: Range) {
       )
       .groupBy(referredUsers.partnerId),
     db
-      .select({ partnerId: referrals.partnerId, customers: sql<number>`count(*)::int` })
+      .select({
+        partnerId: referrals.partnerId,
+        customers: sql<number>`count(*)::int`,
+        linkCustomers: sql<number>`(count(*) filter (where ${referrals.source} = 'click'))::int`,
+      })
       .from(referrals)
       .where(and(inArray(referrals.partnerId, ids), inRange(referrals.createdAt, range)))
       .groupBy(referrals.partnerId),
@@ -205,7 +216,10 @@ async function memberCounters(db: Database, members: Member[], range: Range) {
   }
   for (const row of customerRows) {
     const counters = perPartner.get(row.partnerId);
-    if (counters) counters.customers = row.customers;
+    if (counters) {
+      counters.customers = row.customers;
+      counters.linkCustomers = row.linkCustomers;
+    }
   }
   for (const row of moneyRows) {
     const counters = perPartner.get(row.partnerId);

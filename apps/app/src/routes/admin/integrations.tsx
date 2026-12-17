@@ -1,0 +1,143 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import type { BillingProvider } from "@betterrewards/protocol";
+import { ArrowRight } from "lucide-react";
+import { useTranslations } from "use-intl";
+import { PageHeader } from "~/components/kit";
+import {
+  APP_BILLING_PROVIDERS,
+  BILLING_PROVIDER_PREFERENCE,
+  type BillingProviderInfo,
+  billingProviderInfo,
+} from "~/lib/billing-providers";
+import { cn } from "~/lib/utils";
+import { type Tone, toneClassName } from "~/lib/tone";
+import { getIntegrationsFn } from "~/server/fns/admin";
+
+// Every payment provider and the tracking setup, as cards: what is in use first, then what can
+// be added, grouped by where the buyer pays. Each card opens that integration's own page.
+
+export const Route = createFileRoute("/admin/integrations")({
+  loader: () => getIntegrationsFn(),
+  component: IntegrationsPage,
+});
+
+type Status = { label: string; tone: Tone } | null;
+
+type Item = {
+  key: string;
+  to: BillingProviderInfo["adminPath"] | "/admin/install";
+  name: string;
+  description: string;
+  status: Status;
+  action: string;
+};
+
+function IntegrationsPage() {
+  const t = useTranslations("integrations");
+  const tn = useTranslations("nav");
+  const { ready, connected, installDone } = Route.useLoaderData();
+
+  const inUse = (provider: BillingProvider) => ready[provider] || connected[provider];
+  const providerItem = (provider: BillingProvider): Item => {
+    const info = billingProviderInfo(provider);
+    return {
+      key: provider,
+      to: info.adminPath,
+      name: info.label,
+      description: t(`providers.${provider}`),
+      status: ready[provider]
+        ? { label: t("ready"), tone: "good" }
+        : connected[provider]
+          ? { label: t("unverified"), tone: "pending" }
+          : null,
+      action: inUse(provider) ? t("open") : t("connect"),
+    };
+  };
+  const web = BILLING_PROVIDER_PREFERENCE.filter(
+    (provider) => billingProviderInfo(provider).tracking === "web",
+  );
+  const app = BILLING_PROVIDER_PREFERENCE.filter((provider) =>
+    APP_BILLING_PROVIDERS.includes(provider),
+  );
+  const tracking: Item = {
+    key: "install",
+    to: "/admin/install",
+    name: tn("install"),
+    description: t("install"),
+    status: installDone
+      ? { label: t("installed"), tone: "good" }
+      : { label: t("notInstalled"), tone: "neutral" },
+    action: installDone ? t("open") : t("setUp"),
+  };
+  const usedProviders = BILLING_PROVIDER_PREFERENCE.filter(inUse).map(providerItem);
+  // The tracking setup counts as in use once a click was recorded, or beside a web provider.
+  const trackingInUse = installDone || web.some(inUse);
+  const used = trackingInUse ? [...usedProviders, tracking] : usedProviders;
+
+  return (
+    <>
+      <PageHeader title={t("title")} description={t("description")} />
+      {used.length > 0 ? <Group title={t("inUse")} items={used} /> : null}
+      <Group
+        title={t("web")}
+        hint={t("webHint")}
+        items={web.filter((provider) => !inUse(provider)).map(providerItem)}
+      />
+      <Group
+        title={t("app")}
+        hint={t("appHint")}
+        items={app.filter((provider) => !inUse(provider)).map(providerItem)}
+      />
+      {trackingInUse ? null : <Group title={t("tracking")} items={[tracking]} />}
+    </>
+  );
+}
+
+function Group(props: { title: string; hint?: string; items: Item[] }) {
+  if (props.items.length === 0) return null;
+  return (
+    <section className="mb-8">
+      <div className="mb-3">
+        <h2 className="font-display text-xl leading-tight">{props.title}</h2>
+        {props.hint ? <p className="mt-0.5 text-sm text-muted-foreground">{props.hint}</p> : null}
+      </div>
+      <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3">
+        {props.items.map((item) => (
+          <li key={item.key}>
+            <IntegrationCard item={item} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function IntegrationCard({ item }: { item: Item }) {
+  return (
+    <Link
+      to={item.to}
+      className="group flex h-full flex-col gap-3 rounded-[20px] border bg-card p-5 text-card-foreground transition-colors hover:border-foreground"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="font-semibold">{item.name}</span>
+        {item.status ? (
+          <span className="inline-flex flex-none items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium">
+            <span
+              className={cn("size-1.5 rounded-full", toneClassName(item.status.tone, "dot"))}
+              aria-hidden
+            />
+            {item.status.label}
+          </span>
+        ) : null}
+      </div>
+      <p className="m-0 flex-1 text-sm text-muted-foreground">{item.description}</p>
+      <span className="inline-flex items-center gap-1 text-sm font-medium text-primary">
+        {item.action}
+        <ArrowRight
+          className="size-4 transition-transform group-hover:translate-x-0.5"
+          aria-hidden
+        />
+      </span>
+    </Link>
+  );
+}

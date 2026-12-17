@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/index";
 import {
   auditEvents,
@@ -83,7 +84,12 @@ export async function listConversions(
   }));
 }
 
-/** Who did what, newest first. `data` is rendered as text in the log. */
+const subjectUsers = alias(users, "subject_users");
+
+/**
+ * Who did what, newest first. `data` is rendered as text in the log. Partners, programs and
+ * users are named when they still exist, so the log reads "Pat Partner" instead of an id.
+ */
 export async function listAuditEvents(db: Database, input: { type?: string; limit?: number }) {
   const [rows, types] = await Promise.all([
     db
@@ -93,11 +99,26 @@ export async function listAuditEvents(db: Database, input: { type?: string; limi
         actorEmail: users.email,
         subjectType: auditEvents.subjectType,
         subjectId: auditEvents.subjectId,
+        subjectName: sql<
+          string | null
+        >`coalesce(${partners.name}, ${programs.name}, ${subjectUsers.email})`,
         data: sql<string | null>`${auditEvents.data}::text`,
         createdAt: auditEvents.createdAt,
       })
       .from(auditEvents)
       .leftJoin(users, eq(users.id, auditEvents.actorUserId))
+      .leftJoin(
+        partners,
+        and(eq(auditEvents.subjectType, "partner"), eq(partners.id, auditEvents.subjectId)),
+      )
+      .leftJoin(
+        programs,
+        and(eq(auditEvents.subjectType, "program"), eq(programs.id, auditEvents.subjectId)),
+      )
+      .leftJoin(
+        subjectUsers,
+        and(eq(auditEvents.subjectType, "user"), eq(subjectUsers.id, auditEvents.subjectId)),
+      )
       .where(input.type ? eq(auditEvents.type, input.type) : undefined)
       .orderBy(desc(auditEvents.createdAt))
       .limit(input.limit ?? 200),

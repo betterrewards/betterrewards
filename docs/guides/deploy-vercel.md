@@ -125,6 +125,10 @@ after signing in (stored encrypted); their variables override that when set:
 | Provider | Variables |
 |---|---|
 | Stripe | `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET` |
+| Paddle | `PADDLE_API_KEY`, `PADDLE_WEBHOOK_SECRET` |
+| Polar | `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_MODE` |
+| Creem | `CREEM_API_KEY`, `CREEM_WEBHOOK_SECRET` |
+| Dodo Payments | `DODO_API_KEY`, `DODO_WEBHOOK_SECRET` |
 | App Store | `APP_STORE_BUNDLE_ID`, `APP_STORE_KEY_ID`, `APP_STORE_ISSUER_ID`, `APP_STORE_PRIVATE_KEY`, `APP_STORE_MODE` (an App Store Connect API Team key) |
 | Google Play | `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, `GOOGLE_PLAY_WEBHOOK_TOKEN`, `GOOGLE_PLAY_MODE` |
 | RevenueCat | `REVENUECAT_WEBHOOK_SECRET`, `REVENUECAT_MODE` |

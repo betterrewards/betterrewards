@@ -8,6 +8,7 @@ import {
 import {
   Banknote,
   BarChart3,
+  Globe,
   LayoutDashboard,
   ListChecks,
   Plug,
@@ -89,6 +90,16 @@ function AdminLayout() {
                   ? t("badges.pendingPartners", { count: counts.pendingPartners })
                   : undefined,
             },
+            {
+              to: "/admin/network",
+              label: t("network"),
+              icon: Globe,
+              badge: counts.networkApplications,
+              badgeLabel:
+                counts.networkApplications > 0
+                  ? t("badges.networkApplications", { count: counts.networkApplications })
+                  : undefined,
+            },
           ],
         },
         {
@@ -117,29 +128,26 @@ function AdminLayout() {
           items: [
             { to: "/admin/analytics", label: t("analytics"), icon: BarChart3 },
             {
-              to: counts.integrationsHome,
+              to: "/admin/integrations",
               label: t("integrations"),
               icon: Plug,
-              badge: counts.networkApplications,
-              badgeLabel:
-                counts.networkApplications > 0
-                  ? t("badges.networkApplications", { count: counts.networkApplications })
-                  : undefined,
               includes: [
                 "/admin/stripe",
+                "/admin/paddle",
+                "/admin/polar",
+                "/admin/creem",
+                "/admin/dodo",
                 "/admin/revenuecat",
                 "/admin/app-store",
                 "/admin/google-play",
                 "/admin/install",
-                "/admin/webhooks",
-                "/admin/network",
               ],
             },
             {
               to: "/admin/settings",
               label: t("settings"),
               icon: Settings,
-              includes: ["/admin/audit"],
+              includes: ["/admin/webhooks", "/admin/audit"],
             },
           ],
         },

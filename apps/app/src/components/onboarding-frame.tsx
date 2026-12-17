@@ -70,7 +70,7 @@ export function OnboardingFrame(props: {
           aria-label="Onboarding steps"
           className="border-t border-sidebar-foreground/15 bg-sidebar/90"
         >
-          <ol className="mx-auto flex max-w-5xl gap-1.5 overflow-x-auto px-4 py-3 sm:px-6">
+          <ol className="mx-auto flex max-w-5xl flex-wrap gap-1.5 px-4 py-3 sm:px-6">
             {props.steps.map((step, index) => {
               const active = step.key === props.currentStep;
               const disabled = Boolean(step.locked);
@@ -130,7 +130,7 @@ export function OnboardingFrame(props: {
             <aside className="min-w-0 lg:sticky lg:top-6">{props.aside}</aside>
           </div>
         ) : (
-          <div className="max-w-3xl">{props.children}</div>
+          <div className="min-w-0 max-w-3xl">{props.children}</div>
         )}
       </main>
     </div>

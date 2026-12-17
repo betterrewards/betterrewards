@@ -1,9 +1,10 @@
 import { isProgramOpen } from "@betterrewards/core";
 import { createServerFn } from "@tanstack/react-start";
 import { asc, desc, eq } from "drizzle-orm";
+import { readyBillingProvidersFor } from "../../lib/billing-providers";
 import { partnerShortLink } from "../../lib/links";
 import { currentAccount, requireOwner, requireUser } from "../auth/session.server";
-import { readBillingViews, storeConnections } from "../billing/connectors";
+import { promotionCodeIssuer, readBillingViews, storeConnections } from "../billing/connectors";
 import { getContext } from "../context";
 import { clicks, programs, settings } from "../db/schema/index";
 import { partnerAgreement } from "../services/branding";
@@ -29,7 +30,7 @@ import { getAvailablePayeeMethods, getPayoutProvidersView } from "../payout-prov
 import { listPrograms } from "../services/programs";
 import { listStoreProducts } from "../services/store-catalog";
 import { listStoreOffers } from "../services/store-offers";
-import { partnersForUser, portalOverview } from "../services/queries";
+import { listWebCatalog, partnersForUser, portalOverview } from "../services/queries";
 
 // --- Product (Owner) onboarding -----------------------------------------------------------------
 
@@ -39,17 +40,29 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
   const deps = { db: ctx.db, env: ctx.env, jobs: ctx.jobs, appUrl: ctx.env.APP_URL, canEdit: true };
   // The billing views first: Stripe's runs its first permission check, which the status reads.
   const billing = await readBillingViews(deps);
-  const [status, [config], programRows, net, payoutProviders, storeCatalog, storeOffers, stores] =
-    await Promise.all([
-      getAdminOnboardingStatus(ctx.db, ctx.env),
-      ctx.db.select().from(settings),
-      listPrograms(ctx.db),
-      resolveNetworkConfig(ctx.db, ctx.env),
-      getPayoutProvidersView(deps),
-      listStoreProducts(ctx.db),
-      listStoreOffers(ctx.db),
-      storeConnections(ctx.db, ctx.env),
-    ]);
+  const [
+    status,
+    [config],
+    programRows,
+    net,
+    payoutProviders,
+    webCatalog,
+    storeCatalog,
+    storeOffers,
+    stores,
+    issuer,
+  ] = await Promise.all([
+    getAdminOnboardingStatus(ctx.db, ctx.env),
+    ctx.db.select().from(settings),
+    listPrograms(ctx.db),
+    resolveNetworkConfig(ctx.db, ctx.env),
+    getPayoutProvidersView(deps),
+    listWebCatalog(ctx.db),
+    listStoreProducts(ctx.db),
+    listStoreOffers(ctx.db),
+    storeConnections(ctx.db, ctx.env),
+    promotionCodeIssuer(ctx),
+  ]);
   const activePrograms = programRows.filter((program) => program.status === "active");
   const payoutsDone = API_PAYOUT_PROVIDERS.some((provider) => payoutProviders[provider].enabled);
   return {
@@ -83,6 +96,10 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       couponDurationMonths: program.couponDurationMonths,
       endsAt: program.endsAt,
     })),
+    /** Every web provider's imported products, for the program's product picker. */
+    webCatalog,
+    /** A connected provider can create the program's coupon and partner codes. */
+    promotionCodesAvailable: issuer !== null,
     storeCatalog,
     storeOffers,
     stores,
@@ -95,6 +112,7 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       legacyParams: config?.legacyReferralParams ?? [],
       outboundDomains: config?.outboundDomains ?? [],
       landingUrl: activePrograms[0]?.destinationUrl ?? config?.websiteUrl ?? null,
+      webProviders: readyBillingProvidersFor(status.billingProviders, "web"),
     },
     links: {
       legacyParams: config?.legacyReferralParams ?? [],

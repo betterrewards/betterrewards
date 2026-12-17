@@ -7,6 +7,10 @@ import {
   Card,
   Empty,
   Field,
+  ConfirmButton,
+  FilterBar,
+  filterChipClass,
+  filterSelectClass,
   nativeSelectClass,
   PageHeader,
   PromptButton,
@@ -255,12 +259,12 @@ function PartnersPage() {
         </Card>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2 text-sm">
+      <FilterBar className="justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
           <Link
             to="/admin/partners"
             search={{ program: search.program, q: search.q }}
-            className="rounded-md border px-3 py-1 data-[status=active]:bg-accent"
+            className={filterChipClass}
             activeOptions={{ includeSearch: true }}
           >
             {t("all")}
@@ -270,7 +274,7 @@ function PartnersPage() {
               key={value}
               to="/admin/partners"
               search={{ status: value, program: search.program, q: search.q }}
-              className="rounded-md border px-3 py-1 data-[status=active]:bg-accent"
+              className={filterChipClass}
               activeOptions={{ includeSearch: true }}
             >
               {ts(value)}
@@ -281,7 +285,7 @@ function PartnersPage() {
           {programs.length > 1 ? (
             <select
               aria-label={ta("program")}
-              className={`${nativeSelectClass} w-auto min-w-40`}
+              className={filterSelectClass}
               value={search.program ?? ""}
               onChange={(event) =>
                 void navigate({
@@ -333,7 +337,7 @@ function PartnersPage() {
             </Button>
           </form>
         </div>
-      </div>
+      </FilterBar>
 
       <Card>
         {partners.length === 0 ? (
@@ -395,18 +399,18 @@ function PartnersPage() {
                           {partner.status === "suspended" ? t("reinstate") : t("approve")}
                         </Button>
                       ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
+                        <ConfirmButton
+                          label={t("suspend")}
+                          title={t("suspendTitle", { name: partner.name })}
+                          description={t("suspendHint")}
+                          variant="danger"
                           disabled={pending}
-                          onClick={() =>
+                          onConfirm={() =>
                             void run(() =>
                               setPartnerStatusFn({ data: { id: partner.id, status: "suspended" } }),
                             )
                           }
-                        >
-                          {t("suspend")}
-                        </Button>
+                        />
                       )}
                       {partner.status === "pending" ? (
                         <PromptButton
@@ -414,7 +418,7 @@ function PartnersPage() {
                           title={t("rejectTitle", { name: partner.name })}
                           description={t("rejectHint")}
                           fieldLabel={t("rejectReason")}
-                          variant="ghost"
+                          variant="danger"
                           disabled={pending}
                           onConfirm={(reason) =>
                             void run(() =>

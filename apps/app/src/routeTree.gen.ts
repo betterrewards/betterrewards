@@ -21,10 +21,15 @@ import { Route as AdminAppStoreRouteImport } from './routes/admin/app-store'
 import { Route as AdminAuditRouteImport } from './routes/admin/audit'
 import { Route as AdminCommissionsRouteImport } from './routes/admin/commissions'
 import { Route as AdminConversionsRouteImport } from './routes/admin/conversions'
+import { Route as AdminCreemRouteImport } from './routes/admin/creem'
+import { Route as AdminDodoRouteImport } from './routes/admin/dodo'
 import { Route as AdminGooglePlayRouteImport } from './routes/admin/google-play'
 import { Route as AdminInstallRouteImport } from './routes/admin/install'
+import { Route as AdminIntegrationsRouteImport } from './routes/admin/integrations'
 import { Route as AdminNetworkRouteImport } from './routes/admin/network'
+import { Route as AdminPaddleRouteImport } from './routes/admin/paddle'
 import { Route as AdminPayoutsRouteImport } from './routes/admin/payouts'
+import { Route as AdminPolarRouteImport } from './routes/admin/polar'
 import { Route as AdminProgramsRouteImport } from './routes/admin/programs'
 import { Route as AdminRevenuecatRouteImport } from './routes/admin/revenuecat'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
@@ -129,6 +134,16 @@ const AdminConversionsRoute = AdminConversionsRouteImport.update({
   path: '/conversions',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminCreemRoute = AdminCreemRouteImport.update({
+  id: '/creem',
+  path: '/creem',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminDodoRoute = AdminDodoRouteImport.update({
+  id: '/dodo',
+  path: '/dodo',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminGooglePlayRoute = AdminGooglePlayRouteImport.update({
   id: '/google-play',
   path: '/google-play',
@@ -139,14 +154,29 @@ const AdminInstallRoute = AdminInstallRouteImport.update({
   path: '/install',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminIntegrationsRoute = AdminIntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminNetworkRoute = AdminNetworkRouteImport.update({
   id: '/network',
   path: '/network',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminPaddleRoute = AdminPaddleRouteImport.update({
+  id: '/paddle',
+  path: '/paddle',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminPayoutsRoute = AdminPayoutsRouteImport.update({
   id: '/payouts',
   path: '/payouts',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminPolarRoute = AdminPolarRouteImport.update({
+  id: '/polar',
+  path: '/polar',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminProgramsRoute = AdminProgramsRouteImport.update({
@@ -383,10 +413,15 @@ export interface FileRoutesByFullPath {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
+  '/admin/creem': typeof AdminCreemRoute
+  '/admin/dodo': typeof AdminDodoRoute
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
+  '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/network': typeof AdminNetworkRoute
+  '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
+  '/admin/polar': typeof AdminPolarRoute
   '/admin/programs': typeof AdminProgramsRoute
   '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -442,10 +477,15 @@ export interface FileRoutesByTo {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
+  '/admin/creem': typeof AdminCreemRoute
+  '/admin/dodo': typeof AdminDodoRoute
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
+  '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/network': typeof AdminNetworkRoute
+  '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
+  '/admin/polar': typeof AdminPolarRoute
   '/admin/programs': typeof AdminProgramsRoute
   '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -504,10 +544,15 @@ export interface FileRoutesById {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
   '/admin/conversions': typeof AdminConversionsRoute
+  '/admin/creem': typeof AdminCreemRoute
+  '/admin/dodo': typeof AdminDodoRoute
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
+  '/admin/integrations': typeof AdminIntegrationsRoute
   '/admin/network': typeof AdminNetworkRoute
+  '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
+  '/admin/polar': typeof AdminPolarRoute
   '/admin/programs': typeof AdminProgramsRoute
   '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -567,10 +612,15 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
+    | '/admin/creem'
+    | '/admin/dodo'
     | '/admin/google-play'
     | '/admin/install'
+    | '/admin/integrations'
     | '/admin/network'
+    | '/admin/paddle'
     | '/admin/payouts'
+    | '/admin/polar'
     | '/admin/programs'
     | '/admin/revenuecat'
     | '/admin/settings'
@@ -626,10 +676,15 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
+    | '/admin/creem'
+    | '/admin/dodo'
     | '/admin/google-play'
     | '/admin/install'
+    | '/admin/integrations'
     | '/admin/network'
+    | '/admin/paddle'
     | '/admin/payouts'
+    | '/admin/polar'
     | '/admin/programs'
     | '/admin/revenuecat'
     | '/admin/settings'
@@ -687,10 +742,15 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/commissions'
     | '/admin/conversions'
+    | '/admin/creem'
+    | '/admin/dodo'
     | '/admin/google-play'
     | '/admin/install'
+    | '/admin/integrations'
     | '/admin/network'
+    | '/admin/paddle'
     | '/admin/payouts'
+    | '/admin/polar'
     | '/admin/programs'
     | '/admin/revenuecat'
     | '/admin/settings'
@@ -861,6 +921,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminConversionsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/creem': {
+      id: '/admin/creem'
+      path: '/creem'
+      fullPath: '/admin/creem'
+      preLoaderRoute: typeof AdminCreemRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/dodo': {
+      id: '/admin/dodo'
+      path: '/dodo'
+      fullPath: '/admin/dodo'
+      preLoaderRoute: typeof AdminDodoRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/google-play': {
       id: '/admin/google-play'
       path: '/google-play'
@@ -875,6 +949,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInstallRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/integrations': {
+      id: '/admin/integrations'
+      path: '/integrations'
+      fullPath: '/admin/integrations'
+      preLoaderRoute: typeof AdminIntegrationsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/network': {
       id: '/admin/network'
       path: '/network'
@@ -882,11 +963,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminNetworkRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/paddle': {
+      id: '/admin/paddle'
+      path: '/paddle'
+      fullPath: '/admin/paddle'
+      preLoaderRoute: typeof AdminPaddleRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/payouts': {
       id: '/admin/payouts'
       path: '/payouts'
       fullPath: '/admin/payouts'
       preLoaderRoute: typeof AdminPayoutsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/polar': {
+      id: '/admin/polar'
+      path: '/polar'
+      fullPath: '/admin/polar'
+      preLoaderRoute: typeof AdminPolarRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/programs': {
@@ -1199,10 +1294,15 @@ interface AdminRouteRouteChildren {
   AdminAuditRoute: typeof AdminAuditRoute
   AdminCommissionsRoute: typeof AdminCommissionsRoute
   AdminConversionsRoute: typeof AdminConversionsRoute
+  AdminCreemRoute: typeof AdminCreemRoute
+  AdminDodoRoute: typeof AdminDodoRoute
   AdminGooglePlayRoute: typeof AdminGooglePlayRoute
   AdminInstallRoute: typeof AdminInstallRoute
+  AdminIntegrationsRoute: typeof AdminIntegrationsRoute
   AdminNetworkRoute: typeof AdminNetworkRoute
+  AdminPaddleRoute: typeof AdminPaddleRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
+  AdminPolarRoute: typeof AdminPolarRoute
   AdminProgramsRoute: typeof AdminProgramsRoute
   AdminRevenuecatRoute: typeof AdminRevenuecatRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
@@ -1219,10 +1319,15 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminAuditRoute: AdminAuditRoute,
   AdminCommissionsRoute: AdminCommissionsRoute,
   AdminConversionsRoute: AdminConversionsRoute,
+  AdminCreemRoute: AdminCreemRoute,
+  AdminDodoRoute: AdminDodoRoute,
   AdminGooglePlayRoute: AdminGooglePlayRoute,
   AdminInstallRoute: AdminInstallRoute,
+  AdminIntegrationsRoute: AdminIntegrationsRoute,
   AdminNetworkRoute: AdminNetworkRoute,
+  AdminPaddleRoute: AdminPaddleRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,
+  AdminPolarRoute: AdminPolarRoute,
   AdminProgramsRoute: AdminProgramsRoute,
   AdminRevenuecatRoute: AdminRevenuecatRoute,
   AdminSettingsRoute: AdminSettingsRoute,

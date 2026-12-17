@@ -30,6 +30,7 @@ const ENTRY_FILTERS = [
   { key: "pending", label: "filterPending" },
   { key: "approved", label: "filterPayable" },
   { key: "paid", label: "filterPaid" },
+  { key: "void", label: "filterVoid" },
 ] as const;
 
 /**
@@ -43,6 +44,17 @@ function PortalPayouts() {
   const locale = useLocale();
   const data = Route.useLoaderData();
   const [entryFilter, setEntryFilter] = useState<(typeof ENTRY_FILTERS)[number]["key"]>("all");
+  const statementLink = (id: string) => (
+    <a
+      href={`/api/payouts/${id}/statement`}
+      target="_blank"
+      rel="noreferrer"
+      title={t("viewStatementHint")}
+      className="flex-none text-xs underline underline-offset-4"
+    >
+      {t("viewStatement")}
+    </a>
+  );
 
   if (!data) return <NoMembership />;
   const balances = data.overview?.balances ?? [];
@@ -226,47 +238,75 @@ function PortalPayouts() {
           {data.overview.payouts.length === 0 ? (
             <Empty>{t("noPayouts")}</Empty>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{tc("created")}</TableHead>
-                  <TableHead className="text-right">{tc("amount")}</TableHead>
-                  <TableHead>{tc("status")}</TableHead>
-                  <TableHead>{t("reference")}</TableHead>
-                  <TableHead className="text-right">{t("statement")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <>
+              {/* A table from md up; below it, one card per payout with the amount in view. */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{tc("created")}</TableHead>
+                      <TableHead className="text-right">{tc("amount")}</TableHead>
+                      <TableHead>{tc("status")}</TableHead>
+                      <TableHead>{t("reference")}</TableHead>
+                      <TableHead className="text-right">{t("statement")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.overview.payouts.map((payout) => (
+                      <TableRow key={payout.id}>
+                        <TableCell>
+                          {formatDate(payout.paidAt ?? payout.createdAt, locale, "UTC")}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Money amount={payout.amount} currency={payout.currency} />
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge state={payout.status} />
+                          {payout.error ? (
+                            <div className="mt-1 text-xs text-destructive">{payout.error}</div>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">
+                          {payout.reference ?? "—"}
+                        </TableCell>
+                        <TableCell className="text-right">{statementLink(payout.id)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <ul className="m-0 grid list-none p-0 md:hidden">
                 {data.overview.payouts.map((payout) => (
-                  <TableRow key={payout.id}>
-                    <TableCell>
-                      {formatDate(payout.paidAt ?? payout.createdAt, locale, "UTC")}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Money amount={payout.amount} currency={payout.currency} />
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge state={payout.status} />
-                      {payout.error ? (
-                        <div className="mt-1 text-xs text-destructive">{payout.error}</div>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{payout.reference ?? "—"}</TableCell>
-                    <TableCell className="text-right">
-                      <a
-                        href={`/api/payouts/${payout.id}/statement`}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={t("viewStatementHint")}
-                        className="text-xs underline underline-offset-4"
-                      >
-                        {t("viewStatement")}
-                      </a>
-                    </TableCell>
-                  </TableRow>
+                  <li
+                    key={payout.id}
+                    className="grid gap-1.5 border-b py-3 first:pt-0 last:border-0 last:pb-0"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <StatusBadge state={payout.status} />
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {formatDate(payout.paidAt ?? payout.createdAt, locale, "UTC")}
+                        </div>
+                      </div>
+                      <Money
+                        amount={payout.amount}
+                        currency={payout.currency}
+                        className="flex-none font-semibold"
+                      />
+                    </div>
+                    {payout.error ? (
+                      <div className="text-xs text-destructive">{payout.error}</div>
+                    ) : null}
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                      <span className="min-w-0 truncate font-mono text-muted-foreground">
+                        {payout.reference ? `${t("reference")}: ${payout.reference}` : null}
+                      </span>
+                      {statementLink(payout.id)}
+                    </div>
+                  </li>
                 ))}
-              </TableBody>
-            </Table>
+              </ul>
+            </>
           )}
         </Card>
       ) : null}

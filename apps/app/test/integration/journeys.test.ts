@@ -36,12 +36,13 @@ import {
 } from "~/server/services/payouts";
 import { upcomingPayout } from "~/server/services/payout-timeline";
 import { payoutBatchPaypalCsv } from "~/server/payout-providers/providers/paypal/batch-file";
-import { listEntries } from "~/server/services/queries";
+import { listEntries, portalOverview } from "~/server/services/queries";
 import { expectedPayoutDate } from "@betterrewards/core";
 import { payoutStatement, statementHtml } from "~/server/services/statement";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import { channelFromUrl, recordClick } from "~/server/tracking/clicks";
 import { createTestDatabase } from "../helpers/test-db";
+import { formatConversion } from "~/lib/format";
 import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
 import {
   createPartnerForTest,
@@ -502,6 +503,50 @@ describe("partner and owner journeys", () => {
     expect(await sendNotification(mail(), job)).toBe(1);
     expect(sent.at(-1)).toMatchObject({ subject: "Acme invited you to its partner program" });
     expect(sent.at(-1)?.text).toContain("/join/acme-pro");
+  });
+
+  it("compares only customers who came through a link with visits", async () => {
+    const partnerId = await partnerFor("rate@example.com", null);
+    const [code] = await db
+      .select()
+      .from(referralCodes)
+      .where(eq(referralCodes.partnerId, partnerId));
+    for (const _ of [1, 2]) {
+      await recordClick(db, {
+        code: {
+          code: code?.code ?? "",
+          partnerId,
+          programId,
+          partnerName: "Rate",
+          destinationUrl: baseProgram.destinationUrl,
+          attributionWindowDays: 90,
+          attributionModel: "last_click",
+          appLinks: true,
+        },
+        source: "snippet",
+        landingUrl: "https://www.saas.example.com/pricing",
+        userAgent:
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+      });
+    }
+    // One customer through the link, two from a code or added by hand: they never visited.
+    await db.insert(referrals).values([
+      { id: "ref_rate_link", partnerId, customerKey: "cus_rate_link", source: "click" },
+      { id: "ref_rate_code", partnerId, customerKey: "cus_rate_code", source: "promotion_code" },
+      { id: "ref_rate_manual", partnerId, customerKey: "cus_rate_manual", source: "manual" },
+    ]);
+    const report = await analyticsReport(db, {
+      days: 7,
+      now: new Date(Date.now() + 1000),
+      partnerIds: [partnerId],
+    });
+    expect(report.totals).toMatchObject({ visits: 2, customers: 3, linkCustomers: 1 });
+    expect(formatConversion(report.totals.linkCustomers, report.totals.visits)).toBe("50.0%");
+    // The partner's overview counts the same way, so the two pages agree.
+    const overview = await portalOverview(db, partnerId, new Date(Date.now() + 1000));
+    expect(overview).toMatchObject({ visits: 2, referrals30: 3, linkReferrals30: 1 });
+    expect(formatConversion(3, 2)).toBe("100.0%");
+    expect(formatConversion(1, 0)).toBe("—");
   });
 
   it("tracks channels and proves the install without recording a click", async () => {

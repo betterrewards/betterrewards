@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
   Card,
+  ConfirmButton,
   CopyField,
   Empty,
   Field,
@@ -98,7 +99,7 @@ function PartnerPage() {
                       to("declinePresets.proof"),
                       to("declinePresets.policy"),
                     ]}
-                    variant="ghost"
+                    variant="danger"
                     disabled={pending}
                     onConfirm={(reason) =>
                       void run(() =>
@@ -111,18 +112,18 @@ function PartnerPage() {
                 ) : null}
               </>
             ) : (
-              <Button
-                size="sm"
-                variant="outline"
+              <ConfirmButton
+                label={t("suspend")}
+                title={t("suspendTitle", { name: partner.name })}
+                description={t("suspendHint")}
+                variant="danger"
                 disabled={pending}
-                onClick={() =>
+                onConfirm={() =>
                   void run(() =>
                     setPartnerStatusFn({ data: { id: partner.id, status: "suspended" } }),
                   )
                 }
-              >
-                {t("suspend")}
-              </Button>
+              />
             )}
           </>
         }
@@ -374,7 +375,13 @@ function PartnerPage() {
                   </ul>
                 )}
               </Card>
+            </div>
 
+            <Card title={t("ledger")} className="mt-4">
+              <EntriesTable entries={data.entries} showPartner={false} />
+            </Card>
+
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
               <Card title={t("codes")}>
                 <ul className="mb-3 grid gap-1 font-mono text-sm">
                   {data.codes.map((code) => (
@@ -461,15 +468,11 @@ function PartnerPage() {
                   </form>
                 </div>
               </Card>
-
-              <div className="lg:col-span-2">
-                <OverrideCard partnerId={partner.id} override={data.override} />
-              </div>
             </div>
 
-            <Card title={t("ledger")} className="mt-4">
-              <EntriesTable entries={data.entries} showPartner={false} />
-            </Card>
+            <div className="mt-4">
+              <OverrideCard partnerId={partner.id} override={data.override} />
+            </div>
           </>
         );
 
@@ -553,76 +556,77 @@ function OverrideCard(props: { partnerId: string; override: Override }) {
   return (
     <Card title={t("override")}>
       <p className="mb-3 text-xs text-muted-foreground">{t("overrideHint")}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={tp("rate")}>
-          <select
-            className={nativeSelectClass}
-            value={rateType}
-            onChange={(e) => setRateType(pick(RATE_TYPES, e.target.value))}
-          >
-            <option value="">—</option>
-            <option value="percent">{tp("percent")}</option>
-            <option value="flat">{tp("flat")}</option>
-          </select>
-        </Field>
-        {rateType === "percent" ? (
-          <Field label={tp("percentValue")}>
-            <Input
-              type="number"
-              min={0}
-              max={100}
-              step="0.01"
-              value={percent}
-              onChange={(e) => setPercent(e.target.value)}
-            />
+      {/* One column per term: what is paid, for how long, and how long it is held. */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid content-start gap-3">
+          <Field label={tp("rate")}>
+            <select
+              className={nativeSelectClass}
+              value={rateType}
+              onChange={(e) => setRateType(pick(RATE_TYPES, e.target.value))}
+            >
+              <option value="">—</option>
+              <option value="percent">{tp("percent")}</option>
+              <option value="flat">{tp("flat")}</option>
+            </select>
           </Field>
-        ) : rateType === "flat" ? (
-          <div className="grid grid-cols-2 gap-2">
-            <Field label={tp("flatAmount")}>
+          {rateType === "percent" ? (
+            <Field label={tp("percentValue")}>
               <Input
-                inputMode="decimal"
-                pattern="[0-9]+(\.[0-9]+)?"
-                placeholder="10.00"
-                value={flatAmount}
-                onChange={(e) => setFlatAmount(e.target.value)}
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                value={percent}
+                onChange={(e) => setPercent(e.target.value)}
               />
             </Field>
-            <Field label={tc("currency")}>
+          ) : rateType === "flat" ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label={tp("flatAmount")}>
+                <Input
+                  inputMode="decimal"
+                  pattern="[0-9]+(\.[0-9]+)?"
+                  placeholder="10.00"
+                  value={flatAmount}
+                  onChange={(e) => setFlatAmount(e.target.value)}
+                />
+              </Field>
+              <Field label={tc("currency")}>
+                <Input
+                  value={flatCurrency}
+                  maxLength={3}
+                  onChange={(e) => setFlatCurrency(e.target.value.toLowerCase())}
+                />
+              </Field>
+            </div>
+          ) : null}
+        </div>
+        <div className="grid content-start gap-3">
+          <Field label={tp("duration")}>
+            <select
+              className={nativeSelectClass}
+              value={durationKind}
+              onChange={(e) => setDurationKind(pick(DURATION_KINDS, e.target.value))}
+            >
+              <option value="">—</option>
+              <option value="first_payment">{tp("firstPayment")}</option>
+              <option value="fixed_months">{tp("fixedMonths")}</option>
+              <option value="lifetime">{tp("lifetime")}</option>
+            </select>
+          </Field>
+          {durationKind === "fixed_months" ? (
+            <Field label={tp("months")}>
               <Input
-                value={flatCurrency}
-                maxLength={3}
-                onChange={(e) => setFlatCurrency(e.target.value.toLowerCase())}
+                type="number"
+                min={1}
+                max={120}
+                value={months}
+                onChange={(e) => setMonths(e.target.value)}
               />
             </Field>
-          </div>
-        ) : (
-          <span />
-        )}
-        <Field label={tp("duration")}>
-          <select
-            className={nativeSelectClass}
-            value={durationKind}
-            onChange={(e) => setDurationKind(pick(DURATION_KINDS, e.target.value))}
-          >
-            <option value="">—</option>
-            <option value="first_payment">{tp("firstPayment")}</option>
-            <option value="fixed_months">{tp("fixedMonths")}</option>
-            <option value="lifetime">{tp("lifetime")}</option>
-          </select>
-        </Field>
-        {durationKind === "fixed_months" ? (
-          <Field label={tp("months")}>
-            <Input
-              type="number"
-              min={1}
-              max={120}
-              value={months}
-              onChange={(e) => setMonths(e.target.value)}
-            />
-          </Field>
-        ) : (
-          <span />
-        )}
+          ) : null}
+        </div>
         <Field label={tp("holdDays")}>
           <Input
             type="number"

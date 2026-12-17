@@ -1,5 +1,5 @@
 import { Link, useRouter } from "@tanstack/react-router";
-import { Check, Copy, type LucideIcon } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useLocale, useTranslations } from "use-intl";
@@ -17,6 +17,7 @@ import {
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { Textarea } from "~/components/ui/textarea";
+import { en } from "~/i18n/messages";
 import { errorMessage, formatDate, formatMoney, isValidationError } from "~/lib/format";
 import { type Tone, toneClassName } from "~/lib/tone";
 import { cn } from "~/lib/utils";
@@ -69,7 +70,6 @@ export function Card(props: {
 
 export function Stat(props: {
   label: string;
-  icon?: LucideIcon;
   value: ReactNode;
   hint?: ReactNode;
   trend?: { change: number | null; label: string };
@@ -92,7 +92,6 @@ export function Stat(props: {
         )}
       >
         {props.label}
-        {props.icon ? <props.icon className="size-4 flex-none" aria-hidden /> : null}
       </div>
       <div className="mt-2 font-display text-[32px] leading-[1.1] break-words tabular-nums">
         {props.value}
@@ -159,14 +158,25 @@ export function DailyBars(props: { data: { day: string; value: number }[] }) {
 
 type Point = { day: string; value: number };
 
-const axisDate = (day: string | undefined) => (day ? day.slice(5).replace("-", "/") : "");
+/** A `YYYY-MM-DD` day as a short date ("Dec 17", "12月17日"). */
+function axisDate(day: string | undefined, locale: string) {
+  if (!day) return "";
+  const date = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return day;
+  return new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
 
-function ChartAxis({ data }: { data: Point[] }) {
+function ChartAxis({ data }: { data: { day: string }[] }) {
+  const locale = useLocale();
   return (
-    <div className="mt-2 flex justify-between font-mono text-[10px] text-muted-foreground">
-      <span>{axisDate(data[0]?.day)}</span>
-      <span>{axisDate(data[Math.floor(data.length / 2)]?.day)}</span>
-      <span>{axisDate(data.at(-1)?.day)}</span>
+    <div className="mt-2 flex justify-between text-xs text-muted-foreground tabular-nums">
+      <span>{axisDate(data[0]?.day, locale)}</span>
+      <span>{axisDate(data[Math.floor(data.length / 2)]?.day, locale)}</span>
+      <span>{axisDate(data.at(-1)?.day, locale)}</span>
     </div>
   );
 }
@@ -303,6 +313,7 @@ export function ChartTabs<T extends string>(props: {
         <button
           key={option.key}
           type="button"
+          aria-pressed={props.value === option.key}
           onClick={() => props.onChange(option.key)}
           className={cn(
             "cursor-pointer rounded-full px-3 py-1 font-medium",
@@ -338,10 +349,13 @@ const STATE_TONES: Record<string, Tone> = {
   failed: "critical",
 };
 
+const isStateKey = (state: string): state is keyof typeof en.states =>
+  Object.hasOwn(en.states, state);
+
 export function StatusBadge(props: { state: string }) {
   const t = useTranslations("states");
   const tone = STATE_TONES[props.state] ?? "neutral";
-  const label = t.has(props.state) ? t(props.state) : props.state;
+  const label = isStateKey(props.state) ? t(props.state) : props.state;
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium">
       <span className={cn("size-1.5 rounded-full", toneClassName(tone, "dot"))} aria-hidden />
@@ -437,6 +451,7 @@ export function CopyField(props: { value: string; label?: string }) {
         type="button"
         variant="outline"
         size="sm"
+        className="flex-none"
         aria-label={props.label ?? t("copy")}
         onClick={() => {
           void navigator.clipboard.writeText(props.value).then(() => {
@@ -452,33 +467,75 @@ export function CopyField(props: { value: string; label?: string }) {
   );
 }
 
-/** Daily clicks as bars (visits darker), no chart library. */
-export function ClicksChart(props: { data: { day: string; clicks: number; visits: number }[] }) {
+/**
+ * Daily clicks as bars, no chart library: each bar is that day's visits (solid) with the
+ * remaining clicks (repeats and bots) stacked on top, over a scale and a date axis.
+ */
+export function ClicksChart(props: {
+  data: { day: string; clicks: number; visits: number }[];
+  label: string;
+  visitsLabel: string;
+  otherLabel: string;
+}) {
   const t = useTranslations("common");
+  const locale = useLocale();
   const max = Math.max(1, ...props.data.map((d) => d.clicks));
   if (props.data.every((day) => day.clicks === 0)) return <Empty>{t("noActivity")}</Empty>;
+  const hasOther = props.data.some((day) => day.clicks > day.visits);
   return (
-    <div className="flex h-32 items-end gap-1" role="img" aria-label="Daily clicks">
-      {props.data.map((day) => {
-        const above = day.clicks - day.visits;
-        return (
-          <div
-            key={day.day}
-            className="group relative flex h-full flex-1 flex-col justify-end"
-            title={`${day.day}: ${day.clicks} / ${day.visits}`}
-          >
-            {/* Rounded on whichever segment ends up on top, so every bar has the same cap. */}
-            <div
-              className={`w-full bg-chart-5/60 ${above > 0 ? "rounded-t-sm" : ""}`}
-              style={{ height: `${(above / max) * 100}%` }}
-            />
-            <div
-              className={`w-full bg-chart-1 ${above > 0 ? "" : "rounded-t-sm"}`}
-              style={{ height: `${(day.visits / max) * 100}%` }}
-            />
+    <div className="flex flex-1 flex-col">
+      <div className="grid flex-1 grid-cols-[auto_1fr] grid-rows-[1fr_auto] gap-x-2">
+        <div className="flex flex-col justify-between text-right text-xs text-muted-foreground tabular-nums">
+          <span>{max}</span>
+          <span>0</span>
+        </div>
+        <div
+          className="relative min-h-40 flex-1 border-b border-border"
+          role="img"
+          aria-label={props.label}
+        >
+          <div aria-hidden="true" className="absolute inset-x-0 top-0 border-t border-dashed" />
+          <div aria-hidden="true" className="absolute inset-x-0 top-1/2 border-t border-dashed" />
+          <div className="absolute inset-0 flex items-end gap-px sm:gap-1">
+            {props.data.map((day) => {
+              const above = day.clicks - day.visits;
+              return (
+                <div
+                  key={day.day}
+                  className="flex h-full flex-1 flex-col justify-end hover:opacity-80"
+                  title={`${axisDate(day.day, locale)}: ${props.visitsLabel} ${day.visits}${
+                    above > 0 ? `, ${props.otherLabel} ${above}` : ""
+                  }`}
+                >
+                  {/* Rounded on whichever segment ends up on top, so every bar has the same cap. */}
+                  <div
+                    className={`w-full bg-chart-5/60 ${above > 0 ? "rounded-t-sm" : ""}`}
+                    style={{ height: `${(above / max) * 100}%` }}
+                  />
+                  <div
+                    className={`w-full bg-chart-1 ${above > 0 ? "" : "rounded-t-sm"}`}
+                    style={{ height: `${(day.visits / max) * 100}%` }}
+                  />
+                </div>
+              );
+            })}
           </div>
-        );
-      })}
+        </div>
+        <span />
+        <ChartAxis data={props.data} />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="size-2.5 rounded-sm bg-chart-1" />
+          {props.visitsLabel}
+        </span>
+        {hasOther ? (
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2.5 rounded-sm bg-chart-5/60" />
+            {props.otherLabel}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -519,7 +576,7 @@ export function PromptButton(props: {
   required?: boolean;
   minLength?: number;
   size?: "sm" | "default";
-  variant?: "default" | "outline" | "ghost";
+  variant?: "default" | "outline" | "ghost" | "danger";
   disabled?: boolean;
   /** Single-line field (a reference or short reason) instead of the default multi-line one. */
   singleLine?: boolean;
@@ -603,7 +660,11 @@ export function PromptButton(props: {
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               {t("cancel")}
             </Button>
-            <Button type="submit" disabled={tooShort}>
+            <Button
+              type="submit"
+              variant={props.variant === "danger" ? "destructive" : "default"}
+              disabled={tooShort}
+            >
               {props.confirmLabel ?? props.label}
             </Button>
           </DialogFooter>
@@ -612,6 +673,74 @@ export function PromptButton(props: {
     </Dialog>
   );
 }
+
+/** A button that asks "are you sure?" in a dialog before it acts. */
+export function ConfirmButton(props: {
+  label: string;
+  title: string;
+  description?: string;
+  confirmLabel?: string;
+  size?: "sm" | "default";
+  variant?: "default" | "outline" | "ghost" | "danger";
+  disabled?: boolean;
+  /** Shown as the button's tooltip. */
+  hint?: string;
+  onConfirm: () => void;
+}) {
+  const t = useTranslations("common");
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          size={props.size ?? "sm"}
+          variant={props.variant}
+          disabled={props.disabled}
+          title={props.hint}
+        >
+          {props.label}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{props.title}</DialogTitle>
+          {props.description ? <DialogDescription>{props.description}</DialogDescription> : null}
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            {t("cancel")}
+          </Button>
+          <Button
+            type="button"
+            variant={props.variant === "danger" ? "destructive" : "default"}
+            onClick={() => {
+              setOpen(false);
+              props.onConfirm();
+            }}
+          >
+            {props.confirmLabel ?? props.label}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * The row under a page's header (and its tabs) that narrows what the page lists: status chips,
+ * then selects and search. Every list page puts its filters here.
+ */
+export function FilterBar(props: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cn("mb-4 flex flex-wrap items-center gap-2 text-sm", props.className)}>
+      {props.children}
+    </div>
+  );
+}
+
+/** A status chip in a FilterBar (a Link, active when its search matches). */
+export const filterChipClass =
+  "rounded-md border px-3 py-1 hover:bg-accent/60 data-[status=active]:bg-accent data-[status=active]:font-medium";
 
 export function Field(props: {
   label: string;
@@ -646,3 +775,6 @@ export function Field(props: {
 
 export const nativeSelectClass =
   "native-select-chevron h-9 w-full cursor-pointer rounded-md border border-input bg-transparent py-1 pr-8 pl-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+/** A select in a FilterBar: as wide as its options, not the row. */
+export const filterSelectClass = cn(nativeSelectClass, "w-auto min-w-40");

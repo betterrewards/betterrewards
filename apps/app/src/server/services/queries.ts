@@ -1,5 +1,6 @@
 import { liveDiscountProgramIds } from "./discount-live";
 import { nextPayoutDate } from "@betterrewards/core";
+import type { BillingProvider } from "@betterrewards/protocol";
 import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import { keyedRequestSlot, oncePerRequest, oncePerRequestFor, requestSlot } from "../request-cache";
@@ -560,9 +561,14 @@ export async function payableSummary(db: Database) {
 }
 
 /** Stripe products with their prices (amount and billing period, for discount previews). */
-export async function listWebCatalog(db: Database) {
+/** The imported web products with their prices: every provider's, or one provider's. */
+export async function listWebCatalog(db: Database, provider?: BillingProvider) {
   const [products, prices] = await Promise.all([
-    db.select().from(webProducts).orderBy(asc(webProducts.name)),
+    db
+      .select()
+      .from(webProducts)
+      .where(provider ? eq(webProducts.provider, provider) : undefined)
+      .orderBy(asc(webProducts.name)),
     db.select().from(webPrices).orderBy(asc(webPrices.unitAmount)),
   ]);
   return products.map((product) => ({
@@ -678,6 +684,7 @@ export async function portalOverview(
     totals,
     referralCount,
     periodReferrals,
+    periodLinkReferrals,
     previousReferrals,
     codes,
     promos,
@@ -691,6 +698,14 @@ export async function portalOverview(
     balances(db, partnerId),
     db.$count(referrals, eq(referrals.partnerId, partnerId)),
     db.$count(referrals, and(eq(referrals.partnerId, partnerId), gte(referrals.createdAt, since))),
+    db.$count(
+      referrals,
+      and(
+        eq(referrals.partnerId, partnerId),
+        gte(referrals.createdAt, since),
+        eq(referrals.source, "click"),
+      ),
+    ),
     db.$count(
       referrals,
       and(
@@ -737,8 +752,12 @@ export async function portalOverview(
     balances: totals,
     referrals: referralCount,
     referrals30: periodReferrals,
+    /** Of those, the customers who came through a link: the conversion rate's numerator. */
+    linkReferrals30: periodLinkReferrals,
     referralsPrevious: previousReferrals,
     clicks: sumOf(daily, (row) => row.clicks),
+    /** Clicks without bots: the conversion rate's denominator, as in Analytics. */
+    visits: sumOf(daily, (row) => row.visits),
     previousClicks: sumOf(previousDaily, (row) => row.clicks),
     earned30: ledgerTotal(reportCurrency, ledger, "earnings"),
     earnedPrevious: ledgerTotal(reportCurrency, previousLedger, "earnings"),

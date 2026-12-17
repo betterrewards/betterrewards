@@ -20,6 +20,11 @@ Plugins are split into two layers:
 | Plugin | Package | Provider | Status |
 |---|---|---|---|
 | [Stripe](billing/stripe/README.md) | `@betterrewards/stripe` | Reference for the Stripe side of web attribution (integrations copy the inline code, no package) | Reference |
+| [Paddle](billing/paddle/README.md) | `@betterrewards/paddle` | Paddle Billing webhooks, `custom_data` referral field | Beta |
+| [Polar](billing/polar/README.md) | `@betterrewards/polar` | Polar webhooks (Standard Webhooks), checkout metadata or Checkout Link `reference_id` referral field | Beta |
+| [Creem](billing/creem/README.md) | `@betterrewards/creem` | Creem webhooks, metadata referral field | Beta |
+| [Dodo Payments](billing/dodo/README.md) | `@betterrewards/dodo` | Dodo Payments webhooks (Standard Webhooks), metadata referral field | Beta |
+| [Standard Webhooks](billing/standard-webhooks/README.md) | `@betterrewards/standard-webhooks` | Shared Standard Webhooks signature verifier for Polar and Dodo Payments | Production |
 | [App Store](billing/app-store/README.md) | `@betterrewards/app-store` | StoreKit 2 `appAccountToken`, App Store Server API (Get Transaction Info, 12-hourly Get Notification History) | Production |
 | [Google Play](billing/google-play/README.md) | `@betterrewards/google-play` | Play Billing `obfuscatedAccountId`, Play Developer API v3, 12-hourly reconciliation, optional RTDN Pub/Sub | Production |
 | [RevenueCat](billing/revenuecat/README.md) | `@betterrewards/revenuecat` | One webhook for App Store, Google Play, Test Store and Web Billing; `betterrewards_referral` subscriber attribute | Production |

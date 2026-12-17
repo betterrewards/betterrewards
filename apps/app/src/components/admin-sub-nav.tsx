@@ -1,16 +1,11 @@
 import { Link } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "use-intl";
 
 type SubNavItem = {
   to:
     | "/admin/settings"
-    | "/admin/stripe"
-    | "/admin/revenuecat"
-    | "/admin/app-store"
-    | "/admin/google-play"
-    | "/admin/install"
     | "/admin/webhooks"
-    | "/admin/network"
     | "/admin/audit"
     | "/admin/commissions"
     | "/admin/conversions";
@@ -18,18 +13,20 @@ type SubNavItem = {
   exact?: boolean;
 };
 
+/** The tab row under a page header; Payouts uses it with buttons instead of links. */
+export const subNavClass = "mb-5 flex flex-wrap gap-1.5 border-b pb-3 text-sm";
+export const subNavItemClass =
+  "cursor-pointer rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground data-[status=active]:bg-primary data-[status=active]:font-semibold data-[status=active]:text-primary-foreground";
+
 function SubNav({ items }: { items: SubNavItem[] }) {
   return (
-    <nav
-      aria-label="Section navigation"
-      className="mb-5 flex flex-wrap gap-1.5 border-b pb-3 text-sm"
-    >
+    <nav aria-label="Section navigation" className={subNavClass}>
       {items.map((item) => (
         <Link
           key={item.to}
           to={item.to}
           activeOptions={{ exact: item.exact ?? false }}
-          className="rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground data-[status=active]:bg-primary data-[status=active]:font-semibold data-[status=active]:text-primary-foreground"
+          className={subNavItemClass}
         >
           {item.label}
         </Link>
@@ -38,31 +35,28 @@ function SubNav({ items }: { items: SubNavItem[] }) {
   );
 }
 
-/** Shared horizontal tab bar across Integrations: Stripe, Tracking, Webhooks & Network. */
-export function AdminIntegrationsTabs() {
-  const t = useTranslations("nav");
+/** Above a provider's or the tracking page: back to the Integrations overview. */
+export function AdminIntegrationsBack() {
+  const t = useTranslations("integrations");
   return (
-    <SubNav
-      items={[
-        { to: "/admin/stripe", label: t("stripe") },
-        { to: "/admin/revenuecat", label: t("revenueCat") },
-        { to: "/admin/app-store", label: t("appStore") },
-        { to: "/admin/google-play", label: t("googlePlay") },
-        { to: "/admin/install", label: t("install") },
-        { to: "/admin/webhooks", label: t("webhooks") },
-        { to: "/admin/network", label: t("network") },
-      ]}
-    />
+    <Link
+      to="/admin/integrations"
+      className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      {t("back")}
+    </Link>
   );
 }
 
-/** Shared horizontal tab bar across Settings: General & Audit log. */
+/** Shared horizontal tab bar across Settings: General, Outbound webhooks & Audit log. */
 export function AdminSettingsTabs() {
   const t = useTranslations("nav");
   return (
     <SubNav
       items={[
         { to: "/admin/settings", label: t("general"), exact: true },
+        { to: "/admin/webhooks", label: t("webhooks") },
         { to: "/admin/audit", label: t("audit") },
       ]}
     />

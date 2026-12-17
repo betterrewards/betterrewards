@@ -1,6 +1,14 @@
 import { useState } from "react";
 import { useTranslations } from "use-intl";
-import { Card, CopyField, Field, Money, nativeSelectClass, useAction } from "~/components/kit";
+import {
+  Card,
+  ConfirmButton,
+  CopyField,
+  Field,
+  Money,
+  nativeSelectClass,
+  useAction,
+} from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { disconnectPayoutProviderFn, testPayoutProviderFn } from "~/server/fns/providers";
@@ -243,20 +251,19 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
               </Button>
             </div>
             {config.source === "database" ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
+              <ConfirmButton
+                label={t("disconnect")}
+                title={tc("disconnectTitle", { provider: "Wise" })}
+                description={tc("disconnectPayoutHint")}
+                variant="danger"
                 disabled={pending}
-                onClick={() =>
+                onConfirm={() =>
                   void run(
                     () => disconnectPayoutProviderFn({ data: { provider: "wise" } }),
                     t("channelDisconnected"),
                   )
                 }
-              >
-                {t("disconnect")}
-              </Button>
+              />
             ) : null}
           </div>
         ) : null}

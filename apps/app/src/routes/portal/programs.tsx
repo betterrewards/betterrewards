@@ -85,6 +85,19 @@ function PortalPrograms() {
                   <div>
                     <div className="font-medium">{program.name}</div>
                     <div className="text-xs text-muted-foreground">{terms(program)}</div>
+                    {/* What else decides whether to apply: when money clears, what buyers get. */}
+                    <ul className="m-0 mt-2 flex list-none flex-wrap gap-1.5 p-0 text-xs">
+                      <li className="rounded-full border px-2 py-0.5">
+                        {program.holdDays > 0
+                          ? t("holdTerm", { days: program.holdDays })
+                          : t("noHoldTerm")}
+                      </li>
+                      {program.discountBps ? (
+                        <li className="rounded-full border px-2 py-0.5">
+                          {t("discountTerm", { percent: program.discountBps / 100 })}
+                        </li>
+                      ) : null}
+                    </ul>
                     {program.description ? (
                       <p className="mt-2 max-w-xl text-sm text-muted-foreground">
                         {program.description}

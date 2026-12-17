@@ -1,6 +1,7 @@
 import {
   CLICK_COOKIE,
   CLICK_DAYS_PARAM,
+  CLICK_METADATA_KEY,
   CLICK_PARAM,
   cookieDays,
   DEFAULT_COOKIE_DAYS,
@@ -34,6 +35,12 @@ import {
  *
  * Stripe Payment Links (buy.stripe.com) and <stripe-pricing-table> elements are automatically
  * tagged with client_reference_id / client-reference-id unless data-stripe="false" is set.
+ *
+ * The other web providers' hosted checkouts are tagged too, unless data-checkout="false" is set:
+ * Polar checkout links get ?reference_id=<id> (Polar keeps it in the checkout's metadata), Creem
+ * payment links ?metadata[betterrewards_referral]=<id>, Dodo Payments payment links
+ * ?metadata_betterrewards_referral=<id>, and Paddle.js `.paddle_button` elements get the id in
+ * data-custom-data (Paddle.js reads the attribute when the button is clicked).
  *
  * Exposes window.BetterRewards = { ready, getClickId(), getReferral(), getPromotionCode(),
  * identify() }. Never throws.
@@ -91,6 +98,7 @@ const isReferral = (data: unknown): data is Referral =>
   const acceptedParams = referralParams(script?.dataset.params);
   const outbound = parseDomainList(script?.dataset.outbound);
   const autoStripe = script?.dataset.stripe !== "false";
+  const autoCheckout = script?.dataset.checkout !== "false";
   let clickPolicy: { clickId: string; days: number; firstClick: boolean } | null = null;
 
   let instanceOrigin: string | null = null;
@@ -261,22 +269,82 @@ const isReferral = (data: unknown): data is Referral =>
     }
   }
 
+  /**
+   * The query parameter a provider's hosted checkout link copies into the payment's metadata, or
+   * null for any other link. Polar, Creem and Dodo Payments were each checked against a test-mode
+   * link: the value reached the checkout session's metadata.
+   */
+  function checkoutParam(url: URL): string | null {
+    if (url.hostname === "buy.stripe.com") return autoStripe ? "client_reference_id" : null;
+    if (!autoCheckout) return null;
+    const host = url.hostname;
+    const path = url.pathname;
+    // Polar: buy.polar.sh/polar_cl_…, or the API's /v1/checkout-links/polar_cl_…/redirect.
+    if (
+      host === "buy.polar.sh" ||
+      ((host === "api.polar.sh" || host === "sandbox-api.polar.sh") &&
+        path.startsWith("/v1/checkout-links/"))
+    ) {
+      return "reference_id";
+    }
+    // Creem: creem.io/payment/prod_… (test mode: /test/product/prod_…).
+    if (
+      (host === "creem.io" || host === "www.creem.io") &&
+      /^\/(test\/)?(payment|product)\/prod_/.test(path)
+    ) {
+      return `metadata[${CLICK_METADATA_KEY}]`;
+    }
+    // Dodo Payments: checkout.dodopayments.com/buy/pdt_… (test mode: test.checkout…).
+    if (
+      (host === "checkout.dodopayments.com" || host === "test.checkout.dodopayments.com") &&
+      path.startsWith("/buy/")
+    ) {
+      return `metadata_${CLICK_METADATA_KEY}`;
+    }
+    return null;
+  }
+
+  // Paddle.js opens its checkout from a `.paddle_button`'s data attributes when it is clicked, so
+  // the click id goes into its data-custom-data first. Other custom data is kept.
+  function applyPaddleButton(el: Element, clickId: string): void {
+    const raw = el.getAttribute("data-custom-data");
+    let data: Record<string, unknown> = {};
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (!isRecord(parsed) || Array.isArray(parsed)) return;
+      data = parsed;
+    }
+    const existing = data[CLICK_METADATA_KEY];
+    if (existing === clickId || (existing !== undefined && !isClickId(existing))) return;
+    el.setAttribute("data-custom-data", JSON.stringify({ ...data, [CLICK_METADATA_KEY]: clickId }));
+  }
+
   // Links to the owner's other domains (data-outbound) get the click id, cookie lifetime and
-  // first-click policy; Stripe Payment Links get ?client_reference_id=<id>, just before navigation.
+  // first-click policy; payment providers' hosted checkout links get it in the parameter they
+  // keep, just before navigation.
   function decorate(event: Event): void {
     try {
-      const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      const paddle = autoCheckout ? target.closest(".paddle_button") : null;
+      if (paddle) {
+        const clickId = readCookie();
+        if (clickId) applyPaddleButton(paddle, clickId);
+        return;
+      }
+      const anchor = target.closest("a[href]");
       if (!(anchor instanceof HTMLAnchorElement)) return;
       const url = new URL(anchor.href, location.href);
       if (url.protocol !== "https:" && url.protocol !== "http:") return;
       const clickId = readCookie();
       if (!clickId) return;
 
-      if (autoStripe && url.hostname === "buy.stripe.com") {
-        const existing = url.searchParams.get("client_reference_id");
+      const param = checkoutParam(url);
+      if (param) {
+        const existing = url.searchParams.get(param);
         if (existing && !isClickId(existing)) return;
         if (existing === clickId) return;
-        url.searchParams.set("client_reference_id", clickId);
+        url.searchParams.set(param, clickId);
         anchor.href = url.toString();
         return;
       }
@@ -301,7 +369,7 @@ const isReferral = (data: unknown): data is Referral =>
       // Never get in the way of a navigation.
     }
   }
-  if (outbound.length > 0 || autoStripe) {
+  if (outbound.length > 0 || autoStripe || autoCheckout) {
     for (const type of ["mousedown", "touchstart", "keydown", "click", "auxclick", "contextmenu"]) {
       document.addEventListener(type, decorate, { capture: true, passive: true });
     }

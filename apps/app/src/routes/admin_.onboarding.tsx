@@ -31,6 +31,7 @@ import {
 import { CodeBlock, InstallGuide } from "~/components/install-guide";
 import { LinkSettings } from "~/components/link-settings";
 import { StripeConnect } from "~/components/stripe-connect";
+import { WebBillingConnect } from "~/components/web-billing-connect";
 import { OnboardingFrame, type OnboardingStepItem } from "~/components/onboarding-frame";
 import {
   DiscountFields,
@@ -41,7 +42,6 @@ import {
   selectedPeriods,
   type StoreSelection,
 } from "~/components/program-products";
-import { PayoutChannelsPanel } from "~/components/payout-channels-panel";
 import { PayoutMinimumsField } from "~/components/payout-minimums-field";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -77,10 +77,14 @@ import { getViewer } from "~/server/fns/session";
 export const Route = createFileRoute("/admin_/onboarding")({
   validateSearch: z.object({
     step: z
-      .enum([...ADMIN_ONBOARDING_STEPS, "stripe"])
+      .enum([...ADMIN_ONBOARDING_STEPS, "stripe", "billing", "install", "payouts"])
       .optional()
       .transform((value): AdminOnboardingStep | undefined =>
-        value === "stripe" ? "billing" : value,
+        value === "stripe" || value === "billing" || value === "install"
+          ? "sales"
+          : value === "payouts"
+            ? "launch"
+            : value,
       ),
   }),
   beforeLoad: async ({ location }) => {
@@ -99,6 +103,10 @@ const billingTracking = (provider: BillingProvider) => billingProviderInfo(provi
 /** Each billing provider's card text in the `onboarding.admin.billing.providers` messages. */
 const BILLING_CARD_TEXT = {
   stripe: "stripe",
+  paddle: "paddle",
+  polar: "polar",
+  creem: "creem",
+  dodo: "dodo",
   app_store: "apple",
   google_play: "googlePlay",
   revenuecat: "revenueCat",
@@ -117,11 +125,12 @@ type StepStatus = {
 /** Resumes at the first unfinished step, in the order the stepper shows. */
 function defaultStep(status: StepStatus): AdminOnboardingStep {
   if (!status.brandDone) return "brand";
-  if (!status.billingDone && !status.programDone) return "billing";
   if (!status.programDone) return "program";
   const appOnly = isAppOnlyBilling(status.billingProviders);
-  if (appOnly ? !status.mobileEventsDone : !status.installDone) return "install";
-  if (!status.attributionDone) return "install";
+  const trackingDone = appOnly
+    ? status.mobileEventsDone && status.attributionDone
+    : status.installDone && status.attributionDone;
+  if (!status.billingDone || !trackingDone) return "sales";
   return "launch";
 }
 
@@ -129,7 +138,7 @@ function clampStep(requested: AdminOnboardingStep | undefined, status: StepStatu
   const step = requested ?? defaultStep(status);
   // Key steps (brand & program) cannot be bypassed.
   if (!status.brandDone && step !== "brand") return "brand";
-  if (!status.programDone && (step === "install" || step === "payouts" || step === "launch")) {
+  if (!status.programDone && (step === "sales" || step === "launch")) {
     return "program";
   }
   return step;
@@ -274,7 +283,7 @@ function AdminOnboardingPage() {
     months: programForm.discountMonths,
   };
   const programPeriods = selectedPeriods(
-    data.billing.stripe.catalog,
+    data.webCatalog,
     programForm.eligible,
     data.storeCatalog,
     programForm.storeProducts,
@@ -345,12 +354,6 @@ function AdminOnboardingPage() {
   const steps: OnboardingStepItem[] = [
     { key: "brand", label: t("steps.brand"), done: data.status.brandDone, required: true },
     {
-      key: "billing",
-      label: t("steps.billing"),
-      done: data.status.billingDone,
-      locked: !data.status.brandDone,
-    },
-    {
       key: "program",
       label: t("steps.program"),
       done: data.status.programDone,
@@ -358,15 +361,9 @@ function AdminOnboardingPage() {
       locked: !data.status.brandDone,
     },
     {
-      key: "install",
-      label: t("steps.install"),
-      done: trackingStepDone,
-      locked: !data.status.brandDone || !data.status.programDone,
-    },
-    {
-      key: "payouts",
-      label: t("steps.payouts"),
-      done: data.status.payoutsDone,
+      key: "sales",
+      label: t("steps.sales"),
+      done: data.status.billingDone && trackingStepDone,
       locked: !data.status.brandDone || !data.status.programDone,
     },
     {
@@ -461,6 +458,20 @@ function AdminOnboardingPage() {
     </Card>
   );
 
+  const savePolicySettings = () =>
+    updateSettingsFn({
+      data: {
+        businessName: businessName.trim(),
+        websiteUrl: websiteUrl.trim(),
+        logoUrl: logoUrl.trim() || null,
+        about: about.trim() || null,
+        partnerTerms: partnerTerms.trim() || null,
+        autoApprovePartners: autoApprove,
+        payoutMinimums: minimums,
+        payoutDay: payoutDay ? Number(payoutDay) : null,
+      },
+    });
+
   const programTerms = () => ({
     name: programForm.name,
     destinationUrl: programForm.destinationUrl,
@@ -495,7 +506,7 @@ function AdminOnboardingPage() {
         ? t("launch.readiness.billing", { providers: connectedBillingNames.join(" · ") })
         : t("launch.readiness.billingMissing"),
       done: data.status.billingDone,
-      step: "billing",
+      step: "sales",
     },
     ...(mobileOnlyBilling
       ? [
@@ -503,13 +514,13 @@ function AdminOnboardingPage() {
             key: "mobileEvents",
             label: t("launch.readiness.mobileEvents"),
             done: data.status.mobileEventsDone,
-            step: "install" as const,
+            step: "sales" as const,
           },
           {
             key: "mobileAttribution",
             label: t("launch.readiness.mobileAttribution"),
             done: data.status.attributionDone,
-            step: "install" as const,
+            step: "sales" as const,
           },
         ]
       : [
@@ -517,13 +528,13 @@ function AdminOnboardingPage() {
             key: "install",
             label: t("launch.readiness.install"),
             done: data.status.installDone,
-            step: "install" as const,
+            step: "sales" as const,
           },
           {
             key: "attribution",
             label: t("launch.readiness.attribution"),
             done: data.status.attributionDone,
-            step: "install" as const,
+            step: "sales" as const,
           },
         ]),
   ];
@@ -543,6 +554,12 @@ function AdminOnboardingPage() {
   const orderedBillingCards = billingProviderCards.toSorted(
     (a, b) => Number(isPrimaryBilling(b.key)) - Number(isPrimaryBilling(a.key)),
   );
+  // The form picker already said where customers pay; the other ways are one click away
+  // under "Both", not a greyed-out row.
+  const visibleBillingCards =
+    billingForm === "both"
+      ? orderedBillingCards
+      : orderedBillingCards.filter((card) => isPrimaryBilling(card.key));
   const activeBillingCard = billingCard(billingProvider);
 
   return (
@@ -590,7 +607,7 @@ function AdminOnboardingPage() {
                   if (!programForm.destinationUrl || programForm.destinationUrl === "https://") {
                     setField("destinationUrl", trimmedSite);
                   }
-                  goTo("billing");
+                  goTo("program");
                 }
               });
             }}
@@ -638,58 +655,6 @@ function AdminOnboardingPage() {
                 onChange={(event) => setAbout(event.target.value)}
               />
             </Field>
-            <div className="grid gap-1">
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  checked={autoApprove}
-                  onChange={(event) => setAutoApprove(event.target.checked)}
-                />
-                {ts("autoApprove")}
-              </label>
-              <p className="pl-6 text-xs text-muted-foreground">{t("brand.autoApproveHint")}</p>
-            </div>
-            <details className="rounded-lg border p-3 text-sm">
-              <summary className="cursor-pointer font-medium">
-                {t("brand.advanced")}
-                <span className="ml-2 text-xs font-normal text-muted-foreground">
-                  {t("brand.advancedHint")}
-                </span>
-              </summary>
-              <div className="mt-3 grid gap-4">
-                <Field label={ts("payoutDay")} hint={ts("payoutDayHint")} htmlFor="ob-payout-day">
-                  <select
-                    id="ob-payout-day"
-                    className={nativeSelectClass}
-                    value={payoutDay}
-                    onChange={(event) => setPayoutDay(event.target.value)}
-                  >
-                    <option value="">{ts("payoutDayManual")}</option>
-                    {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
-                      <option key={day} value={day}>
-                        {ts("payoutDayOption", { day })}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field
-                  label={ts("payoutMinimums")}
-                  hint={ts("payoutMinimumsHint")}
-                  htmlFor="ob-minimums"
-                >
-                  <PayoutMinimumsField id="ob-minimums" value={minimums} onChange={setMinimums} />
-                </Field>
-                <Field label={ts("partnerTerms")} hint={ts("partnerTermsHint")} htmlFor="ob-terms">
-                  <Textarea
-                    id="ob-terms"
-                    rows={4}
-                    maxLength={20000}
-                    value={partnerTerms}
-                    onChange={(event) => setPartnerTerms(event.target.value)}
-                  />
-                </Field>
-              </div>
-            </details>
             <div className="flex items-center justify-between gap-2 pt-2">
               <span className="text-xs text-muted-foreground">{t("requiredNotice")}</span>
               <Button type="submit" disabled={pending}>
@@ -701,7 +666,7 @@ function AdminOnboardingPage() {
         </Card>
       ) : null}
 
-      {currentStep === "billing" ? (
+      {currentStep === "sales" ? (
         <Card
           title={t("billing.title")}
           actions={
@@ -743,19 +708,12 @@ function AdminOnboardingPage() {
           </div>
 
           <div className="mb-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            {orderedBillingCards.map((provider, index) => {
+            {visibleBillingCards.map((provider) => {
               const Icon = provider.icon;
               const selected = billingProvider === provider.key;
               const primary = isPrimaryBilling(provider.key);
-              const previous = orderedBillingCards[index - 1];
-              const firstSecondary = !primary && (!previous || isPrimaryBilling(previous.key));
               return (
                 <Fragment key={provider.key}>
-                  {firstSecondary ? (
-                    <div className="col-span-full pt-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                      {t("billing.otherWays")}
-                    </div>
-                  ) : null}
                   <button
                     type="button"
                     aria-pressed={selected}
@@ -772,18 +730,12 @@ function AdminOnboardingPage() {
                       <span className="flex size-8 items-center justify-center rounded-lg bg-background text-primary">
                         <Icon className="size-4" aria-hidden />
                       </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                          provider.done
-                            ? "border-chart-3/40 bg-chart-3/10 text-foreground"
-                            : "text-muted-foreground"
-                        }`}
-                      >
-                        {provider.done ? (
+                      {provider.done ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-chart-3/40 bg-chart-3/10 px-2 py-0.5 text-[11px] font-medium text-foreground">
                           <Check className="size-3 text-chart-3" aria-hidden />
-                        ) : null}
-                        {provider.done ? t("billing.statusConnected") : t("billing.statusOptional")}
-                      </span>
+                          {t("billing.statusConnected")}
+                        </span>
+                      ) : null}
                     </div>
                     <div>
                       <div className="text-sm font-semibold">{provider.title}</div>
@@ -808,6 +760,7 @@ function AdminOnboardingPage() {
           {billingProvider === "stripe" ? (
             <>
               <StripeConnect
+                compact
                 data={{
                   connection: data.billing.stripe.connection,
                   webhookUrl: data.billing.stripe.webhookUrl,
@@ -896,6 +849,16 @@ function AdminOnboardingPage() {
             </>
           ) : billingProvider === "revenuecat" ? (
             <RevenueCatConnect config={data.billing.revenuecat} canEdit compact />
+          ) : billingProvider === "paddle" ||
+            billingProvider === "polar" ||
+            billingProvider === "creem" ||
+            billingProvider === "dodo" ? (
+            <WebBillingConnect
+              provider={billingProvider}
+              config={data.billing[billingProvider]}
+              canEdit
+              compact
+            />
           ) : billingProvider === "app_store" ? (
             <AppStoreConnect config={data.billing.app_store} canEdit compact />
           ) : (
@@ -910,16 +873,16 @@ function AdminOnboardingPage() {
           ) : null}
 
           <div className="mt-4 flex items-center justify-between gap-2 border-t pt-4">
-            <Button type="button" variant="outline" onClick={() => goTo("brand")}>
+            <Button type="button" variant="outline" onClick={() => goTo("program")}>
               {t("back")}
             </Button>
             {data.status.billingDone ? (
-              <Button type="button" onClick={() => goTo("program")}>
+              <Button type="button" onClick={() => goTo("launch")}>
                 {t("continue")}
                 <ArrowRight className="size-4" aria-hidden />
               </Button>
             ) : (
-              <Button type="button" variant="outline" onClick={() => goTo("program")}>
+              <Button type="button" variant="outline" onClick={() => goTo("launch")}>
                 {t("skipForNow")}
                 <ArrowRight className="size-4" aria-hidden />
               </Button>
@@ -947,6 +910,7 @@ function AdminOnboardingPage() {
               event.preventDefault();
               if (primaryProgram) {
                 void run(async () => {
+                  await savePolicySettings();
                   await updateProgramFn({
                     data: {
                       id: primaryProgram.id,
@@ -956,32 +920,31 @@ function AdminOnboardingPage() {
                   });
                   return true;
                 }, tc("saved")).then((saved) => {
-                  if (saved) goTo("install");
+                  if (saved) goTo("sales");
                 });
                 return;
               }
-              void run(
-                () =>
-                  createProgramFn({
-                    data: {
-                      ...programTerms(),
-                      ...(programForm.slug.trim() ? { slug: programForm.slug.trim() } : {}),
-                      endsAt: null,
-                      discount: programForm.discount
-                        ? (() => {
-                            const terms = discountTerms(discountForm);
-                            return {
-                              bps: Math.round(terms.percentOff * 100),
-                              duration: terms.duration,
-                              months: terms.months,
-                            };
-                          })()
-                        : null,
-                    },
-                  }),
-                tc("createdToast"),
-              ).then((createdId) => {
-                if (createdId) goTo("install");
+              void run(async () => {
+                await savePolicySettings();
+                return createProgramFn({
+                  data: {
+                    ...programTerms(),
+                    ...(programForm.slug.trim() ? { slug: programForm.slug.trim() } : {}),
+                    endsAt: null,
+                    discount: programForm.discount
+                      ? (() => {
+                          const terms = discountTerms(discountForm);
+                          return {
+                            bps: Math.round(terms.percentOff * 100),
+                            duration: terms.duration,
+                            months: terms.months,
+                          };
+                        })()
+                      : null,
+                  },
+                });
+              }, tc("createdToast")).then((createdId) => {
+                if (createdId) goTo("sales");
               });
             }}
           >
@@ -1140,7 +1103,7 @@ function AdminOnboardingPage() {
 
               <div className="sm:col-span-2">
                 <ProgramProductsField
-                  webCatalog={data.billing.stripe.catalog}
+                  webCatalog={data.webCatalog}
                   storeCatalog={data.storeCatalog}
                   stores={data.stores}
                   eligible={programForm.eligible}
@@ -1163,7 +1126,7 @@ function AdminOnboardingPage() {
                       {tp("discount")}
                     </label>
                     <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
-                    {data.billing.stripe.apiKeyConfigured ? null : data.stores.app_store ||
+                    {data.promotionCodesAvailable ? null : data.stores.app_store ||
                       data.stores.google_play ? (
                       <p className="text-xs text-muted-foreground">{tp("discountWithoutStripe")}</p>
                     ) : (
@@ -1190,7 +1153,7 @@ function AdminOnboardingPage() {
                       <p className="text-xs text-muted-foreground">{tp("productsLockHint")}</p>
                       <DiscountPreview
                         form={discountForm}
-                        webCatalog={data.billing.stripe.catalog}
+                        webCatalog={data.webCatalog}
                         eligible={programForm.eligible}
                         storeCatalog={data.storeCatalog}
                         selection={programForm.storeProducts}
@@ -1261,8 +1224,55 @@ function AdminOnboardingPage() {
               />
             </Field>
 
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-1 sm:col-span-2">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <input
+                    type="checkbox"
+                    checked={autoApprove}
+                    onChange={(event) => setAutoApprove(event.target.checked)}
+                  />
+                  {ts("autoApprove")}
+                </label>
+                <p className="pl-6 text-xs text-muted-foreground">{t("brand.autoApproveHint")}</p>
+              </div>
+              <Field label={ts("payoutDay")} hint={ts("payoutDayHint")} htmlFor="ob-payout-day">
+                <select
+                  id="ob-payout-day"
+                  className={nativeSelectClass}
+                  value={payoutDay}
+                  onChange={(event) => setPayoutDay(event.target.value)}
+                >
+                  <option value="">{ts("payoutDayManual")}</option>
+                  {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
+                    <option key={day} value={day}>
+                      {ts("payoutDayOption", { day })}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label={ts("payoutMinimums")}
+                hint={ts("payoutMinimumsHint")}
+                htmlFor="ob-minimums"
+              >
+                <PayoutMinimumsField id="ob-minimums" value={minimums} onChange={setMinimums} />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label={ts("partnerTerms")} hint={ts("partnerTermsHint")} htmlFor="ob-terms">
+                  <Textarea
+                    id="ob-terms"
+                    rows={4}
+                    maxLength={20000}
+                    value={partnerTerms}
+                    onChange={(event) => setPartnerTerms(event.target.value)}
+                  />
+                </Field>
+              </div>
+            </div>
+
             <div className="flex items-center justify-between gap-2 border-t pt-4">
-              <Button type="button" variant="outline" onClick={() => goTo("billing")}>
+              <Button type="button" variant="outline" onClick={() => goTo("brand")}>
                 {t("back")}
               </Button>
               <div className="flex items-center gap-3">
@@ -1277,7 +1287,7 @@ function AdminOnboardingPage() {
         </Card>
       ) : null}
 
-      {currentStep === "install" ? (
+      {currentStep === "sales" ? (
         <Card
           title={t("install.title")}
           actions={<StatusBadge state={trackingStepDone ? "verified" : "pending"} />}
@@ -1447,74 +1457,13 @@ const result = await applyCode(code, { userId });`}
               </div>
             </div>
           )}
-
-          <div className="mt-4 flex items-center justify-between gap-2 border-t pt-4">
-            <Button type="button" variant="outline" onClick={() => goTo("program")}>
-              {t("back")}
-            </Button>
-            {trackingStepDone ? (
-              <Button type="button" onClick={() => goTo("payouts")}>
-                {t("continue")}
-                <ArrowRight className="size-4" aria-hidden />
-              </Button>
-            ) : (
-              <Button type="button" variant="outline" onClick={() => goTo("payouts")}>
-                {t("skipForNow")}
-                <ArrowRight className="size-4" aria-hidden />
-              </Button>
-            )}
-          </div>
         </Card>
-      ) : null}
-
-      {currentStep === "payouts" ? (
-        <div className="grid gap-4">
-          <Card
-            title={t("payouts.title")}
-            actions={<StatusBadge state={data.status.payoutsDone ? "active" : "pending"} />}
-          >
-            <p className="text-sm text-muted-foreground">{t("payouts.description")}</p>
-            <div className="mt-4 rounded-xl border border-chart-3/40 bg-chart-3/10 p-4">
-              <div className="text-sm font-semibold">{t("payouts.manualTitle")}</div>
-              <p className="mt-1 text-sm text-muted-foreground">{t("payouts.manualBody")}</p>
-            </div>
-          </Card>
-          <details className="rounded-[20px] border bg-card p-5">
-            <summary className="cursor-pointer">
-              <span className="font-display text-xl leading-tight">
-                {t("payouts.automateTitle")}
-              </span>
-              <span className="mt-1 block text-sm font-normal text-muted-foreground">
-                {t("payouts.automateHint")}
-              </span>
-            </summary>
-            <div className="mt-4">
-              <PayoutChannelsPanel providers={data.payoutProviders} isOwner />
-            </div>
-          </details>
-          <div className="flex items-center justify-between gap-2 border-t pt-4">
-            <Button type="button" variant="outline" onClick={() => goTo("install")}>
-              {t("back")}
-            </Button>
-            {data.status.payoutsDone ? (
-              <Button type="button" onClick={() => goTo("launch")}>
-                {t("continue")}
-                <ArrowRight className="size-4" aria-hidden />
-              </Button>
-            ) : (
-              <Button type="button" onClick={() => goTo("launch")}>
-                {t("payouts.skipManual")}
-                <ArrowRight className="size-4" aria-hidden />
-              </Button>
-            )}
-          </div>
-        </div>
       ) : null}
 
       {currentStep === "launch" ? (
         <Card title={t("launch.title")}>
           <p className="mb-4 text-sm text-muted-foreground">{t("launch.description")}</p>
-          <div className="grid gap-5">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
             <div
               className={`rounded-xl border p-4 ${
                 data.status.launchReady
@@ -1523,22 +1472,29 @@ const result = await applyCode(code, { userId });`}
               }`}
             >
               <div className="mb-2 text-sm font-semibold">{t("launch.readinessTitle")}</div>
-              <ul className="m-0 grid list-none gap-1.5 p-0 text-sm">
+              {data.status.launchReady ? (
+                <div className="mb-3 flex items-center gap-2 font-display text-xl">
+                  <Check className="size-5 text-chart-3" aria-hidden />
+                  {t("launch.liveTitle")}
+                </div>
+              ) : null}
+              <ul className="m-0 grid grid-cols-[minmax(0,1fr)] list-none gap-1.5 p-0 text-sm">
                 {readiness.map((item) => (
                   <li key={item.key} className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2">
                       {item.done ? (
-                        <Check className="size-4 text-chart-3" aria-hidden />
+                        <Check className="size-4 flex-none text-chart-3" aria-hidden />
                       ) : (
-                        <Circle className="size-4 text-muted-foreground" aria-hidden />
+                        <Circle className="size-4 flex-none text-muted-foreground" aria-hidden />
                       )}
-                      {item.label}
+                      <span className="min-w-0">{item.label}</span>
                     </span>
                     {!item.done ? (
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
+                        className="flex-none"
                         onClick={() => goTo(item.step)}
                       >
                         {t("launch.fix")}
@@ -1559,15 +1515,6 @@ const result = await applyCode(code, { userId });`}
                       : t("launch.payoutChannelsManual")}
                   </strong>
                 </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 px-2 text-xs"
-                  onClick={() => goTo("payouts")}
-                >
-                  {t("launch.configurePayouts")}
-                </Button>
               </div>
             </div>
 
@@ -1661,8 +1608,8 @@ const result = await applyCode(code, { userId });`}
               </div>
             ) : null}
 
-            <div className="flex items-center justify-between gap-2 border-t pt-4">
-              <Button type="button" variant="outline" onClick={() => goTo("payouts")}>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+              <Button type="button" variant="outline" onClick={() => goTo("sales")}>
                 {t("back")}
               </Button>
               <Button

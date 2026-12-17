@@ -150,10 +150,12 @@ npx wrangler secret put OWNER_EMAIL             # or use create-owner, step 1
 npx wrangler secret put RESEND_API_KEY          # only with EMAIL_TRANSPORT=resend
 ```
 
-Billing and payout providers (Stripe, App Store, Google Play, RevenueCat, PayPal, Wise) are
-usually connected in the setup wizard after signing in, stored encrypted as in Docker. To manage
+Billing and payout providers (Stripe, Paddle, Polar, Creem, Dodo Payments, App Store, Google
+Play, RevenueCat, PayPal, Wise) are usually connected in the setup wizard after signing in, stored
+encrypted as in Docker. To manage
 them as secrets instead, set the same variables as in `.env.example`: for example
-`STRIPE_API_KEY` and `STRIPE_WEBHOOK_SECRET`, `APP_STORE_PRIVATE_KEY`,
+`STRIPE_API_KEY` and `STRIPE_WEBHOOK_SECRET` (or `PADDLE_API_KEY`, `POLAR_ACCESS_TOKEN`,
+`CREEM_API_KEY`, `DODO_API_KEY` and their `…_WEBHOOK_SECRET`), `APP_STORE_PRIVATE_KEY`,
 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, `REVENUECAT_WEBHOOK_SECRET`, `PAYPAL_CLIENT_SECRET`,
 `WISE_API_TOKEN` and `WISE_SCA_PRIVATE_KEY` as secrets, their ids and modes as variables. The same
 goes for `GOOGLE_CLIENT_SECRET` and `NETWORK_PRIVATE_KEY` if you use them.

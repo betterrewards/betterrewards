@@ -1,0 +1,96 @@
+name: Polar billing end-to-end
+
+# The Polar path against a real Polar sandbox access token:
+# - API check (pnpm test:sandbox polar): client token verification, catalog, unique discount
+#   create/find/disable/delete and webhook endpoint create/delete.
+# - Browser money path (e2e/sandbox/polar.spec.ts): connects Polar through the setup page
+#   (creating the webhook endpoint on a public tunnel), pays a Checkout Session with Stripe's
+#   test card, checks the commission, and refunds through the Polar API.
+# Manual on demand, weekly on schedule, and daily when Polar paths change on main. Skips with a
+# notice when POLAR_SANDBOX_ACCESS_TOKEN or POLAR_SANDBOX_PRODUCT_ID is not set.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly Monday 04:00 UTC to catch upstream Polar API changes early.
+    - cron: "0 4 * * 1"
+    # Daily 16:45 UTC: runs once if Polar-related paths changed on main.
+    - cron: "45 16 * * *"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: polar-e2e
+  cancel-in-progress: false
+
+jobs:
+  polar:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ (github.event_name == 'schedule' && github.event.schedule == '45 16 * * *') && 25 || 30 }}
+    env:
+      POLAR_SANDBOX_ACCESS_TOKEN: ${{ secrets.POLAR_SANDBOX_ACCESS_TOKEN }}
+      POLAR_SANDBOX_PRODUCT_ID: ${{ secrets.POLAR_SANDBOX_PRODUCT_ID }}
+    steps:
+      - name: Check for the Polar sandbox secrets
+        id: key
+        run: |
+          if [ -z "$POLAR_SANDBOX_ACCESS_TOKEN" ] || [ -z "$POLAR_SANDBOX_PRODUCT_ID" ]; then
+            echo "::notice::POLAR_SANDBOX_ACCESS_TOKEN or POLAR_SANDBOX_PRODUCT_ID is not set; skipping the Polar end-to-end run."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          fetch-depth: 0
+      - id: gate
+        if: steps.key.outputs.present == 'true'
+        uses: ./.github/actions/daily-gate
+        with:
+          workflow: e2e-polar.yml
+          daily_cron: "45 16 * * *"
+          token: ${{ github.token }}
+          paths: |
+            plugins/billing/polar/**
+            apps/app/src/server/billing/providers/polar/**
+            apps/app/src/server/billing/web/**
+            apps/app/src/server/billing/canonical.ts
+            apps/app/src/routes/api/webhooks/billing/**
+            apps/app/src/routes/admin/polar.tsx
+            apps/app/src/components/web-billing-connect.tsx
+            e2e/api/polar.sandbox.test.ts
+            e2e/sandbox/polar.*
+            e2e/support/**
+            e2e/fixtures.ts
+            e2e/playwright.config.ts
+            e2e/stack.sh
+            .github/workflows/e2e-polar.yml
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.should_run == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.should_run == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.gate.outputs.should_run == 'true'
+      - name: Polar sandbox API checks
+        if: steps.gate.outputs.should_run == 'true'
+        run: pnpm test:sandbox polar
+      - uses: ./.github/actions/setup-playwright
+        if: steps.gate.outputs.should_run == 'true'
+      - name: Polar end-to-end
+        if: steps.gate.outputs.should_run == 'true'
+        run: e2e/sandbox/polar.sh
+      - name: Playwright report
+        if: steps.gate.outputs.should_run == 'true' && failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: polar-playwright-report
+          path: |
+            playwright-report/
+            test-results/e2e/
+          if-no-files-found: ignore

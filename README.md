@@ -10,7 +10,8 @@
 ### The partner program you own.
 
 Self-hosted referral tracking and partner commissions for your SaaS and mobile app,<br>
-reading payments from **your own** Stripe, App Store, Google Play or RevenueCat.
+reading payments from **your own** Stripe, Paddle, Polar, Creem, Dodo Payments, App Store,<br>
+Google Play or RevenueCat.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/betterrewards/betterrewards/ci.yml?branch=main&style=flat&label=CI&labelColor=17183b&color=1c2bb5)](https://github.com/betterrewards/betterrewards/actions/workflows/ci.yml)
 [![Stripe end-to-end](https://img.shields.io/github/actions/workflow/status/betterrewards/betterrewards/e2e-stripe.yml?branch=main&style=flat&label=Stripe%20end-to-end&labelColor=17183b&color=1c2bb5)](https://github.com/betterrewards/betterrewards/actions/workflows/e2e-stripe.yml)
@@ -26,16 +27,15 @@ reading payments from **your own** Stripe, App Store, Google Play or RevenueCat.
 
 ## Why betterrewards
 
-- **Your billing, your money.** Commissions are computed from payments in your own Stripe
-  account, App Store, Google Play or RevenueCat. Money never flows through betterrewards: you pay
+- **Your billing, your money.** Commissions are computed from payments in your own Stripe,
+  Paddle, Polar, Creem or Dodo Payments account, App Store, Google Play or RevenueCat. Money never flows through betterrewards: you pay
   partners from your own accounts, by hand or in one click through PayPal or Wise. No platform
   fee, no revenue share.
 - **Your brand.** It runs on your domain with your name and logo on the public program directory,
   join pages, sign-in page, partner portal, tab icon and every email.
 - **Your data.** One Postgres database you own. MIT licensed, so anyone can run, change and host it.
-- **Numbers you can trust.** Every commission traces back to a payment verified with Stripe,
-  Apple or Google, in an
-  append-only ledger that the database itself enforces. Refunds and chargebacks during the hold
+- **Numbers you can trust.** Every commission traces back to a payment verified with your
+  payment provider, Apple or Google, in an append-only ledger that the database itself enforces. Refunds and chargebacks during the hold
   period reverse it.
 
 ## How it works
@@ -43,15 +43,15 @@ reading payments from **your own** Stripe, App Store, Google Play or RevenueCat.
 ```mermaid
 flowchart LR
   A["Partner shares<br/>your-saas.com/?via=ada"] --> B["Snippet stores<br/>a first-party click id"]
-  B --> C["Click id written into<br/>Stripe at checkout"]
-  C --> D["Stripe webhook:<br/>paid, refunded, disputed"]
+  B --> C["Click id written into<br/>the checkout (Stripe, Paddle, …)"]
+  C --> D["Provider webhook:<br/>paid, refunded, disputed"]
   D --> E["Ledger: pending → approved<br/>after the hold period"]
   E --> F["Payout batch: by hand,<br/>or via PayPal / Wise"]
   F --> G["Signed payout.confirmed<br/>to your systems"]
 ```
 
-Renewals are attributed through Stripe, without cookies, and a partner's Stripe promotion code
-beats a click. In iOS and Android apps the click id travels in StoreKit's `appAccountToken`, Play
+Renewals are attributed through the payment provider, without cookies, and a partner's
+promotion code beats a click. In iOS and Android apps the click id travels in StoreKit's `appAccountToken`, Play
 Billing's `obfuscatedAccountId` or a RevenueCat attribute, and the instance verifies each purchase
 with Apple or Google before crediting it.
 
@@ -64,12 +64,12 @@ with Apple or Google before crediting it.
 **For you, the owner**
 
 - **Programs:** percent or flat; first payment, N months or lifetime; per-partner overrides; a
-  hold period; end dates and archiving. A program's Stripe coupon applies only to its products.
+  hold period; end dates and archiving. A program's coupon applies only to its products.
 - **Recruiting:** a public partner directory (`/`) and branded join pages with an earnings
   estimator, dynamic FAQ, inline email/Google sign-in, optional partner agreement, `robots.txt` /
   `sitemap.xml`, email invitations and self-referral blocking.
-- **Billing:** Stripe for the web; App Store (StoreKit 2), Google Play Billing or RevenueCat for
-  iOS and Android, with an Expo SDK. Renewals and refunds are reconciled automatically.
+- **Billing:** Stripe, Paddle, Polar, Creem or Dodo Payments for the web; App Store (StoreKit 2),
+  Google Play Billing or RevenueCat for iOS and Android, with an Expo SDK. Renewals and refunds are reconciled automatically.
 - **Payouts & currencies:** commissions stay in the customer's payment currency with an optional
   display currency for reports (daily ECB rates); payout batches per partner and currency on a
   payout day you choose; pay in one click through the PayPal Payouts or Wise API, or by hand with
@@ -119,20 +119,23 @@ needed. Add your own domain in the dashboard afterwards; no code change.
 | HTTPS | optional Caddy profile | Vercel domains | Cloudflare custom domains |
 | Guide | [Quickstart](#quickstart) below | [Deploy on Vercel](docs/guides/deploy-vercel.md) | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) |
 
-Every option needs a billing provider (Stripe, App Store, Google Play or RevenueCat) and a way
+Every option needs a billing provider (a web one such as Stripe or Paddle, App Store, Google Play
+or RevenueCat) and a way
 to send email (sign-in is by magic link).
 
 ## Quickstart
 
 With Docker. You need Docker, a way to send email (SMTP or [Resend](https://resend.com)) and a
-billing provider: Stripe for the web, or App Store, Google Play or RevenueCat for apps.
+billing provider: Stripe, Paddle, Polar, Creem or Dodo Payments for the web, or App Store, Google
+Play or RevenueCat for apps.
 
 ```sh
 cp .env.example .env
 #   AUTH_SECRET=$(openssl rand -base64 32)
 #   SMTP_HOST=... EMAIL_FROM=...         # or EMAIL_TRANSPORT=resend RESEND_API_KEY=...,
 #                                        # or the bundled mail catcher, below
-#   STRIPE_API_KEY=rk_... STRIPE_WEBHOOK_SECRET=whsec_...
+#   STRIPE_API_KEY=rk_... STRIPE_WEBHOOK_SECRET=whsec_...   # optional: or connect any provider
+#                                        # in the admin after signing in
 docker compose up -d
 
 # Make yourself the owner (once):
@@ -208,7 +211,7 @@ pnpm typecheck && pnpm build
 | `apps/worker` | Background jobs and `migrate` (same Docker image, `node worker/index.mjs`) |
 | `packages/core` | Commission rules, ledger, attribution, payouts: pure TypeScript, no framework imports |
 | `packages/sdk` | Shared attribution constants: cookie and parameter names, the click id format |
-| `plugins/clients` | The browser snippet (`/v1/br.js`, about 2.5 KB gzipped) and the Expo SDK |
+| `plugins/clients` | The browser snippet (`/v1/br.js`, about 3 KB gzipped) and the Expo SDK |
 | `plugins/billing` | App Store, Google Play and RevenueCat: verifying purchases and normalizing events; Stripe: the reference for the customer's side (not published) |
 | `packages/protocol` | Wire types and signing for the optional network connection (off by default) |
 | `docs/` | Architecture, guides, product docs, decisions |

@@ -62,7 +62,7 @@ export const stripeConnector = {
       const [[config], permission, catalog] = await Promise.all([
         db.select({ businessName: settings.businessName }).from(settings),
         readStripePermissions(db),
-        listWebCatalog(db),
+        listWebCatalog(db, "stripe"),
       ]);
       return {
         connection: stripeConnectionView(appUrl, credentials, canEdit),

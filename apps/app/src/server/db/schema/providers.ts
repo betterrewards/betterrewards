@@ -6,7 +6,16 @@ import { type AnyPgColumn, check } from "drizzle-orm/pg-core";
 // constraint, never a type, and every provider column is declared the same way.
 
 /** Billing providers an instance connects: the network protocol's `BillingProvider`. */
-export const BILLING_PROVIDER_IDS = ["stripe", "app_store", "google_play", "revenuecat"] as const;
+export const BILLING_PROVIDER_IDS = [
+  "stripe",
+  "paddle",
+  "polar",
+  "creem",
+  "dodo",
+  "app_store",
+  "google_play",
+  "revenuecat",
+] as const;
 /** The billing providers that are app stores, with a catalog to import and offers to manage. */
 export const STORE_PROVIDER_IDS = ["app_store", "google_play"] as const;
 /** API payout providers. */

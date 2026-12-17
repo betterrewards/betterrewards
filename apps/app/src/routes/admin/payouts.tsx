@@ -9,6 +9,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Check, Copy, Mail, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { en } from "~/i18n/messages";
 import {
   Card,
   Empty,
@@ -18,6 +19,7 @@ import {
   StatusBadge,
   useAction,
 } from "~/components/kit";
+import { subNavClass, subNavItemClass } from "~/components/admin-sub-nav";
 import { PayoutChannelsPanel } from "~/components/payout-channels-panel";
 import { Button } from "~/components/ui/button";
 import {
@@ -49,7 +51,19 @@ import {
   syncPayoutStatusFn,
 } from "~/server/fns/admin";
 
-function CopyInline({ value, label }: { value: string; label: string }) {
+/**
+ * Copies a value to paste into PayPal or a bank. Shows the value as a chip, or with `iconOnly`
+ * just the icon, for an amount already shown beside it.
+ */
+function CopyInline({
+  value,
+  label,
+  iconOnly,
+}: {
+  value: string;
+  label: string;
+  iconOnly?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -62,9 +76,13 @@ function CopyInline({ value, label }: { value: string; label: string }) {
           setTimeout(() => setCopied(false), 1500);
         });
       }}
-      className="inline-flex cursor-pointer items-center gap-1 rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-foreground transition-colors hover:bg-muted"
+      className={
+        iconOnly
+          ? "inline-flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          : "inline-flex cursor-pointer items-center gap-1 rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-foreground transition-colors hover:bg-muted"
+      }
     >
-      <span className="max-w-52 truncate">{value}</span>
+      {iconOnly ? null : <span className="max-w-52 truncate">{value}</span>}
       {copied ? (
         <Check className="size-3 flex-none text-chart-3" aria-hidden />
       ) : (
@@ -92,6 +110,9 @@ function summarizeTotals(rows: readonly { currency: string; amount: number }[]) 
   }
   return [...totals.entries()].map(([currency, amount]) => ({ currency, amount }));
 }
+
+const isMethodKey = (method: string): method is keyof typeof en.portal.methods =>
+  Object.hasOwn(en.portal.methods, method);
 
 export const Route = createFileRoute("/admin/payouts")({
   loader: () => getPayouts(),
@@ -131,32 +152,32 @@ function PayoutsPage() {
 
   return (
     <>
-      <PageHeader
-        title={t("title")}
-        actions={
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button
-              size="sm"
-              variant={tab === "batches" ? "default" : "outline"}
-              onClick={() => setTab("batches")}
-            >
-              {t("tabBatches")}
-            </Button>
-            <Button
-              size="sm"
-              variant={tab === "channels" ? "default" : "outline"}
-              onClick={() => setTab("channels")}
-            >
-              {t("tabChannels")}
-              {enabledChannelLabels.length > 0 ? (
-                <span className="ml-1.5 rounded-full bg-background/20 px-1.5 text-[10px]">
-                  {enabledChannelLabels.join(" + ")}
-                </span>
-              ) : null}
-            </Button>
-          </div>
-        }
-      />
+      <PageHeader title={t("title")} />
+      <div role="group" aria-label={t("title")} className={subNavClass}>
+        <button
+          type="button"
+          aria-pressed={tab === "batches"}
+          data-status={tab === "batches" ? "active" : undefined}
+          className={subNavItemClass}
+          onClick={() => setTab("batches")}
+        >
+          {t("tabBatches")}
+        </button>
+        <button
+          type="button"
+          aria-pressed={tab === "channels"}
+          data-status={tab === "channels" ? "active" : undefined}
+          className={subNavItemClass}
+          onClick={() => setTab("channels")}
+        >
+          {t("tabChannels")}
+          {enabledChannelLabels.length > 0 ? (
+            <span className="ml-1.5 text-xs font-normal opacity-75">
+              {enabledChannelLabels.join(" + ")}
+            </span>
+          ) : null}
+        </button>
+      </div>
 
       {tab === "channels" ? (
         <PayoutChannelsPanel providers={providers} isOwner={isOwner} />
@@ -286,6 +307,7 @@ function PayoutsPage() {
                               <CopyInline
                                 value={formatMoney(row.amount, row.currency, locale)}
                                 label={t("copyAmount")}
+                                iconOnly
                               />
                             ) : null}
                           </div>
@@ -305,7 +327,9 @@ function PayoutsPage() {
                           {row.key === "ready" ? (
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span>
-                                {row.method ? tp(`methods.${row.method}`) : t("paidByYourSystem")}
+                                {row.method && isMethodKey(row.method)
+                                  ? tp(`methods.${row.method}`)
+                                  : t("paidByYourSystem")}
                               </span>
                               {row.payoutDetails ? (
                                 <CopyInline value={row.payoutDetails} label={t("copyDetails")} />
@@ -506,6 +530,7 @@ function PayoutsPage() {
                                   <CopyInline
                                     value={formatMoney(payout.amount, payout.currency, locale)}
                                     label={t("copyAmount")}
+                                    iconOnly
                                   />
                                 ) : null}
                               </div>

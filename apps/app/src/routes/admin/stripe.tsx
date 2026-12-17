@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useLocale, useTranslations } from "use-intl";
-import { AdminIntegrationsTabs } from "~/components/admin-sub-nav";
+import { AdminIntegrationsBack } from "~/components/admin-sub-nav";
 import { Card, Empty, PageHeader, StatusBadge, useAction } from "~/components/kit";
 import { StripeConnect } from "~/components/stripe-connect";
 import { Button } from "~/components/ui/button";
@@ -37,6 +37,7 @@ function StripePage() {
 
   return (
     <>
+      <AdminIntegrationsBack />
       <PageHeader
         title={t("title")}
         description={t("guide")}
@@ -48,7 +49,6 @@ function StripePage() {
           </Button>
         }
       />
-      <AdminIntegrationsTabs />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={t("keys")}>
           <StripeConnect

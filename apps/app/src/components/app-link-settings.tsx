@@ -1,6 +1,7 @@
 import { Check, Minus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { en } from "~/i18n/messages";
 import { CopyField, Field, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -72,13 +73,15 @@ function Status(props: { ready: boolean; label: string; missing: string[] }) {
   );
 }
 
+type StoreErrorKey = keyof typeof en.appLinks.storeErrors;
+const isStoreErrorKey = (code: string): code is StoreErrorKey =>
+  Object.hasOwn(en.appLinks.storeErrors, code);
+
 /** A store problem in the admin's language, with the store's own words as a tooltip. */
 function useStoreProblem() {
   const t = useTranslations("appLinks");
   return (problem: StoreProblem) =>
-    t.has(`storeErrors.${problem.code}`)
-      ? t(`storeErrors.${problem.code}`)
-      : t("storeErrors.failed");
+    isStoreErrorKey(problem.code) ? t(`storeErrors.${problem.code}`) : t("storeErrors.failed");
 }
 
 function ListingRow(props: {

@@ -75,9 +75,21 @@ importers:
       '@betterrewards/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@betterrewards/creem':
+        specifier: workspace:*
+        version: link:../../plugins/billing/creem
+      '@betterrewards/dodo':
+        specifier: workspace:*
+        version: link:../../plugins/billing/dodo
       '@betterrewards/google-play':
         specifier: workspace:*
         version: link:../../plugins/billing/google-play
+      '@betterrewards/paddle':
+        specifier: workspace:*
+        version: link:../../plugins/billing/paddle
+      '@betterrewards/polar':
+        specifier: workspace:*
+        version: link:../../plugins/billing/polar
       '@betterrewards/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
@@ -263,17 +275,52 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/core
 
+  plugins/billing/creem:
+    dependencies:
+      '@betterrewards/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+
+  plugins/billing/dodo:
+    dependencies:
+      '@betterrewards/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+      '@betterrewards/standard-webhooks':
+        specifier: workspace:*
+        version: link:../standard-webhooks
+
   plugins/billing/google-play:
     dependencies:
       '@betterrewards/core':
         specifier: workspace:*
         version: link:../../../packages/core
 
+  plugins/billing/paddle:
+    dependencies:
+      '@betterrewards/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+      '@betterrewards/stripe':
+        specifier: workspace:*
+        version: link:../stripe
+
+  plugins/billing/polar:
+    dependencies:
+      '@betterrewards/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+      '@betterrewards/standard-webhooks':
+        specifier: workspace:*
+        version: link:../standard-webhooks
+
   plugins/billing/revenuecat:
     dependencies:
       '@betterrewards/core':
         specifier: workspace:*
         version: link:../../../packages/core
+
+  plugins/billing/standard-webhooks: {}
 
   plugins/billing/stripe: {}
 

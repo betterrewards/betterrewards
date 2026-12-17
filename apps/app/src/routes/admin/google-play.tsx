@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useLocale, useTranslations } from "use-intl";
-import { AdminIntegrationsTabs } from "~/components/admin-sub-nav";
+import { AdminIntegrationsBack } from "~/components/admin-sub-nav";
 import { GooglePlayConnect } from "~/components/google-play-connect";
 import { Card, Empty, PageHeader, StatusBadge } from "~/components/kit";
 import {
@@ -29,8 +29,8 @@ function GooglePlayPage() {
 
   return (
     <>
+      <AdminIntegrationsBack />
       <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
-      <AdminIntegrationsTabs />
 
       <GooglePlayConnect config={config} canEdit={canEdit} />
 

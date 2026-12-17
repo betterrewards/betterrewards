@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AppStoreListing } from "../../../lib/store-listings";
 import { bytea, createdAt, timestamptz, updatedAt } from "./columns";
+import { BILLING_PROVIDER_IDS, oneOf } from "./providers";
 
 /** Instance-wide settings: exactly one row (id = 1). */
 /** The test device's binding for the mobile install check (`settings.install_check_binding`). */
@@ -235,16 +236,21 @@ export const programWebProducts = pgTable(
 );
 
 /**
- * The web payment provider's catalog (Stripe Products and Prices today), imported through its
- * connector so programs can pick what they pay on. App Store and Google Play products are in
- * `store_products`.
+ * The web payment providers' catalogs, imported through each provider's connector so programs
+ * can pick what they pay on. App Store and Google Play products are in `store_products`.
  */
-export const webProducts = pgTable("web_products", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  active: boolean("active").notNull(),
-  importedAt: timestamptz("imported_at").notNull().defaultNow(),
-});
+export const webProducts = pgTable(
+  "web_products",
+  {
+    id: text("id").primaryKey(),
+    /** The web billing provider the product was imported from. */
+    provider: text("provider", { enum: BILLING_PROVIDER_IDS }).notNull().default("stripe"),
+    name: text("name").notNull(),
+    active: boolean("active").notNull(),
+    importedAt: timestamptz("imported_at").notNull().defaultNow(),
+  },
+  (table) => [oneOf("web_products_provider", table.provider, BILLING_PROVIDER_IDS)],
+);
 
 export const webPrices = pgTable(
   "web_prices",

@@ -23,6 +23,7 @@ function PortalLinks() {
   const brand = useBrand();
 
   if (!data) return <NoMembership />;
+  const activePromos = data.overview?.promotionCodes.filter((promo) => promo.active) ?? [];
   return (
     <>
       <PageHeader
@@ -37,7 +38,7 @@ function PortalLinks() {
       ) : (
         <>
           {data.links ? (
-            <div className="mb-4">
+            <div>
               <ShareKit
                 product={brand.name || data.program.name}
                 link={data.links.short ?? data.links.via}
@@ -46,26 +47,31 @@ function PortalLinks() {
               />
             </div>
           ) : null}
-          <Card title={t("yourLink")}>
-            <div className="grid gap-2">
-              {data.links ? <CopyField value={data.links.via} /> : <Empty>{tc("none")}</Empty>}
-              {data.links?.short ? (
+          {/* One link card: the referral link (adjustable), then the short link and codes. */}
+          {data.links ? (
+            <LinkBuilder baseLink={data.links.via}>
+              {data.links.short || activePromos.length > 0 ? (
                 <>
-                  <div className="text-xs text-muted-foreground">{t("shortLink")}</div>
-                  <CopyField value={data.links.short} />
+                  {data.links.short ? (
+                    <div>
+                      <div className="mb-1 text-xs text-muted-foreground">{t("shortLink")}</div>
+                      <CopyField value={data.links.short} label={t("copyShortLink")} />
+                    </div>
+                  ) : null}
+                  {activePromos.map((promo) => (
+                    <div key={promo.code}>
+                      <div className="mb-1 text-xs text-muted-foreground">{t("promotionCode")}</div>
+                      <CopyField value={promo.code} label={t("copyPromoCode")} />
+                    </div>
+                  ))}
                 </>
               ) : null}
-              {data.overview.promotionCodes
-                .filter((promo) => promo.active)
-                .map((promo) => (
-                  <div key={promo.code}>
-                    <div className="text-xs text-muted-foreground">{t("promotionCode")}</div>
-                    <CopyField value={promo.code} />
-                  </div>
-                ))}
-            </div>
-          </Card>
-          {data.links ? <LinkBuilder baseLink={data.links.via} /> : null}
+            </LinkBuilder>
+          ) : (
+            <Card>
+              <Empty>{tc("none")}</Empty>
+            </Card>
+          )}
           {"promoNotes" in data.program && data.program.promoNotes ? (
             <Card title={t("materials")} className="mt-4">
               <p className="text-sm break-words whitespace-pre-wrap">{data.program.promoNotes}</p>

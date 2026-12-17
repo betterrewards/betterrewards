@@ -2,8 +2,15 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
-import { AdminIntegrationsTabs } from "~/components/admin-sub-nav";
-import { Card, Empty, Field, PageHeader, StatusBadge, useAction } from "~/components/kit";
+import {
+  Card,
+  ConfirmButton,
+  Empty,
+  Field,
+  PageHeader,
+  StatusBadge,
+  useAction,
+} from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
@@ -51,7 +58,6 @@ function NetworkPage() {
   return (
     <>
       <PageHeader title={t("title")} description={t("description")} />
-      <AdminIntegrationsTabs />
       {search.oauth_error ? (
         <p
           role="alert"
@@ -140,16 +146,15 @@ function NetworkPage() {
               ) : null}
               {isOwner ? (
                 <div className="mt-2">
-                  <Button
-                    variant="outline"
+                  <ConfirmButton
+                    label={t("disconnect")}
+                    title={t("disconnectTitle")}
+                    description={t("disconnectConfirm")}
+                    size="default"
+                    variant="danger"
                     disabled={pending}
-                    onClick={() => {
-                      if (window.confirm(t("disconnectConfirm")))
-                        void run(() => disconnectNetworkFn());
-                    }}
-                  >
-                    {t("disconnect")}
-                  </Button>
+                    onConfirm={() => void run(() => disconnectNetworkFn())}
+                  />
                 </div>
               ) : null}
             </div>
@@ -215,7 +220,9 @@ function NetworkPage() {
           )}
         </Card>
         <Card title={t("listings")}>
-          <p className="mb-3 text-sm text-muted-foreground">{t("listingsHint")}</p>
+          <p className="mb-3 text-sm text-muted-foreground">
+            {t(connected ? "listingsHint" : "listingsHintOffline")}
+          </p>
           {programs.length === 0 ? (
             <Empty>{t("noPrograms")}</Empty>
           ) : (
@@ -247,7 +254,7 @@ function NetworkPage() {
       <Card title={t("applications")} className="mt-4">
         <p className="mb-3 text-sm text-muted-foreground">{t("applicationsHint")}</p>
         {applications.length === 0 ? (
-          <Empty>{t("noApplications")}</Empty>
+          <Empty>{t(connected ? "noApplications" : "noApplicationsOffline")}</Empty>
         ) : (
           <Table>
             <TableHeader>
@@ -329,20 +336,20 @@ function NetworkPage() {
                         >
                           {t("approve")}
                         </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
+                        <ConfirmButton
+                          label={t("reject")}
+                          title={t("rejectTitle", { name: application.displayName })}
+                          description={t("rejectHint")}
+                          variant="danger"
                           disabled={pending}
-                          onClick={() =>
+                          onConfirm={() =>
                             void run(() =>
                               decideNetworkApplicationFn({
                                 data: { id: application.id, decision: "rejected" },
                               }),
                             )
                           }
-                        >
-                          {t("reject")}
-                        </Button>
+                        />
                       </div>
                     ) : null}
                   </TableCell>

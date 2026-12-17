@@ -30,7 +30,11 @@
   "dependencies": {
     "@betterrewards/app-store": "workspace:*",
     "@betterrewards/core": "workspace:*",
+    "@betterrewards/creem": "workspace:*",
+    "@betterrewards/dodo": "workspace:*",
     "@betterrewards/google-play": "workspace:*",
+    "@betterrewards/paddle": "workspace:*",
+    "@betterrewards/polar": "workspace:*",
     "@betterrewards/protocol": "workspace:*",
     "@betterrewards/revenuecat": "workspace:*",
     "@betterrewards/stripe": "workspace:*",

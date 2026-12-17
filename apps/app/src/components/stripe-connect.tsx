@@ -44,7 +44,16 @@ function Notice({ tone, children }: { tone: "ok" | "warn"; children: React.React
  * paste it, and betterrewards stores it encrypted and creates its webhook endpoint. The
  * manual webhook form only appears when that cannot work (local URL, missing permission).
  */
-export function StripeConnect({ data, keyName }: { data: StripeConnectData; keyName: string }) {
+export function StripeConnect({
+  data,
+  keyName,
+  compact = false,
+}: {
+  data: StripeConnectData;
+  keyName: string;
+  /** Wizard: fold the permission list away and skip the platforms picker. */
+  compact?: boolean;
+}) {
   const t = useTranslations("stripeConnect");
   const tst = useTranslations("stripe");
   const { run, pending } = useAction();
@@ -80,6 +89,26 @@ export function StripeConnect({ data, keyName }: { data: StripeConnectData; keyN
     }
   };
 
+  const permissionsList = (
+    <dl className="mb-3 grid gap-1.5 rounded-md border bg-muted/30 p-2.5 text-xs">
+      {(
+        [
+          ["read", t("permsRead")],
+          ["webhook", t("permsWebhook")],
+          ["discounts", t("permsDiscounts")],
+        ] as const
+      ).map(([group, level]) => (
+        <div
+          key={group}
+          className="grid gap-0.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:gap-3"
+        >
+          <dt className="font-medium">{KEY_PERMISSION_CHECKLIST[group].join(", ")}</dt>
+          <dd className="m-0 text-muted-foreground">{level}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+
   return (
     <div className="grid gap-3">
       {connection.undecryptable ? <Notice tone="warn">{t("undecryptable")}</Notice> : null}
@@ -87,23 +116,14 @@ export function StripeConnect({ data, keyName }: { data: StripeConnectData; keyN
       <div className="rounded-lg border p-3">
         <div className="mb-1 text-sm font-medium">{t("stepKey")}</div>
         <p className="mb-2 text-xs text-muted-foreground">{t("stepKeyHint")}</p>
-        <dl className="mb-3 grid gap-1.5 rounded-md border bg-muted/30 p-2.5 text-xs">
-          {(
-            [
-              ["read", t("permsRead")],
-              ["webhook", t("permsWebhook")],
-              ["discounts", t("permsDiscounts")],
-            ] as const
-          ).map(([group, level]) => (
-            <div
-              key={group}
-              className="grid gap-0.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)] sm:gap-3"
-            >
-              <dt className="font-medium">{KEY_PERMISSION_CHECKLIST[group].join(", ")}</dt>
-              <dd className="m-0 text-muted-foreground">{level}</dd>
-            </div>
-          ))}
-        </dl>
+        {compact ? (
+          <details className="mb-3 rounded-md border bg-muted/30 p-2.5 text-xs">
+            <summary className="cursor-pointer font-medium">{tst("permissions")}</summary>
+            <div className="mt-2">{permissionsList}</div>
+          </details>
+        ) : (
+          permissionsList
+        )}
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm">
             <a href={stripeRestrictedKeyUrl({ name: keyName })} target="_blank" rel="noreferrer">
@@ -299,11 +319,13 @@ export function StripeConnect({ data, keyName }: { data: StripeConnectData; keyN
         </ul>
       </details>
 
-      <BillingPlatformsPicker
-        provider="stripe"
-        platforms={data.platforms}
-        canEdit={connection.canEdit}
-      />
+      {compact ? null : (
+        <BillingPlatformsPicker
+          provider="stripe"
+          platforms={data.platforms}
+          canEdit={connection.canEdit}
+        />
+      )}
     </div>
   );
 }

@@ -18,7 +18,16 @@ export interface PromotionCodeIssuer {
     code: string;
     metadata: Record<string, string>;
   }): Promise<{ id: string; code: string }>;
-  setPromotionCodeActive(id: string, active: boolean): Promise<void>;
+  /**
+   * Turns a code on or off. A provider whose codes cannot come back once off (Creem only lets a
+   * discount be deleted) re-creates the code on `true` from its text and the program's coupon,
+   * and returns the new provider id to record.
+   */
+  setPromotionCodeActive(
+    id: string,
+    active: boolean,
+    code?: { code: string; couponId: string; metadata: Record<string, string> },
+  ): Promise<void | { id: string }>;
   /** Whether an active promotion code with this text exists (case-insensitive). */
   isPromotionCodeTaken(code: string): Promise<boolean>;
   retrievePromotionCode(id: string): Promise<{ id: string; code: string; couponId: string } | null>;

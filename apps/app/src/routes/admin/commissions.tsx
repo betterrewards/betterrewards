@@ -4,7 +4,15 @@ import { z } from "zod";
 import { useTranslations } from "use-intl";
 import { AdminMoneyTabs } from "~/components/admin-sub-nav";
 import { EntriesTable } from "~/components/entries-table";
-import { Card, PageHeader, PromptButton, useAction } from "~/components/kit";
+import {
+  Card,
+  ConfirmButton,
+  FilterBar,
+  filterChipClass,
+  PageHeader,
+  PromptButton,
+  useAction,
+} from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { approveEntryNowFn, getEntries, voidEntryFn } from "~/server/fns/admin";
 
@@ -48,11 +56,11 @@ function CommissionsPage() {
         }
       />
       <AdminMoneyTabs />
-      <div className="mb-3 flex flex-wrap gap-2 text-sm">
+      <FilterBar>
         <Link
           to="/admin/commissions"
           search={{}}
-          className="rounded-md border px-3 py-1 data-[status=active]:bg-accent"
+          className={filterChipClass}
           activeOptions={{ includeSearch: true }}
         >
           {tp("all")}
@@ -62,13 +70,13 @@ function CommissionsPage() {
             key={value}
             to="/admin/commissions"
             search={{ state: value }}
-            className="rounded-md border px-3 py-1 data-[status=active]:bg-accent"
+            className={filterChipClass}
             activeOptions={{ includeSearch: true }}
           >
             {ts(value)}
           </Link>
         ))}
-      </div>
+      </FilterBar>
       <Card>
         <EntriesTable
           entries={entries}
@@ -77,22 +85,20 @@ function CommissionsPage() {
             entry.state === "pending" || entry.state === "approved" ? (
               <div className="flex justify-end gap-1">
                 {entry.state === "pending" && entry.kind === "earning" ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
+                  <ConfirmButton
+                    label={t("approveNow")}
+                    title={t("approveNowTitle")}
+                    description={t("approveNowConfirm")}
+                    hint={t("approveNowHint")}
+                    variant="outline"
                     disabled={pending}
-                    title={t("approveNowHint")}
-                    onClick={() => {
-                      if (!window.confirm(t("approveNowConfirm"))) return;
+                    onConfirm={() =>
                       void run(
                         () => approveEntryNowFn({ data: { id: entry.id } }),
                         t("approvedNowToast"),
-                      );
-                    }}
-                  >
-                    {t("approveNow")}
-                  </Button>
+                      )
+                    }
+                  />
                 ) : null}
                 <PromptButton
                   label={t("void")}
@@ -101,7 +107,7 @@ function CommissionsPage() {
                   fieldLabel={t("voidReason")}
                   required
                   minLength={3}
-                  variant="ghost"
+                  variant="danger"
                   disabled={pending}
                   onConfirm={(reason) =>
                     void run(() => voidEntryFn({ data: { id: entry.id, reason } }))

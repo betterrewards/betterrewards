@@ -1,4 +1,3 @@
-import { billingProviderInfo, primaryBillingProvider } from "../../lib/billing-providers";
 import type { Database } from "../db/index";
 import type { Env } from "../env";
 import { adminChecklist } from "./insights";
@@ -18,18 +17,14 @@ import {
 
 /** What the admin menu needs: which optional pages to show and what waits for action. */
 export async function adminMenu(db: Database, env: Env) {
-  const [partnerCounts, networkApplications, network, ready, unpaid, status] = await Promise.all([
+  const [partnerCounts, networkApplications, network, ready, unpaid] = await Promise.all([
     partnerStatusCounts(db),
     countPendingNetworkApplications(db),
     networkInUse(db, env),
     countReadyPayouts(db),
     countUnpaidPayouts(db),
-    getAdminOnboardingStatus(db, env),
   ]);
   return {
-    // "Integrations" opens the provider the owner actually uses.
-    integrationsHome: billingProviderInfo(primaryBillingProvider(status.billingProviders))
-      .adminPath,
     showNetwork: network || networkApplications > 0,
     activePartners: partnerCounts.approved,
     pendingPartners: partnerCounts.pending,

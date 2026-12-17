@@ -22,16 +22,12 @@ function AnalyticsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   return (
     <>
-      <PageHeader
-        title={t("title")}
-        actions={
-          <AnalyticsFilters
-            days={days}
-            program={program}
-            programs={programs}
-            onChange={(search) => void navigate({ search })}
-          />
-        }
+      <PageHeader title={t("title")} />
+      <AnalyticsFilters
+        days={days}
+        program={program}
+        programs={programs}
+        onChange={(search) => void navigate({ search })}
       />
       <AnalyticsReport report={report} showPartners />
     </>

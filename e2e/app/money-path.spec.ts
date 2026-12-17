@@ -83,8 +83,8 @@ test("the owner approves a commission, pays it in a batch, and the partner is to
   const owner = await signedIn("owner@acme.example.com");
   await test.step("approve the commission before its hold ends", async () => {
     await owner.goto("/admin/commissions");
-    owner.once("dialog", (dialog) => void dialog.accept());
     await owner.getByRole("button", { name: "Approve now" }).click();
+    await owner.getByRole("dialog").getByRole("button", { name: "Approve now" }).click();
     await expect.poll(() => ledgerTextForClick(db, clickId)).toEqual(["earning 5000 approved"]);
   });
 
@@ -105,6 +105,6 @@ test("the owner approves a commission, pays it in a batch, and the partner is to
     const partner = await signedIn(PARTNER.email);
     await partner.goto("/portal/payouts");
     await expect(partner.getByText("$50.00").first()).toBeVisible();
-    await expect(partner.getByText("PP-E2E-123")).toBeVisible();
+    await expect(partner.getByText("PP-E2E-123").first()).toBeVisible();
   });
 });

@@ -45,12 +45,20 @@ describe("billing connector registry", () => {
   it("keeps each provider's default platforms and tracking proof", () => {
     expect(perProvider((connector) => defaultBillingPlatforms(connector.id))).toEqual({
       stripe: ["web"],
+      paddle: ["web"],
+      polar: ["web"],
+      creem: ["web"],
+      dodo: ["web"],
       app_store: ["ios"],
       google_play: ["android"],
       revenuecat: ["ios", "android"],
     });
     expect(perProvider((connector) => connector.tracking)).toEqual({
       stripe: "web",
+      paddle: "web",
+      polar: "web",
+      creem: "web",
+      dodo: "web",
       app_store: "app",
       google_play: "app",
       revenuecat: "app",
@@ -80,9 +88,17 @@ describe("billing connector registry", () => {
   it("exposes unified webhook and mobile conversion capabilities on registered connectors", () => {
     for (const connector of billingConnectors()) {
       expect(isBillingProvider(connector.id)).toBe(true);
-      expect(connector.webhook).toHaveProperty("ingest");
     }
-    expect(isBillingProvider("paddle")).toBe(false);
+    // Web providers get their webhook once their provider folder is implemented (Phase 1);
+    // every connector that declares one answers the shared `ingest` contract.
+    const brokenWebhooks = billingConnectors()
+      .filter((connector) => connector.webhook && typeof connector.webhook.ingest !== "function")
+      .map((connector) => connector.id);
+    expect(brokenWebhooks).toEqual([]);
+    for (const provider of ["stripe", "app_store", "google_play", "revenuecat"] as const) {
+      expect(billingConnector(provider).webhook).toHaveProperty("ingest");
+    }
+    expect(isBillingProvider("paypal")).toBe(false);
     expect(billingConnectorForConversion("ios")?.id).toBe("app_store");
     expect(billingConnectorForConversion("android")?.id).toBe("google_play");
   });
@@ -117,7 +133,7 @@ describe("billing connector registry", () => {
       retry: "retry" in connector.events,
       promotionCodes: "promotionCodes" in connector,
     }));
-    expect(offers).toEqual({
+    expect(offers).toMatchObject({
       stripe: {
         save: true,
         disconnect: false,
@@ -155,6 +171,16 @@ describe("billing connector registry", () => {
         promotionCodes: false,
       },
     });
+    // The web providers start scaffolded and gain their webhook/promotion-code capabilities in
+    // their own folders; the common setup surface is what the shared UI relies on.
+    for (const provider of ["paddle", "polar", "creem", "dodo"] as const) {
+      expect(offers[provider]).toMatchObject({
+        save: true,
+        disconnect: true,
+        sync: false,
+        inbox: false,
+      });
+    }
   });
 
   it("works every connector's event inbox from its own queue, with its follow-ups", () => {
@@ -188,6 +214,8 @@ describe("billing connector registry", () => {
     expect(isAppOnlyBilling({ ...stores, stripe: true })).toBe(false);
     expect(firstBillingProvider("web")).toBe("stripe");
     expect(firstBillingProvider("app")).toBe("revenuecat");
+    expect(primaryBillingProvider({ ...none, dodo: true, paddle: true })).toBe("paddle");
+    expect(primaryBillingProvider({ ...none, creem: true, polar: true })).toBe("polar");
   });
 
   // The DB-backed half of the conformance contract: against an empty database and an

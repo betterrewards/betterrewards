@@ -1,3 +1,4 @@
+import type { BillingProvider } from "@betterrewards/protocol";
 import { useRouter } from "@tanstack/react-router";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -5,6 +6,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { Card, CopyField, Field, StatusBadge } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { billingProviderInfo } from "~/lib/billing-providers";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import { snippetTag } from "~/lib/links";
 
@@ -19,6 +21,8 @@ export type InstallGuideData = {
   legacyParams: string[];
   /** The owner's other domains; the snippet tag lists them in data-outbound. */
   outboundDomains: string[];
+  /** The ready web payment providers, most preferred first: step 2 shows how each takes the click. */
+  webProviders: BillingProvider[];
 };
 
 const SNIPPET_WATCH_MS = 2 * 60_000;
@@ -70,7 +74,7 @@ function testLink(page: string, code: string): string | null {
 const reportedSince = (value: Date | string | null, since: number | null) =>
   since !== null && value !== null && new Date(value).getTime() >= since;
 
-const CHECKOUT_SAMPLE = `// On your server, when you create the Stripe Checkout Session:
+const STRIPE_SAMPLE = `// On your server, when you create the Stripe Checkout Session:
 const referral = cookies.get("betterrewards_referral"); // set by the snippet
 
 await stripe.checkout.sessions.create({
@@ -80,16 +84,77 @@ await stripe.checkout.sessions.create({
   ...(referral ? { metadata: { betterrewards_referral: referral } } : {}),
 });`;
 
-const SIGNUP_SAMPLE = `// Optional (for long free trials / Safari > 7 days):
+const STRIPE_SIGNUP_SAMPLE = `// Optional (for long free trials / Safari > 7 days):
 // If you create Stripe customers at signup, tag them once too:
 await stripe.customers.create({
   email,
   ...(referral ? { metadata: { betterrewards_referral: referral } } : {}),
 });`;
 
+const PADDLE_SAMPLE = `// In the browser, when you open Paddle Checkout:
+const referral = window.BetterRewards?.getClickId(); // set by the snippet
+
+Paddle.Checkout.open({
+  items: [{ priceId: "pri_…", quantity: 1 }],
+  ...(referral ? { customData: { betterrewards_referral: referral } } : {}),
+});`;
+
+const POLAR_SAMPLE = `// On your server, when you create the Polar checkout:
+const referral = cookies.get("betterrewards_referral"); // set by the snippet
+
+await fetch("https://api.polar.sh/v1/checkouts/", {
+  method: "POST",
+  headers: { Authorization: \`Bearer \${POLAR_ACCESS_TOKEN}\`, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    products: [productId],
+    success_url,
+    ...(referral ? { metadata: { betterrewards_referral: referral } } : {}),
+  }),
+});`;
+
+const CREEM_SAMPLE = `// On your server, when you create the Creem checkout:
+const referral = cookies.get("betterrewards_referral"); // set by the snippet
+
+await fetch("https://api.creem.io/v1/checkouts", {
+  method: "POST",
+  headers: { "x-api-key": CREEM_API_KEY, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    product_id: "prod_…",
+    success_url,
+    ...(referral ? { metadata: { betterrewards_referral: referral } } : {}),
+  }),
+});`;
+
+const DODO_SAMPLE = `// On your server, when you create the Dodo Payments checkout session:
+const referral = cookies.get("betterrewards_referral"); // set by the snippet
+
+await fetch("https://live.dodopayments.com/checkouts", {
+  method: "POST",
+  headers: { Authorization: \`Bearer \${DODO_API_KEY}\`, "Content-Type": "application/json" },
+  body: JSON.stringify({
+    product_cart: [{ product_id: "pdt_…", quantity: 1 }],
+    return_url,
+    ...(referral ? { metadata: { betterrewards_referral: referral } } : {}),
+  }),
+});`;
+
+/** The web providers step 2 can explain, with the code each one's checkout takes. */
+const CHECKOUT_SAMPLES = {
+  stripe: [STRIPE_SAMPLE, STRIPE_SIGNUP_SAMPLE],
+  paddle: [PADDLE_SAMPLE],
+  polar: [POLAR_SAMPLE],
+  creem: [CREEM_SAMPLE],
+  dodo: [DODO_SAMPLE],
+} as const;
+type CheckoutProvider = keyof typeof CHECKOUT_SAMPLES;
+const CHECKOUT_PROVIDERS: CheckoutProvider[] = ["stripe", "paddle", "polar", "creem", "dodo"];
+const isCheckoutProvider = (provider: BillingProvider): provider is CheckoutProvider =>
+  provider in CHECKOUT_SAMPLES;
+
 /**
- * The four install steps: snippet, pass the click to Stripe, and two checks that prove each
- * half works. Used by the Install page (`framed`, one card per step) and the setup wizard.
+ * The four install steps: snippet, pass the click to the payment provider's checkout, and two
+ * checks that prove each half works. Step 2 shows the connected web providers (all of them when
+ * none is connected yet). Used by the Install page (`framed`, one card per step) and the setup wizard.
  */
 export function InstallGuide({ data, framed }: { data: InstallGuideData; framed: boolean }) {
   const t = useTranslations("install");
@@ -97,7 +162,12 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
   const timeZone = useDisplayTimeZone();
   const router = useRouter();
   const [page, setPage] = useState(data.landingUrl ?? "https://");
-  const [checkoutPath, setCheckoutPath] = useState<"paymentLinks" | "custom">("paymentLinks");
+  const connected = data.webProviders.filter(isCheckoutProvider);
+  const checkoutProviders = connected.length > 0 ? connected : CHECKOUT_PROVIDERS;
+  const [checkoutProvider, setCheckoutProvider] = useState<CheckoutProvider>(
+    checkoutProviders[0] ?? "stripe",
+  );
+  const [checkoutPath, setCheckoutPath] = useState<"noCode" | "code">("noCode");
   const [snippetSince, setSnippetSince] = useState<number | null>(null);
   const [paymentSince, setPaymentSince] = useState<number | null>(null);
 
@@ -173,17 +243,29 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
         </div>,
       )}
       {section(
-        "stripe",
+        "checkout",
         t("step2"),
         t("step2Hint"),
         <div className="grid min-w-0 gap-3">
+          {checkoutProviders.length > 1 ? (
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("step2Provider")}>
+              {checkoutProviders.map((provider) => (
+                <Button
+                  key={provider}
+                  type="button"
+                  role="tab"
+                  aria-selected={checkoutProvider === provider}
+                  size="sm"
+                  variant={checkoutProvider === provider ? "secondary" : "ghost"}
+                  onClick={() => setCheckoutProvider(provider)}
+                >
+                  {billingProviderInfo(provider).label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("step2")}>
-            {(
-              [
-                ["paymentLinks", t("pathPaymentLinks")],
-                ["custom", t("pathCustom")],
-              ] as const
-            ).map(([key, label]) => (
+            {(["noCode", "code"] as const).map((key) => (
               <Button
                 key={key}
                 type="button"
@@ -193,19 +275,22 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
                 variant={checkoutPath === key ? "default" : "outline"}
                 onClick={() => setCheckoutPath(key)}
               >
-                {label}
+                {t(`checkouts.${checkoutProvider}.${key}`)}
               </Button>
             ))}
           </div>
-          {checkoutPath === "paymentLinks" ? (
+          {checkoutPath === "noCode" ? (
             <p className="rounded-lg border border-chart-3/40 bg-chart-3/10 p-3 text-sm">
-              {t("pathPaymentLinksHint")}
+              {t(`checkouts.${checkoutProvider}.noCodeHint`)}
             </p>
           ) : (
             <div className="grid min-w-0 gap-3">
-              <p className="text-xs text-muted-foreground">{t("pathCustomHint")}</p>
-              <CodeBlock code={CHECKOUT_SAMPLE} />
-              <CodeBlock code={SIGNUP_SAMPLE} />
+              <p className="text-xs text-muted-foreground">
+                {t(`checkouts.${checkoutProvider}.codeHint`)}
+              </p>
+              {CHECKOUT_SAMPLES[checkoutProvider].map((code) => (
+                <CodeBlock key={code} code={code} />
+              ))}
             </div>
           )}
         </div>,

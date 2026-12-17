@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useLocale, useTranslations } from "use-intl";
-import { AdminIntegrationsTabs } from "~/components/admin-sub-nav";
+import { AdminIntegrationsBack } from "~/components/admin-sub-nav";
 import { AppStoreConnect } from "~/components/app-store-connect";
 import { Card, Empty, PageHeader, StatusBadge } from "~/components/kit";
 import {
@@ -29,8 +29,8 @@ function AppStorePage() {
 
   return (
     <>
+      <AdminIntegrationsBack />
       <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
-      <AdminIntegrationsTabs />
 
       <AppStoreConnect config={config} canEdit={canEdit} />
 

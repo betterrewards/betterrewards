@@ -4,7 +4,14 @@ import { DISPLAY_CURRENCIES } from "@betterrewards/core";
 import { useTranslations } from "use-intl";
 import { AdminSettingsTabs } from "~/components/admin-sub-nav";
 import { BrandLogoField } from "~/components/brand-logo-field";
-import { Card, Field, nativeSelectClass, PageHeader, useAction } from "~/components/kit";
+import {
+  Card,
+  ConfirmButton,
+  Field,
+  nativeSelectClass,
+  PageHeader,
+  useAction,
+} from "~/components/kit";
 import { PayoutMinimumsField } from "~/components/payout-minimums-field";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -192,14 +199,17 @@ function SettingsPage() {
                 ))}
               </select>
             </Field>
-            <div className="flex justify-end">
+            {/* Stays in view while scrolling the long form, and says what it covers. */}
+            <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[20px] border-t bg-card/95 px-5 py-3 backdrop-blur">
+              <span className="text-xs text-muted-foreground">{t("saveScope")}</span>
               <Button type="submit" disabled={!isOwner || pending}>
                 {tc("save")}
               </Button>
             </div>
           </form>
         </Card>
-        <Card title={t("team")}>
+        <Card title={t("team")} className="self-start">
+          <p className="-mt-2 mb-4 text-sm text-muted-foreground">{t("teamHint")}</p>
           <ul className="mb-4 grid gap-2 text-sm">
             {data.team.map((member) => (
               <li key={member.id} className="flex items-center justify-between gap-2">
@@ -210,14 +220,14 @@ function SettingsPage() {
                   </span>
                 </span>
                 {isOwner && member.role === "admin" ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
+                  <ConfirmButton
+                    label={t("remove")}
+                    title={t("removeTitle", { email: member.email })}
+                    description={t("removeHint")}
+                    variant="danger"
                     disabled={pending}
-                    onClick={() => void run(() => removeAdminFn({ data: { id: member.id } }))}
-                  >
-                    {t("remove")}
-                  </Button>
+                    onConfirm={() => void run(() => removeAdminFn({ data: { id: member.id } }))}
+                  />
                 ) : null}
               </li>
             ))}

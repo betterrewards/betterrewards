@@ -63,6 +63,13 @@ export function AppShell(props: {
     itemCount > 9
       ? "[@media(min-width:768px)_and_(min-height:1140px)]:flex"
       : "[@media(min-width:768px)_and_(min-height:880px)]:flex";
+  // The attribution badge too: on a short screen it would sit half under the fold.
+  const badgeVisibility =
+    itemCount > 9
+      ? "[@media(min-width:768px)_and_(min-height:860px)]:flex"
+      : itemCount > 6
+        ? "[@media(min-width:768px)_and_(min-height:800px)]:flex"
+        : "[@media(min-width:768px)_and_(min-height:680px)]:flex";
 
   return (
     <div className="halftone min-h-screen bg-sidebar md:flex">
@@ -132,7 +139,7 @@ export function AppShell(props: {
             </div>
           ))}
         </nav>
-        <div className="mt-auto hidden flex-none flex-col gap-3 md:flex">
+        <div className={`mt-auto hidden flex-none flex-col gap-3 ${badgeVisibility}`}>
           {props.promo ? (
             <div
               className={`relative hidden flex-none flex-col gap-2.5 overflow-hidden rounded-[20px] bg-[#fcebd2] p-[18px] text-[#17183b] ${promoVisibility}`}

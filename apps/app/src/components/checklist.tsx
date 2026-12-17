@@ -1,10 +1,16 @@
 import { Check } from "lucide-react";
 import { useTranslations } from "use-intl";
+import { en } from "~/i18n/messages";
 import { Card } from "~/components/kit";
 import { DOCS } from "~/lib/docs";
 import { cn } from "~/lib/utils";
 
 type Step = { key: string; done: boolean; href: string };
+type AdminStepKey = Exclude<keyof typeof en.checklist.admin, "title">;
+type PortalStepKey = Exclude<keyof typeof en.checklist.portal, "title">;
+const isAdminStepKey = (key: string): key is AdminStepKey => Object.hasOwn(en.checklist.admin, key);
+const isPortalStepKey = (key: string): key is PortalStepKey =>
+  Object.hasOwn(en.checklist.portal, key);
 
 /** Getting-started steps. Disappears once every step is done. */
 export function SetupChecklist({ steps, scope }: { steps: Step[]; scope: "admin" | "portal" }) {
@@ -51,11 +57,23 @@ export function SetupChecklist({ steps, scope }: { steps: Step[]; scope: "admin"
               </span>
               <span>
                 <span className={cn("block font-medium", step.done && "text-muted-foreground")}>
-                  {t(`${step.key}.label`)}
+                  {scope === "admin"
+                    ? isAdminStepKey(step.key)
+                      ? t(`${step.key}.label`)
+                      : step.key
+                    : isPortalStepKey(step.key)
+                      ? t(`${step.key}.label`)
+                      : step.key}
                 </span>
                 {!step.done ? (
                   <span className="block text-xs text-muted-foreground">
-                    {t(`${step.key}.hint`)}
+                    {scope === "admin"
+                      ? isAdminStepKey(step.key)
+                        ? t(`${step.key}.hint`)
+                        : null
+                      : isPortalStepKey(step.key)
+                        ? t(`${step.key}.hint`)
+                        : null}
                   </span>
                 ) : null}
               </span>

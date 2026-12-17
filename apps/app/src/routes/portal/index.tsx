@@ -1,21 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  BadgeCheck,
-  Check,
-  Circle,
-  Clock,
-  Copy,
-  MousePointerClick,
-  Plus,
-  TrendingUp,
-  Wallet,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Circle, Clock, Copy, Plus } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { SetupChecklist } from "~/components/checklist";
+import { en } from "~/i18n/messages";
 import {
   AreaTrend,
   Card,
@@ -40,7 +29,13 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney, percentChange, useDisplayTimeZone } from "~/lib/format";
+import {
+  formatConversion,
+  formatDate,
+  formatMoney,
+  percentChange,
+  useDisplayTimeZone,
+} from "~/lib/format";
 import { cn } from "~/lib/utils";
 import { getPortal } from "~/server/fns/portal";
 
@@ -56,6 +51,8 @@ type PortalData = NonNullable<Awaited<ReturnType<typeof getPortal>>>;
 type Entry = PortalData["entries"][number];
 
 const noSubscription = () => () => {};
+const isGreetingKey = (key: string): key is keyof typeof en.portal.greeting =>
+  Object.hasOwn(en.portal.greeting, key);
 const browserHour = () => new Date().getHours();
 const greetingFor = (hour: number) =>
   hour >= 5 && hour < 12 ? "morning" : hour >= 12 && hour < 18 ? "afternoon" : "evening";
@@ -65,6 +62,7 @@ const COMMISSION_FILTERS = [
   { key: "pending", label: "filterPending" },
   { key: "approved", label: "filterPayable" },
   { key: "paid", label: "filterPaid" },
+  { key: "void", label: "filterVoid" },
 ] as const;
 const PAGE_SIZE = 6;
 
@@ -103,6 +101,22 @@ function RecentCommissions(props: {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const visible = rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const via = (entry: (typeof rows)[number]) =>
+    entry.source === "promotion_code"
+      ? (props.promoCode ?? t("viaCode"))
+      : props.code
+        ? `?via=${props.code}`
+        : "—";
+  const status = (entry: (typeof rows)[number]) => (
+    <span className="flex flex-wrap items-center gap-2">
+      <StatusBadge state={entry.state} />
+      {entry.state === "pending" ? (
+        <span className="text-xs text-muted-foreground">
+          {t("clearsOn", { date: formatDate(entry.availableAt, locale, "UTC") })}
+        </span>
+      ) : null}
+    </span>
+  );
   return (
     <Card className="mt-4">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -126,67 +140,90 @@ function RecentCommissions(props: {
         <Empty>{t("noCommissionsYet")}</Empty>
       ) : (
         <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("columnDate")}</TableHead>
-                <TableHead>{t("columnProgram")}</TableHead>
-                <TableHead>{t("columnVia")}</TableHead>
-                <TableHead className="text-right">{t("columnSale")}</TableHead>
-                <TableHead className="text-right">{t("columnRate")}</TableHead>
-                <TableHead className="text-right">{t("columnCommission")}</TableHead>
-                <TableHead>{t("columnStatus")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((entry) => (
-                <TableRow key={entry.id}>
-                  <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
-                  <TableCell>
-                    <div>{props.programName}</div>
-                    {entry.products.length > 0 ? (
-                      <div className="max-w-44 truncate text-xs text-muted-foreground">
-                        {entry.products.join(", ")}
-                      </div>
-                    ) : null}
-                  </TableCell>
-                  <TableCell className="font-mono text-xs">
-                    {entry.source === "promotion_code"
-                      ? (props.promoCode ?? t("viaCode"))
-                      : props.code
-                        ? `?via=${props.code}`
-                        : "—"}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {entry.revenue != null && entry.kind === "earning" ? (
-                      <Money amount={entry.revenue} currency={entry.currency} />
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{props.rate}</TableCell>
-                  <TableCell className="text-right font-semibold">
-                    <Money amount={entry.amount} currency={entry.currency} />
-                  </TableCell>
-                  <TableCell>
-                    <span className="flex flex-wrap items-center gap-2">
-                      <StatusBadge state={entry.state} />
-                      {entry.state === "pending" ? (
-                        <span className="text-xs text-muted-foreground">
-                          {t("clearsOn", {
-                            date: formatDate(entry.availableAt, locale, "UTC"),
-                          })}
-                        </span>
-                      ) : null}
-                    </span>
-                  </TableCell>
+          {/* A table from md up; below it, one card per commission with the amount in view. */}
+          <div className="hidden md:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("columnDate")}</TableHead>
+                  <TableHead>{t("columnProgram")}</TableHead>
+                  <TableHead>{t("columnVia")}</TableHead>
+                  <TableHead className="text-right">{t("columnSale")}</TableHead>
+                  <TableHead className="text-right">{t("columnRate")}</TableHead>
+                  <TableHead className="text-right">{t("columnCommission")}</TableHead>
+                  <TableHead>{t("columnStatus")}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>{t("showingCount", { shown: visible.length, total: rows.length })}</span>
-            {pages > 1 ? (
+              </TableHeader>
+              <TableBody>
+                {visible.map((entry) => (
+                  <TableRow key={entry.id}>
+                    <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
+                    <TableCell>
+                      <div>{props.programName}</div>
+                      {entry.products.length > 0 ? (
+                        <div className="max-w-44 truncate text-xs text-muted-foreground">
+                          {entry.products.join(", ")}
+                        </div>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{via(entry)}</TableCell>
+                    <TableCell className="text-right">
+                      {entry.revenue != null && entry.kind === "earning" ? (
+                        <Money amount={entry.revenue} currency={entry.currency} />
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{props.rate}</TableCell>
+                    <TableCell className="text-right font-semibold">
+                      <Money amount={entry.amount} currency={entry.currency} />
+                    </TableCell>
+                    <TableCell>{status(entry)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <ul className="m-0 grid list-none p-0 md:hidden">
+            {visible.map((entry) => (
+              <li
+                key={entry.id}
+                className="grid gap-1.5 border-b py-3 first:pt-0 last:border-0 last:pb-0"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-medium">{props.programName}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {formatDate(entry.createdAt, locale, timeZone)}
+                    </div>
+                  </div>
+                  <Money
+                    amount={entry.amount}
+                    currency={entry.currency}
+                    className="flex-none font-semibold"
+                  />
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {[
+                    entry.products.join(", "),
+                    entry.revenue != null && entry.kind === "earning"
+                      ? t("mobileSale", {
+                          sale: formatMoney(entry.revenue, entry.currency, locale),
+                          rate: props.rate,
+                        })
+                      : null,
+                    via(entry),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </div>
+                {status(entry)}
+              </li>
+            ))}
+          </ul>
+          {pages > 1 ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>{t("showingCount", { shown: visible.length, total: rows.length })}</span>
               <span className="flex gap-2">
                 <Button
                   size="sm"
@@ -205,8 +242,8 @@ function RecentCommissions(props: {
                   {t("nextPage")}
                 </Button>
               </span>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </>
       )}
     </Card>
@@ -447,8 +484,9 @@ function PortalOverview() {
   const upcomingFirst = payable === 0 && !isProcessingOnly ? upcoming : null;
   const upcomingLater =
     (payable > 0 || isProcessingOnly) && upcoming && !upcoming.belowMinimum ? upcoming : null;
-  const conversion =
-    overview.clicks > 0 ? ((overview.referrals30 / overview.clicks) * 100).toFixed(2) : "0.00";
+  // Same rate as Analytics: customers who came through a link, out of visits (bots excluded).
+  const conversion = formatConversion(overview.linkReferrals30, overview.visits);
+  const otherCustomers = overview.referrals30 - overview.linkReferrals30;
   // A comparison against the previous 30 days is meaningless in the first month.
   const isNewPartner =
     new Date(overview.periodTo).getTime() - new Date(data.partner.createdAt).getTime() <
@@ -486,9 +524,12 @@ function PortalOverview() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.01em] text-primary">
-            {t(`greeting.${hour === null ? overview.greeting : greetingFor(hour)}`, {
-              name: firstName,
-            })}
+            {t(
+              `greeting.${hour === null ? (isGreetingKey(overview.greeting) ? overview.greeting : "evening") : greetingFor(hour)}`,
+              {
+                name: firstName,
+              },
+            )}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("period", {
@@ -549,7 +590,6 @@ function PortalOverview() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={t("clicks")}
-          icon={MousePointerClick}
           value={overview.clicks}
           trend={
             isNewPartner
@@ -563,14 +603,16 @@ function PortalOverview() {
         />
         <Stat
           label={t("customers")}
-          icon={BadgeCheck}
           value={overview.referrals30}
-          hint={t("conversion", { rate: `${conversion}%` })}
+          hint={
+            otherCustomers > 0
+              ? t("conversionOther", { rate: conversion, count: otherCustomers })
+              : t("conversion", { rate: conversion })
+          }
         />
         <Stat
           highlight
           label={t("earned30")}
-          icon={TrendingUp}
           value={<MoneyTotal total={overview.earned30} />}
           trend={
             isNewPartner
@@ -584,7 +626,6 @@ function PortalOverview() {
         />
         <Stat
           label={t("payable")}
-          icon={Wallet}
           value={<Money amount={payable} currency={primaryCurrency} />}
           hint={
             processing > 0
@@ -830,11 +871,15 @@ function PortalOverview() {
             </span>
           </div>
           <div className="grid min-w-0 gap-2">
-            {data.links ? <CopyField value={data.links.via} /> : <Empty>{t("programEnded")}</Empty>}
+            {data.links ? (
+              <CopyField value={data.links.via} label={t("copyReferralLink")} />
+            ) : (
+              <Empty>{t("programEnded")}</Empty>
+            )}
             {activePromo ? (
               <div>
                 <div className="mb-1 text-xs text-muted-foreground">{t("promotionCode")}</div>
-                <CopyField value={activePromo} />
+                <CopyField value={activePromo} label={t("copyPromoCode")} />
               </div>
             ) : null}
           </div>

@@ -92,7 +92,7 @@ approved on your PayPal Business account; Wise Live transfers need a funded bala
 ## `payout.confirmed` webhook
 
 Optional. Use it to update your own system when you have paid a partner, for example to show
-"paid" in your SaaS or to keep your books in sync. Add an endpoint under **Integrations → Outbound
+"paid" in your SaaS or to keep your books in sync. Add an endpoint under **Settings → Outbound
 webhooks** (owner only). Each payout that becomes paid, by hand or through PayPal or Wise, is sent
 once:
 
@@ -126,13 +126,13 @@ partner, so you can match them in your own system. `partner_external_id` and `re
 - Respond **2xx** to acknowledge. The notification does not change the payout: it is already
   paid when the event is sent.
 - Any other response or a timeout (10 s) is retried with backoff: 30 s, doubling, up to 6 h
-  between attempts, 24 attempts (about 3.5 days). Integrations → Outbound webhooks shows each
+  between attempts, 24 attempts (about 3.5 days). Settings → Outbound webhooks shows each
   delivery.
 - Deliveries can repeat. Deduplicate on `Idempotency-Key` (or `payout_id`).
 
 ### Verifying the signature
 
-The signing secret is shown under Integrations → Outbound webhooks → **Show signing secret**. It
+The signing secret is shown under Settings → Outbound webhooks → **Show signing secret**. It
 is derived from `AUTH_SECRET`, so rotating `AUTH_SECRET` rotates it. Compute
 `HMAC-SHA256(secret, "<t>.<raw body>")` in hex over the exact bytes received, compare it to `v1`
 in constant time, and reject timestamps more than 5 minutes from now:

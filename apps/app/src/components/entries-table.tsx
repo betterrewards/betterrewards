@@ -49,70 +49,108 @@ export function EntriesTable(props: {
   const visible = pageSize
     ? props.entries.slice(current * pageSize, (current + 1) * pageSize)
     : props.entries;
-  const hasPending = visible.some((entry) => entry.state === "pending");
+  const saleTitle = (entry: EntryRow) => (
+    <>
+      {entry.kind === "reversal"
+        ? t("refunded")
+        : entry.renewal
+          ? t("renewalPayment")
+          : t("firstPayment")}
+      {entry.products?.length ? (
+        <span className="text-muted-foreground"> · {entry.products.join(", ")}</span>
+      ) : null}
+    </>
+  );
+  const saleDetail = (entry: EntryRow) => (
+    <>
+      {entry.customerId ? maskCustomerId(entry.customerId) : ""}
+      {entry.revenue != null && entry.kind === "earning" ? (
+        <>
+          {entry.customerId ? " · " : ""}
+          {t("onRevenue")} <Money amount={entry.revenue} currency={entry.currency} />
+        </>
+      ) : null}
+    </>
+  );
+  // The state, why it was voided, and when a pending one approves: one cell, so the table keeps
+  // its money and actions in view.
+  const status = (entry: EntryRow) => (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+      <StatusBadge state={entry.state} />
+      {entry.voidReason ? (
+        <span className="text-xs text-muted-foreground">{entry.voidReason}</span>
+      ) : null}
+      {entry.state === "pending" ? (
+        <span className="text-xs text-muted-foreground">
+          {t("approvesOn", { date: formatDate(entry.availableAt, locale, "UTC") })}
+        </span>
+      ) : null}
+    </div>
+  );
   return (
     <>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{tc("created")}</TableHead>
-            {props.showPartner ? <TableHead>{tc("partner")}</TableHead> : null}
-            <TableHead>{t("kind")}</TableHead>
-            <TableHead>{t("sale")}</TableHead>
-            <TableHead className="text-right">{tc("amount")}</TableHead>
-            <TableHead>{tc("status")}</TableHead>
-            {hasPending ? <TableHead>{t("availableAt")}</TableHead> : null}
-            {props.actions ? <TableHead className="text-right">{tc("actions")}</TableHead> : null}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {visible.map((entry) => (
-            <TableRow key={entry.id}>
-              <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
-              {props.showPartner ? <TableCell>{entry.partnerName}</TableCell> : null}
-              <TableCell>{entry.kind === "earning" ? t("earning") : t("reversal")}</TableCell>
-              <TableCell>
-                <div>
-                  {entry.kind === "reversal"
-                    ? t("refunded")
-                    : entry.renewal
-                      ? t("renewalPayment")
-                      : t("firstPayment")}
-                  {entry.products?.length ? (
-                    <span className="text-muted-foreground"> · {entry.products.join(", ")}</span>
-                  ) : null}
+      <div className="hidden md:block">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{tc("created")}</TableHead>
+              {props.showPartner ? <TableHead>{tc("partner")}</TableHead> : null}
+              <TableHead>{t("sale")}</TableHead>
+              <TableHead className="text-right">{tc("amount")}</TableHead>
+              <TableHead>{tc("status")}</TableHead>
+              {props.actions ? <TableHead className="text-right">{tc("actions")}</TableHead> : null}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visible.map((entry) => (
+              <TableRow key={entry.id}>
+                <TableCell>{formatDate(entry.createdAt, locale, timeZone)}</TableCell>
+                {props.showPartner ? <TableCell>{entry.partnerName}</TableCell> : null}
+                <TableCell className="min-w-48 whitespace-normal">
+                  <div>{saleTitle(entry)}</div>
+                  <div className="text-xs text-muted-foreground">{saleDetail(entry)}</div>
+                </TableCell>
+                <TableCell className="text-right">
+                  <Money amount={entry.amount} currency={entry.currency} />
+                </TableCell>
+                <TableCell className="whitespace-normal">{status(entry)}</TableCell>
+                {props.actions ? (
+                  <TableCell className="text-right">{props.actions(entry)}</TableCell>
+                ) : null}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      {/* Phones: one card per entry, the amount and state always in view. */}
+      <ul className="m-0 grid list-none p-0 md:hidden">
+        {visible.map((entry) => (
+          <li
+            key={entry.id}
+            className="grid gap-1.5 border-b py-3 first:pt-0 last:border-0 last:pb-0"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-medium">
+                  {props.showPartner ? entry.partnerName : saleTitle(entry)}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  {entry.customerId ? maskCustomerId(entry.customerId) : ""}
-                  {entry.revenue != null && entry.kind === "earning" ? (
-                    <>
-                      {entry.customerId ? " · " : ""}
-                      {t("onRevenue")} <Money amount={entry.revenue} currency={entry.currency} />
-                    </>
-                  ) : null}
+                  {formatDate(entry.createdAt, locale, timeZone)}
                 </div>
-              </TableCell>
-              <TableCell className="text-right">
-                <Money amount={entry.amount} currency={entry.currency} />
-              </TableCell>
-              <TableCell>
-                <StatusBadge state={entry.state} />
-                {entry.voidReason ? (
-                  <span className="ml-2 text-xs text-muted-foreground">{entry.voidReason}</span>
-                ) : null}
-              </TableCell>
-              {hasPending ? (
-                <TableCell>
-                  {entry.state === "pending" ? formatDate(entry.availableAt, locale, "UTC") : "—"}
-                </TableCell>
-              ) : null}
-              {props.actions ? (
-                <TableCell className="text-right">{props.actions(entry)}</TableCell>
-              ) : null}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+              </div>
+              <Money
+                amount={entry.amount}
+                currency={entry.currency}
+                className="flex-none font-semibold"
+              />
+            </div>
+            {props.showPartner ? <div className="text-sm">{saleTitle(entry)}</div> : null}
+            <div className="text-xs text-muted-foreground">{saleDetail(entry)}</div>
+            {status(entry)}
+            {props.actions ? <div className="flex justify-end">{props.actions(entry)}</div> : null}
+          </li>
+        ))}
+      </ul>
       {pageSize && props.entries.length > pageSize ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>{tp("showingCount", { shown: visible.length, total: props.entries.length })}</span>

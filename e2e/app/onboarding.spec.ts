@@ -11,7 +11,6 @@ import {
   partnerStatusByEmail,
   providerConfigValue,
   providerEnabled,
-  providerPlatforms,
   userOnboardingCompleted,
 } from "../support/db";
 import { env } from "../support/env";
@@ -39,49 +38,41 @@ test.describe("owner setup wizard", () => {
 
     const save = owner.getByRole("button", { name: "Save & continue" });
     await save.click();
-    await expect(owner).not.toHaveURL(/step=billing/);
+    await expect(owner).not.toHaveURL(/step=program/);
 
     await field(owner, "Product name").fill(BRAND.name);
     await field(owner, "Website").fill(BRAND.website);
     await field(owner, "About your product").fill("Privacy-first analytics for product teams.");
     await save.click();
-    await expect(owner).toHaveURL(/step=billing/);
+    await expect(owner).toHaveURL(/step=program/);
     expect(await businessNameSetting(db)).toBe(BRAND.name);
   });
 
-  test("billing: each provider offers its default platforms and saves the owner's choice", async ({
+  test("billing: every provider tab is offered under Both, and RevenueCat generates its secret", async ({
     db,
+    ownerId,
     signedIn,
   }) => {
     await seedBrand(db);
+    await seedProgram(db, ownerId);
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=billing");
+    await owner.goto("/admin/onboarding?step=sales");
     const tab = (name: string) =>
       owner.locator("button[aria-pressed]").filter({ hasText: name }).first();
-    const platform = (name: "web" | "ios" | "android") =>
-      owner.getByTestId(`billing-platform-${name}`);
+    // The form picker narrows the cards to matching providers; Both shows them all.
+    await owner.getByRole("button", { name: "Both" }).click();
     for (const name of ["Stripe", "RevenueCat", "Apple App Store", "Google Play"]) {
       await expect(tab(name)).toBeVisible();
     }
 
-    await test.step("Stripe defaults to Web and saves a changed selection", async () => {
+    await test.step("Stripe's panel opens from its card", async () => {
       await tab("Stripe").click();
-      await expect(platform("web")).toBeChecked();
-      await expect(platform("ios")).not.toBeChecked();
-      await platform("ios").check();
-      await owner.getByTestId("billing-platforms-save-stripe").click();
-      await expect.poll(() => providerPlatforms(db, "stripe")).toEqual(["web", "ios"]);
+      await expect(owner.getByLabel("4. Your app", { exact: true })).toHaveCount(0);
+      await expect(owner.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
     });
 
-    await test.step("RevenueCat defaults to iOS and Android, and generates its secret", async () => {
+    await test.step("RevenueCat enables and generates its secret from the wizard", async () => {
       await tab("RevenueCat").click();
-      await expect(platform("ios")).toBeChecked();
-      await expect(platform("android")).toBeChecked();
-      await expect(platform("web")).not.toBeChecked();
-      await platform("web").check();
-      await platform("android").uncheck();
-      await owner.getByTestId("billing-platforms-save-revenuecat").click();
-      await expect.poll(() => providerPlatforms(db, "revenuecat")).toEqual(["web", "ios"]);
       await owner.getByRole("button", { name: "Enable & generate webhook secret" }).click();
       await expect.poll(() => providerEnabled(db, "revenuecat")).toBe(true);
     });
@@ -89,18 +80,19 @@ test.describe("owner setup wizard", () => {
 
   test("billing: the App Store and Google Play save their credentials", async ({
     db,
+    ownerId,
     signedIn,
   }) => {
     await seedBrand(db);
+    await seedProgram(db, ownerId);
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=billing");
+    await owner.goto("/admin/onboarding?step=sales");
     const tab = (name: string) =>
       owner.locator("button[aria-pressed]").filter({ hasText: name }).first();
+    await owner.getByRole("button", { name: "Both" }).click();
 
     await test.step("App Store: the Key ID is read from the uploaded key's file name", async () => {
       await tab("Apple App Store").click();
-      await expect(owner.getByTestId("billing-platform-ios")).toBeChecked();
-      await expect(owner.getByTestId("billing-platform-android")).not.toBeChecked();
       await owner.getByLabel("4. Your app", { exact: true }).fill("com.acme.ios");
       await owner.getByLabel("2. Upload the .p8 file", { exact: true }).setInputFiles({
         name: "AuthKey_ABCDE12345.p8",
@@ -118,8 +110,6 @@ test.describe("owner setup wizard", () => {
 
     await test.step("Google Play: Android by default, service account saved", async () => {
       await tab("Google Play").click();
-      await expect(owner.getByTestId("billing-platform-android")).toBeChecked();
-      await expect(owner.getByTestId("billing-platform-ios")).not.toBeChecked();
       await owner.getByLabel("Android Package Name", { exact: true }).fill("com.acme.android");
       await owner.getByLabel("Google Cloud Service Account JSON", { exact: true }).fill(
         JSON.stringify({
@@ -143,7 +133,7 @@ test.describe("owner setup wizard", () => {
     await field(owner, "Landing page URL").fill(BRAND.website);
     await field(owner, "Percent").fill("25");
     await owner.getByRole("button", { name: "Create program & continue" }).click();
-    await expect(owner).toHaveURL(/step=install/);
+    await expect(owner).toHaveURL(/step=sales/);
     expect(await firstProgramSlug(db)).toBeTruthy();
   });
 
@@ -155,10 +145,10 @@ test.describe("owner setup wizard", () => {
     await seedBrand(db);
     await seedProgram(db, ownerId);
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=install");
+    await owner.goto("/admin/onboarding?step=sales");
     await owner.getByRole("button", { name: "Mobile (iOS & Android)", exact: true }).click();
     await expect(owner.getByText("1. Install the SDK and add the plugin")).toBeVisible();
-    await owner.getByRole("button", { name: "Web (Stripe)", exact: true }).click();
+    await owner.getByRole("button", { name: "Web", exact: true }).click();
     const testLink = await owner.getByRole("link", { name: "Open test page" }).getAttribute("href");
     const checkCode = new URL(testLink ?? "", env.appUrl).searchParams.get("via");
     expect(checkCode).toBeTruthy();
@@ -169,8 +159,8 @@ test.describe("owner setup wizard", () => {
     await owner.setContent(`<script async src="/v1/br.js"></script><h1>Install test</h1>`);
     await expect.poll(() => installVerified(db)).toBe(true);
 
-    await owner.goto("/admin/onboarding?step=install");
-    await owner.getByRole("button", { name: "Web (Stripe)", exact: true }).click();
+    await owner.goto("/admin/onboarding?step=sales");
+    await owner.getByRole("button", { name: "Web", exact: true }).click();
     await expect(owner.getByTestId("install-status")).toContainText(
       /Working: the snippet reported/i,
     );
@@ -186,8 +176,7 @@ test.describe("owner setup wizard", () => {
     // An app store connected but no store event yet: launch is not ready.
     await seedRevenueCat(db, ownerId, "rc_e2e_launch_secret_0123456789");
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=payouts");
-    await owner.getByRole("button", { name: "Skip, use manual payouts" }).click();
+    await owner.goto("/admin/onboarding?step=launch");
     await expect(owner).toHaveURL(/step=launch/);
     await expect(
       owner.getByText(/no commission is recorded until every item above is done/),
@@ -277,4 +266,37 @@ test("a partner applies with proof, is approved by the owner and starts sharing"
     expect(await userOnboardingCompleted(db, PARTNER_EMAIL)).toBe(true);
     await mail.waitFor(PARTNER_EMAIL, started, /approved|welcome/i);
   });
+});
+
+test("a partner applies on the join page with the profile in the same form", async ({
+  db,
+  ownerId,
+  signedIn,
+}) => {
+  test.slow();
+  await seedFinishedSetup(db);
+  await seedProgram(db, ownerId);
+  const slug = await firstProgramSlug(db);
+  const partner = await signedIn(PARTNER_EMAIL);
+  await partner.goto(`/join/${slug}`);
+
+  await field(partner, "Your name or channel").fill("Pat Partner");
+  // Manual review needs a channel; without one the form stops here.
+  await partner.getByRole("button", { name: "Continue application" }).click();
+  await expect(
+    partner.getByText("Add at least one social, newsletter, or website channel."),
+  ).toBeVisible();
+
+  await partner.getByLabel(/Channel URL/).fill("https://news.example.com/pat");
+  await partner.getByRole("button", { name: "Continue application" }).click();
+
+  // The profile went in with the application, so the portal opens on the pending
+  // application instead of sending the partner through a separate profile step.
+  await expect(partner).toHaveURL(/\/portal\/?(\?|$)/);
+  await expect(partner.getByText("Your application is waiting for review.")).toBeVisible();
+  expect(await partnerStatusByEmail(db, PARTNER_EMAIL)).toBe("pending");
+  await partner.goto("/portal/account");
+  await expect(partner.getByLabel("Channel URL").first()).toHaveValue(
+    "https://news.example.com/pat",
+  );
 });

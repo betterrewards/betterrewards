@@ -14,6 +14,7 @@ class FakeScriptElement {
 
 class FakeElement {
   tagName: string;
+  className = "";
   attributes = new Map<string, string>();
   constructor(tagName = "DIV") {
     this.tagName = tagName;
@@ -28,6 +29,9 @@ class FakeElement {
     return [];
   }
   closest(selector: string): FakeElement | null {
+    if (selector === ".paddle_button") {
+      return this.className.split(" ").includes("paddle_button") ? this : null;
+    }
     return selector === "a[href]" && this instanceof FakeAnchorElement ? this : null;
   }
 }
@@ -438,6 +442,119 @@ describe("@betterrewards/web snippet", () => {
     const dynamicTable = new FakeElement("STRIPE-PRICING-TABLE");
     browser.addPricingTable(dynamicTable);
     expect(dynamicTable.getAttribute("client-reference-id")).toBe(clickA);
+  });
+
+  it("tags Polar, Creem and Dodo Payments checkout links with the parameter each keeps", async () => {
+    const browser = setupBrowser({
+      url: "https://acme.com/pricing",
+      initialCookies: { betterrewards_referral: clickA },
+    });
+
+    await import("../src/snippet");
+    await browser.windowObj.BetterRewards?.ready;
+
+    const links = {
+      polar: new FakeAnchorElement("https://buy.polar.sh/polar_cl_abc"),
+      polarSandbox: new FakeAnchorElement(
+        "https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_abc/redirect",
+      ),
+      polarOwnReference: new FakeAnchorElement(
+        "https://buy.polar.sh/polar_cl_abc?reference_id=order_9",
+      ),
+      polarApi: new FakeAnchorElement("https://api.polar.sh/v1/products"),
+      creem: new FakeAnchorElement("https://creem.io/payment/prod_123?theme=dark"),
+      creemTest: new FakeAnchorElement("https://www.creem.io/test/product/prod_123"),
+      creemSite: new FakeAnchorElement("https://creem.io/pricing"),
+      dodo: new FakeAnchorElement("https://checkout.dodopayments.com/buy/pdt_123?quantity=1"),
+      dodoTest: new FakeAnchorElement("https://test.checkout.dodopayments.com/buy/pdt_123"),
+      dodoStale: new FakeAnchorElement(
+        `https://checkout.dodopayments.com/buy/pdt_123?metadata_betterrewards_referral=${clickB}`,
+      ),
+    };
+    for (const link of Object.values(links)) browser.dispatchDocEvent("click", link);
+
+    expect(links.polar.href).toBe(`https://buy.polar.sh/polar_cl_abc?reference_id=${clickA}`);
+    expect(links.polarSandbox.href).toBe(
+      `https://sandbox-api.polar.sh/v1/checkout-links/polar_cl_abc/redirect?reference_id=${clickA}`,
+    );
+    expect(links.polarOwnReference.href).toBe(
+      "https://buy.polar.sh/polar_cl_abc?reference_id=order_9",
+    );
+    expect(links.polarApi.href).toBe("https://api.polar.sh/v1/products");
+    expect(new URL(links.creem.href).searchParams.get("metadata[betterrewards_referral]")).toBe(
+      clickA,
+    );
+    expect(new URL(links.creem.href).searchParams.get("theme")).toBe("dark");
+    expect(new URL(links.creemTest.href).searchParams.get("metadata[betterrewards_referral]")).toBe(
+      clickA,
+    );
+    expect(links.creemSite.href).toBe("https://creem.io/pricing");
+    expect(links.dodo.href).toBe(
+      `https://checkout.dodopayments.com/buy/pdt_123?quantity=1&metadata_betterrewards_referral=${clickA}`,
+    );
+    expect(links.dodoTest.href).toBe(
+      `https://test.checkout.dodopayments.com/buy/pdt_123?metadata_betterrewards_referral=${clickA}`,
+    );
+    expect(links.dodoStale.href).toBe(
+      `https://checkout.dodopayments.com/buy/pdt_123?metadata_betterrewards_referral=${clickA}`,
+    );
+  });
+
+  it("puts the click id in a Paddle button's custom data and keeps the rest", async () => {
+    const browser = setupBrowser({
+      url: "https://acme.com/pricing",
+      initialCookies: { betterrewards_referral: clickA },
+    });
+
+    await import("../src/snippet");
+    await browser.windowObj.BetterRewards?.ready;
+
+    const button = new FakeElement("BUTTON");
+    button.className = "paddle_button primary";
+    const withData = new FakeElement("A");
+    withData.className = "paddle_button";
+    withData.setAttribute("data-custom-data", JSON.stringify({ plan: "pro" }));
+    const ownValue = new FakeElement("BUTTON");
+    ownValue.className = "paddle_button";
+    ownValue.setAttribute("data-custom-data", JSON.stringify({ betterrewards_referral: "mine" }));
+    const broken = new FakeElement("BUTTON");
+    broken.className = "paddle_button";
+    broken.setAttribute("data-custom-data", "{not json");
+
+    for (const el of [button, withData, ownValue, broken]) browser.dispatchDocEvent("click", el);
+
+    expect(JSON.parse(button.getAttribute("data-custom-data") ?? "null")).toEqual({
+      betterrewards_referral: clickA,
+    });
+    expect(JSON.parse(withData.getAttribute("data-custom-data") ?? "null")).toEqual({
+      plan: "pro",
+      betterrewards_referral: clickA,
+    });
+    expect(JSON.parse(ownValue.getAttribute("data-custom-data") ?? "null")).toEqual({
+      betterrewards_referral: "mine",
+    });
+    expect(broken.getAttribute("data-custom-data")).toBe("{not json");
+  });
+
+  it('leaves other providers\' checkouts alone when data-checkout="false"', async () => {
+    const browser = setupBrowser({
+      url: "https://acme.com/pricing",
+      dataset: { checkout: "false" },
+      initialCookies: { betterrewards_referral: clickA },
+    });
+
+    await import("../src/snippet");
+    await browser.windowObj.BetterRewards?.ready;
+
+    const polar = new FakeAnchorElement("https://buy.polar.sh/polar_cl_abc");
+    const button = new FakeElement("BUTTON");
+    button.className = "paddle_button";
+    const stripe = new FakeAnchorElement("https://buy.stripe.com/test_123");
+    for (const el of [polar, button, stripe]) browser.dispatchDocEvent("click", el);
+
+    expect(polar.href).toBe("https://buy.polar.sh/polar_cl_abc");
+    expect(button.getAttribute("data-custom-data")).toBeNull();
+    expect(stripe.href).toBe(`https://buy.stripe.com/test_123?client_reference_id=${clickA}`);
   });
 
   it('skips automatic Stripe decoration when data-stripe="false"', async () => {

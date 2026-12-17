@@ -15,7 +15,53 @@ import { resetInstance, seedOwner } from "./support/seed";
 
 type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
+/**
+ * The sandbox suites reach the instance through a public tunnel (its APP_URL, so the providers'
+ * webhooks arrive). Pages loaded through it are slow enough to time out or to be typed into before
+ * React hydrates. When the stack script exports E2E_LOCAL_APP_URL, the browser's requests for the
+ * instance are answered from the local port instead (same URL and cookies for the page); otherwise
+ * full navigations to the instance wait for the network to settle. Local stacks skip both.
+ */
+async function settleInstancePages(context: BrowserContext): Promise<void> {
+  const instance = new URL(env.appUrl);
+  if (instance.hostname === "localhost" || instance.hostname === "127.0.0.1") return;
+  const local = process.env.E2E_LOCAL_APP_URL;
+  if (local) {
+    await context.route(
+      (url) => url.origin === instance.origin,
+      async (route) => {
+        const url = new URL(route.request().url());
+        const headers = await route.request().allHeaders();
+        delete headers.host;
+        // Routed requests lose Sec-Fetch-Site, which the instance's same-origin check reads.
+        if (!headers.origin || headers.origin === instance.origin) {
+          headers["sec-fetch-site"] = "same-origin";
+        }
+        const response = await route.fetch({
+          url: new URL(`${url.pathname}${url.search}`, local).toString(),
+          headers,
+          maxRedirects: 0,
+        });
+        await route.fulfill({ response });
+      },
+    );
+    return;
+  }
+  context.on("page", (page) => {
+    const goto = page.goto.bind(page);
+    page.goto = async (url, options) => {
+      const response = await goto(url, options);
+      if (new URL(page.url()).origin === instance.origin) {
+        await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+      }
+      return response;
+    };
+  });
+}
+
 type WorkerFixtures = {
+  /** Waits for instance pages to hydrate when the stack is reached through a tunnel. */
+  settleTunnelPages: void;
   /** The stack's database (typed reads in support/db.ts, seeding in support/seed.ts). */
   db: Database;
   /** The stack's Mailpit inbox. */
@@ -48,6 +94,18 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     { scope: "worker" },
   ],
   mail: [async ({}, use) => use(mailbox(env.mailpitUrl)), { scope: "worker" }],
+  settleTunnelPages: [
+    async ({ browser }, use) => {
+      const newContext = browser.newContext.bind(browser);
+      browser.newContext = async (options) => {
+        const context = await newContext(options);
+        await settleInstancePages(context);
+        return context;
+      };
+      await use();
+    },
+    { scope: "worker", auto: true },
+  ],
   sessions: [async ({}, use) => use(new Map()), { scope: "worker" }],
 
   signedIn: async ({ browser, mail, sessions }, use) => {

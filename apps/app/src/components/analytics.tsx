@@ -1,10 +1,13 @@
+import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
   Card,
+  ChartTabs,
   ClicksChart,
   Empty,
   MoneyTotal,
-  nativeSelectClass,
+  FilterBar,
+  filterSelectClass,
   ReportCurrencyNote,
   Stat,
   unconvertedText,
@@ -17,7 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
-import { formatDate, formatMoney } from "~/lib/format";
+import { formatConversion, formatDate, formatMoney } from "~/lib/format";
 
 type Money = { currency: string; revenue: number; commission: number };
 type Total = {
@@ -32,6 +35,8 @@ type Counters = {
   users: number;
   signups: number;
   customers: number;
+  /** Customers who came through a link: the conversion rate's numerator. */
+  linkCustomers: number;
   conversions: number;
   /** Per currency, as paid. */
   money: Money[];
@@ -61,7 +66,7 @@ export function AnalyticsFilters(props: {
 }) {
   const t = useTranslations("analytics");
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <FilterBar>
       <div
         role="group"
         aria-label={t("range")}
@@ -82,7 +87,7 @@ export function AnalyticsFilters(props: {
       {props.programs.length > 1 ? (
         <select
           aria-label={t("program")}
-          className={nativeSelectClass}
+          className={filterSelectClass}
           value={props.program ?? ""}
           onChange={(event) => {
             const days = RANGES.find((value) => value === props.days) ?? 30;
@@ -97,7 +102,7 @@ export function AnalyticsFilters(props: {
           ))}
         </select>
       ) : null}
-    </div>
+    </FilterBar>
   );
 }
 
@@ -115,19 +120,42 @@ function paidText(row: Counters, field: "revenue" | "commission", locale: string
   return row.money.map((money) => formatMoney(money[field], money.currency, locale)).join(" · ");
 }
 
-function rate(part: number, whole: number) {
-  return whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : "—";
-}
+type BreakdownRow = Counters & { id: string; name: string; programName?: string };
 
+/**
+ * One table for the per-program and per-partner numbers. Owners switch between the two; with a
+ * single program only partners are worth listing, and partners only ever see their programs.
+ */
 function Breakdown(props: {
-  title: string;
-  rows: (Counters & { id: string; name: string; programName?: string })[];
+  byProgram: BreakdownRow[];
+  byPartner: BreakdownRow[] | null;
+  /** False when nothing identifies users: their columns would be zero throughout. */
+  showUsers: boolean;
 }) {
   const t = useTranslations("analytics");
   const locale = useLocale();
+  const canSwitch = props.byPartner !== null && props.byProgram.length > 1;
+  const [view, setView] = useState<"partner" | "program">("partner");
+  const showing = props.byPartner === null ? "program" : canSwitch ? view : "partner";
+  const rows = showing === "program" ? props.byProgram : (props.byPartner ?? []);
   return (
-    <Card title={props.title} className="mt-4">
-      {props.rows.length === 0 ? (
+    <Card
+      title={t(showing === "program" ? "byProgram" : "byPartner")}
+      className="mt-4"
+      actions={
+        canSwitch ? (
+          <ChartTabs
+            value={view}
+            onChange={setView}
+            options={[
+              { key: "partner", label: t("partners") },
+              { key: "program", label: t("programs") },
+            ]}
+          />
+        ) : null
+      }
+    >
+      {rows.length === 0 ? (
         <Empty>{t("noData")}</Empty>
       ) : (
         <Table>
@@ -135,8 +163,12 @@ function Breakdown(props: {
             <TableRow>
               <TableHead>{t("name")}</TableHead>
               <TableHead className="text-right">{t("clicks")}</TableHead>
-              <TableHead className="text-right">{t("users")}</TableHead>
-              <TableHead className="text-right">{t("signups")}</TableHead>
+              {props.showUsers ? (
+                <>
+                  <TableHead className="text-right">{t("users")}</TableHead>
+                  <TableHead className="text-right">{t("signups")}</TableHead>
+                </>
+              ) : null}
               <TableHead className="text-right">{t("customers")}</TableHead>
               <TableHead className="text-right">{t("conversionRate")}</TableHead>
               <TableHead className="text-right">{t("revenue")}</TableHead>
@@ -144,7 +176,7 @@ function Breakdown(props: {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {props.rows.map((row) => (
+            {rows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell>
                   <div className="font-medium">{row.name}</div>
@@ -153,11 +185,15 @@ function Breakdown(props: {
                   ) : null}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{row.clicks}</TableCell>
-                <TableCell className="text-right tabular-nums">{row.users}</TableCell>
-                <TableCell className="text-right tabular-nums">{row.signups}</TableCell>
+                {props.showUsers ? (
+                  <>
+                    <TableCell className="text-right tabular-nums">{row.users}</TableCell>
+                    <TableCell className="text-right tabular-nums">{row.signups}</TableCell>
+                  </>
+                ) : null}
                 <TableCell className="text-right tabular-nums">{row.customers}</TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {rate(row.customers, row.visits)}
+                  {formatConversion(row.linkCustomers, row.visits)}
                 </TableCell>
                 <TableCell
                   className="text-right tabular-nums"
@@ -191,6 +227,8 @@ export function AnalyticsReport({
   const t = useTranslations("analytics");
   const locale = useLocale();
   const { totals } = report;
+  // Users come from the app or site identifying them; without that, hide the empty numbers.
+  const tracksUsers = totals.users > 0 || totals.signups > 0;
   return (
     <>
       <p className="mb-4 text-sm text-muted-foreground">
@@ -206,22 +244,33 @@ export function AnalyticsReport({
       />
       <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-6">
         <Stat
-          className="md:col-span-2"
+          className={tracksUsers ? "md:col-span-2" : "md:col-span-3"}
           label={t("clicks")}
           value={totals.clicks}
           hint={t("visits", { count: totals.visits })}
         />
+        {tracksUsers ? (
+          <Stat
+            className="md:col-span-2"
+            label={t("users")}
+            value={totals.users}
+            hint={t("usersHint", { count: totals.signups })}
+          />
+        ) : null}
         <Stat
-          className="md:col-span-2"
-          label={t("users")}
-          value={totals.users}
-          hint={t("usersHint", { count: totals.signups })}
-        />
-        <Stat
-          className="md:col-span-2"
+          className={tracksUsers ? "md:col-span-2" : "md:col-span-3"}
           label={t("customers")}
           value={totals.customers}
-          hint={t("conversionHint", { rate: rate(totals.customers, totals.visits) })}
+          hint={
+            totals.customers > totals.linkCustomers
+              ? t("conversionHintOther", {
+                  rate: formatConversion(totals.linkCustomers, totals.visits),
+                  count: totals.customers - totals.linkCustomers,
+                })
+              : t("conversionHint", {
+                  rate: formatConversion(totals.linkCustomers, totals.visits),
+                })
+          }
         />
         <Stat
           className="md:col-span-3"
@@ -237,8 +286,13 @@ export function AnalyticsReport({
         />
       </div>
       <div className="mt-4 grid gap-4 lg:grid-cols-[2fr_1fr]">
-        <Card title={t("dailyClicks")}>
-          <ClicksChart data={report.daily} />
+        <Card title={t("dailyClicks")} className="flex flex-col">
+          <ClicksChart
+            data={report.daily}
+            label={t("dailyClicks")}
+            visitsLabel={t("chartVisits")}
+            otherLabel={t("chartBots")}
+          />
         </Card>
         <Card title={t("referrers")}>
           {report.referrers.length === 0 ? (
@@ -255,6 +309,12 @@ export function AnalyticsReport({
           )}
         </Card>
       </div>
+      {report.channels.length === 0 && !showPartners ? (
+        // Partners learn the channel tag exists; owners see the card once someone uses it.
+        <Card title={t("channels")} className="mt-4">
+          <p className="text-sm text-muted-foreground">{t("channelsEmpty")}</p>
+        </Card>
+      ) : null}
       {report.channels.length > 0 ? (
         <Card title={t("channels")} className="mt-4">
           <ul className="grid gap-2 text-sm">
@@ -267,8 +327,11 @@ export function AnalyticsReport({
           </ul>
         </Card>
       ) : null}
-      <Breakdown title={t("byProgram")} rows={report.byProgram} />
-      {showPartners ? <Breakdown title={t("byPartner")} rows={report.byPartner} /> : null}
+      <Breakdown
+        byProgram={report.byProgram}
+        byPartner={showPartners ? report.byPartner : null}
+        showUsers={tracksUsers}
+      />
     </>
   );
 }
