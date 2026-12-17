@@ -1377,7 +1377,7 @@ export const en = {
     apiKeyPlaceholder: "pdl_…",
     webhookSecretLabel: "Paddle webhook signing secret",
     webhookSecretPlaceholder: "pdl_ntfset_…",
-    help: "Use a Paddle API key with product, subscription, transaction and webhook access. Paddle signs webhooks with its own signature format.",
+    help: "Use a Paddle API key with the product.read, price.read, customer.read, subscription.read and notification_setting.read/write permissions, plus discount.read/write for program discounts. Paddle signs webhooks with its own signature format.",
   },
   polar: {
     pageTitle: "Polar",
@@ -1387,7 +1387,7 @@ export const en = {
     apiKeyPlaceholder: "polar_oat_…",
     webhookSecretLabel: "Polar webhook signing secret",
     webhookSecretPlaceholder: "whsec_…",
-    help: "Use a Polar organization access token with product, subscription, order and webhook access. Polar signs webhooks with the Standard Webhooks format.",
+    help: "Use a Polar organization access token with the products:read, webhooks:read and webhooks:write scopes, plus discounts:read/write for program discounts. Polar signs webhooks with the Standard Webhooks format.",
   },
   creem: {
     pageTitle: "Creem",
@@ -3494,7 +3494,7 @@ export const zh: DeepStrings<Messages> = {
     apiKeyPlaceholder: "pdl_…",
     webhookSecretLabel: "Paddle Webhook 签名密钥",
     webhookSecretPlaceholder: "pdl_ntfset_…",
-    help: "请使用具有商品、订阅、交易与 Webhook 访问权限的 Paddle API 密钥。Paddle Webhook 使用其自有签名格式。",
+    help: "请使用带 product.read、price.read、customer.read、subscription.read 和 notification_setting.read/write 权限的 Paddle API 密钥；计划要给客户折扣时再加 discount.read/write。Paddle Webhook 使用其自有签名格式。",
   },
   polar: {
     pageTitle: "Polar",
@@ -3503,7 +3503,7 @@ export const zh: DeepStrings<Messages> = {
     apiKeyPlaceholder: "polar_oat_…",
     webhookSecretLabel: "Polar Webhook 签名密钥",
     webhookSecretPlaceholder: "whsec_…",
-    help: "请使用具有商品、订阅、订单与 Webhook 访问权限的 Polar 组织访问令牌。Polar Webhook 使用 Standard Webhooks 格式。",
+    help: "请使用带 products:read、webhooks:read 和 webhooks:write 权限的 Polar 组织访问令牌；计划要给客户折扣时再加 discounts:read/write。Polar Webhook 使用 Standard Webhooks 格式。",
   },
   creem: {
     pageTitle: "Creem",

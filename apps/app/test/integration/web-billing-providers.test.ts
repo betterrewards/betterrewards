@@ -111,10 +111,13 @@ describe("web billing providers: shared setup contract", () => {
       env: { POLAR_ACCESS_TOKEN: "polar_oat_01", POLAR_WEBHOOK_SECRET: "s", POLAR_MODE: "live" },
     },
     { provider: "creem", env: { CREEM_API_KEY: "creem_live_01", CREEM_WEBHOOK_SECRET: "s" } },
+    // Creem documents only creem_test_; a live key may carry no live prefix.
+    { provider: "creem", env: { CREEM_API_KEY: "creem_01", CREEM_WEBHOOK_SECRET: "s" } },
     { provider: "dodo", env: { DODO_API_KEY: "dodo_live_01", DODO_WEBHOOK_SECRET: "s" } },
   ];
   for (const { provider, env } of LIVE_ENV) {
-    it(`${provider}: production credentials from the environment run in live mode`, async () => {
+    const key = Object.values(env)[0];
+    it(`${provider}: production credentials from the environment (${key}) run in live mode`, async () => {
       const connection = await billingConnector(provider).connection(db, { AUTH_SECRET, ...env });
       expect(connection.mode).toBe("live");
     });
