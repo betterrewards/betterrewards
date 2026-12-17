@@ -32,6 +32,13 @@ export type CanonicalOutcome = Record<string, unknown> & { result: string };
 /** How much of a payment a refund returns; see `transaction.refunded`. */
 export type Refunded = { amountMinor: number; ofMinor?: number; incremental?: boolean };
 
+/** One line of a web payment: product, tax-inclusive amount and the tax inside it, minor units. */
+export type CanonicalLineItem = {
+  productId: string | null;
+  amountMinor: number;
+  taxMinor: number;
+};
+
 export type CanonicalAttributionSignal = {
   clickId?: string | null;
   promotionCodePartnerId?: string | null;
@@ -98,6 +105,13 @@ export type CanonicalBillingEvent =
       currency: string;
       occurredAt: Date;
       /**
+       * Per-line amounts and products (web providers). When present, the earning is recorded
+       * per line with web product eligibility (`terms.program.eligibleProductIds`; empty = all,
+       * a null product counts), like Stripe's `recordEarning`. Without it the whole amount is
+       * one line for `productId` (current store behaviour).
+       */
+      lineItems?: readonly CanonicalLineItem[];
+      /**
        * When the customer bought what this payment pays for: the payment itself for a purchase,
        * the subscription's first purchase for a renewal. A click made later cannot claim the
        * customer. Defaults to `occurredAt`.
@@ -142,6 +156,12 @@ export type CanonicalBillingEvent =
       transactionId?: string | null;
       originalTransactionId?: string | null;
       paymentKey: string;
+      /**
+       * Restricts which refund reversals are voided to refund events with this
+       * `billing_events.transaction_id` (a refund or dispute id) and/or `refund_reason`.
+       * Without it every live refund reversal of the payment is restored.
+       */
+      match?: { transactionId?: string; reason?: string };
       extraOutcome?: Record<string, unknown>;
     }
   | {
@@ -461,14 +481,35 @@ export async function applyCanonicalBillingEvent(input: {
       await lockPayment(tx, event.paymentKey);
       const earning = await findEarningForUpdate(tx, event.paymentKey);
       if (!earning) return { result: "skipped", reason: "no_earning_for_payment" };
-      // The reversals the payment's refunds appended, unless paid out already.
-      const refunds = await tx
-        .select({ id: billingEvents.id })
-        .from(billingEvents)
-        .where(inArray(billingEvents.refundedPaymentKey, samePaymentKeys(event.paymentKey)));
-      const refundIds = new Set(refunds.map((row) => row.id));
-      const reversals = liveReversals(await listReversals(tx, earning.id)).filter(
-        (entry) => entry.sourceEventId !== null && refundIds.has(entry.sourceEventId),
+      // The reversals the payment's refunds appended, unless paid out already. `match` narrows
+      // to refund events with that transaction id / refund reason (e.g. a won dispute restores
+      // only its own reversal, and a failed refund only itself).
+      const live = liveReversals(await listReversals(tx, earning.id));
+      const sourceIds = [
+        ...new Set(live.flatMap((entry) => (entry.sourceEventId ? [entry.sourceEventId] : []))),
+      ];
+      let matchingSourceIds = new Set(sourceIds);
+      if (event.match && sourceIds.length > 0) {
+        const matched = await tx
+          .select({ id: billingEvents.id })
+          .from(billingEvents)
+          .where(
+            and(
+              inArray(billingEvents.id, sourceIds),
+              event.match.transactionId !== undefined
+                ? eq(billingEvents.transactionId, event.match.transactionId)
+                : undefined,
+              event.match.reason !== undefined
+                ? eq(billingEvents.refundReason, event.match.reason)
+                : undefined,
+            ),
+          );
+        matchingSourceIds = new Set(matched.map((row) => row.id));
+      } else if (event.match) {
+        matchingSourceIds = new Set();
+      }
+      const reversals = live.filter(
+        (entry) => entry.sourceEventId !== null && matchingSourceIds.has(entry.sourceEventId),
       );
       if (reversals.length === 0) {
         return {
@@ -554,9 +595,34 @@ export async function applyCanonicalBillingEvent(input: {
       };
     }
 
-    // `eligibleProductIds` is scoped to Stripe Catalog products (`prod_*`); store products
-    // were checked against the program's store selection above. The store product id is still
-    // recorded on `commission_entry_items`.
+    // Web providers report per-line products and amounts: `eligibleProductIds` filters the web
+    // catalog exactly like Stripe (a null product counts). Store products were checked against
+    // the program's store selection above; their product id is still recorded on
+    // `commission_entry_items`.
+    const eligible = new Set(terms.program.eligibleProductIds);
+    const paymentLines =
+      event.lineItems === undefined
+        ? [
+            {
+              amount: event.amountMinor,
+              taxAmount: Math.min(Math.max(0, event.taxMinor ?? 0), event.amountMinor),
+              productId: null,
+            },
+          ]
+        : event.lineItems.map((line) => ({
+            amount: line.amountMinor,
+            taxAmount: Math.min(Math.max(0, line.taxMinor), Math.max(0, line.amountMinor)),
+            productId: line.productId,
+          }));
+    const items =
+      event.lineItems === undefined
+        ? [{ productId: event.productId, amount: event.amountMinor, eligible: true }]
+        : event.lineItems.map((line) => ({
+            productId: line.productId,
+            amount: Math.max(0, line.amountMinor - line.taxMinor),
+            eligible:
+              eligible.size === 0 || line.productId === null || eligible.has(line.productId),
+          }));
     const earned = await recordEarning(tx, {
       referral,
       terms,
@@ -564,15 +630,9 @@ export async function applyCanonicalBillingEvent(input: {
         paymentKey: event.paymentKey,
         currency,
         occurredAt: event.occurredAt,
-        lineItems: [
-          {
-            amount: event.amountMinor,
-            taxAmount: Math.min(Math.max(0, event.taxMinor ?? 0), event.amountMinor),
-            productId: null,
-          },
-        ],
+        lineItems: paymentLines,
       },
-      items: [{ productId: event.productId, amount: event.amountMinor, eligible: true }],
+      items,
       eventId: event.eventId,
       now: input.now,
     });
