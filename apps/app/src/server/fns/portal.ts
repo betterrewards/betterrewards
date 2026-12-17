@@ -26,6 +26,8 @@ import {
   getPartnerProfile,
   isBillingReady,
   isPartnerReviewRequired,
+  partnerProfileInputSchema,
+  savePartnerProfile,
 } from "../services/onboarding";
 import { applyToProgram } from "../services/partners";
 import { getPayeeDetails, payeeInputSchema, savePayeeDetails } from "../services/payees";
@@ -446,6 +448,8 @@ export const applyFn = createServerFn({ method: "POST" })
       note: z.string().trim().max(1000).nullable(),
       customCode: customCodeSchema.nullable().optional(),
       acceptedTerms: z.boolean().optional(),
+      /** The one-form application also collects the partner profile, saved before applying. */
+      profile: partnerProfileInputSchema.optional(),
     }),
   )
   .handler(async ({ data }) => {
@@ -455,6 +459,7 @@ export const applyFn = createServerFn({ method: "POST" })
     if (!limit.allowed) {
       throw new ServiceError("rate_limited", "Too many applications; try again soon", 429);
     }
+    if (data.profile) await savePartnerProfile(ctx.db, user.id, data.profile);
     const partner = await applyToProgram(ctx.db, await promotionCodeIssuer(getContext()), {
       userId: user.id,
       email: user.email,

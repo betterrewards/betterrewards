@@ -278,3 +278,36 @@ test("a partner applies with proof, is approved by the owner and starts sharing"
     await mail.waitFor(PARTNER_EMAIL, started, /approved|welcome/i);
   });
 });
+
+test("a partner applies on the join page with the profile in the same form", async ({
+  db,
+  ownerId,
+  signedIn,
+}) => {
+  test.slow();
+  await seedFinishedSetup(db);
+  await seedProgram(db, ownerId);
+  const slug = await firstProgramSlug(db);
+  const partner = await signedIn(PARTNER_EMAIL);
+  await partner.goto(`/join/${slug}`);
+
+  await field(partner, "Your name or channel").fill("Pat Partner");
+  // Manual review needs a channel; without one the form stops here.
+  await partner.getByRole("button", { name: "Continue application" }).click();
+  await expect(
+    partner.getByText("Add at least one social, newsletter, or website channel."),
+  ).toBeVisible();
+
+  await partner.getByLabel(/Channel URL/).fill("https://news.example.com/pat");
+  await partner.getByRole("button", { name: "Continue application" }).click();
+
+  // The profile went in with the application, so the portal opens on the pending
+  // application instead of sending the partner through a separate profile step.
+  await expect(partner).toHaveURL(/\/portal\/?(\?|$)/);
+  await expect(partner.getByText("Your application is waiting for review.")).toBeVisible();
+  expect(await partnerStatusByEmail(db, PARTNER_EMAIL)).toBe("pending");
+  await partner.goto("/portal/account");
+  await expect(partner.getByLabel("Channel URL").first()).toHaveValue(
+    "https://news.example.com/pat",
+  );
+});

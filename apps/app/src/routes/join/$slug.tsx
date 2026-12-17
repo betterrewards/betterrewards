@@ -269,6 +269,8 @@ function JoinPage() {
                       <ApplyForm
                         programSlug={slug}
                         defaultName={viewer.name}
+                        collectProfile
+                        requireChannel={!autoApprove}
                         submitLabel={t("reapply")}
                         terms={terms}
                         hasDiscount={Boolean(program.discountBps)}
@@ -331,6 +333,8 @@ function JoinPage() {
                   <ApplyForm
                     programSlug={slug}
                     defaultName={viewer.name}
+                    collectProfile
+                    requireChannel={!autoApprove}
                     submitLabel={autoApprove ? t("apply") : t("continueApplication")}
                     terms={terms}
                     hasDiscount={Boolean(program.discountBps)}

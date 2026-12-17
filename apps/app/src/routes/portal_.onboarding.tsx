@@ -118,13 +118,19 @@ function PartnerOnboardingPage() {
   // Partners who already applied on `/join/$slug` skip the program step, so show a clean 3-step flow.
   const hideProgramStep =
     Boolean(search.program) && data.status.programDone && !cameFromProgramStep;
+  // Partners who applied on the join page already gave their profile there; the step is done.
+  const hideProfileStep = data.status.profileDone && data.status.programDone;
   const steps: OnboardingStepItem[] = [
-    {
-      key: "profile",
-      label: t("steps.profile"),
-      done: data.status.profileDone,
-      required: true,
-    },
+    ...(hideProfileStep
+      ? []
+      : [
+          {
+            key: "profile",
+            label: t("steps.profile"),
+            done: data.status.profileDone,
+            required: true,
+          },
+        ]),
     ...(hideProgramStep
       ? []
       : [
