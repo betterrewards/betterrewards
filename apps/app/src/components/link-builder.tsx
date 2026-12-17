@@ -424,7 +424,9 @@ export function LinkBuilder({ baseLink, children }: { baseLink: string; children
           {result.error === "page" ? t("pageError") : t("channelError")}
         </p>
       )}
-      {children ? <div className="mt-4 grid gap-3 border-t pt-4">{children}</div> : null}
+      {children ? (
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-t pt-4">{children}</div>
+      ) : null}
     </Card>
   );
 }
