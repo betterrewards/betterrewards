@@ -1,4 +1,4 @@
-// The release's Worker build (scripts/release/build.mjs): the app's own entry with no bindings,
+// The prebuilt Worker build (scripts/worker/build.mjs): the app's own entry with no bindings,
 // so the artifact carries no deployment's settings. A deployment adds its own config around it.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
