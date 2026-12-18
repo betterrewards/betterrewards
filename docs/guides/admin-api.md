@@ -106,7 +106,9 @@ months of payouts. It never includes payout details or customer data.
 `POST /webhook-endpoints` takes `url`, `description` and `event_types` (empty means every event).
 The response includes the signing secret, once. The console's **Settings → Outbound webhooks**
 shows the same endpoints. Deliveries are signed and retried as described in
-[Payouts and webhooks](payouts-and-webhooks.md#payoutconfirmed-webhook).
+[Payouts and webhooks](payouts-and-webhooks.md#payoutconfirmed-webhook). An endpoint must be a
+public https address unless the instance sets `ALLOW_PRIVATE_WEBHOOK_URLS=true` (a service on
+your own network, a local test setup).
 
 | Event | `data` | Sent when |
 | --- | --- | --- |

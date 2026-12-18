@@ -42,6 +42,7 @@ export async function workQueues(options: {
         authSecret: ctx.env.AUTH_SECRET,
         fetch: platformFetch,
         now: () => new Date(),
+        allowPrivateWebhooks: ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS,
         mailer: ctx.mailer,
         appUrl: options.appUrl ?? ctx.env.APP_URL,
         env: ctx.env,

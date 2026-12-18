@@ -810,7 +810,13 @@ export const createWebhookEndpointFn = createServerFn({ method: "POST" })
   .validator(webhookEndpointInputSchema)
   .handler(async ({ data }) => {
     const user = await requireOwner();
-    const endpoint = await createWebhookEndpoint(getContext().db, data, { userId: user.id });
+    const ctx = getContext();
+    const endpoint = await createWebhookEndpoint(
+      ctx.db,
+      data,
+      { userId: user.id },
+      { allowPrivate: ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS },
+    );
     return endpoint.id;
   });
 
@@ -847,6 +853,7 @@ export const sendTestWebhookFn = createServerFn({ method: "POST" })
       authSecret: ctx.env.AUTH_SECRET,
       fetch: globalThis.fetch,
       now: new Date(),
+      allowPrivate: ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS,
     });
   });
 

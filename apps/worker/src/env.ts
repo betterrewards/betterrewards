@@ -27,6 +27,11 @@ export const workerEnvSchema = z.object({
     .transform((value) => (value === "inline" ? "inline" : "worker")),
   /** The app's public address, for links in notification emails. */
   APP_URL: optional,
+  /** Same value as the app: webhooks may go to http and private addresses. */
+  ALLOW_PRIVATE_WEBHOOK_URLS: z
+    .enum(["true", "false", ""])
+    .optional()
+    .transform((value) => value === "true"),
   /** UTC cron expressions for scheduled jobs (APPROVE_CRON, …), shared with Cloudflare. */
   ...scheduleEnvShape,
   /**

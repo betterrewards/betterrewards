@@ -393,6 +393,22 @@ describe("the Admin API", () => {
         })
       ).status,
     ).toBe(400);
+    // An instance may allow private addresses (a service on its own network, a test setup).
+    ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS = true;
+    const local = await call("write:webhooks", endpoints.createWebhookEndpointRoute, {
+      body: { url: "http://host.docker.internal:3111/hooks/x" },
+    });
+    ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS = false;
+    expect(local.status).toBe(201);
+    const localEndpoint = await body(local, createdWebhookEndpointSchema);
+    expect(
+      (
+        await call("write:webhooks", endpoints.deleteWebhookEndpointRoute, {
+          method: "DELETE",
+          params: { endpointId: localEndpoint.id },
+        })
+      ).status,
+    ).toBe(204);
     const list = await body(
       await call("write:webhooks", endpoints.listWebhookEndpoints),
       webhookEndpointListSchema,

@@ -91,6 +91,7 @@ function makeJobDeps(
     authSecret: env.AUTH_SECRET,
     fetch: globalThis.fetch,
     now: () => new Date(),
+    allowPrivateWebhooks: env.ALLOW_PRIVATE_WEBHOOK_URLS,
     mailer: workerMailer(env),
     appUrl: env.APP_URL ?? null,
     env,

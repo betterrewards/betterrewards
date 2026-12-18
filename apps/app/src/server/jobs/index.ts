@@ -36,6 +36,8 @@ export type JobDeps = {
   authSecret: string;
   fetch: typeof fetch;
   now: () => Date;
+  /** ALLOW_PRIVATE_WEBHOOK_URLS: webhooks may go to http and private addresses. */
+  allowPrivateWebhooks?: boolean;
   /** Null when the worker has no SMTP settings: notifications are then skipped. */
   mailer: Mailer | null;
   appUrl: string | null;
@@ -138,6 +140,7 @@ export async function runWebhookDeliveryJob(deps: JobDeps) {
     authSecret: deps.authSecret,
     now: deps.now,
     fetch: deps.fetch,
+    allowPrivate: deps.allowPrivateWebhooks ?? false,
   });
 }
 

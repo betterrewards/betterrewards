@@ -146,10 +146,12 @@ const snakeBody = <T extends z.ZodType>(schema: T) => z.preprocess(camelKeys, sc
 
 export async function createWebhookEndpointRoute({ ctx, request, caller }: ApiRequest) {
   const input = await readJsonBody(request, snakeBody(webhookCreateSchema));
-  const endpoint = await createWebhookEndpoint(ctx.db, input, {
-    userId: null,
-    tokenId: caller.tokenId,
-  });
+  const endpoint = await createWebhookEndpoint(
+    ctx.db,
+    input,
+    { userId: null, tokenId: caller.tokenId },
+    { allowPrivate: ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS },
+  );
   return apiJson(
     { ...endpointView(endpoint), secret: endpointSecret(ctx.env.AUTH_SECRET, endpoint.id) },
     { status: 201 },

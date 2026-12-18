@@ -112,6 +112,11 @@ export const envSchema = z
      * partners can, so a compromised provider cannot reach the admin.
      */
     OIDC_ALLOW_STAFF: booleanString,
+    /**
+     * Whether webhook endpoints may be http or on private and local addresses (a service on
+     * your own network, a local test setup). Default false: public https only.
+     */
+    ALLOW_PRIVATE_WEBHOOK_URLS: booleanString,
     /** A directory of other partner programs, linked from the partner portal. */
     PORTAL_DISCOVER_URL: z
       .url()
@@ -178,10 +183,11 @@ export const envSchema = z
     message: "set both SMTP_USER and SMTP_PASSWORD, or neither",
     path: ["SMTP_PASSWORD"],
   })
-  .transform(({ SMTP_SECURE, OIDC_ALLOW_STAFF, ...env }) => ({
+  .transform(({ SMTP_SECURE, OIDC_ALLOW_STAFF, ALLOW_PRIVATE_WEBHOOK_URLS, ...env }) => ({
     ...env,
     SMTP_SECURE: SMTP_SECURE ?? env.SMTP_PORT === 465,
     OIDC_ALLOW_STAFF: OIDC_ALLOW_STAFF ?? false,
+    ALLOW_PRIVATE_WEBHOOK_URLS: ALLOW_PRIVATE_WEBHOOK_URLS ?? false,
   }));
 
 export type Env = z.infer<typeof envSchema>;

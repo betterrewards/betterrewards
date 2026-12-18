@@ -198,4 +198,38 @@ describe("standalone UX fixes", () => {
     expect(deliveries).toHaveLength(2);
     expect(deliveries.map((row) => row.status).toSorted()).toEqual(["failed", "succeeded"]);
   });
+
+  it("sends to a private address only when the instance allows it", async () => {
+    const endpointId = "whe_private_1";
+    await db.insert(webhookEndpoints).values({
+      id: endpointId,
+      url: "http://localhost:3111/hooks/x",
+      description: null,
+      eventTypes: [],
+      enabled: true,
+    });
+    let sent = 0;
+    const okFetch = (async () => {
+      sent++;
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch;
+    const now = new Date("2026-11-24T12:00:00Z");
+    const refused = await sendTestWebhook(db, {
+      endpointId,
+      authSecret: SECRET,
+      fetch: okFetch,
+      now,
+    });
+    expect(refused).toMatchObject({ ok: false, status: null });
+    expect(sent).toBe(0);
+    const allowed = await sendTestWebhook(db, {
+      endpointId,
+      authSecret: SECRET,
+      fetch: okFetch,
+      now,
+      allowPrivate: true,
+    });
+    expect(allowed).toMatchObject({ ok: true, status: 200 });
+    expect(sent).toBe(1);
+  });
 });

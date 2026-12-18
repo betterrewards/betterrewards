@@ -19,7 +19,7 @@ import {
 } from "../url-safety";
 import { z } from "zod";
 import { recordAudit } from "./audit";
-import { notFound } from "./errors";
+import { notFound, ServiceError } from "./errors";
 
 export const outboundEventTypeSchema = z.enum([
   "payout.confirmed",
@@ -31,12 +31,8 @@ export const outboundEventTypeSchema = z.enum([
 export const OUTBOUND_EVENT_TYPES: readonly OutboundEventType[] = outboundEventTypeSchema.options;
 
 export const webhookEndpointInputSchema = z.object({
-  url: z
-    .url()
-    .refine(
-      (url) => isPublicHttpsUrl(url),
-      "Must be a public HTTPS URL (localhost and private addresses are not allowed)",
-    ),
+  /** Where it may point is checked on creation (assertWebhookUrl). */
+  url: z.url({ protocol: /^https?$/ }),
   description: z.string().trim().max(200).nullable(),
   /** Empty: every event type, including ones added later. */
   eventTypes: z.array(outboundEventTypeSchema).max(20),
@@ -44,11 +40,28 @@ export const webhookEndpointInputSchema = z.object({
 
 export type WebhookEndpointInput = z.output<typeof webhookEndpointInputSchema>;
 
+/**
+ * Where webhooks may go: public https only, unless the instance allows private addresses
+ * (ALLOW_PRIVATE_WEBHOOK_URLS) for a service on its own network or a local test setup.
+ */
+export type WebhookUrlPolicy = { allowPrivate: boolean };
+
+export function assertWebhookUrl(url: string, policy: WebhookUrlPolicy): void {
+  if (policy.allowPrivate || isPublicHttpsUrl(url)) return;
+  throw new ServiceError(
+    "unsafe_url",
+    "Must be a public HTTPS URL (localhost and private addresses are not allowed)",
+    400,
+  );
+}
+
 export async function createWebhookEndpoint(
   db: Database,
   input: WebhookEndpointInput,
   actor: { userId: string | null; tokenId?: string | null },
+  policy: WebhookUrlPolicy,
 ): Promise<typeof webhookEndpoints.$inferSelect> {
+  assertWebhookUrl(input.url, policy);
   const [endpoint] = await db
     .insert(webhookEndpoints)
     .values({
@@ -152,6 +165,8 @@ export async function deliverDueWebhooks(
     limit?: number;
     timeoutMs?: number;
     lookup?: DnsLookup;
+    /** ALLOW_PRIVATE_WEBHOOK_URLS: send to http and private addresses too. */
+    allowPrivate?: boolean;
   },
 ): Promise<DeliveryResult> {
   const result: DeliveryResult = { delivered: 0, retried: 0, failed: 0 };
@@ -233,6 +248,7 @@ export async function sendTestWebhook(
     now: Date;
     timeoutMs?: number;
     lookup?: DnsLookup;
+    allowPrivate?: boolean;
   },
 ): Promise<TestWebhookResult> {
   const [endpoint] = await db
@@ -278,6 +294,7 @@ export async function sendTestWebhook(
     fetch: input.fetch,
     timeoutMs: input.timeoutMs ?? 8_000,
     lookup: input.lookup,
+    allowPrivate: input.allowPrivate,
   });
   await db
     .update(webhookDeliveries)
@@ -302,6 +319,7 @@ async function attempt(
     fetch: typeof fetch;
     timeoutMs?: number;
     lookup?: DnsLookup;
+    allowPrivate?: boolean;
   },
 ): Promise<{ ok: boolean; status: number | null; error: string | null }> {
   const body = JSON.stringify(delivery.payload);
@@ -312,13 +330,15 @@ async function attempt(
   });
   try {
     const network = isNetworkFetch(input.fetch);
-    await assertSafeOutboundUrl(endpoint.url, {
-      allowHttp: false,
-      resolveDns: network,
-      lookup: input.lookup,
-    });
+    if (!input.allowPrivate) {
+      await assertSafeOutboundUrl(endpoint.url, {
+        allowHttp: false,
+        resolveDns: network,
+        lookup: input.lookup,
+      });
+    }
     // Real requests connect only to the addresses that pass the check (no DNS rebinding).
-    const send = network ? outboundFetch : input.fetch;
+    const send = network && !input.allowPrivate ? outboundFetch : input.fetch;
     const response = await send(endpoint.url, {
       method: "POST",
       headers: {

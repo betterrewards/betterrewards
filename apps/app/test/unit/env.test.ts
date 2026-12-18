@@ -16,6 +16,7 @@ describe("parseEnv", () => {
     expect(env.TRACKING_DOMAIN).toBeUndefined();
     expect(env.ADMIN_API_TOKEN).toBeUndefined();
     expect(env.OIDC_ALLOW_STAFF).toBe(false);
+    expect(env.ALLOW_PRIVATE_WEBHOOK_URLS).toBe(false);
     expect(env.TRUST_PROXY).toBe(false);
   });
 
