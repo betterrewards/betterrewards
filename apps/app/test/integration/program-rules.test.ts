@@ -32,6 +32,7 @@ import { sendNotification } from "~/server/services/notifications";
 import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
 import {
   programCodeIssues,
+  isProgramDiscoverable,
   queueProgramEndedEmails,
   setProgramArchived,
   sweepPrograms,
@@ -296,7 +297,6 @@ describe("program lifecycle, codes and insights", () => {
       },
       { promotions: stripe.account },
     );
-    await db.update(programs).set({ listed: true }).where(eq(programs.id, programId));
     const partner = await approvedPartner(programId, "timed@example.com");
     const after = new Date(wallNow.getTime() + 2 * DAY);
     const openAt = async (at: Date) =>
@@ -327,6 +327,48 @@ describe("program lifecycle, codes and insights", () => {
         "usr_owner",
       ),
     ).rejects.toMatchObject({ code: "invalid_end_date" });
+  });
+
+  it("lists programs unless the owner makes one invite-only, which still joins by link", async () => {
+    const publicId = await createProgramForTest(db, { ...input, name: "Everyone" });
+    const privateId = await createProgramForTest(db, {
+      ...input,
+      name: "Creators circle",
+      listed: false,
+    });
+    const rows = await db.select().from(programs);
+    const byId = (id: string) => rows.find((row) => row.id === id);
+    expect(byId(publicId)?.listed).toBe(true);
+    expect(byId(privateId)?.listed).toBe(false);
+    const wallNow = new Date();
+    expect(isProgramDiscoverable(byId(publicId)!, wallNow)).toBe(true);
+    expect(isProgramDiscoverable(byId(privateId)!, wallNow)).toBe(false);
+    // Closed is never discoverable, listed or not.
+    expect(isProgramDiscoverable({ ...byId(publicId)!, status: "archived" }, wallNow)).toBe(false);
+    // Readers of the Admin API see the flag and leave the program out of their listings.
+    const terms = await programTerms(db, "https://r.example.com", wallNow);
+    expect(terms.find((row) => row.id === privateId)).toMatchObject({ open: true, listed: false });
+
+    // Whoever has the join link can still apply.
+    await seedUser(db, { id: "usr_invited", email: "invited@example.com", role: "partner" });
+    const invited = await applyToProgram(db, stripe.account, {
+      userId: "usr_invited",
+      email: "invited@example.com",
+      program: { slug: byId(privateId)?.slug ?? "" },
+      name: "Invited",
+      note: null,
+    });
+    expect(invited.programId).toBe(privateId);
+
+    const { discount: _discount, ...editable } = input;
+    await updateProgram(
+      db,
+      privateId,
+      { ...editable, name: "Creators circle", listed: true },
+      "usr_owner",
+    );
+    const [after] = await db.select().from(programs).where(eq(programs.id, privateId));
+    expect(after?.listed).toBe(true);
   });
 
   it("the ended page escapes the program name and is a 410", async () => {

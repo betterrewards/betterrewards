@@ -1,4 +1,3 @@
-import { isProgramOpen } from "@betterrewards/core";
 import { createServerFn } from "@tanstack/react-start";
 import { asc, desc, eq } from "drizzle-orm";
 import { readyBillingProvidersFor } from "../../lib/billing-providers";
@@ -26,6 +25,7 @@ import { listPrograms } from "../services/programs";
 import { listStoreProducts } from "../services/store-catalog";
 import { listStoreOffers } from "../services/store-offers";
 import { listWebCatalog, partnersForUser, portalOverview } from "../services/queries";
+import { isProgramDiscoverable } from "../services/program-lifecycle";
 
 // --- Product (Owner) onboarding -----------------------------------------------------------------
 
@@ -153,7 +153,7 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
     ctx.db.select().from(programs).orderBy(asc(programs.createdAt)),
   ]);
   const openPrograms = allPrograms
-    .filter((program) => isProgramOpen({ status: program.status, endsAt: program.endsAt }, now))
+    .filter((program) => isProgramDiscoverable(program, now))
     .map((program) => ({
       id: program.id,
       slug: program.slug,

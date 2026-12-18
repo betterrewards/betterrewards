@@ -43,7 +43,8 @@ export const Route = createFileRoute("/join/$slug")({
     return {
       meta: [
         { title },
-        { name: "robots", content: "index,follow" },
+        // An invite-only program's page is for whoever has the link, not for search results.
+        { name: "robots", content: program.listed ? "index,follow" : "noindex,nofollow" },
         { name: "description", content: description },
         { property: "og:type", content: "website" },
         { property: "og:title", content: title },

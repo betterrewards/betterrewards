@@ -42,7 +42,7 @@ serverless builds locally: `cd apps/app && BR_TARGET=vercel pnpm build` and
 | UI data access | a server function in `apps/app/src/server/fns`, which checks the role and calls a service |
 | HTTP endpoint | a route in `apps/app/src/routes/api` (or top-level public routes), kept thin: validate, call a service, return |
 | Background work | a handler in `apps/app/src/server/jobs`, added to `createJobHandlers`; a schedule goes in `jobs/schedules.ts` |
-| Schema | `apps/app/src/server/db/schema`, then `pnpm --filter @betterrewards/app db:generate`; for a hand-written migration (triggers, data, a rename drizzle-kit would ask about), `db:custom`, then `db:snapshot` so the next generated one starts from it |
+| Schema | `apps/app/src/server/db/schema`, then `pnpm --filter @betterrewards/app db:generate`; for a hand-written migration (triggers, data, a rename drizzle-kit would ask about), `db:custom`, then `db:snapshot` so the next generated one starts from it. Each journal `when` must be later than the one before (a repo test checks) |
 
 The invariant suite in `apps/app/test/repo-invariants.test.ts` turns the repository rules into
 failing tests, including the ratchet for new inline UI strings. Fix the failure rather than

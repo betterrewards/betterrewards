@@ -44,6 +44,7 @@ import { QUEUES } from "../queue";
 import { estimateInCurrency, payeeCurrency } from "../services/exchange-rates";
 import { liveDiscountProgramIds, shownDiscountBps } from "../services/discount-live";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
+import { isProgramDiscoverable } from "../services/program-lifecycle";
 
 // Partner portal and the public join page.
 
@@ -109,7 +110,7 @@ export const getPortal = createServerFn({ method: "GET" })
     const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
     const joinedIds = new Set(memberships.map((row) => row.program.id));
     const hasOtherOpenPrograms = allPrograms.some(
-      (item) => !joinedIds.has(item.id) && isProgramOpen(item, now),
+      (item) => !joinedIds.has(item.id) && isProgramDiscoverable(item, now),
     );
     if (!earning || !overview) {
       return {
@@ -282,11 +283,7 @@ export const getPortalPrograms = createServerFn({ method: "GET" }).handler(async
     // A directory of other programs, when the instance names one (PORTAL_DISCOVER_URL).
     discoverUrl: ctx.env.PORTAL_DISCOVER_URL ?? null,
     programs: rows
-      .filter(
-        (program) =>
-          statusByProgram.has(program.id) ||
-          isProgramOpen({ status: program.status, endsAt: program.endsAt }, now),
-      )
+      .filter((program) => statusByProgram.has(program.id) || isProgramDiscoverable(program, now))
       .map((program) => ({
         id: program.id,
         slug: program.slug,
@@ -369,6 +366,7 @@ export const getJoinPage = createServerFn({ method: "GET" })
         description: programs.description,
         status: programs.status,
         endsAt: programs.endsAt,
+        listed: programs.listed,
       })
       .from(programs)
       .where(eq(programs.slug, data.slug));
@@ -479,7 +477,7 @@ export const getPublicDirectoryFn = createServerFn({ method: "GET" }).handler(as
   ]);
   const liveDiscounts = await liveDiscountProgramIds(ctx.db, rows);
   const openPrograms = rows
-    .filter((program) => isProgramOpen({ status: program.status, endsAt: program.endsAt }, now))
+    .filter((program) => isProgramDiscoverable(program, now))
     .map((program) => ({
       id: program.id,
       slug: program.slug,
@@ -519,14 +517,14 @@ export const getPublicDirectoryFn = createServerFn({ method: "GET" }).handler(as
   };
 });
 
-/** For an account in no program yet: what it can apply to. */
+/** For an account in no program yet: what it can apply to (invite-only programs by link). */
 export const getOpenProgramsFn = createServerFn({ method: "GET" }).handler(async () => {
   await requireUser();
   const ctx = getContext();
   const now = new Date();
   const rows = await ctx.db.select().from(programs).orderBy(asc(programs.createdAt));
   return rows
-    .filter((program) => isProgramOpen({ status: program.status, endsAt: program.endsAt }, now))
+    .filter((program) => isProgramDiscoverable(program, now))
     .map((program) => ({
       id: program.id,
       slug: program.slug,

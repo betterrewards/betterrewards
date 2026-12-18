@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
+import { applyMigrations, hashMigration, type Migration } from "./migrate";
 import * as schema from "./schema/index";
 
 export { schema };
@@ -74,7 +76,23 @@ export async function closeDatabase(db: Database): Promise<void> {
   await db.$client.end();
 }
 
-/** Applies pending migrations from `migrationsFolder` (the SQL files and meta/_journal.json). */
-export async function runMigrations(db: Database, migrationsFolder: string): Promise<void> {
-  await migrate(db, { migrationsFolder });
+const isJournal = (value: unknown): value is { entries: { tag: string; when: number }[] } =>
+  typeof value === "object" && value !== null && "entries" in value && Array.isArray(value.entries);
+
+/** The migrations in `migrationsFolder` (the SQL files and meta/_journal.json), in journal order. */
+export function readMigrations(migrationsFolder: string): Migration[] {
+  const journal: unknown = JSON.parse(
+    readFileSync(join(migrationsFolder, "meta/_journal.json"), "utf8"),
+  );
+  if (!isJournal(journal))
+    throw new Error(`${migrationsFolder} has no readable meta/_journal.json`);
+  return journal.entries.map((entry) => {
+    const query = readFileSync(join(migrationsFolder, `${entry.tag}.sql`), "utf8");
+    return { tag: entry.tag, query, hash: hashMigration(query), createdAt: entry.when };
+  });
+}
+
+/** Applies pending migrations from `migrationsFolder`; returns how many ran. */
+export function runMigrations(db: Database, migrationsFolder: string): Promise<number> {
+  return applyMigrations(db, readMigrations(migrationsFolder));
 }

@@ -241,8 +241,11 @@ files for the current list.
 ## Data model
 
 The tables are declared in `apps/app/src/server/db/schema/` and migrated under
-`apps/app/src/server/db/migrations/`. pg-boss owns the `pgboss` schema; Drizzle owns
-`drizzle.__drizzle_migrations`.
+`apps/app/src/server/db/migrations/`. pg-boss owns the `pgboss` schema. One migrator
+(`server/db/migrate.ts`) serves Docker's `migrate`, serverless setup and the tests. It records
+each migration in `drizzle.__drizzle_migrations` as drizzle does, but treats a migration as
+applied when a row has its hash or its journal `when`, not when it is older than the newest row.
+A database that skipped a migration therefore still gets it.
 
 ## Analytics and privacy
 

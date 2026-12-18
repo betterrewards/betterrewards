@@ -37,6 +37,20 @@ async function deactivateCodes(
   return deactivated;
 }
 
+/**
+ * Whether people without the join link may find the program: open, and listed. Every place that
+ * shows programs to someone who did not bring a link (the `/` directory, the sitemap, the
+ * portal's other programs, onboarding) asks this; partner directories read `listed` from the
+ * Admin API and should too. An unlisted program is invite-only: its join page works for whoever
+ * has the link, and search engines are asked not to index it.
+ */
+export function isProgramDiscoverable(
+  program: { status: "active" | "archived"; endsAt: Date | null; listed: boolean },
+  now: Date,
+): boolean {
+  return program.listed && isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
+}
+
 export async function setProgramArchived(
   db: Database,
   promotions: PromotionCodeIssuer | null,

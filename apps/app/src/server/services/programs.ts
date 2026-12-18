@@ -312,7 +312,7 @@ export async function createProgram(
       appStoreOfferId: input.appStoreOfferId?.trim() || null,
       googlePlayOfferId: input.googlePlayOfferId?.trim() || null,
       appLinks: input.appLinks ?? true,
-      listed: input.listed ?? false,
+      listed: input.listed ?? true,
       endsAt: input.endsAt ?? null,
     });
     if (input.webProductIds.length > 0) {

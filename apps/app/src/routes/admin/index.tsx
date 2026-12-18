@@ -351,7 +351,7 @@ function Overview() {
                   : program.durationKind === "lifetime"
                     ? tp("lifetime")
                     : tp("monthsCount", { months: Number(program.durationMonths) })}
-                {program.listed ? ` · ${t("listed")}` : ""}
+                {program.listed ? "" : ` · ${t("unlisted")}`}
               </p>
               {otherPrograms.length > 0 ? (
                 <Link

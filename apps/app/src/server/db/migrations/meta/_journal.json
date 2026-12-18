@@ -292,14 +292,14 @@
     {
       "idx": 41,
       "version": "7",
-      "when": 1797415323972,
+      "when": 1798446522061,
       "tag": "0041_referred_users",
       "breakpoints": true
     },
     {
       "idx": 42,
       "version": "7",
-      "when": 1797469109801,
+      "when": 1798475322061,
       "tag": "0042_web_billing_foundation",
       "breakpoints": true
     },
@@ -308,6 +308,13 @@
       "version": "7",
       "when": 1798504122061,
       "tag": "0043_instance_api",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798590522061,
+      "tag": "0044_programs_listed_by_default",
       "breakpoints": true
     }
   ]

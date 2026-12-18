@@ -66,6 +66,7 @@ export const programSchema = z
     description: z.string().nullable(),
     status: z.enum(["active", "archived"]),
     open: z.boolean(),
+    /** Discoverable without the join link; directories list only open and listed programs. */
     listed: z.boolean(),
     ends_at: isoTime.nullable(),
     rate: z.discriminatedUnion("type", [

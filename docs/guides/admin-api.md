@@ -138,8 +138,19 @@ tokens: discovery has to publish the issuer and its keys.
 - `/login?provider=oidc&next=/portal` starts the provider's sign-in at once. A partner directory
   can link straight into an instance's portal this way.
 
+## Listed and invite-only programs
+
+A program is **listed publicly** unless the owner turns that off. A listed program can be found
+by people who don't have its link: it appears on the instance's `/` directory, in the sitemap,
+in the partner portal as another program to join, and in onboarding. An unlisted program is
+invite-only. Its join page works for anyone who has the link, and asks search engines not to
+index it.
+
+`GET /programs` returns every program with `open` and `listed`, because a token reads the whole
+instance. A directory shows only programs that are `open` and `listed`, the same rule the
+instance applies to its own pages.
+
 ## Portal directory link
 
 `PORTAL_DISCOVER_URL` adds a "Browse other partner programs" link to the partner portal, for
-example to a directory the instance is listed in. A program's **Listed** setting marks it as
-meant for such directories. The flag reaches readers as `listed` in `GET /programs`.
+example to a directory the instance is listed in.

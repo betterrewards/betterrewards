@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createAuth } from "~/server/auth/auth";
 import { closeDatabase, createDatabase, type Database, runMigrations } from "~/server/db/index";
 import { users } from "~/server/db/schema/index";
+import { applyMigrations as applyPendingMigrations, pendingMigrations } from "~/server/db/migrate";
 import { applyMigrations, installQueues, MIGRATIONS } from "~/server/db/setup";
 import { parseEnv, withPlatformDefaults } from "~/server/env";
 import { QUEUES } from "~/server/queue";
@@ -53,6 +54,14 @@ describe("one-click deploy settings", () => {
   });
 });
 
+const migrationIndex = (tag: string) => MIGRATIONS.findIndex((m) => m.tag === tag);
+const fakeMigration = (tag: string, createdAt: number) => ({
+  tag,
+  query: tag,
+  hash: `h_${tag}`,
+  createdAt,
+});
+
 describe("database setup on serverless deployments", () => {
   let db: Database;
   let url: string;
@@ -90,6 +99,42 @@ describe("database setup on serverless deployments", () => {
       sql`select count(*)::int as n from drizzle.__drizzle_migrations`,
     );
     expect(rows[0]).toEqual({ n: MIGRATIONS.length });
+  });
+
+  it("applies a migration it skipped before, and knows the ones it ran by hash or time", async () => {
+    const fresh = await createTestDatabase({ migrate: false });
+    try {
+      const before = MIGRATIONS.slice(0, migrationIndex("0041_referred_users"));
+      const instanceApi = MIGRATIONS.filter((m) => m.tag === "0043_instance_api");
+      // What drizzle's newest-timestamp rule left behind: up to 0040, then 0043 on top.
+      await applyPendingMigrations(fresh.db, before);
+      await applyPendingMigrations(fresh.db, instanceApi);
+      expect(await applyMigrations(fresh.db)).toBe(
+        MIGRATIONS.length - before.length - instanceApi.length,
+      );
+      const { rows } = await fresh.db.execute(sql`select to_regclass('referred_users') as t`);
+      expect(rows[0]).toEqual({ t: "referred_users" });
+
+      // Rows written under the journal's old `when` values still count by their hash.
+      await fresh.db.execute(
+        sql`update drizzle.__drizzle_migrations set created_at = created_at - 1000000000 where hash = ${MIGRATIONS[migrationIndex("0042_web_billing_foundation")]?.hash ?? ""}`,
+      );
+      expect(await applyMigrations(fresh.db)).toBe(0);
+      expect(await runMigrations(fresh.db, MIGRATIONS_FOLDER)).toBe(0);
+    } finally {
+      await fresh.drop();
+    }
+  });
+
+  it("decides what is pending by identity, not by time", () => {
+    const migrations = [fakeMigration("a", 1), fakeMigration("b", 3), fakeMigration("c", 2)];
+    expect(
+      pendingMigrations(migrations, [{ hash: "h_b", createdAt: 3 }]).map((x) => x.tag),
+    ).toEqual(["a", "c"]);
+    // An edited file that already ran keeps its `when`: not run again.
+    expect(
+      pendingMigrations(migrations, [{ hash: "other", createdAt: 1 }]).map((x) => x.tag),
+    ).toEqual(["b", "c"]);
   });
 
   it("installs the job queues, also when two instances do it at once", async () => {

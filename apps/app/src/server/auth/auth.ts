@@ -114,9 +114,12 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
               ? (ctx.params as { id?: string } | undefined)?.id
               : undefined;
             if (!(await allowSessionStart(db, env, session.userId, providerId))) {
-              throw new APIError("FORBIDDEN", {
-                message: "Team members sign in with their email link here.",
-              });
+              // Back to the sign-in page, which says to use the email link, not a bare 403.
+              throw ctx?.redirect
+                ? ctx.redirect(`${env.APP_URL}/login?error=sso`)
+                : new APIError("FORBIDDEN", {
+                    message: "Team members sign in with their email link here.",
+                  });
             }
             if (env.OWNER_EMAIL) await claimOwnerFromEnv(db, session.userId, env.OWNER_EMAIL);
           },

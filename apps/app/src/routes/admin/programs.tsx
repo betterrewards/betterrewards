@@ -237,7 +237,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     appStoreOfferId: p?.appStoreOfferId ?? "",
     googlePlayOfferId: p?.googlePlayOfferId ?? "",
     appLinks: p?.appLinks ?? true,
-    listed: p?.listed ?? false,
+    listed: p?.listed ?? true,
     eligible: p?.webProductIds ?? [],
     storeProducts: p?.storeProducts ?? [],
     endsOn: initialEndsOn,

@@ -191,10 +191,17 @@ describe("generated files", () => {
       .filter((file) => file.endsWith(".sql"))
       .toSorted();
     const journal = JSON.parse(read(join(dir, "meta/_journal.json"))) as {
-      entries: { idx: number; tag: string }[];
+      entries: { idx: number; tag: string; when: number }[];
     };
     expect(journal.entries.map((entry) => `${entry.tag}.sql`)).toEqual(sql);
     expect(journal.entries.map((entry) => entry.idx)).toEqual(sql.map((_, index) => index));
+    // Each `when` after the one before: drizzle-kit and anyone running drizzle's own migrator
+    // apply only what is newer than the newest applied migration. Write a migration's `when`
+    // as the previous one plus a day, not today's clock.
+    const backwards = journal.entries
+      .filter((entry, index) => index > 0 && entry.when <= (journal.entries[index - 1]?.when ?? 0))
+      .map((entry) => entry.tag);
+    expect(backwards).toEqual([]);
   });
 });
 

@@ -1,18 +1,18 @@
-import { createHash } from "node:crypto";
-import { sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { LruMap } from "../lru";
 import { ensureQueues, PG_BOSS_SCHEMA } from "../queue";
 import { type Database, databaseIdentity, normalizeConnectionString } from "./index";
+import {
+  applyMigrations as applyPendingMigrations,
+  hashMigration,
+  type Migration,
+} from "./migrate";
 import journal from "./migrations/meta/_journal.json";
 
 // Serverless deployments (Vercel, Cloudflare) set up their own database: the first request
 // after a deploy applies pending migrations and installs the job queues, so a one-click deploy
-// needs no `db:migrate` from a terminal. Docker keeps its `migrate` container. Both write the
-// same drizzle.__drizzle_migrations rows (same hash and timestamp per migration), so either can
-// take over from the other.
-
-type Migration = { tag: string; query: string; hash: string; createdAt: number };
+// needs no `db:migrate` from a terminal. Docker keeps its `migrate` container. Both use the same
+// migrator (server/db/migrate.ts), so either can take over from the other.
 
 // Bundled into the build: Workers have no file system to read the migrations folder from.
 const files = import.meta.glob<string>("./migrations/*.sql", {
@@ -21,57 +21,16 @@ const files = import.meta.glob<string>("./migrations/*.sql", {
   eager: true,
 });
 
-/** The migrations in journal order, read the way drizzle's migrator reads them. */
+/** The migrations in journal order, read the way the migrations folder is read. */
 export const MIGRATIONS: readonly Migration[] = journal.entries.map((entry) => {
   const query = files[`./migrations/${entry.tag}.sql`];
   if (query === undefined) throw new Error(`Migration ${entry.tag}.sql is missing from the build`);
-  return {
-    tag: entry.tag,
-    query,
-    hash: createHash("sha256").update(query).digest("hex"),
-    createdAt: entry.when,
-  };
+  return { tag: entry.tag, query, hash: hashMigration(query), createdAt: entry.when };
 });
 
-/** Serializes setup across instances that start at the same time. */
-const SETUP_LOCK = 4_271_903_118;
-
 /** Applies pending migrations; returns how many ran. */
-export async function applyMigrations(db: Database): Promise<number> {
-  const latest = MIGRATIONS.at(-1)?.createdAt ?? 0;
-  try {
-    const { rows } = await db.execute<{ last: string | null }>(
-      sql`select max(created_at) as last from drizzle.__drizzle_migrations`,
-    );
-    const [row] = rows;
-    if (Number(row?.last ?? 0) >= latest) return 0;
-  } catch {
-    // A new database: the migrations table does not exist yet.
-  }
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${SETUP_LOCK})`);
-    await tx.execute(sql`create schema if not exists drizzle`);
-    await tx.execute(
-      sql`create table if not exists drizzle.__drizzle_migrations (id serial primary key, hash text not null, created_at bigint)`,
-    );
-    const { rows } = await tx.execute<{ last: string | null }>(
-      sql`select max(created_at) as last from drizzle.__drizzle_migrations`,
-    );
-    const [row] = rows;
-    const last = row?.last === null || row?.last === undefined ? null : Number(row.last);
-    let applied = 0;
-    for (const migration of MIGRATIONS) {
-      if (last !== null && last >= migration.createdAt) continue;
-      // The whole file in one round trip (its statement breakpoints are SQL comments): the
-      // database may be far from a Worker, and a new one needs every migration.
-      await tx.execute(sql.raw(migration.query));
-      await tx.execute(
-        sql`insert into drizzle.__drizzle_migrations (hash, created_at) values (${migration.hash}, ${migration.createdAt})`,
-      );
-      applied += 1;
-    }
-    return applied;
-  });
+export function applyMigrations(db: Database): Promise<number> {
+  return applyPendingMigrations(db, MIGRATIONS);
 }
 
 /** Installs or upgrades pg-boss's schema and creates the queues. */

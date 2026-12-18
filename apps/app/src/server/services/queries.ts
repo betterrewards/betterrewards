@@ -637,16 +637,25 @@ const membershipsSlot = keyedRequestSlot<Awaited<ReturnType<typeof loadMembershi
 export function programStates(db: Database) {
   return oncePerRequest(programStatesSlot, () =>
     db
-      .select({ id: programs.id, status: programs.status, endsAt: programs.endsAt })
+      .select({
+        id: programs.id,
+        status: programs.status,
+        endsAt: programs.endsAt,
+        listed: programs.listed,
+      })
       .from(programs)
       .orderBy(asc(programs.createdAt)),
   );
 }
 
-const programStatesSlot =
-  requestSlot<
-    { id: string; status: (typeof programs.$inferSelect)["status"]; endsAt: Date | null }[]
-  >();
+const programStatesSlot = requestSlot<
+  {
+    id: string;
+    status: (typeof programs.$inferSelect)["status"];
+    endsAt: Date | null;
+    listed: boolean;
+  }[]
+>();
 
 /** The account's membership in one program, if any. */
 export async function partnerForUserInProgram(db: Database, userId: string, programId: string) {

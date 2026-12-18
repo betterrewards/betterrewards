@@ -207,7 +207,7 @@ export const en = {
     reject: "Reject",
     ongoingPrograms: "Ongoing programs",
     manage: "Manage",
-    listed: "Listed",
+    unlisted: "Invite only",
     hold: "{days}-day hold",
     noPrograms: "No active programs.",
     stripeConnected: "Stripe connected",
@@ -380,9 +380,9 @@ export const en = {
     appLinks: "Send phone visitors to the app",
     appLinksHint:
       "When your app is set up under Tracking & links, short links send iPhones to a page with the partner's code and Android phones to Google Play. Off: phones land on the landing page like computers.",
-    listed: "List in partner directories",
+    listed: "Listed publicly",
     listedHint:
-      "Partner directories connected to this instance through the Admin API may show this program and its terms. Off: it stays on your own join page only.",
+      "Shown on your program directory, in search results, to your partners as another program to join, and in partner directories you connect. Off: invite-only, found only through its join link.",
     codesStuckOn:
       "{count, plural, one {# promotion code is} other {# promotion codes are}} still on in your payment provider, so customers can still get the discount. Check that its key may change promotion codes, or turn them off there.",
     codesStuckOff:
@@ -393,7 +393,7 @@ export const en = {
       "The discount only applies to the products you select, and they cannot change later.",
     description: "Description",
     descriptionHint:
-      "What partners promote. Shown on the join page and, if listed, in partner directories.",
+      "What partners promote. Shown on the join page and wherever the program is listed.",
     rate: "Commission",
     percent: "Percent of revenue",
     flat: "Flat amount per payment",
@@ -2494,7 +2494,7 @@ export const zh: DeepStrings<Messages> = {
     reject: "拒绝",
     ongoingPrograms: "进行中的计划",
     manage: "管理",
-    listed: "已公开",
+    unlisted: "仅限邀请",
     hold: "{days} 天冻结期",
     noPrograms: "没有进行中的计划。",
     stripeConnected: "Stripe 已连接",
@@ -2659,9 +2659,9 @@ export const zh: DeepStrings<Messages> = {
     appLinks: "手机访客跳转到 App",
     appLinksHint:
       "在「追踪与链接」里配置好 App 后，短链会把 iPhone 访客带到显示推荐码的页面，把 Android 访客带到 Google Play。关闭后，手机访客和电脑访客一样进入落地页。",
-    listed: "公开到推广者目录",
+    listed: "公开展示",
     listedHint:
-      "通过 Admin API 连接到本实例的推广者目录可以展示这个计划及其条款。关闭后，只在你自己的加入页上显示。",
+      "显示在你的计划目录、搜索结果、推广者门户的「其他计划」里，以及你连接的推广者目录中。关闭后为仅限邀请：只有拿到加入链接的人能找到。",
     codesStuckOn:
       "支付通道里还有 {count} 个推广码没有关闭，客户仍可享受折扣。请确认密钥有修改推广码的权限，或直接在支付通道里关闭。",
     codesStuckOff:
@@ -2669,7 +2669,7 @@ export const zh: DeepStrings<Messages> = {
     productsLocked: "这个计划有折扣，商品范围已固定（支付通道里的优惠券不可修改）。",
     productsLockHint: "折扣只对选中的商品生效，之后不能修改。",
     description: "简介",
-    descriptionHint: "推广者要推广的是什么。显示在加入页面上；如果公开，也会显示在推广者目录中。",
+    descriptionHint: "推广者要推广的是什么。显示在加入页面上，以及计划公开展示的地方。",
     rate: "佣金",
     percent: "按收入比例",
     flat: "每笔固定金额",

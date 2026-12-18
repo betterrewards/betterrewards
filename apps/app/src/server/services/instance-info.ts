@@ -151,7 +151,7 @@ export type ProgramTerms = {
   status: "active" | "archived";
   /** Active and not past its end date. */
   open: boolean;
-  /** Shown in partner directories. */
+  /** Discoverable without the join link (see isProgramDiscoverable). */
   listed: boolean;
   endsAt: string | null;
   rate: { type: "percent"; bps: number } | { type: "flat"; amount: number; currency: string };
