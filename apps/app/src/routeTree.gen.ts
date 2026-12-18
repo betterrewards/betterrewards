@@ -17,6 +17,7 @@ import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAnalyticsRouteImport } from './routes/admin/analytics'
+import { Route as AdminApiRouteImport } from './routes/admin/api'
 import { Route as AdminAppStoreRouteImport } from './routes/admin/app-store'
 import { Route as AdminAuditRouteImport } from './routes/admin/audit'
 import { Route as AdminCommissionsRouteImport } from './routes/admin/commissions'
@@ -26,7 +27,6 @@ import { Route as AdminDodoRouteImport } from './routes/admin/dodo'
 import { Route as AdminGooglePlayRouteImport } from './routes/admin/google-play'
 import { Route as AdminInstallRouteImport } from './routes/admin/install'
 import { Route as AdminIntegrationsRouteImport } from './routes/admin/integrations'
-import { Route as AdminNetworkRouteImport } from './routes/admin/network'
 import { Route as AdminPaddleRouteImport } from './routes/admin/paddle'
 import { Route as AdminPayoutsRouteImport } from './routes/admin/payouts'
 import { Route as AdminPolarRouteImport } from './routes/admin/polar'
@@ -52,10 +52,6 @@ import { Route as ApiAdminLogoRouteImport } from './routes/api/admin/logo'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBrandLogoRouteImport } from './routes/api/brand/logo'
 import { Route as ApiCronTickRouteImport } from './routes/api/cron/tick'
-import { Route as ApiNetworkConsentRouteImport } from './routes/api/network/consent'
-import { Route as ApiNetworkLinkRouteImport } from './routes/api/network/link'
-import { Route as ApiNetworkLinkAccountRouteImport } from './routes/api/network/link-account'
-import { Route as ApiNetworkSsoRouteImport } from './routes/api/network/sso'
 import { Route as ApiPartnerProofsIdRouteImport } from './routes/api/partner-proofs/$id'
 import { Route as ApiPortalExportRouteImport } from './routes/api/portal/export'
 import { Route as ApiPortalProofsRouteImport } from './routes/api/portal/proofs'
@@ -63,16 +59,22 @@ import { Route as ApiTrackAttributionRouteImport } from './routes/api/track/attr
 import { Route as ApiTrackClickRouteImport } from './routes/api/track/click'
 import { Route as ApiTrackConversionRouteImport } from './routes/api/track/conversion'
 import { Route as ApiTrackIdentifyRouteImport } from './routes/api/track/identify'
+import { Route as ApiV1ApplicationsRouteImport } from './routes/api/v1/applications'
+import { Route as ApiV1InstanceRouteImport } from './routes/api/v1/instance'
+import { Route as ApiV1OpenapiDotjsonRouteImport } from './routes/api/v1/openapi[.]json'
+import { Route as ApiV1ProgramsRouteImport } from './routes/api/v1/programs'
 import { Route as ApiAdminCommissionsCsvRouteImport } from './routes/api/admin/commissions/csv'
 import { Route as ApiAdminConversionsCsvRouteImport } from './routes/api/admin/conversions/csv'
-import { Route as ApiNetworkOauthCallbackRouteImport } from './routes/api/network/oauth/callback'
-import { Route as ApiNetworkOauthStartRouteImport } from './routes/api/network/oauth/start'
 import { Route as ApiPayoutsPayoutIdStatementRouteImport } from './routes/api/payouts/$payoutId/statement'
+import { Route as ApiV1PartnersIndexRouteImport } from './routes/api/v1/partners/index'
+import { Route as ApiV1ReportsDailyRouteImport } from './routes/api/v1/reports/daily'
+import { Route as ApiV1WebhookEndpointsIndexRouteImport } from './routes/api/v1/webhook-endpoints/index'
+import { Route as ApiV1WebhookEndpointsEndpointIdRouteImport } from './routes/api/v1/webhook-endpoints/$endpointId'
 import { Route as ApiWebhooksBillingProviderRouteImport } from './routes/api/webhooks/billing/$provider'
 import { Route as ApiWebhooksPayoutsProviderRouteImport } from './routes/api/webhooks/payouts/$provider'
 import { Route as ApiAdminPayoutBatchesBatchIdCsvRouteImport } from './routes/api/admin/payout-batches/$batchId/csv'
 import { Route as ApiAdminPayoutBatchesBatchIdPaypalRouteImport } from './routes/api/admin/payout-batches/$batchId/paypal'
-import { Route as ApiNetworkV1PartnersProfileIdSummaryRouteImport } from './routes/api/network/v1/partners/$profileId/summary'
+import { Route as ApiV1PartnersPartnerIdSummaryRouteImport } from './routes/api/v1/partners/$partnerId/summary'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -112,6 +114,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
 const AdminAnalyticsRoute = AdminAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminApiRoute = AdminApiRouteImport.update({
+  id: '/api',
+  path: '/api',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminAppStoreRoute = AdminAppStoreRouteImport.update({
@@ -157,11 +164,6 @@ const AdminInstallRoute = AdminInstallRouteImport.update({
 const AdminIntegrationsRoute = AdminIntegrationsRouteImport.update({
   id: '/integrations',
   path: '/integrations',
-  getParentRoute: () => AdminRouteRoute,
-} as any)
-const AdminNetworkRoute = AdminNetworkRouteImport.update({
-  id: '/network',
-  path: '/network',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminPaddleRoute = AdminPaddleRouteImport.update({
@@ -289,26 +291,6 @@ const ApiCronTickRoute = ApiCronTickRouteImport.update({
   path: '/api/cron/tick',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiNetworkConsentRoute = ApiNetworkConsentRouteImport.update({
-  id: '/api/network/consent',
-  path: '/api/network/consent',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiNetworkLinkRoute = ApiNetworkLinkRouteImport.update({
-  id: '/api/network/link',
-  path: '/api/network/link',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiNetworkLinkAccountRoute = ApiNetworkLinkAccountRouteImport.update({
-  id: '/api/network/link-account',
-  path: '/api/network/link-account',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiNetworkSsoRoute = ApiNetworkSsoRouteImport.update({
-  id: '/api/network/sso',
-  path: '/api/network/sso',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPartnerProofsIdRoute = ApiPartnerProofsIdRouteImport.update({
   id: '/api/partner-proofs/$id',
   path: '/api/partner-proofs/$id',
@@ -344,6 +326,26 @@ const ApiTrackIdentifyRoute = ApiTrackIdentifyRouteImport.update({
   path: '/api/track/identify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1ApplicationsRoute = ApiV1ApplicationsRouteImport.update({
+  id: '/api/v1/applications',
+  path: '/api/v1/applications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1InstanceRoute = ApiV1InstanceRouteImport.update({
+  id: '/api/v1/instance',
+  path: '/api/v1/instance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1OpenapiDotjsonRoute = ApiV1OpenapiDotjsonRouteImport.update({
+  id: '/api/v1/openapi.json',
+  path: '/api/v1/openapi.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1ProgramsRoute = ApiV1ProgramsRouteImport.update({
+  id: '/api/v1/programs',
+  path: '/api/v1/programs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAdminCommissionsCsvRoute = ApiAdminCommissionsCsvRouteImport.update({
   id: '/api/admin/commissions/csv',
   path: '/api/admin/commissions/csv',
@@ -354,20 +356,32 @@ const ApiAdminConversionsCsvRoute = ApiAdminConversionsCsvRouteImport.update({
   path: '/api/admin/conversions/csv',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiNetworkOauthCallbackRoute = ApiNetworkOauthCallbackRouteImport.update({
-  id: '/api/network/oauth/callback',
-  path: '/api/network/oauth/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiNetworkOauthStartRoute = ApiNetworkOauthStartRouteImport.update({
-  id: '/api/network/oauth/start',
-  path: '/api/network/oauth/start',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPayoutsPayoutIdStatementRoute =
   ApiPayoutsPayoutIdStatementRouteImport.update({
     id: '/api/payouts/$payoutId/statement',
     path: '/api/payouts/$payoutId/statement',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1PartnersIndexRoute = ApiV1PartnersIndexRouteImport.update({
+  id: '/api/v1/partners/',
+  path: '/api/v1/partners/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1ReportsDailyRoute = ApiV1ReportsDailyRouteImport.update({
+  id: '/api/v1/reports/daily',
+  path: '/api/v1/reports/daily',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1WebhookEndpointsIndexRoute =
+  ApiV1WebhookEndpointsIndexRouteImport.update({
+    id: '/api/v1/webhook-endpoints/',
+    path: '/api/v1/webhook-endpoints/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1WebhookEndpointsEndpointIdRoute =
+  ApiV1WebhookEndpointsEndpointIdRouteImport.update({
+    id: '/api/v1/webhook-endpoints/$endpointId',
+    path: '/api/v1/webhook-endpoints/$endpointId',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiWebhooksBillingProviderRoute =
@@ -394,10 +408,10 @@ const ApiAdminPayoutBatchesBatchIdPaypalRoute =
     path: '/api/admin/payout-batches/$batchId/paypal',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiNetworkV1PartnersProfileIdSummaryRoute =
-  ApiNetworkV1PartnersProfileIdSummaryRouteImport.update({
-    id: '/api/network/v1/partners/$profileId/summary',
-    path: '/api/network/v1/partners/$profileId/summary',
+const ApiV1PartnersPartnerIdSummaryRoute =
+  ApiV1PartnersPartnerIdSummaryRouteImport.update({
+    id: '/api/v1/partners/$partnerId/summary',
+    path: '/api/v1/partners/$partnerId/summary',
     getParentRoute: () => rootRouteImport,
   } as any)
 
@@ -409,6 +423,7 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/api': typeof AdminApiRoute
   '/admin/app-store': typeof AdminAppStoreRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
@@ -418,7 +433,6 @@ export interface FileRoutesByFullPath {
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
   '/admin/integrations': typeof AdminIntegrationsRoute
-  '/admin/network': typeof AdminNetworkRoute
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/polar': typeof AdminPolarRoute
@@ -444,10 +458,6 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
-  '/api/network/consent': typeof ApiNetworkConsentRoute
-  '/api/network/link': typeof ApiNetworkLinkRoute
-  '/api/network/link-account': typeof ApiNetworkLinkAccountRoute
-  '/api/network/sso': typeof ApiNetworkSsoRoute
   '/api/partner-proofs/$id': typeof ApiPartnerProofsIdRoute
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
@@ -455,17 +465,23 @@ export interface FileRoutesByFullPath {
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
   '/api/track/identify': typeof ApiTrackIdentifyRoute
+  '/api/v1/applications': typeof ApiV1ApplicationsRoute
+  '/api/v1/instance': typeof ApiV1InstanceRoute
+  '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
+  '/api/v1/programs': typeof ApiV1ProgramsRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
-  '/api/network/oauth/callback': typeof ApiNetworkOauthCallbackRoute
-  '/api/network/oauth/start': typeof ApiNetworkOauthStartRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
+  '/api/v1/reports/daily': typeof ApiV1ReportsDailyRoute
+  '/api/v1/webhook-endpoints/$endpointId': typeof ApiV1WebhookEndpointsEndpointIdRoute
   '/api/webhooks/billing/$provider': typeof ApiWebhooksBillingProviderRoute
   '/api/webhooks/payouts/$provider': typeof ApiWebhooksPayoutsProviderRoute
+  '/api/v1/partners/': typeof ApiV1PartnersIndexRoute
+  '/api/v1/webhook-endpoints/': typeof ApiV1WebhookEndpointsIndexRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
-  '/api/network/v1/partners/$profileId/summary': typeof ApiNetworkV1PartnersProfileIdSummaryRoute
+  '/api/v1/partners/$partnerId/summary': typeof ApiV1PartnersPartnerIdSummaryRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -473,6 +489,7 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/api': typeof AdminApiRoute
   '/admin/app-store': typeof AdminAppStoreRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
@@ -482,7 +499,6 @@ export interface FileRoutesByTo {
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
   '/admin/integrations': typeof AdminIntegrationsRoute
-  '/admin/network': typeof AdminNetworkRoute
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/polar': typeof AdminPolarRoute
@@ -508,10 +524,6 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
-  '/api/network/consent': typeof ApiNetworkConsentRoute
-  '/api/network/link': typeof ApiNetworkLinkRoute
-  '/api/network/link-account': typeof ApiNetworkLinkAccountRoute
-  '/api/network/sso': typeof ApiNetworkSsoRoute
   '/api/partner-proofs/$id': typeof ApiPartnerProofsIdRoute
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
@@ -519,17 +531,23 @@ export interface FileRoutesByTo {
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
   '/api/track/identify': typeof ApiTrackIdentifyRoute
+  '/api/v1/applications': typeof ApiV1ApplicationsRoute
+  '/api/v1/instance': typeof ApiV1InstanceRoute
+  '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
+  '/api/v1/programs': typeof ApiV1ProgramsRoute
   '/admin/partners': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
-  '/api/network/oauth/callback': typeof ApiNetworkOauthCallbackRoute
-  '/api/network/oauth/start': typeof ApiNetworkOauthStartRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
+  '/api/v1/reports/daily': typeof ApiV1ReportsDailyRoute
+  '/api/v1/webhook-endpoints/$endpointId': typeof ApiV1WebhookEndpointsEndpointIdRoute
   '/api/webhooks/billing/$provider': typeof ApiWebhooksBillingProviderRoute
   '/api/webhooks/payouts/$provider': typeof ApiWebhooksPayoutsProviderRoute
+  '/api/v1/partners': typeof ApiV1PartnersIndexRoute
+  '/api/v1/webhook-endpoints': typeof ApiV1WebhookEndpointsIndexRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
-  '/api/network/v1/partners/$profileId/summary': typeof ApiNetworkV1PartnersProfileIdSummaryRoute
+  '/api/v1/partners/$partnerId/summary': typeof ApiV1PartnersPartnerIdSummaryRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -540,6 +558,7 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/analytics': typeof AdminAnalyticsRoute
+  '/admin/api': typeof AdminApiRoute
   '/admin/app-store': typeof AdminAppStoreRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/commissions': typeof AdminCommissionsRoute
@@ -549,7 +568,6 @@ export interface FileRoutesById {
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
   '/admin/integrations': typeof AdminIntegrationsRoute
-  '/admin/network': typeof AdminNetworkRoute
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/polar': typeof AdminPolarRoute
@@ -575,10 +593,6 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
-  '/api/network/consent': typeof ApiNetworkConsentRoute
-  '/api/network/link': typeof ApiNetworkLinkRoute
-  '/api/network/link-account': typeof ApiNetworkLinkAccountRoute
-  '/api/network/sso': typeof ApiNetworkSsoRoute
   '/api/partner-proofs/$id': typeof ApiPartnerProofsIdRoute
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
@@ -586,17 +600,23 @@ export interface FileRoutesById {
   '/api/track/click': typeof ApiTrackClickRoute
   '/api/track/conversion': typeof ApiTrackConversionRoute
   '/api/track/identify': typeof ApiTrackIdentifyRoute
+  '/api/v1/applications': typeof ApiV1ApplicationsRoute
+  '/api/v1/instance': typeof ApiV1InstanceRoute
+  '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
+  '/api/v1/programs': typeof ApiV1ProgramsRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
-  '/api/network/oauth/callback': typeof ApiNetworkOauthCallbackRoute
-  '/api/network/oauth/start': typeof ApiNetworkOauthStartRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
+  '/api/v1/reports/daily': typeof ApiV1ReportsDailyRoute
+  '/api/v1/webhook-endpoints/$endpointId': typeof ApiV1WebhookEndpointsEndpointIdRoute
   '/api/webhooks/billing/$provider': typeof ApiWebhooksBillingProviderRoute
   '/api/webhooks/payouts/$provider': typeof ApiWebhooksPayoutsProviderRoute
+  '/api/v1/partners/': typeof ApiV1PartnersIndexRoute
+  '/api/v1/webhook-endpoints/': typeof ApiV1WebhookEndpointsIndexRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
-  '/api/network/v1/partners/$profileId/summary': typeof ApiNetworkV1PartnersProfileIdSummaryRoute
+  '/api/v1/partners/$partnerId/summary': typeof ApiV1PartnersPartnerIdSummaryRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -608,6 +628,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/admin/analytics'
+    | '/admin/api'
     | '/admin/app-store'
     | '/admin/audit'
     | '/admin/commissions'
@@ -617,7 +638,6 @@ export interface FileRouteTypes {
     | '/admin/google-play'
     | '/admin/install'
     | '/admin/integrations'
-    | '/admin/network'
     | '/admin/paddle'
     | '/admin/payouts'
     | '/admin/polar'
@@ -643,10 +663,6 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/brand/logo'
     | '/api/cron/tick'
-    | '/api/network/consent'
-    | '/api/network/link'
-    | '/api/network/link-account'
-    | '/api/network/sso'
     | '/api/partner-proofs/$id'
     | '/api/portal/export'
     | '/api/portal/proofs'
@@ -654,17 +670,23 @@ export interface FileRouteTypes {
     | '/api/track/click'
     | '/api/track/conversion'
     | '/api/track/identify'
+    | '/api/v1/applications'
+    | '/api/v1/instance'
+    | '/api/v1/openapi.json'
+    | '/api/v1/programs'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
-    | '/api/network/oauth/callback'
-    | '/api/network/oauth/start'
     | '/api/payouts/$payoutId/statement'
+    | '/api/v1/reports/daily'
+    | '/api/v1/webhook-endpoints/$endpointId'
     | '/api/webhooks/billing/$provider'
     | '/api/webhooks/payouts/$provider'
+    | '/api/v1/partners/'
+    | '/api/v1/webhook-endpoints/'
     | '/api/admin/payout-batches/$batchId/csv'
     | '/api/admin/payout-batches/$batchId/paypal'
-    | '/api/network/v1/partners/$profileId/summary'
+    | '/api/v1/partners/$partnerId/summary'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -672,6 +694,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/admin/analytics'
+    | '/admin/api'
     | '/admin/app-store'
     | '/admin/audit'
     | '/admin/commissions'
@@ -681,7 +704,6 @@ export interface FileRouteTypes {
     | '/admin/google-play'
     | '/admin/install'
     | '/admin/integrations'
-    | '/admin/network'
     | '/admin/paddle'
     | '/admin/payouts'
     | '/admin/polar'
@@ -707,10 +729,6 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/brand/logo'
     | '/api/cron/tick'
-    | '/api/network/consent'
-    | '/api/network/link'
-    | '/api/network/link-account'
-    | '/api/network/sso'
     | '/api/partner-proofs/$id'
     | '/api/portal/export'
     | '/api/portal/proofs'
@@ -718,17 +736,23 @@ export interface FileRouteTypes {
     | '/api/track/click'
     | '/api/track/conversion'
     | '/api/track/identify'
+    | '/api/v1/applications'
+    | '/api/v1/instance'
+    | '/api/v1/openapi.json'
+    | '/api/v1/programs'
     | '/admin/partners'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
-    | '/api/network/oauth/callback'
-    | '/api/network/oauth/start'
     | '/api/payouts/$payoutId/statement'
+    | '/api/v1/reports/daily'
+    | '/api/v1/webhook-endpoints/$endpointId'
     | '/api/webhooks/billing/$provider'
     | '/api/webhooks/payouts/$provider'
+    | '/api/v1/partners'
+    | '/api/v1/webhook-endpoints'
     | '/api/admin/payout-batches/$batchId/csv'
     | '/api/admin/payout-batches/$batchId/paypal'
-    | '/api/network/v1/partners/$profileId/summary'
+    | '/api/v1/partners/$partnerId/summary'
   id:
     | '__root__'
     | '/'
@@ -738,6 +762,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/admin/analytics'
+    | '/admin/api'
     | '/admin/app-store'
     | '/admin/audit'
     | '/admin/commissions'
@@ -747,7 +772,6 @@ export interface FileRouteTypes {
     | '/admin/google-play'
     | '/admin/install'
     | '/admin/integrations'
-    | '/admin/network'
     | '/admin/paddle'
     | '/admin/payouts'
     | '/admin/polar'
@@ -773,10 +797,6 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/brand/logo'
     | '/api/cron/tick'
-    | '/api/network/consent'
-    | '/api/network/link'
-    | '/api/network/link-account'
-    | '/api/network/sso'
     | '/api/partner-proofs/$id'
     | '/api/portal/export'
     | '/api/portal/proofs'
@@ -784,17 +804,23 @@ export interface FileRouteTypes {
     | '/api/track/click'
     | '/api/track/conversion'
     | '/api/track/identify'
+    | '/api/v1/applications'
+    | '/api/v1/instance'
+    | '/api/v1/openapi.json'
+    | '/api/v1/programs'
     | '/admin/partners/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
-    | '/api/network/oauth/callback'
-    | '/api/network/oauth/start'
     | '/api/payouts/$payoutId/statement'
+    | '/api/v1/reports/daily'
+    | '/api/v1/webhook-endpoints/$endpointId'
     | '/api/webhooks/billing/$provider'
     | '/api/webhooks/payouts/$provider'
+    | '/api/v1/partners/'
+    | '/api/v1/webhook-endpoints/'
     | '/api/admin/payout-batches/$batchId/csv'
     | '/api/admin/payout-batches/$batchId/paypal'
-    | '/api/network/v1/partners/$profileId/summary'
+    | '/api/v1/partners/$partnerId/summary'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -812,10 +838,6 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiBrandLogoRoute: typeof ApiBrandLogoRoute
   ApiCronTickRoute: typeof ApiCronTickRoute
-  ApiNetworkConsentRoute: typeof ApiNetworkConsentRoute
-  ApiNetworkLinkRoute: typeof ApiNetworkLinkRoute
-  ApiNetworkLinkAccountRoute: typeof ApiNetworkLinkAccountRoute
-  ApiNetworkSsoRoute: typeof ApiNetworkSsoRoute
   ApiPartnerProofsIdRoute: typeof ApiPartnerProofsIdRoute
   ApiPortalExportRoute: typeof ApiPortalExportRoute
   ApiPortalProofsRoute: typeof ApiPortalProofsRoute
@@ -823,16 +845,22 @@ export interface RootRouteChildren {
   ApiTrackClickRoute: typeof ApiTrackClickRoute
   ApiTrackConversionRoute: typeof ApiTrackConversionRoute
   ApiTrackIdentifyRoute: typeof ApiTrackIdentifyRoute
+  ApiV1ApplicationsRoute: typeof ApiV1ApplicationsRoute
+  ApiV1InstanceRoute: typeof ApiV1InstanceRoute
+  ApiV1OpenapiDotjsonRoute: typeof ApiV1OpenapiDotjsonRoute
+  ApiV1ProgramsRoute: typeof ApiV1ProgramsRoute
   ApiAdminCommissionsCsvRoute: typeof ApiAdminCommissionsCsvRoute
   ApiAdminConversionsCsvRoute: typeof ApiAdminConversionsCsvRoute
-  ApiNetworkOauthCallbackRoute: typeof ApiNetworkOauthCallbackRoute
-  ApiNetworkOauthStartRoute: typeof ApiNetworkOauthStartRoute
   ApiPayoutsPayoutIdStatementRoute: typeof ApiPayoutsPayoutIdStatementRoute
+  ApiV1ReportsDailyRoute: typeof ApiV1ReportsDailyRoute
+  ApiV1WebhookEndpointsEndpointIdRoute: typeof ApiV1WebhookEndpointsEndpointIdRoute
   ApiWebhooksBillingProviderRoute: typeof ApiWebhooksBillingProviderRoute
   ApiWebhooksPayoutsProviderRoute: typeof ApiWebhooksPayoutsProviderRoute
+  ApiV1PartnersIndexRoute: typeof ApiV1PartnersIndexRoute
+  ApiV1WebhookEndpointsIndexRoute: typeof ApiV1WebhookEndpointsIndexRoute
   ApiAdminPayoutBatchesBatchIdCsvRoute: typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   ApiAdminPayoutBatchesBatchIdPaypalRoute: typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
-  ApiNetworkV1PartnersProfileIdSummaryRoute: typeof ApiNetworkV1PartnersProfileIdSummaryRoute
+  ApiV1PartnersPartnerIdSummaryRoute: typeof ApiV1PartnersPartnerIdSummaryRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -891,6 +919,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/admin/analytics'
       preLoaderRoute: typeof AdminAnalyticsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/api': {
+      id: '/admin/api'
+      path: '/api'
+      fullPath: '/admin/api'
+      preLoaderRoute: typeof AdminApiRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/app-store': {
@@ -954,13 +989,6 @@ declare module '@tanstack/react-router' {
       path: '/integrations'
       fullPath: '/admin/integrations'
       preLoaderRoute: typeof AdminIntegrationsRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/network': {
-      id: '/admin/network'
-      path: '/network'
-      fullPath: '/admin/network'
-      preLoaderRoute: typeof AdminNetworkRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/paddle': {
@@ -1138,34 +1166,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronTickRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/network/consent': {
-      id: '/api/network/consent'
-      path: '/api/network/consent'
-      fullPath: '/api/network/consent'
-      preLoaderRoute: typeof ApiNetworkConsentRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/network/link': {
-      id: '/api/network/link'
-      path: '/api/network/link'
-      fullPath: '/api/network/link'
-      preLoaderRoute: typeof ApiNetworkLinkRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/network/link-account': {
-      id: '/api/network/link-account'
-      path: '/api/network/link-account'
-      fullPath: '/api/network/link-account'
-      preLoaderRoute: typeof ApiNetworkLinkAccountRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/network/sso': {
-      id: '/api/network/sso'
-      path: '/api/network/sso'
-      fullPath: '/api/network/sso'
-      preLoaderRoute: typeof ApiNetworkSsoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/partner-proofs/$id': {
       id: '/api/partner-proofs/$id'
       path: '/api/partner-proofs/$id'
@@ -1215,6 +1215,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTrackIdentifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/applications': {
+      id: '/api/v1/applications'
+      path: '/api/v1/applications'
+      fullPath: '/api/v1/applications'
+      preLoaderRoute: typeof ApiV1ApplicationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/instance': {
+      id: '/api/v1/instance'
+      path: '/api/v1/instance'
+      fullPath: '/api/v1/instance'
+      preLoaderRoute: typeof ApiV1InstanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/openapi.json': {
+      id: '/api/v1/openapi.json'
+      path: '/api/v1/openapi.json'
+      fullPath: '/api/v1/openapi.json'
+      preLoaderRoute: typeof ApiV1OpenapiDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/programs': {
+      id: '/api/v1/programs'
+      path: '/api/v1/programs'
+      fullPath: '/api/v1/programs'
+      preLoaderRoute: typeof ApiV1ProgramsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin/commissions/csv': {
       id: '/api/admin/commissions/csv'
       path: '/api/admin/commissions/csv'
@@ -1229,25 +1257,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminConversionsCsvRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/network/oauth/callback': {
-      id: '/api/network/oauth/callback'
-      path: '/api/network/oauth/callback'
-      fullPath: '/api/network/oauth/callback'
-      preLoaderRoute: typeof ApiNetworkOauthCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/network/oauth/start': {
-      id: '/api/network/oauth/start'
-      path: '/api/network/oauth/start'
-      fullPath: '/api/network/oauth/start'
-      preLoaderRoute: typeof ApiNetworkOauthStartRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/payouts/$payoutId/statement': {
       id: '/api/payouts/$payoutId/statement'
       path: '/api/payouts/$payoutId/statement'
       fullPath: '/api/payouts/$payoutId/statement'
       preLoaderRoute: typeof ApiPayoutsPayoutIdStatementRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/partners/': {
+      id: '/api/v1/partners/'
+      path: '/api/v1/partners'
+      fullPath: '/api/v1/partners/'
+      preLoaderRoute: typeof ApiV1PartnersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/reports/daily': {
+      id: '/api/v1/reports/daily'
+      path: '/api/v1/reports/daily'
+      fullPath: '/api/v1/reports/daily'
+      preLoaderRoute: typeof ApiV1ReportsDailyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/webhook-endpoints/': {
+      id: '/api/v1/webhook-endpoints/'
+      path: '/api/v1/webhook-endpoints'
+      fullPath: '/api/v1/webhook-endpoints/'
+      preLoaderRoute: typeof ApiV1WebhookEndpointsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/webhook-endpoints/$endpointId': {
+      id: '/api/v1/webhook-endpoints/$endpointId'
+      path: '/api/v1/webhook-endpoints/$endpointId'
+      fullPath: '/api/v1/webhook-endpoints/$endpointId'
+      preLoaderRoute: typeof ApiV1WebhookEndpointsEndpointIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/webhooks/billing/$provider': {
@@ -1278,11 +1320,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminPayoutBatchesBatchIdPaypalRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/network/v1/partners/$profileId/summary': {
-      id: '/api/network/v1/partners/$profileId/summary'
-      path: '/api/network/v1/partners/$profileId/summary'
-      fullPath: '/api/network/v1/partners/$profileId/summary'
-      preLoaderRoute: typeof ApiNetworkV1PartnersProfileIdSummaryRouteImport
+    '/api/v1/partners/$partnerId/summary': {
+      id: '/api/v1/partners/$partnerId/summary'
+      path: '/api/v1/partners/$partnerId/summary'
+      fullPath: '/api/v1/partners/$partnerId/summary'
+      preLoaderRoute: typeof ApiV1PartnersPartnerIdSummaryRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -1290,6 +1332,7 @@ declare module '@tanstack/react-router' {
 
 interface AdminRouteRouteChildren {
   AdminAnalyticsRoute: typeof AdminAnalyticsRoute
+  AdminApiRoute: typeof AdminApiRoute
   AdminAppStoreRoute: typeof AdminAppStoreRoute
   AdminAuditRoute: typeof AdminAuditRoute
   AdminCommissionsRoute: typeof AdminCommissionsRoute
@@ -1299,7 +1342,6 @@ interface AdminRouteRouteChildren {
   AdminGooglePlayRoute: typeof AdminGooglePlayRoute
   AdminInstallRoute: typeof AdminInstallRoute
   AdminIntegrationsRoute: typeof AdminIntegrationsRoute
-  AdminNetworkRoute: typeof AdminNetworkRoute
   AdminPaddleRoute: typeof AdminPaddleRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
   AdminPolarRoute: typeof AdminPolarRoute
@@ -1315,6 +1357,7 @@ interface AdminRouteRouteChildren {
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminAnalyticsRoute: AdminAnalyticsRoute,
+  AdminApiRoute: AdminApiRoute,
   AdminAppStoreRoute: AdminAppStoreRoute,
   AdminAuditRoute: AdminAuditRoute,
   AdminCommissionsRoute: AdminCommissionsRoute,
@@ -1324,7 +1367,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminGooglePlayRoute: AdminGooglePlayRoute,
   AdminInstallRoute: AdminInstallRoute,
   AdminIntegrationsRoute: AdminIntegrationsRoute,
-  AdminNetworkRoute: AdminNetworkRoute,
   AdminPaddleRoute: AdminPaddleRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,
   AdminPolarRoute: AdminPolarRoute,
@@ -1381,10 +1423,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiBrandLogoRoute: ApiBrandLogoRoute,
   ApiCronTickRoute: ApiCronTickRoute,
-  ApiNetworkConsentRoute: ApiNetworkConsentRoute,
-  ApiNetworkLinkRoute: ApiNetworkLinkRoute,
-  ApiNetworkLinkAccountRoute: ApiNetworkLinkAccountRoute,
-  ApiNetworkSsoRoute: ApiNetworkSsoRoute,
   ApiPartnerProofsIdRoute: ApiPartnerProofsIdRoute,
   ApiPortalExportRoute: ApiPortalExportRoute,
   ApiPortalProofsRoute: ApiPortalProofsRoute,
@@ -1392,18 +1430,23 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTrackClickRoute: ApiTrackClickRoute,
   ApiTrackConversionRoute: ApiTrackConversionRoute,
   ApiTrackIdentifyRoute: ApiTrackIdentifyRoute,
+  ApiV1ApplicationsRoute: ApiV1ApplicationsRoute,
+  ApiV1InstanceRoute: ApiV1InstanceRoute,
+  ApiV1OpenapiDotjsonRoute: ApiV1OpenapiDotjsonRoute,
+  ApiV1ProgramsRoute: ApiV1ProgramsRoute,
   ApiAdminCommissionsCsvRoute: ApiAdminCommissionsCsvRoute,
   ApiAdminConversionsCsvRoute: ApiAdminConversionsCsvRoute,
-  ApiNetworkOauthCallbackRoute: ApiNetworkOauthCallbackRoute,
-  ApiNetworkOauthStartRoute: ApiNetworkOauthStartRoute,
   ApiPayoutsPayoutIdStatementRoute: ApiPayoutsPayoutIdStatementRoute,
+  ApiV1ReportsDailyRoute: ApiV1ReportsDailyRoute,
+  ApiV1WebhookEndpointsEndpointIdRoute: ApiV1WebhookEndpointsEndpointIdRoute,
   ApiWebhooksBillingProviderRoute: ApiWebhooksBillingProviderRoute,
   ApiWebhooksPayoutsProviderRoute: ApiWebhooksPayoutsProviderRoute,
+  ApiV1PartnersIndexRoute: ApiV1PartnersIndexRoute,
+  ApiV1WebhookEndpointsIndexRoute: ApiV1WebhookEndpointsIndexRoute,
   ApiAdminPayoutBatchesBatchIdCsvRoute: ApiAdminPayoutBatchesBatchIdCsvRoute,
   ApiAdminPayoutBatchesBatchIdPaypalRoute:
     ApiAdminPayoutBatchesBatchIdPaypalRoute,
-  ApiNetworkV1PartnersProfileIdSummaryRoute:
-    ApiNetworkV1PartnersProfileIdSummaryRoute,
+  ApiV1PartnersPartnerIdSummaryRoute: ApiV1PartnersPartnerIdSummaryRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

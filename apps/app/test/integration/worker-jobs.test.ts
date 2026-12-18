@@ -46,7 +46,6 @@ describe("worker jobs", () => {
   const deps = (): JobDeps => ({
     db,
     promotionCodes: null,
-    network: null,
     mailer: null,
     appUrl: null,
     jobs: {

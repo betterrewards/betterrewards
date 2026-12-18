@@ -1,5 +1,4 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { Env } from "../env";
 import { type JobSchedule, jobSchedules, scheduleEnvSchema } from "./schedules";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -12,6 +11,6 @@ export function cronAuthorized(request: Request, secret: string): boolean {
 }
 
 /** The *_CRON settings from the process environment (Vercel project settings). */
-export function tickSchedules(env: Pick<Env, "APP_URL">): JobSchedule[] {
-  return jobSchedules(scheduleEnvSchema.parse(process.env), { appUrl: env.APP_URL });
+export function tickSchedules(): JobSchedule[] {
+  return jobSchedules(scheduleEnvSchema.parse(process.env));
 }

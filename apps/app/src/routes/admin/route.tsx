@@ -8,7 +8,6 @@ import {
 import {
   Banknote,
   BarChart3,
-  Globe,
   LayoutDashboard,
   ListChecks,
   Plug,
@@ -90,16 +89,6 @@ function AdminLayout() {
                   ? t("badges.pendingPartners", { count: counts.pendingPartners })
                   : undefined,
             },
-            {
-              to: "/admin/network",
-              label: t("network"),
-              icon: Globe,
-              badge: counts.networkApplications,
-              badgeLabel:
-                counts.networkApplications > 0
-                  ? t("badges.networkApplications", { count: counts.networkApplications })
-                  : undefined,
-            },
           ],
         },
         {
@@ -147,7 +136,7 @@ function AdminLayout() {
               to: "/admin/settings",
               label: t("settings"),
               icon: Settings,
-              includes: ["/admin/webhooks", "/admin/audit"],
+              includes: ["/admin/webhooks", "/admin/api", "/admin/audit"],
             },
           ],
         },

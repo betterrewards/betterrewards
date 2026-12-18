@@ -254,6 +254,40 @@ function PartnerPage() {
       <Card title={t("applicationCard")} className="mb-4">
         <div className="grid gap-4 text-sm sm:grid-cols-2">
           <div className="grid content-start gap-2.5">
+            {partner.source ? (
+              <div>
+                <div className="text-xs font-medium text-muted-foreground">{t("source")}</div>
+                <p className="mt-0.5">
+                  <span className="rounded border px-1.5 py-px font-mono text-xs">
+                    {partner.source}
+                  </span>
+                  <span className="ml-2 text-xs text-muted-foreground">{t("sourceHint")}</span>
+                </p>
+                {(partner.sourceAttributes ?? []).length > 0 ? (
+                  <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+                    {(partner.sourceAttributes ?? []).map((entry, index) => (
+                      <div key={`attr-${index}`} className="contents">
+                        <dt className="text-muted-foreground">{entry.label}</dt>
+                        <dd className="min-w-0 truncate">
+                          {entry.url ? (
+                            <a
+                              href={entry.url}
+                              target="_blank"
+                              rel="noreferrer nofollow"
+                              className="underline underline-offset-2"
+                            >
+                              {entry.value}
+                            </a>
+                          ) : (
+                            entry.value
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null}
+              </div>
+            ) : null}
             {partner.applicationNote &&
             partner.applicationNote.trim() !== (data.profile?.bio ?? "").trim() ? (
               <div>

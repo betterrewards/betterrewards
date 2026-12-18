@@ -1,4 +1,4 @@
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../lib/provider-ids";
 import type { z } from "zod";
 import type { ProviderEnvOf } from "../env-fields";
 import { appStoreEnvShape } from "./providers/app-store/env";

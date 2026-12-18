@@ -13,7 +13,6 @@ COPY apps/app/package.json apps/app/
 COPY apps/worker/package.json apps/worker/
 COPY packages/core/package.json packages/core/
 COPY packages/sdk/package.json packages/sdk/
-COPY packages/protocol/package.json packages/protocol/
 COPY plugins/clients/web/package.json plugins/clients/web/
 COPY plugins/clients/expo/package.json plugins/clients/expo/
 COPY plugins/billing/stripe/package.json plugins/billing/stripe/

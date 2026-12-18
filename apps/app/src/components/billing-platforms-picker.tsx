@@ -1,4 +1,4 @@
-import type { BillingPlatform, BillingProvider } from "@betterrewards/protocol";
+import type { BillingPlatform, BillingProvider } from "../lib/provider-ids";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { useAction } from "~/components/kit";

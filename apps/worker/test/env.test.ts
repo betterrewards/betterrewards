@@ -11,7 +11,6 @@ describe("parseWorkerEnv", () => {
     expect(parseWorkerEnv({ ...base, JOBS_MODE: "inline" }).JOBS_MODE).toBe("inline");
     expect(env.APPROVE_CRON).toBe("0 */6 * * *");
     expect(env.WEBHOOK_DELIVERY_CRON).toBe("0 */6 * * *");
-    expect(env.NETWORK_SYNC_CRON).toBe("0 */6 * * *");
     expect(env.EXCHANGE_RATES_CRON).toBe("0 18 * * *");
     expect(env.PAYOUT_BATCH_CRON).toBe("");
     expect(env.STRIPE_API_KEY).toBeUndefined();
@@ -27,8 +26,6 @@ describe("parseWorkerEnv", () => {
       env.GOOGLE_PLAY_SYNC_CRON,
       env.EXCHANGE_RATES_CRON,
       env.STORE_INFO_SYNC_CRON,
-      env.NETWORK_SYNC_CRON,
-      env.NETWORK_REPORT_CRON,
     ];
     for (const expression of defaultCrons) {
       expect(expression.split(/\s+/)[0]).toBe("0");

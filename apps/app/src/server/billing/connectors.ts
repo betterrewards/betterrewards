@@ -1,4 +1,4 @@
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../lib/provider-ids";
 import { appStoreFor, BILLING_PROVIDERS, perBillingProvider } from "../../lib/billing-providers";
 import type { Database } from "../db/index";
 import type { QueueName } from "../queue";

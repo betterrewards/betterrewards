@@ -2,33 +2,23 @@ import type { Database } from "../db/index";
 import type { Env } from "../env";
 import { adminChecklist } from "./insights";
 import { getJobsHealth } from "./jobs-health";
-import { networkInUse } from "./network";
 import { getAdminOnboardingStatus } from "./onboarding";
 import { countReadyPayouts, payoutPreview } from "./payouts";
-import {
-  adminOverview,
-  countPendingNetworkApplications,
-  countUnpaidPayouts,
-  partnerStatusCounts,
-} from "./queries";
+import { adminOverview, countUnpaidPayouts, partnerStatusCounts } from "./queries";
 
 // The admin layout's menu and the overview. A page load runs both, after the layout's guard read
 // the onboarding status: what they share is read once (server/request-cache.ts).
 
-/** What the admin menu needs: which optional pages to show and what waits for action. */
-export async function adminMenu(db: Database, env: Env) {
-  const [partnerCounts, networkApplications, network, ready, unpaid] = await Promise.all([
+/** What the admin menu needs: what waits for action. */
+export async function adminMenu(db: Database) {
+  const [partnerCounts, ready, unpaid] = await Promise.all([
     partnerStatusCounts(db),
-    countPendingNetworkApplications(db),
-    networkInUse(db, env),
     countReadyPayouts(db),
     countUnpaidPayouts(db),
   ]);
   return {
-    showNetwork: network || networkApplications > 0,
     activePartners: partnerCounts.approved,
     pendingPartners: partnerCounts.pending,
-    networkApplications,
     // Partners ready for a new batch, plus batch payouts not yet marked paid.
     payoutsToAct: ready + unpaid,
   };

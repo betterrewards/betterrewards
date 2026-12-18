@@ -20,7 +20,7 @@ betterrewards is self-hosted. You operate the instance, its database and its sec
 - Billing and payout provider credentials (Stripe, Apple App Store, Google Play, RevenueCat,
   PayPal, Wise) come from environment variables when set. Otherwise the owner configures them in
   the admin UI and they are stored encrypted (AES-256-GCM, key derived from `AUTH_SECRET` with
-  HKDF), as are partner payout details and OAuth2 network keys. A database dump alone does not
+  HKDF), as are partner payout details. A database dump alone does not
   reveal them; the UI only ever shows masked suffixes (last four characters), and only the owner
   can edit provider credentials. To rotate `AUTH_SECRET`, set the old value as
   `PREVIOUS_AUTH_SECRET`: stored secrets stay readable and are re-encrypted with the new secret
@@ -51,8 +51,9 @@ confirmation) sends a signed `payout.confirmed` notification to systems you cont
   Every admin server function checks the session role. Partners only see their own data.
 - Sessions are httpOnly cookies managed by better-auth. State-changing requests must be
   same-origin (CSRF middleware); only `/api/webhooks/*` (Stripe, the App Store, Google Play,
-  RevenueCat, PayPal, Wise), `/api/track/*`, `/api/network/sso` and `/api/cron/*` are exempt, and
-  each is authenticated by cryptographic signature, bearer/query token, or is anonymous by design.
+  RevenueCat, PayPal, Wise), `/api/track/*`, `/api/v1/*` (the Admin API) and `/api/cron/*` are
+  exempt, and each is authenticated by cryptographic signature, bearer/query token, or is
+  anonymous by design. The Admin API accepts only a Bearer token, never a session cookie.
 
 ### Public endpoints
 
@@ -74,13 +75,13 @@ forward) and refuse deletes and truncation. Every transition is logged in the ap
 - Clicks store no IP address (not even a hash) and no user agent.
 - Stripe event payloads are deleted once processed. The instance keeps billing ids (customer,
   payment/transaction), amounts and currencies, not customer names, emails or addresses.
-- The optional network connection (off by default; configured via one-click OAuth2 PKCE or
-  `NETWORK_PRIVATE_KEY`) sends product branding, listed program terms, verified billing platform
-  capabilities, opt-in salted partner email hashes, application decisions and daily aggregate
-  counts. It never sends customer PII, Stripe ids, per-customer revenue or partner payout details.
-  Every request is Ed25519-signed. Partner emails arrive from the network only after the partner
-  agrees there, as an assertion signed by the network's published key. Details:
-  [docs/guides/network.md](docs/guides/network.md).
+- The instance sends nothing anywhere on its own. The Admin API (`/api/v1`, off until the owner
+  creates a token or the host sets `ADMIN_API_TOKEN`) gives each token only the scopes it was
+  created with. Its reads carry product settings, program terms, partner names, emails and
+  counts, and daily aggregates; never customer PII, billing ids or partner payout details. Tokens
+  are stored as SHA-256 hashes and shown once. Details: [docs/guides/admin-api.md](docs/guides/admin-api.md).
+- An `OIDC_*` sign-in provider opens partner sessions only, unless `OIDC_ALLOW_STAFF=true`, and
+  links to an existing account only by an email it reports as verified.
 
 ## Hardening checklist
 

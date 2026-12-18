@@ -25,12 +25,8 @@ export const workerEnvSchema = z.object({
     .enum(["worker", "inline", ""])
     .optional()
     .transform((value) => (value === "inline" ? "inline" : "worker")),
-  /** Optional betterrewards.network connection (empty NETWORK_PRIVATE_KEY = off). */
+  /** The app's public address, for links in notification emails. */
   APP_URL: optional,
-  NETWORK_URL: optional,
-  NETWORK_PRIVATE_KEY: optional,
-  NETWORK_PREVIOUS_PRIVATE_KEY: optional,
-  NETWORK_REGISTRATION_CODE: optional,
   /** UTC cron expressions for scheduled jobs (APPROVE_CRON, …), shared with Cloudflare. */
   ...scheduleEnvShape,
   /**

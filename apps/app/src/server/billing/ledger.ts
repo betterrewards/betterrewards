@@ -7,7 +7,7 @@ import {
   planEarning,
   planReversal,
 } from "@betterrewards/core";
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../lib/provider-ids";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Transaction as Tx } from "../db/index";
 import {

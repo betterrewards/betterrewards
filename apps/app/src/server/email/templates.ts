@@ -162,56 +162,6 @@ export function partnerAppliedEmail(input: {
   );
 }
 
-/** To the owner and admins: new applications arrived from the network. */
-export function networkApplicationsEmail(input: {
-  to: string;
-  count: number;
-  url: string;
-  locale?: Locale;
-}): EmailMessage {
-  const locale = input.locale ?? "en";
-  if (locale === "zh") {
-    return message(
-      locale,
-      input.to,
-      `来自网络目录的 ${input.count} 份新推广者申请`,
-      [
-        preheader(`来自网络目录的 ${input.count} 份新推广者申请。`),
-        eyebrow("来自网络目录", "sun"),
-        title(`${input.count} 份新申请。`),
-        paragraph("推广者在目录里找到了你公开的推广计划并提交了申请。"),
-        callout("你通过申请、对方同意后，才会共享邮箱。", "info"),
-        button("审核申请", input.url),
-      ],
-      [
-        `来自网络目录的 ${input.count} 份新推广者申请。你通过申请、对方同意后，才会共享邮箱。`,
-        "",
-        `审核申请：${input.url}`,
-      ],
-    );
-  }
-  const n = input.count === 1 ? "application" : "applications";
-  return message(
-    locale,
-    input.to,
-    `${input.count} new partner ${n} from the network`,
-    [
-      preheader(`${input.count} new partner ${n} from the network.`),
-      eyebrow("From the network", "sun"),
-      title(`${input.count} new ${n}.`),
-      paragraph("Partners found your listed programs and applied."),
-      callout("They share their email only after you approve and they agree.", "info"),
-      button(input.count === 1 ? "Review application" : "Review applications", input.url),
-    ],
-    [
-      `${input.count} new partner ${n} from the network.`,
-      "Partners applied to your listed programs. They share their email only after you approve and they agree.",
-      "",
-      `Review applications: ${input.url}`,
-    ],
-  );
-}
-
 /** To a partner whose membership was approved. */
 export function partnerApprovedEmail(input: {
   to: string;

@@ -23,7 +23,7 @@ not hold funds itself.
 ## Processes and dependency
 
 One Docker image serves every process: the TanStack Start app, the pg-boss worker, and the
-`migrate`, `create-owner` and `create-network-key` commands. Postgres is the only datastore and
+`migrate` and `create-owner` commands. Postgres is the only datastore and
 queue dependency; queue state lives in the `pgboss` schema and migration state in
 `drizzle.__drizzle_migrations`. Email and billing/payout providers are optional integrations.
 
@@ -39,8 +39,7 @@ last tick is stored in `job_ticks`, so late or jittered triggers do not silently
 job handlers. Each billing provider has its own folder under `server/billing/providers/`
 (`stripe`, `app-store`, `google-play`, `revenuecat`) with its settings, event processing and a
 `connector.ts`; see [Billing providers](#billing-providers). `apps/worker` is the long-running process and CLI. `packages/core` is pure business
-logic with no Node, database or framework imports; `packages/protocol` holds the versioned `/v1`
-network wire types. `plugins/clients/` contains the browser and Expo SDKs; `plugins/billing/`
+logic with no Node, database or framework imports. `plugins/clients/` contains the browser and Expo SDKs; `plugins/billing/`
 contains provider-specific verification and normalization. Each plugin is an independent workspace
 package, and heavy Expo/React Native dependencies stay out of the server deployment.
 
@@ -91,8 +90,8 @@ setup page, guide): its connection state, its setup page (`admin`), recent event
 mobile conversion ingress, and the optional capabilities it has: an event `inbox` worked off a
 queue (Stripe), a scheduled `sync` (the stores), `promotionCodes` (Stripe) and `store` catalog
 and offer mirroring (App Store, Google Play; `server/billing/store.ts`).
-`server/billing/connectors.ts` is the one list of them, keyed by the protocol's `BillingProvider`;
-onboarding, the setup pages, the network capabilities, webhook/conversion routing, the jobs and
+`server/billing/connectors.ts` is the one list of them, keyed by `BillingProvider`
+(`lib/provider-ids.ts`); onboarding, the setup pages, the instance capabilities, webhook/conversion routing, the jobs and
 core services read it rather than naming providers. Core services (programs, partners, codes,
 account lifecycle) see a program's coupon and partner promotion codes only as the
 `PromotionCodeIssuer` port (`server/billing/promotion-codes.ts`), resolved through the registry.
@@ -110,7 +109,7 @@ provider folder (`test/repo-invariants.test.ts`). Owner-entered credentials for 
 provider (including Stripe) and payout channel go through one sealed store
 (`server/provider-config.ts`).
 
-Adding a billing provider: its id in `packages/protocol`, its entry in `lib/billing-providers.ts`,
+Adding a billing provider: its id in `lib/provider-ids.ts`, its entry in `lib/billing-providers.ts`,
 its folder (`connector.ts`, `env.ts`, `config.ts`, `schema.ts`, `fns.ts`), one line each in
 `billing/connectors.ts` and `billing/env.ts`, its setup page and component, and its messages.
 
@@ -210,24 +209,26 @@ carry `BetterRewards-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "t.body">` and `
 Retries back off from 30 seconds, doubling up to 6 hours, for 24 attempts (about 3.5 days). Endpoint
 secrets are derived from `AUTH_SECRET` and the endpoint id, so no endpoint secret is stored.
 
-## Optional betterrewards.network connection
+## Admin API and sign-in from outside
 
-The network connection is off by default and has two configuration modes:
+Services outside the instance, such as a partner directory, a hosting provider's console or the
+owner's scripts, use generic integration points. They never use code inside the instance.
 
-- `NETWORK_PRIVATE_KEY` (plus optional `NETWORK_PREVIOUS_PRIVATE_KEY` during rotation), never stored
-  in the database, registered with a code pasted under Network or given as
-  `NETWORK_REGISTRATION_CODE` (used once, by an instance that was never connected); or
-- one-click OAuth2 with PKCE, which stores the instance's Ed25519 private key and network match key
-  encrypted in `network_connection`.
+- The **Admin API** (`server/api/`, routes under `routes/api/v1/`) authenticates a Bearer token:
+  one the owner created under Settings → API (`api_tokens`, SHA-256 hashed) or the host's
+  `ADMIN_API_TOKEN`. Each token is limited to its scopes (`server/api/scopes.ts`). Endpoints read
+  through `services/instance-info.ts` (product, capabilities, program terms, partner pages and
+  account summaries, daily reports). They manage webhook endpoints, and accept partner
+  applications (`services/applications.ts`). Applications become ordinary memberships with
+  `source`, `source_ref` and `source_attributes`. The OpenAPI document is generated from the same
+  zod schemas (`server/api/openapi.ts`).
+- **Change webhooks** (`services/change-events.ts`) queue thin `instance.updated`,
+  `program.updated` and `partner.updated` deliveries on the outbound webhook pipeline. Readers
+  fetch the current state, and catch up with `updated_since`.
+- **OIDC sign-in** is better-auth's generic OAuth provider (`OIDC_*`). It opens partner sessions
+  only, unless `OIDC_ALLOW_STAFF`. `/login?provider=oidc` starts it directly.
 
-Both modes use the signed `/v1` protocol in `packages/protocol`. Production connects only to the
-official network origin; loopback overrides are restricted to local development/tests. Each
-instance binds to one network product; the product name, website, logo and about text come from
-instance Settings and are published with `PUT /v1/product`. `network_connection` stores the bound
-product id, slug and owning company name. Published data also includes listed program terms,
-opt-in desensitized partner email hashes, application decisions, aggregate reports and verified
-billing capabilities with the platforms each provider covers (Web, iOS, Android)—never customer
-PII, Stripe ids or payout details.
+Guide: [guides/admin-api.md](guides/admin-api.md).
 
 ## Jobs
 

@@ -1,5 +1,5 @@
 import { getRequestIP } from "@tanstack/react-start/server";
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../lib/provider-ids";
 import { getContext } from "../context";
 import { clientIp, errorResponse, tooManyRequests } from "../http";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";

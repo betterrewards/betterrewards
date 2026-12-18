@@ -1,5 +1,5 @@
 import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, Check, Circle, Clock, ExternalLink } from "lucide-react";
+import { ArrowRight, Check, Circle, Clock, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
@@ -580,15 +580,6 @@ function PartnerOnboardingPage() {
                   ) : null}
                 </li>
               </ul>
-              {data.canLinkNetwork ? (
-                <a
-                  href="/api/network/link-account"
-                  className="mt-4 flex items-center justify-between gap-2 rounded-xl border bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
-                >
-                  {t("share.linkNetwork")}
-                  <ArrowUpRight className="size-4 flex-none" aria-hidden />
-                </a>
-              ) : null}
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
                 <Button type="button" variant="outline" onClick={() => goTo("payout")}>
                   {t("back")}
@@ -611,15 +602,6 @@ function PartnerOnboardingPage() {
 
           {data.share ? (
             <>
-              {data.canLinkNetwork ? (
-                <a
-                  href="/api/network/link-account"
-                  className="flex items-center justify-between gap-2 rounded-xl border bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
-                >
-                  {t("share.linkNetwork")}
-                  <ArrowUpRight className="size-4 flex-none" aria-hidden />
-                </a>
-              ) : null}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
                 <Button type="button" variant="outline" onClick={() => goTo("payout")}>
                   {t("back")}

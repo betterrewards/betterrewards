@@ -7,9 +7,7 @@ import {
   jobSchedules,
   runTick,
 } from "@betterrewards/app/jobs";
-import { networkConfig } from "@betterrewards/app/network";
 import { createOwner } from "@betterrewards/app/owner";
-import { generateKeyPairStrings } from "@betterrewards/protocol";
 import {
   createBoss,
   ensureQueues,
@@ -23,7 +21,6 @@ import { parseWorkerEnv, workerMailer, type WorkerEnv } from "./env";
 // Commands (same Docker image as the app):
 //   node worker/index.mjs migrate                               apply migrations, then exit
 //   node worker/index.mjs create-owner <email> [--replace]      set the instance owner, then exit
-//   node worker/index.mjs create-network-key                    print a NETWORK_PRIVATE_KEY
 //   node worker/index.mjs tick                                  run one scheduled tick, then exit
 //   node worker/index.mjs                                       run background jobs
 // The build copies the SQL migrations next to the bundle (dist/migrations).
@@ -64,16 +61,23 @@ async function setOwner(databaseUrl: string, args: string[]): Promise<void> {
   }
 }
 
-/** Prints a fresh Ed25519 key for the optional network connection. Nothing is stored. */
-async function createNetworkKey(): Promise<void> {
-  const { privateKey, publicKey } = await generateKeyPairStrings();
-  console.info(`NETWORK_PRIVATE_KEY=${privateKey}`);
-  console.error(`# public key (registered with the network on connect): ${publicKey}`);
-}
-
 async function setSchedule(boss: PgBoss, name: QueueName, cron: string, data: object = {}) {
   if (cron) await boss.schedule(name, cron, data, { tz: "UTC" });
   else await boss.unschedule(name);
+}
+
+/** Queues of jobs that no longer exist; their schedules would keep adding jobs nobody works. */
+const RETIRED_QUEUES = ["network-sync", "network-report"];
+
+async function retireQueues(boss: PgBoss): Promise<void> {
+  for (const name of RETIRED_QUEUES) {
+    try {
+      await boss.unschedule(name);
+      await boss.deleteQueue(name);
+    } catch (error) {
+      console.warn(`[worker] could not remove the retired queue ${name}`, error);
+    }
+  }
 }
 
 function makeJobDeps(
@@ -87,16 +91,6 @@ function makeJobDeps(
     authSecret: env.AUTH_SECRET,
     fetch: globalThis.fetch,
     now: () => new Date(),
-    network:
-      env.APP_URL && env.NETWORK_PRIVATE_KEY
-        ? networkConfig({
-            APP_URL: env.APP_URL,
-            NETWORK_URL: env.NETWORK_URL,
-            NETWORK_PRIVATE_KEY: env.NETWORK_PRIVATE_KEY,
-            NETWORK_PREVIOUS_PRIVATE_KEY: env.NETWORK_PREVIOUS_PRIVATE_KEY,
-            NETWORK_REGISTRATION_CODE: env.NETWORK_REGISTRATION_CODE,
-          })
-        : null,
     mailer: workerMailer(env),
     appUrl: env.APP_URL ?? null,
     env,
@@ -118,7 +112,7 @@ async function tick(env: WorkerEnv): Promise<void> {
       return runTick(boss, createJobHandlers(deps), {
         now,
         since,
-        schedules: jobSchedules(env, { appUrl: env.APP_URL }),
+        schedules: jobSchedules(env),
         supervise: true,
         deadline: Date.now() + 120_000,
       });
@@ -154,10 +148,6 @@ async function work(env: WorkerEnv): Promise<void> {
   await ensureQueues(boss);
 
   const deps = makeJobDeps(db, (name, data, options) => boss.send(name, data, options ?? {}), env);
-  // NETWORK_REGISTRATION_CODE: register now, not at the next scheduled sync (a no-op once done).
-  if (deps.network?.registrationCode) {
-    await boss.send(QUEUES.networkSync, {}, { singletonKey: "network-sync" });
-  }
 
   // Payments and emails may run a few at a time; the scheduled jobs one at a time.
   const options = { localConcurrency: env.WORKER_CONCURRENCY };
@@ -173,9 +163,10 @@ async function work(env: WorkerEnv): Promise<void> {
     );
   }
 
-  for (const schedule of jobSchedules(env, { appUrl: env.APP_URL })) {
+  for (const schedule of jobSchedules(env)) {
     await setSchedule(boss, schedule.queue, schedule.cron);
   }
+  await retireQueues(boss);
   console.info("[worker] started");
 
   const shutdown = async (signal: string) => {
@@ -190,7 +181,6 @@ async function work(env: WorkerEnv): Promise<void> {
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
-  if (command === "create-network-key") return createNetworkKey();
   if (command === "migrate" || command === "create-owner") {
     const url = process.env.DATABASE_URL;
     if (!url) throw new UsageError("DATABASE_URL is required");
@@ -202,9 +192,7 @@ async function main(): Promise<void> {
     return;
   }
   if (command) {
-    throw new UsageError(
-      `Unknown command "${command}" (expected migrate, create-owner, create-network-key or tick)`,
-    );
+    throw new UsageError(`Unknown command "${command}" (expected migrate, create-owner or tick)`);
   }
   await work(parseWorkerEnv(process.env));
 }

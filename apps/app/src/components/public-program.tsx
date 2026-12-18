@@ -1,5 +1,5 @@
 import { currencyExponent, type PayeeMethod } from "@betterrewards/core";
-import type { BillingPlatform } from "@betterrewards/protocol";
+import type { BillingPlatform } from "../lib/provider-ids";
 import {
   ArrowRight,
   BarChart3,

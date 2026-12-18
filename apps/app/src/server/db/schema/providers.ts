@@ -1,11 +1,11 @@
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../../lib/provider-ids";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, check } from "drizzle-orm/pg-core";
 
 // Provider ids are text with a CHECK rather than Postgres enums: adding a provider changes a
 // constraint, never a type, and every provider column is declared the same way.
 
-/** Billing providers an instance connects: the network protocol's `BillingProvider`. */
+/** Billing providers an instance connects: `BillingProvider` (lib/provider-ids.ts). */
 export const BILLING_PROVIDER_IDS = [
   "stripe",
   "paddle",

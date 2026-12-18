@@ -70,7 +70,7 @@ const storeProductsSchema = z
 
 export const programInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  /** Shown on the join page and in the network directory. */
+  /** Shown on the join page and in partner directories. */
   description: z.string().trim().max(2000).nullable().optional(),
   /** Links and copy partners can use when promoting. */
   promoNotes: z.string().trim().max(4000).nullable().optional(),
@@ -93,6 +93,8 @@ export const programInputSchema = z.object({
   googlePlayOfferId: z.string().trim().max(128).nullable().optional(),
   /** Short links send phone visitors to the owner's app once it is set up (default on). */
   appLinks: z.boolean().optional(),
+  /** Offered to partner directories that read the Admin API (default off). */
+  listed: z.boolean().optional(),
   /**
    * Products of the web catalog (Stripe `prod_…`, Paddle `pro_…`, Polar UUIDs, …): any provider's
    * id shape, checked against the imported catalog by `assertWebSelection`.
@@ -310,6 +312,7 @@ export async function createProgram(
       appStoreOfferId: input.appStoreOfferId?.trim() || null,
       googlePlayOfferId: input.googlePlayOfferId?.trim() || null,
       appLinks: input.appLinks ?? true,
+      listed: input.listed ?? false,
       endsAt: input.endsAt ?? null,
     });
     if (input.webProductIds.length > 0) {
@@ -393,6 +396,7 @@ export async function updateProgram(
           ? { googlePlayOfferId: input.googlePlayOfferId?.trim() || null }
           : {}),
         ...(input.appLinks !== undefined ? { appLinks: input.appLinks } : {}),
+        ...(input.listed !== undefined ? { listed: input.listed } : {}),
         ...(input.discount !== undefined && !existing.couponId
           ? {
               discountBps: input.discount?.bps ?? null,

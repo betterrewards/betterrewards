@@ -16,11 +16,7 @@ import { customCodeSchema, isCodeAvailable } from "../services/codes";
 import { notFound } from "@tanstack/react-router";
 import { ServiceError } from "../services/errors";
 import { portalChecklist } from "../services/insights";
-import {
-  enqueueNetworkSync,
-  partnerNetworkLinkAvailable,
-  resolveNetworkConfig,
-} from "../services/network";
+import { deliverWebhooksSoon } from "../services/change-events";
 import {
   announceReadyApplications,
   getPartnerProfile,
@@ -63,11 +59,9 @@ export const getPortal = createServerFn({ method: "GET" })
     if (!membership) throw new HttpError(404, "No partner profile for this account");
     const { partner, program } = membership;
     const now = new Date();
-    const isLinked = memberships.some((row) => row.partner.networkProfileId);
     // A partner not yet approved (or turned down) sees the program and their checklist only.
     const earning = partner.status === "approved" || partner.status === "suspended";
     const [
-      net,
       [payee, availablePayeeMethods],
       billingReady,
       liveDiscounts,
@@ -75,7 +69,6 @@ export const getPortal = createServerFn({ method: "GET" })
       config,
       [overview, entries],
     ] = await Promise.all([
-      resolveNetworkConfig(ctx.db, ctx.env),
       Promise.all([
         getPayeeDetails(ctx.db, [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET], user.id),
         getAvailablePayeeMethods(ctx.db, ctx.env),
@@ -101,17 +94,13 @@ export const getPortal = createServerFn({ method: "GET" })
           ])
         : [null, []],
     ]);
-    const networkProgramsUrl =
-      net && isLinked ? new URL("/programs", net.networkUrl).toString() : null;
-    const [canLinkNetwork, checklist] = await Promise.all([
-      !isLinked && partnerNetworkLinkAvailable(ctx.db, net),
-      portalChecklist(ctx.db, {
-        partnerIds: memberships.map((row) => row.partner.id),
-        approved: memberships.some((row) => row.partner.status === "approved"),
-        hasPayee: payee !== null,
-        programId: program.id,
-      }),
-    ]);
+    const discoverUrl = ctx.env.PORTAL_DISCOVER_URL ?? null;
+    const checklist = await portalChecklist(ctx.db, {
+      partnerIds: memberships.map((row) => row.partner.id),
+      approved: memberships.some((row) => row.partner.status === "approved"),
+      hasPayee: payee !== null,
+      programId: program.id,
+    });
     const switcher = memberships.map((row) => ({
       programId: row.program.id,
       name: row.program.name,
@@ -132,8 +121,7 @@ export const getPortal = createServerFn({ method: "GET" })
         programOpen,
         billingReady,
         hasOtherOpenPrograms,
-        canLinkNetwork,
-        networkProgramsUrl,
+        discoverUrl,
         program: {
           id: program.id,
           slug: program.slug,
@@ -200,8 +188,7 @@ export const getPortal = createServerFn({ method: "GET" })
       programOpen,
       billingReady,
       hasOtherOpenPrograms,
-      canLinkNetwork,
-      networkProgramsUrl,
+      discoverUrl,
       program: {
         id: program.id,
         name: program.name,
@@ -289,15 +276,11 @@ export const getPortalPrograms = createServerFn({ method: "GET" }).handler(async
   const statusByProgram = new Map(memberships.map((row) => [row.program.id, row.partner.status]));
   const agreement = await partnerAgreement(ctx.db);
   const liveDiscounts = await liveDiscountProgramIds(ctx.db, rows);
-  const net = await resolveNetworkConfig(ctx.db, ctx.env);
-  const isLinked = memberships.some((row) => row.partner.networkProfileId);
   return {
     terms: agreement?.text ?? null,
     defaultName: memberships[0]?.partner.name ?? user.name,
-    // Partners who came from the network can get back to its full directory.
-    networkProgramsUrl: net && isLinked ? new URL("/programs", net.networkUrl).toString() : null,
-    // Existing direct partners can link their membership to betterrewards.network.
-    canLinkNetwork: !isLinked && (await partnerNetworkLinkAvailable(ctx.db, net)),
+    // A directory of other programs, when the instance names one (PORTAL_DISCOVER_URL).
+    discoverUrl: ctx.env.PORTAL_DISCOVER_URL ?? null,
     programs: rows
       .filter(
         (program) =>
@@ -463,7 +446,7 @@ export const applyFn = createServerFn({ method: "POST" })
     const partner = await applyToProgram(ctx.db, await promotionCodeIssuer(getContext()), {
       userId: user.id,
       email: user.email,
-      programSlug: data.programSlug,
+      program: { slug: data.programSlug },
       name: data.name,
       note: data.note || null,
       customCode: data.customCode ?? null,
@@ -480,7 +463,7 @@ export const applyFn = createServerFn({ method: "POST" })
     } else {
       await announceReadyApplications(ctx.db, ctx.jobs, user.id);
     }
-    if (partner.status === "approved") await enqueueNetworkSync(ctx.db, ctx.jobs);
+    await deliverWebhooksSoon(ctx.db, ctx.jobs);
     return { status: partner.status };
   });
 
@@ -592,7 +575,9 @@ export const renameFn = createServerFn({ method: "POST" })
   .validator(z.object({ name: z.string().trim().min(1).max(120) }))
   .handler(async ({ data }) => {
     const user = await requireUser();
-    await renamePartner(getContext().db, user.id, data.name);
+    const ctx = getContext();
+    await renamePartner(ctx.db, user.id, data.name);
+    await deliverWebhooksSoon(ctx.db, ctx.jobs);
   });
 
 export const leaveProgramFn = createServerFn({ method: "POST" })
@@ -601,6 +586,7 @@ export const leaveProgramFn = createServerFn({ method: "POST" })
     const user = await requireUser();
     const ctx = getContext();
     await leaveProgram(ctx.db, await promotionCodeIssuer(getContext()), user.id, data.programId);
+    await deliverWebhooksSoon(ctx.db, ctx.jobs);
   });
 
 export const deleteAccountFn = createServerFn({ method: "POST" }).handler(async () => {
@@ -611,5 +597,6 @@ export const deleteAccountFn = createServerFn({ method: "POST" }).handler(async 
     throw new ServiceError("rate_limited", "Too many requests; try again later", 429);
   }
   await deleteAccount(ctx.db, await promotionCodeIssuer(getContext()), user.id);
+  await deliverWebhooksSoon(ctx.db, ctx.jobs);
   return { ok: true } as const;
 });

@@ -1,4 +1,4 @@
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../lib/provider-ids";
 import {
   billingProviderInfo,
   hasReadyTracking,
@@ -70,7 +70,7 @@ function Overview() {
   const commissionShare =
     revenue30 > 0 ? `${((data.commission30.amount / revenue30) * 100).toFixed(1)}%` : "0%";
   const [program, ...otherPrograms] = data.activePrograms;
-  const waitingApplications = data.pendingPartners + data.pendingNetworkApplications;
+  const waitingApplications = data.pendingPartners;
   const connectedBilling = readyBillingProviders(data.billingConnected).map(
     (provider) => billingProviderInfo(provider).shortLabel,
   );
@@ -201,15 +201,6 @@ function Overview() {
               </span>
             }
           >
-            {data.pendingNetworkApplications > 0 ? (
-              <Link
-                to="/admin/network"
-                className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-secondary px-3 py-2.5 text-sm font-medium hover:opacity-85"
-              >
-                {t("networkWaiting", { count: data.pendingNetworkApplications })}
-                <ArrowRight className="size-4 flex-none" aria-hidden />
-              </Link>
-            ) : null}
             {data.applications.length === 0 ? null : (
               <ul className="m-0 grid list-none gap-3 p-0">
                 {data.applications.map((application, index) => (
@@ -360,7 +351,7 @@ function Overview() {
                   : program.durationKind === "lifetime"
                     ? tp("lifetime")
                     : tp("monthsCount", { months: Number(program.durationMonths) })}
-                {program.networkListed ? ` · ${t("listed")}` : ""}
+                {program.listed ? ` · ${t("listed")}` : ""}
               </p>
               {otherPrograms.length > 0 ? (
                 <Link

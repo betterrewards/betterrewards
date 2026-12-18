@@ -76,21 +76,16 @@ describe("cron matching (Cloudflare tick)", () => {
 
   it("lists the same schedules the Docker worker uses", () => {
     const env = scheduleEnvSchema.parse({ PAYOUT_BATCH_CRON: "0 9 1 * *" });
-    const withNetwork = jobSchedules(env, { appUrl: "https://rewards.example.com" });
-    expect(withNetwork.find((s) => s.queue === QUEUES.approveDue)?.cron).toBe("0 */6 * * *");
-    expect(withNetwork.find((s) => s.queue === QUEUES.payoutBatch)?.cron).toBe("0 9 1 * *");
-    expect(withNetwork.find((s) => s.queue === QUEUES.networkSync)?.cron).toBe("0 */6 * * *");
-    const offline = jobSchedules(env, { appUrl: undefined });
-    expect(offline.find((s) => s.queue === QUEUES.networkSync)?.cron).toBe("");
+    const schedules = jobSchedules(env);
+    expect(schedules.find((s) => s.queue === QUEUES.approveDue)?.cron).toBe("0 */6 * * *");
+    expect(schedules.find((s) => s.queue === QUEUES.payoutBatch)?.cron).toBe("0 9 1 * *");
   });
 
   it("aligns the Docker inline tick scheduler to the next due UTC hour (+500ms cushion)", () => {
     expect(msUntilNextHour(Date.UTC(2026, 10, 26, 14, 0, 0, 0))).toBe(60 * 60 * 1000 + 500);
     expect(msUntilNextHour(Date.UTC(2026, 10, 26, 14, 30, 0, 0))).toBe(30 * 60 * 1000 + 500);
     expect(msUntilNextHour(Date.UTC(2026, 10, 26, 14, 59, 59, 900))).toBe(600);
-    const defaults = jobSchedules(scheduleEnvSchema.parse({}), {
-      appUrl: "https://rewards.example.com",
-    });
+    const defaults = jobSchedules(scheduleEnvSchema.parse({}));
     // At 12:00:00 UTC the next due default schedule is 18:00:00 UTC (6 hours away).
     expect(msUntilNextScheduledTick(defaults, Date.UTC(2026, 10, 26, 12, 0, 0, 0))).toBe(
       6 * 60 * 60 * 1000 + 500,

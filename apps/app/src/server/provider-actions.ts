@@ -1,4 +1,4 @@
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../lib/provider-ids";
 import { requireOwner, requireStaff } from "./auth/session.server";
 import { readBillingPlatforms } from "./billing/platforms";
 import { getContext } from "./context";
@@ -6,12 +6,12 @@ import type { Database } from "./db/index";
 import type { Env } from "./env";
 import type { ProviderAdminDeps } from "./provider-admin";
 import type { JobSender } from "./queue";
-import { enqueueNetworkSync } from "./services/network";
+import { announceInstanceChange } from "./services/change-events";
 
 // The bodies of the setup actions every integration offers (`ProviderAdmin`). Each provider's
 // `fns.ts` declares its server functions as one-liners over these, passing its own connector:
 // the types (setup view, save input, results) are inferred from it, and the session checks,
-// network sync and setup-page dependencies are the same for every provider.
+// change notice and setup-page dependencies are the same for every provider.
 
 /** The setup-page dependencies after the session check (`userId` is the acting user). */
 export async function adminDeps(
@@ -51,7 +51,7 @@ export async function saveConfigAction<Input, Result extends object>(
 ): Promise<Result> {
   const deps = await adminDeps("owner");
   const result = await save.run(deps, input, deps.userId);
-  await enqueueNetworkSync(deps.db, deps.jobs);
+  await announceInstanceChange(deps.db, deps.jobs);
   return result;
 }
 
@@ -62,7 +62,7 @@ export async function testConnectionAction<Result extends object>(admin: {
   const deps = await adminDeps("staff");
   const result = await admin.test(deps);
   // A check can prove the connection (Stripe records the key's grants).
-  await enqueueNetworkSync(deps.db, deps.jobs);
+  await announceInstanceChange(deps.db, deps.jobs);
   return result;
 }
 

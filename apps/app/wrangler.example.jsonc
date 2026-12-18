@@ -36,7 +36,7 @@
   // Plain settings. Secrets go through `npx wrangler secret put <NAME>`:
   //   AUTH_SECRET (openssl rand -base64 32), and as used: OWNER_EMAIL, RESEND_API_KEY, STRIPE_API_KEY,
   //   STRIPE_WEBHOOK_SECRET (or another web provider's key and webhook secret, see .env.example),
-  //   GOOGLE_CLIENT_SECRET, NETWORK_PRIVATE_KEY, SMTP_PASSWORD.
+  //   GOOGLE_CLIENT_SECRET, OIDC_CLIENT_SECRET, ADMIN_API_TOKEN, SMTP_PASSWORD.
   "vars": {
     "NODE_ENV": "production",
     // Optional: without it the app uses the address it is opened at, preferring a custom domain.

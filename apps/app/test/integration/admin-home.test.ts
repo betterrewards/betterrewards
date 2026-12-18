@@ -97,7 +97,7 @@ describe("the admin home page load", () => {
   /** The layout's guard, then the root, layout and overview loaders, as one GET request runs them. */
   async function pageLoad() {
     await getAdminOnboardingStatus(db, env);
-    return Promise.all([getBranding(db), adminMenu(db, env), adminHome(db, env, NOW)]);
+    return Promise.all([getBranding(db), adminMenu(db), adminHome(db, env, NOW)]);
   }
 
   /** Every statement with its parameters, as the pool received them. */

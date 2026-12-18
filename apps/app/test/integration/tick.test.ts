@@ -49,7 +49,7 @@ describe("job tick (Cloudflare background work)", () => {
       { queue: QUEUES.payoutSchedule, cron: "0 6 * * *" },
       { queue: QUEUES.approveDue, cron: "*/15 * * * *" },
       { queue: QUEUES.payoutBatch, cron: "" },
-      { queue: QUEUES.networkReport, cron: "20 0 * * *" },
+      { queue: QUEUES.programSweep, cron: "20 0 * * *" },
     ];
     const first = await withBoss(url, (boss) =>
       runTick(boss, handlers(), { now, schedules, supervise: true, deadline: Date.now() + 10_000 }),
@@ -133,7 +133,7 @@ describe("job tick (Cloudflare background work)", () => {
 
     const schedules = [
       { queue: QUEUES.payoutBatch, cron: "0 6 * * *" },
-      { queue: QUEUES.networkReport, cron: "20 0 * * *" },
+      { queue: QUEUES.programSweep, cron: "20 0 * * *" },
     ];
     const result = await withBoss(url, (boss) =>
       runTick(boss, handlers(), {

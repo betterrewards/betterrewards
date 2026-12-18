@@ -13,12 +13,80 @@ import {
   assertSafeOutboundUrl,
   type DnsLookup,
   isNetworkFetch,
+  isPublicHttpsUrl,
   outboundFetch,
   safeOutboundErrorMessage,
 } from "../url-safety";
+import { z } from "zod";
+import { recordAudit } from "./audit";
 import { notFound } from "./errors";
 
-export const OUTBOUND_EVENT_TYPES: readonly OutboundEventType[] = ["payout.confirmed"];
+export const outboundEventTypeSchema = z.enum([
+  "payout.confirmed",
+  "instance.updated",
+  "program.updated",
+  "partner.updated",
+] satisfies readonly OutboundEventType[]);
+
+export const OUTBOUND_EVENT_TYPES: readonly OutboundEventType[] = outboundEventTypeSchema.options;
+
+export const webhookEndpointInputSchema = z.object({
+  url: z
+    .url()
+    .refine(
+      (url) => isPublicHttpsUrl(url),
+      "Must be a public HTTPS URL (localhost and private addresses are not allowed)",
+    ),
+  description: z.string().trim().max(200).nullable(),
+  /** Empty: every event type, including ones added later. */
+  eventTypes: z.array(outboundEventTypeSchema).max(20),
+});
+
+export type WebhookEndpointInput = z.output<typeof webhookEndpointInputSchema>;
+
+export async function createWebhookEndpoint(
+  db: Database,
+  input: WebhookEndpointInput,
+  actor: { userId: string | null; tokenId?: string | null },
+): Promise<typeof webhookEndpoints.$inferSelect> {
+  const [endpoint] = await db
+    .insert(webhookEndpoints)
+    .values({
+      id: createId("whe"),
+      url: input.url,
+      description: input.description,
+      eventTypes: [...new Set(input.eventTypes)],
+    })
+    .returning();
+  if (!endpoint) throw new Error("Webhook endpoint insert returned nothing");
+  await recordAudit(db, {
+    type: "webhook_endpoint.created",
+    actorUserId: actor.userId,
+    subjectType: "webhook_endpoint",
+    subjectId: endpoint.id,
+    ...(actor.tokenId !== undefined ? { data: { apiToken: actor.tokenId ?? "env" } } : {}),
+  });
+  return endpoint;
+}
+
+export async function deleteWebhookEndpoint(
+  db: Database,
+  id: string,
+  actor: { userId: string | null; tokenId?: string | null },
+): Promise<void> {
+  const [deleted] = await db
+    .delete(webhookEndpoints)
+    .where(eq(webhookEndpoints.id, id))
+    .returning({ id: webhookEndpoints.id });
+  if (!deleted) throw notFound("Webhook endpoint");
+  await recordAudit(db, {
+    type: "webhook_endpoint.deleted",
+    actorUserId: actor.userId,
+    subjectType: "webhook_endpoint",
+    subjectId: id,
+    ...(actor.tokenId !== undefined ? { data: { apiToken: actor.tokenId ?? "env" } } : {}),
+  });
+}
 
 /**
  * Per-endpoint signing secret, derived from AUTH_SECRET and the endpoint id. Nothing secret

@@ -6,6 +6,7 @@ type SubNavItem = {
   to:
     | "/admin/settings"
     | "/admin/webhooks"
+    | "/admin/api"
     | "/admin/audit"
     | "/admin/commissions"
     | "/admin/conversions";
@@ -49,7 +50,7 @@ export function AdminIntegrationsBack() {
   );
 }
 
-/** Shared horizontal tab bar across Settings: General, Outbound webhooks & Audit log. */
+/** Shared horizontal tab bar across Settings: General, Outbound webhooks, API & Audit log. */
 export function AdminSettingsTabs() {
   const t = useTranslations("nav");
   return (
@@ -57,6 +58,7 @@ export function AdminSettingsTabs() {
       items={[
         { to: "/admin/settings", label: t("general"), exact: true },
         { to: "/admin/webhooks", label: t("webhooks") },
+        { to: "/admin/api", label: t("api") },
         { to: "/admin/audit", label: t("audit") },
       ]}
     />

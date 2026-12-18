@@ -55,16 +55,18 @@ describe("memberships, payee details and notifications", () => {
 
   it("lets one account join several programs, once each", async () => {
     const input = { userId: "usr_pat", email: "pat@example.com", name: "Pat", note: null };
-    const pro = await applyToProgram(db, null, { ...input, programSlug: "pro" });
-    const teams = await applyToProgram(db, null, { ...input, programSlug: "teams" });
+    const pro = await applyToProgram(db, null, { ...input, program: { slug: "pro" } });
+    const teams = await applyToProgram(db, null, { ...input, program: { slug: "teams" } });
     expect(pro.id).not.toBe(teams.id);
-    expect((await applyToProgram(db, null, { ...input, programSlug: "pro" })).id).toBe(pro.id);
+    expect((await applyToProgram(db, null, { ...input, program: { slug: "pro" } })).id).toBe(
+      pro.id,
+    );
     const rows = await partnersForUser(db, "usr_pat");
     expect(rows.map((row) => row.program.name)).toEqual(["Pro", "Teams"]);
     await expect(
       createPartnerForTest(db, pro.programId, { name: "Pat", email: "PAT@example.com" }),
     ).rejects.toMatchObject({ code: "duplicate" });
-    // A membership the owner (or the network link) creates later joins the same account.
+    // A membership the owner (or an applications API) creates later joins the same account.
     const agency = await program("Agency", "agency");
     await createPartnerForTest(db, agency, { name: "Pat", email: "pat@example.com" });
     expect((await partnersForUser(db, "usr_pat")).map((row) => row.program.name)).toEqual([
@@ -98,7 +100,7 @@ describe("memberships, payee details and notifications", () => {
       email: "pat@example.com",
       name: "Pat",
       note: null,
-      programSlug: "pro",
+      program: { slug: "pro" },
     });
     const [pro] = await partnersForUser(db, "usr_pat");
     if (!pro) throw new Error("membership");
@@ -114,8 +116,6 @@ describe("memberships, payee details and notifications", () => {
     expect(
       await sendNotification(deps, { type: "partner_approved", partnerId: pro.partner.id }),
     ).toBe(0);
-    expect(await sendNotification(deps, { type: "network_applications", count: 2 })).toBe(1);
-    expect(sent.at(-1)?.subject).toBe("2 new partner applications from the network");
 
     await db.execute(`update partners set status = 'approved' where id = '${pro.partner.id}'`);
     expect(
@@ -154,7 +154,7 @@ describe("memberships, payee details and notifications", () => {
       email: "pat@example.com",
       name: "Pat",
       note: null,
-      programSlug: "pro",
+      program: { slug: "pro" },
     });
     const [membership] = await partnersForUser(db, "usr_pat");
     if (!membership) throw new Error("membership");

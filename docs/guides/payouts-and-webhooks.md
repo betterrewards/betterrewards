@@ -165,7 +165,7 @@ Inside this monorepo, `verifyWebhookSignature` in `@betterrewards/core` does the
 PayPal and Wise are built in (`apps/app/src/server/payout-providers`). Another provider, such as
 Stripe Connect, is added in four places:
 
-1. its id in `payoutProviderSchema` (`packages/protocol`) and the `payout_provider_configs`
+1. its id in `payoutProviderSchema` (`apps/app/src/lib/provider-ids.ts`) and the `payout_provider_configs`
    provider enum (a migration);
 2. its payee methods in `apps/app/src/lib/payout-channels.ts`;
 3. a `PayoutProviderClient` (test, submit, sync, verify webhooks) next to `paypal.ts` and
@@ -181,6 +181,6 @@ SMTP, Resend or Cloudflare Email Service is configured):
 
 | To | When |
 |---|---|
-| Owner and admins | someone applies on a join page; new applications arrive from the network; the scheduled payout batch is ready |
+| Owner and admins | someone applies on a join page or through the Admin API; the scheduled payout batch is ready |
 | Partner | approved, not approved, or invited to a program; first commission from a new customer; commissions passed the hold period; a payout method is needed |
 | Partner | a payout is paid or failed; the program ended |

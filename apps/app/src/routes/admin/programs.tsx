@@ -237,6 +237,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     appStoreOfferId: p?.appStoreOfferId ?? "",
     googlePlayOfferId: p?.googlePlayOfferId ?? "",
     appLinks: p?.appLinks ?? true,
+    listed: p?.listed ?? false,
     eligible: p?.webProductIds ?? [],
     storeProducts: p?.storeProducts ?? [],
     endsOn: initialEndsOn,
@@ -278,6 +279,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
       appStoreOfferId: form.appStoreOfferId.trim() || null,
       googlePlayOfferId: form.googlePlayOfferId.trim() || null,
       appLinks: form.appLinks,
+      listed: form.listed,
       webProductIds: form.eligible,
       storeProducts: form.storeProducts.map((row) => ({
         id: row.id,
@@ -604,6 +606,18 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
             {t("appLinks")}
           </label>
           <p className="text-xs text-muted-foreground">{t("appLinksHint")}</p>
+        </div>
+
+        <div className="grid gap-1 md:col-span-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={form.listed}
+              onChange={(e) => set({ listed: e.target.checked })}
+            />
+            {t("listed")}
+          </label>
+          <p className="text-xs text-muted-foreground">{t("listedHint")}</p>
         </div>
 
         <div className="flex justify-end gap-2 md:col-span-2">

@@ -1,0 +1,145 @@
+# Admin API, single sign-on and the portal directory link
+
+An instance has three generic integration points. Other services use them to work with it from
+outside its process: a partner directory, a hosting provider's console, your own scripts.
+
+- **Admin API** (`/api/v1`). Read the product, programs, partners and daily reports, manage
+  webhook endpoints, and send partner applications.
+- **Change webhooks.** Thin `instance.updated`, `program.updated` and `partner.updated` events
+  tell a reader what to fetch again.
+- **OpenID Connect sign-in.** Partners can sign in through another service's account, next to
+  email links and Google.
+
+None of these are on by default. An instance with no token, no endpoint and no `OIDC_*`
+settings works the same as before.
+
+## Tokens
+
+The owner creates tokens under **Settings → API**. Each token has a name, a set of scopes and an
+optional expiry. The token is shown once, and only its SHA-256 hash is stored. Revoking a token
+takes effect at once.
+
+Whoever runs the instance can also give it a token through the environment. This is how a
+hosting provider reaches the instances it runs:
+
+```sh
+ADMIN_API_TOKEN=<at least 32 random characters>
+ADMIN_API_TOKEN_SCOPES=read:instance,read:programs,read:partners   # empty = all scopes
+```
+
+Send the token as a Bearer token. A session cookie never authenticates an API request.
+
+```sh
+curl -H "Authorization: Bearer brk_…" https://rewards.example.com/api/v1/programs
+```
+
+| Scope | Grants |
+| --- | --- |
+| `read:instance` | `GET /instance`: product, verified capabilities, partner agreement version |
+| `read:programs` | `GET /programs`: every program and its terms |
+| `read:partners` | `GET /partners`, `GET /partners/{id}/summary` |
+| `read:reports` | `GET /reports/daily` |
+| `write:applications` | `POST /applications` |
+| `write:webhooks` | `GET`/`POST /webhook-endpoints`, `DELETE /webhook-endpoints/{id}` |
+
+Requests are limited to 600 a minute per token. Failed sign-ins are limited per client IP.
+
+## Reference
+
+The instance serves its own OpenAPI 3.1 document at `/api/v1/openapi.json`. The document is built
+from the schemas the endpoints validate with, so it always matches the running version. JSON keys
+are snake_case. Errors look like this:
+
+```json
+{ "error": { "code": "terms_not_accepted", "message": "…", "issues": [] } }
+```
+
+### Following partners
+
+`GET /partners` returns memberships oldest change first, at most 200 a page (`limit`), with
+`next_cursor` for the next page. A reader that keeps a copy in step can do either of these:
+
+- Remember the newest `updated_at` it has seen, and ask for `updated_since` with a minute of
+  overlap.
+- Subscribe to `partner.updated` and fetch again when one arrives.
+
+Filter by `program_id`, or by `source` to see only the applications a service sent itself.
+
+`GET /partners/{id}/summary` describes the whole partner account behind one membership: every
+program that email belongs to, with balances, links, 30-day stats, the next payout and twelve
+months of payouts. It never includes payout details or customer data.
+
+### Applications
+
+`POST /applications` turns an application into a partner membership:
+
+```json
+{
+  "source": "directory",
+  "source_ref": "apl_123",
+  "program_id": "prg_…",
+  "email": "robin@example.com",
+  "name": "Robin",
+  "note": "I review productivity apps",
+  "requested_code": "ROBIN",
+  "accepted_terms_version": "3f2a…",
+  "attributes": [{ "label": "Level", "value": "Gold", "url": "https://directory.example/robin" }]
+}
+```
+
+- The membership is pending unless the owner auto-approves partners. The owner reviews it on the
+  Partners page, where the source and the attributes appear next to the application. Staff get
+  the usual email.
+- `(source, source_ref, program_id)` is idempotent. A repeat answers `200` with the same partner,
+  and `created: false`. The first request answers `201`. An email that already belongs to the
+  program answers with that membership.
+- While the owner has a partner agreement, `accepted_terms_version` must equal
+  `partner_agreement.version` from `GET /instance`. Otherwise the request fails with `409
+  terms_not_accepted`.
+- `409 program_closed` means the program has ended. `409 staff_email` means the email belongs to
+  the owner or an admin.
+- The applicant needs no account yet. When they sign in with that email, by link or through the
+  OIDC provider, the membership is theirs.
+
+### Webhooks
+
+`POST /webhook-endpoints` takes `url`, `description` and `event_types` (empty means every event).
+The response includes the signing secret, once. The console's **Settings → Outbound webhooks**
+shows the same endpoints. Deliveries are signed and retried as described in
+[Payouts and webhooks](payouts-and-webhooks.md#payoutconfirmed-webhook).
+
+| Event | `data` | Sent when |
+| --- | --- | --- |
+| `instance.updated` | `{}` | Settings, branding or a provider connection changed |
+| `program.updated` | `{ program_id }` | A program was created, edited, archived or ended |
+| `partner.updated` | `{ partner_id, program_id }` | A membership was created, approved, rejected, suspended, renamed, left or deleted |
+| `payout.confirmed` | the payout | A payout was marked paid |
+
+Change events carry ids only. Fetch the current state from the API, so a late or repeated event
+does no harm.
+
+## Single sign-on (OIDC)
+
+```sh
+OIDC_ISSUER=https://id.example.com        # discovery at <issuer>/.well-known/openid-configuration
+OIDC_CLIENT_ID=…
+OIDC_CLIENT_SECRET=…
+OIDC_LABEL="Example Directory"            # the sign-in button: "Continue with Example Directory"
+# OIDC_ALLOW_STAFF=true                   # let the owner and admins use it too
+```
+
+Register `<APP_URL>/api/auth/callback/oidc` as the redirect URI. The provider must sign its ID
+tokens: discovery has to publish the issuer and its keys.
+
+- A new person gets a partner account. An existing account is linked only by an email the
+  provider says it verified.
+- The owner and admins cannot sign in through the provider unless `OIDC_ALLOW_STAFF=true`.
+  Whoever runs the provider could otherwise claim a team member's email.
+- `/login?provider=oidc&next=/portal` starts the provider's sign-in at once. A partner directory
+  can link straight into an instance's portal this way.
+
+## Portal directory link
+
+`PORTAL_DISCOVER_URL` adds a "Browse other partner programs" link to the partner portal, for
+example to a directory the instance is listed in. A program's **Listed** setting marks it as
+meant for such directories. The flag reaches readers as `listed` in `GET /programs`.

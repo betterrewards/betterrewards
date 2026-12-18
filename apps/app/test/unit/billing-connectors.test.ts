@@ -1,4 +1,4 @@
-import { billingProviderSchema } from "@betterrewards/protocol";
+import { billingProviderSchema } from "../../src/lib/provider-ids";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import { createTestDatabase } from "../helpers/test-db";
@@ -70,7 +70,7 @@ describe("billing connector registry", () => {
       connector.sync ? [connector.sync.queue] : [],
     );
     expect(syncQueues).toEqual(["app-store-sync", "google-play-sync"]);
-    const schedules = jobSchedules(scheduleEnvSchema.parse({}), { appUrl: undefined });
+    const schedules = jobSchedules(scheduleEnvSchema.parse({}));
     const handlers = createJobHandlers({} as JobDeps);
     for (const queue of syncQueues) {
       expect(schedules.find((schedule) => schedule.queue === queue)?.cron).toBeTruthy();

@@ -76,7 +76,6 @@ describe("display currency", () => {
   const jobDeps = (): JobDeps => ({
     db,
     promotionCodes: null,
-    network: null,
     mailer: null,
     appUrl: null,
     jobs,

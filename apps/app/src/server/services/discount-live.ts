@@ -6,7 +6,7 @@ import { programStoreOffers } from "../db/schema/index";
  * A program's customer discount is only promised to partners and their audience once something
  * can actually give it: a Stripe coupon, a store offer the instance created (App Store / Google
  * Play), or an offer id the owner entered for their own paywall. Until then join pages, the
- * directory, emails and the network listing show no discount, so nobody is promised one that
+ * directory, emails and the Admin API show no discount, so nobody is promised one that
  * checkout does not honour.
  */
 type DiscountProgram = {

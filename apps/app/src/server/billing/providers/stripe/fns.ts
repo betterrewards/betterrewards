@@ -7,7 +7,7 @@ import {
   testConnectionAction,
 } from "../../../provider-actions";
 import { ServiceError } from "../../../services/errors";
-import { enqueueNetworkSync } from "../../../services/network";
+import { announceInstanceChange } from "../../../services/change-events";
 import { importCatalog } from "./catalog";
 import { getStripe, invalidateStripe } from "./clients";
 import { stripeConnector } from "./connector";
@@ -43,7 +43,7 @@ export const saveStripeWebhookSecretFn = createServerFn({ method: "POST" })
         { db: ctx.db, env: ctx.env },
         { secret: data.secret, actorUserId: owner.id },
       );
-      await enqueueNetworkSync(ctx.db, ctx.jobs);
+      await announceInstanceChange(ctx.db, ctx.jobs);
     } finally {
       invalidateStripe();
     }

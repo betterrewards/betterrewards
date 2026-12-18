@@ -3,7 +3,7 @@ import { getContext } from "~/server/context";
 import { errorResponse } from "~/server/http";
 import { getBrandLogo } from "~/server/services/branding";
 
-// Publicly serves the uploaded brand logo for the app, join page, emails, and network directory.
+// Publicly serves the uploaded brand logo for the app, join page, emails and partner directories.
 export const Route = createFileRoute("/api/brand/logo")({
   server: {
     handlers: {

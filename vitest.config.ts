@@ -42,7 +42,7 @@ export default defineConfig({
         "apps/worker/src/index.ts",
       ],
       // Baselines on this denominator (logic + components): lines 64.55, statements
-      // 62.83, branches 55.59, functions 54.0; packages/core 100% lines, protocol 98.7%,
+      // 62.83, branches 55.59, functions 54.0; packages/core 100% lines,
       // plugins/billing 91.3%, server/services 83.8%, server/billing 74.5%, components
       // 9.7% (interactive logic only; pages are covered by e2e/app). Global and per-area
       // thresholds sit just below those numbers so coverage can only ratchet up;
@@ -54,7 +54,6 @@ export default defineConfig({
         functions: 52,
         "apps/app/src/components/**": { lines: 8, branches: 5 },
         "packages/core/**": { lines: 95, branches: 90, statements: 95, functions: 95 },
-        "packages/protocol/**": { lines: 90, branches: 75 },
         "packages/sdk/**": { lines: 90 },
         "plugins/billing/**": { lines: 85, branches: 70 },
         "plugins/clients/**": { lines: 80, branches: 70 },

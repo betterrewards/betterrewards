@@ -17,10 +17,12 @@ import {
   referralCodes,
   settings,
   users,
+  type PartnerSourceAttribute,
 } from "../db/schema/index";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { normalizeCode } from "../tracking/clicks";
 import { recordAudit } from "./audit";
+import { emitChange, partnerChanged } from "./change-events";
 import { partnerAgreement } from "./branding";
 import { isCodeAvailable } from "./codes";
 import { notFound, ServiceError } from "./errors";
@@ -188,27 +190,53 @@ export async function ensurePromotionCode(
   return { code: promo.code };
 }
 
-/** Partner sign-up from the public join page (the user is already signed in). */
+/** Where an application came from when it did not come from the join page. */
+export type ApplicationSource = {
+  source: string;
+  sourceRef: string;
+  attributes: PartnerSourceAttribute[];
+};
+
+/**
+ * Partner sign-up: from the public join page (the user is signed in), or from an application
+ * the Admin API received (`source`; the applicant may not have an account yet).
+ */
 export async function applyToProgram(
   db: Database,
   promotions: PromotionCodeIssuer | null,
   input: {
-    userId: string;
+    userId: string | null;
     email: string;
-    programSlug: string;
+    program: { slug: string } | { id: string };
     name: string;
     note: string | null;
     /** The code the partner would like; checked for availability. */
     customCode?: string | null;
     /** Required when the owner has a partner agreement. */
     acceptedTerms?: boolean;
+    source?: ApplicationSource;
   },
   now = new Date(),
 ): Promise<PartnerRow> {
-  const [program] = await db.select().from(programs).where(eq(programs.slug, input.programSlug));
+  const [program] = await db
+    .select()
+    .from(programs)
+    .where(
+      "slug" in input.program
+        ? eq(programs.slug, input.program.slug)
+        : eq(programs.id, input.program.id),
+    );
   if (!program || !isProgramOpen({ status: program.status, endsAt: program.endsAt }, now)) {
     throw notFound("Program");
   }
+  const email = input.email.toLowerCase();
+  const sourceColumns = input.source
+    ? {
+        source: input.source.source,
+        sourceRef: input.source.sourceRef,
+        sourceAttributes: input.source.attributes,
+      }
+    : {};
 
   // One membership per program; the same account may join several programs.
   const [existing] = await db
@@ -217,11 +245,13 @@ export async function applyToProgram(
     .where(
       and(
         eq(partners.programId, program.id),
-        sql`(${partners.userId} = ${input.userId} or lower(${partners.email}) = ${input.email.toLowerCase()})`,
+        input.userId
+          ? sql`(${partners.userId} = ${input.userId} or lower(${partners.email}) = ${email})`
+          : sql`lower(${partners.email}) = ${email}`,
       ),
     );
   if (existing && !existing.leftAt && existing.status !== "rejected") {
-    if (!existing.userId) {
+    if (!existing.userId && input.userId) {
       await db.update(partners).set({ userId: input.userId }).where(eq(partners.id, existing.id));
     }
     return existing;
@@ -253,6 +283,7 @@ export async function applyToProgram(
         requestedCode: customCode,
         statusChangedAt: now,
         ...terms,
+        ...sourceColumns,
       })
       .where(eq(partners.id, existing.id))
       .returning();
@@ -262,8 +293,9 @@ export async function applyToProgram(
       actorUserId: input.userId,
       subjectType: "partner",
       subjectId: rejoined.id,
-      data: { status },
+      data: { status, ...(input.source ? { source: input.source.source } : {}) },
     });
+    await emitChange(db, partnerChanged(rejoined), now);
     if (status === "approved") {
       await ensureReferralCode(db, rejoined);
       await reopenPartnerCodes(db, promotions, rejoined.id, now);
@@ -282,11 +314,12 @@ export async function applyToProgram(
           programId: program.id,
           status,
           name: input.name,
-          email: input.email.toLowerCase(),
+          email,
           applicationNote: input.note,
           requestedCode: customCode,
           statusChangedAt: new Date(),
           ...terms,
+          ...sourceColumns,
         })
         .returning();
       if (!created) throw new Error("Partner insert returned nothing");
@@ -296,8 +329,9 @@ export async function applyToProgram(
         actorUserId: input.userId,
         subjectType: "partner",
         subjectId: created.id,
-        data: { status },
+        data: { status, ...(input.source ? { source: input.source.source } : {}) },
       });
+      await emitChange(tx, partnerChanged(created), now);
       return created;
     });
   } catch (error) {
@@ -359,6 +393,7 @@ export async function createPartner(
         subjectType: "partner",
         subjectId: id,
       });
+      await emitChange(tx, partnerChanged({ id, programId: input.programId }), now);
     });
   } catch (error) {
     if (pgErrorCode(error) === UNIQUE_VIOLATION) {
@@ -424,6 +459,7 @@ export async function setPartnerStatus(
       subjectId: partnerId,
       data: { from: partner.status },
     });
+    await emitChange(tx, partnerChanged(partner), now);
   });
 
   if (status === "approved") {

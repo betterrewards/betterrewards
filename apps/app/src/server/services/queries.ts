@@ -1,6 +1,6 @@
 import { liveDiscountProgramIds } from "./discount-live";
 import { nextPayoutDate } from "@betterrewards/core";
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../lib/provider-ids";
 import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import { keyedRequestSlot, oncePerRequest, oncePerRequestFor, requestSlot } from "../request-cache";
@@ -8,7 +8,6 @@ import type { Database } from "../db/index";
 import {
   commissionEntries,
   commissionEntryItems,
-  networkApplications,
   partnerOverrides,
   partnerProfiles,
   partnerProofFiles,
@@ -187,18 +186,6 @@ export function countUnpaidPayouts(db: Database) {
   return db.$count(payouts, eq(payouts.status, "pending"));
 }
 
-/**
- * Applications from the network, decided under Admin → Network. They have no partner row yet.
- * Once per GET request: the admin menu and the overview show them.
- */
-export function countPendingNetworkApplications(db: Database) {
-  return oncePerRequest(pendingApplicationsSlot, () =>
-    db.$count(networkApplications, eq(networkApplications.status, "pending")),
-  );
-}
-
-const pendingApplicationsSlot = requestSlot<number>();
-
 export async function adminOverview(db: Database, now: Date, report?: ReportCurrency) {
   const since = new Date(now.getTime() - 29 * DAY);
   const previousSince = new Date(now.getTime() - 59 * DAY);
@@ -217,7 +204,6 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     activePrograms,
     config,
     salesCount,
-    pendingNetworkApplications,
     reportCurrency,
     busiest,
   ] = await Promise.all([
@@ -264,7 +250,7 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
         couponId: programs.couponId,
         appStoreOfferId: programs.appStoreOfferId,
         googlePlayOfferId: programs.googlePlayOfferId,
-        networkListed: programs.networkListed,
+        listed: programs.listed,
       })
       .from(programs)
       .where(eq(programs.status, "active"))
@@ -279,7 +265,6 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
         notFullyReversed,
       ),
     ),
-    countPendingNetworkApplications(db),
     report ?? readReportCurrency(db, { now }),
     topPartners(db, { from: since, now }, 5),
   ]);
@@ -314,7 +299,6 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     newReferrals,
     joinedPartners,
     pendingPartners: partnerCounts.pending,
-    pendingNetworkApplications,
     applications,
     /** Partners with clicks or customers in the period, busiest first. */
     topPartners: busiest.map(withReportTotal(reportCurrency)),
@@ -356,6 +340,7 @@ export async function listPartners(
       status: partners.status,
       externalId: partners.externalId,
       requestedCode: partners.requestedCode,
+      source: partners.source,
       leftAt: partners.leftAt,
       programId: partners.programId,
       programName: programs.name,

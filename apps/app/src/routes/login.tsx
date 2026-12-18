@@ -14,26 +14,26 @@ import { safeNextPath } from "~/lib/safe-redirect";
 import { getLoginOptions, getViewer } from "~/server/fns/session";
 
 const noLinkSubscription = () => () => {};
-const readLinkError = () => new URLSearchParams(window.location.search).has("error");
+/** Back from a failed sign-in: "sso" from the OIDC provider, anything else from an email link. */
+const readLinkError = () => {
+  const error = new URLSearchParams(window.location.search).get("error");
+  return error === null ? null : error === "sso" ? "sso" : "link";
+};
 
 export const Route = createFileRoute("/login")({
   validateSearch: z.object({
     // A malformed link falls back to a plain sign-in instead of an error page.
     next: z.string().startsWith("/").optional().catch(undefined),
-    /** Prefilled after a network partner shared their details (see /api/network/consent). */
+    /** Prefills the address, e.g. from a link in an email sent to it. */
     email: z.email().optional().catch(undefined),
-    // The router decodes `linked=1` as a number. A stale value must not break the sign-in page.
-    linked: z
-      .union([z.literal(1), z.literal("1")])
-      .optional()
-      .catch(undefined),
+    /** Starts the OIDC sign-in at once, for a link from the provider's own site. */
+    provider: z.literal("oidc").optional().catch(undefined),
   }),
   beforeLoad: async ({ search }) => {
     const viewer = await getViewer();
     if (!viewer) return;
-    // A link meant for another account (or freshly linked via network consent) must still allow switching.
+    // A link meant for another account must still allow switching.
     if (search.email && search.email.toLowerCase() !== viewer.email.toLowerCase()) return;
-    if (search.linked) return;
     throw redirect({ href: safeNextPath(search.next) });
   },
   loader: () => getLoginOptions(),
@@ -52,12 +52,21 @@ function readLastMethod(): string | null {
   }
 }
 
-function rememberMethod(method: "google" | "email") {
+function rememberMethod(method: "google" | "oidc" | "email") {
   try {
     window.localStorage.setItem(LAST_METHOD_KEY, method);
   } catch {
     // Private windows may refuse storage; the badge is only a convenience.
   }
+}
+
+function startOidcSignIn(callbackURL: string) {
+  rememberMethod("oidc");
+  void authClient.signIn.social({
+    provider: "oidc",
+    callbackURL,
+    errorCallbackURL: "/login?error=sso",
+  });
 }
 
 function GoogleMark() {
@@ -88,7 +97,7 @@ function LoginPage() {
   const options = Route.useLoaderData();
   // Nobody owns this instance yet: whoever reads this page is setting it up, not a partner.
   const setup = options.owner !== "present";
-  const { next, email: suggestedEmail, linked } = Route.useSearch();
+  const { next, email: suggestedEmail, provider } = Route.useSearch();
   const brand = useBrand();
   // Sign-in is client-wired (magic link / social): until hydration the buttons must not
   // submit natively, which would reload the page and silently send no email.
@@ -101,10 +110,19 @@ function LoginPage() {
   const LINK_ERROR = t("linkExpired");
   // Back from an expired or already used sign-in link (better-auth adds ?error=…): say so,
   // instead of showing the same form again as if nothing happened.
-  const linkError = useSyncExternalStore(noLinkSubscription, readLinkError, () => false);
-  const shownError = error ?? (linkError && state === "idle" ? LINK_ERROR : null);
+  const linkError = useSyncExternalStore(noLinkSubscription, readLinkError, () => null);
+  const shownError =
+    error ??
+    (linkError && state === "idle" ? (linkError === "sso" ? t("ssoFailed") : LINK_ERROR) : null);
   // Only same-app relative paths; blocks "//host", "/\host", and control characters.
   const callbackURL = safeNextPath(next);
+  const oidcLabel = options.oidc;
+  const autoOidc = provider === "oidc" && oidcLabel !== null && linkError === null;
+
+  useEffect(() => {
+    // A link that asks for the OIDC provider goes there once the page can run it.
+    if (autoOidc && hydrated) startOidcSignIn(callbackURL);
+  }, [autoOidc, hydrated, callbackURL]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return undefined;
@@ -211,9 +229,6 @@ function LoginPage() {
                 </code>
               </p>
             ) : null}
-            {linked ? (
-              <p className="m-0 rounded-2xl border bg-card p-4 text-sm">{t("linked")}</p>
-            ) : null}
             {state === "sent" ? (
               <div className="flex flex-col gap-4 rounded-[20px] border bg-card p-6">
                 <div className="flex items-start gap-3">
@@ -255,31 +270,48 @@ function LoginPage() {
               </div>
             ) : (
               <>
+                {oidcLabel ? (
+                  <button
+                    type="button"
+                    disabled={!hydrated || autoOidc}
+                    className="relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground bg-card text-base font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                    onClick={() => startOidcSignIn(callbackURL)}
+                  >
+                    {autoOidc
+                      ? t("oidcRedirecting", { provider: oidcLabel })
+                      : t("oidc", { provider: oidcLabel })}
+                    {lastMethod === "oidc" ? (
+                      <span className="absolute -top-2.5 right-5 rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-foreground uppercase">
+                        {t("lastUsed")}
+                      </span>
+                    ) : null}
+                  </button>
+                ) : null}
                 {options.google ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={!hydrated}
-                      className="relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground bg-card text-base font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
-                      onClick={() => {
-                        rememberMethod("google");
-                        void authClient.signIn.social({ provider: "google", callbackURL });
-                      }}
-                    >
-                      <GoogleMark />
-                      {t("google")}
-                      {lastMethod === "google" ? (
-                        <span className="absolute -top-2.5 right-5 rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-foreground uppercase">
-                          {t("lastUsed")}
-                        </span>
-                      ) : null}
-                    </button>
-                    <div className="flex items-center gap-4 text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-                      <span className="h-px flex-1 bg-border" />
-                      {t("orEmail")}
-                      <span className="h-px flex-1 bg-border" />
-                    </div>
-                  </>
+                  <button
+                    type="button"
+                    disabled={!hydrated}
+                    className="relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground bg-card text-base font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                    onClick={() => {
+                      rememberMethod("google");
+                      void authClient.signIn.social({ provider: "google", callbackURL });
+                    }}
+                  >
+                    <GoogleMark />
+                    {t("google")}
+                    {lastMethod === "google" ? (
+                      <span className="absolute -top-2.5 right-5 rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-foreground uppercase">
+                        {t("lastUsed")}
+                      </span>
+                    ) : null}
+                  </button>
+                ) : null}
+                {options.google || oidcLabel ? (
+                  <div className="flex items-center gap-4 text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                    <span className="h-px flex-1 bg-border" />
+                    {t("orEmail")}
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
                 ) : null}
                 <form
                   noValidate

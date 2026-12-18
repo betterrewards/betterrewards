@@ -21,9 +21,10 @@ export const RATE_LIMITS = {
   accountDelete: { name: "account-delete", limit: 5, windowSeconds: 3600 },
   partnerInvite: { name: "partner-invite", limit: 20, windowSeconds: 3600 },
   testWebhook: { name: "test-webhook", limit: 30, windowSeconds: 600 },
-  networkConsent: { name: "network-consent", limit: 30, windowSeconds: 600 },
-  networkSso: { name: "network-sso", limit: 30, windowSeconds: 600 },
-  networkQuery: { name: "network-query", limit: 120, windowSeconds: 60 },
+  /** Per Admin API token: generous for syncing readers, bounded for a leaked token. */
+  adminApi: { name: "admin-api", limit: 600, windowSeconds: 60 },
+  /** Per client IP, failed Admin API sign-ins: turns away a client trying tokens. */
+  adminApiAuth: { name: "admin-api-auth", limit: 120, windowSeconds: 60 },
   /** Per recipient (hashed address): stops anyone flooding an inbox with sign-in links. */
   magicLinkEmail: { name: "magic-link-email", limit: 5, windowSeconds: 3600 },
 } satisfies Record<string, RateLimitRule>;

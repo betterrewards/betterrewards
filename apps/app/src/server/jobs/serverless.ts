@@ -42,7 +42,6 @@ export async function workQueues(options: {
         authSecret: ctx.env.AUTH_SECRET,
         fetch: platformFetch,
         now: () => new Date(),
-        network: ctx.network,
         mailer: ctx.mailer,
         appUrl: options.appUrl ?? ctx.env.APP_URL,
         env: ctx.env,
@@ -154,7 +153,7 @@ export function ensureInlineTickScheduler(): void {
       await ensureDatabaseReady(ctx.db, ctx.env.DATABASE_URL);
       await runScheduledTick({
         now: new Date(),
-        schedules: tickSchedules(ctx.env),
+        schedules: tickSchedules(),
         budgetMs: INLINE_TICK_BUDGET_MS,
       });
     } catch (error) {
@@ -164,7 +163,7 @@ export function ensureInlineTickScheduler(): void {
     }
   };
   const scheduleNext = () => {
-    const schedules = tickSchedules(getContext().env);
+    const schedules = tickSchedules();
     const delay = msUntilNextScheduledTick(schedules);
     inlineSchedulerTimer = setTimeout(() => {
       void runTickSafely();

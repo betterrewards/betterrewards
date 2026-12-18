@@ -1,5 +1,5 @@
 import { createId, isProgramOpen } from "@betterrewards/core";
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../lib/provider-ids";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {

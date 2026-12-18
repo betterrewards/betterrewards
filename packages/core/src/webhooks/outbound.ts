@@ -9,7 +9,20 @@ export const WEBHOOK_MAX_ATTEMPTS = 24;
 const FIRST_RETRY_SECONDS = 30;
 const MAX_RETRY_SECONDS = 6 * 60 * 60;
 
-export type OutboundEventType = "payout.confirmed";
+export type OutboundEventType =
+  | "payout.confirmed"
+  | "instance.updated"
+  | "program.updated"
+  | "partner.updated";
+
+/**
+ * Change notices for readers of the Admin API: they carry ids only, and the reader fetches the
+ * current state. `instance.updated`: the product, branding or a provider connection changed.
+ */
+export type ChangeEvent =
+  | { type: "instance.updated"; data: Record<string, never> }
+  | { type: "program.updated"; data: { program_id: string } }
+  | { type: "partner.updated"; data: { partner_id: string; program_id: string } };
 
 export type PayoutConfirmedEvent = {
   id: string;

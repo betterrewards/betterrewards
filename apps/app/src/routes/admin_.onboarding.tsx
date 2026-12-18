@@ -1,5 +1,5 @@
 import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../lib/provider-ids";
 import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -8,7 +8,6 @@ import {
   Circle,
   CreditCard,
   ExternalLink,
-  Globe,
   Smartphone,
   Sparkles,
 } from "lucide-react";
@@ -1589,23 +1588,6 @@ const result = await applyCode(code, { userId });`}
                   </Button>
                 </div>
               </form>
-            ) : null}
-
-            {data.network ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-secondary/50 p-4">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-sm font-semibold">
-                    <Globe className="size-4" aria-hidden />
-                    {t("launch.networkTitle")}
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {t("launch.networkHint", { url: data.network.networkUrl })}
-                  </p>
-                </div>
-                <Button asChild size="sm" variant="outline">
-                  <a href="/api/network/oauth/start">{t("launch.networkCta")}</a>
-                </Button>
-              </div>
             ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">

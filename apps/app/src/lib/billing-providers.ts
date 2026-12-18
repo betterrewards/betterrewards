@@ -1,8 +1,4 @@
-import {
-  type BillingPlatform,
-  type BillingProvider,
-  billingProviderSchema,
-} from "@betterrewards/protocol";
+import { type BillingPlatform, type BillingProvider, billingProviderSchema } from "./provider-ids";
 import { DOCS } from "./docs";
 
 /**

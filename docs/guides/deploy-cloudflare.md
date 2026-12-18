@@ -16,8 +16,7 @@ use the same Postgres schema, so you can move between them with `pg_dump` and `p
 Jobs use the same pg-boss queues, handlers, schedules (`*_CRON`) and retries in both. All default
 schedules align to the 6-hour UTC grid (`00:00, 06:00, 12:00, 18:00`) to match the 6-hourly trigger
 and let Neon scale to zero between ticks; request-triggered jobs (Stripe events, notifications,
-initial outbound webhook deliveries, outbound network updates) still run immediately after the
-response.
+initial outbound webhook deliveries) still run immediately after the response.
 
 ## One click
 
@@ -158,7 +157,7 @@ them as secrets instead, set the same variables as in `.env.example`: for exampl
 `CREEM_API_KEY`, `DODO_API_KEY` and their `…_WEBHOOK_SECRET`), `APP_STORE_PRIVATE_KEY`,
 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, `REVENUECAT_WEBHOOK_SECRET`, `PAYPAL_CLIENT_SECRET`,
 `WISE_API_TOKEN` and `WISE_SCA_PRIVATE_KEY` as secrets, their ids and modes as variables. The same
-goes for `GOOGLE_CLIENT_SECRET` and `NETWORK_PRIVATE_KEY` if you use them.
+goes for `GOOGLE_CLIENT_SECRET`, `OIDC_CLIENT_SECRET` and `ADMIN_API_TOKEN` if you use them.
 
 Keep `AUTH_SECRET` safe and stable: changing it signs everyone out and makes stored payout
 details and Stripe credentials unreadable.

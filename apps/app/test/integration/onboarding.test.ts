@@ -470,7 +470,7 @@ describe("product and partner onboarding flows", () => {
     await applyToProgram(db, null, {
       userId: "usr_creator",
       email: "creator@example.com",
-      programSlug,
+      program: { slug: programSlug },
       name: "Creator Jane",
       note: "Planning a dedicated review video",
     });
@@ -580,7 +580,7 @@ describe("product and partner onboarding flows", () => {
     const membership = await applyToProgram(db, null, {
       userId: "usr_earner",
       email: "earner@example.com",
-      programSlug,
+      program: { slug: programSlug },
       name: "Alex Tech",
       note: "Featured in Friday newsletter",
       customCode: "ALEX20",
@@ -726,7 +726,7 @@ describe("product and partner onboarding flows", () => {
     const autoMember = await applyToProgram(db, null, {
       userId: "usr_auto",
       email: "auto@example.com",
-      programSlug,
+      program: { slug: programSlug },
       name: "Auto Creator",
       note: null,
       customCode: "AUTO20",
@@ -794,7 +794,7 @@ describe("product and partner onboarding flows", () => {
     const member = await applyToProgram(db, null, {
       userId: "usr_joiner",
       email: "joiner@example.com",
-      programSlug,
+      program: { slug: programSlug },
       name: "Sam Builds",
       note: null,
     });

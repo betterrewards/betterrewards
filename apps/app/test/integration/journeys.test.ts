@@ -200,7 +200,7 @@ describe("partner and owner journeys", () => {
     const input = {
       userId: "usr_terms",
       email: "terms@example.com",
-      programSlug: program?.slug ?? "",
+      program: { slug: program?.slug ?? "" },
       name: "Terms",
       note: null,
     };
@@ -443,7 +443,7 @@ describe("partner and owner journeys", () => {
     const back = await applyToProgram(db, null, {
       userId: "usr_leaver",
       email: "leaver@example.com",
-      programSlug: program?.slug ?? "",
+      program: { slug: program?.slug ?? "" },
       name: "Leaver",
       note: null,
     });

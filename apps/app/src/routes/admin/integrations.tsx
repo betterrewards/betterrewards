@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../lib/provider-ids";
 import { ArrowRight } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { PageHeader } from "~/components/kit";

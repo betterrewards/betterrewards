@@ -61,7 +61,7 @@ describe("walkthrough fixes", () => {
     await applyToProgram(db, null, {
       userId: "usr_deer",
       email: "deer@creator.example",
-      programSlug: "creators",
+      program: { slug: "creators" },
       name: "小鹿",
       note: null,
     });

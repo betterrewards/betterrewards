@@ -89,9 +89,9 @@ const securityHeaders = createMiddleware().server(async ({ next }) => {
 });
 
 // Public cross-origin endpoints (billing webhooks for every registered billing provider,
-// the tracking snippet, network SSO form POST, bearer-authenticated cron) authenticate by
+// the tracking snippet, the bearer-authenticated cron and Admin API) authenticate by
 // signature/token or are anonymous by design; everything else must be same-origin.
-const PUBLIC_PREFIXES = ["/api/webhooks/", "/api/track/", "/api/network/sso", "/api/cron/"];
+const PUBLIC_PREFIXES = ["/api/webhooks/", "/api/track/", "/api/cron/", "/api/v1/"];
 
 export const startInstance = createStart(() => ({
   requestMiddleware: [

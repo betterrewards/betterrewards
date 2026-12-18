@@ -184,7 +184,7 @@ docker compose --profile https up -d
 | [Mobile apps](https://betterrewards.network/docs/integrate-expo) | Expo, App Store, Google Play and RevenueCat |
 | [Deploy on Vercel](docs/guides/deploy-vercel.md) | the button, or by hand; what Hobby and Pro change |
 | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) | the button, or by hand; Hyperdrive and Email Service |
-| [Network](docs/guides/network.md) | the optional listing on betterrewards.network (off by default) |
+| [Admin API](docs/guides/admin-api.md) | tokens, the `/api/v1` endpoints, change webhooks, partner applications, OIDC sign-in |
 | [Architecture](docs/ARCHITECTURE.md) | how the pieces fit, and [the decisions behind them](docs/decisions/README.md) |
 
 ## Development
@@ -220,7 +220,6 @@ How each test layer works, and the sandbox runs against every provider, is in
 | `packages/sdk` | Shared attribution constants: cookie and parameter names, the click id format |
 | `plugins/clients` | The browser snippet (`/v1/br.js`, about 3 KB gzipped) and the Expo SDK |
 | `plugins/billing` | One package per provider. App Store, Google Play and RevenueCat: verifying purchases and normalizing events; Paddle, Polar, Creem and Dodo Payments: webhook signatures, payload types and the checkout referral fields; Standard Webhooks verification; Stripe: the reference for the customer's side (not published) |
-| `packages/protocol` | Wire types and signing for the optional network connection (off by default) |
 | `e2e/` | Playwright suites against the Docker image: the merge-gate app suite, and sandbox runs for each billing provider and payout rail |
 | `docs/` | Architecture, guides, product docs, decisions |
 

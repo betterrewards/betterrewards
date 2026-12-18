@@ -1,4 +1,4 @@
-import type { BillingPlatform } from "@betterrewards/protocol";
+import type { BillingPlatform } from "../lib/provider-ids";
 import { AlertTriangle, Check, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useTranslations } from "use-intl";

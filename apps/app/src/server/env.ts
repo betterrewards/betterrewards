@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { API_SCOPES, type ApiScope, isApiScope } from "./api/scopes";
 import { providerEnvShape } from "./provider-env";
 import { currentScope } from "./runtime";
 
@@ -23,31 +24,6 @@ const hostname = z
   .trim()
   .toLowerCase()
   .regex(/^[a-z0-9.-]+(:\d+)?$/, "must be a bare hostname (optionally with :port), no scheme");
-
-/** Official betterrewards network origin. Production instances can only connect here. */
-export const DEFAULT_NETWORK_URL = "https://app.betterrewards.network";
-
-const LOCAL_NETWORK_HOSTS = new Set([
-  "localhost",
-  "127.0.0.1",
-  "::1",
-  "[::1]",
-  "host.docker.internal",
-]);
-
-/**
- * Only the official network origin is allowed in production. Loopback / container hosts are
- * permitted strictly for local development and automated end-to-end tests.
- */
-export function isAllowedNetworkUrl(raw: string): boolean {
-  try {
-    const parsed = new URL(raw);
-    if (parsed.origin === DEFAULT_NETWORK_URL) return true;
-    return LOCAL_NETWORK_HOSTS.has(parsed.hostname.toLowerCase());
-  } catch {
-    return false;
-  }
-}
 
 export const envSchema = z
   .object({
@@ -93,47 +69,52 @@ export const envSchema = z
     /** Sender, e.g. "Rewards <rewards@example.com>". */
     EMAIL_FROM: z.string().trim().min(3),
     /**
-     * Internal local-dev / automated E2E override only (localhost, 127.0.0.1, ::1, or
-     * host.docker.internal). Production instances always connect to https://app.betterrewards.network.
+     * An Admin API token given by whoever runs the instance (a hosting provider, automation),
+     * next to the tokens the owner creates under Settings → API. At least 32 characters.
      */
-    NETWORK_URL: z
+    ADMIN_API_TOKEN: z
+      .string()
+      .trim()
+      .min(32, "use at least 32 random characters")
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+    /** ADMIN_API_TOKEN's scopes, comma-separated (see server/api/scopes.ts). Unset = all. */
+    ADMIN_API_TOKEN_SCOPES: z
+      .string()
+      .optional()
+      .transform((value, ctx): ApiScope[] => {
+        const names = (value ?? "")
+          .split(",")
+          .map((name) => name.trim())
+          .filter(Boolean);
+        if (names.length === 0) return [...API_SCOPES];
+        const unknown = names.filter((name) => !isApiScope(name));
+        if (unknown.length > 0) {
+          ctx.addIssue({ code: "custom", message: `unknown scopes: ${unknown.join(", ")}` });
+          return z.NEVER;
+        }
+        return [...new Set(names.filter(isApiScope))];
+      }),
+    /**
+     * Sign-in with an OpenID Connect provider, next to email links and Google: its issuer URL
+     * (discovery at <issuer>/.well-known/openid-configuration), client id and secret.
+     */
+    OIDC_ISSUER: z
       .url()
-      .refine(isAllowedNetworkUrl, {
-        message: `must be ${DEFAULT_NETWORK_URL} (only localhost / host.docker.internal overrides are allowed for local testing)`,
-      })
       .optional()
       .or(z.literal("").transform(() => undefined)),
+    OIDC_CLIENT_ID: optionalString,
+    OIDC_CLIENT_SECRET: optionalString,
+    /** The provider's name on the sign-in button, e.g. "Acme". */
+    OIDC_LABEL: optionalString,
     /**
-     * Optional connection to betterrewards.network (empty = off, default). This instance's
-     * Ed25519 key (PKCS#8, base64url). Generate with `node worker/index.mjs create-network-key`.
-     * Never stored in the database.
+     * Whether owner and admins may sign in through the OIDC provider too. Default false: only
+     * partners can, so a compromised provider cannot reach the admin.
      */
-    NETWORK_PRIVATE_KEY: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9_-]{40,}$/, "PKCS#8 key, base64url")
-      .optional()
-      .or(z.literal("").transform(() => undefined)),
-    /**
-     * A one-time registration code for NETWORK_PRIVATE_KEY: an instance that has never been
-     * connected registers itself with it, with no one pasting the code under Admin → Network.
-     * Ignored once the instance has registered (or was disconnected by its owner).
-     */
-    NETWORK_REGISTRATION_CODE: z
-      .string()
-      .trim()
-      .min(8)
-      .max(64)
-      .optional()
-      .or(z.literal("").transform(() => undefined)),
-    /**
-     * During a key rotation: the old NETWORK_PRIVATE_KEY, so the instance keeps working until
-     * the owner clicks Rotate in Admin → Network. Remove it afterwards.
-     */
-    NETWORK_PREVIOUS_PRIVATE_KEY: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9_-]{40,}$/, "PKCS#8 key, base64url")
+    OIDC_ALLOW_STAFF: booleanString,
+    /** A directory of other partner programs, linked from the partner portal. */
+    PORTAL_DISCOVER_URL: z
+      .url()
       .optional()
       .or(z.literal("").transform(() => undefined)),
     /**
@@ -184,13 +165,23 @@ export const envSchema = z
     message: "required for EMAIL_TRANSPORT=resend",
     path: ["RESEND_API_KEY"],
   })
+  .refine(
+    (env) =>
+      (env.OIDC_ISSUER === undefined) === (env.OIDC_CLIENT_ID === undefined) &&
+      (env.OIDC_CLIENT_ID === undefined) === (env.OIDC_CLIENT_SECRET === undefined),
+    {
+      message: "set OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together, or none",
+      path: ["OIDC_CLIENT_SECRET"],
+    },
+  )
   .refine((env) => (env.SMTP_USER === undefined) === (env.SMTP_PASSWORD === undefined), {
     message: "set both SMTP_USER and SMTP_PASSWORD, or neither",
     path: ["SMTP_PASSWORD"],
   })
-  .transform(({ SMTP_SECURE, ...env }) => ({
+  .transform(({ SMTP_SECURE, OIDC_ALLOW_STAFF, ...env }) => ({
     ...env,
     SMTP_SECURE: SMTP_SECURE ?? env.SMTP_PORT === 465,
+    OIDC_ALLOW_STAFF: OIDC_ALLOW_STAFF ?? false,
   }));
 
 export type Env = z.infer<typeof envSchema>;

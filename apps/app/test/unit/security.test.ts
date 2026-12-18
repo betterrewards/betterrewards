@@ -3,7 +3,6 @@ import { safeNextPath } from "~/lib/safe-redirect";
 import { constantTimeEqual, sealSecret, unsealSecret } from "~/server/crypto";
 import { BodyTooLargeError, readBodyBytes, readBodyText, readJson } from "~/server/http";
 import { securityHeaderDefaults, withSecurityHeaders } from "~/server/security-headers";
-import { decryptNetworkSecret, encryptNetworkSecret } from "~/server/services/network";
 import { decryptPayeeDetails, encryptPayeeDetails } from "~/server/services/payees";
 import {
   assertSafeOutboundUrl,
@@ -168,7 +167,7 @@ describe("crypto rotation and constant-time equality", () => {
   const OLD_SECRET = "a".repeat(32);
   const NEW_SECRET = "b".repeat(32);
 
-  it("decrypts secrets sealed under PREVIOUS_AUTH_SECRET across providers, payees, and network", () => {
+  it("decrypts secrets sealed under PREVIOUS_AUTH_SECRET across providers and payees", () => {
     const sealed = sealSecret(OLD_SECRET, "test:purpose", "sensitive");
     expect(unsealSecret([NEW_SECRET, OLD_SECRET], "test:purpose", sealed)).toBe("sensitive");
     expect(unsealSecret([NEW_SECRET], "test:purpose", sealed)).toBeNull();
@@ -184,9 +183,6 @@ describe("crypto rotation and constant-time equality", () => {
 
     const payeeSealed = encryptPayeeDetails(OLD_SECRET, "alice@paypal.example");
     expect(decryptPayeeDetails([NEW_SECRET, OLD_SECRET], payeeSealed)).toBe("alice@paypal.example");
-
-    const netSealed = encryptNetworkSecret(OLD_SECRET, "ed25519-key-material");
-    expect(decryptNetworkSecret([NEW_SECRET, OLD_SECRET], netSealed)).toBe("ed25519-key-material");
   });
 
   it("compares strings in constant time", () => {

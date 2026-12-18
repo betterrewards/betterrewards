@@ -52,8 +52,6 @@ export const TICK_QUEUE_ORDER: readonly QueueName[] = [
   QUEUES.exchangeRates,
   QUEUES.storeInfoSync,
   QUEUES.maintenance,
-  QUEUES.networkSync,
-  QUEUES.networkReport,
 ];
 
 export type TickOptions = {

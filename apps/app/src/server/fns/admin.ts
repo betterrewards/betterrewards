@@ -1,5 +1,5 @@
 import { convertMinorUnits, createId, DISPLAY_CURRENCIES } from "@betterrewards/core";
-import { payoutProviderSchema, upsertProductSchema } from "@betterrewards/protocol";
+import { payoutProviderSchema, productProfileSchema } from "../../lib/provider-ids";
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -31,9 +31,10 @@ import {
   saveShortLinkTemplate,
 } from "../services/link-settings";
 import { brandLogos, settings, users, webhookEndpoints } from "../db/schema/index";
+import { API_SCOPES, apiScopeSchema } from "../api/scopes";
+import { createApiToken, listApiTokens, revokeApiToken } from "../api/tokens";
 import { QUEUES } from "../queue";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
-import { isPublicHttpsUrl } from "../url-safety";
 import {
   programCodeIssues,
   queueProgramEndedEmails,
@@ -48,7 +49,11 @@ import { importStoreCatalog, listStoreProducts } from "../services/store-catalog
 import { enqueueStoreOfferSync, listStoreOffers } from "../services/store-offers";
 import { installCheckCode } from "../services/install";
 import { invitePartners } from "../services/invites";
-import { enqueueNetworkSync } from "../services/network";
+import {
+  announceInstanceChange,
+  announceProgramChange,
+  deliverWebhooksSoon,
+} from "../services/change-events";
 import { notFound } from "@tanstack/react-router";
 import { ServiceError } from "../services/errors";
 import { approveEntryNow, voidEntry } from "../services/ledger";
@@ -77,7 +82,6 @@ import {
   updateProgram,
 } from "../services/programs";
 import {
-  countPendingNetworkApplications,
   getSettings,
   listWebCatalog,
   listEntries,
@@ -87,7 +91,13 @@ import {
   partnerDetail,
   payableSummary,
 } from "../services/queries";
-import { endpointSecret, OUTBOUND_EVENT_TYPES, sendTestWebhook } from "../services/webhooks";
+import {
+  createWebhookEndpoint,
+  endpointSecret,
+  OUTBOUND_EVENT_TYPES,
+  sendTestWebhook,
+  webhookEndpointInputSchema,
+} from "../services/webhooks";
 
 const analyticsQuerySchema = z.object({
   days: z.coerce
@@ -168,15 +178,13 @@ export const getPartners = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     await requireStaff();
     const db = getContext().db;
-    const [partners, programs, networkPending] = await Promise.all([
+    const [partners, programs] = await Promise.all([
       listPartners(db, { status: data.status, programId: data.program, query: data.q }),
       listPrograms(db),
-      countPendingNetworkApplications(db),
     ]);
     return {
       partners,
       programs: programs.map((p) => ({ id: p.id, name: p.name, status: p.status })),
-      networkPending,
     };
   });
 
@@ -234,7 +242,7 @@ export const createPartnerFn = createServerFn({ method: "POST" })
         { singletonKey: `approved:${partnerId}` },
       );
     }
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    await deliverWebhooksSoon(ctx.db, ctx.jobs);
     return partnerId;
   });
 
@@ -285,7 +293,7 @@ export const setPartnerStatusFn = createServerFn({ method: "POST" })
         { singletonKey: `rejected:${data.id}` },
       );
     }
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    await deliverWebhooksSoon(ctx.db, ctx.jobs);
   });
 
 export const setPartnerOverrideFn = createServerFn({ method: "POST" })
@@ -399,7 +407,7 @@ export const createProgramFn = createServerFn({ method: "POST" })
       data,
       user.id,
     );
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    await announceProgramChange(ctx.db, ctx.jobs, programId);
     await enqueueStoreOfferSync(ctx.db, ctx.jobs, programId);
     return programId;
   });
@@ -415,7 +423,7 @@ export const updateProgramFn = createServerFn({ method: "POST" })
     const ctx = getContext();
     const { id: programId, ...input } = data;
     await updateProgram(ctx.db, programId, input, user.id);
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    await announceProgramChange(ctx.db, ctx.jobs, programId);
     await enqueueStoreOfferSync(ctx.db, ctx.jobs, programId);
   });
 
@@ -437,8 +445,10 @@ export const archiveProgramFn = createServerFn({ method: "POST" })
       user.id,
     );
     if (changed && data.archived) await queueProgramEndedEmails(ctx.db, ctx.jobs, data.id);
-    if (changed) await enqueueStoreOfferSync(ctx.db, ctx.jobs, data.id);
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    if (changed) {
+      await enqueueStoreOfferSync(ctx.db, ctx.jobs, data.id);
+      await announceProgramChange(ctx.db, ctx.jobs, data.id);
+    }
   });
 
 // --- Ledger and payouts -------------------------------------------------------------------------
@@ -797,35 +807,11 @@ export const getWebhooks = createServerFn({ method: "GET" }).handler(async () =>
 });
 
 export const createWebhookEndpointFn = createServerFn({ method: "POST" })
-  .validator(
-    z.object({
-      url: z
-        .url()
-        .refine(
-          (url) => isPublicHttpsUrl(url),
-          "Must be a public HTTPS URL (localhost and private addresses are not allowed)",
-        ),
-      description: z.string().trim().max(200).nullable(),
-      eventTypes: z.array(z.enum(["payout.confirmed"])),
-    }),
-  )
+  .validator(webhookEndpointInputSchema)
   .handler(async ({ data }) => {
     const user = await requireOwner();
-    const db = getContext().db;
-    const endpointId = createId("whe");
-    await db.insert(webhookEndpoints).values({
-      id: endpointId,
-      url: data.url,
-      description: data.description,
-      eventTypes: data.eventTypes,
-    });
-    await recordAudit(db, {
-      type: "webhook_endpoint.created",
-      actorUserId: user.id,
-      subjectType: "webhook_endpoint",
-      subjectId: endpointId,
-    });
-    return endpointId;
+    const endpoint = await createWebhookEndpoint(getContext().db, data, { userId: user.id });
+    return endpoint.id;
   });
 
 export const setWebhookEndpointEnabledFn = createServerFn({ method: "POST" })
@@ -864,6 +850,47 @@ export const sendTestWebhookFn = createServerFn({ method: "POST" })
     });
   });
 
+// --- Admin API tokens ---------------------------------------------------------------------------
+
+/** Staff may see the tokens (names and prefixes); only the owner creates or revokes them. */
+export const getApiTokensFn = createServerFn({ method: "GET" }).handler(async () => {
+  await requireStaff();
+  const ctx = getContext();
+  return {
+    tokens: await listApiTokens(ctx.db),
+    scopes: API_SCOPES,
+    /** The operator's token from ADMIN_API_TOKEN, if any: its scopes, never the token. */
+    operatorScopes: ctx.env.ADMIN_API_TOKEN ? ctx.env.ADMIN_API_TOKEN_SCOPES : null,
+  };
+});
+
+export const createApiTokenFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      name: z.string().trim().min(1).max(80),
+      scopes: z.array(apiScopeSchema).min(1),
+      expiresInDays: z.number().int().min(1).max(3650).nullable(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireOwner();
+    return createApiToken(getContext().db, {
+      name: data.name,
+      scopes: data.scopes,
+      expiresAt: data.expiresInDays
+        ? new Date(Date.now() + data.expiresInDays * 24 * 60 * 60 * 1000)
+        : null,
+      actorUserId: user.id,
+    });
+  });
+
+export const revokeApiTokenFn = createServerFn({ method: "POST" })
+  .validator(id)
+  .handler(async ({ data }) => {
+    const user = await requireOwner();
+    await revokeApiToken(getContext().db, data.id, user.id);
+  });
+
 // --- Settings and team --------------------------------------------------------------------------
 
 export const getSettingsFn = createServerFn({ method: "GET" }).handler(async () => {
@@ -874,8 +901,8 @@ export const getSettingsFn = createServerFn({ method: "GET" }).handler(async () 
 export const updateSettingsFn = createServerFn({ method: "POST" })
   .validator(
     z.object({
-      businessName: upsertProductSchema.shape.name,
-      websiteUrl: upsertProductSchema.shape.websiteUrl,
+      businessName: productProfileSchema.shape.name,
+      websiteUrl: productProfileSchema.shape.websiteUrl,
       logoUrl: z
         .url()
         .max(2048)
@@ -884,7 +911,7 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
           "must be http(s)",
         )
         .nullable(),
-      about: upsertProductSchema.shape.about,
+      about: productProfileSchema.shape.about,
       partnerTerms: z.string().trim().max(20_000).nullable(),
       autoApprovePartners: z.boolean(),
       /** Left out, it stays as it is (the setup wizard does not ask). */
@@ -912,7 +939,7 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
     // The first rates come now rather than with the next daily run.
     if (data.displayCurrency) await readDisplayCurrency(ctx.db);
     await recordAudit(ctx.db, { type: "settings.updated", actorUserId: user.id });
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    await announceInstanceChange(ctx.db, ctx.jobs);
     return { ok: true } as const;
   });
 

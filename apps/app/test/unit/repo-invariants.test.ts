@@ -142,6 +142,27 @@ describe("integration boundaries", () => {
   });
 });
 
+describe("instance scope", () => {
+  // A partner network, hosted console or directory reaches an instance only through the generic
+  // Admin API, its webhooks and OIDC sign-in (docs/guides/admin-api.md). Code that talks to one
+  // particular network, or a protocol package for it, does not come back into the instance.
+  it("keeps partner-network code out of the instance", () => {
+    const pattern =
+      /@betterrewards\/protocol|packages\/protocol|\/api\/network\/|(?<![A-Z_])NETWORK_(?:URL|PRIVATE_KEY|REGISTRATION_CODE|SYNC_CRON|REPORT_CRON)|network_connection|networkConnection|network_applications/;
+    const files = [
+      ...walk(join(root, "apps"), (path) => /\.(?:ts|tsx|mjs|json)$/.test(path)),
+      ...walk(join(root, "packages"), (path) => /\.(?:ts|tsx|json)$/.test(path)),
+    ].filter(
+      (file) =>
+        !rel(file).includes("/db/migrations/") &&
+        !rel(file).endsWith("repo-invariants.test.ts") &&
+        !rel(file).endsWith("routeTree.gen.ts"),
+    );
+    const offenders = files.filter((file) => pattern.test(read(file))).map(rel);
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe("generated files", () => {
   it("keeps the TanStack route tree generated, not hand-written", () => {
     const path = join(root, "apps/app/src/routeTree.gen.ts");
@@ -252,15 +273,10 @@ describe("serverless safety", () => {
       ["apps/app/src/server/cloudflare.ts:configCache", "keyed by every binding and the address"],
       ["apps/app/src/server/cloudflare.ts:rememberedAppUrls", "keyed by database"],
       ["apps/app/src/server/cloudflare.ts:freshReadsChecked", "keyed by database"],
-      ["apps/app/src/server/cloudflare.ts:registrationChecked", "keyed by database"],
       ["apps/app/src/server/db/setup.ts:ready", "keyed by database"],
       [
         "apps/app/src/server/payout-providers/providers/paypal/client.ts:tokenCache",
         "keyed by mode, client id and secret",
-      ],
-      [
-        "apps/app/src/server/services/network.ts:wellKnownCache",
-        "keyed by network URL (public key)",
       ],
       [
         "apps/app/src/server/billing/providers/stripe/clients.ts:stripeCache",
@@ -311,7 +327,6 @@ describe("documentation references", () => {
     const dirs = [
       join(root, "apps/app/test"),
       join(root, "packages/core/test"),
-      join(root, "packages/protocol/test"),
       join(root, "packages/sdk/test"),
       join(root, "plugins"),
     ];

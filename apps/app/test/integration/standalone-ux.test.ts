@@ -76,7 +76,7 @@ describe("standalone UX fixes", () => {
     const first = await applyToProgram(db, null, {
       userId: "usr_rej",
       email: "rej@example.com",
-      programSlug: slugA,
+      program: { slug: slugA },
       name: "Initial Channel",
       note: "First try",
     });
@@ -89,7 +89,7 @@ describe("standalone UX fixes", () => {
     const reapplied = await applyToProgram(db, null, {
       userId: "usr_rej",
       email: "rej@example.com",
-      programSlug: slugA,
+      program: { slug: slugA },
       name: "Updated Channel",
       note: "https://youtube.com/@updated",
       customCode: "UPDATED1",

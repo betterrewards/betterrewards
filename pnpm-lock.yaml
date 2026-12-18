@@ -90,9 +90,6 @@ importers:
       '@betterrewards/polar':
         specifier: workspace:*
         version: link:../../plugins/billing/polar
-      '@betterrewards/protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
       '@betterrewards/revenuecat':
         specifier: workspace:*
         version: link:../../plugins/billing/revenuecat
@@ -235,9 +232,6 @@ importers:
       '@betterrewards/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@betterrewards/protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -256,12 +250,6 @@ importers:
         version: 8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
   packages/core: {}
-
-  packages/protocol:
-    dependencies:
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
 
   packages/sdk:
     dependencies:

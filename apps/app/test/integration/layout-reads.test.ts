@@ -12,8 +12,6 @@ import {
 import { type Env, parseEnv } from "~/server/env";
 import { providerConfigStore } from "~/server/provider-config";
 import { withRequestCache } from "~/server/request-cache";
-import { adminMenu } from "~/server/services/admin-home";
-import { networkStatus } from "~/server/services/network";
 import { getAdminOnboardingStatus, isBillingReady } from "~/server/services/onboarding";
 import { countReadyPayouts, payoutPreview } from "~/server/services/payouts";
 import { createTestDatabase } from "../helpers/test-db";
@@ -194,26 +192,6 @@ describe("the layout's reads", () => {
       locale: "zh",
       onboardingCompletedAt: completedAt,
     });
-  });
-
-  it("reads the network connection once in a page load", async () => {
-    const statements: string[] = [];
-    const pool = db.$client;
-    const query = pool.query.bind(pool);
-    const recording = (...args: Parameters<typeof pool.query>) => {
-      const [config] = args as unknown as [string | { text: string }];
-      const text = typeof config === "string" ? config : config.text;
-      if (text.includes("network_connection")) statements.push(text);
-      return query(...args);
-    };
-    pool.query = recording as typeof pool.query;
-    try {
-      // The admin menu, then the network page.
-      await withRequestCache(() => Promise.all([adminMenu(db, env), networkStatus(db, env)]));
-    } finally {
-      pool.query = query;
-    }
-    expect(statements).toHaveLength(1);
   });
 
   it("tells the portal whether billing is ready as the onboarding status does", async () => {

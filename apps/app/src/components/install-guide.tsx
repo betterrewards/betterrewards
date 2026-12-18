@@ -1,4 +1,4 @@
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../lib/provider-ids";
 import { useRouter } from "@tanstack/react-router";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";

@@ -1,4 +1,4 @@
-import type { BillingPlatform, BillingProvider } from "@betterrewards/protocol";
+import type { BillingPlatform, BillingProvider } from "../../lib/provider-ids";
 import { eq } from "drizzle-orm";
 import type { Database } from "../db/index";
 import { billingProviderPlatforms } from "../db/schema/index";

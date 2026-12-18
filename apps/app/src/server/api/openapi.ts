@@ -1,0 +1,244 @@
+import { z } from "zod";
+import { requestBodies } from "./endpoints";
+import {
+  applicationSchema,
+  createdWebhookEndpointSchema,
+  dailyReportQuerySchema,
+  dailyReportSchema,
+  errorSchema,
+  instanceSchema,
+  partnerListQuerySchema,
+  partnerListSchema,
+  partnerSummarySchema,
+  programListSchema,
+  webhookEndpointListSchema,
+} from "./schemas";
+import { API_SCOPES, type ApiScope } from "./scopes";
+
+// The Admin API's OpenAPI 3.1 document, served at /api/v1/openapi.json. Built from the same zod
+// schemas the endpoints use, so it cannot drift from what they accept and return.
+
+type JsonSchema = Record<string, unknown>;
+
+const isRecord = (value: unknown): value is JsonSchema =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const snakeKey = (key: string) => key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+
+/** A camelCase request schema's JSON Schema with snake_case property names. */
+function snakeProperties(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(snakeProperties);
+  if (!schema || typeof schema !== "object") return schema;
+  const out: JsonSchema = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === "properties" && value && typeof value === "object") {
+      out[key] = Object.fromEntries(
+        Object.entries(value).map(([name, entry]) => [snakeKey(name), snakeProperties(entry)]),
+      );
+    } else if (key === "required" && Array.isArray(value)) {
+      out[key] = value.map((name) => (typeof name === "string" ? snakeKey(name) : name));
+    } else {
+      out[key] = snakeProperties(value);
+    }
+  }
+  return out;
+}
+
+const pathParameter = (name: string) => ({
+  name,
+  in: "path",
+  required: true,
+  schema: { type: "string" },
+});
+
+const errors = (...statuses: number[]) =>
+  Object.fromEntries(
+    [401, 403, 429, ...statuses].map((status) => [
+      String(status),
+      { $ref: `#/components/responses/Error` },
+    ]),
+  );
+
+function schemaBuilder(definitions: JsonSchema) {
+  /** Inline JSON Schema for `schema`; schemas with a meta id go to components and are referenced. */
+  function jsonSchema(schema: z.ZodType, io: "input" | "output" = "output"): JsonSchema {
+    const generated = z.toJSONSchema(schema as z.core.$ZodType, {
+      io,
+      target: "draft-2020-12",
+      unrepresentable: "any",
+    });
+    // Nested schemas with an id land in $defs; OpenAPI keeps them in components.
+    const parsed: unknown = JSON.parse(
+      JSON.stringify(generated).replaceAll('"#/$defs/', '"#/components/schemas/'),
+    );
+    if (!isRecord(parsed)) throw new Error("zod produced no JSON Schema object");
+    const { $defs, ...rest } = parsed;
+    if (isRecord($defs)) Object.assign(definitions, $defs);
+    delete rest.$schema;
+    const id = z.globalRegistry.get(schema)?.id;
+    if (id) {
+      definitions[id] = rest;
+      return { $ref: `#/components/schemas/${id}` };
+    }
+    return rest;
+  }
+
+  function queryParameters(schema: z.ZodObject) {
+    const json = jsonSchema(schema, "input") as { properties?: JsonSchema; required?: string[] };
+    return Object.entries(json.properties ?? {}).map(([name, entry]) => ({
+      name,
+      in: "query",
+      required: json.required?.includes(name) ?? false,
+      schema: entry,
+    }));
+  }
+
+  function operation(input: {
+    summary: string;
+    scope: ApiScope;
+    response: z.ZodType;
+    status?: number;
+    parameters?: unknown[];
+    body?: z.ZodType;
+    errors?: number[];
+    description?: string;
+  }) {
+    return {
+      summary: input.summary,
+      ...(input.description ? { description: input.description } : {}),
+      security: [{ bearer: [input.scope] }],
+      ...(input.parameters ? { parameters: input.parameters } : {}),
+      ...(input.body
+        ? {
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": { schema: snakeProperties(jsonSchema(input.body, "input")) },
+              },
+            },
+          }
+        : {}),
+      responses: {
+        [String(input.status ?? 200)]: {
+          description: "OK",
+          content: { "application/json": { schema: jsonSchema(input.response) } },
+        },
+        ...errors(...(input.errors ?? [])),
+      },
+    };
+  }
+  return { jsonSchema, queryParameters, operation };
+}
+
+/** Built per request: a few milliseconds, and nothing kept between requests. */
+export function openApiDocument(): JsonSchema {
+  const definitions: JsonSchema = {};
+  const { queryParameters, operation, jsonSchema } = schemaBuilder(definitions);
+  const paths = {
+    "/instance": {
+      get: operation({
+        summary: "The product, its verified capabilities and the partner agreement version",
+        scope: "read:instance",
+        response: instanceSchema,
+      }),
+    },
+    "/programs": {
+      get: operation({
+        summary: "Every program and its terms",
+        scope: "read:programs",
+        response: programListSchema,
+      }),
+    },
+    "/partners": {
+      get: operation({
+        summary: "Partner memberships, oldest change first",
+        description:
+          "Follow changes with updated_since (allow a minute of overlap) or page with next_cursor.",
+        scope: "read:partners",
+        response: partnerListSchema,
+        parameters: queryParameters(partnerListQuerySchema),
+        errors: [400],
+      }),
+    },
+    "/partners/{partner_id}/summary": {
+      get: operation({
+        summary: "The partner account behind one membership: balances, links and stats",
+        scope: "read:partners",
+        response: partnerSummarySchema,
+        parameters: [pathParameter("partner_id")],
+        errors: [404],
+      }),
+    },
+    "/reports/daily": {
+      get: operation({
+        summary: "Counts per UTC day, at most 92 days",
+        scope: "read:reports",
+        response: dailyReportSchema,
+        parameters: queryParameters(dailyReportQuerySchema),
+        errors: [400],
+      }),
+    },
+    "/webhook-endpoints": {
+      get: operation({
+        summary: "Webhook endpoints",
+        scope: "write:webhooks",
+        response: webhookEndpointListSchema,
+      }),
+      post: operation({
+        summary: "Add a webhook endpoint; the response holds its signing secret",
+        scope: "write:webhooks",
+        body: requestBodies.webhookEndpoint,
+        response: createdWebhookEndpointSchema,
+        status: 201,
+        errors: [400],
+      }),
+    },
+    "/webhook-endpoints/{endpoint_id}": {
+      delete: {
+        summary: "Remove a webhook endpoint",
+        security: [{ bearer: ["write:webhooks"] }],
+        parameters: [pathParameter("endpoint_id")],
+        responses: { "204": { description: "Removed" }, ...errors(404) },
+      },
+    },
+    "/applications": {
+      post: operation({
+        summary: "Send a partner application; it becomes a membership the owner reviews",
+        description:
+          "Idempotent on (source, source_ref, program_id): a repeat answers 200 with the same partner.",
+        scope: "write:applications",
+        body: requestBodies.application,
+        response: applicationSchema,
+        status: 201,
+        errors: [400, 404, 409],
+      }),
+    },
+  };
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "Better Rewards Admin API",
+      version: "1",
+      description:
+        "Read an instance's programs, partners and reports, receive change webhooks and send partner applications. JSON with snake_case keys. Authenticate with an API token from Settings → API as a Bearer token.",
+    },
+    servers: [{ url: "/api/v1" }],
+    paths,
+    components: {
+      securitySchemes: {
+        bearer: {
+          type: "http",
+          scheme: "bearer",
+          description: `Scopes: ${API_SCOPES.join(", ")}`,
+        },
+      },
+      responses: {
+        Error: {
+          description: "An error",
+          content: { "application/json": { schema: jsonSchema(errorSchema) } },
+        },
+      },
+      schemas: definitions,
+    },
+  };
+}

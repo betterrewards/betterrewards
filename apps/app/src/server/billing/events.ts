@@ -1,4 +1,4 @@
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../lib/provider-ids";
 import { desc, eq, max } from "drizzle-orm";
 import type { Database } from "../db/index";
 import { billingEvents } from "../db/schema/index";

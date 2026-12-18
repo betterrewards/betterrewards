@@ -20,7 +20,7 @@ async function tick(request: Request): Promise<Response> {
   }
   const result = await runScheduledTick({
     now: new Date(),
-    schedules: tickSchedules(env),
+    schedules: tickSchedules(),
     budgetMs: TICK_BUDGET_MS,
   });
   return json(result, { headers: { "cache-control": "no-store" } });

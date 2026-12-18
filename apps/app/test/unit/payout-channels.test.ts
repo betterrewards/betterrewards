@@ -1,5 +1,5 @@
 import { PAYEE_METHODS } from "@betterrewards/core";
-import { payoutProviderSchema } from "@betterrewards/protocol";
+import { payoutProviderSchema } from "../../src/lib/provider-ids";
 import { describe, expect, it } from "vitest";
 import {
   API_PAYOUT_PROVIDERS,

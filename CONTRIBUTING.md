@@ -56,7 +56,7 @@ observable effects (ledger rows, outcomes) through the helpers in `apps/app/test
 (tenancy/seed factories and ledger readers), not on internal return shapes or table/column names.
 See [TESTING.md](TESTING.md) for how each layer works, the authoring rules and the coverage ratchet.
 
-- `packages/core/test`, `packages/protocol/test`, `plugins/*/test`: fast unit tests for every rule.
+- `packages/core/test`, `plugins/*/test`: fast unit tests for every rule.
 - `apps/app/test/db`: schema, constraints and ledger triggers against Postgres.
 - `apps/app/test/integration`: the acceptance flows and the worker jobs, in-process against a
   throwaway Postgres database created by `test/helpers/test-db.ts`.

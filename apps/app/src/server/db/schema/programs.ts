@@ -188,10 +188,10 @@ export const programs = pgTable(
      */
     appLinks: boolean("app_links").notNull().default(true),
     endsAt: timestamptz("ends_at"),
-    /** Shown on the join page and, when listed, in the network directory. */
+    /** Shown on the join page and, when listed, in partner directories. */
     description: text("description"),
-    /** Published to the connected network's directory (only while the instance is connected). */
-    networkListed: boolean("network_listed").notNull().default(false),
+    /** Offered to partner directories that read this instance's Admin API (`listed`). */
+    listed: boolean("listed").notNull().default(false),
     /** Links and copy partners can use when promoting; shown on their links page. */
     promoNotes: text("promo_notes"),
     createdAt: createdAt(),

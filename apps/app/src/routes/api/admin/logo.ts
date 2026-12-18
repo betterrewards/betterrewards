@@ -12,7 +12,7 @@ import {
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
 import { deleteBrandLogo, uploadBrandLogo } from "~/server/services/branding";
 import { ServiceError } from "~/server/services/errors";
-import { enqueueNetworkSync } from "~/server/services/network";
+import { announceInstanceChange } from "~/server/services/change-events";
 
 // Allow multipart framing overhead on top of the 2 MB file limit.
 const MAX_LOGO_MULTIPART_BYTES = LOGO_MAX_BYTES + 256 * 1024;
@@ -67,7 +67,7 @@ export const Route = createFileRoute("/api/admin/logo")({
             mimeType: entry.type,
             bytes,
           });
-          await enqueueNetworkSync(ctx.db, ctx.jobs);
+          await announceInstanceChange(ctx.db, ctx.jobs);
           return json({ logoUrl: saved.logoUrl }, { status: 201 });
         } catch (error) {
           if (error instanceof ServiceError) {
@@ -84,7 +84,7 @@ export const Route = createFileRoute("/api/admin/logo")({
         }
         const ctx = getContext();
         await deleteBrandLogo(ctx.db, user.id);
-        await enqueueNetworkSync(ctx.db, ctx.jobs);
+        await announceInstanceChange(ctx.db, ctx.jobs);
         return json({ ok: true });
       },
     },

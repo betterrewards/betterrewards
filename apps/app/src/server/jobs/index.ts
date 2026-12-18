@@ -19,14 +19,7 @@ import { syncSubmittedPayouts } from "../payout-providers/service";
 import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
 import { deliverDueWebhooks } from "../services/webhooks";
 import type { Mailer } from "../email/mailer";
-import {
-  type CapabilitiesEnv,
-  type NetworkConfig,
-  pruneNetworkNonces,
-  reportToNetwork,
-  resolveNetworkConfig,
-  syncNetwork,
-} from "../services/network";
+import type { CapabilitiesEnv } from "../services/instance-info";
 import { sendNotification } from "../services/notifications";
 import { queueProgramEndedEmails, sweepPrograms } from "../services/program-lifecycle";
 import { enqueueStoreOfferSync, syncProgramStoreOffers } from "../services/store-offers";
@@ -43,12 +36,10 @@ export type JobDeps = {
   authSecret: string;
   fetch: typeof fetch;
   now: () => Date;
-  /** Null unless NETWORK_PRIVATE_KEY is set. */
-  network: NetworkConfig | null;
   /** Null when the worker has no SMTP settings: notifications are then skipped. */
   mailer: Mailer | null;
   appUrl: string | null;
-  /** Optional provider env for reporting accurate instance capabilities to betterrewards.network. */
+  /** Provider credentials from the environment, for the jobs that call a provider. */
   env?: CapabilitiesEnv;
   /** Store APIs for the offer sync; resolved from the provider configs when absent (tests inject fakes). */
   storeApis?: StoreApis;
@@ -151,7 +142,7 @@ export async function runWebhookDeliveryJob(deps: JobDeps) {
 }
 
 /**
- * Re-enqueues billing events recorded but never picked up; prunes rate limits, nonces and expired
+ * Re-enqueues billing events recorded but never picked up; prunes rate limits and expired
  * sessions.
  */
 export async function runMaintenanceJob(deps: JobDeps) {
@@ -160,36 +151,8 @@ export async function runMaintenanceJob(deps: JobDeps) {
     if (connector.inbox) requeued += await connector.inbox.requeueStale(billingJobDeps(deps));
   }
   await pruneRateLimits(deps.db, deps.now());
-  await pruneNetworkNonces(deps.db, deps.now());
   await pruneExpiredSessions(deps.db, deps.now());
   return { requeued };
-}
-
-async function activeNetworkConfig(deps: JobDeps): Promise<NetworkConfig | null> {
-  if (deps.network) return deps.network;
-  if (!deps.appUrl) return null;
-  return resolveNetworkConfig(deps.db, {
-    APP_URL: deps.appUrl,
-    AUTH_SECRET: deps.authSecret,
-  });
-}
-
-/** Network sync round; does nothing unless the instance is connected. */
-export async function runNetworkSyncJob(deps: JobDeps) {
-  const config = await activeNetworkConfig(deps);
-  const result = await syncNetwork(deps.db, config, {
-    fetch: deps.fetch,
-    now: deps.now,
-    authSecret: deps.authSecret,
-    env: deps.env,
-  });
-  if (!result.skipped && result.received > 0) {
-    await deps.jobs.send(QUEUES.notification, {
-      type: "network_applications",
-      count: result.received,
-    });
-  }
-  return result;
 }
 
 /** Closes programs past their end date. */
@@ -229,15 +192,6 @@ export async function runNotificationJob(deps: JobDeps, data: unknown) {
   };
 }
 
-export async function runNetworkReportJob(deps: JobDeps) {
-  const config = await activeNetworkConfig(deps);
-  return reportToNetwork(deps.db, config, {
-    fetch: deps.fetch,
-    now: deps.now,
-    authSecret: deps.authSecret,
-  });
-}
-
 /** Which handler runs each queue's jobs. */
 export function createJobHandlers(deps: JobDeps): JobHandlers {
   return {
@@ -254,8 +208,6 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [QUEUES.maintenance]: () => runMaintenanceJob(deps),
     [QUEUES.programSweep]: () => runProgramSweepJob(deps),
     [QUEUES.storeOfferSync]: (data) => runStoreOfferSyncJob(deps, data),
-    [QUEUES.networkSync]: () => runNetworkSyncJob(deps),
-    [QUEUES.networkReport]: () => runNetworkReportJob(deps),
     [QUEUES.notification]: (data) => runNotificationJob(deps, data),
   };
 }

@@ -14,14 +14,20 @@ describe("parseEnv", () => {
     const env = parseEnv(base);
     expect(env.APP_URL).toBe("http://localhost:3000");
     expect(env.TRACKING_DOMAIN).toBeUndefined();
-    expect(env.NETWORK_URL).toBeUndefined();
+    expect(env.ADMIN_API_TOKEN).toBeUndefined();
+    expect(env.OIDC_ALLOW_STAFF).toBe(false);
     expect(env.TRUST_PROXY).toBe(false);
   });
 
   it("treats empty optional values as unset", () => {
-    const env = parseEnv({ ...base, STRIPE_API_KEY: "", NETWORK_URL: "", TRACKING_DOMAIN: "" });
+    const env = parseEnv({
+      ...base,
+      STRIPE_API_KEY: "",
+      PORTAL_DISCOVER_URL: "",
+      TRACKING_DOMAIN: "",
+    });
     expect(env.STRIPE_API_KEY).toBeUndefined();
-    expect(env.NETWORK_URL).toBeUndefined();
+    expect(env.PORTAL_DISCOVER_URL).toBeUndefined();
     expect(env.TRACKING_DOMAIN).toBeUndefined();
   });
 
@@ -38,19 +44,33 @@ describe("parseEnv", () => {
     expect(env.SMTP_USER).toBeUndefined();
   });
 
-  it("accepts only app.betterrewards.network or local dev hosts for NETWORK_URL", () => {
+  it("gives the Admin API token every scope unless told otherwise", () => {
+    const token = "t".repeat(32);
+    expect(parseEnv({ ...base, ADMIN_API_TOKEN: token }).ADMIN_API_TOKEN_SCOPES).toContain(
+      "write:applications",
+    );
     expect(
-      parseEnv({ ...base, NETWORK_URL: "https://app.betterrewards.network" }).NETWORK_URL,
-    ).toBe("https://app.betterrewards.network");
-    expect(parseEnv({ ...base, NETWORK_URL: "http://localhost:3101" }).NETWORK_URL).toBe(
-      "http://localhost:3101",
+      parseEnv({
+        ...base,
+        ADMIN_API_TOKEN: token,
+        ADMIN_API_TOKEN_SCOPES: "read:instance, read:programs",
+      }).ADMIN_API_TOKEN_SCOPES,
+    ).toEqual(["read:instance", "read:programs"]);
+    expect(() => parseEnv({ ...base, ADMIN_API_TOKEN_SCOPES: "read:everything" })).toThrow(
+      /unknown scopes/,
     );
-    expect(parseEnv({ ...base, NETWORK_URL: "http://host.docker.internal:3101" }).NETWORK_URL).toBe(
-      "http://host.docker.internal:3101",
-    );
-    expect(() => parseEnv({ ...base, NETWORK_URL: "https://custom.network.example" })).toThrow(
-      /NETWORK_URL/,
-    );
+    expect(() => parseEnv({ ...base, ADMIN_API_TOKEN: "short" })).toThrow(/ADMIN_API_TOKEN/);
+  });
+
+  it("needs the OIDC issuer, client id and secret together", () => {
+    const oidc = {
+      OIDC_ISSUER: "https://id.example.com",
+      OIDC_CLIENT_ID: "client",
+      OIDC_CLIENT_SECRET: "secret",
+    };
+    expect(parseEnv({ ...base, ...oidc }).OIDC_ISSUER).toBe("https://id.example.com");
+    expect(parseEnv({ ...base, ...oidc, OIDC_ALLOW_STAFF: "true" }).OIDC_ALLOW_STAFF).toBe(true);
+    expect(() => parseEnv({ ...base, OIDC_ISSUER: oidc.OIDC_ISSUER })).toThrow(/OIDC/);
   });
 
   it("rejects a tracking domain with a scheme", () => {

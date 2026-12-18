@@ -4,6 +4,7 @@ import { createId } from "@betterrewards/core";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -42,8 +43,27 @@ const ID_PREFIX: Record<string, string> = {
   rateLimit: "rl",
 };
 
+/** The provider id of the OIDC_* sign-in: /api/auth/callback/oidc is its redirect URI. */
+export const OIDC_PROVIDER_ID = "oidc";
+
 /**
- * Sign-in: email magic link (always, delivered over SMTP) and Google (when configured).
+ * Whether a session may start. The OIDC provider signs in partners only, unless OIDC_ALLOW_STAFF:
+ * whoever runs that provider (a partner directory, say) must not be able to sign in as the
+ * owner or an admin by asserting their email.
+ */
+export async function allowSessionStart(
+  db: Database,
+  env: Pick<Env, "OIDC_ALLOW_STAFF">,
+  userId: string,
+  providerId: string | undefined,
+): Promise<boolean> {
+  if (providerId !== OIDC_PROVIDER_ID || env.OIDC_ALLOW_STAFF) return true;
+  return (await findUserRole(db, userId)) === "partner";
+}
+
+/**
+ * Sign-in: email magic link (always, delivered over SMTP), Google and an OpenID Connect
+ * provider (each when configured).
  * There are no passwords. Every new account is a partner account: the owner is set from the shell
  * (`create-owner`, which pre-creates the account) or, on one-click deploys, by signing in as
  * OWNER_EMAIL; admins are added by the owner.
@@ -68,6 +88,7 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
         : {},
+    // The OIDC provider links to an existing account only by an email it says it verified.
     account: { accountLinking: { enabled: true, trustedProviders: ["google"] } },
     user: {
       additionalFields: {
@@ -88,7 +109,15 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
       session: {
         create: {
           // One-click deploys: OWNER_EMAIL's first sign-in makes them the owner (if none yet).
-          before: async (session) => {
+          before: async (session, ctx) => {
+            const providerId = ctx?.path.startsWith("/callback/")
+              ? (ctx.params as { id?: string } | undefined)?.id
+              : undefined;
+            if (!(await allowSessionStart(db, env, session.userId, providerId))) {
+              throw new APIError("FORBIDDEN", {
+                message: "Team members sign in with their email link here.",
+              });
+            }
             if (env.OWNER_EMAIL) await claimOwnerFromEnv(db, session.userId, env.OWNER_EMAIL);
           },
         },
@@ -118,6 +147,24 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
       },
     },
     plugins: [
+      ...(env.OIDC_ISSUER && env.OIDC_CLIENT_ID && env.OIDC_CLIENT_SECRET
+        ? [
+            genericOAuth({
+              config: [
+                {
+                  providerId: OIDC_PROVIDER_ID,
+                  name: env.OIDC_LABEL ?? "OpenID Connect",
+                  discoveryUrl: `${env.OIDC_ISSUER.replace(/\/+$/, "")}/.well-known/openid-configuration`,
+                  requireIdTokenVerification: true,
+                  clientId: env.OIDC_CLIENT_ID,
+                  clientSecret: env.OIDC_CLIENT_SECRET,
+                  scopes: ["openid", "email", "profile"],
+                  pkce: true,
+                },
+              ],
+            }),
+          ]
+        : []),
       magicLink({
         expiresIn: MAGIC_LINK_EXPIRES_IN_SECONDS,
         sendMagicLink: async ({ email, url }) => {
@@ -172,7 +219,7 @@ export async function findUserRole(db: Database, userId: string): Promise<Role |
 }
 
 /**
- * Issues a genuine Better-Auth signed session cookie for `userId` (used by partner SSO).
+ * Issues a genuine Better-Auth signed session cookie for `userId` (tests sign in this way).
  * Mirrors Better-Auth's `setSessionCookie` signing format so `auth.api.getSession` accepts it.
  */
 export async function issueSessionCookie(auth: Auth, userId: string): Promise<string> {

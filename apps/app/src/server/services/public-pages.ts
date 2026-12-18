@@ -1,11 +1,11 @@
 import { currencyExponent, type PayeeMethod } from "@betterrewards/core";
-import type { BillingPlatform } from "@betterrewards/protocol";
+import type { BillingPlatform } from "../../lib/provider-ids";
 import { eq } from "drizzle-orm";
 import type { Database } from "../db/index";
 import { programWebProducts, webPrices } from "../db/schema/index";
 import type { Env } from "../env";
 import { BILLING_PLATFORMS } from "../billing/platforms";
-import { instanceCapabilitiesSnapshot } from "./network";
+import { instanceCapabilities } from "./instance-info";
 
 export type PriceCandidate = {
   productId: string;
@@ -94,10 +94,10 @@ export async function readPublicInstanceCapabilities(
   db: Database,
   env: Env,
 ): Promise<PublicInstanceCapabilities> {
-  const snapshot = await instanceCapabilitiesSnapshot(db, { env });
+  const snapshot = await instanceCapabilities(db, env);
   const platformSet = new Set<BillingPlatform>();
   for (const integration of snapshot.billing) {
-    for (const platform of integration.platforms ?? []) platformSet.add(platform);
+    for (const platform of integration.platforms) platformSet.add(platform);
   }
   const platforms = BILLING_PLATFORMS.filter((platform) => platformSet.has(platform));
   return {

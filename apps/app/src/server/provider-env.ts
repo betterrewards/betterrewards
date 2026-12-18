@@ -8,7 +8,7 @@ import { payoutProviderEnvShape } from "./payout-providers/env";
 
 /**
  * Previous AUTH_SECRET kept temporarily during secret rotation so stored encrypted
- * credentials (provider keys, partner payee details, OAuth network keys) remain readable.
+ * credentials (provider keys, partner payee details) remain readable.
  */
 export const secretRotationEnvShape = {
   PREVIOUS_AUTH_SECRET: z

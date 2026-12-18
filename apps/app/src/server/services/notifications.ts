@@ -22,7 +22,6 @@ import {
   commissionEarnedEmail,
   commissionReversedEmail,
   commissionsApprovedEmail,
-  networkApplicationsEmail,
   partnerAppliedEmail,
   partnerApprovedEmail,
   partnerInvitedEmail,
@@ -72,7 +71,6 @@ export const notificationSchema = z.discriminatedUnion("type", [
     amount: z.number().int().positive(),
   }),
   z.object({ type: z.literal("payout_batch_ready"), batchId: z.string() }),
-  z.object({ type: z.literal("network_applications"), count: z.number().int().positive() }),
   z.object({ type: z.literal("payout_paid"), payoutId: z.string() }),
 ]);
 
@@ -250,20 +248,6 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
             partnerName: row.partner.name,
             programName: row.programName,
             url: url(`/admin/partners/${row.partner.id}`),
-            locale,
-          }),
-        );
-      }
-      return recipients.length;
-    }
-    case "network_applications": {
-      const recipients = await staffRecipients(deps.db);
-      for (const { email: to, locale } of recipients) {
-        await mailer.send(
-          networkApplicationsEmail({
-            to,
-            count: notification.count,
-            url: url("/admin/network"),
             locale,
           }),
         );

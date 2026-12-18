@@ -134,20 +134,12 @@ function PortalPrograms() {
             ))}
           </ul>
         )}
-        {data.networkProgramsUrl ? (
+        {data.discoverUrl ? (
           <a
-            href={data.networkProgramsUrl}
+            href={data.discoverUrl}
             className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
           >
-            {t("network")}
-            <ArrowUpRight className="size-4 flex-none" aria-hidden />
-          </a>
-        ) : data.canLinkNetwork ? (
-          <a
-            href="/api/network/link-account"
-            className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
-          >
-            {t("linkNetwork")}
+            {t("discover")}
             <ArrowUpRight className="size-4 flex-none" aria-hidden />
           </a>
         ) : null}

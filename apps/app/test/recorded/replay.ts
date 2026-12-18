@@ -228,17 +228,26 @@ async function tableColumns(tx: ReplayTransaction, table: string): Promise<Set<s
   return known;
 }
 
+/** Columns renamed since the fixtures were recorded: recorded name → current name. */
+const RENAMED_COLUMNS: Record<string, string> = { network_listed: "listed" };
+
 async function insertRecordedRows(
   tx: ReplayTransaction,
   table: string,
-  records: readonly Record<string, unknown>[],
+  recordedRows: readonly Record<string, unknown>[],
 ) {
+  const records = recordedRows.map((row) =>
+    Object.fromEntries(
+      Object.entries(row).map(([name, value]) => [RENAMED_COLUMNS[name] ?? name, value]),
+    ),
+  );
   const known = await tableColumns(tx, table);
   const recorded = [...new Set(records.flatMap((row) => Object.keys(row)))];
   // Columns dropped before the fixtures were last rewritten (the settings stripe_* columns
-  // moved to billing_provider_configs in 0030). Anything else unknown is a rename that must
-  // not silently lose the recorded values.
+  // moved to billing_provider_configs in 0030; the partner network's profile id in 0043).
+  // Anything else unknown is a rename that must not silently lose the recorded values.
   const ignored = new Set([
+    "network_profile_id",
     "stripe_permissions",
     "stripe_permissions_checked_at",
     "stripe_api_key_encrypted",

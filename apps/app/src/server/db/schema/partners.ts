@@ -15,6 +15,9 @@ import { users } from "./auth";
 import { bytea, createdAt, timestamptz, updatedAt } from "./columns";
 import { durationKind, programs, rateType } from "./programs";
 
+/** One fact an application's source shows the owner, e.g. a directory's reputation level. */
+export type PartnerSourceAttribute = { label: string; value: string; url?: string | null };
+
 export const partnerStatus = pgEnum("partner_status", [
   "pending",
   "approved",
@@ -40,8 +43,15 @@ export const partners = pgTable(
     email: text("email").notNull(),
     /** The owner's own id for this partner; keys the `payout.confirmed` webhook. */
     externalId: text("external_id"),
-    /** Network profile id when the partner joined through the network and shared details. */
-    networkProfileId: text("network_profile_id"),
+    /**
+     * Where the application came from when it arrived through the Admin API (e.g. a partner
+     * directory or the owner's own form); null for the join page and partners the owner added.
+     */
+    source: text("source"),
+    /** The source's own id for this application; with `source`, makes the API idempotent. */
+    sourceRef: text("source_ref"),
+    /** What the source tells the owner about the applicant: label, value and optional link. */
+    sourceAttributes: jsonb("source_attributes").$type<PartnerSourceAttribute[]>(),
     /** Optional note from the partner's application (e.g. where they promote). */
     applicationNote: text("application_note"),
     /** The code the partner asked for when applying; reserved until they are rejected. */
@@ -61,8 +71,9 @@ export const partners = pgTable(
     uniqueIndex("partners_email_program_unique").on(sql`lower(${table.email})`, table.programId),
     uniqueIndex("partners_user_program_unique").on(table.userId, table.programId),
     uniqueIndex("partners_external_id_program_unique").on(table.externalId, table.programId),
-    uniqueIndex("partners_network_profile_program_unique").on(
-      table.networkProfileId,
+    uniqueIndex("partners_source_ref_program_unique").on(
+      table.source,
+      table.sourceRef,
       table.programId,
     ),
     index("partners_program_status_idx").on(table.programId, table.status),

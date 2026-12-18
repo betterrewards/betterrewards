@@ -64,6 +64,8 @@ export const getLoginOptions = createServerFn({ method: "GET" }).handler(async (
     : null;
   return {
     google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    /** The OIDC_* sign-in's button label, when one is configured. */
+    oidc: env.OIDC_ISSUER ? (env.OIDC_LABEL ?? "Single sign-on") : null,
     // Until there is an owner, nobody can reach the admin UI; the page says how to fix it. With
     // OWNER_EMAIL set (one-click deploys) that is signing in, not a server command.
     owner: (await hasOwner(db))

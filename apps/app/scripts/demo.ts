@@ -138,7 +138,7 @@ async function main() {
       },
       ownerId,
     );
-    await db.update(programs).set({ networkListed: true }).where(eq(programs.id, proId));
+    await db.update(programs).set({ listed: true }).where(eq(programs.id, proId));
 
     // Approved partners, busiest first. Pat's portal is the one in the screenshots.
     const active = [

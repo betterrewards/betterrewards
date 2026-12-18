@@ -1,4 +1,4 @@
-import type { BillingPlatform, BillingProvider } from "@betterrewards/protocol";
+import type { BillingPlatform, BillingProvider } from "../../lib/provider-ids";
 import type { BillingProviderInfo } from "../../lib/billing-providers";
 import type { Database } from "../db/index";
 import type { ProviderAdmin } from "../provider-admin";
@@ -10,7 +10,7 @@ import type { StoreCapability } from "./store";
 /**
  * What every billing integration offers the rest of the app. Each provider implements it in
  * `providers/<provider>/connector.ts` and is listed once in `connectors.ts`; the setup pages,
- * onboarding, webhooks, jobs, network capabilities and core services read the list instead of
+ * onboarding, webhooks, jobs, instance capabilities and core services read the list instead of
  * naming providers. `Env` is the part of the environment the provider reads.
  *
  * The client-safe half (name, tracking, default platforms, setup page) is the provider's entry in
@@ -103,5 +103,5 @@ export function billingWebhookUrl(appUrl: string, provider: BillingProvider): st
   return new URL(`/api/webhooks/billing/${provider}`, appUrl).toString();
 }
 
-/** A provider's setup view with the platforms it is advertised as covering on the network. */
+/** A provider's setup view with the platforms it is advertised as covering (Admin API capabilities). */
 export type WithPlatforms<View> = View & { platforms: BillingPlatform[] };

@@ -30,7 +30,7 @@ export async function adminShell(
   if (viewer.role === "partner") return { status: "partner" };
   const [onboarding, menu] = await Promise.all([
     viewer.role === "owner" ? getAdminOnboardingStatus(db, env) : null,
-    adminMenu(db, env),
+    adminMenu(db),
   ]);
   if (onboarding?.needsOnboarding) return { status: "onboarding" };
   return { status: "ready", viewer, menu };

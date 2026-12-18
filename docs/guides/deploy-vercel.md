@@ -30,8 +30,7 @@ With the daily default (`0 6 * * *`, which works on both plans without failing H
 - preparing the batch on the payout day (you then pay by hand or in one click via PayPal / Wise);
 - retries of outbound webhooks that failed (the first delivery is immediate);
 - turning off the Stripe promotion codes of a program that just ended. Clicks and sales stop
-  earning at the end date right away; only the customer discount lingers;
-- betterrewards.network sync, if you use it.
+  earning at the end date right away; only the customer discount lingers.
 
 On Pro, set `BR_TICK_CRON` to `0 */6 * * *` (every 6 hours, matching the default job schedules while
 letting Neon auto-suspend between ticks) or `0 * * * *` if you prefer hourly checks, then redeploy.

@@ -6,7 +6,7 @@ import { QUEUES, type QueueName } from "../queue";
 //
 // All defaults align to the 6-hour UTC grid (`00:00, 06:00, 12:00, 18:00`) so serverless Postgres
 // (Neon) wakes up at most 4 times a day when idle; latency-sensitive work (Stripe events,
-// notifications, initial webhook deliveries, outbound network sync) is enqueued directly by
+// notifications, initial webhook deliveries) is enqueued directly by
 // requests and worked immediately via `workAfterResponse`.
 
 const cron = (fallback: string) =>
@@ -21,7 +21,7 @@ export const scheduleEnvShape = {
   APPROVE_CRON: cron("0 */6 * * *"),
   /** Retry due outbound webhooks (initial delivery is enqueued immediately when a payout is paid). */
   WEBHOOK_DELIVERY_CRON: cron("0 */6 * * *"),
-  /** Re-enqueue stalled billing events and prune expired rate limits / network nonces. */
+  /** Re-enqueue stalled billing events and prune expired rate limits and sessions. */
   MAINTENANCE_CRON: cron("0 */6 * * *"),
   /** Archive programs past their end date and deactivate their promotion codes. */
   PROGRAM_SWEEP_CRON: cron("0 */6 * * *"),
@@ -39,9 +39,6 @@ export const scheduleEnvShape = {
   EXCHANGE_RATES_CRON: cron("0 18 * * *"),
   /** Daily App Store listing for the app link page (no-op without an App Store ID). */
   STORE_INFO_SYNC_CRON: cron("0 6 * * *"),
-  /** Network sync (pull new applications; outbound changes push immediately) and the daily report. */
-  NETWORK_SYNC_CRON: cron("0 */6 * * *"),
-  NETWORK_REPORT_CRON: cron("0 0 * * *"),
 };
 
 export const scheduleEnvSchema = z.object(scheduleEnvShape);
@@ -51,13 +48,7 @@ export type ScheduleEnv = z.infer<typeof scheduleEnvSchema>;
 export type JobSchedule = { queue: QueueName; cron: string };
 
 /** Every scheduled queue with its expression; "" means unscheduled. */
-export function jobSchedules(
-  env: ScheduleEnv,
-  options: { appUrl: string | undefined },
-): JobSchedule[] {
-  // Network jobs are no-ops unless connected (OAuth in the database or NETWORK_PRIVATE_KEY),
-  // and can only connect with a public APP_URL.
-  const network = Boolean(options.appUrl);
+export function jobSchedules(env: ScheduleEnv): JobSchedule[] {
   return [
     { queue: QUEUES.approveDue, cron: env.APPROVE_CRON },
     { queue: QUEUES.webhookDelivery, cron: env.WEBHOOK_DELIVERY_CRON },
@@ -70,7 +61,5 @@ export function jobSchedules(
     { queue: QUEUES.googlePlaySync, cron: env.GOOGLE_PLAY_SYNC_CRON },
     { queue: QUEUES.exchangeRates, cron: env.EXCHANGE_RATES_CRON },
     { queue: QUEUES.storeInfoSync, cron: env.STORE_INFO_SYNC_CRON },
-    { queue: QUEUES.networkSync, cron: network ? env.NETWORK_SYNC_CRON : "" },
-    { queue: QUEUES.networkReport, cron: network ? env.NETWORK_REPORT_CRON : "" },
   ];
 }

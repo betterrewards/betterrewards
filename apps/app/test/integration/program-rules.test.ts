@@ -7,7 +7,6 @@ import {
   clicks,
   commissionEntries,
   commissionEntryItems,
-  networkApplications,
   partners,
   programWebProducts,
   programs,
@@ -28,7 +27,7 @@ import {
   listConversions,
   portalChecklist,
 } from "~/server/services/insights";
-import { decideNetworkApplication, listingsToPublish } from "~/server/services/network";
+import { programTerms } from "~/server/services/instance-info";
 import { sendNotification } from "~/server/services/notifications";
 import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
 import {
@@ -271,8 +270,7 @@ describe("program lifecycle, codes and insights", () => {
         {
           userId: "usr_kim",
           email: "kim@example.com",
-          programSlug:
-            (await db.select().from(programs).where(eq(programs.id, programId)))[0]?.slug ?? "",
+          program: { id: programId },
           name: "Kim",
           note: null,
         },
@@ -298,13 +296,14 @@ describe("program lifecycle, codes and insights", () => {
       },
       { promotions: stripe.account },
     );
-    await db.update(programs).set({ networkListed: true }).where(eq(programs.id, programId));
+    await db.update(programs).set({ listed: true }).where(eq(programs.id, programId));
     const partner = await approvedPartner(programId, "timed@example.com");
     const after = new Date(wallNow.getTime() + 2 * DAY);
-    expect((await listingsToPublish(db, wallNow)).map((row) => row.programId)).toContain(programId);
-    expect((await listingsToPublish(db, after)).map((row) => row.programId)).not.toContain(
-      programId,
-    );
+    const openAt = async (at: Date) =>
+      (await programTerms(db, "https://r.example.com", at)).find((row) => row.id === programId)
+        ?.open;
+    expect(await openAt(wallNow)).toBe(true);
+    expect(await openAt(after)).toBe(false);
     // The end date applies at once, before the sweep has run.
     expect(await findActiveCode(db, partner.code, after)).toBeNull();
 
@@ -354,7 +353,7 @@ describe("program lifecycle, codes and insights", () => {
     const kim = await applyToProgram(db, stripe.account, {
       userId: "usr_kim",
       email: "kim@example.com",
-      programSlug: slug,
+      program: { slug: slug },
       name: "Kim",
       note: null,
       customCode: "KimReviews",
@@ -379,7 +378,7 @@ describe("program lifecycle, codes and insights", () => {
       applyToProgram(db, stripe.account, {
         userId: "usr_lee",
         email: "lee@example.com",
-        programSlug: slug,
+        program: { slug: slug },
         name: "Lee",
         note: null,
         customCode: "KIMREVIEWS",
@@ -389,7 +388,7 @@ describe("program lifecycle, codes and insights", () => {
     const lee = await applyToProgram(db, stripe.account, {
       userId: "usr_lee",
       email: "lee@example.com",
-      programSlug: slug,
+      program: { slug: slug },
       name: "Lee",
       note: null,
       customCode: "LeeCode",
@@ -439,15 +438,6 @@ describe("program lifecycle, codes and insights", () => {
       { name: "Waiting", email: "waiting@example.com", approve: false },
       { promotions: stripe.account },
     );
-    await db.insert(networkApplications).values({
-      id: "apl_closed",
-      programId,
-      profileId: "pro_closed",
-      displayName: "From the network",
-      verified: false,
-      channels: [],
-      appliedAt: now,
-    });
     await setProgramArchived(db, stripe.account, programId, true, "usr_owner", now);
 
     await expect(
@@ -460,13 +450,6 @@ describe("program lifecycle, codes and insights", () => {
     ).rejects.toMatchObject({ code: "program_closed" });
     await expect(
       setPartnerStatus(db, stripe.account, waiting, "approved", "usr_owner"),
-    ).rejects.toMatchObject({ code: "program_closed" });
-    await expect(
-      decideNetworkApplication(db, {
-        id: "apl_closed",
-        decision: "approved",
-        actorUserId: "usr_owner",
-      }),
     ).rejects.toMatchObject({ code: "program_closed" });
 
     const sent: EmailMessage[] = [];

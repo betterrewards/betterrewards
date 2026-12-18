@@ -9,7 +9,6 @@
     "./jobs": "./src/server/jobs/index.ts",
     "./queue": "./src/server/queue.ts",
     "./owner": "./src/server/services/owner.ts",
-    "./network": "./src/server/services/network.ts",
     "./mailer": "./src/server/email/mailer.ts",
     "./provider-env": "./src/server/provider-env.ts"
   },
@@ -35,7 +34,6 @@
     "@betterrewards/google-play": "workspace:*",
     "@betterrewards/paddle": "workspace:*",
     "@betterrewards/polar": "workspace:*",
-    "@betterrewards/protocol": "workspace:*",
     "@betterrewards/revenuecat": "workspace:*",
     "@betterrewards/stripe": "workspace:*",
     "@tanstack/react-router": "1.170.46",

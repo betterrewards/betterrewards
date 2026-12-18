@@ -11,7 +11,6 @@ import {
   type RequestScope,
   usesInlineJobs,
 } from "./runtime";
-import { type NetworkConfig, networkConfig } from "./services/network";
 
 /**
  * What request handlers use. In Docker: process-wide singletons, created on first use. On
@@ -23,8 +22,6 @@ export type AppContext = {
   jobs: JobSender;
   mailer: Mailer;
   auth: Auth;
-  /** Null unless NETWORK_PRIVATE_KEY is set (the integration is optional). */
-  network: NetworkConfig | null;
 };
 
 let context: AppContext | undefined;
@@ -81,7 +78,6 @@ function createContext(env: Env, scope: RequestScope | undefined): AppContext {
       : createJobSender(env.DATABASE_URL),
     mailer,
     auth: createAuth({ db, env, mailer }),
-    network: networkConfig(env),
   };
 }
 

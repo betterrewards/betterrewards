@@ -10,11 +10,6 @@ import { clicks, programs, settings } from "../db/schema/index";
 import { partnerAgreement } from "../services/branding";
 import { installCheckCode } from "../services/install";
 import {
-  oauthNetworkOrigin,
-  partnerNetworkLinkAvailable,
-  resolveNetworkConfig,
-} from "../services/network";
-import {
   announceReadyApplications,
   completeAdminOnboarding,
   completePartnerOnboarding,
@@ -44,7 +39,6 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
     status,
     [config],
     programRows,
-    net,
     payoutProviders,
     webCatalog,
     storeCatalog,
@@ -55,7 +49,6 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
     getAdminOnboardingStatus(ctx.db, ctx.env),
     ctx.db.select().from(settings),
     listPrograms(ctx.db),
-    resolveNetworkConfig(ctx.db, ctx.env),
     getPayoutProvidersView(deps),
     listWebCatalog(ctx.db),
     listStoreProducts(ctx.db),
@@ -122,9 +115,6 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       websiteUrl: config?.websiteUrl ?? null,
       canEdit: true,
     },
-    // Always offer optional one-click connection to app.betterrewards.network until connected;
-    // there is no custom network URL or separate env toggle.
-    network: !net ? { networkUrl: oauthNetworkOrigin(ctx.env) } : null,
   };
 });
 
@@ -150,7 +140,6 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
     [config],
     agreement,
     allPrograms,
-    net,
   ] = await Promise.all([
     currentAccount().then((account) =>
       getPartnerOnboardingStatus(ctx.db, secrets, user.id, now, account ?? undefined),
@@ -162,7 +151,6 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
     ctx.db.select().from(settings),
     partnerAgreement(ctx.db),
     ctx.db.select().from(programs).orderBy(asc(programs.createdAt)),
-    resolveNetworkConfig(ctx.db, ctx.env),
   ]);
   const openPrograms = allPrograms
     .filter((program) => isProgramOpen({ status: program.status, endsAt: program.endsAt }, now))
@@ -234,8 +222,6 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
     };
   }
 
-  const isLinked = memberships.some((row) => row.partner.networkProfileId);
-
   return {
     status,
     user: {
@@ -280,7 +266,6 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
     payee,
     availablePayeeMethods,
     share,
-    canLinkNetwork: !isLinked && (await partnerNetworkLinkAvailable(ctx.db, net)),
   };
 });
 

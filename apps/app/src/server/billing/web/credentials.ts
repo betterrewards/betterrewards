@@ -1,4 +1,4 @@
-import type { BillingProvider } from "@betterrewards/protocol";
+import type { BillingProvider } from "../../../lib/provider-ids";
 import type { Database } from "../../db/index";
 import {
   assertNotManagedByEnvironment,

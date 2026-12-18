@@ -14,6 +14,7 @@ import {
 } from "../db/schema/index";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { recordAudit } from "./audit";
+import { emitChange, partnerChanged } from "./change-events";
 import { notFound, ServiceError } from "./errors";
 import { getPartnerProfile } from "./onboarding";
 import { syncPromotionCode } from "./partners";
@@ -40,7 +41,12 @@ async function turnOffCodes(
 
 export async function renamePartner(db: Database, userId: string, name: string) {
   await db.update(users).set({ name }).where(eq(users.id, userId));
-  await db.update(partners).set({ name }).where(eq(partners.userId, userId));
+  const renamed = await db
+    .update(partners)
+    .set({ name })
+    .where(eq(partners.userId, userId))
+    .returning({ id: partners.id, programId: partners.programId });
+  for (const partner of renamed) await emitChange(db, partnerChanged(partner));
   await recordAudit(db, {
     type: "partner.renamed",
     actorUserId: userId,
@@ -83,6 +89,7 @@ export async function leaveProgram(
     subjectType: "partner",
     subjectId: partner.id,
   });
+  await emitChange(db, partnerChanged(partner), now);
 }
 
 /** Everything held about the account, for the partner to download. */
@@ -213,11 +220,14 @@ export async function deleteAccount(
           statusReason: null,
           applicationNote: null,
           requestedCode: null,
-          networkProfileId: null,
+          source: null,
+          sourceRef: null,
+          sourceAttributes: null,
           leftAt: partner.leftAt ?? now,
           statusChangedAt: now,
         })
         .where(eq(partners.id, partner.id));
+      await emitChange(tx, partnerChanged(partner), now);
     }
     if (ids.length > 0) {
       await tx

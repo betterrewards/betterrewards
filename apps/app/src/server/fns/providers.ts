@@ -1,4 +1,4 @@
-import { billingProviderSchema, payoutProviderSchema } from "@betterrewards/protocol";
+import { billingProviderSchema, payoutProviderSchema } from "../../lib/provider-ids";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireOwner } from "../auth/session.server";
@@ -9,7 +9,7 @@ import { disconnectPayoutProvider } from "../payout-providers/registry";
 import { testPayoutProviderConnection } from "../payout-providers/service";
 import { adminDeps } from "../provider-actions";
 import { ServiceError } from "../services/errors";
-import { enqueueNetworkSync } from "../services/network";
+import { announceInstanceChange } from "../services/change-events";
 
 // Setup actions whose result is the same for every integration, dispatched by provider id:
 // billing connectors (`billing/connectors.ts`) and payout channels (`payout-providers/registry.ts`)
@@ -30,7 +30,7 @@ export const disconnectBillingProviderFn = createServerFn({ method: "POST" })
       throw new ServiceError("unsupported", `${data.provider} keeps no connection to remove`, 404);
     }
     await admin.disconnect(deps, deps.userId);
-    await enqueueNetworkSync(deps.db, deps.jobs);
+    await announceInstanceChange(deps.db, deps.jobs);
     return { ok: true } as const;
   });
 
@@ -64,7 +64,7 @@ export const saveBillingPlatformsFn = createServerFn({ method: "POST" })
       platforms: data.platforms,
       actorUserId: owner.id,
     });
-    await enqueueNetworkSync(ctx.db, ctx.jobs);
+    await announceInstanceChange(ctx.db, ctx.jobs);
     return { ok: true as const, platforms };
   });
 
@@ -75,7 +75,7 @@ export const disconnectPayoutProviderFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const deps = await adminDeps("owner");
     await disconnectPayoutProvider(deps, data.provider, deps.userId);
-    await enqueueNetworkSync(deps.db, deps.jobs);
+    await announceInstanceChange(deps.db, deps.jobs);
     return { ok: true } as const;
   });
 

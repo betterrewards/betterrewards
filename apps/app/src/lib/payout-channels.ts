@@ -4,7 +4,7 @@ import {
   type PayoutChannel,
   providerForPayeeMethod,
 } from "@betterrewards/core";
-import { type PayoutProvider, payoutProviderSchema } from "@betterrewards/protocol";
+import { type PayoutProvider, payoutProviderSchema } from "./provider-ids";
 
 /**
  * The API payout channels this instance can pay through and the payee methods each one pays,
