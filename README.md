@@ -21,7 +21,7 @@ Google Play or RevenueCat.
 
 <br>
 
-<img src=".github/assets/owner-console.png" alt="The owner console: revenue driven, verified sales, active partners, commission accrued, revenue against commission, three applications waiting, the live program and the next payout" width="100%">
+<img src=".github/assets/owner-console.png" alt="The owner console: revenue driven, verified sales, active partners, commission accrued, revenue against commission, three applications waiting, the live program and the payouts ready to batch" width="100%">
 
 </div>
 
@@ -67,7 +67,8 @@ with Apple or Google before crediting it.
   hold period; end dates and archiving. A program's coupon applies only to its products.
 - **Recruiting:** a public partner directory (`/`) and branded join pages with an earnings
   estimator, dynamic FAQ, inline email/Google sign-in, optional partner agreement, `robots.txt` /
-  `sitemap.xml`, email invitations and self-referral blocking.
+  `sitemap.xml`, email invitations and self-referral blocking. Applications carry the partner's
+  channels and optional proof; approve them by hand or automatically.
 - **Billing:** Stripe, Paddle, Polar, Creem or Dodo Payments for the web; App Store (StoreKit 2),
   Google Play Billing or RevenueCat for iOS and Android, with an Expo SDK. Renewals and refunds are reconciled automatically.
 - **Payouts & currencies:** commissions stay in the customer's payment currency with an optional
@@ -76,8 +77,9 @@ with Apple or Google before crediting it.
   the CSV and "mark all paid"; statements and a signed `payout.confirmed` webhook.
 - **Insight:** analytics by time range, program, partner, traffic source and channel;
   conversions with what was sold; an audit log.
-- **Setup:** a setup wizard and a guided tracking install with a live check. Add admins to
-  your team.
+- **Setup:** a four-step setup wizard (brand, program, sales tracking, launch), a guided
+  tracking install with a live check, and one Integrations page for every provider. Add admins
+  to your team.
 
 </td>
 <td width="50%" valign="top">
@@ -202,8 +204,13 @@ pnpm dev:all                       # app + worker together; notification emails,
                                    # so `pnpm dev` alone leaves them queued (mailpit shows nothing)
 pnpm test                          # set TEST_DATABASE_URL to include the Postgres tests
 pnpm lint                          # oxlint (type-aware) + oxfmt --check
-pnpm typecheck && pnpm build
+pnpm verify                        # typecheck + lint + test: run before a pull request
+pnpm test:e2e                      # the browser suite on a fresh Docker stack
+pnpm build
 ```
+
+How each test layer works, and the sandbox runs against every provider, is in
+[TESTING.md](TESTING.md).
 
 | Path | Contents |
 |---|---|
@@ -212,8 +219,9 @@ pnpm typecheck && pnpm build
 | `packages/core` | Commission rules, ledger, attribution, payouts: pure TypeScript, no framework imports |
 | `packages/sdk` | Shared attribution constants: cookie and parameter names, the click id format |
 | `plugins/clients` | The browser snippet (`/v1/br.js`, about 3 KB gzipped) and the Expo SDK |
-| `plugins/billing` | App Store, Google Play and RevenueCat: verifying purchases and normalizing events; Stripe: the reference for the customer's side (not published) |
+| `plugins/billing` | One package per provider. App Store, Google Play and RevenueCat: verifying purchases and normalizing events; Paddle, Polar, Creem and Dodo Payments: webhook signatures, payload types and the checkout referral fields; Standard Webhooks verification; Stripe: the reference for the customer's side (not published) |
 | `packages/protocol` | Wire types and signing for the optional network connection (off by default) |
+| `e2e/` | Playwright suites against the Docker image: the merge-gate app suite, and sandbox runs for each billing provider and payout rail |
 | `docs/` | Architecture, guides, product docs, decisions |
 
 ## Contributing and security

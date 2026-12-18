@@ -149,15 +149,17 @@ async function main() {
     ];
     const partnerIds: string[] = [];
     for (const [index, person] of active.entries()) {
-      partnerIds.push(
-        await createPartner(
-          db,
-          null,
-          { ...person, externalId: null, approve: true },
-          ownerId,
-          new Date(now.getTime() - (40 - index * 9) * DAY),
-        ),
+      // Joined weeks ago, so the portal compares this month with the last one.
+      const joinedAt = new Date(now.getTime() - (40 - index * 9) * DAY);
+      const partnerId = await createPartner(
+        db,
+        null,
+        { ...person, externalId: null, approve: true },
+        ownerId,
+        joinedAt,
       );
+      await db.update(partners).set({ createdAt: joinedAt }).where(eq(partners.id, partnerId));
+      partnerIds.push(partnerId);
     }
     // Pat already has an account, so the portal opens straight away after signing in.
     await db
