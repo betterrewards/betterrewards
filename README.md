@@ -170,6 +170,12 @@ docker compose --profile https up -d
 
 </details>
 
+Releases: each version tag publishes a [GitHub release](https://github.com/betterrewards/betterrewards/releases)
+with the prebuilt Cloudflare Worker, for hosts that wrap it in a Worker of their own, and the Admin
+API's `openapi.json` ([scripts/release/build.mjs](scripts/release/build.mjs)). There is no published
+Docker image: `docker compose` builds it from the source, and `docker build
+https://github.com/betterrewards/betterrewards.git#v<version>` builds a release's.
+
 ## Guides
 
 | | |

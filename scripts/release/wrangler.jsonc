@@ -1,0 +1,9 @@
+// The release's Worker build (scripts/release/build.mjs): the app's own entry with no bindings,
+// so the artifact carries no deployment's settings. A deployment adds its own config around it.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "betterrewards",
+  "main": "../../apps/app/src/server.cloudflare.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+}
