@@ -115,6 +115,18 @@ export const envSchema = z
       .optional()
       .or(z.literal("").transform(() => undefined)),
     /**
+     * A one-time registration code for NETWORK_PRIVATE_KEY: an instance that has never been
+     * connected registers itself with it, with no one pasting the code under Admin → Network.
+     * Ignored once the instance has registered (or was disconnected by its owner).
+     */
+    NETWORK_REGISTRATION_CODE: z
+      .string()
+      .trim()
+      .min(8)
+      .max(64)
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+    /**
      * During a key rotation: the old NETWORK_PRIVATE_KEY, so the instance keeps working until
      * the owner clicks Rotate in Admin → Network. Remove it afterwards.
      */

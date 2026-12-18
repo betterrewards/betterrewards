@@ -94,6 +94,7 @@ function makeJobDeps(
             NETWORK_URL: env.NETWORK_URL,
             NETWORK_PRIVATE_KEY: env.NETWORK_PRIVATE_KEY,
             NETWORK_PREVIOUS_PRIVATE_KEY: env.NETWORK_PREVIOUS_PRIVATE_KEY,
+            NETWORK_REGISTRATION_CODE: env.NETWORK_REGISTRATION_CODE,
           })
         : null,
     mailer: workerMailer(env),
@@ -153,6 +154,10 @@ async function work(env: WorkerEnv): Promise<void> {
   await ensureQueues(boss);
 
   const deps = makeJobDeps(db, (name, data, options) => boss.send(name, data, options ?? {}), env);
+  // NETWORK_REGISTRATION_CODE: register now, not at the next scheduled sync (a no-op once done).
+  if (deps.network?.registrationCode) {
+    await boss.send(QUEUES.networkSync, {}, { singletonKey: "network-sync" });
+  }
 
   // Payments and emails may run a few at a time; the scheduled jobs one at a time.
   const options = { localConcurrency: env.WORKER_CONCURRENCY };

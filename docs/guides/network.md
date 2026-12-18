@@ -57,6 +57,12 @@ registration code instead:
 3. Under **Network**, choose **Or connect with a registration code**, paste it
    and connect.
 
+   Or set it as `NETWORK_REGISTRATION_CODE` next to `NETWORK_PRIVATE_KEY`: an instance that has
+   never been connected registers itself with it after its first request (or when the worker
+   starts), with nobody pasting anything. Once registered, or after an owner disconnects, the
+   variable is ignored; remove it whenever you like. Hosted instances on betterrewards.network are
+   connected this way when they are created.
+
 The Network page shows the current product name from Settings, the bound product and company
 identity, and a link to the network console.
 

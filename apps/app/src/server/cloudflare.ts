@@ -2,13 +2,13 @@ import { createHash } from "node:crypto";
 import { and, eq, isNull, like, ne, or } from "drizzle-orm";
 import { closeScopedContext, getContext } from "./context";
 import { closeDatabase, createDatabase, databaseIdentity } from "./db/index";
-import { jobTicks, settings } from "./db/schema/index";
+import { jobTicks, networkConnection, settings } from "./db/schema/index";
 import { ensureDatabaseReady } from "./db/setup";
 import { type Env, parseEnv } from "./env";
 import { type JobSchedule, jobSchedules, scheduleEnvSchema } from "./jobs/schedules";
 import { runScheduledTick, workAfterResponse } from "./jobs/serverless";
 import { LruMap } from "./lru";
-import type { QueueName } from "./queue";
+import { QUEUES, type QueueName } from "./queue";
 import { type CloudflareBindings, runInScope, trackQueuedJobs } from "./runtime";
 
 // The Cloudflare Worker (entry: src/server.cloudflare.ts). Every request and cron tick runs in
@@ -224,6 +224,28 @@ async function prepareWorker(env: Env, hasHyperdrive: boolean): Promise<void> {
   freshReadsChecked.set(key, true);
 }
 
+// Databases whose pending NETWORK_REGISTRATION_CODE was checked in this isolate.
+const registrationChecked = new LruMap<string, true>(FRESH_READS_LIMIT);
+
+/**
+ * An instance given NETWORK_REGISTRATION_CODE registers after its first request rather than at
+ * the next scheduled sync, hours later. Once per database and isolate; a no-op once registered.
+ */
+async function registerAfterResponse(env: Env, appUrl: string): Promise<void> {
+  if (!env.NETWORK_PRIVATE_KEY || !env.NETWORK_REGISTRATION_CODE) return;
+  const key = databaseIdentity(env.DATABASE_URL);
+  if (registrationChecked.get(key)) return;
+  registrationChecked.set(key, true);
+  const ctx = getContext();
+  const [connected] = await ctx.db
+    .select({ id: networkConnection.id })
+    .from(networkConnection)
+    .where(eq(networkConnection.id, 1));
+  if (connected) return;
+  await ctx.jobs.send(QUEUES.networkSync, {}, { singletonKey: "network-sync" });
+  await workAfterResponse(new Set([QUEUES.networkSync]), { appUrl });
+}
+
 const STATIC_NON_DB_PATHS = new Set([
   "/api/health",
   "/robots.txt",
@@ -320,6 +342,13 @@ export async function handleFetch(
     }
     if (!configured && !onTrackingHost && !skipSetup && result.status < 400) {
       background.push(rememberAppUrl(env.DATABASE_URL, env.APP_URL));
+    }
+    if (!skipSetup && !onTrackingHost) {
+      background.push(
+        registerAfterResponse(env, env.APP_URL).catch((error) =>
+          console.error("[network] registration after the first request failed", error),
+        ),
+      );
     }
     ctx.waitUntil(
       (async () => {

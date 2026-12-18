@@ -98,6 +98,8 @@ export type NetworkConfig = {
   privateKey: string;
   /** The key being rotated away from (NETWORK_PREVIOUS_PRIVATE_KEY), until the rotation. */
   previousPrivateKey: string | null;
+  /** NETWORK_REGISTRATION_CODE: registers an instance that has never been connected. */
+  registrationCode?: string | null;
   appUrl: string;
   /** HMAC key from the network for zero-PII emailHash partner matching. */
   matchKey?: string | null;
@@ -107,6 +109,7 @@ export type NetworkEnv = {
   NETWORK_URL?: string;
   NETWORK_PRIVATE_KEY?: string;
   NETWORK_PREVIOUS_PRIVATE_KEY?: string;
+  NETWORK_REGISTRATION_CODE?: string;
   APP_URL: string;
   AUTH_SECRET?: string;
   PREVIOUS_AUTH_SECRET?: string;
@@ -148,6 +151,7 @@ export function networkConfig(env: {
   NETWORK_URL?: string;
   NETWORK_PRIVATE_KEY?: string;
   NETWORK_PREVIOUS_PRIVATE_KEY?: string;
+  NETWORK_REGISTRATION_CODE?: string;
   APP_URL: string;
 }): NetworkConfig | null {
   if (!env.NETWORK_PRIVATE_KEY) return null;
@@ -155,6 +159,7 @@ export function networkConfig(env: {
     networkUrl: oauthNetworkOrigin(env),
     privateKey: env.NETWORK_PRIVATE_KEY,
     previousPrivateKey: env.NETWORK_PREVIOUS_PRIVATE_KEY ?? null,
+    registrationCode: env.NETWORK_REGISTRATION_CODE ?? null,
     appUrl: env.APP_URL,
   };
 }
@@ -502,7 +507,7 @@ export async function enqueueNetworkSync(db: Database, jobs: JobSender): Promise
 export async function connectNetwork(
   db: Database,
   config: NetworkConfig | null,
-  input: { code: string; actorUserId: string },
+  input: { code: string; actorUserId: string | null },
   deps: NetworkDeps = {},
 ) {
   if (!config) {
@@ -563,6 +568,7 @@ export async function connectNetwork(
       productId: registered.productId,
       productSlug: registered.productSlug,
       companyName: registered.companyName,
+      ...(input.actorUserId ? {} : { method: "registration_code_env" }),
     },
   });
   return {
@@ -600,6 +606,32 @@ export async function disconnectNetwork(
     .set({ status: "disconnected" })
     .where(eq(networkConnection.id, 1));
   await recordAudit(db, { type: "network.disconnected", actorUserId });
+}
+
+/**
+ * Registers with NETWORK_REGISTRATION_CODE when this instance has never been connected (no
+ * connection row at all: an owner who disconnected stays disconnected). Returns whether it
+ * registered. A refused code is logged, not thrown, so the sync that called it carries on.
+ */
+export async function registerFromEnv(
+  db: Database,
+  config: NetworkConfig | null,
+  deps: NetworkDeps = {},
+): Promise<boolean> {
+  if (!config?.registrationCode) return false;
+  const [existing] = await db
+    .select({ id: networkConnection.id })
+    .from(networkConnection)
+    .where(eq(networkConnection.id, 1));
+  if (existing) return false;
+  try {
+    await connectNetwork(db, config, { code: config.registrationCode, actorUserId: null }, deps);
+    return true;
+  } catch (error) {
+    if (!(error instanceof ServiceError) && !(error instanceof TypeError)) throw error;
+    console.warn(`[network] NETWORK_REGISTRATION_CODE was not accepted: ${error.message}`);
+    return false;
+  }
 }
 
 /** Programs the owner chose to list, in the protocol's shape. */
@@ -795,7 +827,10 @@ export async function syncNetwork(
   config: NetworkConfig | null,
   deps: NetworkDeps = {},
 ) {
-  const connection = await getConnection(db);
+  // A fresh read after registering: the request's cached row predates it.
+  const connection = (await registerFromEnv(db, config, deps))
+    ? ((await db.select().from(networkConnection).where(eq(networkConnection.id, 1)))[0] ?? null)
+    : await getConnection(db);
   if (!config || connection?.status !== "connected") return { skipped: true as const };
   const now = deps.now ?? (() => new Date());
   try {

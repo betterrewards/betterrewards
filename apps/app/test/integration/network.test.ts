@@ -50,6 +50,7 @@ import {
   instanceCapabilitiesSnapshot,
   type NetworkConfig,
   networkConfig,
+  registerFromEnv,
   networkStatus,
   reportToNetwork,
   resolveNetworkConfig,
@@ -373,6 +374,72 @@ describe("network connection (instance side)", () => {
     await expect(
       connectNetwork(db, config, { code: "BRN-AAAA-BBBB-CCCC", actorUserId: "usr_owner" }, deps()),
     ).rejects.toMatchObject({ code: "already_connected" });
+  });
+
+  // Counts registrations, and can refuse the code as the network does once it is used.
+  function registering(refuse = false) {
+    const calls = { register: 0 };
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.pathname === PATHS.register) {
+        calls.register += 1;
+        if (refuse) {
+          return Response.json(
+            {
+              error: { code: "invalid_code", message: "Registration code is invalid or expired" },
+            },
+            { status: 400 },
+          );
+        }
+      }
+      return network.fetch(input, init);
+    }) as typeof globalThis.fetch;
+    return { calls, deps: { fetch, now: () => now } };
+  }
+
+  describe("NETWORK_REGISTRATION_CODE", () => {
+    it("registers an instance that was never connected, then syncs as usual", async () => {
+      config = { ...baseConfig, registrationCode: "BRN-AAAA-BBBB-CCCC" };
+      const { calls, deps: registeringDeps } = registering();
+      const uploads = network.state.productUploads;
+      const result = await syncNetwork(db, config, registeringDeps);
+      expect(result).toMatchObject({ skipped: false });
+      expect(calls.register).toBe(1);
+      expect(network.state.productUploads).toBe(uploads + 1);
+      const [connection] = await db.select().from(networkConnection);
+      expect(connection).toMatchObject({ instanceId: "ins_fake", status: "connected" });
+
+      await syncNetwork(db, config, registeringDeps);
+      expect(calls.register).toBe(1);
+    });
+
+    it("leaves an owner who disconnected disconnected", async () => {
+      await connect();
+      await disconnectNetwork(db, config, "usr_owner", deps());
+      config = { ...baseConfig, registrationCode: "BRN-AAAA-BBBB-CCCC" };
+      const { calls, deps: registeringDeps } = registering();
+      expect(await syncNetwork(db, config, registeringDeps)).toEqual({ skipped: true });
+      expect(calls.register).toBe(0);
+    });
+
+    it("logs a refused code and stays unconnected", async () => {
+      config = { ...baseConfig, registrationCode: "BRN-USED-USED-USED" };
+      const { calls, deps: registeringDeps } = registering(true);
+      expect(await registerFromEnv(db, config, registeringDeps)).toBe(false);
+      expect(await syncNetwork(db, config, registeringDeps)).toEqual({ skipped: true });
+      expect(calls.register).toBe(2);
+      expect(await db.select().from(networkConnection)).toEqual([]);
+    });
+
+    it("comes from the environment", () => {
+      expect(
+        networkConfig({
+          APP_URL,
+          NETWORK_PRIVATE_KEY: "k".repeat(48),
+          NETWORK_REGISTRATION_CODE: "BRN-AAAA-BBBB-CCCC",
+        }),
+      ).toMatchObject({ registrationCode: "BRN-AAAA-BBBB-CCCC" });
+    });
   });
 
   it("publishes only listed programs, and only when they change", async () => {

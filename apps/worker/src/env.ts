@@ -30,6 +30,7 @@ export const workerEnvSchema = z.object({
   NETWORK_URL: optional,
   NETWORK_PRIVATE_KEY: optional,
   NETWORK_PREVIOUS_PRIVATE_KEY: optional,
+  NETWORK_REGISTRATION_CODE: optional,
   /** UTC cron expressions for scheduled jobs (APPROVE_CRON, …), shared with Cloudflare. */
   ...scheduleEnvShape,
   /**

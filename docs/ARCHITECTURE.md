@@ -215,7 +215,8 @@ secrets are derived from `AUTH_SECRET` and the endpoint id, so no endpoint secre
 The network connection is off by default and has two configuration modes:
 
 - `NETWORK_PRIVATE_KEY` (plus optional `NETWORK_PREVIOUS_PRIVATE_KEY` during rotation), never stored
-  in the database; or
+  in the database, registered with a code pasted under Network or given as
+  `NETWORK_REGISTRATION_CODE` (used once, by an instance that was never connected); or
 - one-click OAuth2 with PKCE, which stores the instance's Ed25519 private key and network match key
   encrypted in `network_connection`.
 

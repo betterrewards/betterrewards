@@ -252,6 +252,7 @@ describe("serverless safety", () => {
       ["apps/app/src/server/cloudflare.ts:configCache", "keyed by every binding and the address"],
       ["apps/app/src/server/cloudflare.ts:rememberedAppUrls", "keyed by database"],
       ["apps/app/src/server/cloudflare.ts:freshReadsChecked", "keyed by database"],
+      ["apps/app/src/server/cloudflare.ts:registrationChecked", "keyed by database"],
       ["apps/app/src/server/db/setup.ts:ready", "keyed by database"],
       [
         "apps/app/src/server/payout-providers/providers/paypal/client.ts:tokenCache",
