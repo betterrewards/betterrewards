@@ -452,6 +452,14 @@ describe("the Admin API", () => {
     );
     const text = JSON.stringify(document);
     expect(text).not.toContain("#/$defs/");
+    // Every component is a schema of its own, not a reference back to itself.
+    for (const [name, schema] of Object.entries(document.components.schemas)) {
+      expect.soft({ name, schema }).not.toEqual({
+        name,
+        schema: { $ref: `#/components/schemas/${name}` },
+      });
+      expect.soft({ name, schema }).toHaveProperty("schema.type");
+    }
     type Operation = {
       requestBody: {
         content: { "application/json": { schema: { properties: object; required: string[] } } };

@@ -77,8 +77,11 @@ function schemaBuilder(definitions: JsonSchema) {
     delete rest.$schema;
     const id = z.globalRegistry.get(schema)?.id;
     if (id) {
-      definitions[id] = rest;
-      return { $ref: `#/components/schemas/${id}` };
+      const ref = `#/components/schemas/${id}`;
+      // A root schema with an id comes back as a $ref to its own $defs entry, which was copied
+      // above; writing that $ref over it would make the component refer to itself.
+      if (rest.$ref !== ref) definitions[id] = rest;
+      return { $ref: ref };
     }
     return rest;
   }

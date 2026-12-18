@@ -7,7 +7,7 @@ dist/
 coverage/
 test-results/
 playwright-report/
-reports/
+/reports/
 .stryker-tmp/
 *.log
 .env
