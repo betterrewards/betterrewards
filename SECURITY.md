@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately to **security@betterrewards.network** (or through a
+Please report vulnerabilities privately to **hello@betterrewards.network** (or through a
 private GitHub Security Advisory) rather than in a public issue.
 
 Include the version or commit, a description, and steps to reproduce. We aim to acknowledge
