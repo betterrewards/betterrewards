@@ -9,6 +9,7 @@ import {
   commissionEntries,
   partnerProfiles,
   partnerProofFiles,
+  partners,
   payoutProviderConfigs,
   programs,
   referralCodes,
@@ -54,7 +55,7 @@ import {
   TEST_WEBHOOK_SECRET,
 } from "../fixtures/stripe";
 import { createTestDatabase, resetTestDatabase } from "../helpers/test-db";
-import { createProgramForTest, seedUser } from "../helpers/factories";
+import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
 const SECRET = "o".repeat(32);
 const NOW = new Date("2026-06-10T08:00:00.000Z");
@@ -378,6 +379,43 @@ describe("product and partner onboarding flows", () => {
       launchReady: true,
     });
     await db.delete(payoutProviderConfigs);
+  });
+
+  it("does not ask for a profile the owner's review no longer needs", async () => {
+    await seedBrandAndProgram();
+    const [program] = await db.select().from(programs);
+    const programId = program?.id ?? "";
+    const statusOf = async (
+      email: string,
+      partner: { status: "pending" | "approved"; source: string | null },
+    ) => {
+      const userId = `usr_${email.split("@")[0]}`;
+      await seedUser(db, { id: userId, email, name: "Pat", role: "partner" });
+      const partnerId = await createPartnerForTest(db, programId, { email, approve: false });
+      await db
+        .update(partners)
+        .set({ userId, status: partner.status, source: partner.source })
+        .where(eq(partners.id, partnerId));
+      return getPartnerOnboardingStatus(db, SECRET, userId);
+    };
+
+    // Applied on the join page, still pending: the owner reviews the profile.
+    expect(await statusOf("join@example.com", { status: "pending", source: null })).toMatchObject({
+      reviewRequired: true,
+      profileDone: false,
+      requiredComplete: false,
+    });
+    // Sent by a directory through the Admin API: its facts come with the application.
+    expect(
+      await statusOf("directory@example.com", {
+        status: "pending",
+        source: "betterrewards.network",
+      }),
+    ).toMatchObject({ profileDone: true, programDone: true, requiredComplete: true });
+    // Already approved: the review is over.
+    expect(
+      await statusOf("approved@example.com", { status: "approved", source: null }),
+    ).toMatchObject({ profileDone: true, requiredComplete: true, payoutDone: false });
   });
 
   it("requires profile, proof and a program under manual review; the payout method is optional", async () => {

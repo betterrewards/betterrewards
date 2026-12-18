@@ -577,10 +577,21 @@ export async function getPartnerOnboardingStatus(
   // The join page's application form already asks for a name: count it.
   const name =
     user.name.trim() || (memberships.find((row) => row.partner.name.trim())?.partner.name ?? "");
-  const profileDone = isPartnerProfileComplete({ name, profile, reviewRequired, requireProof });
   const activeMemberships = memberships.filter(
     (row) => !row.partner.leftAt && row.partner.status !== "rejected",
   );
+  // The profile is what the owner reviews an applicant by. It is not asked for when that review
+  // is over (an approved membership) or has what it needs from elsewhere: an application sent
+  // by a source (a partner directory, through the Admin API) carries the source's facts.
+  const reviewCovered = activeMemberships.some(
+    (row) => row.partner.status === "approved" || row.partner.source !== null,
+  );
+  const profileDone = isPartnerProfileComplete({
+    name,
+    profile,
+    reviewRequired: reviewRequired && !reviewCovered,
+    requireProof,
+  });
   const programDone = activeMemberships.length > 0 || openPrograms.length === 0;
   const payoutDone = payee !== null;
   const requiredComplete = profileDone && programDone;
