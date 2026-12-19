@@ -284,13 +284,13 @@ function LoginPage() {
                     disabled={!hydrated || autoOidc}
                     className={
                       oidcIsBetterRewards
-                        ? "relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full bg-foreground px-6 text-[15px] font-medium text-[#fcebd2] shadow-[0_6px_18px_-4px_rgba(23,24,59,0.28),inset_0_1px_0_rgba(252,235,210,0.12)] transition-[transform,background-color,box-shadow] duration-150 hover:-translate-y-px hover:bg-[#212352] hover:shadow-[0_10px_22px_-6px_rgba(23,24,59,0.34),inset_0_1px_0_rgba(252,235,210,0.16)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
-                        : "relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground/80 bg-card px-6 text-[15px] font-medium text-foreground shadow-[0_2px_6px_rgba(23,24,59,0.06)] transition-[transform,background-color,box-shadow] duration-150 hover:-translate-y-px hover:bg-secondary active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
+                        ? "relative flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-foreground px-6 text-[15px] font-medium text-[#fcebd2] transition-colors duration-150 hover:bg-[#2a2c5e] disabled:cursor-not-allowed disabled:opacity-60"
+                        : "relative flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-foreground bg-card px-6 text-[15px] font-medium text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                     }
                     onClick={() => startOidcSignIn(callbackURL)}
                   >
                     {oidcIsBetterRewards ? (
-                      <BetterRewardsCoin small className="size-[23px] flex-none" />
+                      <BetterRewardsCoin small className="size-[21px] flex-none" />
                     ) : (
                       <KeyRound className="size-[18px] flex-none opacity-80" aria-hidden />
                     )}
@@ -298,7 +298,7 @@ function LoginPage() {
                       {t.rich(autoOidc ? "oidcRedirecting" : "oidc", {
                         provider: oidcDisplayName,
                         brand: (chunks) => (
-                          <span className="mx-0.5 font-display text-[20px] leading-none font-normal tracking-[-0.01em]">
+                          <span className="mx-px font-display text-[18px] leading-none font-normal">
                             {chunks}
                           </span>
                         ),
@@ -315,7 +315,7 @@ function LoginPage() {
                   <button
                     type="button"
                     disabled={!hydrated}
-                    className="relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground bg-card text-base font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                    className="relative flex h-[52px] w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground bg-card text-base font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                     onClick={() => {
                       rememberMethod("google");
                       void authClient.signIn.social({ provider: "google", callbackURL });
