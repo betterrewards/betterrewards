@@ -121,7 +121,7 @@ export const en = {
     ssoFailed: "That sign-in did not work. Team members sign in with an email link.",
     ownerMissing: "This instance has no owner yet. On the server, run:",
     ownerClaimable:
-      "Setting up this instance? Sign in with the address you set as OWNER_EMAIL to become its owner.",
+      "Setting up this instance? Sign in with the owner email it was set up with to become its owner.",
   },
   nav: {
     overview: "Overview",
@@ -2413,7 +2413,7 @@ export const zh: DeepStrings<Messages> = {
     oidcRedirecting: "正在前往 <brand>{provider}</brand>…",
     ssoFailed: "这次登录没有成功。团队成员请使用邮件链接登录。",
     ownerMissing: "这个实例还没有所有者。请在服务器上执行：",
-    ownerClaimable: "正在设置这个实例？用部署时填写的 OWNER_EMAIL 邮箱登录，即可成为所有者。",
+    ownerClaimable: "正在设置这个实例？用部署时设定的所有者邮箱登录，即可成为所有者。",
   },
   nav: {
     overview: "概览",
