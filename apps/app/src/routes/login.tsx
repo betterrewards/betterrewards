@@ -1,12 +1,12 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { ArrowRight, CheckCircle2, ChevronLeft, Link2, RotateCw } from "lucide-react";
+import { ArrowRight, CheckCircle2, ChevronLeft, KeyRound, Link2, RotateCw } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 import { BrandMark, useBrand } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
 import { LetterArt } from "~/components/login-art";
-import { PoweredByFooter } from "~/components/powered-by";
+import { BetterRewardsCoin, PoweredByFooter } from "~/components/powered-by";
 import { useHydrated } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
@@ -58,6 +58,12 @@ function rememberMethod(method: "google" | "oidc" | "email") {
   } catch {
     // Private windows may refuse storage; the badge is only a convenience.
   }
+}
+
+const BETTER_REWARDS_OIDC = /^better\s*rewards(\.network)?$/i;
+
+function isBetterRewardsOidc(label: string): boolean {
+  return BETTER_REWARDS_OIDC.test(label.trim());
 }
 
 function startOidcSignIn(callbackURL: string) {
@@ -117,6 +123,8 @@ function LoginPage() {
   // Only same-app relative paths; blocks "//host", "/\host", and control characters.
   const callbackURL = safeNextPath(next);
   const oidcLabel = options.oidc;
+  const oidcIsBetterRewards = oidcLabel !== null && isBetterRewardsOidc(oidcLabel);
+  const oidcDisplayName = oidcIsBetterRewards ? "better rewards" : oidcLabel;
   const autoOidc = provider === "oidc" && oidcLabel !== null && linkError === null;
 
   useEffect(() => {
@@ -270,16 +278,32 @@ function LoginPage() {
               </div>
             ) : (
               <>
-                {oidcLabel ? (
+                {oidcLabel && oidcDisplayName ? (
                   <button
                     type="button"
                     disabled={!hydrated || autoOidc}
-                    className="relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground bg-card text-base font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                    className={
+                      oidcIsBetterRewards
+                        ? "relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full bg-foreground px-6 text-[15px] font-medium text-[#fcebd2] shadow-[0_6px_18px_-4px_rgba(23,24,59,0.28),inset_0_1px_0_rgba(252,235,210,0.12)] transition-[transform,background-color,box-shadow] duration-150 hover:-translate-y-px hover:bg-[#212352] hover:shadow-[0_10px_22px_-6px_rgba(23,24,59,0.34),inset_0_1px_0_rgba(252,235,210,0.16)] active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
+                        : "relative flex h-14 w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground/80 bg-card px-6 text-[15px] font-medium text-foreground shadow-[0_2px_6px_rgba(23,24,59,0.06)] transition-[transform,background-color,box-shadow] duration-150 hover:-translate-y-px hover:bg-secondary active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60"
+                    }
                     onClick={() => startOidcSignIn(callbackURL)}
                   >
-                    {autoOidc
-                      ? t("oidcRedirecting", { provider: oidcLabel })
-                      : t("oidc", { provider: oidcLabel })}
+                    {oidcIsBetterRewards ? (
+                      <BetterRewardsCoin small className="size-[23px] flex-none" />
+                    ) : (
+                      <KeyRound className="size-[18px] flex-none opacity-80" aria-hidden />
+                    )}
+                    <span className="leading-none">
+                      {t.rich(autoOidc ? "oidcRedirecting" : "oidc", {
+                        provider: oidcDisplayName,
+                        brand: (chunks) => (
+                          <span className="mx-0.5 font-display text-[20px] leading-none font-normal tracking-[-0.01em]">
+                            {chunks}
+                          </span>
+                        ),
+                      })}
+                    </span>
                     {lastMethod === "oidc" ? (
                       <span className="absolute -top-2.5 right-5 rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-foreground uppercase">
                         {t("lastUsed")}
