@@ -189,7 +189,7 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
                 brandName: brand.name,
                 locale: requestLocale(),
               }),
-              brand,
+              { ...brand, poweredBy: env.POWERED_BY },
             ),
           );
         },

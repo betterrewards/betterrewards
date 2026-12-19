@@ -183,7 +183,13 @@ export const dailyReportSchema = z
         referrals: z.number().int(),
         active_partners: z.number().int(),
         commissions: z.array(
-          z.object({ currency: z.string(), earned: z.number().int(), paid: z.number().int() }),
+          z.object({
+            currency: z.string(),
+            earned: z.number().int(),
+            paid: z.number().int(),
+            revenue: z.number().int(),
+            revenue_reversed: z.number().int(),
+          }),
         ),
       }),
     ),

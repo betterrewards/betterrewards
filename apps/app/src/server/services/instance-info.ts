@@ -14,6 +14,7 @@ import {
   sum,
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { alias } from "drizzle-orm/pg-core";
 import { partnerShortLink } from "../../lib/links";
 import { API_PAYOUT_PROVIDERS, payeeMethodsFor } from "../../lib/payout-channels";
 import type {
@@ -219,8 +220,14 @@ export type DailyReport = {
   clicks: number;
   referrals: number;
   activePartners: number;
-  /** Per currency, minor units. */
-  commissions: { currency: string; earned: number; paid: number }[];
+  /** Per currency, minor units. revenue and revenue_reversed are commissionable revenue, both >= 0. */
+  commissions: {
+    currency: string;
+    earned: number;
+    paid: number;
+    revenue: number;
+    revenue_reversed: number;
+  }[];
 };
 
 /** Counts for one UTC day. No row-level data. */
@@ -228,30 +235,123 @@ export async function dailyReport(db: Database, day: Date): Promise<DailyReport>
   const periodStart = new Date(`${day.toISOString().slice(0, 10)}T00:00:00.000Z`);
   const periodEnd = new Date(periodStart.getTime() + DAY_MS);
   const inPeriod = (column: AnyPgColumn) => and(gte(column, periodStart), lt(column, periodEnd));
+  const reversedEarning = alias(commissionEntries, "reversed_earning");
 
-  const [[clickCount], [referralCount], active, earned, paid] = await Promise.all([
-    db
-      .select({ n: count() })
-      .from(clicks)
-      .where(and(inPeriod(clicks.createdAt), eq(clicks.isBot, false), ne(clicks.source, "code"))),
-    db.select({ n: count() }).from(referrals).where(inPeriod(referrals.createdAt)),
-    db.execute<{ n: number }>(sql`
-      select count(distinct partner_id)::int as n from (
-        select partner_id from ${clicks} where ${clicks.createdAt} >= ${periodStart} and ${clicks.createdAt} < ${periodEnd} and not ${clicks.isBot}
-        union select partner_id from ${referrals} where ${referrals.createdAt} >= ${periodStart} and ${referrals.createdAt} < ${periodEnd}
-      ) p`),
-    db
-      .select({ currency: commissionEntries.currency, total: sum(commissionEntries.amount) })
+  const [[clickCount], [referralCount], active, earned, paid, revenueRows, reversalRows, voided] =
+    await Promise.all([
+      db
+        .select({ n: count() })
+        .from(clicks)
+        .where(and(inPeriod(clicks.createdAt), eq(clicks.isBot, false), ne(clicks.source, "code"))),
+      db.select({ n: count() }).from(referrals).where(inPeriod(referrals.createdAt)),
+      db.execute<{ n: number }>(sql`
+        select count(distinct partner_id)::int as n from (
+          select partner_id from ${clicks} where ${clicks.createdAt} >= ${periodStart} and ${clicks.createdAt} < ${periodEnd} and not ${clicks.isBot}
+          union select partner_id from ${referrals} where ${referrals.createdAt} >= ${periodStart} and ${referrals.createdAt} < ${periodEnd}
+        ) p`),
+      db
+        .select({ currency: commissionEntries.currency, total: sum(commissionEntries.amount) })
+        .from(commissionEntries)
+        .where(and(eq(commissionEntries.kind, "earning"), inPeriod(commissionEntries.createdAt)))
+        .groupBy(commissionEntries.currency),
+      db
+        .select({ currency: commissionEntries.currency, total: sum(commissionEntries.amount) })
+        .from(commissionEntries)
+        .where(and(isNotNull(commissionEntries.paidAt), inPeriod(commissionEntries.paidAt)))
+        .groupBy(commissionEntries.currency),
+      db
+        .select({
+          currency: commissionEntries.currency,
+          total: sum(commissionEntries.commissionableRevenue),
+        })
+        .from(commissionEntries)
+        .where(and(eq(commissionEntries.kind, "earning"), inPeriod(commissionEntries.createdAt)))
+        .groupBy(commissionEntries.currency),
+      db
+        .select({
+          currency: commissionEntries.currency,
+          amount: commissionEntries.amount,
+          earningAmount: reversedEarning.amount,
+          earningRevenue: reversedEarning.commissionableRevenue,
+        })
+        .from(commissionEntries)
+        .innerJoin(reversedEarning, eq(reversedEarning.id, commissionEntries.reversesEntryId))
+        .where(and(eq(commissionEntries.kind, "reversal"), inPeriod(commissionEntries.createdAt))),
+      db
+        .select({
+          id: commissionEntries.id,
+          currency: commissionEntries.currency,
+          amount: commissionEntries.amount,
+          commissionableRevenue: commissionEntries.commissionableRevenue,
+        })
+        .from(commissionEntries)
+        .where(
+          and(
+            eq(commissionEntries.kind, "earning"),
+            eq(commissionEntries.state, "void"),
+            inPeriod(commissionEntries.voidedAt),
+          ),
+        ),
+    ]);
+
+  // A reversal counts its share of the earning's commissionable revenue on the day the reversal
+  // was recorded. A voided earning counts its revenue less the reversals already counted for it,
+  // so a partial reversal followed by a void is not counted twice.
+  const reversedByCurrency = new Map<string, number>();
+  const addReversed = (currency: string, amount: number) => {
+    reversedByCurrency.set(currency, (reversedByCurrency.get(currency) ?? 0) + amount);
+  };
+  for (const row of reversalRows) {
+    const converted =
+      row.earningAmount && row.earningRevenue
+        ? Math.round((row.earningRevenue * -row.amount) / row.earningAmount)
+        : 0;
+    addReversed(row.currency, Math.max(0, converted));
+  }
+  const voidedById = new Map(voided.map((row) => [row.id, row]));
+  const alreadyReversed = new Map<string, number>();
+  if (voided.length > 0) {
+    const priorReversals = await db
+      .select({
+        earningId: commissionEntries.reversesEntryId,
+        amount: commissionEntries.amount,
+      })
       .from(commissionEntries)
-      .where(and(eq(commissionEntries.kind, "earning"), inPeriod(commissionEntries.createdAt)))
-      .groupBy(commissionEntries.currency),
-    db
-      .select({ currency: commissionEntries.currency, total: sum(commissionEntries.amount) })
-      .from(commissionEntries)
-      .where(and(isNotNull(commissionEntries.paidAt), inPeriod(commissionEntries.paidAt)))
-      .groupBy(commissionEntries.currency),
-  ]);
-  const currencies = [...new Set([...earned, ...paid].map((row) => row.currency))].toSorted();
+      .where(
+        and(
+          eq(commissionEntries.kind, "reversal"),
+          inArray(
+            commissionEntries.reversesEntryId,
+            voided.map((row) => row.id),
+          ),
+          lt(commissionEntries.createdAt, periodEnd),
+        ),
+      );
+    for (const row of priorReversals) {
+      const earning = row.earningId ? voidedById.get(row.earningId) : undefined;
+      if (!earning) continue;
+      const converted = Math.round(
+        ((earning.commissionableRevenue ?? 0) * -row.amount) / earning.amount,
+      );
+      alreadyReversed.set(
+        earning.id,
+        (alreadyReversed.get(earning.id) ?? 0) + Math.max(0, converted),
+      );
+    }
+    for (const earning of voided) {
+      const remainder = Math.max(
+        0,
+        (earning.commissionableRevenue ?? 0) - (alreadyReversed.get(earning.id) ?? 0),
+      );
+      addReversed(earning.currency, remainder);
+    }
+  }
+
+  const currencies = [
+    ...new Set(
+      [...earned, ...paid, ...revenueRows, ...reversalRows, ...voided].map((row) => row.currency),
+    ),
+  ].toSorted();
   const amount = (rows: typeof earned, currency: string) =>
     Math.max(0, Number(rows.find((row) => row.currency === currency)?.total ?? 0));
   return {
@@ -263,6 +363,8 @@ export async function dailyReport(db: Database, day: Date): Promise<DailyReport>
       currency,
       earned: amount(earned, currency),
       paid: amount(paid, currency),
+      revenue: amount(revenueRows, currency),
+      revenue_reversed: Math.max(0, reversedByCurrency.get(currency) ?? 0),
     })),
   };
 }

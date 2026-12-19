@@ -55,6 +55,16 @@ export const getBrand = createServerFn({ method: "GET" }).handler(async () =>
   getBranding(getContext().db),
 );
 
+/** Hosting hints from the deployment environment, safe for every page (no secrets). */
+export const getHostingEnv = createServerFn({ method: "GET" }).handler(async () => {
+  const { env } = getContext();
+  return {
+    poweredBy: env.POWERED_BY,
+    manageUrl: env.HOSTING_MANAGE_URL ?? null,
+    notice: env.HOSTING_NOTICE ?? null,
+  };
+});
+
 /** What the login page offers. Google appears only when its keys are configured. */
 export const getLoginOptions = createServerFn({ method: "GET" }).handler(async () => {
   const { env, db } = getContext();

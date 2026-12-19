@@ -81,6 +81,8 @@ export type NotifyDeps = {
   mailer: Mailer;
   appUrl: string;
   trackingDomain?: string | null;
+  /** False hides "Powered by" in every email (POWERED_BY=false). */
+  poweredBy?: boolean;
 };
 
 const asLocale = (value: string | null | undefined): Locale | null =>
@@ -235,7 +237,10 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
   const url = (path: string) => new URL(path, deps.appUrl).toString();
   // Every email carries the company's name and logo and comes from the company.
   const brand = await getBranding(deps.db);
-  const mailer: Mailer = { send: (message) => deps.mailer.send(brandEmail(message, brand)) };
+  const mailer: Mailer = {
+    send: (message) =>
+      deps.mailer.send(brandEmail(message, { ...brand, poweredBy: deps.poweredBy })),
+  };
   switch (notification.type) {
     case "partner_applied": {
       const row = await membership(deps.db, notification.partnerId);

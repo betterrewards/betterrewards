@@ -45,6 +45,7 @@ export async function workQueues(options: {
         allowPrivateWebhooks: ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS,
         mailer: ctx.mailer,
         appUrl: options.appUrl ?? ctx.env.APP_URL,
+        poweredBy: ctx.env.POWERED_BY,
         env: ctx.env,
       };
       return runTick(boss, createJobHandlers(deps), {

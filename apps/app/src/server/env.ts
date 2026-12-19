@@ -152,7 +152,34 @@ export const envSchema = z
       .optional()
       .or(z.literal("").transform(() => undefined)),
     /**
-     * How background jobs run in Docker/Node: "worker" (default: a separate `worker` container
+     * Whether pages, join pages and emails show "Powered by betterrewards.network". Hosting
+     * providers turn it off on plans that hide the badge; self-hosted instances normally leave it
+     * unset (true).
+     */
+    POWERED_BY: booleanString,
+    /**
+     * Optional link to the hosting provider's console where the owner manages the plan and
+     * billing, shown at the top of Settings. Hosting providers set it; self-hosted instances
+     * normally do not.
+     */
+    HOSTING_MANAGE_URL: z
+      .url()
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
+    /**
+     * Optional plain-text notice shown as a banner on every admin page (for example when a plan's
+     * usage limit is exceeded). At most 300 characters; hosting providers write it, self-hosted
+     * instances normally do not.
+     */
+    HOSTING_NOTICE: z
+      .string()
+      .optional()
+      .transform((value) => {
+        const text = value?.trim().slice(0, 300);
+        return text ? text : undefined;
+      }),
+    /**
+     * Whether background jobs run in Docker/Node: "worker" (default: a separate `worker` container
      * polls pg-boss) or "inline" (no worker container: requests work off queued jobs right after
      * responding and an hourly top-of-the-hour timer runs scheduled jobs, allowing serverless
      * Postgres such as Neon to auto-suspend when idle). Ignored on Vercel and Cloudflare.
@@ -183,12 +210,15 @@ export const envSchema = z
     message: "set both SMTP_USER and SMTP_PASSWORD, or neither",
     path: ["SMTP_PASSWORD"],
   })
-  .transform(({ SMTP_SECURE, OIDC_ALLOW_STAFF, ALLOW_PRIVATE_WEBHOOK_URLS, ...env }) => ({
-    ...env,
-    SMTP_SECURE: SMTP_SECURE ?? env.SMTP_PORT === 465,
-    OIDC_ALLOW_STAFF: OIDC_ALLOW_STAFF ?? false,
-    ALLOW_PRIVATE_WEBHOOK_URLS: ALLOW_PRIVATE_WEBHOOK_URLS ?? false,
-  }));
+  .transform(
+    ({ SMTP_SECURE, OIDC_ALLOW_STAFF, ALLOW_PRIVATE_WEBHOOK_URLS, POWERED_BY, ...env }) => ({
+      ...env,
+      SMTP_SECURE: SMTP_SECURE ?? env.SMTP_PORT === 465,
+      OIDC_ALLOW_STAFF: OIDC_ALLOW_STAFF ?? false,
+      ALLOW_PRIVATE_WEBHOOK_URLS: ALLOW_PRIVATE_WEBHOOK_URLS ?? false,
+      POWERED_BY: POWERED_BY ?? true,
+    }),
+  );
 
 export type Env = z.infer<typeof envSchema>;
 

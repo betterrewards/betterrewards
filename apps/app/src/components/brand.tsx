@@ -9,6 +9,11 @@ export function useBrand() {
   return root.useLoaderData().brand;
 }
 
+/** Hosting hints from the deployment environment (POWERED_BY, HOSTING_MANAGE_URL, HOSTING_NOTICE). */
+export function useHostingEnv() {
+  return root.useLoaderData().hosting;
+}
+
 /** The company's logo; with `fallbackName`, a lettered tile instead of nothing when it is missing. */
 export function BrandLogo({
   src,

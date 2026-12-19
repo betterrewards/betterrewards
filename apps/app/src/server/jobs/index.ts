@@ -41,6 +41,8 @@ export type JobDeps = {
   /** Null when the worker has no SMTP settings: notifications are then skipped. */
   mailer: Mailer | null;
   appUrl: string | null;
+  /** False hides "Powered by" in notification emails (POWERED_BY=false). */
+  poweredBy?: boolean;
   /** Provider credentials from the environment, for the jobs that call a provider. */
   env?: CapabilitiesEnv;
   /** Store APIs for the offer sync; resolved from the provider configs when absent (tests inject fakes). */
@@ -191,7 +193,15 @@ export async function runNotificationJob(deps: JobDeps, data: unknown) {
     return { sent: 0 };
   }
   return {
-    sent: await sendNotification({ db: deps.db, mailer: deps.mailer, appUrl: deps.appUrl }, data),
+    sent: await sendNotification(
+      {
+        db: deps.db,
+        mailer: deps.mailer,
+        appUrl: deps.appUrl,
+        poweredBy: deps.poweredBy,
+      },
+      data,
+    ),
   };
 }
 

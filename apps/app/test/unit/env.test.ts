@@ -18,6 +18,27 @@ describe("parseEnv", () => {
     expect(env.OIDC_ALLOW_STAFF).toBe(false);
     expect(env.ALLOW_PRIVATE_WEBHOOK_URLS).toBe(false);
     expect(env.TRUST_PROXY).toBe(false);
+    expect(env.POWERED_BY).toBe(true);
+    expect(env.HOSTING_MANAGE_URL).toBeUndefined();
+    expect(env.HOSTING_NOTICE).toBeUndefined();
+  });
+
+  it("parses hosted-instance hints from the environment", () => {
+    const env = parseEnv({
+      ...base,
+      POWERED_BY: "false",
+      HOSTING_MANAGE_URL: "https://betterrewards.network/hosting/inst_1",
+      HOSTING_NOTICE: `  ${"a".repeat(400)}  `,
+    });
+    expect(env.POWERED_BY).toBe(false);
+    expect(env.HOSTING_MANAGE_URL).toBe("https://betterrewards.network/hosting/inst_1");
+    expect(env.HOSTING_NOTICE).toHaveLength(300);
+    expect(parseEnv({ ...base, POWERED_BY: "" }).POWERED_BY).toBe(true);
+    expect(parseEnv({ ...base, HOSTING_NOTICE: "  " }).HOSTING_NOTICE).toBeUndefined();
+    expect(() => parseEnv({ ...base, HOSTING_MANAGE_URL: "not a url" })).toThrow(
+      /HOSTING_MANAGE_URL/,
+    );
+    expect(() => parseEnv({ ...base, POWERED_BY: "maybe" })).toThrow(/POWERED_BY/);
   });
 
   it("treats empty optional values as unset", () => {

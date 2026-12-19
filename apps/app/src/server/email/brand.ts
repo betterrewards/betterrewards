@@ -4,7 +4,13 @@ import type { EmailMessage } from "./mailer";
 export { escapeHtml };
 
 /** What emails show of the company running this instance (its brand settings). */
-export type EmailBrand = { name: string; logoUrl: string | null; websiteUrl: string | null };
+export type EmailBrand = {
+  name: string;
+  logoUrl: string | null;
+  websiteUrl: string | null;
+  /** False hides the "Powered by" line (POWERED_BY=false). */
+  poweredBy?: boolean;
+};
 
 /**
  * Puts a template's card into the full email: the company's logo and name on top, its website
@@ -17,7 +23,7 @@ export function brandEmail(message: EmailMessage, brand: EmailBrand): EmailMessa
   const logoUrl = brand.logoUrl?.startsWith("https://") ? brand.logoUrl : null;
   const website = /^https?:\/\//.test(brand.websiteUrl ?? "") ? brand.websiteUrl : null;
   const html = renderEmailShell({
-    brand: { name, logoUrl, website, poweredBy: true },
+    brand: { name, logoUrl, website, poweredBy: brand.poweredBy !== false },
     html: message.html,
     subject: message.subject,
     locale: message.locale,

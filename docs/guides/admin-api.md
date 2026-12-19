@@ -156,3 +156,15 @@ instance applies to its own pages.
 
 `PORTAL_DISCOVER_URL` adds a "Browse other partner programs" link to the partner portal, for
 example to a directory the instance is listed in.
+
+## Hosted instances
+
+A hosting provider may set three generic environment variables; self-hosted instances normally
+leave them unset:
+
+- `POWERED_BY=false` hides "Powered by betterrewards.network" on public pages, the admin sidebar
+  and emails.
+- `HOSTING_MANAGE_URL` adds a "Plan and billing" card at the top of Settings linking to the
+  provider's console.
+- `HOSTING_NOTICE` shows a plain-text banner (at most 300 characters) at the top of every admin
+  page; with `HOSTING_MANAGE_URL` set, the banner ends with a "Manage plan" link.

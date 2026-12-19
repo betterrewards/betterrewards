@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
+import { useHostingEnv } from "~/components/brand";
 import { getAdminShell } from "~/server/fns/session";
 import type { AdminShell } from "~/server/services/shell";
 
@@ -50,6 +51,8 @@ export const Route = createFileRoute("/admin")({
 
 function AdminLayout() {
   const t = useTranslations("nav");
+  const tc = useTranslations("common");
+  const hosting = useHostingEnv();
   const { viewer, menu: counts } = Route.useLoaderData();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const showRecruitPromo = counts.activePartners === 0 && !pathname.startsWith("/admin/partners");
@@ -142,6 +145,27 @@ function AdminLayout() {
         },
       ]}
     >
+      {hosting.notice ? (
+        <div
+          role="status"
+          className="mb-5 rounded-xl border bg-muted px-4 py-2.5 text-sm text-foreground"
+        >
+          {hosting.notice}
+          {hosting.manageUrl ? (
+            <>
+              {" "}
+              <a
+                href={hosting.manageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
+              >
+                {tc("managePlan")}
+              </a>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <Outlet />
     </AppShell>
   );

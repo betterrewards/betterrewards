@@ -3,6 +3,7 @@ import { useState } from "react";
 import { DISPLAY_CURRENCIES } from "@betterrewards/core";
 import { useTranslations } from "use-intl";
 import { AdminSettingsTabs } from "~/components/admin-sub-nav";
+import { useHostingEnv } from "~/components/brand";
 import { BrandLogoField } from "~/components/brand-logo-field";
 import {
   Card,
@@ -28,6 +29,7 @@ function SettingsPage() {
   const tc = useTranslations("common");
   const tn = useTranslations("nav");
   const data = Route.useLoaderData();
+  const hosting = useHostingEnv();
   const { run, pending } = useAction();
   const isOwner = data.viewerRole === "owner";
   const [businessName, setBusinessName] = useState(data.settings?.businessName ?? "");
@@ -48,6 +50,23 @@ function SettingsPage() {
     <>
       <PageHeader title={t("title")} description={isOwner ? undefined : t("ownerOnly")} />
       <AdminSettingsTabs />
+      {hosting.manageUrl ? (
+        <Card className="mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">{t("planAndBilling")}</h3>
+            </div>
+            <a
+              href={hosting.manageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-medium text-primary underline underline-offset-4 hover:opacity-80"
+            >
+              {t("managePlanAndBilling")}
+            </a>
+          </div>
+        </Card>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <form

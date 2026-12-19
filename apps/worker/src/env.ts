@@ -32,6 +32,11 @@ export const workerEnvSchema = z.object({
     .enum(["true", "false", ""])
     .optional()
     .transform((value) => value === "true"),
+  /** Same value as the app: false hides "Powered by" in notification emails. */
+  POWERED_BY: z
+    .enum(["true", "false", ""])
+    .optional()
+    .transform((value) => value !== "false"),
   /** UTC cron expressions for scheduled jobs (APPROVE_CRON, …), shared with Cloudflare. */
   ...scheduleEnvShape,
   /**

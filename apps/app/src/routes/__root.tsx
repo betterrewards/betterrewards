@@ -13,7 +13,7 @@ import { FormValidation } from "~/components/form-validation";
 import { useResolvedLocale } from "~/i18n/client-locale";
 import { getLocale } from "~/i18n/locale";
 import { MESSAGES } from "~/i18n/messages";
-import { getBrand } from "~/server/fns/session";
+import { getBrand, getHostingEnv } from "~/server/fns/session";
 import appCss from "~/styles/app.css?url";
 
 /** A letter tile: the company's initial once the owner has named it, else the product's "b". */
@@ -26,8 +26,8 @@ function letterFavicon(name: string): string {
 
 export const Route = createRootRoute({
   loader: async () => {
-    const [locale, brand] = await Promise.all([getLocale(), getBrand()]);
-    return { locale, brand };
+    const [locale, brand, hosting] = await Promise.all([getLocale(), getBrand(), getHostingEnv()]);
+    return { locale, brand, hosting };
   },
   head: ({ loaderData }) => ({
     meta: [

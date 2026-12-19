@@ -41,6 +41,7 @@ export const en = {
     exportCsv: "Export CSV",
     loadMore: "Load more",
     poweredBy: "Partner program powered by <link>betterrewards.network</link>",
+    managePlan: "Manage plan",
   },
   errors: {
     notFoundTitle: "Nothing here.",
@@ -724,6 +725,8 @@ export const en = {
     morePages: {
       audit: { label: "Audit log", hint: "Who changed what on this instance." },
     },
+    planAndBilling: "Plan and billing",
+    managePlanAndBilling: "Manage plan and billing →",
     businessName: "Product name",
     sectionBrand: "Brand",
     sectionBrandHint: "Partners see this on your join page, portal and emails.",
@@ -2335,6 +2338,7 @@ export const zh: DeepStrings<Messages> = {
     exportCsv: "导出 CSV",
     loadMore: "加载更多",
     poweredBy: "推广计划由 <link>betterrewards.network</link> 提供支持",
+    managePlan: "管理套餐",
   },
   errors: {
     notFoundTitle: "这里什么都没有。",
@@ -2977,6 +2981,8 @@ export const zh: DeepStrings<Messages> = {
     morePages: {
       audit: { label: "审计日志", hint: "谁在这个实例上改了什么。" },
     },
+    planAndBilling: "套餐与账单",
+    managePlanAndBilling: "管理套餐与账单 →",
     businessName: "产品名称",
     sectionBrand: "品牌信息",
     sectionBrandHint: "推广者在加入页、门户和邮件中会看到这些信息。",

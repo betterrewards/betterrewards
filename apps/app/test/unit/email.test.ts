@@ -178,6 +178,9 @@ describe("branded emails", () => {
     expect(branded.text).toMatch(/^Sign in to Podwise\n/);
     expect(branded.text).toMatch(/--\nPodwise\nhttps:\/\/podwise\.example\.com$/);
     expect(branded.html).toContain("Partner program powered by");
+    expect(brandEmail({ ...message }, { ...podwise, poweredBy: false }).html).not.toContain(
+      "Partner program powered by",
+    );
 
     const sent: SendMailOptions[] = [];
     const transport: MailTransport = { sendMail: async (mail) => void sent.push(mail) };

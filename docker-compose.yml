@@ -68,6 +68,11 @@ x-app-env: &app-env
   OIDC_ALLOW_STAFF: ${OIDC_ALLOW_STAFF:-}
   ALLOW_PRIVATE_WEBHOOK_URLS: ${ALLOW_PRIVATE_WEBHOOK_URLS:-}
   PORTAL_DISCOVER_URL: ${PORTAL_DISCOVER_URL:-}
+  # Hosting-provider hints (optional for self-hosted instances): hide Powered by, link to the plan
+  # and billing console, and show a plain-text notice on admin pages.
+  POWERED_BY: ${POWERED_BY:-}
+  HOSTING_MANAGE_URL: ${HOSTING_MANAGE_URL:-}
+  HOSTING_NOTICE: ${HOSTING_NOTICE:-}
   TRUST_PROXY: ${TRUST_PROXY:-false}
   TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-}
   CRON_SECRET: ${CRON_SECRET:-}

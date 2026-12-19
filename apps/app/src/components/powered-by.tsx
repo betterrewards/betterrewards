@@ -1,4 +1,5 @@
 import { useTranslations } from "use-intl";
+import { useHostingEnv } from "~/components/brand";
 import { cn } from "~/lib/utils";
 
 const BETTERREWARDS_NETWORK_URL = "https://betterrewards.network";
@@ -71,6 +72,8 @@ export function BetterRewardsIcon({
  * Links back to betterrewards.network.
  */
 export function PoweredByBetterRewards() {
+  const { poweredBy } = useHostingEnv();
+  if (!poweredBy) return null;
   return (
     <a
       href={BETTERREWARDS_NETWORK_URL}
@@ -107,6 +110,8 @@ export function PoweredByBetterRewards() {
  */
 export function PoweredByFooter({ className }: { className?: string }) {
   const t = useTranslations("common");
+  const { poweredBy } = useHostingEnv();
+  if (!poweredBy) return null;
   return (
     <footer
       className={cn(

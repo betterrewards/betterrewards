@@ -94,6 +94,7 @@ function makeJobDeps(
     allowPrivateWebhooks: env.ALLOW_PRIVATE_WEBHOOK_URLS,
     mailer: workerMailer(env),
     appUrl: env.APP_URL ?? null,
+    poweredBy: env.POWERED_BY,
     env,
   };
 }
