@@ -179,7 +179,7 @@ export const envSchema = z
         return text ? text : undefined;
       }),
     /**
-     * Whether background jobs run in Docker/Node: "worker" (default: a separate `worker` container
+     * How background jobs run in Docker/Node: "worker" (default: a separate `worker` container
      * polls pg-boss) or "inline" (no worker container: requests work off queued jobs right after
      * responding and an hourly top-of-the-hour timer runs scheduled jobs, allowing serverless
      * Postgres such as Neon to auto-suspend when idle). Ignored on Vercel and Cloudflare.
