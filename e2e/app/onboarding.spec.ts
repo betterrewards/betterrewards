@@ -68,7 +68,9 @@ test.describe("owner setup wizard", () => {
     await test.step("Stripe's panel opens from its card", async () => {
       await tab("Stripe").click();
       await expect(owner.getByLabel("4. Your app", { exact: true })).toHaveCount(0);
-      await expect(owner.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
+      await expect(
+        owner.getByRole("button", { name: "Connect Stripe", exact: true }),
+      ).toBeVisible();
     });
 
     await test.step("RevenueCat enables and generates its secret from the wizard", async () => {
