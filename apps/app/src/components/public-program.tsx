@@ -281,13 +281,9 @@ export function ProgramEarningsCalculator(props: {
         </div>
       </div>
 
-      <div className="halftone relative flex flex-col justify-between gap-5 overflow-hidden bg-primary p-5 text-[#fcebd2] sm:p-6">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-8 -right-8 size-28 rounded-full bg-[#f0663a]/30"
-        />
+      <div className="relative flex flex-col justify-between gap-5 overflow-hidden bg-primary p-5 text-primary-foreground sm:p-6">
         <div className="relative">
-          <p className="font-mono text-[11px] tracking-[0.16em] text-[#fcebd2]/75 uppercase">
+          <p className="font-mono text-[11px] tracking-[0.16em] text-primary-foreground/75 uppercase">
             {activeProgram.name} · {formatHeadlineCommission(activeProgram, locale)}{" "}
             {durationShort(activeProgram.durationKind, activeProgram.durationMonths)}
           </p>
@@ -295,14 +291,14 @@ export function ProgramEarningsCalculator(props: {
             <span className="font-display text-4xl leading-none tabular-nums sm:text-5xl">
               {formatMoney(estimatedMinor, currency, locale)}
             </span>
-            <span className="text-xs text-[#fcebd2]/80">
+            <span className="text-xs text-primary-foreground/80">
               {activeProgram.durationKind === "first_payment"
                 ? tj("estimatorPerPayment")
                 : tj("estimatorPerMonth")}
             </span>
           </div>
           {projectionMinor && recurringMonths ? (
-            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#fcebd2]/14 px-3 py-1 text-xs text-[#fcebd2]">
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-primary-foreground/15 px-3 py-1 text-xs text-primary-foreground">
               {t("estimatorProjection", {
                 total: formatMoney(projectionMinor, currency, locale),
                 months: recurringMonths,
@@ -362,7 +358,7 @@ export function HowItWorksSection(props: {
               className={cn(
                 "flex size-8 items-center justify-center rounded-full font-mono text-xs font-semibold",
                 step.highlight
-                  ? "bg-sun text-foreground"
+                  ? "bg-sun text-sun-foreground"
                   : "border border-foreground/70 bg-background text-foreground",
               )}
             >

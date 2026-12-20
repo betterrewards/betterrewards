@@ -182,7 +182,7 @@ function JoinPage() {
               ) : null}
             </div>
 
-            <h1 className="mt-3 font-display text-[clamp(28px,4vw,40px)] leading-[1.08] text-primary">
+            <h1 className="mt-3 font-display text-[clamp(28px,4vw,40px)] leading-[1.08] text-foreground">
               {t(hasProgramWord(program.name) ? "titleDirect" : "title", {
                 program: program.name,
               })}

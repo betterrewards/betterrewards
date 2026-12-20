@@ -4,7 +4,7 @@ import { cn } from "~/lib/utils";
 
 const BETTERREWARDS_NETWORK_URL = "https://betterrewards.network";
 
-// The better rewards identity: a coin cut at 56°, cream and orange on a blue tile.
+// The better rewards identity: a coin cut at 56°, its left half white or blue, its right half orange.
 const COIN = {
   standard: [
     "M45.0 -105.7 -96.0 103.4C-120.2 80.1 -135.3 47.4 -135.3 11.2C-135.3 -59.5 -78.0 -116.8 -7.3 -116.8C11.4 -116.8 29.1 -112.8 45.0 -105.7Z",
@@ -43,27 +43,48 @@ export function BetterRewardsCoin({
   );
 }
 
-export function BetterRewardsIcon({
-  className,
-  small = false,
-}: {
-  className?: string;
-  small?: boolean;
-}) {
-  const [left, right] = small ? COIN.small : COIN.standard;
+const INK = "#0B0F1F";
+const BLUE = "#1F2AA0";
+
+function IconTile(props: { ground: "light" | "dark"; small: boolean; className?: string }) {
+  const [left, right] = props.small ? COIN.small : COIN.standard;
+  const onLight = props.ground === "light";
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 400 400"
       aria-hidden="true"
-      className={className}
+      className={props.className}
     >
-      <rect width="400" height="400" rx="92" fill="#1F2AA0" />
-      <g transform={`translate(200 200) scale(${small ? 0.9771 : 0.8871})`}>
-        <path fill="#F7EFE3" d={left} />
+      <rect width="400" height="400" rx="92" fill={onLight ? INK : "#FFFFFF"} />
+      <g transform={`translate(200 200) scale(${props.small ? 0.86 : 0.78})`}>
+        <path fill={onLight ? "#FFFFFF" : BLUE} d={left} />
         <path fill="#F58A4C" d={right} />
       </g>
     </svg>
+  );
+}
+
+/**
+ * The app icon on a tile that stands off its ground, as on betterrewards.network: an ink tile
+ * with a white and orange coin on light grounds, a white tile with the blue and orange coin on
+ * dark ones. "auto" follows the colour mode; pages pinned to light (`.force-light`) pass "light".
+ */
+export function BetterRewardsIcon({
+  className,
+  small = false,
+  ground = "auto",
+}: {
+  className?: string;
+  small?: boolean;
+  ground?: "auto" | "light" | "dark";
+}) {
+  if (ground !== "auto") return <IconTile ground={ground} small={small} className={className} />;
+  return (
+    <>
+      <IconTile ground="light" small={small} className={cn(className, "dark:hidden")} />
+      <IconTile ground="dark" small={small} className={cn(className, "hidden dark:block")} />
+    </>
   );
 }
 
@@ -80,15 +101,11 @@ export function PoweredByBetterRewards() {
       target="_blank"
       rel="noopener"
       aria-label="Powered by betterrewards.network"
-      className="group relative flex items-center gap-2.5 overflow-hidden rounded-[15px] border border-[#17183b]/14 bg-[#fcebd2] px-3 py-2.5 shadow-[0_6px_18px_rgba(12,18,86,0.28)] transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-[0_8px_22px_rgba(12,18,86,0.34)] focus-visible:ring-2 focus-visible:ring-[#fcebd2] focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar focus-visible:outline-none"
+      className="group flex items-center gap-2.5 rounded-xl border border-sidebar-border bg-card px-3 py-2.5 text-card-foreground shadow-xs transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar focus-visible:outline-none"
     >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-8 -right-6 size-[72px] rounded-full bg-[radial-gradient(circle,rgba(242,106,61,0.24)_0%,rgba(242,106,61,0)_70%)]"
-      />
-      <BetterRewardsIcon className="relative size-[34px] flex-none drop-shadow-[0_1.5px_2px_rgba(28,43,181,0.24)]" />
-      <span className="relative flex min-w-0 flex-col gap-1">
-        <span className="font-mono text-[8.5px] leading-none font-semibold tracking-[0.16em] text-[#b84a27] uppercase">
+      <BetterRewardsIcon small className="size-[30px] flex-none" />
+      <span className="flex min-w-0 flex-col gap-1">
+        <span className="font-mono text-[8.5px] leading-none font-semibold tracking-[0.16em] text-muted-foreground uppercase">
           Powered by
         </span>
         <svg
@@ -97,7 +114,7 @@ export function PoweredByBetterRewards() {
           aria-hidden="true"
           className="h-[14px] w-auto max-w-full"
         >
-          <path fill="#10143D" d={WORDMARK} />
+          <path fill="currentColor" d={WORDMARK} />
         </svg>
       </span>
     </a>
@@ -119,7 +136,7 @@ export function PoweredByFooter({ className }: { className?: string }) {
         className,
       )}
     >
-      <BetterRewardsIcon small className="size-4 flex-none" />
+      <BetterRewardsIcon small ground="light" className="size-4 flex-none" />
       <span>
         {t.rich("poweredBy", {
           link: (chunks) => (

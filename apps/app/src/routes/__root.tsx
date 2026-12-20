@@ -18,14 +18,6 @@ import { MESSAGES } from "~/i18n/messages";
 import { getBrand, getHostingEnv } from "~/server/fns/session";
 import appCss from "~/styles/app.css?url";
 
-/** A letter tile: the company's initial once the owner has named it, else the product's "b". */
-function letterFavicon(name: string): string {
-  const letter = Array.from(name.trim())[0] ?? "b";
-  const escaped = letter.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#1c2bb5'/><text x='16' y='22' text-anchor='middle' font-family='-apple-system,Segoe UI,Helvetica,Arial,sans-serif' font-weight='600' font-size='20' fill='#fcebd2'>${escaped}</text></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
-}
-
 export const Route = createRootRoute({
   loader: async () => {
     const [locale, brand, hosting] = await Promise.all([getLocale(), getBrand(), getHostingEnv()]);
@@ -40,10 +32,11 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      // The company's logo once the owner has set one.
+      // The company's logo once the owner has set one, else the better rewards mark (an ink tile
+      // in light browsers, a white one in dark; the same file as betterrewards.network's).
       loaderData?.brand.logoUrl
         ? { rel: "icon", href: loaderData.brand.logoUrl }
-        : { rel: "icon", type: "image/svg+xml", href: letterFavicon(loaderData?.brand.name ?? "") },
+        : { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
     ],
   }),
   headers: () => ({ "cache-control": "private, no-store" }),

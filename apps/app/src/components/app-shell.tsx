@@ -72,7 +72,7 @@ export function AppShell(props: {
         : "[@media(min-width:768px)_and_(min-height:680px)]:flex";
 
   return (
-    <div className="halftone min-h-screen bg-sidebar md:flex">
+    <div className="min-h-screen bg-sidebar md:flex">
       <aside className="flex flex-none flex-col gap-4 px-3.5 pt-5 pb-3 text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-[241px] md:gap-[22px] md:overflow-y-auto md:pb-5">
         <div className="flex items-center justify-between gap-2 px-2.5 pt-1">
           <Link to="/" className="flex min-w-0 flex-1 font-display">
@@ -85,16 +85,16 @@ export function AppShell(props: {
         <Link
           to={props.account.to}
           title={props.email}
-          className="hidden items-center gap-3 rounded-2xl border border-sidebar-foreground/20 bg-sidebar-foreground/10 p-2.5 transition-colors hover:bg-sidebar-foreground/15 md:flex"
+          className="hidden items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-primary p-2.5 text-sidebar-primary-foreground shadow-xs transition-colors hover:bg-sidebar-accent md:flex"
         >
-          <span className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-chart-2 font-display text-lg text-[#17183b]">
+          <span className="flex size-9 flex-none items-center justify-center rounded-lg bg-sun font-display text-lg text-sun-foreground">
             {displayName.charAt(0).toUpperCase()}
           </span>
           <span className="min-w-0">
             <span className="block truncate text-sm font-semibold" title={displayName}>
               {displayName}
             </span>
-            <span className="block truncate text-xs text-sidebar-foreground/70">
+            <span className="block truncate text-xs text-muted-foreground">
               {props.account.label}
             </span>
           </span>
@@ -107,7 +107,7 @@ export function AppShell(props: {
                   aria-hidden="true"
                   // Each label is the first child of its own group, so `first:` cannot tell the
                   // top group apart: space every group but the first from the items above it.
-                  className={`px-2.5 pb-1.5 text-[11px] font-semibold tracking-[0.18em] text-[#fac28e] uppercase max-md:hidden ${index === 0 ? "pt-0" : "pt-6"}`}
+                  className={`px-3 pb-1 text-xs font-medium text-muted-foreground max-md:hidden ${index === 0 ? "pt-0" : "pt-5"}`}
                 >
                   {group.label}
                 </span>
@@ -120,15 +120,15 @@ export function AppShell(props: {
                     to={item.to}
                     activeOptions={{ exact: item.exact ?? false }}
                     data-current={isCurrent ? "true" : undefined}
-                    className="flex h-[42px] flex-none items-center gap-3 rounded-xl px-3 text-sm font-medium whitespace-nowrap text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[current=true]:bg-sidebar-primary data-[current=true]:font-semibold data-[current=true]:text-sidebar-primary-foreground data-[status=active]:bg-sidebar-primary data-[status=active]:font-semibold data-[status=active]:text-sidebar-primary-foreground"
+                    className="flex h-9 flex-none items-center gap-3 rounded-lg px-3 text-sm font-medium whitespace-nowrap text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[current=true]:bg-sidebar-primary data-[current=true]:font-semibold data-[current=true]:text-sidebar-primary-foreground data-[current=true]:shadow-xs data-[current=true]:ring-1 data-[current=true]:ring-sidebar-border data-[status=active]:bg-sidebar-primary data-[status=active]:font-semibold data-[status=active]:text-sidebar-primary-foreground data-[status=active]:shadow-xs data-[status=active]:ring-1 data-[status=active]:ring-sidebar-border"
                   >
-                    <item.icon className="size-[18px]" aria-hidden />
+                    <item.icon className="size-4" aria-hidden />
                     {item.label}
                     {item.badge ? (
                       <span
                         title={item.badgeLabel}
                         aria-label={item.badgeLabel}
-                        className="ml-auto rounded-full bg-chart-2 px-1.5 py-px font-mono text-[11px] leading-4 font-semibold text-[#17183b]"
+                        className="ml-auto rounded-full bg-sun px-1.5 py-px font-mono text-[11px] leading-4 font-semibold text-sun-foreground"
                       >
                         {item.badge > 99 ? "99+" : item.badge}
                       </span>
@@ -142,22 +142,16 @@ export function AppShell(props: {
         <div className={`mt-auto hidden flex-none flex-col gap-3 ${badgeVisibility}`}>
           {props.promo ? (
             <div
-              className={`relative hidden flex-none flex-col gap-2.5 overflow-hidden rounded-[20px] bg-[#fcebd2] p-[18px] text-[#17183b] ${promoVisibility}`}
+              className={`hidden flex-none flex-col gap-2.5 rounded-xl border border-sidebar-border bg-card p-4 text-card-foreground shadow-xs ${promoVisibility}`}
             >
-              <span
-                aria-hidden="true"
-                className="halftone absolute -top-9 -right-10 size-[110px] rounded-full bg-chart-2"
-              />
-              <span className="relative font-mono text-[10px] tracking-[0.14em] text-[#4a4b6a] uppercase">
+              <span className="text-xs font-medium text-muted-foreground">
                 {props.promo.eyebrow}
               </span>
-              <span className="relative font-display text-[22px] leading-[1.05]">
-                {props.promo.title}
-              </span>
+              <span className="font-display text-lg leading-tight">{props.promo.title}</span>
               <Link
                 to={props.promo.to}
                 search={props.promo.search}
-                className="relative inline-flex h-9 items-center gap-1.5 self-start rounded-full bg-[#1c2bb5] px-3.5 text-xs font-bold tracking-[0.06em] text-[#fcebd2] uppercase"
+                className="inline-flex h-8 items-center gap-1.5 self-start rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
               >
                 {props.promo.cta}
                 <ArrowRight className="size-3" aria-hidden />
@@ -168,7 +162,7 @@ export function AppShell(props: {
         </div>
       </aside>
       <div className="min-w-0 flex-1 md:py-2.5 md:pr-2.5">
-        <div className="flex min-h-[calc(100vh-120px)] flex-col rounded-t-3xl bg-background md:min-h-[calc(100vh-20px)] md:rounded-3xl">
+        <div className="flex min-h-[calc(100vh-120px)] flex-col rounded-t-xl bg-background md:min-h-[calc(100vh-20px)] md:rounded-xl md:border md:shadow-xs">
           <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3.5 sm:px-6">
             <nav
               aria-label={t("breadcrumb")}

@@ -35,7 +35,7 @@ export function OnboardingFrame(props: {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="halftone bg-sidebar text-sidebar-foreground">
+      <header className="border-b border-sidebar-border bg-sidebar text-sidebar-foreground">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             {props.company?.logoUrl ? (
@@ -99,7 +99,7 @@ export function OnboardingFrame(props: {
                         active
                           ? "bg-sidebar-primary-foreground text-sidebar-primary"
                           : step.done
-                            ? "bg-chart-3 text-[#17183b]"
+                            ? "bg-chart-3 text-zinc-950"
                             : "bg-sidebar-foreground/20",
                       )}
                     >

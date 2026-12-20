@@ -52,7 +52,14 @@ function initials(name: string): string {
     .join("");
 }
 
-const AVATAR_TONES = ["bg-primary", "bg-[#6a2e7e]", "bg-[#3f8f3a]", "bg-chart-2", "bg-[#d9573a]"];
+// Fixed mid tones that keep white initials readable in both modes.
+const AVATAR_TONES = [
+  "bg-[#2f5bea]",
+  "bg-[#7c3aed]",
+  "bg-[#15803d]",
+  "bg-[#db2777]",
+  "bg-[#c2410c]",
+];
 
 function Overview() {
   const t = useTranslations("overview");
@@ -82,7 +89,7 @@ function Overview() {
     <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.01em] text-primary">
+          <h1 className="text-[clamp(26px,2.6vw,32px)] leading-[1.1] tracking-[-0.02em] text-foreground">
             {data.businessName ? t("title", { name: data.businessName }) : t("titleNoName")}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -196,7 +203,7 @@ function Overview() {
             title={t("applications")}
             className="border-foreground"
             actions={
-              <span className="rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#17183b] uppercase">
+              <span className="rounded-full bg-sun px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-sun-foreground uppercase">
                 {t("waiting", { count: waitingApplications })}
               </span>
             }
@@ -211,7 +218,7 @@ function Overview() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <span
-                          className={`flex size-9 flex-none items-center justify-center rounded-full font-display text-sm text-[#fcebd2] ${
+                          className={`flex size-9 flex-none items-center justify-center rounded-full font-display text-sm text-white ${
                             AVATAR_TONES[index % AVATAR_TONES.length]
                           }`}
                         >
@@ -447,7 +454,7 @@ function Overview() {
                           {String(index + 1).padStart(2, "0")}
                         </span>
                         <span
-                          className={`flex size-7 flex-none items-center justify-center rounded-full font-display text-xs text-[#fcebd2] ${
+                          className={`flex size-7 flex-none items-center justify-center rounded-full font-display text-xs text-white ${
                             AVATAR_TONES[index % AVATAR_TONES.length]
                           }`}
                         >

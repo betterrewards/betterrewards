@@ -26,7 +26,7 @@ export function PageHeader(props: { title: string; actions?: ReactNode; descript
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.01em] text-primary">
+        <h1 className="text-[clamp(26px,2.6vw,32px)] leading-[1.1] tracking-[-0.02em] text-foreground">
           {props.title}
         </h1>
         {props.description ? (

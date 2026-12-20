@@ -523,7 +523,7 @@ function PortalOverview() {
     <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.01em] text-primary">
+          <h1 className="text-[clamp(26px,2.6vw,32px)] leading-[1.1] tracking-[-0.02em] text-foreground">
             {t(
               `greeting.${hour === null ? (isGreetingKey(overview.greeting) ? overview.greeting : "evening") : greetingFor(hour)}`,
               {
@@ -664,15 +664,11 @@ function PortalOverview() {
           <AreaTrend data={series} />
         </Card>
 
-        <section className="halftone relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-[20px] bg-primary p-[22px] text-primary-foreground">
-          <span
-            aria-hidden="true"
-            className="halftone absolute -right-12 -bottom-12 size-40 rounded-full bg-chart-2"
-          />
+        <section className="relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-xl bg-primary p-[22px] text-primary-foreground">
           <div className="relative flex items-center justify-between gap-2">
             <h2 className="font-display text-[24px] leading-none">{t("nextPayout")}</h2>
             {isProcessingOnly ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-chart-2 px-2.5 py-1 text-[10px] font-bold tracking-wider text-[#17183b] uppercase">
+              <span className="inline-flex items-center gap-1 rounded-full bg-sun px-2.5 py-1 text-[10px] font-bold tracking-wider text-sun-foreground uppercase">
                 {t("processingBadge")}
               </span>
             ) : ready ? (
@@ -757,7 +753,7 @@ function PortalOverview() {
               >
                 {projectedProgress > payableProgress ? (
                   <div
-                    className="absolute inset-y-0 left-0 rounded-full bg-[#f7b07a]"
+                    className="absolute inset-y-0 left-0 rounded-full bg-sun"
                     style={{ width: `${projectedProgress}%` }}
                   />
                 ) : null}
@@ -768,7 +764,7 @@ function PortalOverview() {
               </div>
             </div>
           ) : null}
-          <ul className="relative m-0 grid list-none gap-0 rounded-2xl bg-card p-0 px-4 py-1 text-sm text-card-foreground">
+          <ul className="relative m-0 grid list-none gap-0 rounded-lg bg-card p-0 px-4 py-1 text-sm text-card-foreground">
             {(
               [
                 [
@@ -776,11 +772,11 @@ function PortalOverview() {
                     ? t("pendingHold", { days: program.holdDays })
                     : t("pendingNoHold"),
                   pending,
-                  "bg-[#f7b07a]",
+                  "bg-sun",
                 ],
                 [t("payable"), payable, "bg-primary"],
-                ...(processing > 0 ? ([[t("inPayout"), processing, "bg-chart-2"]] as const) : []),
-                [t("paidShort"), paid, "bg-[#66ae3e]"],
+                ...(processing > 0 ? ([[t("inPayout"), processing, "bg-chart-4"]] as const) : []),
+                [t("paidShort"), paid, "bg-chart-3"],
               ] as const
             ).map(([label, amount, dot]) => (
               <li
@@ -836,7 +832,7 @@ function PortalOverview() {
         </div>
         <div className="grid items-center gap-4 rounded-2xl border bg-background p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex size-11 flex-none items-center justify-center rounded-xl bg-chart-2 font-display text-xl text-[#17183b]">
+            <span className="flex size-11 flex-none items-center justify-center rounded-xl bg-sun font-display text-xl text-sun-foreground">
               {program.name.charAt(0).toUpperCase()}
             </span>
             <span className="min-w-0">

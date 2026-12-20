@@ -7,7 +7,7 @@ import { SIGN_IN_REQUIRED } from "~/lib/auth-errors";
 function Message(props: { title: string; body: string; children: React.ReactNode }) {
   return (
     <main className="flex min-h-[60vh] flex-col items-center justify-center gap-3 p-6 text-center">
-      <h1 className="m-0 font-display text-[clamp(36px,5vw,56px)] leading-none text-primary">
+      <h1 className="m-0 font-display text-[clamp(36px,5vw,56px)] leading-none text-foreground">
         {props.title}
       </h1>
       <p className="m-0 max-w-[420px] text-sm text-muted-foreground">{props.body}</p>

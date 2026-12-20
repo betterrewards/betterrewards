@@ -162,7 +162,7 @@ function LoginPage() {
 
   return (
     <div className="force-light flex min-h-screen flex-col bg-background lg:flex-row">
-      <aside className="relative flex flex-none flex-col overflow-hidden bg-primary text-[#fcebd2] lg:min-h-screen lg:w-[52.3%]">
+      <aside className="relative flex flex-none flex-col overflow-hidden bg-primary text-primary-foreground lg:min-h-screen lg:w-[52.3%]">
         <LetterArt className="pointer-events-none absolute inset-0 hidden size-full lg:block" />
         <div className="relative flex flex-1 flex-col gap-10 p-6 sm:p-8 lg:p-12">
           <div className="flex items-center justify-between gap-6">
@@ -197,7 +197,7 @@ function LoginPage() {
               {setup ? t("setupLead") : options.google ? t("heroLead") : t("heroLeadEmail")}
             </p>
           </div>
-          <div className="mt-auto hidden items-center justify-between gap-6 rounded-full bg-[#16321c]/80 py-3 pr-6 pl-5 text-[11px] font-medium tracking-[0.16em] uppercase lg:flex">
+          <div className="mt-auto hidden items-center justify-between gap-6 rounded-full bg-black/25 py-3 pr-6 pl-5 text-[11px] font-medium tracking-[0.16em] uppercase lg:flex">
             <span className="inline-flex items-center gap-3 font-mono tracking-normal normal-case">
               <Link2 className="size-[18px]" aria-hidden />
               {options.appHost}
@@ -213,7 +213,7 @@ function LoginPage() {
         <div className="flex flex-1 items-center justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-12">
           <div className="flex w-full max-w-[440px] flex-col gap-7">
             <div className="flex flex-col gap-3">
-              <h1 className="m-0 font-display text-[clamp(44px,5vw,60px)] leading-[0.95] text-primary">
+              <h1 className="m-0 font-display text-[clamp(44px,5vw,60px)] leading-[0.95] text-foreground">
                 {t("title")}
               </h1>
               <p className="m-0 text-base leading-relaxed text-muted-foreground">{t("subtitle")}</p>
@@ -284,7 +284,7 @@ function LoginPage() {
                     disabled={!hydrated || autoOidc}
                     className={
                       oidcIsBetterRewards
-                        ? "relative flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-foreground px-6 text-[15px] font-medium text-[#fcebd2] transition-colors duration-150 hover:bg-[#2a2c5e] disabled:cursor-not-allowed disabled:opacity-60"
+                        ? "relative flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-foreground px-6 text-[15px] font-medium text-background transition-colors duration-150 hover:bg-foreground/85 disabled:cursor-not-allowed disabled:opacity-60"
                         : "relative flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-foreground bg-card px-6 text-[15px] font-medium text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                     }
                     onClick={() => startOidcSignIn(callbackURL)}
