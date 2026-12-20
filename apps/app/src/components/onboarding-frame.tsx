@@ -41,22 +41,21 @@ export function OnboardingFrame(props: {
             {props.company?.logoUrl ? (
               <BrandLogo
                 src={props.company.logoUrl}
-                className="size-8 rounded-lg bg-white/90 object-contain p-0.5"
+                className="size-8 rounded-lg bg-card object-contain p-0.5 ring-1 ring-border"
               />
             ) : null}
             <span className="min-w-0 font-display text-2xl leading-none break-words">
               {props.company?.name ? props.company.name : <BrandMark />}
             </span>
-            <span className="hidden rounded-full border border-sidebar-foreground/30 px-2.5 py-0.5 font-mono text-[10px] tracking-[0.14em] uppercase sm:inline-flex">
+            <span className="hidden rounded-md border px-2.5 py-0.5 text-xs font-medium text-muted-foreground sm:inline-flex">
               {props.eyebrow}
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <LocaleSwitcher variant="sidebar" />
+            <LocaleSwitcher className="h-8 text-xs" />
             <Button
               variant="outline"
               size="sm"
-              className="h-8 border-sidebar-foreground/30 bg-transparent text-xs text-sidebar-foreground hover:bg-sidebar-foreground/15 hover:text-sidebar-foreground"
               onClick={() => {
                 void authClient.signOut().then(() => router.navigate({ to: "/login" }));
               }}
@@ -66,10 +65,7 @@ export function OnboardingFrame(props: {
           </div>
         </div>
 
-        <nav
-          aria-label="Onboarding steps"
-          className="border-t border-sidebar-foreground/15 bg-sidebar/90"
-        >
+        <nav aria-label="Onboarding steps" className="border-t border-sidebar-border bg-sidebar">
           <ol className="mx-auto flex max-w-5xl flex-wrap gap-1.5 px-4 py-3 sm:px-6">
             {props.steps.map((step, index) => {
               const active = step.key === props.currentStep;
@@ -83,24 +79,24 @@ export function OnboardingFrame(props: {
                       if (!disabled) props.onSelectStep(step.key);
                     }}
                     className={cn(
-                      "flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                      "flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
                       active
-                        ? "border-sidebar-primary bg-sidebar-primary text-sidebar-primary-foreground"
+                        ? "border-transparent bg-card text-card-foreground shadow-xs ring-1 ring-border"
                         : step.done
-                          ? "cursor-pointer border-sidebar-foreground/30 bg-sidebar-foreground/10 text-sidebar-foreground hover:bg-sidebar-foreground/20"
+                          ? "cursor-pointer border-sidebar-border text-sidebar-foreground hover:bg-sidebar-accent"
                           : disabled
-                            ? "cursor-not-allowed border-sidebar-foreground/15 text-sidebar-foreground/45"
-                            : "cursor-pointer border-sidebar-foreground/25 text-sidebar-foreground/80 hover:bg-sidebar-foreground/10",
+                            ? "cursor-not-allowed border-sidebar-border text-muted-foreground/70"
+                            : "cursor-pointer border-sidebar-border text-sidebar-foreground hover:bg-sidebar-accent",
                     )}
                   >
                     <span
                       className={cn(
-                        "flex size-4 items-center justify-center rounded-full text-[10px] font-bold",
-                        active
-                          ? "bg-sidebar-primary-foreground text-sidebar-primary"
-                          : step.done
-                            ? "bg-chart-3 text-zinc-950"
-                            : "bg-sidebar-foreground/20",
+                        "flex size-4 items-center justify-center rounded-full text-[10px] font-medium",
+                        step.done
+                          ? "bg-primary text-primary-foreground"
+                          : active
+                            ? "bg-primary/10 text-primary"
+                            : "bg-muted text-muted-foreground",
                       )}
                     >
                       {step.done ? (
@@ -121,7 +117,7 @@ export function OnboardingFrame(props: {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
-        <div className="mb-2 font-mono text-xs tracking-wider text-muted-foreground uppercase">
+        <div className="mb-2 text-xs font-medium text-muted-foreground">
           {currentIndex + 1} / {props.steps.length}
         </div>
         {props.aside ? (

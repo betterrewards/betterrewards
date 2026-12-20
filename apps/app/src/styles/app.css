@@ -172,14 +172,6 @@
   --color-sun-foreground: var(--sun-foreground);
 }
 
-/* Small uppercase label for sign-in and join pages. */
-@utility eyebrow-hero {
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-}
-
 /* Custom right-padded chevron for native <select> elements. */
 @utility native-select-chevron {
   appearance: none;

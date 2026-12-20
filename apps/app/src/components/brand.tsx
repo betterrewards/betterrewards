@@ -47,7 +47,7 @@ export function BrandLogo({
 
 /**
  * A black-and-white tile with the company's initial, for when there is no logo. It is filled with
- * the surrounding text colour (cream on the blue headers, ink on light pages), so it stays apart
+ * the surrounding text colour (light on dark surfaces, dark on light ones), so it stays apart
  * from the account avatar and the coloured badges.
  */
 function LetterTile({ className, letter }: { className: string; letter: string }) {
@@ -56,7 +56,7 @@ function LetterTile({ className, letter }: { className: string; letter: string }
       aria-hidden
       className={`${className} isolate flex items-center justify-center bg-current`}
     >
-      {/* White in difference mode reads as the tile's inverse: ink on cream, cream on ink. */}
+      {/* White in difference mode reads as the tile's inverse either way round. */}
       <span className="font-display text-sm text-white mix-blend-difference">
         {letter.trim().charAt(0).toUpperCase()}
       </span>

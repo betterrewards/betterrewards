@@ -1518,7 +1518,7 @@ const result = await applyCode(code, { userId });`}
             </div>
 
             <div className="rounded-xl border bg-muted/25 p-4">
-              <div className="mb-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <div className="mb-2 text-xs font-medium text-muted-foreground">
                 {t("launch.shareHeading")}
               </div>
               <div className="flex flex-wrap items-center gap-2">

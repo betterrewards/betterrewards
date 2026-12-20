@@ -5,7 +5,7 @@ import { useTranslations } from "use-intl";
 import { z } from "zod";
 import { BrandMark, useBrand } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
-import { LetterArt } from "~/components/login-art";
+import { LoginPreview } from "~/components/login-preview";
 import { BetterRewardsCoin, PoweredByFooter } from "~/components/powered-by";
 import { useHydrated } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
@@ -162,9 +162,8 @@ function LoginPage() {
 
   return (
     <div className="force-light flex min-h-screen flex-col bg-background lg:flex-row">
-      <aside className="relative flex flex-none flex-col overflow-hidden bg-primary text-primary-foreground lg:min-h-screen lg:w-[52.3%]">
-        <LetterArt className="pointer-events-none absolute inset-0 hidden size-full lg:block" />
-        <div className="relative flex flex-1 flex-col gap-10 p-6 sm:p-8 lg:p-12">
+      <aside className="flex flex-none flex-col bg-sidebar text-sidebar-foreground lg:min-h-screen lg:w-[52.3%] lg:border-r lg:border-sidebar-border">
+        <div className="flex flex-1 flex-col gap-10 p-6 sm:p-8 lg:p-12">
           <div className="flex items-center justify-between gap-6">
             <span className="min-w-0 font-display text-[24px] leading-none lg:text-[34px]">
               {/* The logo about as tall as the name's capitals and ascenders, not a small icon. */}
@@ -173,7 +172,7 @@ function LoginPage() {
             {brand.websiteUrl ? (
               <a
                 href={brand.websiteUrl}
-                className="inline-flex flex-none items-center gap-1.5 text-xs font-medium tracking-[0.08em] whitespace-nowrap uppercase lg:gap-2 lg:text-[13px]"
+                className="inline-flex flex-none items-center gap-1.5 text-xs font-medium whitespace-nowrap lg:gap-2 lg:text-[13px]"
               >
                 <ChevronLeft className="size-3.5" aria-hidden />
                 {t("back")}
@@ -181,24 +180,25 @@ function LoginPage() {
             ) : null}
           </div>
           <div className="hidden max-w-[520px] flex-col gap-5 lg:flex">
-            <span className="text-xs font-medium tracking-[0.3em] uppercase">
+            <span className="text-xs font-medium text-muted-foreground">
               {setup
                 ? t("setupEyebrow")
                 : brand.name
                   ? t("heroEyebrowBrand", { name: brand.name })
                   : t("heroEyebrow")}
             </span>
-            <p className="m-0 font-display text-[clamp(56px,5.6vw,80px)] leading-[0.9]">
-              {setup ? t("setupTitle1") : t("heroTitle1")}
-              <br />
-              {setup ? t("setupTitle2") : t("heroTitle2")}
+            <p className="m-0 font-display text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.02em] text-balance text-foreground">
+              {setup ? t("setupTitle") : t("heroTitle")}
             </p>
             <p className="m-0 max-w-[420px] text-base leading-relaxed">
               {setup ? t("setupLead") : options.google ? t("heroLead") : t("heroLeadEmail")}
             </p>
           </div>
-          <div className="mt-auto hidden items-center justify-between gap-6 rounded-full bg-black/25 py-3 pr-6 pl-5 text-[11px] font-medium tracking-[0.16em] uppercase lg:flex">
-            <span className="inline-flex items-center gap-3 font-mono tracking-normal normal-case">
+          <div className="hidden flex-1 items-center lg:flex">
+            <LoginPreview />
+          </div>
+          <div className="hidden items-center justify-between gap-6 rounded-lg border bg-card px-5 py-3 text-xs text-muted-foreground lg:flex [@media(max-height:860px)]:hidden">
+            <span className="inline-flex items-center gap-3 font-mono">
               <Link2 className="size-[18px]" aria-hidden />
               {options.appHost}
             </span>
@@ -213,7 +213,7 @@ function LoginPage() {
         <div className="flex flex-1 items-center justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-12">
           <div className="flex w-full max-w-[440px] flex-col gap-7">
             <div className="flex flex-col gap-3">
-              <h1 className="m-0 font-display text-[clamp(44px,5vw,60px)] leading-[0.95] text-foreground">
+              <h1 className="m-0 font-display text-[clamp(28px,3vw,36px)] leading-[1.1] tracking-[-0.02em] text-foreground">
                 {t("title")}
               </h1>
               <p className="m-0 text-base leading-relaxed text-muted-foreground">{t("subtitle")}</p>
@@ -225,12 +225,12 @@ function LoginPage() {
             </div>
             {options.owner === "claimable" ? (
               // Never shows OWNER_EMAIL itself: this page is public.
-              <p className="m-0 rounded-2xl border border-sun/40 bg-secondary p-3 text-xs">
+              <p className="m-0 rounded-xl border border-sun/40 bg-secondary p-3 text-xs">
                 {t("ownerClaimable")}
               </p>
             ) : null}
             {options.owner === "missing" ? (
-              <p className="m-0 rounded-2xl border border-sun/40 bg-secondary p-3 text-xs">
+              <p className="m-0 rounded-xl border border-sun/40 bg-secondary p-3 text-xs">
                 {t("ownerMissing")}{" "}
                 <code className="font-mono">
                   node worker/index.mjs create-owner you@example.com
@@ -238,7 +238,7 @@ function LoginPage() {
               </p>
             ) : null}
             {state === "sent" ? (
-              <div className="flex flex-col gap-4 rounded-[20px] border bg-card p-6">
+              <div className="flex flex-col gap-4 rounded-xl border bg-card p-6">
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="mt-0.5 size-5 flex-none text-success" aria-hidden />
                   <div className="grid gap-1">
@@ -257,7 +257,7 @@ function LoginPage() {
                     type="button"
                     disabled={!hydrated || resendCooldown > 0}
                     onClick={sendMagicLink}
-                    className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+                    className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <RotateCw className="size-3.5" aria-hidden />
                     {resendCooldown > 0
@@ -284,8 +284,8 @@ function LoginPage() {
                     disabled={!hydrated || autoOidc}
                     className={
                       oidcIsBetterRewards
-                        ? "relative flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-foreground px-6 text-[15px] font-medium text-background transition-colors duration-150 hover:bg-foreground/85 disabled:cursor-not-allowed disabled:opacity-60"
-                        : "relative flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-foreground bg-card px-6 text-[15px] font-medium text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                        ? "relative flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg bg-foreground px-6 text-sm font-semibold text-background transition-colors duration-150 hover:bg-foreground/85 disabled:cursor-not-allowed disabled:opacity-60"
+                        : "relative flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-input bg-card px-6 text-sm font-semibold text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                     }
                     onClick={() => startOidcSignIn(callbackURL)}
                   >
@@ -305,7 +305,7 @@ function LoginPage() {
                       })}
                     </span>
                     {lastMethod === "oidc" ? (
-                      <span className="absolute -top-2.5 right-5 rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-foreground uppercase">
+                      <span className="absolute -top-2.5 right-5 rounded-md bg-sun px-2.5 py-0.5 text-xs font-medium text-sun-foreground">
                         {t("lastUsed")}
                       </span>
                     ) : null}
@@ -315,7 +315,7 @@ function LoginPage() {
                   <button
                     type="button"
                     disabled={!hydrated}
-                    className="relative flex h-[52px] w-full cursor-pointer items-center justify-center gap-3 rounded-full border border-foreground bg-card text-base font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                    className="relative flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-lg border border-input bg-card text-sm font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
                     onClick={() => {
                       rememberMethod("google");
                       void authClient.signIn.social({ provider: "google", callbackURL });
@@ -324,14 +324,14 @@ function LoginPage() {
                     <GoogleMark />
                     {t("google")}
                     {lastMethod === "google" ? (
-                      <span className="absolute -top-2.5 right-5 rounded-full bg-chart-2 px-2.5 py-0.5 text-[10px] font-bold tracking-[0.12em] text-foreground uppercase">
+                      <span className="absolute -top-2.5 right-5 rounded-md bg-sun px-2.5 py-0.5 text-xs font-medium text-sun-foreground">
                         {t("lastUsed")}
                       </span>
                     ) : null}
                   </button>
                 ) : null}
                 {options.google || oidcLabel ? (
-                  <div className="flex items-center gap-4 text-xs font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+                  <div className="flex items-center gap-4 text-xs font-medium text-muted-foreground">
                     <span className="h-px flex-1 bg-border" />
                     {t("orEmail")}
                     <span className="h-px flex-1 bg-border" />
@@ -356,12 +356,12 @@ function LoginPage() {
                     placeholder="you@example.com"
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    className="h-[58px] w-full rounded-full border bg-card px-5 text-base outline-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
+                    className="h-11 w-full rounded-lg border bg-card px-4 text-base outline-none placeholder:text-placeholder focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
                   />
                   <button
                     type="submit"
                     disabled={!hydrated || state === "sending"}
-                    className="flex h-14 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-primary text-[15px] font-bold tracking-[0.06em] text-primary-foreground uppercase transition-opacity hover:opacity-90 disabled:opacity-60"
+                    className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
                   >
                     {t("send")}
                     <ArrowRight className="size-4" aria-hidden />

@@ -58,7 +58,7 @@ const escapeHtml = (value: string) =>
 /** A neutral page for a link whose program has ended; no click is recorded. */
 export function programEndedPage(programName: string): Response {
   const name = escapeHtml(programName);
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Program ended</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fcebd2;color:#17183b;font-family:system-ui,sans-serif;padding:24px"><main style="max-width:420px;text-align:center"><h1 style="font-size:24px;margin:0 0 8px">This program has ended</h1><p style="margin:0;color:#4a4b6a;line-height:1.5">The ${name} partner program is no longer running, so this link does not lead anywhere.</p></main></body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Program ended</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f4f5;color:#18181b;font-family:system-ui,sans-serif;padding:24px"><main style="max-width:420px;text-align:center"><h1 style="font-size:24px;margin:0 0 8px">This program has ended</h1><p style="margin:0;color:#52525b;line-height:1.5">The ${name} partner program is no longer running, so this link does not lead anywhere.</p></main></body></html>`;
   return new Response(html, {
     status: 410,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },

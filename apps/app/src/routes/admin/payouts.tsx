@@ -548,7 +548,7 @@ function PayoutsPage() {
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <StatusBadge state={payout.status} />
                                 {payout.provider && payout.provider !== "manual" ? (
-                                  <span className="rounded border bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] uppercase text-muted-foreground">
+                                  <span className="rounded border bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                                     {payout.provider}
                                     {payout.providerStatus ? ` · ${payout.providerStatus}` : ""}
                                   </span>
@@ -670,7 +670,7 @@ function PayoutsPage() {
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">{t("modeLabel")}</span>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-semibold uppercase ${
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                     confirmSend.mode === "live"
                       ? "bg-destructive/15 text-destructive"
                       : "bg-muted text-foreground"

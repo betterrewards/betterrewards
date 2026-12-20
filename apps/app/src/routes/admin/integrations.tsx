@@ -116,7 +116,7 @@ function IntegrationCard({ item }: { item: Item }) {
   return (
     <Link
       to={item.to}
-      className="group flex h-full flex-col gap-3 rounded-[20px] border bg-card p-5 text-card-foreground transition-colors hover:border-foreground"
+      className="group flex h-full flex-col gap-3 rounded-xl border bg-card p-5 text-card-foreground transition-colors hover:border-foreground"
     >
       <div className="flex items-start justify-between gap-2">
         <span className="font-semibold">{item.name}</span>

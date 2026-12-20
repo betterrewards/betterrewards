@@ -127,7 +127,7 @@ function LandingPage() {
         <div className="flex flex-1 flex-col gap-12 pt-10 pb-14">
           <section className="flex flex-col gap-6">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border bg-card px-3 py-1 font-mono text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
+              <span className="rounded-md border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
                 {t("eyebrow")}
               </span>
               {autoApprove ? (
@@ -149,21 +149,21 @@ function LandingPage() {
 
             <div className="flex flex-wrap items-center gap-3">
               {singleProgram ? (
-                <Button asChild size="lg" className="rounded-full px-6">
+                <Button asChild size="lg" className="rounded-lg px-6">
                   <Link to="/join/$slug" params={{ slug: singleProgram.slug }}>
                     {t("ctaPrimarySingle")}
                     <ArrowRight className="size-4" aria-hidden />
                   </Link>
                 </Button>
               ) : (
-                <Button asChild size="lg" className="rounded-full px-6">
+                <Button asChild size="lg" className="rounded-lg px-6">
                   <a href="#programs">
                     {t("ctaPrimary")}
                     <ArrowRight className="size-4" aria-hidden />
                   </a>
                 </Button>
               )}
-              <Button asChild variant="outline" size="lg" className="rounded-full bg-card/70 px-5">
+              <Button asChild variant="outline" size="lg" className="rounded-lg bg-card px-5">
                 <a href="#calculator">
                   <Calculator className="size-4" aria-hidden />
                   {t("ctaCalculator")}
@@ -173,8 +173,8 @@ function LandingPage() {
 
             <div className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-4">
               {headlineProgram ? (
-                <div className="rounded-2xl border bg-card px-4 py-4">
-                  <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                <div className="rounded-xl border bg-card px-4 py-4">
+                  <p className="text-xs font-medium text-muted-foreground">
                     {t("kpiCommissionLabel")}
                   </p>
                   <p className="mt-1.5 font-display text-3xl leading-none text-primary">
@@ -188,28 +188,24 @@ function LandingPage() {
                 </div>
               ) : null}
 
-              <div className="rounded-2xl border bg-card px-4 py-4">
-                <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                  {t("kpiWindowLabel")}
-                </p>
+              <div className="rounded-xl border bg-card px-4 py-4">
+                <p className="text-xs font-medium text-muted-foreground">{t("kpiWindowLabel")}</p>
                 <p className="mt-1.5 font-display text-3xl leading-none text-foreground">
                   {t("kpiWindowValue", { days: maxWindowDays })}
                 </p>
                 <p className="mt-1.5 text-xs text-muted-foreground">{t("kpiWindowSub")}</p>
               </div>
 
-              <div className="rounded-2xl border bg-card px-4 py-4">
-                <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                  {t("kpiPayoutLabel")}
-                </p>
+              <div className="rounded-xl border bg-card px-4 py-4">
+                <p className="text-xs font-medium text-muted-foreground">{t("kpiPayoutLabel")}</p>
                 <p className="mt-1.5 font-display text-2xl leading-tight text-foreground sm:text-[26px]">
                   {payoutDay ? t("kpiPayoutDay", { day: payoutDay }) : t("kpiPayoutManual")}
                 </p>
                 <p className="mt-1.5 truncate text-xs text-muted-foreground">{methodsText}</p>
               </div>
 
-              <div className="rounded-2xl border bg-card px-4 py-4">
-                <p className="font-mono text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+              <div className="rounded-xl border bg-card px-4 py-4">
+                <p className="text-xs font-medium text-muted-foreground">
                   {multiPlatformText && !autoApprove
                     ? t("kpiPlatformsLabel")
                     : t("kpiApprovalLabel")}
@@ -233,7 +229,7 @@ function LandingPage() {
           </section>
 
           <section id="programs" className="scroll-mt-8">
-            <h2 className="mb-4 text-sm font-semibold tracking-wider text-muted-foreground uppercase">
+            <h2 className="mb-4 text-sm font-semibold text-muted-foreground">
               {t("programsHeading")}
             </h2>
             <div className={programs.length > 1 ? "grid gap-4 md:grid-cols-2" : "grid gap-4"}>
@@ -243,7 +239,7 @@ function LandingPage() {
                 return (
                   <article
                     key={program.id}
-                    className="flex flex-col justify-between gap-5 rounded-2xl border bg-card p-6 transition-colors hover:border-primary/40"
+                    className="flex flex-col justify-between gap-5 rounded-xl border bg-card p-6 transition-colors hover:border-primary/40"
                   >
                     <div>
                       <h3 className="font-display text-2xl leading-tight">{program.name}</h3>
@@ -287,7 +283,7 @@ function LandingPage() {
                       <Button
                         asChild
                         variant={programs.length > 1 ? "outline" : "default"}
-                        className="w-full rounded-full sm:w-auto"
+                        className="w-full rounded-lg sm:w-auto"
                       >
                         <Link to="/join/$slug" params={{ slug: program.slug }}>
                           {t("apply")}
@@ -308,7 +304,7 @@ function LandingPage() {
                 <Link
                   to="/join/$slug"
                   params={{ slug: program.slug }}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-primary-foreground px-5 text-sm font-semibold text-primary transition-opacity hover:opacity-90"
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                 >
                   {t("applyProgram", { program: program.name })}
                   <ArrowRight className="size-4" aria-hidden />

@@ -41,6 +41,7 @@ export const en = {
     exportCsv: "Export CSV",
     loadMore: "Load more",
     poweredBy: "Partner program powered by <link>betterrewards.network</link>",
+    poweredByBadge: "Powered by",
     managePlan: "Manage plan",
   },
   errors: {
@@ -87,13 +88,11 @@ export const en = {
     subtitleBrand: "The {name} partner portal. New or returning, it's the same step.",
     heroEyebrow: "Partner portal",
     heroEyebrowBrand: "{name} · Partner portal",
-    heroTitle1: "Your link",
-    heroTitle2: "is waiting.",
+    heroTitle: "Your link is waiting.",
     linkExpired:
       "That sign-in link has expired or was already used. Enter your email and we'll send a fresh one.",
     setupEyebrow: "Set up your partner program",
-    setupTitle1: "Your program,",
-    setupTitle2: "in minutes.",
+    setupTitle: "Your program, in minutes.",
     setupLead:
       "Sign in with the owner email you deployed with. A short wizard connects your billing, creates your first program and gives you a join link to share.",
     setupHint:
@@ -102,6 +101,14 @@ export const en = {
       "No passwords and no sign-up form. Continue with Google, or get a one-time link by email. Your account is created the first time you sign in.",
     heroLeadEmail:
       "No passwords and no sign-up form. Get a one-time link by email. Your account is created the first time you sign in.",
+    preview: {
+      earned: "Earned · last 30 days",
+      nextPayout: "Next payout",
+      ready: "Ready",
+      payoutDate: "Sends Jan 15",
+      newSale: "New sale from your link",
+      newSaleDetail: "Pro plan · 30% commission",
+    },
     back: "Back to site",
     lastUsed: "Last used",
     orEmail: "Or use email",
@@ -2338,6 +2345,7 @@ export const zh: DeepStrings<Messages> = {
     exportCsv: "导出 CSV",
     loadMore: "加载更多",
     poweredBy: "推广计划由 <link>betterrewards.network</link> 提供支持",
+    poweredByBadge: "技术支持",
     managePlan: "管理套餐",
   },
   errors: {
@@ -2383,18 +2391,24 @@ export const zh: DeepStrings<Messages> = {
     subtitleBrand: "{name} 推广者门户。新用户和老用户都是同一步。",
     heroEyebrow: "推广者门户",
     heroEyebrowBrand: "{name} · 推广者门户",
-    heroTitle1: "你的链接",
-    heroTitle2: "正在等你。",
+    heroTitle: "你的链接正在等你。",
     linkExpired: "这个登录链接已过期或已被使用过。重新输入邮箱，我们再发一个新的。",
     setupEyebrow: "开始设置你的推广计划",
-    setupTitle1: "几分钟，",
-    setupTitle2: "上线推广计划。",
+    setupTitle: "几分钟，上线推广计划。",
     setupLead:
       "用部署时填写的所有者邮箱登录。一个简短的向导会帮你连接支付通道、创建第一个推广计划，并给你一个可以分享的加入链接。",
     setupHint: "第一次来？登录后会打开一个简短的设置向导：填写品牌、连接支付、创建第一个推广计划。",
     heroLead:
       "无需密码，也不用注册。使用 Google 继续，或通过邮件获取一次性登录链接。首次登录时会自动创建账户。",
     heroLeadEmail: "无需密码，也不用注册。通过邮件获取一次性登录链接，首次登录时会自动创建账户。",
+    preview: {
+      earned: "已赚取 · 近 30 天",
+      nextPayout: "下次付款",
+      ready: "可付款",
+      payoutDate: "1 月 15 日发放",
+      newSale: "你的链接带来一笔新订单",
+      newSaleDetail: "Pro 套餐 · 30% 佣金",
+    },
     back: "返回官网",
     lastUsed: "上次使用",
     orEmail: "或使用邮箱",

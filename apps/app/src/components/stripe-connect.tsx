@@ -154,7 +154,7 @@ export function StripeConnect({
         ) : null}
         {connection.apiKeyMode ? (
           <p className="mb-2">
-            <span className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide uppercase">
+            <span className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium">
               {connection.apiKeyMode === "test" ? t("testModeBadge") : t("liveModeBadge")}
             </span>
           </p>

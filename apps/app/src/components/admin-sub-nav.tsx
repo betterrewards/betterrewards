@@ -17,7 +17,7 @@ type SubNavItem = {
 /** The tab row under a page header; Payouts uses it with buttons instead of links. */
 export const subNavClass = "mb-5 flex flex-wrap gap-1.5 border-b pb-3 text-sm";
 export const subNavItemClass =
-  "cursor-pointer rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground data-[status=active]:bg-primary data-[status=active]:font-semibold data-[status=active]:text-primary-foreground";
+  "cursor-pointer rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground data-[status=active]:bg-card data-[status=active]:font-medium data-[status=active]:text-foreground data-[status=active]:shadow-xs data-[status=active]:ring-1 data-[status=active]:ring-border";
 
 function SubNav({ items }: { items: SubNavItem[] }) {
   return (

@@ -106,9 +106,9 @@ function downloadPoster(input: {
   canvas.height = 1350;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-  ctx.fillStyle = "#1c2bb5";
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, 1080, 1350);
-  ctx.fillStyle = "#fcf3e3";
+  ctx.fillStyle = "#18181b";
   ctx.font = posterFont(700, 88);
   ctx.fillText(input.product, 90, 190, 900);
   ctx.font = posterFont(400, 54);
@@ -119,12 +119,13 @@ function downloadPoster(input: {
   }
   if (input.code) {
     ctx.font = posterFont(400, 36);
+    ctx.fillStyle = "#2f5bea";
     ctx.fillText(input.codeLabel, 90, y + 60);
-    ctx.fillStyle = "#f6b17a";
+    ctx.fillStyle = "#f4f4f5";
     ctx.beginPath();
     ctx.roundRect(90, y + 90, 900, 150, 28);
     ctx.fill();
-    ctx.fillStyle = "#17183b";
+    ctx.fillStyle = "#18181b";
     ctx.font = posterFont(700, 96);
     ctx.textAlign = "center";
     ctx.fillText(input.code.toUpperCase(), 540, y + 200, 840);
@@ -143,7 +144,7 @@ function downloadPoster(input: {
   for (const [x, yy] of dark) {
     ctx.fillRect(qrX + x * scale, qrY + yy * scale, Math.ceil(scale), Math.ceil(scale));
   }
-  ctx.fillStyle = "#fcf3e3";
+  ctx.fillStyle = "#52525b";
   ctx.font = posterFont(400, 34);
   ctx.textAlign = "center";
   ctx.fillText(input.scanLabel, 540, 1350 - 70);

@@ -6,13 +6,7 @@ import { setLocale } from "~/i18n/locale";
 import { cn } from "~/lib/utils";
 
 /** Shared language picker: updates UI immediately and persists the locale cookie. */
-export function LocaleSwitcher({
-  variant = "light",
-  className,
-}: {
-  variant?: "light" | "sidebar";
-  className?: string;
-}) {
+export function LocaleSwitcher({ className }: { className?: string }) {
   const tc = useTranslations("common");
   const router = useRouter();
   const locale = useLocale();
@@ -22,23 +16,14 @@ export function LocaleSwitcher({
   return (
     <div
       className={cn(
-        "relative inline-flex shrink-0 items-center gap-1.5 rounded-xl border pr-2 pl-2.5 focus-within:ring-2 focus-within:ring-ring/50",
-        variant === "sidebar"
-          ? "h-8 border-sidebar-foreground/30 bg-sidebar-foreground/10 text-xs text-sidebar-foreground"
-          : "h-9 bg-card text-sm text-foreground",
+        "relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border bg-card pr-2 pl-2.5 text-sm text-foreground focus-within:ring-2 focus-within:ring-ring/50",
         className,
       )}
     >
       <span aria-hidden className="whitespace-nowrap">
         {label}
       </span>
-      <ChevronDown
-        aria-hidden
-        className={cn(
-          "size-3.5 shrink-0",
-          variant === "sidebar" ? "text-sidebar-foreground/80" : "text-muted-foreground",
-        )}
-      />
+      <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
       <select
         aria-label={tc("language")}
         value={locale}

@@ -167,7 +167,7 @@ function JoinPage() {
         </header>
 
         <div className="grid flex-1 items-start gap-6 pt-8 pb-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.88fr)] lg:gap-8">
-          <section className="min-w-0 rounded-2xl border bg-card p-6 lg:col-start-1">
+          <section className="min-w-0 rounded-xl border bg-card p-6 lg:col-start-1">
             <div className="flex flex-wrap items-center gap-2">
               {autoApprove ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success-foreground">
@@ -223,7 +223,7 @@ function JoinPage() {
             id="apply"
             className="min-w-0 scroll-mt-6 lg:col-start-2 lg:row-start-1 lg:row-end-[-1] lg:self-start lg:sticky lg:top-6"
           >
-            <div className="rounded-2xl border bg-card p-6 shadow-sm">
+            <div className="rounded-xl border bg-card p-6 shadow-sm">
               <h2 className="font-display text-2xl leading-tight text-foreground">
                 {tp("joinCardHeading")}
               </h2>
@@ -250,7 +250,7 @@ function JoinPage() {
                 {partnerStatus === "approved" || partnerStatus === "suspended" ? (
                   <div className="grid gap-3">
                     <p className="text-sm">{t("approved")}</p>
-                    <Button asChild className="rounded-full">
+                    <Button asChild className="rounded-lg">
                       <Link to="/portal" search={{ program: program.id }}>
                         {t("openPortal")}
                       </Link>
@@ -283,7 +283,7 @@ function JoinPage() {
                     ) : (
                       <Button
                         variant="outline"
-                        className="rounded-full"
+                        className="rounded-lg"
                         onClick={() => setReapplying(true)}
                       >
                         {t("reapply")}
@@ -293,7 +293,7 @@ function JoinPage() {
                 ) : partnerStatus ? (
                   <div className="grid gap-3">
                     <p className="rounded-xl border bg-muted p-3 text-sm">{t("applied")}</p>
-                    <Button asChild variant="outline" className="rounded-full">
+                    <Button asChild variant="outline" className="rounded-lg">
                       <Link to="/portal" search={{ program: program.id }}>
                         {t("openPortal")}
                       </Link>
@@ -354,8 +354,8 @@ function JoinPage() {
             <ProgramEarningsCalculator programs={[programSummary]} compact />
           </div>
 
-          <section className="min-w-0 rounded-2xl border bg-card p-6 lg:col-start-1">
-            <h2 className="mb-2 text-sm font-semibold tracking-wider text-muted-foreground uppercase">
+          <section className="min-w-0 rounded-xl border bg-card p-6 lg:col-start-1">
+            <h2 className="mb-2 text-sm font-semibold text-muted-foreground">
               {t("termsHeading")}
             </h2>
             <dl className="m-0">

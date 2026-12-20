@@ -46,10 +46,7 @@ export function Card(props: {
 }) {
   return (
     <section
-      className={cn(
-        "min-w-0 rounded-[20px] border bg-card p-5 text-card-foreground",
-        props.className,
-      )}
+      className={cn("min-w-0 rounded-xl border bg-card p-5 text-card-foreground", props.className)}
     >
       {props.title || props.actions ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -80,15 +77,17 @@ export function Stat(props: {
   return (
     <div
       className={cn(
-        "min-w-0 rounded-[20px] border p-5",
-        props.highlight ? "border-transparent bg-primary text-primary-foreground" : "bg-card",
+        "min-w-0 rounded-xl border p-5",
+        props.highlight
+          ? "border-primary/30 bg-primary/5 text-foreground dark:bg-primary/10"
+          : "bg-card",
         props.className,
       )}
     >
       <div
         className={cn(
           "flex items-center justify-between gap-2 text-xs font-medium",
-          props.highlight ? "text-primary-foreground/75" : "text-muted-foreground",
+          props.highlight ? "text-primary" : "text-muted-foreground",
         )}
       >
         {props.label}
@@ -100,35 +99,18 @@ export function Stat(props: {
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           <span
             className={cn(
-              "rounded-full px-2 py-0.5 font-semibold tabular-nums",
-              props.highlight
-                ? "bg-primary-foreground/15 text-primary-foreground"
-                : up
-                  ? "bg-chart-3/15 text-chart-3"
-                  : "bg-muted text-muted-foreground",
+              "rounded-full px-2 py-0.5 font-medium tabular-nums",
+              up ? "bg-chart-3/15 text-chart-3" : "bg-muted text-muted-foreground",
             )}
           >
             {props.trend.change === null
               ? "—"
               : `${up ? "+" : ""}${props.trend.change.toFixed(1).replace(/\.0$/, "")}%`}
           </span>
-          <span
-            className={props.highlight ? "text-primary-foreground/70" : "text-muted-foreground"}
-          >
-            {props.trend.label}
-          </span>
+          <span className="text-muted-foreground">{props.trend.label}</span>
         </div>
       ) : null}
-      {props.hint ? (
-        <div
-          className={cn(
-            "mt-1 text-xs",
-            props.highlight ? "text-primary-foreground/70" : "text-muted-foreground",
-          )}
-        >
-          {props.hint}
-        </div>
-      ) : null}
+      {props.hint ? <div className="mt-1 text-xs text-muted-foreground">{props.hint}</div> : null}
     </div>
   );
 }
@@ -318,7 +300,7 @@ export function ChartTabs<T extends string>(props: {
           className={cn(
             "cursor-pointer rounded-full px-3 py-1 font-medium",
             props.value === option.key
-              ? "bg-card text-foreground shadow-sm"
+              ? "bg-card text-foreground font-medium shadow-xs ring-1 ring-border"
               : "text-muted-foreground hover:text-foreground",
           )}
         >

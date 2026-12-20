@@ -129,7 +129,7 @@ function Overview() {
       {data.jobsHealth && (data.jobsHealth.backlogged > 0 || data.jobsHealth.failed > 0) ? (
         <div
           role="alert"
-          className="mt-4 flex items-start gap-2.5 rounded-2xl border border-chart-2/50 bg-chart-2/10 px-4 py-3 text-sm"
+          className="mt-4 flex items-start gap-2.5 rounded-xl border border-chart-2/50 bg-chart-2/10 px-4 py-3 text-sm"
         >
           <AlertTriangle className="mt-0.5 size-4 flex-none text-chart-2" aria-hidden />
           <p className="m-0">
@@ -203,7 +203,7 @@ function Overview() {
             title={t("applications")}
             className="border-foreground"
             actions={
-              <span className="rounded-full bg-sun px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-sun-foreground uppercase">
+              <span className="rounded-full bg-sun px-2.5 py-0.5 text-xs font-medium text-sun-foreground">
                 {t("waiting", { count: waitingApplications })}
               </span>
             }
@@ -306,9 +306,7 @@ function Overview() {
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="flex min-w-0 items-center gap-2.5 font-display text-[22px] leading-tight">
                   <span className="truncate">{program.name}</span>
-                  <span className="font-sans text-[10px] font-bold tracking-wider text-chart-3 uppercase">
-                    ● {t("live")}
-                  </span>
+                  <span className="text-xs font-medium text-chart-3">● {t("live")}</span>
                 </h2>
                 <Button asChild size="sm" variant="outline">
                   <Link to="/admin/programs">{t("editTerms")}</Link>
@@ -340,9 +338,7 @@ function Overview() {
                   ] as const
                 ).map(([label, value]) => (
                   <div key={label} className="flex flex-col justify-between">
-                    <dt className="font-mono text-[10px] tracking-[0.1em] text-muted-foreground uppercase">
-                      {label}
-                    </dt>
+                    <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
                     <dd className="m-0 mt-1 font-display text-[26px] leading-none">{value}</dd>
                   </div>
                 ))}
@@ -374,7 +370,7 @@ function Overview() {
             <Empty>{t("noPrograms")}</Empty>
           )}
         </Card>
-        <section className="flex min-w-0 flex-col gap-3.5 rounded-[20px] bg-secondary p-5 text-secondary-foreground">
+        <section className="flex min-w-0 flex-col gap-3.5 rounded-xl bg-secondary p-5 text-secondary-foreground">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-display text-[22px] leading-tight">{t("nextPayout")}</h2>
             <span className="font-mono text-[11px] text-muted-foreground">
@@ -394,7 +390,7 @@ function Overview() {
                 })
               : t("readyToPay")}
           </p>
-          <ul className="m-0 grid list-none gap-2 rounded-2xl bg-card p-3.5 text-sm text-card-foreground">
+          <ul className="m-0 grid list-none gap-2 rounded-xl bg-card p-3.5 text-sm text-card-foreground">
             <li className="flex justify-between gap-2">
               {t("stillInHold")}
               <MoneyTotal total={data.owed.pending} className="font-semibold" />

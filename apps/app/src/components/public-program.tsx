@@ -178,16 +178,14 @@ export function ProgramEarningsCalculator(props: {
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-2xl border bg-card",
+        "overflow-hidden rounded-xl border bg-card",
         props.compact ? "grid gap-0" : "grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.95fr)]",
       )}
     >
       <div className="flex flex-col gap-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="font-mono text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-              {t("calculatorEyebrow")}
-            </p>
+            <p className="text-xs font-medium text-muted-foreground">{t("calculatorEyebrow")}</p>
             <h2 className="mt-1 font-display text-2xl leading-tight">{tj("estimatorTitle")}</h2>
           </div>
           {props.programs.length > 1 ? (
@@ -281,24 +279,24 @@ export function ProgramEarningsCalculator(props: {
         </div>
       </div>
 
-      <div className="relative flex flex-col justify-between gap-5 overflow-hidden bg-primary p-5 text-primary-foreground sm:p-6">
+      <div className="relative flex flex-col justify-between gap-5 bg-secondary p-5 text-secondary-foreground sm:p-6">
         <div className="relative">
-          <p className="font-mono text-[11px] tracking-[0.16em] text-primary-foreground/75 uppercase">
+          <p className="text-xs font-medium text-muted-foreground">
             {activeProgram.name} · {formatHeadlineCommission(activeProgram, locale)}{" "}
             {durationShort(activeProgram.durationKind, activeProgram.durationMonths)}
           </p>
           <div className="mt-3 flex flex-wrap items-baseline gap-2">
-            <span className="font-display text-4xl leading-none tabular-nums sm:text-5xl">
+            <span className="font-display text-4xl leading-none text-primary tabular-nums sm:text-5xl">
               {formatMoney(estimatedMinor, currency, locale)}
             </span>
-            <span className="text-xs text-primary-foreground/80">
+            <span className="text-xs text-muted-foreground">
               {activeProgram.durationKind === "first_payment"
                 ? tj("estimatorPerPayment")
                 : tj("estimatorPerMonth")}
             </span>
           </div>
           {projectionMinor && recurringMonths ? (
-            <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-primary-foreground/15 px-3 py-1 text-xs text-primary-foreground">
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-card px-3 py-1 text-xs text-foreground ring-1 ring-border">
               {t("estimatorProjection", {
                 total: formatMoney(projectionMinor, currency, locale),
                 months: recurringMonths,
@@ -348,12 +346,10 @@ export function HowItWorksSection(props: {
 
   return (
     <section>
-      <h2 className="mb-4 text-sm font-semibold tracking-wider text-muted-foreground uppercase">
-        {t("howItWorksHeading")}
-      </h2>
+      <h2 className="mb-4 text-sm font-semibold text-muted-foreground">{t("howItWorksHeading")}</h2>
       <div className="grid gap-4 md:grid-cols-3">
         {steps.map((step) => (
-          <div key={step.num} className="flex flex-col gap-3 rounded-2xl border bg-card p-5">
+          <div key={step.num} className="flex flex-col gap-3 rounded-xl border bg-card p-5">
             <span
               className={cn(
                 "flex size-8 items-center justify-center rounded-full font-mono text-xs font-semibold",
@@ -424,12 +420,10 @@ export function PartnerPerksGrid(props: {
 
   return (
     <section>
-      <h2 className="mb-4 text-sm font-semibold tracking-wider text-muted-foreground uppercase">
-        {t("perksHeading")}
-      </h2>
+      <h2 className="mb-4 text-sm font-semibold text-muted-foreground">{t("perksHeading")}</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         {perks.map((perk) => (
-          <div key={perk.title} className="flex gap-3.5 rounded-2xl border bg-card p-5">
+          <div key={perk.title} className="flex gap-3.5 rounded-xl border bg-card p-5">
             <span className="flex size-9 flex-none items-center justify-center rounded-xl bg-secondary text-primary">
               <perk.icon className="size-4" aria-hidden />
             </span>
@@ -514,10 +508,8 @@ export function DynamicProgramFaq(props: {
 
   return (
     <section>
-      <h2 className="mb-4 text-sm font-semibold tracking-wider text-muted-foreground uppercase">
-        {t("faqHeading")}
-      </h2>
-      <div className="divide-y rounded-2xl border bg-card">
+      <h2 className="mb-4 text-sm font-semibold text-muted-foreground">{t("faqHeading")}</h2>
+      <div className="divide-y rounded-xl border bg-card">
         {items.map((item) => (
           <details key={item.q} className="group px-5 py-4">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
@@ -627,7 +619,7 @@ export function InlineJoinSignIn(props: {
             type="button"
             disabled={resendCooldown > 0}
             onClick={sendLink}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
           >
             <RotateCw className="size-3" aria-hidden />
             {resendCooldown > 0 ? tl("resendWait", { seconds: resendCooldown }) : tl("resend")}
@@ -654,7 +646,7 @@ export function InlineJoinSignIn(props: {
           <button
             type="button"
             disabled={props.previewOnly}
-            className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-foreground/80 bg-background text-sm font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-55"
+            className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-input bg-background text-sm font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-55"
             onClick={() => {
               if (props.previewOnly) return;
               void authClient.signIn.social({ provider: "google", callbackURL: props.callbackURL });
@@ -663,7 +655,7 @@ export function InlineJoinSignIn(props: {
             <GoogleMark />
             {tl("google")}
           </button>
-          <div className="flex items-center gap-3 text-[11px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+          <div className="flex items-center gap-3 text-xs font-medium text-muted-foreground">
             <span className="h-px flex-1 bg-border" />
             {tl("orEmail")}
             <span className="h-px flex-1 bg-border" />
@@ -691,12 +683,12 @@ export function InlineJoinSignIn(props: {
           placeholder="you@example.com"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          className="h-11 w-full rounded-full border bg-background px-4 text-sm outline-none placeholder:text-placeholder focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-11 w-full rounded-lg border bg-background px-4 text-sm outline-none placeholder:text-placeholder focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60"
         />
         <button
           type="submit"
           disabled={props.previewOnly || state === "sending"}
-          className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+          className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
         >
           {props.autoApprove ? t("inlineStartInstant") : t("inlineStartApply")}
           <ArrowRight className="size-4" aria-hidden />

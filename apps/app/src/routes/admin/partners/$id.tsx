@@ -180,7 +180,7 @@ function PartnerPage() {
                           rel="noreferrer"
                           className="inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline"
                         >
-                          <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                          <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px]">
                             {tpp(`channelKinds.${channel.kind}`)}
                           </span>
                           <span className="truncate">{channel.url}</span>
@@ -511,7 +511,7 @@ function PartnerPage() {
         );
 
         return isPending ? (
-          <details className="rounded-[20px] border bg-card p-5">
+          <details className="rounded-xl border bg-card p-5">
             <summary className="cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground">
               {t("moreDetails")}
             </summary>

@@ -93,6 +93,7 @@ export function BetterRewardsIcon({
  * Links back to betterrewards.network.
  */
 export function PoweredByBetterRewards() {
+  const t = useTranslations("common");
   const { poweredBy } = useHostingEnv();
   if (!poweredBy) return null;
   return (
@@ -105,8 +106,8 @@ export function PoweredByBetterRewards() {
     >
       <BetterRewardsIcon small className="size-[30px] flex-none" />
       <span className="flex min-w-0 flex-col gap-1">
-        <span className="font-mono text-[8.5px] leading-none font-semibold tracking-[0.16em] text-muted-foreground uppercase">
-          Powered by
+        <span className="text-xs leading-none font-medium text-muted-foreground">
+          {t("poweredByBadge")}
         </span>
         <svg
           xmlns="http://www.w3.org/2000/svg"

@@ -554,12 +554,12 @@ function PortalOverview() {
         </div>
       ) : null}
       {!data.programOpen ? (
-        <p className="mb-4 rounded-2xl border border-destructive/40 bg-card p-3 text-sm">
+        <p className="mb-4 rounded-xl border border-destructive/40 bg-card p-3 text-sm">
           {t("programEnded")}
         </p>
       ) : null}
       {!data.billingReady ? (
-        <p className="mb-4 rounded-2xl border border-chart-2/50 bg-chart-2/10 p-3 text-sm">
+        <p className="mb-4 rounded-xl border border-chart-2/50 bg-chart-2/10 p-3 text-sm">
           {t("preLaunchNotice")}
         </p>
       ) : null}
@@ -567,7 +567,7 @@ function PortalOverview() {
       {data.discoverUrl ? (
         <a
           href={data.discoverUrl}
-          className="mb-4 flex items-center justify-between gap-2 rounded-2xl bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
+          className="mb-4 flex items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
         >
           {t("discoverPrograms")}
           <ArrowUpRight className="size-4 flex-none" aria-hidden />
@@ -664,15 +664,15 @@ function PortalOverview() {
           <AreaTrend data={series} />
         </Card>
 
-        <section className="relative flex min-w-0 flex-col gap-4 overflow-hidden rounded-xl bg-primary p-[22px] text-primary-foreground">
+        <section className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-[22px] text-card-foreground shadow-xs">
           <div className="relative flex items-center justify-between gap-2">
             <h2 className="font-display text-[24px] leading-none">{t("nextPayout")}</h2>
             {isProcessingOnly ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-sun px-2.5 py-1 text-[10px] font-bold tracking-wider text-sun-foreground uppercase">
+              <span className="inline-flex items-center gap-1 rounded-md bg-sun px-2.5 py-1 text-xs font-medium text-sun-foreground">
                 {t("processingBadge")}
               </span>
             ) : ready ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary-foreground px-2.5 py-1 text-[10px] font-bold tracking-wider text-primary uppercase">
+              <span className="inline-flex items-center gap-1 rounded-md bg-chart-3/15 px-2.5 py-1 text-xs font-medium text-chart-3">
                 <Check className="size-3" aria-hidden />
                 {t("ready")}
               </span>
@@ -687,7 +687,7 @@ function PortalOverview() {
                 currency={primaryCurrency}
               />
             </div>
-            <div className="mt-1.5 text-xs text-primary-foreground/80">
+            <div className="mt-1.5 text-xs text-muted-foreground">
               {isProcessingOnly
                 ? t("processingNote")
                 : upcomingFirst
@@ -710,7 +710,7 @@ function PortalOverview() {
                     : t("sendsManual")}
             </div>
             {upcomingLater ? (
-              <div className="mt-1 text-xs text-primary-foreground/80">
+              <div className="mt-1 text-xs text-muted-foreground">
                 {upcomingLater.paidOn &&
                 data.nextPayoutOn &&
                 new Date(upcomingLater.paidOn).toISOString().slice(0, 10) ===
@@ -732,7 +732,7 @@ function PortalOverview() {
           </div>
           {!isProcessingOnly && payableProgress !== null && projectedProgress !== null ? (
             <div className="relative">
-              <div className="flex justify-between text-xs text-primary-foreground/80">
+              <div className="flex justify-between text-xs text-muted-foreground">
                 <span>
                   {t("minimum", { amount: formatMoney(minimum, primaryCurrency, locale) })}
                 </span>
@@ -749,7 +749,7 @@ function PortalOverview() {
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={upcomingFirst ? projectedProgress : payableProgress}
-                className="relative mt-1 h-1.5 overflow-hidden rounded-full bg-primary-foreground/25"
+                className="relative mt-1 h-1.5 overflow-hidden rounded-full bg-muted"
               >
                 {projectedProgress > payableProgress ? (
                   <div
@@ -758,13 +758,13 @@ function PortalOverview() {
                   />
                 ) : null}
                 <div
-                  className="relative h-full rounded-full bg-primary-foreground"
+                  className="relative h-full rounded-full bg-primary"
                   style={{ width: `${payableProgress}%` }}
                 />
               </div>
             </div>
           ) : null}
-          <ul className="relative m-0 grid list-none gap-0 rounded-lg bg-card p-0 px-4 py-1 text-sm text-card-foreground">
+          <ul className="relative m-0 grid list-none gap-0 rounded-lg border bg-secondary px-4 py-1 text-sm text-secondary-foreground">
             {(
               [
                 [
@@ -792,12 +792,12 @@ function PortalOverview() {
             ))}
           </ul>
           {!data.payee && (pending > 0 || payable > 0) ? (
-            <div className="relative flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary-foreground/15 px-3.5 py-2.5 text-xs">
+            <div className="relative flex flex-wrap items-center justify-between gap-2 rounded-lg border border-chart-2/50 bg-chart-2/10 px-3.5 py-2.5 text-xs">
               <span>{t("payeeWarningText")}</span>
               <Link
                 to="/portal/account"
                 search={{ tab: "payout" }}
-                className="inline-flex items-center gap-1 rounded-full bg-primary-foreground px-2.5 py-1 font-bold text-primary hover:opacity-90"
+                className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 font-semibold text-primary-foreground hover:opacity-90"
               >
                 {t("payeeWarningCta")}
                 <ArrowRight className="size-3" aria-hidden />
@@ -807,7 +807,7 @@ function PortalOverview() {
           <Link
             to="/portal/payouts"
             search={{ program: program.id }}
-            className="relative inline-flex w-fit items-center gap-1.5 border-b border-primary-foreground pb-0.5 text-xs font-semibold"
+            className="relative inline-flex w-fit items-center gap-1.5 border-b border-foreground pb-0.5 text-xs font-semibold"
           >
             {t("payoutHistory")}
             <ArrowRight className="size-3" aria-hidden />
@@ -830,7 +830,7 @@ function PortalOverview() {
             </Button>
           ) : null}
         </div>
-        <div className="grid items-center gap-4 rounded-2xl border bg-background p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]">
+        <div className="grid items-center gap-4 rounded-xl border bg-background p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex size-11 flex-none items-center justify-center rounded-xl bg-sun font-display text-xl text-sun-foreground">
               {program.name.charAt(0).toUpperCase()}
@@ -840,7 +840,7 @@ function PortalOverview() {
                 <span className="truncate font-display text-lg leading-tight">{program.name}</span>
                 <span
                   className={cn(
-                    "text-[10px] font-bold tracking-wider uppercase",
+                    "text-xs font-medium",
                     data.programOpen ? "text-chart-3" : "text-muted-foreground",
                   )}
                 >
@@ -874,9 +874,7 @@ function PortalOverview() {
               ] as const
             ).map(([label, value]) => (
               <div key={label}>
-                <dt className="font-mono text-[10px] tracking-[0.1em] text-muted-foreground uppercase">
-                  {label}
-                </dt>
+                <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
                 <dd className="m-0 mt-1 text-sm font-semibold tabular-nums">{value}</dd>
               </div>
             ))}
