@@ -398,7 +398,7 @@ function AdminOnboardingPage() {
         <p className="mt-3 text-xs whitespace-pre-wrap text-muted-foreground">
           {about.trim() || t("previewAboutFallback")}
         </p>
-        <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-3 text-[11px] text-muted-foreground">
+        <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-3 text-xs text-muted-foreground">
           <span className="rounded-full border px-2 py-0.5">
             {payoutDay ? ts("payoutDayOption", { day: Number(payoutDay) }) : ts("payoutDayManual")}
           </span>
@@ -406,7 +406,7 @@ function AdminOnboardingPage() {
             {autoApprove ? t("previewAutoApprove") : t("previewManualApprove")}
           </span>
         </div>
-        <p className="mt-2 text-[11px] text-muted-foreground">{t("previewDefaultsNote")}</p>
+        <p className="mt-2 text-xs text-muted-foreground">{t("previewDefaultsNote")}</p>
       </div>
     </Card>
   );
@@ -656,7 +656,7 @@ function AdminOnboardingPage() {
             </Field>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <span className="text-xs text-muted-foreground">{t("requiredNotice")}</span>
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" loading={pending}>
                 {t("saveAndContinue")}
                 <ArrowRight className="size-4" aria-hidden />
               </Button>
@@ -698,7 +698,7 @@ function AdminOnboardingPage() {
                 type="button"
                 size="sm"
                 aria-pressed={billingForm === key}
-                variant={billingForm === key ? "default" : "outline"}
+                variant={billingForm === key ? "secondary" : "outline"}
                 onClick={() => pickBillingForm(key)}
               >
                 {label}
@@ -722,15 +722,19 @@ function AdminOnboardingPage() {
                         ? "border-primary bg-secondary/40"
                         : primary
                           ? "bg-muted/25 hover:bg-muted/50"
-                          : "opacity-60 hover:bg-muted/50 hover:opacity-100"
+                          : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex size-8 items-center justify-center rounded-lg bg-background text-primary">
+                      <span
+                        className={`flex size-8 items-center justify-center rounded-lg bg-background ${
+                          selected || primary ? "text-primary" : "text-muted-foreground"
+                        }`}
+                      >
                         <Icon className="size-4" aria-hidden />
                       </span>
                       {provider.done ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-chart-3/40 bg-chart-3/10 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-chart-3/40 bg-chart-3/10 px-2 py-0.5 text-xs font-medium text-foreground">
                           <Check className="size-3 text-chart-3" aria-hidden />
                           {t("billing.statusConnected")}
                         </span>
@@ -769,7 +773,7 @@ function AdminOnboardingPage() {
                 }}
                 keyName={keyName}
               />
-              <div className="mt-3 rounded-lg border p-3">
+              <div className="mt-3 border-t pt-4">
                 <div className="mb-1 text-sm font-medium">{t("stripe.stepCheck")}</div>
                 <p className="mb-2 text-xs text-muted-foreground">{t("stripe.stepCheckHint")}</p>
                 <ul className="m-0 mb-3 grid list-none gap-1.5 p-0 text-sm">
@@ -809,7 +813,8 @@ function AdminOnboardingPage() {
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={pending || !data.billing.stripe.apiKeyConfigured}
+                    loading={pending}
+                    disabled={!data.billing.stripe.apiKeyConfigured}
                     onClick={() =>
                       void run(async () => {
                         if (data.billing.stripe.apiKeyConfigured) await checkStripeFn();
@@ -822,14 +827,15 @@ function AdminOnboardingPage() {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    disabled={pending || !data.billing.stripe.apiKeyConfigured}
+                    loading={pending}
+                    disabled={!data.billing.stripe.apiKeyConfigured}
                     onClick={() => void run(() => importCatalogFn(), tst("importCatalog"))}
                   >
                     {tst("importCatalog")}
                   </Button>
                 </div>
                 {data.billing.stripe.permissions ? (
-                  <details className="mt-3 rounded-lg border bg-muted/30 p-3 text-xs">
+                  <details className="mt-3 rounded-lg bg-muted/50 p-3 text-xs">
                     <summary className="cursor-pointer text-muted-foreground">
                       {tst("permissions")} ·{" "}
                       {formatDateTime(data.billing.stripe.checkedAt, locale, timeZone)}
@@ -978,7 +984,7 @@ function AdminOnboardingPage() {
                           />
                         ) : null}
                       </div>
-                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                      <div className="mt-0.5 text-xs text-muted-foreground">
                         {t(`program.templates.${tpl.key}.hint`)}
                       </div>
                     </button>
@@ -1276,7 +1282,7 @@ function AdminOnboardingPage() {
               </Button>
               <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
                 <span className="text-xs text-muted-foreground">{t("requiredNotice")}</span>
-                <Button type="submit" disabled={pending}>
+                <Button type="submit" loading={pending}>
                   {primaryProgram ? t("program.saveAndContinue") : t("program.createAndContinue")}
                   <ArrowRight className="size-4" aria-hidden />
                 </Button>
@@ -1303,7 +1309,7 @@ function AdminOnboardingPage() {
                 key={key}
                 type="button"
                 size="sm"
-                variant={installPlatform === key ? "default" : "outline"}
+                variant={installPlatform === key ? "secondary" : "outline"}
                 onClick={() => setInstallPlatform(key)}
               >
                 {label}
@@ -1314,7 +1320,7 @@ function AdminOnboardingPage() {
           {installPlatform === "web" ? (
             <>
               <InstallGuide data={data.install} framed={false} />
-              <details className="mt-3 rounded-lg border p-3 text-sm">
+              <details className="mt-3 rounded-lg bg-muted/50 p-3 text-sm">
                 <summary className="cursor-pointer font-medium">
                   {t("install.advancedLinks")}
                 </summary>
@@ -1327,7 +1333,7 @@ function AdminOnboardingPage() {
             <div className="grid min-w-0 gap-3">
               <p className="m-0 text-xs text-muted-foreground">{t("install.mobileIntro")}</p>
 
-              <div className="rounded-lg border p-3">
+              <div className="border-t pt-4 first:border-t-0 first:pt-0">
                 <div className="mb-2 text-sm font-medium">{t("install.mobileStep1")}</div>
                 <CodeBlock
                   code={`npx expo install @betterrewards/expo expo-secure-store
@@ -1337,7 +1343,7 @@ function AdminOnboardingPage() {
                 />
               </div>
 
-              <div className="rounded-lg border p-3">
+              <div className="border-t pt-4 first:border-t-0 first:pt-0">
                 <div className="mb-2 text-sm font-medium">{t("install.mobileStep2")}</div>
                 <CodeBlock
                   code={`// app/_layout.tsx
@@ -1355,7 +1361,7 @@ export default function RootLayout() {
                 />
               </div>
 
-              <div className="rounded-lg border p-3">
+              <div className="border-t pt-4 first:border-t-0 first:pt-0">
                 <div className="mb-2 text-sm font-medium">{t("install.mobileStep3")}</div>
                 <p className="mb-2 mt-0 text-xs text-muted-foreground">
                   {t("install.mobileStep3Hint")}
@@ -1370,7 +1376,7 @@ const result = await applyCode(code, { userId });`}
                 />
               </div>
 
-              <div className="rounded-lg border p-3">
+              <div className="border-t pt-4 first:border-t-0 first:pt-0">
                 <div className="mb-1 flex items-center justify-between gap-2 text-sm font-medium">
                   {t("install.mobileStep4")}
                   <StatusBadge
@@ -1517,7 +1523,7 @@ const result = await applyCode(code, { userId });`}
               </div>
             </div>
 
-            <div className="rounded-xl border bg-muted/25 p-4">
+            <div className="rounded-xl bg-muted/50 p-4">
               <div className="mb-2 text-xs font-medium text-muted-foreground">
                 {t("launch.shareHeading")}
               </div>
@@ -1539,7 +1545,7 @@ const result = await applyCode(code, { userId });`}
 
             {primaryProgram ? (
               <form
-                className="grid gap-3 rounded-xl border p-4"
+                className="grid gap-3 border-t pt-4"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void run(() =>
@@ -1582,7 +1588,8 @@ const result = await applyCode(code, { userId });`}
                     type="submit"
                     size="sm"
                     variant="outline"
-                    disabled={pending || !inviteText.trim()}
+                    loading={pending}
+                    disabled={!inviteText.trim()}
                   >
                     {tpt("sendInvites")}
                   </Button>
@@ -1597,7 +1604,7 @@ const result = await applyCode(code, { userId });`}
               <Button
                 type="button"
                 variant={data.status.launchReady ? "default" : "outline"}
-                disabled={pending}
+                loading={pending}
                 onClick={() =>
                   void run(() => completeAdminOnboardingFn()).then((result) => {
                     if (result?.ok) void router.navigate({ to: "/admin" });

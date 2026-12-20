@@ -368,3 +368,79 @@ describe("documentation references", () => {
     expect(missing).toEqual([]);
   });
 });
+
+// Slice from the `{` at `open` to its matching `}`, skipping braces inside strings and comments
+// so a className or template literal in the handler cannot unbalance the count.
+function balanced(source: string, open: number): string {
+  let depth = 0;
+  let quote = "";
+  for (let i = open; i < source.length; i++) {
+    const ch = source[i]!;
+    const next = source[i + 1] ?? "";
+    if (quote) {
+      if (ch === "\\") i++;
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      const end = source.indexOf("\n", i);
+      i = end === -1 ? source.length : end;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      const end = source.indexOf("*/", i + 2);
+      i = end === -1 ? source.length : end + 1;
+      continue;
+    }
+    if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return source.slice(open, i + 1);
+    }
+  }
+  return source.slice(open);
+}
+
+// The expression of an `onKey*={...}` attribute; a bare identifier resolves to its same-file
+// definition when there is one (an imported handler is out of this file's reach).
+function handlerBody(source: string, expr: string): string {
+  const inner = expr.trim();
+  const trimmed = (
+    inner.startsWith("{") && inner.endsWith("}") ? inner.slice(1, -1) : inner
+  ).trim();
+  if (!/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(trimmed)) return trimmed;
+  const name = trimmed.split(".").at(-1)!;
+  const def = new RegExp(
+    `(?:function\\s+${name}\\b|(?:const|let|var)\\s+${name}(?:\\s*:[^=]+)?\\s*=|\\b${name}\\s*=\\s*(?:async\\s*)?\\()`,
+  );
+  const at = def.exec(source)?.index;
+  if (at === undefined) return "";
+  const rest = source.slice(at);
+  const arrow = rest.indexOf("=>");
+  const brace = rest.indexOf("{", arrow === -1 ? 0 : arrow);
+  return brace === -1 ? "" : balanced(source, at + brace);
+}
+
+describe("IME-safe Enter handling", () => {
+  it("never acts on Enter while an IME composition is in progress", () => {
+    const files = walk(join(root, "apps/app/src"), (path) => path.endsWith(".tsx"));
+    const offenders: string[] = [];
+    for (const file of files) {
+      const source = read(file);
+      for (const match of source.matchAll(/\bonKey(?:Down|Up|Press)\s*=\s*\{/g)) {
+        const open = match.index + match[0].length - 1;
+        const body = handlerBody(source, balanced(source, open));
+        const checksEnter = /["'`](?:Enter|NumpadEnter)["'`]/.test(body);
+        const imeSafe = /isComposing|keyCode[^;\n]*\b229\b/.test(body);
+        if (checksEnter && !imeSafe) {
+          offenders.push(`${rel(file)}:${source.slice(0, match.index).split("\n").length}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});

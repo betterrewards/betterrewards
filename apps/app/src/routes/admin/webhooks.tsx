@@ -81,7 +81,7 @@ function WebhooksPage() {
           <Field label={t("description")}>
             <Input value={description} onChange={(e) => setDescription(e.target.value)} />
           </Field>
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" loading={pending}>
             {tc("create")}
           </Button>
         </form>
@@ -101,7 +101,7 @@ function WebhooksPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={pending}
+                  loading={pending}
                   onClick={() =>
                     void run(() => sendTestWebhookFn({ data: { id: endpoint.id } })).then(
                       (result) => {
@@ -124,7 +124,7 @@ function WebhooksPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={pending}
+                  loading={pending}
                   onClick={() =>
                     void run(() =>
                       setWebhookEndpointEnabledFn({

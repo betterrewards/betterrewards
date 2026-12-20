@@ -255,7 +255,7 @@ export function ShareKit(props: {
                 role="tab"
                 aria-selected={tone === key}
                 size="xs"
-                variant={tone === key ? "default" : "outline"}
+                variant={tone === key ? "secondary" : "outline"}
                 onClick={() => setTone(key)}
               >
                 {label}

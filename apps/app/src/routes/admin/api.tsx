@@ -142,7 +142,7 @@ function ApiTokensPage() {
             ))}
           </fieldset>
           <div className="flex justify-end">
-            <Button type="submit" disabled={pending || scopes.length === 0}>
+            <Button type="submit" loading={pending} disabled={scopes.length === 0}>
               {t("create")}
             </Button>
           </div>
@@ -194,8 +194,9 @@ function ApiTokensPage() {
                       label={t("revoke")}
                       title={t("revokeTitle", { name: token.name })}
                       description={t("revokeHint")}
+                      confirmLabel={t("revokeConfirm", { name: token.name })}
                       variant="danger"
-                      disabled={pending}
+                      loading={pending}
                       onConfirm={() => void run(() => revokeApiTokenFn({ data: { id: token.id } }))}
                     />
                   </TableCell>

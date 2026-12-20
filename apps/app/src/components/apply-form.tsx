@@ -326,7 +326,7 @@ export function ApplyForm(props: {
           ) : null}
         </div>
       ) : null}
-      <Button type="submit" disabled={pending || blocked}>
+      <Button type="submit" loading={pending} disabled={blocked}>
         {props.submitLabel}
       </Button>
     </form>

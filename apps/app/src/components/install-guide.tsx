@@ -218,7 +218,7 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
         {body}
       </Card>
     ) : (
-      <div key={key} className="min-w-0 rounded-lg border p-3">
+      <div key={key} className="min-w-0 border-t pt-4 first:border-t-0 first:pt-0">
         <div className="mb-1 flex items-center justify-between gap-2">
           <div className="text-sm font-medium">{title}</div>
           {status ? <StatusBadge state={status} /> : null}
@@ -273,7 +273,7 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
                 role="tab"
                 aria-selected={checkoutPath === key}
                 size="sm"
-                variant={checkoutPath === key ? "default" : "outline"}
+                variant={checkoutPath === key ? "secondary" : "outline"}
                 onClick={() => setCheckoutPath(key)}
               >
                 {t(`checkouts.${checkoutProvider}.${key}`)}

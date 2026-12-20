@@ -83,7 +83,7 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
 
   return (
     <div className="grid min-w-0 gap-3">
-      <div className="min-w-0 rounded-lg border p-3">
+      <div className="min-w-0 border-t pt-4 first:border-t-0 first:pt-0">
         <div className="mb-1 text-sm font-medium">{t("paramsTitle")}</div>
         <p className="mb-2 text-xs text-muted-foreground">{t("paramsHint")}</p>
         <ul className="m-0 mb-2 flex list-none flex-wrap gap-1.5 p-0">
@@ -125,7 +125,7 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
                 />
               </Field>
             </div>
-            <Button type="submit" variant="outline" disabled={pending || !param.trim()}>
+            <Button type="submit" variant="outline" loading={pending} disabled={!param.trim()}>
               {t("addParam")}
             </Button>
           </form>
@@ -140,7 +140,7 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
         ) : null}
       </div>
 
-      <div className="min-w-0 rounded-lg border p-3">
+      <div className="min-w-0 border-t pt-4 first:border-t-0 first:pt-0">
         <div className="mb-1 text-sm font-medium">{t("outboundTitle")}</div>
         <p className="mb-2 text-xs text-muted-foreground">{t("outboundHint")}</p>
         {data.canEdit ? (
@@ -173,7 +173,7 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
                 />
               </Field>
             </div>
-            <Button type="submit" variant="outline" disabled={pending}>
+            <Button type="submit" variant="outline" loading={pending}>
               {t("save")}
             </Button>
           </form>
@@ -187,7 +187,7 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
         ) : null}
       </div>
 
-      <div className="min-w-0 rounded-lg border p-3">
+      <div className="min-w-0 border-t pt-4 first:border-t-0 first:pt-0">
         <div className="mb-1 flex items-center justify-between gap-2">
           <span className="text-sm font-medium">{t("shortTitle")}</span>
           {saved ? <StatusBadge state={data.shortLinkVerifiedAt ? "active" : "pending"} /> : null}
@@ -217,14 +217,14 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
                 />
               </Field>
             </div>
-            <Button type="submit" variant="outline" disabled={pending || !draftValid}>
+            <Button type="submit" variant="outline" loading={pending} disabled={!draftValid}>
               {t("save")}
             </Button>
             {data.shortLinkTemplate ? (
               <Button
                 type="button"
                 variant="ghost"
-                disabled={pending}
+                loading={pending}
                 onClick={() => {
                   setTemplate("");
                   setCheck(null);
@@ -286,14 +286,14 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={pending}
+                    loading={pending}
                     onClick={() =>
                       void run(() => checkShortLinkFn()).then((result) => {
                         if (result) setCheck(result);
                       })
                     }
                   >
-                    {pending ? t("checking") : t("check")}
+                    {t("check")}
                   </Button>
                 </div>
                 <p

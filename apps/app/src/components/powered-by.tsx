@@ -145,7 +145,7 @@ export function PoweredByFooter({ className }: { className?: string }) {
               href={BETTERREWARDS_NETWORK_URL}
               target="_blank"
               rel="noopener"
-              className="font-medium text-foreground/85 underline decoration-input underline-offset-4 transition-colors hover:text-primary hover:decoration-primary"
+              className="font-medium text-foreground underline decoration-input underline-offset-4 transition-colors hover:text-primary hover:decoration-primary"
             >
               {chunks}
             </a>

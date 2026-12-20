@@ -44,7 +44,7 @@ export function NoMembership() {
                   </span>
                 ) : null}
               </span>
-              <Button asChild size="sm">
+              <Button asChild size="sm" variant="outline">
                 <Link to="/join/$slug" params={{ slug: program.slug }}>
                   {t("seeProgram")}
                 </Link>

@@ -79,7 +79,7 @@ function PartnerPage() {
               <>
                 <Button
                   size="sm"
-                  disabled={pending}
+                  loading={pending}
                   onClick={() =>
                     void run(() =>
                       setPartnerStatusFn({ data: { id: partner.id, status: "approved" } }),
@@ -93,6 +93,7 @@ function PartnerPage() {
                     label={t("reject")}
                     title={t("rejectTitle", { name: partner.name })}
                     description={t("rejectHint")}
+                    confirmLabel={t("rejectTitle", { name: partner.name })}
                     fieldLabel={t("rejectReason")}
                     presets={[
                       to("declinePresets.audience"),
@@ -100,7 +101,7 @@ function PartnerPage() {
                       to("declinePresets.policy"),
                     ]}
                     variant="danger"
-                    disabled={pending}
+                    loading={pending}
                     onConfirm={(reason) =>
                       void run(() =>
                         setPartnerStatusFn({
@@ -116,8 +117,9 @@ function PartnerPage() {
                 label={t("suspend")}
                 title={t("suspendTitle", { name: partner.name })}
                 description={t("suspendHint")}
+                confirmLabel={t("suspendConfirm", { name: partner.name })}
                 variant="danger"
-                disabled={pending}
+                loading={pending}
                 onConfirm={() =>
                   void run(() =>
                     setPartnerStatusFn({ data: { id: partner.id, status: "suspended" } }),
@@ -180,7 +182,7 @@ function PartnerPage() {
                           rel="noreferrer"
                           className="inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline"
                         >
-                          <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px]">
+                          <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">
                             {tpp(`channelKinds.${channel.kind}`)}
                           </span>
                           <span className="truncate">{channel.url}</span>
@@ -444,7 +446,12 @@ function PartnerPage() {
                     placeholder="spring-launch"
                     aria-label={t("addCode")}
                   />
-                  <Button type="submit" variant="outline" disabled={pending || newCode.length < 2}>
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    loading={pending}
+                    disabled={newCode.length < 2}
+                  >
                     {t("addCode")}
                   </Button>
                 </form>
@@ -467,7 +474,7 @@ function PartnerPage() {
                   {program.couponId ? (
                     <Button
                       variant="outline"
-                      disabled={pending}
+                      loading={pending}
                       onClick={() =>
                         void run(() => createPromotionCodeFn({ data: { id: partner.id } }))
                       }
@@ -495,7 +502,8 @@ function PartnerPage() {
                     <Button
                       type="submit"
                       variant="outline"
-                      disabled={pending || !promoId.startsWith("promo_")}
+                      loading={pending}
+                      disabled={!promoId.startsWith("promo_")}
                     >
                       {t("mapPromotionCode")}
                     </Button>
@@ -672,10 +680,10 @@ function OverrideCard(props: { partnerId: string; override: Override }) {
         </Field>
       </div>
       <div className="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" disabled={pending} onClick={() => submit(true)}>
+        <Button variant="ghost" loading={pending} onClick={() => submit(true)}>
           {t("clearOverride")}
         </Button>
-        <Button disabled={pending} onClick={() => submit(false)}>
+        <Button variant="outline" loading={pending} onClick={() => submit(false)}>
           {tc("save")}
         </Button>
       </div>

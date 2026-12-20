@@ -176,7 +176,7 @@ function JoinPage() {
                 </span>
               ) : null}
               {platformsText ? (
-                <span className="rounded-full border bg-background px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                <span className="rounded-full border bg-background px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
                   {platformsText}
                 </span>
               ) : null}
@@ -189,7 +189,7 @@ function JoinPage() {
             </h1>
 
             <div className="mt-5 flex flex-wrap items-baseline gap-3 rounded-xl border bg-background/70 px-4 py-3.5">
-              <span className="font-display text-4xl leading-none text-primary sm:text-5xl">
+              <span className="font-display text-4xl leading-none text-primary tabular-nums sm:text-5xl">
                 {headline}
               </span>
               <div className="min-w-0">

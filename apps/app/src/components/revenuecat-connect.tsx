@@ -79,20 +79,21 @@ export function RevenueCatConnect({
   const settingsForm = (
     <>
       {managedByEnv ? (
-        <p className="mb-3 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+        <p className="mb-3 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
           {t("managedByEnv")}
         </p>
       ) : null}
 
       <form onSubmit={(e) => void handleSave(e)} className="grid gap-3">
         {compact ? null : (
-          <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-            <label htmlFor="rc-enabled" className="font-medium">
+          <div className="flex items-center justify-between rounded-md bg-muted/50 px-3 py-2 text-sm pointer-coarse:min-h-11">
+            <label htmlFor="rc-enabled" className="flex items-center self-stretch font-medium">
               {t("enable")}
             </label>
             <input
               id="rc-enabled"
               type="checkbox"
+              className="pointer-coarse:size-6"
               checked={enabled}
               disabled={disabled}
               onChange={(e) => setEnabled(e.target.checked)}
@@ -125,7 +126,13 @@ export function RevenueCatConnect({
         <p className="text-xs text-muted-foreground">{t("noKeys")}</p>
 
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button type="submit" size="sm" disabled={disabled}>
+          <Button
+            type="submit"
+            size="sm"
+            variant={compact ? "outline" : "default"}
+            loading={pending}
+            disabled={!canEdit || managedByEnv}
+          >
             {config.configured && config.enabled ? tc("save") : t("enableGenerate")}
           </Button>
           {canEdit && !managedByEnv && config.hasWebhookSecret ? (
@@ -133,7 +140,7 @@ export function RevenueCatConnect({
               type="button"
               size="sm"
               variant="outline"
-              disabled={pending}
+              loading={pending}
               onClick={() =>
                 void run(
                   () =>
@@ -152,8 +159,9 @@ export function RevenueCatConnect({
               label={t("disconnect")}
               title={tc("disconnectTitle", { provider: "RevenueCat" })}
               description={tc("disconnectHint")}
+              confirmLabel={tc("disconnectConfirm", { provider: "RevenueCat" })}
               variant="danger"
-              disabled={pending}
+              loading={pending}
               onConfirm={() => void handleDisconnect()}
             />
           ) : null}
@@ -174,7 +182,7 @@ export function RevenueCatConnect({
         {config.authorizationHeader ? (
           <CopyField value={config.authorizationHeader} />
         ) : (
-          <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
             {config.hasWebhookSecret ? t("ownerOnly") : t("generateFirst")}
           </p>
         )}
@@ -183,7 +191,7 @@ export function RevenueCatConnect({
       {!compact ? (
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("step3")}</p>
-          <pre className="w-0 min-w-full overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs">
+          <pre className="w-0 min-w-full overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs">
             {REVENUECAT_EXPO_SNIPPET}
           </pre>
         </div>
@@ -194,14 +202,14 @@ export function RevenueCatConnect({
   if (compact) {
     return (
       <div className="grid gap-3">
-        <div className="rounded-lg border p-3">
+        <div className="border-t pt-4 first:border-t-0 first:pt-0">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="text-sm font-medium">{t("step1")}</div>
             <StatusBadge state={config.enabled ? "active" : "paused"} />
           </div>
           {settingsForm}
         </div>
-        <div className="rounded-lg border p-3">
+        <div className="border-t pt-4 first:border-t-0 first:pt-0">
           <div className="mb-1 text-sm font-medium">{t("step2")}</div>
           {webhookBlock}
         </div>

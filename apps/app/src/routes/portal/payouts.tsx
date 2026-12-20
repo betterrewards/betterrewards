@@ -197,7 +197,7 @@ function PortalPayouts() {
             </p>
           ) : null}
           {data.payoutEstimate ? (
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
               {t("payoutEstimate", {
                 amount: formatMoney(
                   data.payoutEstimate.amount,
@@ -211,7 +211,11 @@ function PortalPayouts() {
           {upcoming ? (
             <p
               data-testid="upcoming-payout"
-              className={hasPayable ? "mt-1 text-sm text-muted-foreground" : "mt-4 text-sm"}
+              className={
+                hasPayable
+                  ? "mt-1 text-sm text-muted-foreground tabular-nums"
+                  : "mt-4 text-sm tabular-nums"
+              }
             >
               {upcoming.belowMinimum
                 ? t("upcomingLineBelowMinimum", {

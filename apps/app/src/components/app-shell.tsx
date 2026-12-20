@@ -1,8 +1,13 @@
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
-import { ArrowRight, ChevronRight, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { ArrowRight, ChevronRight, type LucideIcon, Search } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { useTranslations } from "use-intl";
 import { BrandMark } from "~/components/brand";
+import {
+  CommandPalette,
+  type PaletteSearcher,
+  useCommandShortcutHint,
+} from "~/components/command-palette";
 import { LocaleSwitcher } from "~/components/locale-switcher";
 import { PoweredByBetterRewards } from "~/components/powered-by";
 import { ThemeToggle } from "~/components/theme";
@@ -50,9 +55,14 @@ export function AppShell(props: {
   role: string;
   account: { label: string; to: string };
   promo?: ShellPromo;
+  /** Server search for the ⌘K palette; staff layouts pass it, the partner portal leaves it out. */
+  paletteSearcher?: PaletteSearcher;
   children: ReactNode;
 }) {
   const t = useTranslations("common");
+  const tp = useTranslations("palette");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const shortcutHint = useCommandShortcutHint();
   const router = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const current = activeItem(props.nav, pathname);
@@ -75,7 +85,10 @@ export function AppShell(props: {
     <div className="min-h-screen bg-sidebar md:flex">
       <aside className="flex flex-none flex-col gap-4 px-3.5 pt-5 pb-3 text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-[241px] md:gap-[22px] md:overflow-y-auto md:pb-5">
         <div className="flex items-center justify-between gap-2 px-2.5 pt-1">
-          <Link to="/" className="flex min-w-0 flex-1 font-display">
+          <Link
+            to="/"
+            className="relative hit-44 flex min-w-0 flex-1 rounded-md font-display outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
             <BrandMark fit />
           </Link>
           <span className="flex-none rounded-md border px-2 py-1 text-xs font-medium md:hidden">
@@ -85,7 +98,7 @@ export function AppShell(props: {
         <Link
           to={props.account.to}
           title={props.email}
-          className="hidden items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-primary p-2.5 text-sidebar-primary-foreground shadow-xs transition-colors hover:bg-sidebar-accent md:flex"
+          className="hidden items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-primary p-2.5 text-sidebar-primary-foreground shadow-xs transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 md:flex"
         >
           <span className="flex size-9 flex-none items-center justify-center rounded-lg bg-sun font-display text-lg text-sun-foreground">
             {displayName.charAt(0).toUpperCase()}
@@ -99,6 +112,20 @@ export function AppShell(props: {
             </span>
           </span>
         </Link>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setPaletteOpen(true)}
+          className="hidden w-full justify-start gap-2.5 px-3 text-muted-foreground md:inline-flex"
+        >
+          <Search className="size-4 flex-none" aria-hidden />
+          <span className="flex-1 text-left">{tp("searchButton")}</span>
+          {shortcutHint ? (
+            <kbd className="rounded border bg-muted px-1.5 py-px font-mono text-xs text-muted-foreground">
+              {shortcutHint}
+            </kbd>
+          ) : null}
+        </Button>
         <nav className="flex gap-1 overflow-x-auto pb-1 max-md:pr-6 max-md:[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] md:flex-col md:overflow-visible md:pb-0">
           {props.nav.map((group, index) => (
             <div key={group.label ?? index} className="flex gap-1 md:contents">
@@ -120,7 +147,7 @@ export function AppShell(props: {
                     to={item.to}
                     activeOptions={{ exact: item.exact ?? false }}
                     data-current={isCurrent ? "true" : undefined}
-                    className="flex h-9 flex-none items-center gap-3 rounded-lg px-3 text-sm font-medium whitespace-nowrap text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[current=true]:bg-sidebar-primary data-[current=true]:font-semibold data-[current=true]:text-sidebar-primary-foreground data-[current=true]:shadow-xs data-[current=true]:ring-1 data-[current=true]:ring-sidebar-border data-[status=active]:bg-sidebar-primary data-[status=active]:font-semibold data-[status=active]:text-sidebar-primary-foreground data-[status=active]:shadow-xs data-[status=active]:ring-1 data-[status=active]:ring-sidebar-border"
+                    className="relative hit-44 flex h-9 flex-none items-center gap-3 rounded-lg px-3 text-sm font-medium whitespace-nowrap text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 hover:text-sidebar-accent-foreground data-[current=true]:bg-sidebar-primary data-[current=true]:font-semibold data-[current=true]:text-sidebar-primary-foreground data-[current=true]:shadow-xs data-[current=true]:ring-1 data-[current=true]:ring-sidebar-border data-[status=active]:bg-sidebar-primary data-[status=active]:font-semibold data-[status=active]:text-sidebar-primary-foreground data-[status=active]:shadow-xs data-[status=active]:ring-1 data-[status=active]:ring-sidebar-border"
                   >
                     <item.icon className="size-4" aria-hidden />
                     {item.label}
@@ -128,7 +155,7 @@ export function AppShell(props: {
                       <span
                         title={item.badgeLabel}
                         aria-label={item.badgeLabel}
-                        className="ml-auto rounded-full bg-sun px-1.5 py-px font-mono text-[11px] leading-4 font-semibold text-sun-foreground"
+                        className="ml-auto rounded-full bg-sun px-1.5 py-px font-mono text-xs leading-4 font-semibold text-sun-foreground"
                       >
                         {item.badge > 99 ? "99+" : item.badge}
                       </span>
@@ -151,7 +178,7 @@ export function AppShell(props: {
               <Link
                 to={props.promo.to}
                 search={props.promo.search}
-                className="inline-flex h-8 items-center gap-1.5 self-start rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+                className="relative hit-44 inline-flex h-8 items-center gap-1.5 self-start rounded-lg border bg-background px-3 text-xs font-semibold shadow-xs outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 {props.promo.cta}
                 <ArrowRight className="size-3" aria-hidden />
@@ -179,6 +206,16 @@ export function AppShell(props: {
               ) : null}
             </nav>
             <div className="ml-auto flex items-center gap-2.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={tp("title")}
+                onClick={() => setPaletteOpen(true)}
+                className="md:hidden"
+              >
+                <Search className="size-4" aria-hidden />
+              </Button>
               <LocaleSwitcher />
               <ThemeToggle
                 labels={{ light: t("themeLight"), dark: t("themeDark"), system: t("themeSystem") }}
@@ -199,6 +236,12 @@ export function AppShell(props: {
           </main>
         </div>
       </div>
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        nav={props.nav}
+        searcher={props.paletteSearcher}
+      />
     </div>
   );
 }

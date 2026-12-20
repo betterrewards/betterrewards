@@ -1,4 +1,3 @@
-import { liveDiscountProgramIds } from "./discount-live";
 import { nextPayoutDate } from "@betterrewards/core";
 import type { BillingProvider } from "../../lib/provider-ids";
 import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
@@ -201,7 +200,6 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     { ledger, previousLedger },
     referralSeries,
     applications,
-    activePrograms,
     config,
     salesCount,
     reportCurrency,
@@ -234,27 +232,6 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
       .where(eq(partners.status, "pending"))
       .orderBy(desc(partners.createdAt))
       .limit(5),
-    db
-      .select({
-        id: programs.id,
-        name: programs.name,
-        rateType: programs.rateType,
-        rateBps: programs.rateBps,
-        rateAmount: programs.rateAmount,
-        rateCurrency: programs.rateCurrency,
-        durationKind: programs.durationKind,
-        durationMonths: programs.durationMonths,
-        holdDays: programs.holdDays,
-        attributionWindowDays: programs.attributionWindowDays,
-        discountBps: programs.discountBps,
-        couponId: programs.couponId,
-        appStoreOfferId: programs.appStoreOfferId,
-        googlePlayOfferId: programs.googlePlayOfferId,
-        listed: programs.listed,
-      })
-      .from(programs)
-      .where(eq(programs.status, "active"))
-      .orderBy(asc(programs.createdAt)),
     readSettings(db),
     db.$count(
       commissionEntries,
@@ -284,7 +261,6 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     owed: { pending: owed("pending"), approved: owed("approved"), paid: owed("paid") },
     sales30: salesCount,
     activePartners: partnerCounts.approved,
-    autoApprove: config?.autoApprovePartners ?? false,
     payoutDay,
     nextPayoutOn: payoutDay ? nextPayoutDate(payoutDay, now) : null,
     daily,
@@ -302,16 +278,6 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     applications,
     /** Partners with clicks or customers in the period, busiest first. */
     topPartners: busiest.map(withReportTotal(reportCurrency)),
-    // The owner sees a discount nothing can give yet marked as not live (see discount-live).
-    activePrograms: await (async () => {
-      const live = await liveDiscountProgramIds(db, activePrograms);
-      return activePrograms.map(
-        ({ couponId: _c, appStoreOfferId: _a, googlePlayOfferId: _g, ...p }) => ({
-          ...p,
-          discountLive: live.has(p.id),
-        }),
-      );
-    })(),
     businessName: config?.businessName ?? "",
     payoutMinimums: config?.payoutMinimums ?? {},
     periodFrom: since,

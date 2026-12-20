@@ -60,7 +60,7 @@ function SettingsPage() {
               href={hosting.manageUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm font-medium text-primary underline underline-offset-4 hover:opacity-80"
+              className="text-sm font-medium text-primary underline underline-offset-4"
             >
               {t("managePlanAndBilling")}
             </a>
@@ -219,10 +219,10 @@ function SettingsPage() {
               </select>
             </Field>
             {/* Stays in view while scrolling the long form, and says what it covers. */}
-            <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[20px] border-t bg-card/95 px-5 py-3 backdrop-blur">
+            <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[20px] border-t bg-card px-5 py-3">
               <span className="text-xs text-muted-foreground">{t("saveScope")}</span>
-              <Button type="submit" disabled={!isOwner || pending}>
-                {tc("save")}
+              <Button type="submit" loading={pending} disabled={!isOwner}>
+                {t("saveSettings")}
               </Button>
             </div>
           </form>
@@ -243,8 +243,9 @@ function SettingsPage() {
                     label={t("remove")}
                     title={t("removeTitle", { email: member.email })}
                     description={t("removeHint")}
+                    confirmLabel={t("removeConfirm", { email: member.email })}
                     variant="danger"
-                    disabled={pending}
+                    loading={pending}
                     onConfirm={() => void run(() => removeAdminFn({ data: { id: member.id } }))}
                   />
                 ) : null}
@@ -268,7 +269,7 @@ function SettingsPage() {
                 value={adminEmail}
                 onChange={(e) => setAdminEmail(e.target.value)}
               />
-              <Button type="submit" variant="outline" disabled={pending}>
+              <Button type="submit" variant="outline" loading={pending}>
                 {t("addAdmin")}
               </Button>
             </form>

@@ -155,7 +155,7 @@ export function WebBillingConnect({
   const setupForm = (
     <>
       {managedByEnv ? (
-        <p className="mb-3 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+        <p className="mb-3 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
           {t("managedByEnv", { provider: providerName })}
         </p>
       ) : null}
@@ -225,14 +225,21 @@ export function WebBillingConnect({
         ) : null}
 
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button type="submit" size="sm" disabled={disabled || !apiKey.trim()}>
+          <Button
+            type="submit"
+            size="sm"
+            variant={compact ? "outline" : "default"}
+            loading={pending}
+            disabled={!canEdit || managedByEnv || !apiKey.trim()}
+          >
             {tc("save")}
           </Button>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            disabled={pending || !config.apiKeyConfigured}
+            loading={pending}
+            disabled={!config.apiKeyConfigured}
             onClick={() => void run(() => testProviderConnection(provider), t("testOk"))}
           >
             {t("testConnection")}
@@ -241,7 +248,8 @@ export function WebBillingConnect({
             type="button"
             size="sm"
             variant="outline"
-            disabled={pending || !config.apiKeyConfigured}
+            loading={pending}
+            disabled={!config.apiKeyConfigured}
             onClick={() => void run(() => importProviderCatalog(provider), t("catalogImported"))}
           >
             {t("importCatalog")}
@@ -251,8 +259,9 @@ export function WebBillingConnect({
               label={t("disconnect")}
               title={tc("disconnectTitle", { provider: providerName })}
               description={tc("disconnectHint")}
+              confirmLabel={tc("disconnectConfirm", { provider: providerName })}
               variant="danger"
-              disabled={pending}
+              loading={pending}
               onConfirm={() => void handleDisconnect()}
             />
           ) : null}
@@ -267,7 +276,7 @@ export function WebBillingConnect({
         <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("webhookUrl")}</p>
         <CopyField value={config.webhookUrl} />
       </div>
-      <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+      <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
         {config.webhookEndpointManaged
           ? t("webhookManaged")
           : t("webhookManual", { provider: providerName })}
@@ -281,7 +290,7 @@ export function WebBillingConnect({
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("requiredEvents")}</p>
           <div className="flex flex-wrap gap-1.5">
             {config.requiredEvents.map((event) => (
-              <code key={event} className="rounded border bg-muted px-2 py-0.5 text-[11px]">
+              <code key={event} className="rounded border bg-muted px-2 py-0.5 text-xs">
                 {event}
               </code>
             ))}
@@ -357,8 +366,8 @@ export function WebBillingConnect({
     return (
       <div className="grid gap-3">
         <p className="text-xs text-muted-foreground">{tp("help")}</p>
-        <div className="rounded-lg border p-3">{setupForm}</div>
-        <div className="rounded-lg border p-3">{webhookBlock}</div>
+        <div className="border-t pt-4 first:border-t-0 first:pt-0">{setupForm}</div>
+        <div className="border-t pt-4 first:border-t-0 first:pt-0">{webhookBlock}</div>
         {config.catalog.length > 0 ? catalogBlock : null}
       </div>
     );

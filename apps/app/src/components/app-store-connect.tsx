@@ -158,19 +158,20 @@ export function AppStoreConnect({
   const credentialsForm = (
     <>
       {managedByEnv ? (
-        <p className="mb-3 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+        <p className="mb-3 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
           {t("managedByEnv")}
         </p>
       ) : null}
 
       <form onSubmit={(e) => void handleSave(e)} className="grid gap-3">
-        <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-          <label htmlFor="apple-enabled" className="font-medium">
+        <div className="flex items-center justify-between rounded-md bg-muted/50 px-3 py-2 text-sm pointer-coarse:min-h-11">
+          <label htmlFor="apple-enabled" className="flex items-center self-stretch font-medium">
             {t("enable")}
           </label>
           <input
             id="apple-enabled"
             type="checkbox"
+            className="pointer-coarse:size-6"
             checked={enabled}
             disabled={disabled}
             onChange={(e) => setEnabled(e.target.checked)}
@@ -199,7 +200,7 @@ export function AppStoreConnect({
           />
         )}
 
-        <ol className="grid gap-4 rounded-md border p-3 text-sm">
+        <ol className="grid gap-4 text-sm">
           <li className="grid gap-1.5">
             <span className="font-medium">{t("setupCreateKey")}</span>
             <p className="text-xs text-muted-foreground">{t("setupCreateKeyHint")}</p>
@@ -286,7 +287,7 @@ export function AppStoreConnect({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={pending}
+                  loading={pending}
                   onClick={() => void handleLoadApps()}
                 >
                   {t("setupLoadApps")}
@@ -298,11 +299,9 @@ export function AppStoreConnect({
           </li>
         </ol>
 
-        {notice ? (
-          <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs">{notice}</p>
-        ) : null}
+        {notice ? <p className="rounded-md bg-muted/50 px-3 py-2 text-xs">{notice}</p> : null}
 
-        <details className="rounded-md border p-3">
+        <details className="rounded-md bg-muted/40 p-3">
           <summary className="cursor-pointer text-sm font-medium">{t("setupManual")}</summary>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
@@ -339,7 +338,13 @@ export function AppStoreConnect({
         </details>
 
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button type="submit" size="sm" disabled={disabled}>
+          <Button
+            type="submit"
+            size="sm"
+            variant={compact ? "outline" : "default"}
+            loading={pending}
+            disabled={!canEdit || managedByEnv}
+          >
             {tc("save")}
           </Button>
           {canEdit && config.hasPrivateKey ? (
@@ -348,7 +353,7 @@ export function AppStoreConnect({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={pending}
+                loading={pending}
                 onClick={() => void handleTest()}
               >
                 {t("verify")}
@@ -357,7 +362,8 @@ export function AppStoreConnect({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={pending || !config.enabled}
+                loading={pending}
+                disabled={!config.enabled}
                 onClick={() => void handleSyncHistory()}
               >
                 {t("syncHistory")}
@@ -369,8 +375,9 @@ export function AppStoreConnect({
               label={t("disconnect")}
               title={tc("disconnectTitle", { provider: "Apple App Store" })}
               description={tc("disconnectHint")}
+              confirmLabel={tc("disconnectConfirm", { provider: "Apple App Store" })}
               variant="danger"
-              disabled={pending}
+              loading={pending}
               onConfirm={() => void handleDisconnect()}
             />
           ) : null}
@@ -385,7 +392,7 @@ export function AppStoreConnect({
         ) : null}
 
         {testResult ? (
-          <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs">{testResult}</p>
+          <p className="rounded-md bg-muted/50 px-3 py-2 text-xs">{testResult}</p>
         ) : null}
       </form>
     </>
@@ -393,7 +400,7 @@ export function AppStoreConnect({
 
   const integrationBlock = (
     <div className="grid gap-3 text-sm">
-      <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+      <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
         {t("integrationIntro")}
       </p>
 
@@ -405,13 +412,13 @@ export function AppStoreConnect({
       {!compact ? (
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("storekit")}</p>
-          <pre className="w-0 min-w-full overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs">
+          <pre className="w-0 min-w-full overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs">
             {STOREKIT_SNIPPET}
           </pre>
         </div>
       ) : null}
 
-      <details className="rounded-md border bg-muted/20 px-3 py-2">
+      <details className="rounded-md bg-muted/40 px-3 py-2">
         <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
           {t("webhookSummary")}
         </summary>
@@ -426,14 +433,14 @@ export function AppStoreConnect({
   if (compact) {
     return (
       <div className="grid gap-3">
-        <div className="rounded-lg border p-3">
+        <div className="border-t pt-4 first:border-t-0 first:pt-0">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="text-sm font-medium">{t("step1")}</div>
             <StatusBadge state={config.enabled ? "active" : "paused"} />
           </div>
           {credentialsForm}
         </div>
-        <div className="rounded-lg border p-3">
+        <div className="border-t pt-4 first:border-t-0 first:pt-0">
           <div className="mb-1 text-sm font-medium">{t("step2")}</div>
           {integrationBlock}
         </div>

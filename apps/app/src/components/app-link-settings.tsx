@@ -132,7 +132,7 @@ function FromTheStores(props: { data: AppLinkSettingsData }) {
   const { run, pending } = useAction();
   const { appStore, settings } = props.data;
   return (
-    <div className="grid gap-3 rounded-lg border p-3">
+    <div className="grid gap-3 border-t pt-4 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-sm font-medium">{t("storeTitle")}</div>
         {props.data.canEdit ? (
@@ -140,11 +140,11 @@ function FromTheStores(props: { data: AppLinkSettingsData }) {
             type="button"
             size="sm"
             variant="outline"
-            disabled={pending}
+            loading={pending}
             onClick={() => void run(() => refreshStoreInfoFn())}
           >
             <RefreshCw className="size-3.5" aria-hidden />
-            {pending ? t("refreshing") : t("refresh")}
+            {t("refresh")}
           </Button>
         ) : null}
       </div>
@@ -238,7 +238,10 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
           });
         }}
       >
-        <fieldset className="grid gap-3 rounded-lg border p-3" disabled={!data.canEdit}>
+        <fieldset
+          className="grid gap-3 border-t pt-4 first:border-t-0 first:pt-0"
+          disabled={!data.canEdit}
+        >
           <legend className="px-1 text-sm font-medium">{t("ios")}</legend>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={t("teamId")} hint={hint("iosTeamId", t("teamIdHint"))} htmlFor="al-team">
@@ -284,7 +287,10 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
           </div>
         </fieldset>
 
-        <fieldset className="grid gap-3 rounded-lg border p-3" disabled={!data.canEdit}>
+        <fieldset
+          className="grid gap-3 border-t pt-4 first:border-t-0 first:pt-0"
+          disabled={!data.canEdit}
+        >
           <legend className="px-1 text-sm font-medium">{t("android")}</legend>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field
@@ -345,7 +351,7 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
 
         {data.canEdit ? (
           <div className="flex items-center gap-3">
-            <Button type="submit" disabled={pending || !allValid}>
+            <Button type="submit" variant="outline" loading={pending} disabled={!allValid}>
               {t("save")}
             </Button>
             {saved ? (
@@ -359,7 +365,7 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
 
       <FromTheStores data={data} />
 
-      <div className="grid gap-2 rounded-lg border p-3">
+      <div className="grid gap-2 border-t pt-4 first:border-t-0 first:pt-0">
         <div className="text-sm font-medium">{t("statusTitle")}</div>
         <ul className="m-0 grid list-none gap-1.5 p-0" data-testid="app-link-status">
           <Status
@@ -386,7 +392,7 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
         <p className="text-xs text-muted-foreground">{t("programsNote")}</p>
       </div>
 
-      <div className="grid gap-2 rounded-lg border p-3">
+      <div className="grid gap-2 border-t pt-4 first:border-t-0 first:pt-0">
         <div className="text-sm font-medium">{t("filesTitle", { domain })}</div>
         <p className="text-xs text-muted-foreground">{t("filesHint")}</p>
         {[aasaUrl, assetLinksUrl].map((url) => (
@@ -406,7 +412,7 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
         ))}
       </div>
 
-      <div className="grid gap-2 rounded-lg border p-3">
+      <div className="grid gap-2 border-t pt-4 first:border-t-0 first:pt-0">
         <div className="text-sm font-medium">{t("appTitle")}</div>
         <p className="text-xs text-muted-foreground">{t("expoHint")}</p>
         <pre className="w-0 max-w-full min-w-full overflow-x-auto rounded-md border bg-muted p-2.5 font-mono text-xs leading-relaxed">

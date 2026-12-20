@@ -63,7 +63,6 @@ const AVATAR_TONES = [
 
 function Overview() {
   const t = useTranslations("overview");
-  const tp = useTranslations("programs");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
@@ -76,7 +75,6 @@ function Overview() {
   const averageSale = data.sales30 > 0 ? Math.round(revenue30 / data.sales30) : 0;
   const commissionShare =
     revenue30 > 0 ? `${((data.commission30.amount / revenue30) * 100).toFixed(1)}%` : "0%";
-  const [program, ...otherPrograms] = data.activePrograms;
   const waitingApplications = data.pendingPartners;
   const connectedBilling = readyBillingProviders(data.billingConnected).map(
     (provider) => billingProviderInfo(provider).shortLabel,
@@ -101,19 +99,16 @@ function Overview() {
           <ReportCurrencyNote report={data.reportCurrency} audience="admin" className="mt-1" />
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link
-            to={billingLinkTo}
-            className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
-          >
-            <span
-              className={`size-1.5 rounded-full ${connectedBilling.length > 0 ? "bg-chart-3" : "bg-chart-2"}`}
-              aria-hidden
-            />
-            {connectedBilling.length > 0
-              ? t("billingConnected", { providers: connectedBilling.join(" · ") })
-              : t("billingMissing")}
-          </Link>
-          <Button asChild>
+          {connectedBilling.length === 0 ? (
+            <Link
+              to={billingLinkTo}
+              className="relative hit-44 inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors outline-none hover:border-primary/40 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <span className="size-1.5 rounded-full bg-chart-2" aria-hidden />
+              {t("billingMissing")}
+            </Link>
+          ) : null}
+          <Button asChild variant={data.readiness.launchReady ? "default" : "outline"}>
             <Link to="/admin/programs">
               <Plus />
               {t("newProgram")}
@@ -201,7 +196,6 @@ function Overview() {
         {waitingApplications > 0 ? (
           <Card
             title={t("applications")}
-            className="border-foreground"
             actions={
               <span className="rounded-full bg-sun px-2.5 py-0.5 text-xs font-medium text-sun-foreground">
                 {t("waiting", { count: waitingApplications })}
@@ -243,7 +237,7 @@ function Overview() {
                           />
                         </div>
                       </div>
-                      <span className="flex-none font-mono text-[11px] text-muted-foreground">
+                      <span className="flex-none font-mono text-xs text-muted-foreground">
                         {formatDate(application.createdAt, locale, timeZone)}
                       </span>
                     </div>
@@ -255,7 +249,8 @@ function Overview() {
                     <div className="flex gap-2">
                       <Button
                         size="sm"
-                        disabled={pending}
+                        variant="outline"
+                        loading={pending}
                         onClick={() =>
                           void run(() =>
                             setPartnerStatusFn({
@@ -270,6 +265,7 @@ function Overview() {
                         label={t("decline")}
                         title={t("declineTitle", { name: application.name })}
                         description={t("declineHint")}
+                        confirmLabel={t("declineTitle", { name: application.name })}
                         fieldLabel={t("declineReason")}
                         presets={[
                           t("declinePresets.audience"),
@@ -277,7 +273,7 @@ function Overview() {
                           t("declinePresets.policy"),
                         ]}
                         variant="danger"
-                        disabled={pending}
+                        loading={pending}
                         onConfirm={(reason) =>
                           void run(() =>
                             setPartnerStatusFn({
@@ -299,116 +295,35 @@ function Overview() {
         ) : null}
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[1.7fr_1fr]">
-        <Card>
-          {program ? (
-            <>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="flex min-w-0 items-center gap-2.5 font-display text-[22px] leading-tight">
-                  <span className="truncate">{program.name}</span>
-                  <span className="text-xs font-medium text-chart-3">● {t("live")}</span>
-                </h2>
-                <Button asChild size="sm" variant="outline">
-                  <Link to="/admin/programs">{t("editTerms")}</Link>
-                </Button>
-              </div>
-              <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-4 border-t-[1.5px] border-foreground pt-4 md:grid-cols-4">
-                {(
-                  [
-                    [
-                      t("programCommission"),
-                      program.rateType === "percent"
-                        ? `${(program.rateBps ?? 0) / 100}%`
-                        : formatMoney(
-                            program.rateAmount ?? 0,
-                            program.rateCurrency ?? "usd",
-                            locale,
-                          ),
-                    ],
-                    [
-                      t("programDiscount"),
-                      program.discountBps
-                        ? program.discountLive
-                          ? `${program.discountBps / 100}%`
-                          : t("discountNotLive", { percent: program.discountBps / 100 })
-                        : t("noDiscount"),
-                    ],
-                    [t("programWindow"), t("days", { days: program.attributionWindowDays })],
-                    [t("programHold"), t("days", { days: program.holdDays })],
-                  ] as const
-                ).map(([label, value]) => (
-                  <div key={label} className="flex flex-col justify-between">
-                    <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-                    <dd className="m-0 mt-1 font-display text-[26px] leading-none">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="mt-4 mb-0 text-[13px] text-muted-foreground">
-                {t("programApproval")}:{" "}
-                <span className="font-semibold text-foreground">
-                  {data.autoApprove ? t("approvalAuto") : t("approvalManual")}
-                </span>
-                {" · "}
-                {program.durationKind === "first_payment"
-                  ? tp("firstPayment")
-                  : program.durationKind === "lifetime"
-                    ? tp("lifetime")
-                    : tp("monthsCount", { months: Number(program.durationMonths) })}
-                {program.listed ? "" : ` · ${t("unlisted")}`}
-              </p>
-              {otherPrograms.length > 0 ? (
-                <Link
-                  to="/admin/programs"
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold underline underline-offset-4"
-                >
-                  {t("morePrograms", { count: otherPrograms.length })}
-                  <ArrowRight className="size-3" aria-hidden />
-                </Link>
-              ) : null}
-            </>
-          ) : (
-            <Empty>{t("noPrograms")}</Empty>
-          )}
-        </Card>
-        <section className="flex min-w-0 flex-col gap-3.5 rounded-xl bg-secondary p-5 text-secondary-foreground">
-          <div className="flex items-center justify-between gap-2">
+      {data.payoutReadyCount > 0 || data.owed.approved.amount > 0 ? (
+        <section className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4 text-card-foreground">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
             <h2 className="font-display text-[22px] leading-tight">{t("nextPayout")}</h2>
-            <span className="font-mono text-[11px] text-muted-foreground">
+            <span className="font-display text-[26px] leading-none tabular-nums">
+              <MoneyTotal total={data.owed.approved} />
+            </span>
+            <span className="text-xs text-muted-foreground">
               {data.nextPayoutOn
                 ? t("payoutOn", { date: formatDate(data.nextPayoutOn, locale, "UTC") })
                 : t("payoutManual")}
+              {" · "}
+              {data.payoutBlockedCount > 0
+                ? t("readyToPayBreakdown", {
+                    ready: data.payoutReadyCount,
+                    blocked: data.payoutBlockedCount,
+                  })
+                : t("readyToPay")}
             </span>
           </div>
-          <div className="font-display text-[38px] leading-none tabular-nums">
-            <MoneyTotal total={data.owed.approved} />
-          </div>
-          <p className="m-0 text-[13px] text-muted-foreground">
-            {data.payoutBlockedCount > 0
-              ? t("readyToPayBreakdown", {
-                  ready: data.payoutReadyCount,
-                  blocked: data.payoutBlockedCount,
-                })
-              : t("readyToPay")}
-          </p>
-          <ul className="m-0 grid list-none gap-2 rounded-xl bg-card p-3.5 text-sm text-card-foreground">
-            <li className="flex justify-between gap-2">
-              {t("stillInHold")}
-              <MoneyTotal total={data.owed.pending} className="font-semibold" />
-            </li>
-            <li className="flex justify-between gap-2">
-              {t("paidToDate")}
-              <MoneyTotal total={data.owed.paid} className="font-semibold" />
-            </li>
-          </ul>
           <Link
             to="/admin/payouts"
-            className="inline-flex w-fit items-center gap-1.5 border-b border-foreground pb-0.5 text-xs font-semibold"
+            className="inline-flex w-fit items-center gap-1.5 text-xs font-semibold text-primary underline-offset-4 hover:underline"
           >
             {t("openPayouts")}
             <ArrowRight className="size-3" aria-hidden />
           </Link>
         </section>
-      </div>
+      ) : null}
 
       <Card className="mt-4">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
@@ -446,7 +361,7 @@ function Overview() {
                         params={{ id: partner.id }}
                         className="flex items-center gap-2.5 font-medium hover:underline"
                       >
-                        <span className="w-5 font-mono text-[11px] text-muted-foreground">
+                        <span className="w-6 font-mono text-xs text-muted-foreground">
                           {String(index + 1).padStart(2, "0")}
                         </span>
                         <span
@@ -516,7 +431,7 @@ function ApplicationEvidence({
   if (links.length === 0 && proofFileCount === 0) return null;
   const hidden = Math.max(0, links.length - MAX_EVIDENCE_LINKS) + proofFileCount;
   return (
-    <ul className="m-0 mt-1.5 flex list-none flex-wrap gap-1.5 p-0 text-[11px]">
+    <ul className="m-0 mt-1.5 flex list-none flex-wrap gap-1.5 p-0 text-xs">
       {links.slice(0, MAX_EVIDENCE_LINKS).map((link) => (
         <li key={link.url} className="min-w-0">
           <a
@@ -524,7 +439,7 @@ function ApplicationEvidence({
             target="_blank"
             rel="noreferrer noopener"
             title={link.url}
-            className="inline-flex max-w-56 items-center gap-1 truncate rounded-full border px-2 py-0.5 hover:border-primary/50 hover:text-primary"
+            className="relative hit-44 inline-flex max-w-56 items-center gap-1 truncate rounded-full border px-2 py-0.5 outline-none hover:border-primary/50 hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <span className="truncate">{link.label}</span>
             <ExternalLink className="size-3 flex-none" aria-hidden />

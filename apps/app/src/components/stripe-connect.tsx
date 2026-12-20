@@ -90,7 +90,7 @@ export function StripeConnect({
   };
 
   const permissionsList = (
-    <dl className="mb-3 grid gap-1.5 rounded-md border bg-muted/30 p-2.5 text-xs">
+    <dl className="mb-3 grid gap-1.5 rounded-md bg-muted/50 p-2.5 text-xs">
       {(
         [
           ["read", t("permsRead")],
@@ -113,11 +113,11 @@ export function StripeConnect({
     <div className="grid gap-3">
       {connection.undecryptable ? <Notice tone="warn">{t("undecryptable")}</Notice> : null}
 
-      <div className="rounded-lg border p-3">
+      <div className="border-t pt-4 first:border-t-0 first:pt-0">
         <div className="mb-1 text-sm font-medium">{t("stepKey")}</div>
         <p className="mb-2 text-xs text-muted-foreground">{t("stepKeyHint")}</p>
         {compact ? (
-          <details className="mb-3 rounded-md border bg-muted/30 p-2.5 text-xs">
+          <details className="mb-3 rounded-md bg-muted/50 p-2.5 text-xs">
             <summary className="cursor-pointer font-medium">{tst("permissions")}</summary>
             <div className="mt-2">{permissionsList}</div>
           </details>
@@ -125,7 +125,7 @@ export function StripeConnect({
           permissionsList
         )}
         <div className="flex flex-wrap gap-2">
-          <Button asChild size="sm">
+          <Button asChild size="sm" variant="outline">
             <a href={stripeRestrictedKeyUrl({ name: keyName })} target="_blank" rel="noreferrer">
               {tst("createKey")}
               <ExternalLink className="size-3.5" aria-hidden />
@@ -144,7 +144,7 @@ export function StripeConnect({
         </div>
       </div>
 
-      <div className="rounded-lg border p-3">
+      <div className="border-t pt-4 first:border-t-0 first:pt-0">
         <div className="mb-1 text-sm font-medium">{t("stepPaste")}</div>
         <p className="mb-2 text-xs text-muted-foreground">{t("stepPasteHint")}</p>
         {keyFromEnv ? (
@@ -201,8 +201,13 @@ export function StripeConnect({
                 />
               </Field>
             </div>
-            <Button type="submit" disabled={pending || !apiKey.trim()}>
-              {pending ? t("connecting") : t("connect")}
+            <Button
+              type="submit"
+              variant={compact ? "outline" : "default"}
+              loading={pending}
+              disabled={!apiKey.trim()}
+            >
+              {t("connect")}
             </Button>
             {replacing ? (
               <Button type="button" variant="ghost" onClick={() => setReplacing(false)}>
@@ -237,14 +242,14 @@ export function StripeConnect({
       </div>
 
       {needsManualWebhook ? (
-        <div className="rounded-lg border p-3">
+        <div className="border-t pt-4 first:border-t-0 first:pt-0">
           <div className="mb-1 text-sm font-medium">{t("manualTitle")}</div>
           <p className="mb-2 text-xs text-muted-foreground">{t("manualHint")}</p>
           <div className="grid gap-2">
             <CopyField value={data.webhookUrl} />
             <div className="flex flex-wrap gap-1.5">
               {data.requiredEvents.map((event) => (
-                <code key={event} className="rounded border bg-muted px-2 py-0.5 text-[11px]">
+                <code key={event} className="rounded border bg-muted px-2 py-0.5 text-xs">
                   {event}
                 </code>
               ))}
@@ -297,7 +302,7 @@ export function StripeConnect({
                     />
                   </Field>
                 </div>
-                <Button type="submit" variant="outline" disabled={pending || !secret.trim()}>
+                <Button type="submit" variant="outline" loading={pending} disabled={!secret.trim()}>
                   {t("saveSecret")}
                 </Button>
               </form>
@@ -306,10 +311,10 @@ export function StripeConnect({
         </div>
       ) : null}
 
-      <details className="rounded-lg border p-3 text-xs">
+      <details className="rounded-lg bg-muted/40 p-3 text-xs">
         <summary className="cursor-pointer font-medium">{t("envTitle")}</summary>
         <p className="mt-2 text-muted-foreground">{t("envHint")}</p>
-        <pre className="my-2 w-0 min-w-full overflow-x-auto rounded-md border bg-muted p-2.5 font-mono">
+        <pre className="my-2 w-0 min-w-full overflow-x-auto rounded-md bg-muted p-2.5 font-mono">
           {"STRIPE_API_KEY=rk_live_…\nSTRIPE_WEBHOOK_SECRET=whsec_…"}
         </pre>
         <ul className="m-0 grid list-disc gap-1 pl-5 text-muted-foreground">

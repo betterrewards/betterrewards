@@ -38,7 +38,6 @@ import {
   partnerForUserInProgram,
   partnersForUser,
   portalOverview,
-  programStates,
 } from "../services/queries";
 import { QUEUES } from "../queue";
 import { estimateInCurrency, payeeCurrency } from "../services/exchange-rates";
@@ -66,7 +65,6 @@ export const getPortal = createServerFn({ method: "GET" })
       [payee, availablePayeeMethods],
       billingReady,
       liveDiscounts,
-      allPrograms,
       config,
       [overview, entries],
     ] = await Promise.all([
@@ -78,7 +76,6 @@ export const getPortal = createServerFn({ method: "GET" })
       // be recorded until it is — the portal says so instead of letting partners share in vain.
       isBillingReady(ctx.db),
       liveDiscountProgramIds(ctx.db, [program]),
-      programStates(ctx.db),
       earning
         ? ctx.db
             .select({
@@ -95,7 +92,6 @@ export const getPortal = createServerFn({ method: "GET" })
           ])
         : [null, []],
     ]);
-    const discoverUrl = ctx.env.PORTAL_DISCOVER_URL ?? null;
     const checklist = await portalChecklist(ctx.db, {
       partnerIds: memberships.map((row) => row.partner.id),
       approved: memberships.some((row) => row.partner.status === "approved"),
@@ -108,10 +104,6 @@ export const getPortal = createServerFn({ method: "GET" })
       status: row.partner.status,
     }));
     const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
-    const joinedIds = new Set(memberships.map((row) => row.program.id));
-    const hasOtherOpenPrograms = allPrograms.some(
-      (item) => !joinedIds.has(item.id) && isProgramDiscoverable(item, now),
-    );
     if (!earning || !overview) {
       return {
         partner,
@@ -121,8 +113,6 @@ export const getPortal = createServerFn({ method: "GET" })
         checklist,
         programOpen,
         billingReady,
-        hasOtherOpenPrograms,
-        discoverUrl,
         program: {
           id: program.id,
           slug: program.slug,
@@ -188,8 +178,6 @@ export const getPortal = createServerFn({ method: "GET" })
       checklist,
       programOpen,
       billingReady,
-      hasOtherOpenPrograms,
-      discoverUrl,
       program: {
         id: program.id,
         name: program.name,

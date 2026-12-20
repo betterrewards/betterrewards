@@ -531,7 +531,10 @@ test.describe.serial("stripe end-to-end money path", () => {
       .locator("section", { hasText: `${RUN} Pro` })
       .getByRole("button", { name: "Archive" })
       .click();
-    await owner.getByRole("dialog").getByRole("button", { name: "Archive" }).click();
+    await owner
+      .getByRole("dialog")
+      .getByRole("button", { name: `Archive ${RUN} Pro` })
+      .click();
     await expect.poll(() => programStatusById(db, programId)).toBe("archived");
     await expect
       .poll(

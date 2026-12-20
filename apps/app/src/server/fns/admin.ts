@@ -44,6 +44,7 @@ import { recordAudit } from "../services/audit";
 import { isOwnBrandLogoUrl } from "../services/branding";
 import { payeeCurrency, readDisplayCurrency } from "../services/exchange-rates";
 import { getPayeeDetails, payeeDetailsByUser } from "../services/payees";
+import { searchPaletteForViewer } from "../services/palette-search";
 import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
 import { importStoreCatalog, listStoreProducts } from "../services/store-catalog";
 import { enqueueStoreOfferSync, listStoreOffers } from "../services/store-offers";
@@ -164,6 +165,14 @@ export const getOverview = createServerFn({ method: "GET" }).handler(async () =>
   const { db, env } = getContext();
   return adminHome(db, env, new Date());
 });
+
+/** The ⌘K palette's staff search over this instance's partners and programs (at most 8 each). */
+export const searchPaletteFn = createServerFn({ method: "GET" })
+  .validator(z.object({ q: z.string().trim().max(120) }))
+  .handler(async ({ data }) => {
+    const viewer = await requireStaff();
+    return searchPaletteForViewer(getContext().db, viewer, data.q);
+  });
 
 // --- Partners ----------------------------------------------------------------------------------
 

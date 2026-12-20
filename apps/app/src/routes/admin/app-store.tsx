@@ -36,7 +36,7 @@ function AppStorePage() {
 
       <Card title={t("logTitle")} className="mt-4">
         {events.length === 0 ? (
-          <Empty>{tc("none")}</Empty>
+          <Empty>{tc("noEventsYet")}</Empty>
         ) : (
           <Table>
             <TableHeader>

@@ -56,7 +56,11 @@ function ProgramsPage() {
     <>
       <PageHeader
         title={t("title")}
-        actions={<Button onClick={() => setEditing("new")}>{t("add")}</Button>}
+        actions={
+          <Button variant={editing ? "outline" : "default"} onClick={() => setEditing("new")}>
+            {t("add")}
+          </Button>
+        }
       />
       {editing ? (
         <ProgramForm
@@ -82,8 +86,9 @@ function ProgramsPage() {
                     label={t("archive")}
                     title={t("archiveTitle", { name: program.name })}
                     description={t("archiveHint")}
+                    confirmLabel={t("archiveConfirm", { name: program.name })}
                     variant="danger"
-                    disabled={pending}
+                    loading={pending}
                     onConfirm={() =>
                       void run(() => archiveProgramFn({ data: { id: program.id, archived: true } }))
                     }
@@ -92,7 +97,7 @@ function ProgramsPage() {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={pending}
+                    loading={pending}
                     onClick={() =>
                       void run(() =>
                         archiveProgramFn({ data: { id: program.id, archived: false } }),
@@ -624,8 +629,8 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           <Button type="button" variant="outline" onClick={props.onDone}>
             {tc("cancel")}
           </Button>
-          <Button type="submit" disabled={pending}>
-            {tc("save")}
+          <Button type="submit" loading={pending}>
+            {t("saveProgram")}
           </Button>
         </div>
       </form>

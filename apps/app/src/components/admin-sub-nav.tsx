@@ -15,9 +15,10 @@ type SubNavItem = {
 };
 
 /** The tab row under a page header; Payouts uses it with buttons instead of links. */
-export const subNavClass = "mb-5 flex flex-wrap gap-1.5 border-b pb-3 text-sm";
+export const subNavClass =
+  "mb-5 flex min-h-11 flex-wrap items-center gap-1.5 border-b pb-3 text-sm";
 export const subNavItemClass =
-  "cursor-pointer rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground data-[status=active]:bg-card data-[status=active]:font-medium data-[status=active]:text-foreground data-[status=active]:shadow-xs data-[status=active]:ring-1 data-[status=active]:ring-border";
+  "relative hit-44 inline-flex h-8 cursor-pointer items-center rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring/50 hover:text-foreground data-[status=active]:bg-card data-[status=active]:font-medium data-[status=active]:text-foreground data-[status=active]:shadow-xs data-[status=active]:ring-1 data-[status=active]:ring-border";
 
 function SubNav({ items }: { items: SubNavItem[] }) {
   return (
@@ -42,7 +43,7 @@ export function AdminIntegrationsBack() {
   return (
     <Link
       to="/admin/integrations"
-      className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+      className="relative hit-44 mb-3 inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <ArrowLeft className="size-4" aria-hidden />
       {t("back")}

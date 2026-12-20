@@ -58,7 +58,7 @@ function PortalPrograms() {
               <span className="flex items-center gap-2">
                 <StatusBadge state={program.status ?? "pending"} />
                 {program.status === "rejected" && program.open ? (
-                  <Button asChild size="sm">
+                  <Button asChild size="sm" variant="outline">
                     <Link to="/join/$slug" params={{ slug: program.slug }}>
                       {t("reapply")}
                     </Link>
@@ -110,7 +110,7 @@ function PortalPrograms() {
                     ) : null}
                   </div>
                   {joining !== program.id ? (
-                    <Button size="sm" onClick={() => setJoining(program.id)}>
+                    <Button size="sm" variant="outline" onClick={() => setJoining(program.id)}>
                       {t("join")}
                     </Button>
                   ) : null}
@@ -137,7 +137,7 @@ function PortalPrograms() {
         {data.discoverUrl ? (
           <a
             href={data.discoverUrl}
-            className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
+            className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-sm font-medium outline-none hover:bg-secondary/80 focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             {t("discover")}
             <ArrowUpRight className="size-4 flex-none" aria-hidden />

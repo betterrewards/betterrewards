@@ -18,6 +18,8 @@ import {
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
 import { useHostingEnv } from "~/components/brand";
+import type { PaletteSearcher } from "~/components/command-palette";
+import { searchPaletteFn } from "~/server/fns/admin";
 import { getAdminShell } from "~/server/fns/session";
 import type { AdminShell } from "~/server/services/shell";
 
@@ -52,12 +54,40 @@ export const Route = createFileRoute("/admin")({
 function AdminLayout() {
   const t = useTranslations("nav");
   const tc = useTranslations("common");
+  const tp = useTranslations("palette");
+  // The palette's staff search: partners and programs of this instance, by name.
+  const paletteSearcher: PaletteSearcher = async (query) => {
+    const { partners, programs } = await searchPaletteFn({ data: { q: query } });
+    return [
+      {
+        id: "partners",
+        heading: tp("partners"),
+        items: partners.map((partner) => ({
+          id: `partner:${partner.id}`,
+          label: partner.name,
+          detail: `${partner.email} · ${partner.programName}`,
+          to: `/admin/partners/${partner.id}`,
+        })),
+      },
+      {
+        id: "programs",
+        heading: tp("programs"),
+        items: programs.map((program) => ({
+          id: `program:${program.id}`,
+          label: program.name,
+          detail: program.slug,
+          to: "/admin/programs",
+        })),
+      },
+    ].filter((group) => group.items.length > 0);
+  };
   const hosting = useHostingEnv();
   const { viewer, menu: counts } = Route.useLoaderData();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const showRecruitPromo = counts.activePartners === 0 && !pathname.startsWith("/admin/partners");
   return (
     <AppShell
+      paletteSearcher={paletteSearcher}
       email={viewer.email}
       name={viewer.name}
       role={viewer.role === "owner" ? t("roles.owner") : t("roles.admin")}
@@ -158,7 +188,7 @@ function AdminLayout() {
                 href={hosting.manageUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-medium text-primary underline underline-offset-4 hover:opacity-80"
+                className="font-medium text-primary underline underline-offset-4"
               >
                 {tc("managePlan")}
               </a>

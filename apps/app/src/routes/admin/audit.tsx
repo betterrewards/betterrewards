@@ -102,7 +102,7 @@ function AuditPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   return (
     <>
-      <PageHeader title={t("title")} description={t("description")} />
+      <PageHeader title={t("title")} />
       <AdminSettingsTabs />
       <FilterBar>
         <select

@@ -43,13 +43,13 @@ export function SetupChecklist({ steps, scope }: { steps: Step[]; scope: "admin"
             <a
               href={step.href}
               className={cn(
-                "flex items-start gap-3 rounded-lg border p-3 text-sm hover:border-primary/40",
+                "flex items-start gap-3 rounded-lg border p-3 text-sm outline-none hover:border-primary/40 focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 step.key === next && "border-primary/50 bg-secondary/40",
               )}
             >
               <span
                 className={cn(
-                  "mt-0.5 flex size-5 flex-none items-center justify-center rounded-full border text-[11px]",
+                  "mt-0.5 flex size-5 flex-none items-center justify-center rounded-full border text-xs",
                   step.done && "border-primary bg-primary text-primary-foreground",
                 )}
               >

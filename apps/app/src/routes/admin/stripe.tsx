@@ -67,7 +67,8 @@ function StripePage() {
             <Button
               size="sm"
               variant="outline"
-              disabled={pending || !data.apiKeyConfigured}
+              loading={pending}
+              disabled={!data.apiKeyConfigured}
               onClick={() => void run(() => checkStripeFn())}
             >
               {t("check")}
@@ -98,7 +99,8 @@ function StripePage() {
             <Button
               size="sm"
               variant="outline"
-              disabled={pending || !data.apiKeyConfigured}
+              loading={pending}
+              disabled={!data.apiKeyConfigured}
               onClick={() => void run(() => importCatalogFn())}
             >
               {t("importCatalog")}
@@ -122,7 +124,7 @@ function StripePage() {
 
       <Card title={t("eventLog")} className="mt-4">
         {events.length === 0 ? (
-          <Empty>{tc("none")}</Empty>
+          <Empty>{tc("noEventsYet")}</Empty>
         ) : (
           <Table>
             <TableHeader>
@@ -154,7 +156,7 @@ function StripePage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={pending}
+                        loading={pending}
                         onClick={() =>
                           void run(() =>
                             retryBillingEventFn({ data: { provider: "stripe", id: event.id } }),

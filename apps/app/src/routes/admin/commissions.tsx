@@ -89,9 +89,10 @@ function CommissionsPage() {
                     label={t("approveNow")}
                     title={t("approveNowTitle")}
                     description={t("approveNowConfirm")}
+                    confirmLabel={t("approveNowButton")}
                     hint={t("approveNowHint")}
                     variant="outline"
-                    disabled={pending}
+                    loading={pending}
                     onConfirm={() =>
                       void run(
                         () => approveEntryNowFn({ data: { id: entry.id } }),
@@ -104,11 +105,12 @@ function CommissionsPage() {
                   label={t("void")}
                   title={t("voidTitle")}
                   description={t("voidHint")}
+                  confirmLabel={t("voidTitle")}
                   fieldLabel={t("voidReason")}
                   required
                   minLength={3}
                   variant="danger"
-                  disabled={pending}
+                  loading={pending}
                   onConfirm={(reason) =>
                     void run(() => voidEntryFn({ data: { id: entry.id, reason } }))
                   }

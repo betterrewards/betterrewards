@@ -177,7 +177,7 @@ function LandingPage() {
                   <p className="text-xs font-medium text-muted-foreground">
                     {t("kpiCommissionLabel")}
                   </p>
-                  <p className="mt-1.5 font-display text-3xl leading-none text-primary">
+                  <p className="mt-1.5 font-display text-3xl leading-none text-primary tabular-nums">
                     {programs.length > 1 && headlineProgram.rateType === "percent"
                       ? t("kpiUpTo", { rate: headlineRate })
                       : headlineRate}
@@ -190,7 +190,7 @@ function LandingPage() {
 
               <div className="rounded-xl border bg-card px-4 py-4">
                 <p className="text-xs font-medium text-muted-foreground">{t("kpiWindowLabel")}</p>
-                <p className="mt-1.5 font-display text-3xl leading-none text-foreground">
+                <p className="mt-1.5 font-display text-3xl leading-none text-foreground tabular-nums">
                   {t("kpiWindowValue", { days: maxWindowDays })}
                 </p>
                 <p className="mt-1.5 text-xs text-muted-foreground">{t("kpiWindowSub")}</p>
@@ -280,11 +280,7 @@ function LandingPage() {
                     </div>
 
                     <div>
-                      <Button
-                        asChild
-                        variant={programs.length > 1 ? "outline" : "default"}
-                        className="w-full rounded-lg sm:w-auto"
-                      >
+                      <Button asChild variant="outline" className="w-full rounded-lg sm:w-auto">
                         <Link to="/join/$slug" params={{ slug: program.slug }}>
                           {t("apply")}
                           <ArrowRight className="size-4" aria-hidden />
@@ -304,7 +300,7 @@ function LandingPage() {
                 <Link
                   to="/join/$slug"
                   params={{ slug: program.slug }}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                  className="relative hit-44 inline-flex h-10 items-center justify-center gap-2 rounded-lg border bg-background px-5 text-sm font-semibold shadow-xs transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   {t("applyProgram", { program: program.name })}
                   <ArrowRight className="size-4" aria-hidden />

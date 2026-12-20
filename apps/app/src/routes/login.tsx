@@ -7,10 +7,11 @@ import { BrandMark, useBrand } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
 import { LoginPreview } from "~/components/login-preview";
 import { BetterRewardsCoin, PoweredByFooter } from "~/components/powered-by";
-import { useHydrated } from "~/components/ui/button";
+import { ButtonSpinner, useHydrated } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
 import { safeNextPath } from "~/lib/safe-redirect";
+import { cn } from "~/lib/utils";
 import { getLoginOptions, getViewer } from "~/server/fns/session";
 
 const noLinkSubscription = () => () => {};
@@ -257,7 +258,7 @@ function LoginPage() {
                     type="button"
                     disabled={!hydrated || resendCooldown > 0}
                     onClick={sendMagicLink}
-                    className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+                    className="relative hit-44 inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-55 tabular-nums"
                   >
                     <RotateCw className="size-3.5" aria-hidden />
                     {resendCooldown > 0
@@ -282,28 +283,37 @@ function LoginPage() {
                   <button
                     type="button"
                     disabled={!hydrated || autoOidc}
-                    className={
+                    aria-busy={autoOidc || undefined}
+                    // Hosted instances sign in through BetterRewards: that button is the page's
+                    // primary and the email form steps back to outline.
+                    className={cn(
+                      "relative flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg px-6 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
                       oidcIsBetterRewards
-                        ? "relative flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg bg-foreground px-6 text-sm font-semibold text-background transition-colors duration-150 hover:bg-foreground/85 disabled:cursor-not-allowed disabled:opacity-60"
-                        : "relative flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-input bg-card px-6 text-sm font-semibold text-foreground transition-colors duration-150 hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
-                    }
+                        ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                        : "border border-input bg-card text-foreground hover:bg-secondary",
+                    )}
                     onClick={() => startOidcSignIn(callbackURL)}
                   >
-                    {oidcIsBetterRewards ? (
-                      <BetterRewardsCoin small className="size-[21px] flex-none" />
-                    ) : (
-                      <KeyRound className="size-[18px] flex-none opacity-80" aria-hidden />
-                    )}
-                    <span className="leading-none">
-                      {t.rich(autoOidc ? "oidcRedirecting" : "oidc", {
-                        provider: oidcDisplayName,
-                        brand: (chunks) => (
-                          <span className="mx-px font-display text-[18px] leading-none">
-                            {chunks}
-                          </span>
-                        ),
-                      })}
+                    <span
+                      className={cn("inline-flex items-center gap-2.5", autoOidc && "invisible")}
+                    >
+                      {oidcIsBetterRewards ? (
+                        <BetterRewardsCoin small className="size-[21px] flex-none" />
+                      ) : (
+                        <KeyRound className="size-[18px] flex-none opacity-80" aria-hidden />
+                      )}
+                      <span className="leading-none">
+                        {t.rich(autoOidc ? "oidcRedirecting" : "oidc", {
+                          provider: oidcDisplayName,
+                          brand: (chunks) => (
+                            <span className="mx-px font-display text-[18px] leading-none">
+                              {chunks}
+                            </span>
+                          ),
+                        })}
+                      </span>
                     </span>
+                    {autoOidc ? <ButtonSpinner /> : null}
                     {lastMethod === "oidc" ? (
                       <span className="absolute -top-2.5 right-5 rounded-md bg-sun px-2.5 py-0.5 text-xs font-medium text-sun-foreground">
                         {t("lastUsed")}
@@ -315,7 +325,7 @@ function LoginPage() {
                   <button
                     type="button"
                     disabled={!hydrated}
-                    className="relative flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-lg border border-input bg-card text-sm font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-60"
+                    className="relative flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-lg border border-input bg-card text-sm font-semibold transition-colors outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60"
                     onClick={() => {
                       rememberMethod("google");
                       void authClient.signIn.social({ provider: "google", callbackURL });
@@ -361,10 +371,24 @@ function LoginPage() {
                   <button
                     type="submit"
                     disabled={!hydrated || state === "sending"}
-                    className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+                    aria-busy={state === "sending" || undefined}
+                    className={cn(
+                      "relative flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg text-sm font-semibold transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
+                      oidcIsBetterRewards
+                        ? "border border-input bg-card text-foreground hover:bg-secondary"
+                        : "bg-primary text-primary-foreground hover:bg-primary/90",
+                    )}
                   >
-                    {t("send")}
-                    <ArrowRight className="size-4" aria-hidden />
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-2.5",
+                        state === "sending" && "invisible",
+                      )}
+                    >
+                      {t("send")}
+                      <ArrowRight className="size-4" aria-hidden />
+                    </span>
+                    {state === "sending" ? <ButtonSpinner /> : null}
                   </button>
                   {shownError ? <p className="m-0 text-sm text-destructive">{shownError}</p> : null}
                   <p className="m-0 text-[13px] leading-relaxed text-muted-foreground">

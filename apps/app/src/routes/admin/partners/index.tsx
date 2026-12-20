@@ -105,6 +105,7 @@ function PartnersPage() {
               {t("invite")}
             </Button>
             <Button
+              variant={adding || inviting ? "outline" : "default"}
               onClick={() => setAdding((value) => !value)}
               disabled={activePrograms.length === 0}
             >
@@ -168,7 +169,7 @@ function PartnersPage() {
               <Button type="button" variant="outline" onClick={closeInvite}>
                 {tc("cancel")}
               </Button>
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" loading={pending}>
                 {t("sendInvites")}
               </Button>
             </div>
@@ -242,7 +243,7 @@ function PartnersPage() {
               <Button type="button" variant="outline" onClick={() => setAdding(false)}>
                 {tc("cancel")}
               </Button>
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" loading={pending}>
                 {tc("create")}
               </Button>
             </div>
@@ -361,7 +362,7 @@ function PartnersPage() {
                       {partner.email}
                       {partner.source ? (
                         <span
-                          className="ml-1.5 rounded border px-1.5 py-px font-mono text-[10px]"
+                          className="ml-1.5 rounded border px-1.5 py-px font-mono text-xs"
                           title={t("sourceHint")}
                         >
                           {t("via", { source: partner.source })}
@@ -390,7 +391,7 @@ function PartnersPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          disabled={pending}
+                          loading={pending}
                           onClick={() =>
                             void run(() =>
                               setPartnerStatusFn({ data: { id: partner.id, status: "approved" } }),
@@ -404,8 +405,9 @@ function PartnersPage() {
                           label={t("suspend")}
                           title={t("suspendTitle", { name: partner.name })}
                           description={t("suspendHint")}
+                          confirmLabel={t("suspendConfirm", { name: partner.name })}
                           variant="danger"
-                          disabled={pending}
+                          loading={pending}
                           onConfirm={() =>
                             void run(() =>
                               setPartnerStatusFn({ data: { id: partner.id, status: "suspended" } }),
@@ -418,9 +420,10 @@ function PartnersPage() {
                           label={t("reject")}
                           title={t("rejectTitle", { name: partner.name })}
                           description={t("rejectHint")}
+                          confirmLabel={t("rejectTitle", { name: partner.name })}
                           fieldLabel={t("rejectReason")}
                           variant="danger"
-                          disabled={pending}
+                          loading={pending}
                           onConfirm={(reason) =>
                             void run(() =>
                               setPartnerStatusFn({

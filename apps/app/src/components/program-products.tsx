@@ -377,7 +377,7 @@ export function ProgramProductsField(props: {
       {periods.map((period) => {
         const web = [...(webByPeriod.get(period) ?? new Map<string, PickOption[]>())];
         return (
-          <section key={period} className="grid gap-3 rounded-lg border p-3">
+          <section key={period} className="grid gap-3 border-t pt-4 first:border-t-0 first:pt-0">
             <div className="text-sm font-semibold">
               {period === OTHER_PERIOD ? t("periodOther") : periodLabel(period)}
             </div>
@@ -418,7 +418,7 @@ export function ProgramProductsField(props: {
             type="button"
             size="sm"
             variant="outline"
-            disabled={pending}
+            loading={pending}
             onClick={() =>
               void run(async () => {
                 const result = await importStoreCatalogFn();
@@ -584,7 +584,7 @@ export function StoreOfferStatus(props: {
         <Button
           size="sm"
           variant="outline"
-          disabled={pending}
+          loading={pending}
           onClick={() =>
             void run(() => syncStoreOffersFn({ data: { id: props.programId } }), t("syncQueued"))
           }

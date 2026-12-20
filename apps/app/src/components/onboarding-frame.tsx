@@ -85,13 +85,13 @@ export function OnboardingFrame(props: {
                         : step.done
                           ? "cursor-pointer border-sidebar-border text-sidebar-foreground hover:bg-sidebar-accent"
                           : disabled
-                            ? "cursor-not-allowed border-sidebar-border text-muted-foreground/70"
+                            ? "cursor-not-allowed border-sidebar-border text-muted-foreground"
                             : "cursor-pointer border-sidebar-border text-sidebar-foreground hover:bg-sidebar-accent",
                     )}
                   >
                     <span
                       className={cn(
-                        "flex size-4 items-center justify-center rounded-full text-[10px] font-medium",
+                        "flex size-5 flex-none items-center justify-center rounded-full text-xs font-medium",
                         step.done
                           ? "bg-primary text-primary-foreground"
                           : active
@@ -100,9 +100,9 @@ export function OnboardingFrame(props: {
                       )}
                     >
                       {step.done ? (
-                        <Check className="size-2.5" aria-hidden />
+                        <Check className="size-3" aria-hidden />
                       ) : disabled ? (
-                        <Lock className="size-2.5" aria-hidden />
+                        <Lock className="size-3" aria-hidden />
                       ) : (
                         index + 1
                       )}

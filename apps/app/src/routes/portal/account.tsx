@@ -46,7 +46,7 @@ function AccountPage() {
       <div
         role="tablist"
         aria-label={t("title")}
-        className="mb-5 flex flex-wrap gap-1.5 border-b pb-3 text-sm"
+        className="mb-5 flex min-h-11 flex-wrap items-center gap-1.5 border-b pb-3 text-sm"
       >
         {ACCOUNT_TABS.map((tab) => {
           const selected = activeTab === tab;
@@ -57,7 +57,7 @@ function AccountPage() {
               role="tab"
               aria-selected={selected}
               onClick={() => void navigate({ search: { tab } })}
-              className={`rounded-lg px-3 py-1.5 font-medium transition-colors ${
+              className={`relative hit-44 inline-flex h-8 items-center rounded-lg px-3 py-1.5 font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${
                 selected
                   ? "bg-card font-medium text-foreground shadow-xs ring-1 ring-border"
                   : "text-muted-foreground hover:bg-secondary hover:text-foreground"
@@ -123,9 +123,10 @@ function AccountPage() {
                           label={t("leave")}
                           title={t("leaveTitle", { program: row.programName })}
                           description={t("leaveConfirm")}
+                          confirmLabel={t("leaveConfirmLabel", { program: row.programName })}
                           fieldLabel={t("leaveReason")}
                           variant="danger"
-                          disabled={pending}
+                          loading={pending}
                           onConfirm={() =>
                             void run(() => leaveProgramFn({ data: { programId: row.programId } }))
                           }
@@ -152,7 +153,7 @@ function AccountPage() {
               fieldLabel={deleteWord}
               required
               variant="danger"
-              disabled={pending}
+              loading={pending}
               onConfirm={(value) => {
                 if (value.toLowerCase() !== deleteWord.toLowerCase()) return;
                 void run(() => deleteAccountFn()).then((result) => {

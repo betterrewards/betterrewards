@@ -16,7 +16,8 @@ export function LocaleSwitcher({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border bg-card pr-2 pl-2.5 text-sm text-foreground focus-within:ring-2 focus-within:ring-ring/50",
+        // The covering <select> takes the taps, so the wrapper grows to 44px on coarse pointers.
+        "relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border bg-card pr-2 pl-2.5 text-sm text-foreground focus-within:ring-2 focus-within:ring-ring/50 pointer-coarse:min-h-11",
         className,
       )}
     >

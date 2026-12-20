@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, Check, Circle, Clock, Copy, Plus } from "lucide-react";
+import { ArrowRight, Check, Circle, Clock, Copy } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
@@ -9,7 +9,6 @@ import {
   AreaTrend,
   Card,
   ChartTabs,
-  CopyField,
   Empty,
   Money,
   MoneyTotal,
@@ -305,7 +304,7 @@ function PortalOverview() {
                     <Link to="/portal/account">{t("pendingProfileCta")}</Link>
                   </Button>
                   {data.payee ? null : (
-                    <Button asChild size="sm">
+                    <Button asChild size="sm" variant="outline">
                       <Link to="/portal/account" search={{ tab: "payout" }}>
                         {t("payoutMethodCta")}
                       </Link>
@@ -320,13 +319,13 @@ function PortalOverview() {
                 <dl className="m-0 grid gap-3 text-sm">
                   <div className="flex items-baseline justify-between gap-4 border-b pb-2.5">
                     <dt className="text-muted-foreground">{t("pendingTermsCommission")}</dt>
-                    <dd className="m-0 text-right font-semibold">
+                    <dd className="m-0 text-right font-semibold tabular-nums">
                       {pendingRate} · {pendingDuration}
                     </dd>
                   </div>
                   <div className="flex items-baseline justify-between gap-4 border-b pb-2.5">
                     <dt className="text-muted-foreground">{t("pendingTermsWindow")}</dt>
-                    <dd className="m-0 text-right font-medium">
+                    <dd className="m-0 text-right font-medium tabular-nums">
                       {t("pendingTermsDays", { days: data.program.attributionWindowDays })}
                     </dd>
                   </div>
@@ -441,7 +440,7 @@ function PortalOverview() {
             {data.partner.status === "rejected" ? (
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {data.programOpen && "slug" in data.program ? (
-                  <Button asChild size="sm">
+                  <Button asChild size="sm" variant="outline">
                     <Link to="/join/$slug" params={{ slug: data.program.slug }}>
                       {t("reapply")}
                     </Link>
@@ -496,12 +495,6 @@ function PortalOverview() {
     program.rateType === "percent"
       ? `${(program.rateBps ?? 0) / 100}%`
       : formatMoney(program.rateAmount ?? 0, program.rateCurrency ?? "usd", locale);
-  const duration =
-    program.durationKind === "first_payment"
-      ? tp("firstPayment")
-      : program.durationKind === "lifetime"
-        ? tp("lifetime")
-        : tp("monthsCount", { months: Number(program.durationMonths) });
   const series =
     metric === "earnings"
       ? overview.earnings
@@ -564,15 +557,6 @@ function PortalOverview() {
         </p>
       ) : null}
       <SetupChecklist steps={data.checklist} scope="portal" />
-      {data.discoverUrl ? (
-        <a
-          href={data.discoverUrl}
-          className="mb-4 flex items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-sm font-medium hover:opacity-85"
-        >
-          {t("discoverPrograms")}
-          <ArrowUpRight className="size-4 flex-none" aria-hidden />
-        </a>
-      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={t("clicks")}
@@ -732,7 +716,7 @@ function PortalOverview() {
           </div>
           {!isProcessingOnly && payableProgress !== null && projectedProgress !== null ? (
             <div className="relative">
-              <div className="flex justify-between text-xs text-muted-foreground">
+              <div className="flex justify-between text-xs text-muted-foreground tabular-nums">
                 <span>
                   {t("minimum", { amount: formatMoney(minimum, primaryCurrency, locale) })}
                 </span>
@@ -764,7 +748,7 @@ function PortalOverview() {
               </div>
             </div>
           ) : null}
-          <ul className="relative m-0 grid list-none gap-0 rounded-lg border bg-secondary px-4 py-1 text-sm text-secondary-foreground">
+          <ul className="relative m-0 grid list-none gap-0 rounded-lg bg-secondary px-4 py-1 text-sm text-secondary-foreground">
             {(
               [
                 [
@@ -797,7 +781,7 @@ function PortalOverview() {
               <Link
                 to="/portal/account"
                 search={{ tab: "payout" }}
-                className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 font-semibold text-primary-foreground hover:opacity-90"
+                className="relative hit-44 inline-flex items-center gap-1 rounded-lg border bg-background px-2.5 py-1 font-semibold shadow-xs outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 {t("payeeWarningCta")}
                 <ArrowRight className="size-3" aria-hidden />
@@ -807,80 +791,13 @@ function PortalOverview() {
           <Link
             to="/portal/payouts"
             search={{ program: program.id }}
-            className="relative inline-flex w-fit items-center gap-1.5 border-b border-foreground pb-0.5 text-xs font-semibold"
+            className="relative inline-flex w-fit items-center gap-1.5 text-xs font-semibold text-primary underline-offset-4 hover:underline"
           >
             {t("payoutHistory")}
             <ArrowRight className="size-3" aria-hidden />
           </Link>
         </section>
       </div>
-
-      <Card className="mt-4">
-        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="font-display text-[22px] leading-tight">{t("linksTitle")}</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">{t("linksSubtitle")}</p>
-          </div>
-          {data.hasOtherOpenPrograms ? (
-            <Button asChild variant="outline" size="sm">
-              <Link to="/portal/programs">
-                <Plus />
-                {t("joinProgram")}
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-        <div className="grid items-center gap-4 rounded-xl border bg-background p-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto]">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex size-11 flex-none items-center justify-center rounded-xl bg-sun font-display text-xl text-sun-foreground">
-              {program.name.charAt(0).toUpperCase()}
-            </span>
-            <span className="min-w-0">
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="truncate font-display text-lg leading-tight">{program.name}</span>
-                <span
-                  className={cn(
-                    "text-xs font-medium",
-                    data.programOpen ? "text-chart-3" : "text-muted-foreground",
-                  )}
-                >
-                  ● {data.programOpen ? t("liveProgram") : t("endedProgram")}
-                </span>
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                {rate} · {duration}
-              </span>
-            </span>
-          </div>
-          <div className="grid min-w-0 gap-2">
-            {data.links ? (
-              <CopyField value={data.links.via} label={t("copyReferralLink")} />
-            ) : (
-              <Empty>{t("programEnded")}</Empty>
-            )}
-            {activePromo ? (
-              <div>
-                <div className="mb-1 text-xs text-muted-foreground">{t("promotionCode")}</div>
-                <CopyField value={activePromo} label={t("copyPromoCode")} />
-              </div>
-            ) : null}
-          </div>
-          <dl className="m-0 grid grid-cols-3 gap-5 text-center">
-            {(
-              [
-                [t("clicks30Short"), overview.clicks],
-                [t("customers30Short"), overview.referrals30],
-                [t("earned30Short"), <MoneyTotal key="earned" total={overview.earned30} />],
-              ] as const
-            ).map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-                <dd className="m-0 mt-1 text-sm font-semibold tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </Card>
 
       <RecentCommissions
         entries={data.entries}

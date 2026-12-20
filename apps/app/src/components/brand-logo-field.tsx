@@ -173,18 +173,20 @@ export function BrandLogoField({
               type="button"
               variant="outline"
               size="sm"
-              disabled={disabled || busy}
+              loading={uploading}
+              disabled={disabled || removing}
               onClick={() => inputRef.current?.click()}
             >
               <Upload className="size-3.5" aria-hidden />
-              {uploading ? t("logoUploading") : hasLogo ? t("logoReplace") : t("logoUpload")}
+              {hasLogo ? t("logoReplace") : t("logoUpload")}
             </Button>
             {value.trim() ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={disabled || busy}
+                loading={removing}
+                disabled={disabled || uploading}
                 onClick={() => void handleRemove()}
               >
                 <Trash2 className="size-3.5" aria-hidden />

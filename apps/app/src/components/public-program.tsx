@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { ButtonSpinner } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage, formatMoney } from "~/lib/format";
@@ -200,9 +201,9 @@ export function ProgramEarningsCalculator(props: {
                     aria-selected={selected}
                     onClick={() => setSelectedId(program.id)}
                     className={cn(
-                      "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                      "relative hit-44 inline-flex h-6 items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                       selected
-                        ? "border-primary bg-primary text-primary-foreground"
+                        ? "border-primary bg-secondary text-foreground"
                         : "bg-background/70 text-foreground hover:bg-secondary",
                     )}
                   >
@@ -230,9 +231,9 @@ export function ProgramEarningsCalculator(props: {
                     type="button"
                     onClick={() => setCustomers(preset)}
                     className={cn(
-                      "rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition-colors",
+                      "relative hit-44 rounded-full border px-2.5 py-0.5 font-mono text-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                       customers === preset
-                        ? "border-primary bg-primary text-primary-foreground"
+                        ? "border-primary bg-secondary text-foreground"
                         : "bg-background/60 text-muted-foreground hover:text-foreground",
                     )}
                   >
@@ -355,7 +356,7 @@ export function HowItWorksSection(props: {
                 "flex size-8 items-center justify-center rounded-full font-mono text-xs font-semibold",
                 step.highlight
                   ? "bg-sun text-sun-foreground"
-                  : "border border-foreground/70 bg-background text-foreground",
+                  : "border bg-background text-foreground",
               )}
             >
               {step.num}
@@ -619,7 +620,7 @@ export function InlineJoinSignIn(props: {
             type="button"
             disabled={resendCooldown > 0}
             onClick={sendLink}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+            className="relative hit-44 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-colors outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-55 tabular-nums"
           >
             <RotateCw className="size-3" aria-hidden />
             {resendCooldown > 0 ? tl("resendWait", { seconds: resendCooldown }) : tl("resend")}
@@ -646,7 +647,7 @@ export function InlineJoinSignIn(props: {
           <button
             type="button"
             disabled={props.previewOnly}
-            className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-input bg-background text-sm font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-55"
+            className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-input bg-background text-sm font-semibold transition-colors outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-55"
             onClick={() => {
               if (props.previewOnly) return;
               void authClient.signIn.social({ provider: "google", callbackURL: props.callbackURL });
@@ -688,10 +689,16 @@ export function InlineJoinSignIn(props: {
         <button
           type="submit"
           disabled={props.previewOnly || state === "sending"}
-          className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+          aria-busy={state === "sending" || undefined}
+          className="relative flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground transition-colors outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-55"
         >
-          {props.autoApprove ? t("inlineStartInstant") : t("inlineStartApply")}
-          <ArrowRight className="size-4" aria-hidden />
+          <span
+            className={cn("inline-flex items-center gap-2", state === "sending" && "invisible")}
+          >
+            {props.autoApprove ? t("inlineStartInstant") : t("inlineStartApply")}
+            <ArrowRight className="size-4" aria-hidden />
+          </span>
+          {state === "sending" ? <ButtonSpinner /> : null}
         </button>
         {shownError ? <p className="m-0 text-xs text-destructive">{shownError}</p> : null}
         <p className="m-0 text-xs leading-relaxed text-muted-foreground">{t("inlineEmailNote")}</p>

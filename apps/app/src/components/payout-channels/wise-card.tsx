@@ -150,7 +150,7 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
                 readOnly
                 rows={4}
                 value={publicKey}
-                className="w-full rounded-md border bg-muted p-2 font-mono text-[11px]"
+                className="w-full rounded-md border bg-muted p-2 font-mono text-xs"
               />
               {isOwner && !envManaged ? (
                 <div>
@@ -158,7 +158,7 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={pending}
+                    loading={pending}
                     onClick={() => {
                       void generateWiseScaKeyFn().then((res) => setPublicKey(res.publicKeyPem));
                     }}
@@ -174,7 +174,7 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={pending}
+                loading={pending}
                 onClick={() => {
                   void generateWiseScaKeyFn().then((res) => setPublicKey(res.publicKeyPem));
                 }}
@@ -210,7 +210,7 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
                     key={p.id}
                     type="button"
                     onClick={() => setProfileId(p.id)}
-                    className="cursor-pointer rounded border bg-background px-2 py-0.5 font-mono text-[11px] hover:bg-muted"
+                    className="cursor-pointer rounded border bg-background px-2 py-0.5 font-mono text-xs hover:bg-muted"
                   >
                     {p.name} ({p.type} · {p.id})
                   </button>
@@ -233,14 +233,15 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
         {isOwner ? (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="sm" disabled={pending || envManaged}>
+              <Button type="submit" size="sm" loading={pending} disabled={envManaged}>
                 {tc("save")}
               </Button>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={pending || !config.apiTokenLast4}
+                loading={pending}
+                disabled={!config.apiTokenLast4}
                 onClick={() => {
                   void testPayoutProviderFn({ data: { provider: "wise" } }).then((res) =>
                     setTestResult(res),
@@ -255,8 +256,9 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
                 label={t("disconnect")}
                 title={tc("disconnectTitle", { provider: "Wise" })}
                 description={tc("disconnectPayoutHint")}
+                confirmLabel={tc("disconnectConfirm", { provider: "Wise" })}
                 variant="danger"
-                disabled={pending}
+                loading={pending}
                 onConfirm={() =>
                   void run(
                     () => disconnectPayoutProviderFn({ data: { provider: "wise" } }),

@@ -414,7 +414,7 @@ function PartnerOnboardingPage() {
                 <Button type="button" variant="ghost" onClick={() => goTo("share")}>
                   {t("payout.skipForNow")}
                 </Button>
-                <Button type="submit" disabled={pending}>
+                <Button type="submit" loading={pending}>
                   {t("saveAndContinue")}
                   <ArrowRight className="size-4" aria-hidden />
                 </Button>
@@ -586,7 +586,7 @@ function PartnerOnboardingPage() {
                 </Button>
                 <Button
                   type="button"
-                  disabled={pending}
+                  loading={pending}
                   onClick={() =>
                     void run(() => completePartnerOnboardingFn()).then((result) => {
                       if (result?.ok) void router.navigate({ to: "/portal" });
@@ -608,7 +608,7 @@ function PartnerOnboardingPage() {
                 </Button>
                 <Button
                   type="button"
-                  disabled={pending}
+                  loading={pending}
                   onClick={() =>
                     void run(() => completePartnerOnboardingFn()).then((result) => {
                       if (result?.ok) void router.navigate({ to: "/portal" });

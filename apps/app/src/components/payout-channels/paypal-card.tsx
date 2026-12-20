@@ -158,14 +158,15 @@ export function PayPalChannelCard({
         {isOwner ? (
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="sm" disabled={pending || envManaged}>
+              <Button type="submit" size="sm" loading={pending} disabled={envManaged}>
                 {tc("save")}
               </Button>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={pending || !config.configured}
+                loading={pending}
+                disabled={!config.configured}
                 onClick={() => {
                   void testPayoutProviderFn({ data: { provider: "paypal" } }).then((res) =>
                     setTestResult(res),
@@ -180,8 +181,9 @@ export function PayPalChannelCard({
                 label={t("disconnect")}
                 title={tc("disconnectTitle", { provider: "PayPal" })}
                 description={tc("disconnectPayoutHint")}
+                confirmLabel={tc("disconnectConfirm", { provider: "PayPal" })}
                 variant="danger"
-                disabled={pending}
+                loading={pending}
                 onConfirm={() =>
                   void run(
                     () => disconnectPayoutProviderFn({ data: { provider: "paypal" } }),

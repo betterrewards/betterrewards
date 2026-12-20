@@ -311,7 +311,7 @@ export function PartnerProfileForm(props: {
 
       <div
         ref={channelsSectionRef}
-        className={`grid gap-2.5 rounded-xl border bg-muted/25 p-4 ${channelError ? "border-destructive/60" : ""}`}
+        className={`grid gap-2.5 rounded-xl bg-muted/50 p-4 ${channelError ? "ring-1 ring-destructive/60" : ""}`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -342,7 +342,7 @@ export function PartnerProfileForm(props: {
           {channels.map((channel, index) => (
             <div
               key={channel.rowId}
-              className="grid gap-2 rounded-lg border bg-card p-3 sm:grid-cols-[1fr_140px_130px_auto]"
+              className="grid gap-2 rounded-lg bg-card p-3 sm:grid-cols-[1fr_140px_130px_auto]"
             >
               <Input
                 type="url"
@@ -423,7 +423,7 @@ export function PartnerProfileForm(props: {
 
       <div
         ref={proofSectionRef}
-        className={`grid gap-3 rounded-xl border bg-muted/25 p-4 ${proofError ? "border-destructive/60" : ""}`}
+        className={`grid gap-3 rounded-xl bg-muted/50 p-4 ${proofError ? "ring-1 ring-destructive/60" : ""}`}
       >
         <div>
           <h3 className="text-sm font-semibold">
@@ -447,11 +447,12 @@ export function PartnerProfileForm(props: {
             type="button"
             variant="outline"
             size="sm"
-            disabled={uploading || proofFiles.length >= PROOF_MAX_FILES}
+            loading={uploading}
+            disabled={proofFiles.length >= PROOF_MAX_FILES}
             onClick={() => fileInputRef.current?.click()}
           >
             <Upload className="size-3.5" aria-hidden />
-            {uploading ? tc("loading") : t("uploadProof")}
+            {t("uploadProof")}
           </Button>
           <span className="text-xs text-muted-foreground">
             {t("uploadLimit", { count: proofFiles.length, max: PROOF_MAX_FILES })}
@@ -463,7 +464,7 @@ export function PartnerProfileForm(props: {
             {proofFiles.map((file) => (
               <li
                 key={file.id}
-                className="flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm"
+                className="flex items-center justify-between gap-2 rounded-lg bg-card px-3 py-2 text-sm"
               >
                 <a
                   href={`/api/partner-proofs/${file.id}`}
@@ -514,7 +515,7 @@ export function PartnerProfileForm(props: {
               {proofLinks.map((link, index) => (
                 <div
                   key={`proof-link-${index}`}
-                  className="grid gap-2 rounded-lg border bg-card p-2.5 sm:grid-cols-[180px_1fr_auto]"
+                  className="grid gap-2 rounded-lg bg-card p-2.5 sm:grid-cols-[180px_1fr_auto]"
                 >
                   <Input
                     maxLength={80}
@@ -565,7 +566,7 @@ export function PartnerProfileForm(props: {
       </div>
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={pending || uploading}>
+        <Button type="submit" loading={pending} disabled={uploading}>
           {props.submitLabel}
         </Button>
       </div>

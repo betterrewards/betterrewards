@@ -361,7 +361,7 @@ export function PayeeMethodFields(props: {
       ) : null}
 
       {props.method === "bank_transfer" ? (
-        <div className="grid gap-3 rounded-lg border bg-muted/20 p-3">
+        <div className="grid gap-3 rounded-lg bg-muted/50 p-3">
           <p className="text-xs text-muted-foreground">{t("bankFormHint")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t("bankCurrency")} htmlFor={`${props.idPrefix}-bank-currency`}>
@@ -662,7 +662,7 @@ export function PayeeMethodFields(props: {
       ) : null}
 
       {props.method === "alipay" ? (
-        <div className="grid gap-3 rounded-lg border bg-muted/20 p-3">
+        <div className="grid gap-3 rounded-lg bg-muted/50 p-3">
           <p className="text-xs text-muted-foreground">{t("alipayFormHint")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
@@ -861,7 +861,7 @@ export function PayeeCard({
           idPrefix="payee"
         />
         <div className="flex justify-end">
-          <Button type="submit" disabled={pending}>
+          <Button type="submit" loading={pending}>
             {tc("save")}
           </Button>
         </div>

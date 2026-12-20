@@ -172,6 +172,28 @@
   --color-sun-foreground: var(--sun-foreground);
 }
 
+/*
+ * Invisible 44px touch target on coarse pointers, centred on the element so the visual box never
+ * changes: desktop (fine pointer) gets no pseudo-element at all. The utility only draws it; the
+ * element needs its own positioning context — a `relative` at the call site, or an
+ * already-positioned element (`absolute` dialog close, …). Native replaced elements (select,
+ * checkbox input) cannot draw `::after`, so they grow instead (`pointer-coarse:min-h-11`, and the
+ * checkbox-label rule in the base layer below).
+ */
+@utility hit-44 {
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+  }
+}
+
 /* Custom right-padded chevron for native <select> elements. */
 @utility native-select-chevron {
   appearance: none;
@@ -210,6 +232,13 @@
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
+  }
+  /* A wrapped checkbox's label is its touch target; give the row 44px on coarse pointers only. */
+  @media (pointer: coarse) {
+    label:has(> input[type="checkbox"]),
+    label:has(> input[type="radio"]) {
+      min-height: 44px;
+    }
   }
   * {
     scrollbar-width: thin;

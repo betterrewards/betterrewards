@@ -79,7 +79,7 @@ function CopyInline({
       className={
         iconOnly
           ? "inline-flex size-6 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          : "inline-flex cursor-pointer items-center gap-1 rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-foreground transition-colors hover:bg-muted"
+          : "inline-flex cursor-pointer items-center gap-1 rounded border bg-muted/50 px-1.5 py-0.5 font-mono text-xs text-foreground transition-colors hover:bg-muted"
       }
     >
       {iconOnly ? null : <span className="max-w-52 truncate">{value}</span>}
@@ -172,7 +172,7 @@ function PayoutsPage() {
         >
           {t("tabChannels")}
           {enabledChannelLabels.length > 0 ? (
-            <span className="ml-1.5 text-xs font-normal opacity-75">
+            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
               {enabledChannelLabels.join(" + ")}
             </span>
           ) : null}
@@ -249,7 +249,7 @@ function PayoutsPage() {
                   {missingPartnerCount > 0 ? (
                     <Button
                       variant="outline"
-                      disabled={pending}
+                      loading={pending}
                       onClick={() =>
                         void run(
                           () => remindMissingPayoutMethodsFn(),
@@ -262,7 +262,8 @@ function PayoutsPage() {
                     </Button>
                   ) : null}
                   <Button
-                    disabled={pending || preview.ready.length === 0}
+                    loading={pending}
+                    disabled={preview.ready.length === 0}
                     onClick={() =>
                       void run(
                         () => createPayoutBatchFn(),
@@ -321,9 +322,7 @@ function PayoutsPage() {
                             </div>
                           ) : null}
                         </TableCell>
-                        <TableCell
-                          className={row.key === "ready" ? "text-sm" : "text-sm text-destructive"}
-                        >
+                        <TableCell className="text-sm">
                           {row.key === "ready" ? (
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span>
@@ -337,12 +336,12 @@ function PayoutsPage() {
                             </div>
                           ) : row.key === "missing" ? (
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span>{t("noMethod")}</span>
+                              <span className="text-destructive">{t("noMethod")}</span>
                               <Button
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                disabled={pending}
+                                loading={pending}
                                 onClick={() =>
                                   void run(
                                     () =>
@@ -359,13 +358,13 @@ function PayoutsPage() {
                             </div>
                           ) : (
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span>{t("belowMinimum")}</span>
+                              <span className="text-muted-foreground">{t("belowMinimum")}</span>
                               {isOwner ? (
                                 <Button
                                   type="button"
                                   size="sm"
                                   variant="outline"
-                                  disabled={pending}
+                                  loading={pending}
                                   onClick={() =>
                                     void run(
                                       () => payPartnerNowFn({ data: { partnerId: row.partnerId } }),
@@ -425,7 +424,8 @@ function PayoutsPage() {
                                 <Button
                                   key={provider}
                                   size="sm"
-                                  disabled={pending}
+                                  variant="outline"
+                                  loading={pending}
                                   onClick={() =>
                                     setConfirmSend({
                                       batchId: batch.id,
@@ -445,7 +445,7 @@ function PayoutsPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            disabled={pending}
+                            loading={pending}
                             onClick={() =>
                               void run(() => syncPayoutStatusFn({ data: {} }), t("syncedToast"))
                             }
@@ -477,7 +477,8 @@ function PayoutsPage() {
                             description={t("markAllHint")}
                             fieldLabel={t("reference")}
                             fieldPlaceholder={t("referencePlaceholder")}
-                            disabled={pending}
+                            variant="outline"
+                            loading={pending}
                             onConfirm={(reference) =>
                               void run(
                                 () =>
@@ -548,14 +549,14 @@ function PayoutsPage() {
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <StatusBadge state={payout.status} />
                                 {payout.provider && payout.provider !== "manual" ? (
-                                  <span className="rounded border bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                                  <span className="rounded border bg-muted/40 px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
                                     {payout.provider}
                                     {payout.providerStatus ? ` · ${payout.providerStatus}` : ""}
                                   </span>
                                 ) : null}
                               </div>
                               {payout.providerPayoutId ? (
-                                <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                                <div className="mt-0.5 font-mono text-xs text-muted-foreground">
                                   {payout.providerPayoutId}
                                 </div>
                               ) : null}
@@ -577,10 +578,12 @@ function PayoutsPage() {
                                     label={t("markPaid")}
                                     title={t("markPaidTitle", { name: payout.partnerName })}
                                     description={t("markPaidHint")}
+                                    confirmLabel={t("markPaidTitle", { name: payout.partnerName })}
                                     fieldLabel={t("reference")}
                                     fieldPlaceholder={t("referencePlaceholder")}
                                     singleLine
-                                    disabled={pending}
+                                    variant="outline"
+                                    loading={pending}
                                     onConfirm={(reference) =>
                                       void run(
                                         () =>
@@ -595,10 +598,13 @@ function PayoutsPage() {
                                     label={t("markFailed")}
                                     title={t("markFailedTitle", { name: payout.partnerName })}
                                     description={t("markFailedHint")}
+                                    confirmLabel={t("markFailedConfirm", {
+                                      name: payout.partnerName,
+                                    })}
                                     fieldLabel={t("failureReason")}
                                     required
                                     variant="ghost"
-                                    disabled={pending}
+                                    loading={pending}
                                     onConfirm={(error) =>
                                       void run(() =>
                                         markPayoutFailedFn({ data: { id: payout.id, error } }),
@@ -611,7 +617,7 @@ function PayoutsPage() {
                                   <Button
                                     size="sm"
                                     variant="outline"
-                                    disabled={pending}
+                                    loading={pending}
                                     onClick={() =>
                                       void run(
                                         () => syncPayoutStatusFn({ data: { payoutId: payout.id } }),
@@ -666,7 +672,7 @@ function PayoutsPage() {
             <DialogDescription>{t("confirmApiSendDesc")}</DialogDescription>
           </DialogHeader>
           {confirmSend ? (
-            <div className="grid gap-3 rounded-lg border bg-muted/30 p-3 text-sm">
+            <div className="grid gap-3 rounded-lg bg-muted/50 p-3 text-sm">
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">{t("modeLabel")}</span>
                 <span
@@ -701,7 +707,8 @@ function PayoutsPage() {
             </Button>
             <Button
               variant={confirmSend?.mode === "live" ? "destructive" : "default"}
-              disabled={pending || !confirmSend}
+              loading={pending}
+              disabled={!confirmSend}
               onClick={() => {
                 if (!confirmSend) return;
                 const target = confirmSend;

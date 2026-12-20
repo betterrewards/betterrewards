@@ -172,7 +172,7 @@ main{max-width:440px;margin:0 auto;padding:20px 16px 0}
 .cut:before,.cut:after{content:"";position:absolute;top:-11px;width:20px;height:20px;border-radius:50%;background:#fff;border:1px solid #ffd8a8}
 .cut:before{left:-27px;clip-path:inset(0 0 0 50%)}.cut:after{right:-27px;clip-path:inset(0 50% 0 0)}
 .bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px 14px}
-.bottom small{display:block;font-size:11.5px;color:#7a5530}
+.bottom small{display:block;font-size:12px;color:#7a5530}
 .code{font:700 20px/1.25 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em;word-break:break-all;user-select:all;-webkit-user-select:all}
 .copy{font:inherit;font-size:14px;font-weight:700;color:#fff;background:#1c1c1e;border:0;border-radius:999px;padding:8px 16px;cursor:pointer;flex:none}
 .store{display:flex;align-items:center;justify-content:center;height:60px;margin-top:16px;border-radius:14px;background:#000;border:1px solid #a6a6a6}
@@ -180,7 +180,7 @@ main{max-width:440px;margin:0 auto;padding:20px 16px 0}
 .hint{font-size:12.5px;color:#6b6b70;text-align:center;margin:10px 0 0}.hint.ok{color:#137333}
 .link{display:block;text-align:center;color:${ios ? "#5b5bf7" : "#1a73e8"};font-size:14px;font-weight:600;text-decoration:none;padding:10px}
 .web{color:#6b6b70;font-weight:500}
-footer{margin-top:20px;padding:14px 16px 24px;border-top:1px solid #f2f2f7;font-size:11.5px;color:#8e8e93;text-align:center}
+footer{margin-top:20px;padding:14px 16px 24px;border-top:1px solid #f2f2f7;font-size:12px;color:#8e8e93;text-align:center}
 </style></head><body><main>
 <div class="who"><div class="avatar" aria-hidden="true">${e(initials(input.partnerName))}</div><div><b>${e(fill(t.invited, { partner: input.partnerName }))}</b><span>${e(fill(t.partnerOf, { app: input.app.name }))}</span></div></div>
 <div class="app">${icon}<div><b>${appName}</b>${meta ? `<div class="meta">${meta}</div>` : ""}${rating}</div></div>

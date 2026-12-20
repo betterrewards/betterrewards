@@ -57,7 +57,7 @@ export function preheader(text: string): string {
 
 /** Small uppercase label above the headline, with a coloured dot. */
 export function eyebrow(text: string, tone: Tone = "default"): string {
-  return `<p style="margin:0 0 14px;font-family:${FONT.sans};font-size:11px;line-height:16px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${C.muted}"><span style="display:inline-block;width:7px;height:7px;border-radius:7px;background:${DOT[tone]};vertical-align:1px;margin-right:8px"></span>${e(text)}</p>`;
+  return `<p style="margin:0 0 14px;font-family:${FONT.sans};font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${C.muted}"><span style="display:inline-block;width:7px;height:7px;border-radius:7px;background:${DOT[tone]};vertical-align:1px;margin-right:8px"></span>${e(text)}</p>`;
 }
 
 /** The display headline. Headlines end with a period. */
@@ -85,7 +85,7 @@ export function highlight(opts: {
 <tr><td bgcolor="${bg}" style="background-color:${bg};background-image:radial-gradient(rgba(252,235,210,0.16) 1.2px, transparent 1.6px);background-size:9px 9px;border-radius:16px;padding:22px 24px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td valign="top" style="font-family:${FONT.sans}">
-<p style="margin:0 0 8px;font-size:11px;line-height:16px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${C.lilac}">${e(opts.label)}</p>
+<p style="margin:0 0 8px;font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${C.lilac}">${e(opts.label)}</p>
 <p class="br-figure" style="margin:0;font-family:${FONT.display};font-weight:600;font-size:46px;line-height:48px;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;color:${C.cream}">${e(opts.value)}</p>
 ${opts.note ? `<p style="margin:10px 0 0;font-size:14px;line-height:20px;color:${C.lilac}">${e(opts.note)}</p>` : ""}
 </td>

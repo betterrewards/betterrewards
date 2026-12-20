@@ -75,15 +75,7 @@ export function Stat(props: {
 }) {
   const up = (props.trend?.change ?? 0) >= 0;
   return (
-    <div
-      className={cn(
-        "min-w-0 rounded-xl border p-5",
-        props.highlight
-          ? "border-primary/30 bg-primary/5 text-foreground dark:bg-primary/10"
-          : "bg-card",
-        props.className,
-      )}
-    >
+    <div className={cn("min-w-0 rounded-xl border bg-card p-5", props.className)}>
       <div
         className={cn(
           "flex items-center justify-between gap-2 text-xs font-medium",
@@ -110,7 +102,9 @@ export function Stat(props: {
           <span className="text-muted-foreground">{props.trend.label}</span>
         </div>
       ) : null}
-      {props.hint ? <div className="mt-1 text-xs text-muted-foreground">{props.hint}</div> : null}
+      {props.hint ? (
+        <div className="mt-1 text-xs text-muted-foreground tabular-nums">{props.hint}</div>
+      ) : null}
     </div>
   );
 }
@@ -290,7 +284,7 @@ export function ChartTabs<T extends string>(props: {
   onChange: (key: T) => void;
 }) {
   return (
-    <div className="inline-flex gap-1 rounded-full bg-muted p-1 text-xs">
+    <div className="inline-flex items-center gap-1 rounded-full bg-muted p-1 text-xs">
       {props.options.map((option) => (
         <button
           key={option.key}
@@ -298,7 +292,7 @@ export function ChartTabs<T extends string>(props: {
           aria-pressed={props.value === option.key}
           onClick={() => props.onChange(option.key)}
           className={cn(
-            "cursor-pointer rounded-full px-3 py-1 font-medium",
+            "inline-flex h-6 cursor-pointer items-center rounded-full px-3 py-1 font-medium",
             props.value === option.key
               ? "bg-card text-foreground font-medium shadow-xs ring-1 ring-border"
               : "text-muted-foreground hover:text-foreground",
@@ -378,7 +372,7 @@ export function MoneyTotal(props: { total: CurrencyTotal; className?: string }) 
       <span className={cn(total.amount < 0 && "text-destructive")}>
         {formatMoney(total.amount, total.currency, locale)}
       </span>
-      {rest ? <span className="ml-1.5 font-sans text-[0.5em] opacity-75">{rest}</span> : null}
+      {rest ? <span className="ml-1.5 font-sans text-xs text-muted-foreground">{rest}</span> : null}
     </span>
   );
 }
@@ -561,6 +555,8 @@ export function PromptButton(props: {
   size?: "sm" | "default";
   variant?: "default" | "outline" | "ghost" | "danger";
   disabled?: boolean;
+  /** The confirmed action is running: the trigger shows its spinner (see `Button`). */
+  loading?: boolean;
   /** Single-line field (a reference or short reason) instead of the default multi-line one. */
   singleLine?: boolean;
   onConfirm: (value: string) => void;
@@ -579,7 +575,12 @@ export function PromptButton(props: {
       }}
     >
       <DialogTrigger asChild>
-        <Button size={props.size ?? "sm"} variant={props.variant} disabled={props.disabled}>
+        <Button
+          size={props.size ?? "sm"}
+          variant={props.variant}
+          disabled={props.disabled}
+          loading={props.loading}
+        >
           {props.label}
         </Button>
       </DialogTrigger>
@@ -666,6 +667,8 @@ export function ConfirmButton(props: {
   size?: "sm" | "default";
   variant?: "default" | "outline" | "ghost" | "danger";
   disabled?: boolean;
+  /** The confirmed action is running: the trigger shows its spinner (see `Button`). */
+  loading?: boolean;
   /** Shown as the button's tooltip. */
   hint?: string;
   onConfirm: () => void;
@@ -679,6 +682,7 @@ export function ConfirmButton(props: {
           size={props.size ?? "sm"}
           variant={props.variant}
           disabled={props.disabled}
+          loading={props.loading}
           title={props.hint}
         >
           {props.label}
@@ -723,7 +727,7 @@ export function FilterBar(props: { children: ReactNode; className?: string }) {
 
 /** A status chip in a FilterBar (a Link, active when its search matches). */
 export const filterChipClass =
-  "rounded-md border px-3 py-1 hover:bg-accent/60 data-[status=active]:bg-accent data-[status=active]:font-medium";
+  "relative hit-44 rounded-md border px-3 py-1 outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[status=active]:bg-accent data-[status=active]:font-medium";
 
 export function Field(props: {
   label: string;
@@ -756,8 +760,10 @@ export function Field(props: {
   );
 }
 
+// A native <select> is a replaced element (`::after` hit area cannot apply), so it grows to
+// 44px on coarse pointers only; desktop keeps h-9.
 export const nativeSelectClass =
-  "native-select-chevron h-9 w-full cursor-pointer rounded-md border border-input bg-transparent py-1 pr-8 pl-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+  "native-select-chevron h-9 w-full cursor-pointer rounded-md border border-input bg-transparent py-1 pr-8 pl-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:min-h-11";
 
 /** A select in a FilterBar: as wide as its options, not the row. */
 export const filterSelectClass = cn(nativeSelectClass, "w-auto min-w-40");
