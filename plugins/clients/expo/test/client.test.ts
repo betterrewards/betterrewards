@@ -8,6 +8,7 @@ import {
   createMemoryStorage,
   getNativeModule,
   INSTALL_REFERRER_STORAGE_KEY,
+  resolveStorage,
   type AttributionStorage,
   type LinkingLike,
   type SecureStoreLike,
@@ -429,6 +430,40 @@ describe("@betterrewards/expo client", () => {
 
     createDefaultStorage({}, warn);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("warns once, with the cause, when storage cannot write, and still rethrows", async () => {
+    const warn = vi.fn<(message: string) => void>();
+    const storage = resolveStorage(
+      {
+        getItem: () => null,
+        setItem: () => {
+          throw new Error("A required entitlement isn't present.");
+        },
+        removeItem: async () => {
+          throw new Error("keychain locked");
+        },
+      },
+      warn,
+    );
+    await expect(storage.setItem("k", "v")).rejects.toThrow("entitlement");
+    await expect(storage.removeItem("k")).rejects.toThrow("keychain locked");
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain("A required entitlement isn't present.");
+    expect(warn.mock.calls[0]?.[0]).toContain("lost when the app restarts");
+
+    const healthy = resolveStorage(createMemoryStorage(), warn);
+    await healthy.setItem("k", "v");
+    expect(await healthy.getItem("k")).toBe("v");
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("accepts React Native's Linking, whose initial URL can be undefined", async () => {
+    const linking: LinkingLike = {
+      getInitialURL: async () => undefined,
+      addEventListener: () => ({ remove() {} }),
+    };
+    expect(await linking.getInitialURL()).toBeUndefined();
   });
 
   it("merges associatedDomains in the Expo Config Plugin without duplicates or bare hosts", () => {

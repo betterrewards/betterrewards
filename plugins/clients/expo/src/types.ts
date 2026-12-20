@@ -63,7 +63,8 @@ export type SecureStoreLike = {
 
 /** Structural type matching `react-native`'s `Linking` or `expo-linking`. */
 export type LinkingLike = {
-  getInitialURL(): Promise<string | null>;
+  /** React Native resolves `null` or `undefined` when the app was not opened by a link. */
+  getInitialURL(): Promise<string | null | undefined>;
   addEventListener(
     type: "url",
     listener: (event: { url: string }) => void,

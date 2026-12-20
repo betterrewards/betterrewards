@@ -76,9 +76,53 @@ export function createDefaultStorage(
   return createMemoryStorage();
 }
 
-export function resolveStorage(storage?: AttributionStorage | SecureStoreLike): AttributionStorage {
-  if (!storage) return createDefaultStorage();
-  return isSecureStoreLike(storage) ? fromSecureStore(storage) : storage;
+export function resolveStorage(
+  storage?: AttributionStorage | SecureStoreLike,
+  warn: (message: string) => void = console.warn,
+): AttributionStorage {
+  if (!storage) return warnOnWriteFailure(createDefaultStorage(undefined, warn), warn);
+  return warnOnWriteFailure(isSecureStoreLike(storage) ? fromSecureStore(storage) : storage, warn);
+}
+
+/**
+ * Storage errors never reach the host app (the callers below swallow them), but a store that
+ * cannot write loses every referral on the next launch without a trace. Say so once, with the
+ * cause: on an iOS simulator it is usually an unsigned build without keychain entitlements.
+ */
+function warnOnWriteFailure(
+  storage: AttributionStorage,
+  warn: (message: string) => void,
+): AttributionStorage {
+  let warned = false;
+  const report = (error: unknown) => {
+    if (warned) return;
+    warned = true;
+    const cause = error instanceof Error ? error.message : String(error);
+    warn(
+      `[betterrewards] Could not write to storage (${cause}), so referrals are lost when the ` +
+        "app restarts. On an iOS simulator this usually means an unsigned build without keychain " +
+        "entitlements.",
+    );
+  };
+  return {
+    getItem: (key) => storage.getItem(key),
+    async setItem(key, value) {
+      try {
+        await storage.setItem(key, value);
+      } catch (error) {
+        report(error);
+        throw error;
+      }
+    },
+    async removeItem(key) {
+      try {
+        await storage.removeItem(key);
+      } catch (error) {
+        report(error);
+        throw error;
+      }
+    },
+  };
 }
 
 const CLICK_ID_PATTERN = /^clk_[0-9a-f]{32}$/;
