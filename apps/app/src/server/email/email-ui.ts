@@ -6,7 +6,7 @@ export const escapeHtml = (value: string) =>
     .replaceAll('"', "&quot;");
 
 /**
- * Email building blocks in the app's look: cream paper, cobalt ink, one serif headline, one sun.
+ * Email building blocks in the app's look: cream paper, cobalt ink, one bold headline, one sun.
  * Every block returns table-based HTML with inline styles so it survives Gmail,
  * Outlook and Apple Mail. Pass plain strings: blocks escape everything themselves.
  */
@@ -34,8 +34,9 @@ export const C = {
 } as const;
 
 export const FONT = {
-  serif: "Gloock, Georgia, 'Times New Roman', serif",
-  sans: "Archivo, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
+  display:
+    "'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif",
+  sans: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif",
   mono: "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
 } as const;
 
@@ -59,9 +60,9 @@ export function eyebrow(text: string, tone: Tone = "default"): string {
   return `<p style="margin:0 0 14px;font-family:${FONT.sans};font-size:11px;line-height:16px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${C.muted}"><span style="display:inline-block;width:7px;height:7px;border-radius:7px;background:${DOT[tone]};vertical-align:1px;margin-right:8px"></span>${e(text)}</p>`;
 }
 
-/** The serif headline. Headlines end with a period. */
+/** The display headline. Headlines end with a period. */
 export function title(text: string, accent: string = C.cobalt): string {
-  return `<h1 class="br-title" style="margin:0 0 16px;font-family:${FONT.serif};font-weight:400;font-size:34px;line-height:38px;letter-spacing:-0.01em;color:${accent}">${e(text)}</h1>`;
+  return `<h1 class="br-title" style="margin:0 0 16px;font-family:${FONT.display};font-weight:600;font-size:34px;line-height:38px;letter-spacing:-0.03em;color:${accent}">${e(text)}</h1>`;
 }
 
 export function paragraph(text: string, opts: { muted?: boolean; size?: number } = {}): string {
@@ -85,7 +86,7 @@ export function highlight(opts: {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td valign="top" style="font-family:${FONT.sans}">
 <p style="margin:0 0 8px;font-size:11px;line-height:16px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${C.lilac}">${e(opts.label)}</p>
-<p class="br-figure" style="margin:0;font-family:${FONT.serif};font-weight:400;font-size:46px;line-height:48px;color:${C.cream}">${e(opts.value)}</p>
+<p class="br-figure" style="margin:0;font-family:${FONT.display};font-weight:600;font-size:46px;line-height:48px;letter-spacing:-0.03em;font-variant-numeric:tabular-nums;color:${C.cream}">${e(opts.value)}</p>
 ${opts.note ? `<p style="margin:10px 0 0;font-size:14px;line-height:20px;color:${C.lilac}">${e(opts.note)}</p>` : ""}
 </td>
 <td width="64" valign="top" align="right" aria-hidden="true"><div style="width:52px;height:52px;border-radius:52px;background-color:${C.sun};background-image:radial-gradient(#FFD9A8 2px, transparent 2.5px);background-size:9px 9px;line-height:52px;font-size:0">&nbsp;</div></td>
@@ -155,7 +156,7 @@ export function callout(
 export function quote(text: string, by?: string): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px">
 <tr><td style="border-left:3px solid ${C.sun};padding:4px 0 4px 16px">
-<p style="margin:0;font-family:${FONT.serif};font-size:19px;line-height:26px;color:${C.ink}">“${e(text)}”</p>
+<p style="margin:0;font-family:${FONT.display};font-weight:500;font-size:19px;line-height:26px;color:${C.ink}">“${e(text)}”</p>
 ${by ? `<p style="margin:6px 0 0;font-family:${FONT.sans};font-size:13px;line-height:18px;color:${C.muted}">${e(by)}</p>` : ""}
 </td></tr></table>`;
 }
@@ -238,12 +239,12 @@ export function renderEmailShell(opts: {
   const mark = opts.brand.logoUrl
     ? `<img src="${e(opts.brand.logoUrl)}" width="40" height="40" alt="" style="display:block;width:40px;height:40px;border-radius:12px;border:0">`
     : name
-      ? `<div style="width:40px;height:40px;border-radius:12px;background:${C.sun};font-family:${FONT.serif};font-size:22px;line-height:40px;text-align:center;color:${C.ink}">${e((Array.from(name)[0] ?? "").toUpperCase())}</div>`
+      ? `<div style="width:40px;height:40px;border-radius:12px;background:${C.sun};font-family:${FONT.display};font-weight:600;font-size:22px;line-height:40px;text-align:center;color:${C.ink}">${e((Array.from(name)[0] ?? "").toUpperCase())}</div>`
       : "";
 
   const footer = [
     poweredBy
-      ? `<p style="margin:0;font-family:${FONT.sans};font-size:14px;line-height:22px;color:${C.muted}">${zh ? "推广计划由 " : "Partner program powered by "}<a href="https://betterrewards.network" style="font-family:${FONT.serif};font-size:18px;color:${C.ink};text-decoration:underline;text-decoration-color:${C.lineStrong};text-underline-offset:3px">betterrewards.network</a>${zh ? " 提供支持" : ""}</p>`
+      ? `<p style="margin:0;font-family:${FONT.sans};font-size:14px;line-height:22px;color:${C.muted}">${zh ? "推广计划由 " : "Partner program powered by "}<a href="https://betterrewards.network" style="font-family:${FONT.display};font-weight:600;font-size:18px;color:${C.ink};text-decoration:underline;text-decoration-color:${C.lineStrong};text-underline-offset:3px">betterrewards.network</a>${zh ? " 提供支持" : ""}</p>`
       : "",
   ].join("");
 
@@ -256,7 +257,7 @@ export function renderEmailShell(opts: {
 <meta name="color-scheme" content="light only">
 <meta name="supported-color-schemes" content="light only">
 <title>${e(opts.subject ?? name)}</title>
-<link href="https://fonts.googleapis.com/css2?family=Gloock&family=Archivo:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600&family=Inter:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
   body { margin:0; padding:0; -webkit-text-size-adjust:100%; }
   a { color:${C.cobalt}; }
@@ -279,7 +280,7 @@ ${pre}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px">
 ${
   mark || name
-    ? `<tr><td style="padding:0 4px 18px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${mark ? `<td width="52" valign="middle">${mark}</td>` : ""}<td valign="middle" style="font-family:${FONT.serif};font-size:32px;line-height:36px;font-weight:400;letter-spacing:-0.01em;color:${C.ink}">${site ? `<a href="${e(site)}" style="color:${C.ink};text-decoration:none">${e(name)}</a>` : e(name)}</td></tr></table></td></tr>`
+    ? `<tr><td style="padding:0 4px 18px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${mark ? `<td width="52" valign="middle">${mark}</td>` : ""}<td valign="middle" style="font-family:${FONT.display};font-size:32px;line-height:36px;font-weight:600;letter-spacing:-0.03em;color:${C.ink}">${site ? `<a href="${e(site)}" style="color:${C.ink};text-decoration:none">${e(name)}</a>` : e(name)}</td></tr></table></td></tr>`
     : ""
 }
 <tr><td class="br-card" bgcolor="${C.card}" style="background:${C.card};border:1px solid ${C.line};border-radius:22px;padding:36px 36px 32px">

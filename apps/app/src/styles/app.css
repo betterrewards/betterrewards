@@ -10,7 +10,8 @@
  *   light  - cream surfaces, ink text, cobalt primary, sun-orange focus ring
  *   dark   - ink sky, cream text, peach primary
  *   sidebar - cobalt with a halftone dot pattern (deep ink in dark mode)
- *   type   - Gloock for headings, Archivo for text, IBM Plex Mono for code (fonts.css)
+ *   type   - Instrument Sans for headings, Inter for text, IBM Plex Mono for code (fonts.css);
+ *            Chinese uses the system font (PingFang SC, Microsoft YaHei)
  * `.force-light` pins a subtree (sign-in and join pages) to the light palette.
  */
 :root,
@@ -120,8 +121,8 @@
 }
 
 @theme inline {
-  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-gloock), Georgia, serif;
+  --font-sans: var(--font-inter), var(--font-cjk), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-instrument), var(--font-cjk), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 
   --radius-sm: calc(var(--radius) - 6px);
@@ -203,7 +204,12 @@
   h1,
   .font-display {
     font-family: var(--font-display);
-    font-weight: 400;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  /* Both text fonts default to proportional figures; columns of amounts need tabular ones. */
+  table {
+    font-variant-numeric: tabular-nums;
   }
   :focus-visible {
     outline: 3px solid var(--ring);
@@ -222,4 +228,13 @@
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklch, var(--foreground) 20%, transparent) transparent;
   }
+}
+
+/*
+ * Chinese headings: CJK glyphs fill the whole em, so the negative tracking and the tight line
+ * heights tuned for Latin crowd them. Unlayered so it wins over the tracking and leading utilities.
+ */
+:lang(zh) :is(h1, .font-display) {
+  letter-spacing: 0;
+  line-height: 1.15;
 }

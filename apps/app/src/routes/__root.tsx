@@ -4,6 +4,8 @@ import {
   HeadContent,
   Outlet,
   Scripts,
+  rootRouteId,
+  useMatch,
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
@@ -20,7 +22,7 @@ import appCss from "~/styles/app.css?url";
 function letterFavicon(name: string): string {
   const letter = Array.from(name.trim())[0] ?? "b";
   const escaped = letter.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#1c2bb5'/><text x='16' y='22' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='20' fill='#fcebd2'>${escaped}</text></svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='#1c2bb5'/><text x='16' y='22' text-anchor='middle' font-family='-apple-system,Segoe UI,Helvetica,Arial,sans-serif' font-weight='600' font-size='20' fill='#fcebd2'>${escaped}</text></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
@@ -64,8 +66,11 @@ function RootComponent() {
 }
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
+  // The root loader's locale; a failed loader leaves no data, so fall back to English.
+  const serverLocale = useMatch({ from: rootRouteId, shouldThrow: false })?.loaderData?.locale;
+  const locale = useResolvedLocale(serverLocale ?? "en");
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale === "zh" ? "zh-CN" : "en"} suppressHydrationWarning>
       <head>
         {/* Applies the saved light/dark theme before first paint. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />

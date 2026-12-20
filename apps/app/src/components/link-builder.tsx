@@ -90,7 +90,7 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, width: number): 
 }
 
 const posterFont = (weight: number, size: number) =>
-  `${weight} ${size}px "Archivo", "PingFang SC", "Noto Sans SC", system-ui, sans-serif`;
+  `${weight} ${size}px "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif`;
 
 /** A 1080×1350 poster (the 4:5 feed format): product, offer, the partner's code and a QR code. */
 function downloadPoster(input: {

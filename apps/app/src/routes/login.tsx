@@ -166,7 +166,7 @@ function LoginPage() {
         <LetterArt className="pointer-events-none absolute inset-0 hidden size-full lg:block" />
         <div className="relative flex flex-1 flex-col gap-10 p-6 sm:p-8 lg:p-12">
           <div className="flex items-center justify-between gap-6">
-            <span className="min-w-0 font-display text-[24px] leading-none tracking-[-0.01em] lg:text-[34px]">
+            <span className="min-w-0 font-display text-[24px] leading-none lg:text-[34px]">
               {/* The logo about as tall as the name's capitals and ascenders, not a small icon. */}
               <BrandMark logoClassName="size-7 lg:size-8" className="gap-2 lg:gap-2.5" />
             </span>
@@ -188,7 +188,7 @@ function LoginPage() {
                   ? t("heroEyebrowBrand", { name: brand.name })
                   : t("heroEyebrow")}
             </span>
-            <p className="m-0 font-display text-[clamp(56px,5.6vw,80px)] leading-[0.9] tracking-[-0.015em]">
+            <p className="m-0 font-display text-[clamp(56px,5.6vw,80px)] leading-[0.9]">
               {setup ? t("setupTitle1") : t("heroTitle1")}
               <br />
               {setup ? t("setupTitle2") : t("heroTitle2")}
@@ -213,7 +213,7 @@ function LoginPage() {
         <div className="flex flex-1 items-center justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-12">
           <div className="flex w-full max-w-[440px] flex-col gap-7">
             <div className="flex flex-col gap-3">
-              <h1 className="m-0 font-display text-[clamp(44px,5vw,60px)] leading-[0.95] tracking-[-0.015em] text-primary">
+              <h1 className="m-0 font-display text-[clamp(44px,5vw,60px)] leading-[0.95] text-primary">
                 {t("title")}
               </h1>
               <p className="m-0 text-base leading-relaxed text-muted-foreground">{t("subtitle")}</p>
@@ -298,7 +298,7 @@ function LoginPage() {
                       {t.rich(autoOidc ? "oidcRedirecting" : "oidc", {
                         provider: oidcDisplayName,
                         brand: (chunks) => (
-                          <span className="mx-px font-display text-[18px] leading-none font-normal">
+                          <span className="mx-px font-display text-[18px] leading-none">
                             {chunks}
                           </span>
                         ),

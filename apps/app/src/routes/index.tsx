@@ -139,7 +139,7 @@ function LandingPage() {
             </div>
 
             <div>
-              <h1 className="font-display text-[clamp(36px,5.2vw,56px)] leading-[1.02] tracking-[-0.015em] text-primary">
+              <h1 className="font-display text-[clamp(36px,5.2vw,56px)] leading-[1.02] text-primary">
                 {company.name ? t("title", { name: company.name }) : t("titleNoName")}
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-relaxed whitespace-pre-wrap text-muted-foreground sm:text-lg">
