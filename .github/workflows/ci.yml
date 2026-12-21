@@ -113,10 +113,12 @@ jobs:
       - name: Build the Cloudflare Worker from the template and check it would deploy
         working-directory: apps/app
         env:
-          WRANGLER_CONFIG: wrangler.example.jsonc
+          CF_SEND_TELEMETRY: "false"
         run: |
+          cp cloudflare.config.example.ts cloudflare.config.ts
           pnpm build:cf
-          pnpm exec wrangler deploy --dry-run -c dist/server/wrangler.json
+          pnpm exec cf deploy --prebuilt --dry-run
+          rm cloudflare.config.ts
       - name: Deploy to Vercel button (root vercel.json, as Vercel runs it)
         env:
           VERCEL: "1"

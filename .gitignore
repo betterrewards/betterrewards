@@ -14,9 +14,12 @@ playwright-report/
 .env.*
 !.env.example
 .DS_Store
-# Cloudflare: the filled-in wrangler config (wrangler.example.jsonc is the template) and its state.
-# The root wrangler.jsonc and .dev.vars.example are the Deploy to Cloudflare button's.
-apps/app/wrangler.jsonc
+# Cloudflare: the filled-in config (cloudflare.config.example.ts is the template), the secrets a
+# hand deploy uploads (cf deploy --secrets-file), cf's build output and Wrangler's state. The root
+# wrangler.jsonc and .dev.vars.example are the Deploy to Cloudflare button's.
+apps/app/cloudflare.config.ts
+.secrets.env
+.cloudflare/
 .wrangler/
 .dev.vars
 .dev.vars.*

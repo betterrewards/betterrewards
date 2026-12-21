@@ -7,7 +7,7 @@ import {
 } from "./server/cloudflare";
 import type { CloudflareBindings } from "./server/runtime";
 
-// Cloudflare Worker entry (wrangler.jsonc "main"; BR_TARGET=cloudflare builds). Docker builds
+// Cloudflare Worker entry (cloudflare.config.ts "entrypoint"; BR_TARGET=cloudflare builds). Docker builds
 // use Nitro's Node server instead and never load this file.
 export default {
   fetch(request: Request, env: CloudflareBindings, ctx: WorkerExecutionContext) {

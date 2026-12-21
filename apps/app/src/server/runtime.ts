@@ -12,7 +12,7 @@ import type { QueueName } from "./queue";
 //                  Worker entry (server/cloudflare.ts) runs every request and cron tick inside a
 //                  request scope, and getContext() builds a fresh context per scope.
 
-/** The Cloudflare Email Service binding (`send_email` in wrangler.jsonc). */
+/** The Cloudflare Email Service binding (`bindings.sendEmail()` in cloudflare.config.ts). */
 export type EmailBinding = {
   send(message: {
     to: string;

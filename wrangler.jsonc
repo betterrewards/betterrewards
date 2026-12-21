@@ -1,25 +1,22 @@
-// Cloudflare deployment from the repository root, used by the Deploy to Cloudflare button (and
-// Workers Builds). Deploying by hand instead? Copy apps/app/wrangler.example.jsonc to
-// apps/app/wrangler.jsonc, which takes precedence. Guide: docs/guides/deploy-cloudflare.md
+// The Deploy to Cloudflare button's configuration (and that of the Workers Builds it sets up),
+// used from the repository root: `pnpm build` builds the app's Worker (WORKERS_CI=1 picks that
+// target, apps/app/vite.config.ts) and `wrangler deploy` uploads it with the settings below.
+// It stays on Wrangler because the button asks for secrets only in Wrangler repositories, and a
+// cloudflare.config.ts next to it would be ignored. Deploying by hand uses cf instead: copy
+// apps/app/cloudflare.config.example.ts. Guide: docs/guides/deploy-cloudflare.md
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "betterrewards",
-  "main": "apps/app/src/server.cloudflare.ts",
+  // Built and split into modules by Vite already: upload them as they are.
+  "main": "apps/app/.cloudflare/output/v1/workers/default/bundle/index.js",
+  "no_bundle": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.js", "**/*.mjs"] }],
+  "assets": { "directory": "apps/app/.cloudflare/output/v1/workers/default/assets" },
+  // Keep these two the same as in apps/app/vite.config.ts.
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "upload_source_maps": true,
-
-  // Postgres (Neon recommended) through Hyperdrive. The deploy button creates the Hyperdrive
-  // configuration from your database's connection string; turn its caching off afterwards
-  // (Hyperdrive → betterrewards → Settings), so balances and settings are never stale.
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "00000000000000000000000000000000",
-      "localConnectionString": "postgres://betterrewards:betterrewards@localhost:5432/betterrewards",
-    },
-  ],
 
   // Background jobs every 6 hours on the hour (Workers Paid). Keeps serverless Postgres (Neon)
   // able to auto-suspend when idle while request-triggered jobs still run immediately via waitUntil.
@@ -31,7 +28,7 @@
 
   // No APP_URL needed: the app uses the address it is opened at, and prefers a custom domain
   // (Settings → Domains & Routes) over workers.dev once it has been opened there. Secrets
-  // (AUTH_SECRET, OWNER_EMAIL, EMAIL_FROM) are asked for by the deploy button, see
+  // (DATABASE_URL, AUTH_SECRET, OWNER_EMAIL, EMAIL_FROM) are asked for by the deploy button, see
   // .dev.vars.example. Other settings (TRACKING_DOMAIN, GOOGLE_CLIENT_ID, …) can be added in the
   // dashboard under Settings → Variables and Secrets: deploys keep them.
   "keep_vars": true,

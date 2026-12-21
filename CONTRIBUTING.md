@@ -28,7 +28,7 @@ pnpm build       # also regenerates the route tree
 
 CI adds a gitleaks scan, a Docker build and Vercel and Cloudflare Worker builds. To check the
 serverless builds locally: `cd apps/app && BR_TARGET=vercel pnpm build` and
-`cd apps/app && WRANGLER_CONFIG=wrangler.example.jsonc pnpm build:cf`.
+`cd apps/app && pnpm build:cf` (the Worker without bindings, as the deploy button builds it).
 
 ## Where code goes
 

@@ -20,6 +20,7 @@ function walk(dir: string, filter: (path: string) => boolean): string[] {
         ".output",
         ".vercel",
         ".wrangler",
+        ".cloudflare",
         ".turbo",
         "coverage",
       ].includes(entry)

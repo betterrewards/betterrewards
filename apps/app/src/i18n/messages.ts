@@ -1258,7 +1258,7 @@ export const en = {
       "Set STRIPE_API_KEY and STRIPE_WEBHOOK_SECRET on your host and redeploy. They take precedence over what is saved here.",
     envVercel: "Vercel: Project → Settings → Environment Variables, then Redeploy.",
     envCloudflare:
-      "Cloudflare: Worker → Settings → Variables and Secrets (or wrangler secret put), then deploy.",
+      "Cloudflare: Worker → Settings → Variables and Secrets (or `npx cf workers secrets update`), then deploy.",
     envDocker: "Docker Compose: add them to .env, then run docker compose up -d.",
   },
   appStore: {
@@ -3490,7 +3490,7 @@ export const zh: DeepStrings<Messages> = {
       "在服务器上设置 STRIPE_API_KEY 和 STRIPE_WEBHOOK_SECRET 并重新部署。它们优先于这里保存的值。",
     envVercel: "Vercel：Project → Settings → Environment Variables，然后 Redeploy。",
     envCloudflare:
-      "Cloudflare：Worker → Settings → Variables and Secrets（或 wrangler secret put），然后部署。",
+      "Cloudflare：Worker → Settings → Variables and Secrets（或 `npx cf workers secrets update`），然后部署。",
     envDocker: "Docker Compose：写进 .env，然后运行 docker compose up -d。",
   },
   appStore: {

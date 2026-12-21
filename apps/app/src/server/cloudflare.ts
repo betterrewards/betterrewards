@@ -203,7 +203,7 @@ const QUERY_CACHE_HELP = `betterrewards needs Hyperdrive query caching turned of
 In the Cloudflare dashboard, open Storage & databases → Hyperdrive, select this Worker's
 configuration, open Settings and disable Caching. Or run:
 
-  npx wrangler hyperdrive update <hyperdrive-id> --caching-disabled
+  npx cf hyperdrive edit <hyperdrive-id> --caching-disabled
 
 Then reload this page (allow a minute for the change to reach every location).
 `;

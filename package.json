@@ -41,7 +41,7 @@
     "stripe": "23.2.0",
     "typescript": "7.0.2",
     "vitest": "5.1.1",
-    "wrangler": "4.157.0"
+    "wrangler": "4.176.0"
   },
   "engines": {
     "node": ">=24"
@@ -49,6 +49,9 @@
   "packageManager": "pnpm@11.4.0",
   "cloudflare": {
     "bindings": {
+      "DATABASE_URL": {
+        "description": "Your Postgres database, e.g. a free [Neon](https://neon.tech) project: its pooled connection string (`-pooler` in the host), ending in `?sslmode=require` (drop `&channel_binding=require`)."
+      },
       "AUTH_SECRET": {
         "description": "Signs sign-in sessions and encrypts stored keys. A long random value: run `openssl rand -base64 32`. Keep a copy: changing it signs everyone out and makes saved Stripe keys unreadable."
       },
@@ -57,9 +60,6 @@
       },
       "EMAIL_FROM": {
         "description": "Sender address of sign-in emails, e.g. `rewards@example.com`. Its domain must be onboarded in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/) (Email Sending)."
-      },
-      "HYPERDRIVE": {
-        "description": "Your Postgres database, e.g. a free [Neon](https://neon.tech) project: use its direct connection string (no `-pooler` in the host). Turn Hyperdrive caching off after deploying."
       }
     }
   }

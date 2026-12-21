@@ -7,8 +7,10 @@ node_modules
 .dev.vars.*
 **/.output
 **/.wrangler
+**/.cloudflare
 **/dist
 apps/app/.vercel
 .vercel/output
-apps/app/wrangler.jsonc
+apps/app/cloudflare.config.ts
+.secrets.env
 coverage
