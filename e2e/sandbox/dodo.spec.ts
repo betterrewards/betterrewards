@@ -96,10 +96,9 @@ async function cardInput(
  */
 async function payHostedCheckout(page: Page, buyer = BUYER_EMAIL): Promise<void> {
   await expect(page).toHaveURL(/checkout\.dodopayments\.com/);
-  // A payment link asks for the email; a session prefills and locks it.
-  const email = page.locator('input[name="email"]');
-  await email.waitFor({ timeout: 60_000 });
-  if ((await email.isEditable()) && !(await email.inputValue())) await email.fill(buyer);
+  // While the page loads it briefly holds a second, hidden copy of the form.
+  const email = page.locator('input[name="email"]').filter({ visible: true });
+  await email.first().waitFor({ timeout: 60_000 });
   let frame: Frame | Page | null = null;
   for (let waited = 0; !frame && waited < 60_000; waited += 500) {
     frame = (await cardInput(page, ['input[autocomplete="cc-number"]']))?.frame ?? null;
@@ -114,6 +113,8 @@ async function payHostedCheckout(page: Page, buyer = BUYER_EMAIL): Promise<void>
   // The card iframe can drop keystrokes while it initializes: type the details again until the
   // Pay Now button reports the form complete.
   await expect(async () => {
+    // A payment link asks for the email; a session prefills and locks it.
+    if ((await email.isEditable()) && !(await email.inputValue())) await email.fill(buyer);
     for (const [autocomplete, value] of [
       ["cc-number", "4242424242424242"],
       ["cc-exp", "0632"],
