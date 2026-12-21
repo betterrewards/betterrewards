@@ -1024,6 +1024,8 @@ export const en = {
     logoUrl: "Logo URL",
     logoHint:
       "Square PNG, JPEG, or WebP (max 2 MB, at least 80×80). Used on every page, as the browser tab icon, in emails, and in partner directories.",
+    logoHintDefaultIcon:
+      "Square PNG, JPEG, or WebP (max 2 MB, at least 80×80). Used on every page, in emails, and in partner directories. Your hosting plan keeps the default browser tab icon.",
     logoUpload: "Upload logo",
     logoReplace: "Replace logo",
     logoRemove: "Remove",
@@ -3523,6 +3525,8 @@ export const zh: DeepStrings<Messages> = {
     logoUrl: "Logo 地址",
     logoHint:
       "正方形 PNG、JPEG 或 WebP（最大 2 MB，建议至少 80×80）。用于所有页面、浏览器标签图标、邮件和推广者目录。",
+    logoHintDefaultIcon:
+      "正方形 PNG、JPEG 或 WebP（最大 2 MB，建议至少 80×80）。用于所有页面、邮件和推广者目录。当前托管套餐使用默认的浏览器标签图标。",
     logoUpload: "上传 Logo",
     logoReplace: "更换 Logo",
     logoRemove: "移除",

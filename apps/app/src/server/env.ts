@@ -158,6 +158,11 @@ export const envSchema = z
      */
     POWERED_BY: booleanString,
     /**
+     * Whether the company's logo is also the browser tab icon. Hosting providers turn it off on
+     * plans that keep the default icon; self-hosted instances normally leave it unset (true).
+     */
+    CUSTOM_FAVICON: booleanString,
+    /**
      * Optional link to the hosting provider's console where the owner manages the plan and
      * billing, shown at the top of Settings. Hosting providers set it; self-hosted instances
      * normally do not.
@@ -211,12 +216,20 @@ export const envSchema = z
     path: ["SMTP_PASSWORD"],
   })
   .transform(
-    ({ SMTP_SECURE, OIDC_ALLOW_STAFF, ALLOW_PRIVATE_WEBHOOK_URLS, POWERED_BY, ...env }) => ({
+    ({
+      SMTP_SECURE,
+      OIDC_ALLOW_STAFF,
+      ALLOW_PRIVATE_WEBHOOK_URLS,
+      POWERED_BY,
+      CUSTOM_FAVICON,
+      ...env
+    }) => ({
       ...env,
       SMTP_SECURE: SMTP_SECURE ?? env.SMTP_PORT === 465,
       OIDC_ALLOW_STAFF: OIDC_ALLOW_STAFF ?? false,
       ALLOW_PRIVATE_WEBHOOK_URLS: ALLOW_PRIVATE_WEBHOOK_URLS ?? false,
       POWERED_BY: POWERED_BY ?? true,
+      CUSTOM_FAVICON: CUSTOM_FAVICON ?? true,
     }),
   );
 

@@ -32,9 +32,10 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      // The company's logo once the owner has set one, else the better rewards mark (an ink tile
+      // The company's logo once the owner has set one (unless the hosting plan keeps the default,
+      // CUSTOM_FAVICON=false), else the better rewards mark (an ink tile
       // in light browsers, a white one in dark; the same file as betterrewards.network's).
-      loaderData?.brand.logoUrl
+      loaderData?.brand.logoUrl && loaderData.hosting.customFavicon
         ? { rel: "icon", href: loaderData.brand.logoUrl }
         : { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
     ],

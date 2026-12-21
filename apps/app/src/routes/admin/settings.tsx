@@ -119,7 +119,11 @@ function SettingsPage() {
                 onChange={(e) => setWebsiteUrl(e.target.value)}
               />
             </Field>
-            <Field label={t("logo")} hint={t("logoHint")} htmlFor="settings-logo">
+            <Field
+              label={t("logo")}
+              hint={t(hosting.customFavicon ? "logoHint" : "logoHintDefaultIcon")}
+              htmlFor="settings-logo"
+            >
               <BrandLogoField
                 id="settings-logo"
                 value={logoUrl}

@@ -15,7 +15,7 @@ import { Fragment, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { AppStoreConnect } from "~/components/app-store-connect";
-import { BrandLogo } from "~/components/brand";
+import { BrandLogo, useHostingEnv } from "~/components/brand";
 import { BrandLogoField } from "~/components/brand-logo-field";
 import { GooglePlayConnect } from "~/components/google-play-connect";
 import { RevenueCatConnect } from "~/components/revenuecat-connect";
@@ -204,6 +204,7 @@ function matchesTemplate(form: ProgramForm, tpl: (typeof PROGRAM_TEMPLATES)[numb
 function AdminOnboardingPage() {
   const t = useTranslations("onboarding.admin");
   const ts = useTranslations("settings");
+  const hosting = useHostingEnv();
   const tp = useTranslations("programs");
   const tst = useTranslations("stripe");
   const tsc = useTranslations("stripeConnect");
@@ -636,7 +637,11 @@ function AdminOnboardingPage() {
                 />
               </Field>
             </div>
-            <Field label={ts("logo")} hint={ts("logoHint")} htmlFor="ob-logo">
+            <Field
+              label={ts("logo")}
+              hint={ts(hosting.customFavicon ? "logoHint" : "logoHintDefaultIcon")}
+              htmlFor="ob-logo"
+            >
               <BrandLogoField
                 id="ob-logo"
                 value={logoUrl}

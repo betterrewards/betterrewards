@@ -60,6 +60,7 @@ export const getHostingEnv = createServerFn({ method: "GET" }).handler(async () 
   const { env } = getContext();
   return {
     poweredBy: env.POWERED_BY,
+    customFavicon: env.CUSTOM_FAVICON,
     manageUrl: env.HOSTING_MANAGE_URL ?? null,
     notice: env.HOSTING_NOTICE ?? null,
   };
