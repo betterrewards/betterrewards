@@ -34,6 +34,7 @@ import {
   settings,
   users,
 } from "../db/schema/index";
+import { detectRasterImageMime } from "../../lib/image-sniff";
 import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
@@ -83,7 +84,8 @@ export type PartnerProfileView = {
   proofFiles: PartnerProofFileMeta[];
 };
 
-/** Sniffs magic bytes so spoofed Content-Type headers cannot smuggle HTML/scripts as proofs. */
+/** Sniffs magic bytes so spoofed Content-Type headers cannot smuggle HTML/scripts as proofs.
+ * The raster-image part is the shared sniff (`lib/image-sniff`); proofs also allow PDF. */
 export function detectAllowedProofMime(bytes: Uint8Array): ProofAllowedMime | null {
   if (bytes.byteLength < 12) return null;
   // PDF: %PDF-
@@ -96,37 +98,7 @@ export function detectAllowedProofMime(bytes: Uint8Array): ProofAllowedMime | nu
   ) {
     return "application/pdf";
   }
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
-  if (
-    bytes[0] === 0x89 &&
-    bytes[1] === 0x50 &&
-    bytes[2] === 0x4e &&
-    bytes[3] === 0x47 &&
-    bytes[4] === 0x0d &&
-    bytes[5] === 0x0a &&
-    bytes[6] === 0x1a &&
-    bytes[7] === 0x0a
-  ) {
-    return "image/png";
-  }
-  // JPEG: FF D8 FF
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
-    return "image/jpeg";
-  }
-  // WebP: RIFF....WEBP
-  if (
-    bytes[0] === 0x52 &&
-    bytes[1] === 0x49 &&
-    bytes[2] === 0x46 &&
-    bytes[3] === 0x46 &&
-    bytes[8] === 0x57 &&
-    bytes[9] === 0x45 &&
-    bytes[10] === 0x42 &&
-    bytes[11] === 0x50
-  ) {
-    return "image/webp";
-  }
-  return null;
+  return detectRasterImageMime(bytes);
 }
 
 function sanitizeFileName(raw: string): string {

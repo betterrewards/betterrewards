@@ -89,6 +89,65 @@ export function partnerShortLink(
   return options.trackingDomain ? `https://${options.trackingDomain}/${code}` : null;
 }
 
+/**
+ * Whether `hostname` is the site's own host or a subdomain of it, with a leading `www.`
+ * on the configured site ignored (`www.acme.com` configured, links on `acme.com` and
+ * `app.acme.com` count; `evil-acme.com` and `acme.com.evil.com` never do). Shared by the
+ * install check and by program-material links, which must stay on the owner's site for
+ * the click to be recorded.
+ */
+export function isHostnameOnSite(hostname: string, siteHostname: string): boolean {
+  const host = hostname.toLowerCase();
+  const site = siteHostname.toLowerCase().replace(/^www\./, "");
+  if (!host || !site) return false;
+  return host === site || host.endsWith(`.${site}`);
+}
+
+/** Sets `via=<code>` on a copy of `target` (the one place a partner link is stamped). */
+function withVia(target: URL, code: string): string {
+  const copy = new URL(target.toString());
+  copy.searchParams.set(REFERRAL_PARAM, code);
+  return copy.toString();
+}
+
+/** Builds a link to any page of the product, optionally tagged with the partner's channel. */
+export function buildPartnerLink(
+  base: string,
+  page: string,
+  channel: string,
+): { url: string } | { error: "page" | "channel" } {
+  const baseUrl = new URL(base);
+  let target: URL;
+  try {
+    target = new URL(page.trim() || baseUrl.pathname + baseUrl.search, baseUrl);
+  } catch {
+    return { error: "page" };
+  }
+  if (target.origin !== baseUrl.origin) return { error: "page" };
+  const url = new URL(withVia(target, baseUrl.searchParams.get(REFERRAL_PARAM) ?? ""));
+  const tag = channel.trim().toLowerCase();
+  if (tag) {
+    if (!/^[a-z0-9_-]{1,40}$/.test(tag)) return { error: "channel" };
+    url.searchParams.set("br_ch", tag);
+  }
+  return { url: url.toString() };
+}
+
+/**
+ * A stored material link (a page on the owner's site, saved without `via`) as one
+ * partner gets it: the same page with their `?via=` added, keeping any query and #hash.
+ * Null when the stored value is not a usable absolute URL.
+ */
+export function buildPartnerMaterialLink(storedUrl: string, code: string): string | null {
+  try {
+    const target = new URL(storedUrl);
+    if (target.username || target.password) return null;
+    return withVia(target, code);
+  } catch {
+    return null;
+  }
+}
+
 /** Ready-to-paste redirect rules for the template, per hosting platform. */
 export function redirectRules(template: ShortLinkTemplate) {
   const { origin, host, prefix } = template;

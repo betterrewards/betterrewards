@@ -14,6 +14,7 @@ import { PARTNER, seedMoneyPath } from "../support/journeys";
 const ADMIN_PAGES = [
   "/admin",
   "/admin/programs",
+  "/admin/materials",
   "/admin/partners",
   "/admin/partners/groups",
   "/admin/commissions",

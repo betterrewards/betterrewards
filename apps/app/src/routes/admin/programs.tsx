@@ -12,6 +12,7 @@ import {
   StatusBadge,
   useAction,
 } from "~/components/kit";
+import { AdminProgramTabs } from "~/components/admin-sub-nav";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -62,6 +63,7 @@ function ProgramsPage() {
           </Button>
         }
       />
+      <AdminProgramTabs />
       {editing ? (
         <ProgramForm
           key={editing === "new" ? "new" : editing.id}

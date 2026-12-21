@@ -27,6 +27,7 @@ import { Route as AdminDodoRouteImport } from './routes/admin/dodo'
 import { Route as AdminGooglePlayRouteImport } from './routes/admin/google-play'
 import { Route as AdminInstallRouteImport } from './routes/admin/install'
 import { Route as AdminIntegrationsRouteImport } from './routes/admin/integrations'
+import { Route as AdminMaterialsRouteImport } from './routes/admin/materials'
 import { Route as AdminPaddleRouteImport } from './routes/admin/paddle'
 import { Route as AdminPayoutsRouteImport } from './routes/admin/payouts'
 import { Route as AdminPolarRouteImport } from './routes/admin/polar'
@@ -54,6 +55,8 @@ import { Route as ApiAdminLogoRouteImport } from './routes/api/admin/logo'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBrandLogoRouteImport } from './routes/api/brand/logo'
 import { Route as ApiCronTickRouteImport } from './routes/api/cron/tick'
+import { Route as ApiMaterialsIndexRouteImport } from './routes/api/materials/index'
+import { Route as ApiMaterialsIdRouteImport } from './routes/api/materials/$id'
 import { Route as ApiPartnerProofsIdRouteImport } from './routes/api/partner-proofs/$id'
 import { Route as ApiPortalExportRouteImport } from './routes/api/portal/export'
 import { Route as ApiPortalProofsRouteImport } from './routes/api/portal/proofs'
@@ -166,6 +169,11 @@ const AdminInstallRoute = AdminInstallRouteImport.update({
 const AdminIntegrationsRoute = AdminIntegrationsRouteImport.update({
   id: '/integrations',
   path: '/integrations',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminMaterialsRoute = AdminMaterialsRouteImport.update({
+  id: '/materials',
+  path: '/materials',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminPaddleRoute = AdminPaddleRouteImport.update({
@@ -301,6 +309,16 @@ const ApiBrandLogoRoute = ApiBrandLogoRouteImport.update({
 const ApiCronTickRoute = ApiCronTickRouteImport.update({
   id: '/api/cron/tick',
   path: '/api/cron/tick',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMaterialsIndexRoute = ApiMaterialsIndexRouteImport.update({
+  id: '/api/materials/',
+  path: '/api/materials/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMaterialsIdRoute = ApiMaterialsIdRouteImport.update({
+  id: '/api/materials/$id',
+  path: '/api/materials/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPartnerProofsIdRoute = ApiPartnerProofsIdRouteImport.update({
@@ -445,6 +463,7 @@ export interface FileRoutesByFullPath {
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
   '/admin/integrations': typeof AdminIntegrationsRoute
+  '/admin/materials': typeof AdminMaterialsRoute
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/polar': typeof AdminPolarRoute
@@ -472,6 +491,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
+  '/api/materials/$id': typeof ApiMaterialsIdRoute
   '/api/partner-proofs/$id': typeof ApiPartnerProofsIdRoute
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
@@ -484,6 +504,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/api/v1/programs': typeof ApiV1ProgramsRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
+  '/api/materials/': typeof ApiMaterialsIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
@@ -513,6 +534,7 @@ export interface FileRoutesByTo {
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
   '/admin/integrations': typeof AdminIntegrationsRoute
+  '/admin/materials': typeof AdminMaterialsRoute
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/polar': typeof AdminPolarRoute
@@ -540,6 +562,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
+  '/api/materials/$id': typeof ApiMaterialsIdRoute
   '/api/partner-proofs/$id': typeof ApiPartnerProofsIdRoute
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
@@ -552,6 +575,7 @@ export interface FileRoutesByTo {
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/api/v1/programs': typeof ApiV1ProgramsRoute
   '/admin/partners': typeof AdminPartnersIndexRoute
+  '/api/materials': typeof ApiMaterialsIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
@@ -584,6 +608,7 @@ export interface FileRoutesById {
   '/admin/google-play': typeof AdminGooglePlayRoute
   '/admin/install': typeof AdminInstallRoute
   '/admin/integrations': typeof AdminIntegrationsRoute
+  '/admin/materials': typeof AdminMaterialsRoute
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/polar': typeof AdminPolarRoute
@@ -611,6 +636,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
+  '/api/materials/$id': typeof ApiMaterialsIdRoute
   '/api/partner-proofs/$id': typeof ApiPartnerProofsIdRoute
   '/api/portal/export': typeof ApiPortalExportRoute
   '/api/portal/proofs': typeof ApiPortalProofsRoute
@@ -623,6 +649,7 @@ export interface FileRoutesById {
   '/api/v1/openapi.json': typeof ApiV1OpenapiDotjsonRoute
   '/api/v1/programs': typeof ApiV1ProgramsRoute
   '/admin/partners/': typeof AdminPartnersIndexRoute
+  '/api/materials/': typeof ApiMaterialsIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
@@ -656,6 +683,7 @@ export interface FileRouteTypes {
     | '/admin/google-play'
     | '/admin/install'
     | '/admin/integrations'
+    | '/admin/materials'
     | '/admin/paddle'
     | '/admin/payouts'
     | '/admin/polar'
@@ -683,6 +711,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/brand/logo'
     | '/api/cron/tick'
+    | '/api/materials/$id'
     | '/api/partner-proofs/$id'
     | '/api/portal/export'
     | '/api/portal/proofs'
@@ -695,6 +724,7 @@ export interface FileRouteTypes {
     | '/api/v1/openapi.json'
     | '/api/v1/programs'
     | '/admin/partners/'
+    | '/api/materials/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
     | '/api/payouts/$payoutId/statement'
@@ -724,6 +754,7 @@ export interface FileRouteTypes {
     | '/admin/google-play'
     | '/admin/install'
     | '/admin/integrations'
+    | '/admin/materials'
     | '/admin/paddle'
     | '/admin/payouts'
     | '/admin/polar'
@@ -751,6 +782,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/brand/logo'
     | '/api/cron/tick'
+    | '/api/materials/$id'
     | '/api/partner-proofs/$id'
     | '/api/portal/export'
     | '/api/portal/proofs'
@@ -763,6 +795,7 @@ export interface FileRouteTypes {
     | '/api/v1/openapi.json'
     | '/api/v1/programs'
     | '/admin/partners'
+    | '/api/materials'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
     | '/api/payouts/$payoutId/statement'
@@ -794,6 +827,7 @@ export interface FileRouteTypes {
     | '/admin/google-play'
     | '/admin/install'
     | '/admin/integrations'
+    | '/admin/materials'
     | '/admin/paddle'
     | '/admin/payouts'
     | '/admin/polar'
@@ -821,6 +855,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/brand/logo'
     | '/api/cron/tick'
+    | '/api/materials/$id'
     | '/api/partner-proofs/$id'
     | '/api/portal/export'
     | '/api/portal/proofs'
@@ -833,6 +868,7 @@ export interface FileRouteTypes {
     | '/api/v1/openapi.json'
     | '/api/v1/programs'
     | '/admin/partners/'
+    | '/api/materials/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
     | '/api/payouts/$payoutId/statement'
@@ -862,6 +898,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiBrandLogoRoute: typeof ApiBrandLogoRoute
   ApiCronTickRoute: typeof ApiCronTickRoute
+  ApiMaterialsIdRoute: typeof ApiMaterialsIdRoute
   ApiPartnerProofsIdRoute: typeof ApiPartnerProofsIdRoute
   ApiPortalExportRoute: typeof ApiPortalExportRoute
   ApiPortalProofsRoute: typeof ApiPortalProofsRoute
@@ -873,6 +910,7 @@ export interface RootRouteChildren {
   ApiV1InstanceRoute: typeof ApiV1InstanceRoute
   ApiV1OpenapiDotjsonRoute: typeof ApiV1OpenapiDotjsonRoute
   ApiV1ProgramsRoute: typeof ApiV1ProgramsRoute
+  ApiMaterialsIndexRoute: typeof ApiMaterialsIndexRoute
   ApiAdminCommissionsCsvRoute: typeof ApiAdminCommissionsCsvRoute
   ApiAdminConversionsCsvRoute: typeof ApiAdminConversionsCsvRoute
   ApiPayoutsPayoutIdStatementRoute: typeof ApiPayoutsPayoutIdStatementRoute
@@ -1013,6 +1051,13 @@ declare module '@tanstack/react-router' {
       path: '/integrations'
       fullPath: '/admin/integrations'
       preLoaderRoute: typeof AdminIntegrationsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/materials': {
+      id: '/admin/materials'
+      path: '/materials'
+      fullPath: '/admin/materials'
+      preLoaderRoute: typeof AdminMaterialsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/paddle': {
@@ -1204,6 +1249,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCronTickRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/materials/': {
+      id: '/api/materials/'
+      path: '/api/materials'
+      fullPath: '/api/materials/'
+      preLoaderRoute: typeof ApiMaterialsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/materials/$id': {
+      id: '/api/materials/$id'
+      path: '/api/materials/$id'
+      fullPath: '/api/materials/$id'
+      preLoaderRoute: typeof ApiMaterialsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/partner-proofs/$id': {
       id: '/api/partner-proofs/$id'
       path: '/api/partner-proofs/$id'
@@ -1380,6 +1439,7 @@ interface AdminRouteRouteChildren {
   AdminGooglePlayRoute: typeof AdminGooglePlayRoute
   AdminInstallRoute: typeof AdminInstallRoute
   AdminIntegrationsRoute: typeof AdminIntegrationsRoute
+  AdminMaterialsRoute: typeof AdminMaterialsRoute
   AdminPaddleRoute: typeof AdminPaddleRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
   AdminPolarRoute: typeof AdminPolarRoute
@@ -1407,6 +1467,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminGooglePlayRoute: AdminGooglePlayRoute,
   AdminInstallRoute: AdminInstallRoute,
   AdminIntegrationsRoute: AdminIntegrationsRoute,
+  AdminMaterialsRoute: AdminMaterialsRoute,
   AdminPaddleRoute: AdminPaddleRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,
   AdminPolarRoute: AdminPolarRoute,
@@ -1465,6 +1526,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiBrandLogoRoute: ApiBrandLogoRoute,
   ApiCronTickRoute: ApiCronTickRoute,
+  ApiMaterialsIdRoute: ApiMaterialsIdRoute,
   ApiPartnerProofsIdRoute: ApiPartnerProofsIdRoute,
   ApiPortalExportRoute: ApiPortalExportRoute,
   ApiPortalProofsRoute: ApiPortalProofsRoute,
@@ -1476,6 +1538,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1InstanceRoute: ApiV1InstanceRoute,
   ApiV1OpenapiDotjsonRoute: ApiV1OpenapiDotjsonRoute,
   ApiV1ProgramsRoute: ApiV1ProgramsRoute,
+  ApiMaterialsIndexRoute: ApiMaterialsIndexRoute,
   ApiAdminCommissionsCsvRoute: ApiAdminCommissionsCsvRoute,
   ApiAdminConversionsCsvRoute: ApiAdminConversionsCsvRoute,
   ApiPayoutsPayoutIdStatementRoute: ApiPayoutsPayoutIdStatementRoute,

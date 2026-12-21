@@ -263,6 +263,38 @@ cannot route phones or serve these files; apps need `TRACKING_DOMAIN`.
 Partners can add `br_ch=<tag>` to a link (the link builder in the portal does it), for example
 `?via=ada&br_ch=youtube`. Tags are lowercase letters, digits, `-` and `_`, and appear in analytics.
 
+## Partner materials
+
+Under **Programs → Materials** you can give a program's partners ready-to-post
+material, in three kinds (50 per program at most):
+
+- **Text** — a caption or post to copy as-is. Write `{link}` where the partner's own
+  link belongs and `{code}` where their referral code belongs; both are replaced for
+  each partner when they copy it (`{link}` is their short link when you have one set
+  up, otherwise their `?via=` link). Text without `{link}` is copied exactly as
+  written — the form reminds you, but lets you save it. The form previews the text
+  with an example partner's link and code.
+- **Link** — a page on your own site (the same site as the program's landing page,
+  or a subdomain of it; https, unless the landing page itself is http). Partners
+  get that page with their own `?via=` added; any query string and `#part` you add
+  stay. A `via` already in the address is removed when you save. A page on another
+  site is refused, because clicks there would not be recorded. If you later move
+  the program's landing page to another site, such links stop showing to partners
+  (the admin page says so) until you point them at the new site or delete them.
+- **Image** — PNG, JPEG or WebP, 2 MB at most. Partners see a preview and a
+  download button. SVG is not accepted. Replacing the file in the edit form swaps
+  the image for one with new content.
+
+Partners find the program's notes (Programs → Edit → Notes for partners: talking
+points and rules) first on their links page, then the materials: text with their
+link and code filled in and a copy button, links with their `?via=` added, and
+images to download. Only approved members of the program see materials, and an
+image is served only to staff and to that program's approved (or suspended —
+suspended partners keep their portal and links) members: anyone else gets a 404.
+
+Deleting a material stops partners seeing it from then on; anything already copied
+and posted elsewhere, of course, stays where it was posted.
+
 ## Safari and cookie lifetimes
 
 Do not rely on long cookie lifetimes. Safari (Intelligent Tracking Prevention) caps cookies set

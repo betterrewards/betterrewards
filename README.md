@@ -89,7 +89,9 @@ with Apple or Google before crediting it.
 **For your partners**
 
 - **Links:** `?via=<code>` on any page of your site, optional short links on your own domain
-  (`go.your-saas.com/<code>`), a link builder with QR codes and a discount code.
+  (`go.your-saas.com/<code>`), a link builder with QR codes and a discount code. Ready-to-post
+  program materials (text with each partner's own link/code filled in, site links stamped with
+  their `?via=`, downloadable images) appear on the same page.
 - **Earnings:** clicks, customers, commissions with their status, balance and the next payout
   date, statements.
 - **Account:** a self-chosen code, payout details stored encrypted, other open programs, and

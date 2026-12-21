@@ -224,6 +224,51 @@ export const programs = pgTable(
   ],
 );
 
+export const programMaterialKind = pgEnum("program_material_kind", ["image", "text", "link"]);
+
+/**
+ * Something a partner can post as-is: copy with their own link/code filled in, a page
+ * on the owner's site stamped with their `?via=`, or a downloadable image. The check
+ * below is the shape each kind must have: text carries only `body`, a link only `url`,
+ * an image only its type/size/hash (the bytes live in `program_material_files`, so a
+ * list read never hauls them over the wire — the `brand_logos` split).
+ */
+export const programMaterials = pgTable(
+  "program_materials",
+  {
+    id: text("id").primaryKey(),
+    programId: text("program_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    kind: programMaterialKind("kind").notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    url: text("url"),
+    mimeType: text("mime_type"),
+    sizeBytes: integer("size_bytes"),
+    hash: text("hash"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("program_materials_program_created_idx").on(table.programId, table.createdAt),
+    check(
+      "program_materials_kind_shape",
+      sql`(${table.kind} = 'text' and ${table.body} is not null and ${table.url} is null and ${table.mimeType} is null and ${table.sizeBytes} is null and ${table.hash} is null)
+       or (${table.kind} = 'link' and ${table.body} is null and ${table.url} is not null and ${table.mimeType} is null and ${table.sizeBytes} is null and ${table.hash} is null)
+       or (${table.kind} = 'image' and ${table.body} is null and ${table.url} is null and ${table.mimeType} is not null and ${table.sizeBytes} > 0 and ${table.hash} is not null)`,
+    ),
+  ],
+);
+
+/** An image material's bytes, keyed by the material (cascade-deleted with it). */
+export const programMaterialFiles = pgTable("program_material_files", {
+  materialId: text("material_id")
+    .primaryKey()
+    .references(() => programMaterials.id, { onDelete: "cascade" }),
+  data: bytea("data").notNull(),
+});
+
 /** Web products a program pays on. No rows = every product. */
 export const programWebProducts = pgTable(
   "program_web_products",

@@ -96,6 +96,13 @@ import {
 import { getPayoutProvidersView } from "../payout-providers/registry";
 import { executeBatchViaProvider, syncSubmittedPayouts } from "../payout-providers/service";
 import {
+  createMaterial,
+  deleteMaterial,
+  listMaterials,
+  updateMaterial,
+} from "../services/materials";
+import { MATERIAL_BODY_MAX, MATERIAL_TITLE_MAX, MATERIAL_URL_MAX } from "../../lib/materials";
+import {
   createProgram,
   listPrograms,
   programInputSchema,
@@ -695,6 +702,90 @@ export const archiveProgramFn = createServerFn({ method: "POST" })
       await enqueueStoreOfferSync(ctx.db, ctx.jobs, data.id);
       await announceProgramChange(ctx.db, ctx.jobs, data.id);
     }
+  });
+
+// --- Program materials --------------------------------------------------------------------------
+// Text and link materials go through these server functions (staff, like editing a
+// program); image uploads go through POST /api/materials (and /api/materials/$id to
+// replace), which stream the file in instead of sending bytes through a server fn.
+
+const materialTitleSchema = z.string().trim().min(1).max(MATERIAL_TITLE_MAX);
+
+export const getMaterialsFn = createServerFn({ method: "GET" })
+  .validator(z.object({ program: z.string().max(64).optional() }))
+  .handler(async ({ data }) => {
+    await requireStaff();
+    const db = getContext().db;
+    const [materials, programRows] = await Promise.all([
+      listMaterials(db, data.program),
+      listPrograms(db),
+    ]);
+    return {
+      materials,
+      programs: programRows.map((p) => ({
+        id: p.id,
+        name: p.name,
+        status: p.status,
+        destinationUrl: p.destinationUrl,
+      })),
+    };
+  });
+
+export const createMaterialFn = createServerFn({ method: "POST" })
+  .validator(
+    z.discriminatedUnion("kind", [
+      z.object({
+        programId: z.string().min(1).max(64),
+        kind: z.literal("text"),
+        title: materialTitleSchema,
+        body: z.string().trim().min(1).max(MATERIAL_BODY_MAX),
+      }),
+      z.object({
+        programId: z.string().min(1).max(64),
+        kind: z.literal("link"),
+        title: materialTitleSchema,
+        url: z.string().trim().min(1).max(MATERIAL_URL_MAX),
+      }),
+    ]),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    return createMaterial(getContext().db, data, user.id);
+  });
+
+export const updateMaterialFn = createServerFn({ method: "POST" })
+  .validator(
+    z.discriminatedUnion("kind", [
+      z.object({
+        id: z.string().min(1).max(64),
+        kind: z.literal("text"),
+        title: materialTitleSchema,
+        body: z.string().trim().min(1).max(MATERIAL_BODY_MAX),
+      }),
+      z.object({
+        id: z.string().min(1).max(64),
+        kind: z.literal("link"),
+        title: materialTitleSchema,
+        url: z.string().trim().min(1).max(MATERIAL_URL_MAX),
+      }),
+      z.object({
+        id: z.string().min(1).max(64),
+        kind: z.literal("image"),
+        title: materialTitleSchema,
+      }),
+    ]),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    const { id: materialId, ...input } = data;
+    return updateMaterial(getContext().db, materialId, input, user.id);
+  });
+
+export const deleteMaterialFn = createServerFn({ method: "POST" })
+  .validator(id)
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    await deleteMaterial(getContext().db, data.id, user.id);
   });
 
 // --- Ledger and payouts -------------------------------------------------------------------------

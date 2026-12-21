@@ -337,6 +337,13 @@
       "when": 1798849722061,
       "tag": "0047_referral_earned_since",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798936122061,
+      "tag": "0048_program_materials",
+      "breakpoints": true
     }
   ]
 }

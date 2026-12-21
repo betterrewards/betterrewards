@@ -58,6 +58,13 @@ function AdminLayout() {
   // The palette's staff search: partners and programs of this instance, by name.
   const paletteSearcher: PaletteSearcher = async (query) => {
     const { partners, programs } = await searchPaletteFn({ data: { q: query } });
+    // Materials has no sidebar item of its own (it lives under Programs), so the
+    // palette names it as a page when its label matches the search.
+    const materialsLabel = t("materials");
+    const materialsItem =
+      materialsLabel.toLowerCase().includes(query.trim().toLowerCase()) && query.trim()
+        ? { id: "page:materials", label: materialsLabel, to: "/admin/materials" }
+        : null;
     return [
       {
         id: "partners",
@@ -79,6 +86,7 @@ function AdminLayout() {
           to: "/admin/programs",
         })),
       },
+      ...(materialsItem ? [{ id: "pages", heading: tp("goTo"), items: [materialsItem] }] : []),
     ].filter((group) => group.items.length > 0);
   };
   const hosting = useHostingEnv();
@@ -111,7 +119,12 @@ function AdminLayout() {
           label: t("groups.manage"),
           items: [
             { to: "/admin", label: t("overview"), icon: LayoutDashboard, exact: true },
-            { to: "/admin/programs", label: t("programs"), icon: Workflow },
+            {
+              to: "/admin/programs",
+              label: t("programs"),
+              icon: Workflow,
+              includes: ["/admin/materials"],
+            },
             {
               to: "/admin/partners",
               label: t("partners"),

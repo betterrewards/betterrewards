@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { isHostnameOnSite } from "../../lib/links";
 import type { Database } from "../db/index";
 import { settings } from "../db/schema/index";
 
@@ -37,9 +38,8 @@ function originOf(value: string | null): string | null {
 function originMatchesWebsite(origin: string | null, websiteUrl: string | null): boolean {
   if (!origin || !websiteUrl) return true;
   try {
-    const incomingHost = new URL(origin).hostname.toLowerCase();
-    const configuredHost = new URL(websiteUrl).hostname.toLowerCase().replace(/^www\./, "");
-    return incomingHost === configuredHost || incomingHost.endsWith(`.${configuredHost}`);
+    // The shared site-host rule (lib/links): same host, or a subdomain of it, `www.` aside.
+    return isHostnameOnSite(new URL(origin).hostname, new URL(websiteUrl).hostname);
   } catch {
     return true;
   }

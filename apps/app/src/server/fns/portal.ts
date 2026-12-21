@@ -44,13 +44,20 @@ import { estimateInCurrency, payeeCurrency } from "../services/exchange-rates";
 import { liveDiscountProgramIds, shownDiscountBps } from "../services/discount-live";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 import { isProgramDiscoverable } from "../services/program-lifecycle";
+import { listOfferedMaterials } from "../services/materials";
 import { effectiveProgramColumns, effectiveTerms } from "../services/terms";
 
 // Partner portal and the public join page.
 
 /** The portal for one of the account's programs (`program`), defaulting to the first. */
 export const getPortal = createServerFn({ method: "GET" })
-  .validator(z.object({ program: z.string().max(64).optional() }))
+  .validator(
+    z.object({
+      program: z.string().max(64).optional(),
+      /** Only the links page shows the materials; the other pages do not read them. */
+      materials: z.boolean().default(false),
+    }),
+  )
   .handler(async ({ data }) => {
     const user = await requireUser();
     const ctx = getContext();
@@ -133,6 +140,8 @@ export const getPortal = createServerFn({ method: "GET" })
         overview: null,
         entries: [],
         links: null,
+        // Materials load only for earning members (below); everyone else gets none.
+        materials: [],
       };
     }
     const processingByCurrency = new Map<string, number>();
@@ -168,6 +177,12 @@ export const getPortal = createServerFn({ method: "GET" })
     const code = overview.codes[0] ?? null;
     const destination = new URL(program.destinationUrl);
     if (code) destination.searchParams.set("via", code);
+    // Earning members who have not left the program see its materials (the image
+    // route re-checks the same membership on every request).
+    const materials =
+      data.materials && !partner.leftAt
+        ? await listOfferedMaterials(ctx.db, program.id, program.destinationUrl)
+        : [];
     return {
       partner,
       memberships: switcher,
@@ -191,6 +206,7 @@ export const getPortal = createServerFn({ method: "GET" })
       trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
       overview,
       entries,
+      materials,
       // A closed program's links no longer work, so they are not offered.
       links:
         code && programOpen

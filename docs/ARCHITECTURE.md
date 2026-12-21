@@ -221,6 +221,51 @@ promotion codes for changed partners of discount programs are queued in portions
 one job at a time, and pg-boss retries failures), and approval emails are an opt-in per
 partner. Guide: [guides/import-partners.md](guides/import-partners.md).
 
+## Partner materials
+
+`services/materials.ts` holds what a program's partners can post as-is: copy text, a
+page on the owner's site, and downloadable images (`program_materials`, one check
+constraint on the shape each kind must have; image bytes in `program_material_files`,
+as with `brand_logos`, so no list query selects them). At most 50 per program, enforced
+inside the create transaction under a lock on the program row, so two racing adds
+cannot both take the last place. Image uploads sniff PNG/JPEG/WebP magic bytes (the
+shared `lib/image-sniff`, also used by the brand logo and partner proofs), reject
+anything over 2 MB or whose declared type disagrees, and never trust the file name;
+the upload routes (`POST /api/materials`, `POST /api/materials/$id` to replace) follow
+the logo/proof routes (staff role, size capped before the body is read, the app's
+same-origin CSRF middleware). Audit records carry the program and kind only, never the
+body.
+
+Text fills `{link}` (the partner's short link when there is one, else their `?via=`
+link — the share kit's choice) and `{code}` in the portal with the pure
+`fillMaterialText` (`lib/materials`): one pass, every occurrence, values inserted
+literally and never rescanned, unknown braces left as written. A text without
+`{link}` copies exactly as written (the admin form hints at this but still saves);
+a partner with no working link (a closed program) is shown the text but never a copy button
+for it. A link material must sit on the program's own site — same host as the
+destination (a leading `www.` ignored) or a subdomain, same port, https unless the
+destination is http, no credentials — checked by the host rule `isHostnameOnSite`
+(`lib/links`, shared with the install check); any `via` in the saved URL is dropped
+and each partner's own is stamped on with `buildPartnerMaterialLink`, the same
+stamping `buildPartnerLink` (the portal's link builder) uses, keeping any query and
+`#hash`. If the destination later moves to another site, the re-check hides those
+link materials from partners (`listOfferedMaterials`) and flags them on the admin
+page (`linkStale`) for the owner to fix or delete.
+
+`GET /api/materials/$id` serves an image to staff, or to a partner who is an earning
+member of its program — approved, or suspended (the portal still shows suspended
+partners their links and materials, since their existing customers keep earning) —
+and has not left it. Everyone else, signed out included, gets the same 404 as a
+missing id. The check runs on the metadata row before any byte loads; the response
+carries `private, no-cache` and an ETag from the image hash, so access is re-checked
+on every use, and a matching `If-None-Match` answers 304 only after that check.
+`?download=1` switches the disposition to attachment with a name derived from the
+id and sniffed type. The portal loads materials on the server only for earning,
+non-departed members, below the program's notes (`promoNotes`, now labelled
+"Notes for partners" so it cannot be confused with the materials themselves). The
+Admin API gains no materials endpoints and email does not change.
+Guide: [guides/tracking-and-domains.md](guides/tracking-and-domains.md).
+
 ## Payouts
 
 `createPayoutBatch` groups approved entries not already in a live payout, per partner and currency,

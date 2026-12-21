@@ -5,29 +5,10 @@ import { useTranslations } from "use-intl";
 import { Card, CopyField, Field, useHydrated } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { buildPartnerLink } from "~/lib/links";
 
-/** Builds a link to any page of the product, optionally tagged with the partner's channel. */
-export function buildPartnerLink(
-  base: string,
-  page: string,
-  channel: string,
-): { url: string } | { error: "page" | "channel" } {
-  const baseUrl = new URL(base);
-  let target: URL;
-  try {
-    target = new URL(page.trim() || baseUrl.pathname + baseUrl.search, baseUrl);
-  } catch {
-    return { error: "page" };
-  }
-  if (target.origin !== baseUrl.origin) return { error: "page" };
-  target.searchParams.set("via", baseUrl.searchParams.get("via") ?? "");
-  const tag = channel.trim().toLowerCase();
-  if (tag) {
-    if (!/^[a-z0-9_-]{1,40}$/.test(tag)) return { error: "channel" };
-    target.searchParams.set("br_ch", tag);
-  }
-  return { url: target.toString() };
-}
+// The link stamping itself lives in lib/links, shared with program-material links.
+export { buildPartnerLink } from "~/lib/links";
 
 /** The QR modules of `value` (dark cells), with a 2-module quiet zone. */
 function qrModules(value: string) {
@@ -226,7 +207,7 @@ export function ShareKit(props: {
   return (
     <Card title={t("kitTitle")}>
       <p className="mb-4 text-sm text-muted-foreground">{t("kitHint")}</p>
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         {props.code ? (
           <div>
             <div className="mb-1 text-xs text-muted-foreground">{t("yourCode")}</div>

@@ -11,7 +11,9 @@ type SubNavItem = {
     | "/admin/commissions"
     | "/admin/conversions"
     | "/admin/partners"
-    | "/admin/partners/groups";
+    | "/admin/partners/groups"
+    | "/admin/programs"
+    | "/admin/materials";
   label: string;
   exact?: boolean;
 };
@@ -76,6 +78,19 @@ export function AdminPartnerTabs() {
       items={[
         { to: "/admin/partners", label: t("partners"), exact: true },
         { to: "/admin/partners/groups", label: t("partnerGroups") },
+      ]}
+    />
+  );
+}
+
+/** Shared tabs across the Programs pages: the programs and their materials. */
+export function AdminProgramTabs() {
+  const t = useTranslations("nav");
+  return (
+    <SubNav
+      items={[
+        { to: "/admin/programs", label: t("programs"), exact: true },
+        { to: "/admin/materials", label: t("materials"), exact: true },
       ]}
     />
   );
