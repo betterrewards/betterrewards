@@ -35,7 +35,7 @@ curl -H "Authorization: Bearer brk_…" https://rewards.example.com/api/v1/progr
 
 | Scope | Grants |
 | --- | --- |
-| `read:instance` | `GET /instance`: product, verified capabilities, partner agreement version |
+| `read:instance` | `GET /instance`: product, verified capabilities, partner agreement version, when an admin last used the console |
 | `read:programs` | `GET /programs`: every program and its terms |
 | `read:partners` | `GET /partners`, `GET /partners/{id}/summary` |
 | `read:reports` | `GET /reports/daily` |

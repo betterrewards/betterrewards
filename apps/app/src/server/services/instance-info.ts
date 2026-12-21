@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  max,
   ne,
   sql,
   sum,
@@ -38,7 +39,9 @@ import {
   promotionCodes,
   referralCodes,
   referrals,
+  sessions,
   settings,
+  users,
 } from "../db/schema/index";
 import { getEnabledPayoutProviders, type PayoutProviderEnv } from "../payout-providers/registry";
 import { resolveProviderEnv } from "../provider-env";
@@ -96,6 +99,19 @@ export type InstanceCapabilities = {
 };
 
 export type CapabilitiesEnv = Partial<BillingConnectorEnv & PayoutProviderEnv>;
+
+/**
+ * When the owner or an admin last used the console: a session's updated_at moves once a day while
+ * it is in use. Null when no such session is left.
+ */
+export async function readLastAdminActiveAt(db: Database): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: max(sessions.updatedAt) })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(inArray(users.role, ["owner", "admin"]));
+  return row?.at ?? null;
+}
 
 /**
  * Verified integration and payout capabilities, derived only from configured providers and the

@@ -18,6 +18,7 @@ import {
   partnerAccountSummary,
   productProfileFromSettings,
   programTerms,
+  readLastAdminActiveAt,
 } from "../services/instance-info";
 import { readSettings } from "../services/settings";
 import {
@@ -57,10 +58,11 @@ function decodeCursor(value: string): { updatedAt: Date; id: string } {
 }
 
 export async function getInstance({ ctx }: ApiRequest) {
-  const [settings, capabilities, agreement] = await Promise.all([
+  const [settings, capabilities, agreement, lastAdminActiveAt] = await Promise.all([
     readSettings(ctx.db),
     instanceCapabilities(ctx.db, ctx.env),
     partnerAgreement(ctx.db),
+    readLastAdminActiveAt(ctx.db),
   ]);
   return apiJson({
     apiVersion: "1",
@@ -68,6 +70,7 @@ export async function getInstance({ ctx }: ApiRequest) {
     product: productProfileFromSettings(settings ?? undefined, ctx.env.APP_URL),
     capabilities,
     partnerAgreement: agreement,
+    lastAdminActiveAt: lastAdminActiveAt?.toISOString() ?? null,
   });
 }
 

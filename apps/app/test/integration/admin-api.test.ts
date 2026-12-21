@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import * as endpoints from "~/server/api/endpoints";
@@ -21,7 +21,9 @@ import {
   auditEvents,
   partners,
   programs,
+  sessions,
   settings,
+  users,
   webhookDeliveries,
 } from "~/server/db/schema/index";
 import { parseEnv } from "~/server/env";
@@ -40,6 +42,16 @@ async function body<T extends z.ZodType>(response: Response, schema: T): Promise
   expect(parsed).toEqual(raw);
   return parsed;
 }
+
+/** A session signed in long ago and last renewed on `day`. */
+const session = (userId: string, day: string) => ({
+  id: `ses_${userId}`,
+  userId,
+  token: `token_${userId}`,
+  expiresAt: new Date("2099-01-01T00:00:00Z"),
+  createdAt: new Date("2026-01-01T00:00:00Z"),
+  updatedAt: new Date(day),
+});
 
 describe("the Admin API", () => {
   let db: Database;
@@ -176,6 +188,22 @@ describe("the Admin API", () => {
     ).toBe(401);
   });
 
+  it("reports when an owner or admin last used the console, never a partner", async () => {
+    await seedUser(db, { id: "usr_admin", email: "admin@example.com", role: "admin" });
+    await seedUser(db, { id: "usr_partner", email: "partner@example.com", role: "partner" });
+    await db
+      .insert(sessions)
+      .values([
+        session("usr_owner", "2026-03-01T00:00:00Z"),
+        session("usr_admin", "2026-03-02T00:00:00Z"),
+        session("usr_partner", "2026-03-03T00:00:00Z"),
+      ]);
+    const instance = await body(await call("read:instance", endpoints.getInstance), instanceSchema);
+    expect(instance.last_admin_active_at).toBe("2026-03-02T00:00:00.000Z");
+    await db.delete(sessions);
+    await db.delete(users).where(inArray(users.id, ["usr_admin", "usr_partner"]));
+  });
+
   it("describes the instance and its programs in snake_case", async () => {
     const instance = await body(await call("read:instance", endpoints.getInstance), instanceSchema);
     expect(instance.product).toEqual({
@@ -185,6 +213,7 @@ describe("the Admin API", () => {
       about: null,
     });
     expect(instance.partner_agreement).toBeNull();
+    expect(instance.last_admin_active_at).toBeNull();
 
     await db.update(programs).set({ listed: true }).where(eq(programs.id, programId));
     const list = await body(await call("read:programs", endpoints.listPrograms), programListSchema);

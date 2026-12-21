@@ -55,6 +55,11 @@ export const instanceSchema = z
     }),
     /** Applications must carry this version as accepted_terms_version. */
     partner_agreement: z.object({ version: z.string(), text: z.string() }).nullable(),
+    /**
+     * When the owner or an admin last used the console, to within a day. Null once their sessions
+     * have ended (signed out, or unused for a week).
+     */
+    last_admin_active_at: isoTime.nullable(),
   })
   .meta({ id: "Instance" });
 
