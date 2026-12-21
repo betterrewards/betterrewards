@@ -32,7 +32,7 @@ if ! stack_own_tunnel; then
     --url "http://localhost:$STACK_APP_PORT" >/dev/null
   for _ in $(seq 1 15); do
     logs=$(docker logs "$TUNNEL" 2>&1 || true)
-    tunnel_url=$(printf '%s\n' "$logs" | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | head -1 || true)
+    tunnel_url=$(printf '%s\n' "$logs" | grep -oE 'https://[a-z0-9.-]+\.trycloudflare\.com' | head -1 || true)
     [ -n "$tunnel_url" ] && break
     printf '%s\n' "$logs" | grep -qiE "failed to|429|too many requests" && break
     sleep 1

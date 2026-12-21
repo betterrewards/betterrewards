@@ -90,6 +90,21 @@ async function fillCard(page: Page) {
   if ((await cvcOnPage.count().catch(() => 0)) > 0) await cvcOnPage.first().fill("123");
 }
 
+/**
+ * Chooses `option` in the menu still showing its `label`, if there is one. Polar recalculates tax
+ * while the form is filled, which can close an open menu: try again.
+ */
+async function chooseOption(page: Page, label: string, option: string): Promise<void> {
+  const unset = page.getByRole("combobox").filter({ hasText: new RegExp(`^${label}$`) });
+  await expect(async () => {
+    if ((await unset.count()) === 0) return;
+    await unset.first().click({ timeout: 2_000 });
+    await page.keyboard.type(option);
+    await page.getByRole("option", { name: option, exact: true }).first().click({ timeout: 2_000 });
+    await expect(unset).toHaveCount(0, { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
 /** Pays the hosted checkout open in `page` (after opening `url`, when given). */
 async function payCheckout(page: Page, url?: string, buyer = `${RUN}-buyer@mailinator.com`) {
   if (url) await page.goto(url);
@@ -102,16 +117,10 @@ async function payCheckout(page: Page, url?: string, buyer = `${RUN}-buyer@maili
   const name = page.locator('input[name="name"], input[name="customer_name"]');
   if ((await name.count().catch(() => 0)) > 0) await name.first().fill("Polar Buyer");
   // The billing country is required (a session can prefill it; a Checkout Link cannot).
-  const country = page.getByRole("combobox").filter({ hasText: /^Country$/ });
-  if ((await country.count().catch(() => 0)) > 0) {
-    await country.first().click();
-    await page.keyboard.type("United States");
-    await page
-      .getByRole("option", { name: /^United States$/ })
-      .first()
-      .click();
-  }
+  await chooseOption(page, "Country", "United States");
   // A US address also needs the street, postal code, city and state.
+  const street = page.getByPlaceholder("Street address", { exact: true });
+  await street.waitFor({ timeout: 3_000 }).catch(() => undefined);
   for (const [placeholder, value] of [
     ["Street address", "1 Main St"],
     ["Postal code", "10001"],
@@ -122,15 +131,7 @@ async function payCheckout(page: Page, url?: string, buyer = `${RUN}-buyer@maili
       await input.first().fill(value);
     }
   }
-  const state = page.getByRole("combobox").filter({ hasText: /^State$/ });
-  if ((await state.count().catch(() => 0)) > 0) {
-    await state.first().click();
-    await page.keyboard.type("New York");
-    await page
-      .getByRole("option", { name: /^New York$/ })
-      .first()
-      .click();
-  }
+  await chooseOption(page, "State", "New York");
 
   for (let step = 0; step < 6; step += 1) {
     await fillCard(page).catch(() => {});

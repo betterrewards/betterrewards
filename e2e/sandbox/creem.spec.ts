@@ -1,4 +1,4 @@
-import type { Frame, Page } from "@playwright/test";
+import type { Frame, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { commissionEntries, referrals } from "../../apps/app/src/server/db/schema/index";
 import { expect, test } from "../fixtures";
@@ -81,6 +81,11 @@ async function frameWith(page: Page, selector: string): Promise<Frame> {
   );
 }
 
+async function chooseOption(page: Page, box: Locator, option: string): Promise<void> {
+  await box.click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
 /** Pays the hosted checkout open in `page` (after opening `checkoutUrl`, when given). */
 async function payOnHostedCheckout(
   page: Page,
@@ -95,6 +100,13 @@ async function payOnHostedCheckout(
   // Step 1: contact details, then "Continue to payment".
   await page.getByLabel("Email", { exact: true }).fill(buyer);
   await page.getByLabel("Full name", { exact: true }).fill("Test Buyer");
+  // Creem picks the country from the browser's address, and a US one also asks for the street,
+  // state, city and postal code: always choose it, so every machine fills the same form.
+  await chooseOption(page, page.getByRole("combobox").first(), "United States");
+  await page.getByPlaceholder("Address line 1", { exact: true }).fill("1 Main St");
+  await page.getByPlaceholder("City", { exact: true }).fill("New York");
+  await page.getByPlaceholder("Postal Code", { exact: true }).fill("10001");
+  await chooseOption(page, page.getByRole("combobox").filter({ hasText: /^State$/ }), "New York");
   await page.getByRole("button", { name: "Continue to payment" }).click();
   // Step 2: the card fields live in the card processor's iframe; Creem's successful test card.
   const frame = await frameWith(page, 'input[autocomplete="cc-number"]');
@@ -230,11 +242,17 @@ test("Creem: setup, hosted checkout, commission and API refund", async ({
       .toEqual([`earning ${commission} pending`]);
     await visitorContext.close();
   } finally {
+    // Soft checks: what a run leaves behind in the account is reported, without hiding the
+    // failure that ended the test.
     if (endpointId) {
-      await creemApi("DELETE", `/webhooks/${endpointId}`).catch(() => undefined);
+      const left = await creemApi("DELETE", `/webhooks/${endpointId}`).then(() => "", String);
+      expect.soft(left, "the webhook endpoint is deleted").toBe("");
     }
     if (productId) {
-      await creemApi("POST", `/products/${productId}/archive`).catch(() => undefined);
+      const status = await creemApi("PATCH", `/products/${productId}`, {
+        status: "archived",
+      }).then((product) => text(asRecord(product).status), String);
+      expect.soft(status, "the test product is archived").toBe("archived");
     }
   }
 });

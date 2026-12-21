@@ -9,7 +9,7 @@ name: Stripe end-to-end
 #   refunds) and records a replay fixture.
 # The full lifecycle is also replayed hermetically on every PR in CI
 # (apps/app/test/fixtures/recorded/stripe-lifecycle.json.gz). Needs STRIPE_TEST_API_KEY; without
-# it the job is skipped with a notice.
+# it the job fails.
 
 on:
   workflow_dispatch:
@@ -43,20 +43,15 @@ jobs:
       STRIPE_API_KEY: ${{ secrets.STRIPE_TEST_API_KEY }}
     steps:
       - name: Check for the Stripe test key
-        id: key
         run: |
           if [ -z "$STRIPE_API_KEY" ]; then
-            echo "::notice::STRIPE_TEST_API_KEY is not set; skipping the Stripe end-to-end run."
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "::error::STRIPE_TEST_API_KEY is not set, so nothing was tested."
+            exit 1
           fi
       - uses: actions/checkout@v4
-        if: steps.key.outputs.present == 'true'
         with:
           fetch-depth: 0
       - id: gate
-        if: steps.key.outputs.present == 'true'
         uses: ./.github/actions/daily-gate
         with:
           workflow: e2e-stripe.yml

@@ -3,8 +3,8 @@ name: Creem end-to-end
 # The Creem money path (e2e/sandbox/creem.spec.ts) and the sandbox API checks
 # (e2e/api/creem.sandbox.test.ts): setup validates a test-mode key, creates a webhook endpoint
 # through the API, imports the catalog, a hosted-checkout purchase earns and an API refund
-# reverses the commission. Needs CREEM_SANDBOX_API_KEY; without it the job is skipped with a
-# notice. Weekly and on demand; not the PR gate.
+# reverses the commission. Needs CREEM_SANDBOX_API_KEY; without it the job fails.
+# Weekly and on demand; not the PR gate.
 
 on:
   workflow_dispatch:
@@ -28,35 +28,25 @@ jobs:
       CREEM_SANDBOX_API_KEY: ${{ secrets.CREEM_SANDBOX_API_KEY }}
     steps:
       - name: Check for the Creem test key
-        id: key
         run: |
           if [ -z "$CREEM_SANDBOX_API_KEY" ]; then
-            echo "::notice::CREEM_SANDBOX_API_KEY is not set; skipping the Creem end-to-end run."
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "::error::CREEM_SANDBOX_API_KEY is not set, so nothing was tested."
+            exit 1
           fi
       - uses: actions/checkout@v4
-        if: steps.key.outputs.present == 'true'
       - uses: pnpm/action-setup@v4
-        if: steps.key.outputs.present == 'true'
       - uses: actions/setup-node@v4
-        if: steps.key.outputs.present == 'true'
         with:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-        if: steps.key.outputs.present == 'true'
       - uses: ./.github/actions/setup-playwright
-        if: steps.key.outputs.present == 'true'
       - name: Creem sandbox API checks
-        if: steps.key.outputs.present == 'true'
         run: pnpm test:sandbox creem
       - name: Creem end-to-end
-        if: steps.key.outputs.present == 'true'
         run: e2e/sandbox/creem.sh
       - name: Playwright report
-        if: steps.key.outputs.present == 'true' && failure()
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: creem-playwright-report

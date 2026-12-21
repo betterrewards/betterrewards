@@ -2,7 +2,7 @@ name: Google Play billing end-to-end
 
 # Live API regression against Google Play Developer API v3 (androidpublisher.googleapis.com).
 # Runs on demand, weekly on schedule, and daily at 16:25 UTC when Google Play plugin or billing
-# server code changed on main. Skips gracefully with a notice if secrets are unset.
+# server code changed on main. Fails if its secrets are unset.
 
 on:
   workflow_dispatch:
@@ -52,20 +52,15 @@ jobs:
       TASK: ${{ inputs.task || 'check' }}
     steps:
       - name: Check for Google Play credentials
-        id: key
         run: |
           if [ -z "$GOOGLE_PLAY_PACKAGE_NAME" ] || [ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]; then
-            echo "::notice::GOOGLE_PLAY_* secrets are not set; skipping Google Play E2E."
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "::error::A GOOGLE_PLAY_* secret is not set, so nothing was tested."
+            exit 1
           fi
       - uses: actions/checkout@v4
-        if: steps.key.outputs.present == 'true'
         with:
           fetch-depth: 0
       - id: gate
-        if: steps.key.outputs.present == 'true'
         uses: ./.github/actions/daily-gate
         with:
           workflow: e2e-google-play.yml

@@ -69,4 +69,4 @@ and deletes the endpoint and imports products/prices).
 ## CI
 
 `.github/workflows/e2e-creem.yml` runs the sandbox API checks and this lifecycle on demand and
-weekly, and skips with a notice when `CREEM_SANDBOX_API_KEY` is missing.
+weekly, and fails when the `CREEM_SANDBOX_API_KEY` secret is missing.

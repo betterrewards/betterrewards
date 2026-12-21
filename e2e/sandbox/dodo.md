@@ -64,9 +64,10 @@ discount, and creating/reading/deleting a webhook endpoint (cleaned up). It skip
 
 ## CI
 
-`.github/workflows/e2e-dodo.yml` runs it on demand (Actions → Dodo Payments end-to-end → Run
+`.github/workflows/e2e-dodo.yml` runs it and the sandbox API
+checks (`pnpm test:sandbox dodo`) on demand (Actions → Dodo Payments end-to-end → Run
 workflow), weekly on schedule (Monday 04:00 UTC), and daily when Dodo-related paths changed on
-`main`. It reads `DODO_TEST_API_KEY` from secrets and skips with a notice when it is missing.
+`main`. It reads `DODO_TEST_API_KEY` from secrets and fails when it is missing.
 
 ## Replay fixtures
 

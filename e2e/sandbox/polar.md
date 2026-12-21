@@ -63,5 +63,5 @@ were not changed here.
 
 `.github/workflows/e2e-polar.yml` runs `pnpm test:sandbox polar` and `e2e/sandbox/polar.sh` on
 demand, weekly on schedule and daily when Polar paths change on `main`. It reads
-`POLAR_SANDBOX_ACCESS_TOKEN` and `POLAR_SANDBOX_PRODUCT_ID` from repository secrets and skips
-with a notice when either is missing.
+`POLAR_SANDBOX_ACCESS_TOKEN` and `POLAR_SANDBOX_PRODUCT_ID` from repository secrets and fails
+when either is missing.

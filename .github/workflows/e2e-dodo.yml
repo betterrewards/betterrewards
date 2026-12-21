@@ -2,8 +2,8 @@ name: Dodo Payments end-to-end
 
 # The Dodo Payments test-mode money path (e2e/sandbox/dodo.spec.ts): connect through setup,
 # real hosted checkout with Dodo's test card, real webhooks through a Cloudflare quick tunnel,
-# pending commission, API refund and reversal. Needs DODO_TEST_API_KEY; without it the job is
-# skipped with a notice. Runs weekly, daily when Dodo paths changed on main, and on demand.
+# pending commission, API refund and reversal. Needs DODO_TEST_API_KEY; without it the job
+# fails. Also runs the sandbox client checks (e2e/api/dodo.sandbox.test.ts). Runs weekly, daily when Dodo paths changed on main, and on demand.
 on:
   workflow_dispatch:
   schedule:
@@ -28,20 +28,15 @@ jobs:
       DODO_TEST_API_KEY: ${{ secrets.DODO_TEST_API_KEY }}
     steps:
       - name: Check for the Dodo test key
-        id: key
         run: |
           if [ -z "$DODO_TEST_API_KEY" ]; then
-            echo "::notice::DODO_TEST_API_KEY is not set; skipping the Dodo Payments end-to-end run."
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "::error::DODO_TEST_API_KEY is not set, so nothing was tested."
+            exit 1
           fi
       - uses: actions/checkout@v4
-        if: steps.key.outputs.present == 'true'
         with:
           fetch-depth: 0
       - id: gate
-        if: steps.key.outputs.present == 'true'
         uses: ./.github/actions/daily-gate
         with:
           workflow: e2e-dodo.yml
@@ -73,6 +68,9 @@ jobs:
         if: steps.gate.outputs.should_run == 'true'
       - uses: ./.github/actions/setup-playwright
         if: steps.gate.outputs.should_run == 'true'
+      - name: Dodo Payments sandbox API checks
+        if: steps.gate.outputs.should_run == 'true'
+        run: pnpm test:sandbox dodo
       - name: Dodo Payments end-to-end
         if: steps.gate.outputs.should_run == 'true'
         run: e2e/sandbox/dodo.sh

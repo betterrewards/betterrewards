@@ -84,6 +84,6 @@ Paddle API stub or `allowApiReads` disabled; this phase does not change the reco
 
 ## CI
 
-`.github/workflows/e2e-paddle.yml` runs the automated setup/catalog checks and the sandbox API
-tests on demand and weekly on schedule; it skips with a notice when `PADDLE_SANDBOX_API_KEY` is
-missing. The checkout/refund lifecycle needs `PADDLE_SANDBOX_CLIENT_TOKEN` too.
+`.github/workflows/e2e-paddle.yml` runs this lifecycle and the sandbox API tests on demand and
+weekly on schedule; it fails when the `PADDLE_SANDBOX_API_KEY` or `PADDLE_SANDBOX_CLIENT_TOKEN`
+secret is missing.
