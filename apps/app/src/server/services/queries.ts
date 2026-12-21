@@ -450,7 +450,8 @@ export async function listEntries(
       customerId: referrals.customerKey,
       source: referrals.source,
       // A later payment of a customer who already paid once: a renewal, not a new customer.
-      renewal: sql<boolean>`exists (select 1 from commission_entries prior where prior.referral_id = ${commissionEntries.referralId} and prior.kind = 'earning' and prior.created_at < ${commissionEntries.createdAt})`,
+      // An imported customer counts as already-paid from the old platform too.
+      renewal: sql<boolean>`(exists (select 1 from commission_entries prior where prior.referral_id = ${commissionEntries.referralId} and prior.kind = 'earning' and prior.created_at < ${commissionEntries.createdAt}) or ${referrals.earnedSince} is not null)`,
     })
     .from(commissionEntries)
     .innerJoin(partners, eq(partners.id, commissionEntries.partnerId))

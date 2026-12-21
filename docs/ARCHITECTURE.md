@@ -164,6 +164,12 @@ database trigger enforces this, refuses deletes/truncation and records transitio
 
 - Earnings start pending with `available_at = created_at + hold days` (snapshotted from program or
   partner terms).
+- The duration anchor is the earlier of the referral's first recorded earning and
+  `referrals.earned_since` (core `firstEarnedAnchor`; the column is set only by the import, for
+  customers who first paid on the old platform). `planEarning`'s `firstEarnedAt`, the
+  `commission.created` event's `first_sale`, the entries list's renewal flag and the
+  first-payment commission email all read that anchor, so an imported old customer is not paid
+  as new again by a first-payment or fixed-months program.
 - Each payment earns at most once through the unique `commission_entries.payment_key` index. Stripe
   payment ids and provider-prefixed store transaction keys share this invariant.
 - A refund/dispute while pending appends a negative reversal. Stripe refunds and disputes, and
@@ -185,6 +191,35 @@ database trigger enforces this, refuses deletes/truncation and records transitio
   many partners); the public join page, the public directory and the Admin API's
   `GET /programs` keep the program's terms. A partner never sees a group: its name and id are
   absent from portal results, emails, exports and the Admin API.
+
+## Importing partners and customers
+
+`services/import.ts` brings partners and customer ownership over from another tool. It never
+writes commissions. The browser parses a file only to show its headings and guess the column
+mapping (core's `parseCsv`/`guessColumnIndex`); the server re-parses the raw CSV text,
+re-validates the mapping and the limits (2,000 rows, 1 MB), and plans every row with one pure
+`planImportRows` against a bulk-read snapshot — preview and import share it, so a row is
+whole or a row error, good rows import anyway, and codes and emails claimed earlier in the
+file are tracked. The import takes a per-program advisory lock, re-reads the state and
+re-plans inside its transaction, then writes in batches (no query per row): partners,
+overrides and referral codes with conflict read-back, one batched `partner.updated` delivery
+per changed partner (`enqueueWebhookEvents`; `partner.applied` is never sent for imports),
+and one audit record with counts only. A conflict that slips past the plan rolls the whole
+import back, and rerunning it is always safe: an existing partner keeps status, name, group,
+terms and external id and only gains missing codes, and a customer already with the same
+partner is unchanged (with another partner it is an error, never a reassignment).
+
+Customer ids become `customer_key`s through one table (`CUSTOMER_KEY_PROVIDERS`) that reuses
+each web provider plugin's own key function — only for providers connected on the instance —
+with the documented id shape checked first (`cus_…`, `ctm_…`, `cust_…`; Polar documents no
+prefix). An imported referral has `source = manual`; with a first payment date its
+`created_at` is that date (so overview, analytics, Admin API reports and portal counts place
+the customer then, not on import day) and `earned_since` carries the same instant; without a
+date both fall back to the import moment and the customer counts as new. After the commit,
+promotion codes for changed partners of discount programs are queued in portions on the
+`promotion-code` queue (the handler calls `ensurePromotionCode`; the worker runs that queue
+one job at a time, and pg-boss retries failures), and approval emails are an opt-in per
+partner. Guide: [guides/import-partners.md](guides/import-partners.md).
 
 ## Payouts
 

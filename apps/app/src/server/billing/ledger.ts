@@ -1,6 +1,7 @@
 import {
   createId,
   decideAttribution,
+  firstEarnedAnchor,
   isSelfReferral,
   type LedgerEntry,
   type NormalizedPayment,
@@ -272,12 +273,15 @@ export async function recordEarning(
     .orderBy(asc(commissionEntries.createdAt))
     .limit(1);
 
+  // An imported customer may have paid on the old platform long before this instance's first
+  // earning: the duration window (and "first sale") starts at the earlier of the two.
+  const anchor = firstEarnedAnchor(first?.createdAt, referral.earnedSince);
   const plan = planEarning({
     payment,
     partnerId: terms.partnerId,
     partnerStatus: terms.status,
     referralId: referral.id,
-    firstEarnedAt: first?.createdAt,
+    firstEarnedAt: anchor,
     program: terms.program,
     override: terms.override,
     now: input.now,
@@ -345,7 +349,7 @@ export async function recordEarning(
       partner_external_id: partner?.externalId ?? null,
       program_id: terms.programId,
       customer_id: referral.customerKey,
-      first_sale: first === undefined,
+      first_sale: anchor === undefined,
       revenue: {
         amount: plan.commissionableRevenue,
         currency: payment.currency.trim().toLowerCase(),

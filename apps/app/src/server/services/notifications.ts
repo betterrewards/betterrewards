@@ -11,6 +11,7 @@ import {
   programs,
   promotionCodes,
   referralCodes,
+  referrals,
   settings,
   users,
 } from "../db/schema/index";
@@ -347,6 +348,13 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         .from(commissionEntries)
         .where(eq(commissionEntries.id, notification.entryId));
       if (!entry || entry.kind !== "earning" || !entry.referralId) return 0;
+      // An imported customer paid on the old platform before this instance existed: this
+      // earning is not their first payment, whatever the ledger here says.
+      const [referralRow] = await deps.db
+        .select({ earnedSince: referrals.earnedSince })
+        .from(referrals)
+        .where(eq(referrals.id, entry.referralId));
+      if (referralRow?.earnedSince) return 0;
       // Only the first payment of a customer: renewals would flood the inbox.
       const [first] = await deps.db
         .select({ id: commissionEntries.id })

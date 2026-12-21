@@ -31,6 +31,8 @@ export const QUEUES = {
   storeOfferSync: "store-offer-sync",
   /** Send one notification email. data: services/notifications Notification */
   notification: "notification",
+  /** Create imported partners' promotion codes in the payment provider. data: { partnerIds } */
+  promotionCode: "promotion-code",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
@@ -100,4 +102,24 @@ export async function ensureQueues(boss: PgBoss): Promise<void> {
 /** Minimal sending interface used by request handlers (a fake in tests). */
 export type JobSender = {
   send(name: QueueName, data: object, options?: { singletonKey?: string }): Promise<unknown>;
+  /** Many jobs in one statement; see `sendJobs`. */
+  sendMany?(name: QueueName, jobs: readonly QueuedJob[]): Promise<unknown>;
 };
+
+export type QueuedJob = { data: object; singletonKey?: string };
+
+/** Sends many jobs at once where the sender can: on serverless each `send` opens its own pg-boss. */
+export async function sendJobs(
+  sender: JobSender,
+  name: QueueName,
+  jobs: readonly QueuedJob[],
+): Promise<void> {
+  if (jobs.length === 0) return;
+  if (sender.sendMany) {
+    await sender.sendMany(name, jobs);
+    return;
+  }
+  for (const { data, singletonKey } of jobs) {
+    await sender.send(name, data, singletonKey ? { singletonKey } : undefined);
+  }
+}

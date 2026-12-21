@@ -14,10 +14,13 @@ import { adminHome } from "../services/admin-home";
 import { listAuditEvents, listConversions } from "../services/insights";
 import {
   promotionCodeIssuer,
+  readBillingConnections,
   resolveStoreApis,
   storeAppIdentifiers,
   storeConnections,
 } from "../billing/connectors";
+import { resolveProviderEnv } from "../provider-env";
+import { billingProviderInfo } from "../../lib/billing-providers";
 import { appLinkSettingsOf, saveAppLinkSettings } from "../services/app-links";
 import { syncAppStoreListing } from "../services/store-info";
 import { readSettings } from "../services/settings";
@@ -74,6 +77,13 @@ import {
   movePartnersToGroup,
   updatePartnerGroup,
 } from "../services/partner-groups";
+import {
+  IMPORT_CUSTOMER_PROVIDERS,
+  importCsv,
+  previewImport,
+  type ImportCustomerProvider,
+} from "../services/import";
+import { legacyParamError } from "../../lib/links";
 import { programTermsFromRow } from "../services/terms";
 import {
   createPayoutBatch,
@@ -450,6 +460,139 @@ export const createPromotionCodeFn = createServerFn({ method: "POST" })
       );
     }
     return result;
+  });
+
+// --- Importing partners and customers ----------------------------------------------------------
+
+const importInputSchema = z.object({
+  kind: z.enum(["partners", "customers"]),
+  programId: z.string().min(1).max(64),
+  provider: z.string().max(32).nullable().optional(),
+  // The service refuses more than 1 MB with a clear message; this only stops absurd bodies.
+  csvText: z.string().max(10_000_000),
+  mapping: z.record(z.string().max(40), z.string().max(200).nullable()),
+});
+
+function importProvider(value: string | null | undefined): ImportCustomerProvider | null {
+  for (const provider of IMPORT_CUSTOMER_PROVIDERS) {
+    if (provider === value) return provider;
+  }
+  return null;
+}
+
+/** The customer-importable providers connected on this instance (saved and switched on). */
+async function connectedCustomerProviders(
+  ctx: ReturnType<typeof getContext>,
+): Promise<ImportCustomerProvider[]> {
+  const connections = await readBillingConnections(
+    ctx.db,
+    resolveProviderEnv(ctx.env.AUTH_SECRET, ctx.env),
+  );
+  return IMPORT_CUSTOMER_PROVIDERS.filter((provider) => connections[provider].connected);
+}
+
+export const getImportDataFn = createServerFn({ method: "GET" }).handler(async () => {
+  const viewer = await requireStaff();
+  const ctx = getContext();
+  const [programRows, providers] = await Promise.all([
+    listPrograms(ctx.db),
+    connectedCustomerProviders(ctx),
+  ]);
+  return {
+    viewerRole: viewer.role,
+    programs: programRows.map((program) => ({
+      id: program.id,
+      name: program.name,
+      status: program.status,
+    })),
+    customerProviders: providers.map((provider) => ({
+      id: provider,
+      label: billingProviderInfo(provider).label,
+    })),
+  };
+});
+
+/** The preview step: the server parses and plans the file; the browser's guesses are not trusted. */
+export const previewImportFn = createServerFn({ method: "POST" })
+  .validator(importInputSchema)
+  .handler(async ({ data }) => {
+    await requireStaff();
+    const ctx = getContext();
+    const preview = await previewImport(ctx.db, {
+      kind: data.kind,
+      programId: data.programId,
+      provider: importProvider(data.provider),
+      csvText: data.csvText,
+      mapping: data.mapping,
+      connectedProviders: await connectedCustomerProviders(ctx),
+    });
+    return {
+      counts: preview.counts,
+      rows: preview.rows,
+      errors: preview.errors,
+      headers: preview.headers,
+    };
+  });
+
+export const importCsvFn = createServerFn({ method: "POST" })
+  .validator(
+    importInputSchema.extend({
+      sendApprovalEmails: z.boolean().default(false),
+      legacyParam: z.string().trim().max(32).nullable().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    const ctx = getContext();
+    const legacyParam = data.legacyParam?.trim().toLowerCase() || null;
+    if (legacyParam) {
+      // Adding a legacy link parameter is an owner setting (as on the install page).
+      if (user.role !== "owner") {
+        throw new ServiceError("owner_only", "Only the owner can add a legacy link parameter", 403);
+      }
+      const { legacyParams } = await getLinkSettings(ctx.db);
+      const paramError = legacyParamError(legacyParam, legacyParams);
+      if (paramError && paramError !== "duplicate") {
+        throw new ServiceError(
+          `param_${paramError}`,
+          paramError === "too_many"
+            ? "At most 5 extra parameters"
+            : paramError === "reserved"
+              ? `"${legacyParam}" is reserved`
+              : `"${legacyParam}": use lowercase letters, digits, - and _`,
+          400,
+        );
+      }
+    }
+    const result = await importCsv(
+      ctx.db,
+      {
+        jobs: ctx.jobs,
+        promotions: await promotionCodeIssuer(ctx),
+        actorUserId: user.id,
+        sendApprovalEmails: data.sendApprovalEmails,
+      },
+      {
+        kind: data.kind,
+        programId: data.programId,
+        provider: importProvider(data.provider),
+        csvText: data.csvText,
+        mapping: data.mapping,
+        connectedProviders: await connectedCustomerProviders(ctx),
+      },
+    );
+    if (legacyParam) {
+      await addLegacyParams(ctx.db, { params: [legacyParam], actorUserId: user.id });
+    }
+    if (result.kind === "partners" && result.changedPartnerIds.length > 0) {
+      await deliverWebhooksSoon(ctx.db, ctx.jobs);
+    }
+    return {
+      counts: result.counts,
+      rows: result.rows,
+      errors: result.errors,
+      headers: result.headers,
+    };
   });
 
 // --- Programs ----------------------------------------------------------------------------------

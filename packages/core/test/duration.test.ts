@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addUtcMonths, evaluateCommissionDuration } from "../src/index";
+import { addUtcMonths, evaluateCommissionDuration, firstEarnedAnchor } from "../src/index";
 
 const firstEarnedAt = new Date("2026-01-31T10:00:00.000Z");
 
@@ -53,6 +53,50 @@ describe("evaluateCommissionDuration", () => {
         asOf: new Date("2026-02-28T10:00:00.000Z"),
       }),
     ).toEqual({ commissionable: false, reason: "fixed_duration_elapsed" });
+  });
+});
+
+describe("firstEarnedAnchor", () => {
+  const earnedSince = new Date("2025-06-15T00:00:00.000Z");
+
+  it("is undefined when the customer is new everywhere", () => {
+    expect(firstEarnedAnchor(undefined, undefined)).toBeUndefined();
+    expect(firstEarnedAnchor(null, null)).toBeUndefined();
+  });
+
+  it("uses whichever source knows the earlier payment", () => {
+    expect(firstEarnedAnchor(firstEarnedAt, earnedSince)).toEqual(earnedSince);
+    expect(firstEarnedAnchor(earnedSince, firstEarnedAt)).toEqual(earnedSince);
+    expect(firstEarnedAnchor(firstEarnedAt, null)).toEqual(firstEarnedAt);
+    expect(firstEarnedAnchor(undefined, earnedSince)).toEqual(earnedSince);
+  });
+
+  it("an imported customer's window is measured from the old platform's first payment", () => {
+    const anchor = firstEarnedAnchor(undefined, earnedSince);
+    // fixed_months 12: a payment 11 months after the imported first payment still earns,
+    // one 13 months after does not.
+    expect(
+      evaluateCommissionDuration({
+        duration: { kind: "fixed_months", months: 12 },
+        firstEarnedAt: anchor,
+        asOf: new Date("2026-05-15T00:00:00.000Z"),
+      }),
+    ).toEqual({ commissionable: true });
+    expect(
+      evaluateCommissionDuration({
+        duration: { kind: "fixed_months", months: 12 },
+        firstEarnedAt: anchor,
+        asOf: new Date("2026-07-15T00:00:00.000Z"),
+      }),
+    ).toEqual({ commissionable: false, reason: "fixed_duration_elapsed" });
+    // And a first_payment-only program never pays an imported old customer again.
+    expect(
+      evaluateCommissionDuration({
+        duration: { kind: "first_payment" },
+        firstEarnedAt: anchor,
+        asOf: new Date("2026-05-15T00:00:00.000Z"),
+      }),
+    ).toEqual({ commissionable: false, reason: "first_payment_only" });
   });
 });
 

@@ -1,0 +1,1 @@
+ALTER TABLE "referrals" ADD COLUMN "earned_since" timestamp with time zone;

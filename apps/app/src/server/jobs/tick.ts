@@ -41,6 +41,7 @@ export const TICK_QUEUE_ORDER: readonly QueueName[] = [
   QUEUES.stripeEvent,
   QUEUES.notification,
   QUEUES.webhookDelivery,
+  QUEUES.promotionCode,
   QUEUES.approveDue,
   QUEUES.payoutSchedule,
   QUEUES.payoutBatch,

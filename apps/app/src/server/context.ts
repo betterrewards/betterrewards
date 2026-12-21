@@ -41,6 +41,9 @@ function createJobSender(connectionString: string): JobSender {
       if (!Object.values(QUEUES).includes(name)) throw new Error(`Unknown queue ${name}`);
       return (await boss()).send(name, data, options);
     },
+    async sendMany(name, jobs) {
+      return (await boss()).insert(name, [...jobs]);
+    },
   };
 }
 
@@ -55,6 +58,11 @@ function createServerlessJobSender(connectionString: string): JobSender {
       const id = await withBoss(connectionString, (boss) => boss.send(name, data, options ?? {}));
       noteQueuedJob(name);
       return id;
+    },
+    async sendMany(name, jobs) {
+      const ids = await withBoss(connectionString, (boss) => boss.insert(name, [...jobs]));
+      noteQueuedJob(name);
+      return ids;
     },
   };
 }

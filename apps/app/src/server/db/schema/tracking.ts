@@ -71,6 +71,12 @@ export const referrals = pgTable(
     nextSyncAt: timestamptz("next_sync_at"),
     /** Root referral id along plan upgrade/downgrade chains (e.g. Google Play linkedPurchaseToken). */
     rootReferralId: text("root_referral_id").references((): AnyPgColumn => referrals.id),
+    /**
+     * When an imported customer first paid on the old platform. The duration anchor (first
+     * payment / fixed months) starts here when it is earlier than this instance's first
+     * recorded earning, so an old customer is not paid as new again.
+     */
+    earnedSince: timestamptz("earned_since"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

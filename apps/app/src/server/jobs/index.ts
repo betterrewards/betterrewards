@@ -15,6 +15,7 @@ import {
 } from "../billing/connectors";
 import type { BillingJobDeps } from "../billing/connector";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
+import { ensurePromotionCode } from "../services/partners";
 import { syncSubmittedPayouts } from "../payout-providers/service";
 import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
 import { deliverDueWebhooks, pruneFinishedWebhookDeliveries } from "../services/webhooks";
@@ -191,6 +192,36 @@ export async function runStoreOfferSyncJob(deps: JobDeps, data: unknown) {
   return { offers: results.length, failed: results.filter((r) => r.status === "failed").length };
 }
 
+/**
+ * Creates the promotion codes of freshly imported partners in the payment provider, one partner
+ * at a time (a provider rate limit is no place for concurrency; the worker also runs this queue
+ * one job at a time). A failure fails the job and pg-boss retries it; creating a code that
+ * already exists is a no-op, so a retry is safe. Data: { partnerIds: string[] } (or one
+ * { partnerId }).
+ */
+export async function runPromotionCodeJob(deps: JobDeps, data: unknown) {
+  const partnerIds = promotionCodePartnerIds(data);
+  const promotions = await promotionCodes(deps);
+  if (!promotions) return { skipped: true, reason: "no_promotion_code_issuer" };
+  let codes = 0;
+  for (const partnerId of partnerIds) {
+    if (await ensurePromotionCode(deps.db, promotions, partnerId, deps.now())) codes++;
+  }
+  return { codes };
+}
+
+function promotionCodePartnerIds(data: unknown): string[] {
+  if (typeof data !== "object" || data === null) {
+    throw new Error("promotion-code job without a partnerId");
+  }
+  const { partnerId, partnerIds } = data as { partnerId?: unknown; partnerIds?: unknown };
+  if (Array.isArray(partnerIds)) {
+    return partnerIds.filter((id): id is string => typeof id === "string" && id.length > 0);
+  }
+  if (typeof partnerId === "string" && partnerId.length > 0) return [partnerId];
+  throw new Error("promotion-code job without a partnerId");
+}
+
 /** Sends one queued notification email. */
 export async function runNotificationJob(deps: JobDeps, data: unknown) {
   if (!deps.mailer || !deps.appUrl) {
@@ -227,6 +258,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [QUEUES.programSweep]: () => runProgramSweepJob(deps),
     [QUEUES.storeOfferSync]: (data) => runStoreOfferSyncJob(deps, data),
     [QUEUES.notification]: (data) => runNotificationJob(deps, data),
+    [QUEUES.promotionCode]: (data) => runPromotionCodeJob(deps, data),
   };
 }
 

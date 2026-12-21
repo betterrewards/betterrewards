@@ -308,6 +308,8 @@ describe("worker jobs", () => {
     expect(ids).not.toContain("whd_old_failed");
     expect(ids).toContain("whd_old_pending");
     expect(ids).toContain("whd_recent");
+    // The other tests of this file count deliveries, in any order.
+    await db.delete(webhookDeliveries).where(eq(webhookDeliveries.eventType, "commission.created"));
   });
 
   it("maintenance deletes expired sessions and keeps live ones", async () => {

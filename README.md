@@ -192,6 +192,7 @@ the commit it pins.
 | [Deploy on Vercel](docs/guides/deploy-vercel.md) | the button, or by hand; what Hobby and Pro change |
 | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) | the button, or by hand; Hyperdrive and Email Service |
 | [Admin API](docs/guides/admin-api.md) | tokens, the `/api/v1` endpoints, change webhooks, partner applications, OIDC sign-in |
+| [Importing partners](docs/guides/import-partners.md) | bringing partners, their codes and their existing customers over from another tool |
 | [Architecture](docs/ARCHITECTURE.md) | how the pieces fit, and [the decisions behind them](docs/decisions/README.md) |
 
 ## Development

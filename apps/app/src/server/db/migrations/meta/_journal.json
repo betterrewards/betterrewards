@@ -330,6 +330,13 @@
       "when": 1798763322061,
       "tag": "0046_partner_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798849722061,
+      "tag": "0047_referral_earned_since",
+      "breakpoints": true
     }
   ]
 }

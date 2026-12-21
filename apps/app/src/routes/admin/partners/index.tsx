@@ -160,6 +160,9 @@ function PartnersPage() {
         title={t("title")}
         actions={
           <>
+            <Button asChild variant="outline" disabled={activePrograms.length === 0}>
+              <Link to="/admin/partners/import">{t("import")}</Link>
+            </Button>
             <Button
               variant="outline"
               onClick={() => {

@@ -249,6 +249,19 @@ export async function enqueueWebhookEvent(
   db: Executor,
   input: EnqueueWebhookEventInput,
 ): Promise<number> {
+  return enqueueWebhookEvents(db, [input]);
+}
+
+/**
+ * The same for many events at once (a partner import queues one `partner.updated` per partner):
+ * the endpoints are read once and every delivery is inserted in batches, instead of one query
+ * per partner. Each event keeps its own id, as if enqueued on its own. Returns deliveries queued.
+ */
+export async function enqueueWebhookEvents(
+  db: Executor,
+  inputs: readonly EnqueueWebhookEventInput[],
+): Promise<number> {
+  if (inputs.length === 0) return 0;
   // Locked against deletion until the caller commits: an endpoint deleted between this read and
   // the insert below would fail the foreign key and roll back the sale it announces.
   const endpoints = await db
@@ -256,26 +269,35 @@ export async function enqueueWebhookEvent(
     .from(webhookEndpoints)
     .where(eq(webhookEndpoints.enabled, true))
     .for("key share");
-  const targets = endpoints.filter((endpoint) => endpointMatches(endpoint, input.type));
-  if (targets.length === 0) return 0;
-  const eventId = createId("evt");
-  const payload = {
-    id: eventId,
-    type: input.type,
-    created: Math.floor(input.now.getTime() / 1000),
-    data: input.data,
-  };
-  await db.insert(webhookDeliveries).values(
-    targets.map((endpoint) => ({
-      id: createId("whd"),
-      endpointId: endpoint.id,
-      eventId,
-      eventType: input.type,
-      payload,
-      nextAttemptAt: input.now,
-    })),
-  );
-  return targets.length;
+  const deliveries: (typeof webhookDeliveries.$inferInsert)[][] = [[]];
+  let queued = 0;
+  for (const input of inputs) {
+    const targets = endpoints.filter((endpoint) => endpointMatches(endpoint, input.type));
+    if (targets.length === 0) continue;
+    const eventId = createId("evt");
+    const payload = {
+      id: eventId,
+      type: input.type,
+      created: Math.floor(input.now.getTime() / 1000),
+      data: input.data,
+    };
+    for (const endpoint of targets) {
+      deliveries[deliveries.length - 1]?.push({
+        id: createId("whd"),
+        endpointId: endpoint.id,
+        eventId,
+        eventType: input.type,
+        payload,
+        nextAttemptAt: input.now,
+      });
+      queued++;
+      if ((deliveries[deliveries.length - 1]?.length ?? 0) >= 1000) deliveries.push([]);
+    }
+  }
+  for (const batch of deliveries) {
+    if (batch.length > 0) await db.insert(webhookDeliveries).values(batch);
+  }
+  return queued;
 }
 
 /**
