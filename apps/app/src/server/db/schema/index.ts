@@ -6,6 +6,7 @@ export * from "./partners";
 export * from "./payouts";
 export * from "./programs";
 export * from "./providers";
+export * from "./risk";
 export * from "./system";
 export * from "./tracking";
 export * from "./store";

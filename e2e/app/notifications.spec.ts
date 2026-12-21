@@ -34,7 +34,7 @@ test("the owner adds destinations, sees chat URLs only masked, and can delete on
     .fill("https://hooks.slack.com/services/T00000000/B00000000/secretsegmentvalue");
   await owner.getByRole("button", { name: "Create", exact: true }).click();
   await expect(owner.getByText("https://hooks.slack.com/services/•••")).toBeVisible();
-  await expect(owner.locator("p", { hasText: "All sale and payout events" })).toBeVisible();
+  await expect(owner.locator("p", { hasText: "All events a channel can receive" })).toBeVisible();
   await expect(owner.getByText(/secretsegmentvalue/)).toHaveCount(0);
   await expect(
     owner.getByText("Nothing sent yet. Use Send test on a destination to try it."),

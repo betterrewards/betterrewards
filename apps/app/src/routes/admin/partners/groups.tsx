@@ -262,7 +262,7 @@ function GroupsPage() {
   return (
     <>
       <PageHeader title={t("groupsTitle")} />
-      <AdminPartnerTabs />
+      <AdminPartnerTabs openRiskCount={data.openRiskHints} />
       <div className="mb-4">
         <CreateGroupForm programs={data.programs} />
       </div>

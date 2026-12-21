@@ -399,7 +399,7 @@ function ImportPage() {
   return (
     <>
       <PageHeader title={t("importTitle")} />
-      <AdminPartnerTabs />
+      <AdminPartnerTabs openRiskCount={data.openRiskHints} />
       <p className="mb-4 max-w-2xl text-sm text-muted-foreground">{t("importIntro")}</p>
 
       <div className="grid grid-cols-1 gap-4">

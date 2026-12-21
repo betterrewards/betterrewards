@@ -88,6 +88,7 @@ x-app-env: &app-env
   GOOGLE_PLAY_SYNC_CRON: ${GOOGLE_PLAY_SYNC_CRON:-0 */12 * * *}
   EXCHANGE_RATES_CRON: ${EXCHANGE_RATES_CRON:-0 18 * * *}
   STORE_INFO_SYNC_CRON: ${STORE_INFO_SYNC_CRON:-0 6 * * *}
+  RISK_SWEEP_CRON: ${RISK_SWEEP_CRON:-0 */6 * * *}
 
 services:
   postgres:

@@ -46,7 +46,7 @@ describe("chat events", () => {
     expect(isChatEventType("instance.updated")).toBe(false);
     expect(isChatEventType("program.updated")).toBe(false);
     expect(isChatEventType("partner.updated")).toBe(false);
-    expect(isChatEventType("partner.flagged")).toBe(false);
+    expect(isChatEventType("partner.flagged")).toBe(true);
   });
 });
 

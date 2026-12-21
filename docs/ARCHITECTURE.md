@@ -266,6 +266,44 @@ non-departed members, below the program's notes (`promoNotes`, now labelled
 Admin API gains no materials endpoints and email does not change.
 Guide: [guides/tracking-and-domains.md](guides/tracking-and-domains.md).
 
+## Risk hints
+
+`services/risk.ts` computes hints a person looks at before approving or paying; nothing is blocked,
+withheld or suspended automatically, and partners never see a hint (the portal and the Admin API
+results are unchanged). The `risk-sweep` job runs every 6 hours (`RISK_SWEEP_CRON`) and on demand
+from Partners → Risk hints, under an advisory lock so two sweeps never overlap; pending partners
+are checked, rejected and departed ones are not. Each hint is one `risk_flags` row, unique per
+partner, kind and subject (the other account for a shared payout, the matched domain for a one-time
+email, the UTC month for the monthly two), with typed evidence parsed by zod when read.
+
+- **Shared payout details** compare accounts, in memory: the bulk reader in `services/payees.ts`
+  decrypts in portions and hands out only core's comparison keys (`packages/core/src/rules/risk.ts`
+  — PayPal email or payer id, Wise email, bank account with its bank/routing code, Alipay id;
+  `other` and free text never compare). No fingerprint is stored, so a key rotation changes
+  nothing; when details cannot be decrypted the account counts as unknown and its hints stay.
+  Evidence lists the other account's partner ids only — payout details never reach flags, events,
+  audit records or logs. Deleting an account deletes its hints and hints naming it.
+- **One-time email domains** check the partner and account addresses against a vendored CC0 list
+  (`services/data/disposable-domains.txt`, refreshed by `pnpm --filter @betterrewards/app
+  refresh-disposable-domains`), loaded lazily inside the sweep only, never in a page bundle.
+- **Paid-search clicks** are counted in SQL by partner and UTC month over the last two months
+  (non-bot clicks whose recorded landing URL carries `gclid`/`gbraid`/`wbraid`/`msclkid` or a paid
+  `utm_medium`; `fbclid` is ignored). Short-link clicks copy only those parameters from the request
+  into the recorded landing URL — the redirect itself is unchanged and a custom short link on the
+  owner's own site may drop them. Evidence is the month, the count, the parameters seen and one
+  landing page without its query string.
+- **Blocked self-referrals** count the ledger's `referral.self_blocked` audit records by month.
+
+Dismissed and confirmed hints keep their status across sweeps (only evidence and last-seen move);
+a cleared hint found again reopens. Open shared-payout and disposable-email hints no longer found
+clear themselves; monthly hints never auto-clear. Dismissing stores an optional staff note on the
+flag (never in audit); confirming suspends through `setPartnerStatus` and changes the flag in that same
+transaction. Open hints of partners who left or were rejected close at the next sweep, and an account
+sharing its payout destination with many others gets at most five hints for it. New and reopened hints emit `partner.flagged` (ids and kind only) in the
+sweep's transaction; chat destinations get one summary message when a sweep finds more than five.
+The risk page, the partner page's open-hint card and a warning label on payable payout rows are
+the surfaces; all are staff-only. Guide: [guides/risk-hints.md](guides/risk-hints.md).
+
 ## Payouts
 
 `createPayoutBatch` groups approved entries not already in a live payout, per partner and currency,
@@ -315,7 +353,7 @@ emits nothing).
 `webhook_endpoints.kind` is `webhook`, `slack` or `discord`, on the same delivery pipeline. A
 chat URL is a credential: it is sealed with `sealSecret` (own purpose, `PREVIOUS_AUTH_SECRET`
 still opens it) and only a masked form is stored in `url`. Chat destinations receive only the
-people-readable events (`commission.*`, `partner.applied`, `payout.confirmed`); `*.updated` never
+people-readable events (`commission.*`, `partner.applied`, `partner.flagged`, `payout.confirmed`); `*.updated` never
 goes to chat. At send time `deliverDueWebhooks` looks names up by the payload's ids, renders a
 pure function (`server/services/chat-messages.ts`: escaping, platform length limits, the owner's
 locale, an admin link) and POSTs `{ text }` to Slack or `{ content, allowed_mentions: { parse: [] } }`

@@ -24,6 +24,8 @@ import type { CapabilitiesEnv } from "../services/instance-info";
 import { sendNotification } from "../services/notifications";
 import { queueProgramEndedEmails, sweepPrograms } from "../services/program-lifecycle";
 import { enqueueStoreOfferSync, syncProgramStoreOffers } from "../services/store-offers";
+import { deliverWebhooksSoon } from "../services/change-events";
+import { sweepRiskFlags } from "../services/risk";
 import { resolveProviderEnv } from "../provider-env";
 import type { StoreApis } from "../billing/store";
 import type { JobHandlers } from "./tick";
@@ -222,6 +224,17 @@ function promotionCodePartnerIds(data: unknown): string[] {
   throw new Error("promotion-code job without a partnerId");
 }
 
+/** Recomputes risk hints; new or reopened ones go out as `partner.flagged` right away. */
+export async function runRiskSweepJob(deps: JobDeps) {
+  const result = await sweepRiskFlags({
+    db: deps.db,
+    authSecret: [deps.authSecret, deps.previousAuthSecret],
+    now: deps.now(),
+  });
+  if (result.eventsQueued > 0) await deliverWebhooksSoon(deps.db, deps.jobs);
+  return result;
+}
+
 /** Sends one queued notification email. */
 export async function runNotificationJob(deps: JobDeps, data: unknown) {
   if (!deps.mailer || !deps.appUrl) {
@@ -259,6 +272,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [QUEUES.storeOfferSync]: (data) => runStoreOfferSyncJob(deps, data),
     [QUEUES.notification]: (data) => runNotificationJob(deps, data),
     [QUEUES.promotionCode]: (data) => runPromotionCodeJob(deps, data),
+    [QUEUES.riskSweep]: () => runRiskSweepJob(deps),
   };
 }
 

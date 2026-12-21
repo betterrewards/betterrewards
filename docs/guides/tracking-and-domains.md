@@ -256,7 +256,11 @@ anything to a newly installed app, so the user pastes the copied code on the pay
 instance does not match installs to clicks by IP address or device characteristics.
 
 A custom short link on your own site (above) is a redirect rule this instance never sees, so it
-cannot route phones or serve these files; apps need `TRACKING_DOMAIN`.
+cannot route phones or serve these files; apps need `TRACKING_DOMAIN`. Your own redirect may also
+drop advertising parameters (`gclid` and friends) from the visit before the recorded click, so the
+paid-search risk hint ([Risk hints](risk-hints.md)) cannot see clicks that arrived that way; on
+`TRACKING_DOMAIN` the recognised parameters are kept with the recorded click (the redirect itself
+is unchanged).
 
 ## Channel tags
 

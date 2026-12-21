@@ -64,6 +64,7 @@ function WebhooksPage() {
     "commission.created": t("eventCommissionCreated"),
     "commission.reversed": t("eventCommissionReversed"),
     "partner.applied": t("eventPartnerApplied"),
+    "partner.flagged": t("eventPartnerFlagged"),
     "payout.confirmed": t("eventPayoutConfirmed"),
     "instance.updated": t("eventInstanceUpdated"),
     "program.updated": t("eventProgramUpdated"),
@@ -159,7 +160,7 @@ function WebhooksPage() {
           </div>
 
           <fieldset className="grid content-start gap-1.5">
-            <legend className="text-sm font-medium">{t("events")}</legend>
+            <legend className="mb-1.5 text-sm font-medium">{t("events")}</legend>
             <div className="grid gap-2">
               {visibleEventTypes.map((type) => (
                 <label

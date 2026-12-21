@@ -12,6 +12,7 @@ describe("parseWorkerEnv", () => {
     expect(env.APPROVE_CRON).toBe("0 */6 * * *");
     expect(env.WEBHOOK_DELIVERY_CRON).toBe("0 */6 * * *");
     expect(env.EXCHANGE_RATES_CRON).toBe("0 18 * * *");
+    expect(env.RISK_SWEEP_CRON).toBe("0 */6 * * *");
     expect(env.PAYOUT_BATCH_CRON).toBe("");
     expect(env.STRIPE_API_KEY).toBeUndefined();
     // Every enabled default cron aligns to the 6-hour UTC grid so serverless Postgres wakes at most 4x/day.
@@ -26,6 +27,7 @@ describe("parseWorkerEnv", () => {
       env.GOOGLE_PLAY_SYNC_CRON,
       env.EXCHANGE_RATES_CRON,
       env.STORE_INFO_SYNC_CRON,
+      env.RISK_SWEEP_CRON,
     ];
     for (const expression of defaultCrons) {
       expect(expression.split(/\s+/)[0]).toBe("0");

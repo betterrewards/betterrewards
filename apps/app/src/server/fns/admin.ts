@@ -101,6 +101,15 @@ import {
   listMaterials,
   updateMaterial,
 } from "../services/materials";
+import {
+  confirmRiskFlagBySuspendingPartner,
+  countOpenRiskFlags,
+  dismissRiskFlag,
+  listOpenRiskFlagsForPartner,
+  listRiskFlags,
+  partnersWithOpenRiskFlags,
+  RISK_PAGE_LIMIT,
+} from "../services/risk";
 import { MATERIAL_BODY_MAX, MATERIAL_TITLE_MAX, MATERIAL_URL_MAX } from "../../lib/materials";
 import {
   createProgram,
@@ -217,7 +226,7 @@ export const getPartners = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     await requireStaff();
     const db = getContext().db;
-    const [partners, programs, groups] = await Promise.all([
+    const [partners, programs, groups, openRiskHints] = await Promise.all([
       listPartners(db, {
         status: data.status,
         programId: data.program,
@@ -226,9 +235,11 @@ export const getPartners = createServerFn({ method: "GET" })
       }),
       listPrograms(db),
       listPartnerGroups(db),
+      countOpenRiskFlags(db),
     ]);
     return {
       partners,
+      openRiskHints,
       programs: programs.map((p) => ({ id: p.id, name: p.name, status: p.status })),
       groups: groups.map((g) => ({
         id: g.id,
@@ -257,11 +268,16 @@ export const getPartner = createServerFn({ method: "GET" })
           getPartnerProfile(ctx.db, detail.partner.userId),
         ])
       : [null, null];
-    const { shortLinkTemplate } = await getLinkSettings(ctx.db);
+    const [{ shortLinkTemplate }, openRiskFlags] = await Promise.all([
+      getLinkSettings(ctx.db),
+      // Staff only (this function is the partner page's): partners never see their hints.
+      listOpenRiskFlagsForPartner(ctx.db, data.id),
+    ]);
     return {
       ...detail,
       payee,
       profile,
+      openRiskFlags,
       trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
       shortLinkTemplate,
     };
@@ -371,9 +387,14 @@ const groupTermsSchema = {
 export const getPartnerGroupsFn = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
   const db = getContext().db;
-  const [groups, programs] = await Promise.all([listPartnerGroups(db), listPrograms(db)]);
+  const [groups, programs, openRiskHints] = await Promise.all([
+    listPartnerGroups(db),
+    listPrograms(db),
+    countOpenRiskFlags(db),
+  ]);
   return {
     groups,
+    openRiskHints,
     programs: programs.map((p) => ({
       id: p.id,
       name: p.name,
@@ -428,6 +449,54 @@ export const movePartnersFn = createServerFn({ method: "POST" })
     const user = await requireStaff();
     return movePartnersToGroup(getContext().db, data.partnerIds, data.groupId, user.id);
   });
+
+// --- Risk hints ----------------------------------------------------------------------------------
+// Reading and dismissing a hint needs the same role as approving partners (staff), and so does
+// suspending one for a hint: exactly the roles of the partner actions they mirror.
+
+export const getRiskFlagsFn = createServerFn({ method: "GET" })
+  .validator(z.object({ view: z.enum(["open", "all"]).default("open") }))
+  .handler(async ({ data }) => {
+    await requireStaff();
+    const db = getContext().db;
+    const [flags, openRiskHints] = await Promise.all([
+      listRiskFlags(db, { view: data.view }),
+      countOpenRiskFlags(db),
+    ]);
+    return { flags, openRiskHints, more: flags.length === RISK_PAGE_LIMIT };
+  });
+
+export const dismissRiskFlagFn = createServerFn({ method: "POST" })
+  .validator(id.extend({ note: z.string().trim().max(500).nullable().optional() }))
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    await dismissRiskFlag(getContext().db, data.id, user.id, data.note ?? null);
+    return { ok: true } as const;
+  });
+
+/** Suspends the hint's partner (with its emails, audit and event) and confirms the hint. */
+export const suspendPartnerForRiskFlagFn = createServerFn({ method: "POST" })
+  .validator(id)
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    const ctx = getContext();
+    await confirmRiskFlagBySuspendingPartner(
+      ctx.db,
+      await promotionCodeIssuer(ctx),
+      data.id,
+      user.id,
+    );
+    await deliverWebhooksSoon(ctx.db, ctx.jobs);
+    return { ok: true } as const;
+  });
+
+/** Queues a risk check now (the sweep also runs on its schedule). */
+export const queueRiskSweepFn = createServerFn({ method: "POST" }).handler(async () => {
+  await requireStaff();
+  const ctx = getContext();
+  // Two at once do no harm: the second finds the first one's lock and returns.
+  await ctx.jobs.send(QUEUES.riskSweep, {});
+});
 
 export const addReferralCodeFn = createServerFn({ method: "POST" })
   .validator(id.extend({ code: z.string().min(2).max(63) }))
@@ -501,12 +570,14 @@ async function connectedCustomerProviders(
 export const getImportDataFn = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
   const ctx = getContext();
-  const [programRows, providers] = await Promise.all([
+  const [programRows, providers, openRiskHints] = await Promise.all([
     listPrograms(ctx.db),
     connectedCustomerProviders(ctx),
+    countOpenRiskFlags(ctx.db),
   ]);
   return {
     viewerRole: viewer.role,
+    openRiskHints,
     programs: programRows.map((program) => ({
       id: program.id,
       name: program.name,
@@ -839,6 +910,11 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
     ...batches.flatMap((batch) => batch.payouts.flatMap((p) => (p.userId ? [p.userId] : []))),
     ...preview.ready.flatMap((row) => (row.userId ? [row.userId] : [])),
   ];
+  // One read for the whole page: who has an open risk hint worth a look before paying.
+  const riskHintPartnerIds = await partnersWithOpenRiskFlags(ctx.db, [
+    ...preview.ready.map((row) => row.partnerId),
+    ...batches.flatMap((batch) => batch.payouts.map((p) => p.partnerId)),
+  ]);
   const detailsByUser = await payeeDetailsByUser(
     ctx.db,
     [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET],
@@ -867,6 +943,7 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
         estimate: estimateFor(userId, payout.amount, payout.currency),
         payoutDetails: detailsFor(userId),
         hasStructured: hasStructuredFor(userId),
+        hasOpenRiskHint: riskHintPartnerIds.has(payout.partnerId),
       })),
     })),
     payable,
@@ -876,6 +953,7 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
         ...row,
         estimate: estimateFor(userId, row.amount, row.currency),
         payoutDetails: detailsFor(userId),
+        hasOpenRiskHint: riskHintPartnerIds.has(row.partnerId),
       })),
       missingMethod: preview.missingMethod.map(({ userId: _u, ...row }) => row),
       belowMinimum: preview.belowMinimum.map(({ userId: _u, ...row }) => row),

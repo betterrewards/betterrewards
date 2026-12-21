@@ -5,7 +5,7 @@ import {
   payoutChannel,
   perPayoutProvider,
 } from "~/lib/payout-channels";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check, Copy, Mail, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
@@ -299,6 +299,15 @@ function PayoutsPage() {
                         <TableCell>
                           {row.name}
                           <div className="text-xs text-muted-foreground">{row.email}</div>
+                          {"hasOpenRiskHint" in row && row.hasOpenRiskHint ? (
+                            <Link
+                              to="/admin/partners/risk"
+                              search={{ view: "open" }}
+                              className="text-xs font-medium text-amber-600 underline underline-offset-4 dark:text-amber-400"
+                            >
+                              {t("riskHintLabel")}
+                            </Link>
+                          ) : null}
                         </TableCell>
                         <TableCell>{row.programName}</TableCell>
                         <TableCell className="text-right">
@@ -510,6 +519,16 @@ function PayoutsPage() {
                               <div className="text-xs text-muted-foreground">
                                 {payout.partnerEmail}
                               </div>
+                              {payout.hasOpenRiskHint &&
+                              (payout.status === "pending" || payout.status === "submitted") ? (
+                                <Link
+                                  to="/admin/partners/risk"
+                                  search={{ view: "open" }}
+                                  className="text-xs font-medium text-amber-600 underline underline-offset-4 dark:text-amber-400"
+                                >
+                                  {t("riskHintLabel")}
+                                </Link>
+                              ) : null}
                               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                                 <span className="text-muted-foreground">
                                   {payout.payoutMethod

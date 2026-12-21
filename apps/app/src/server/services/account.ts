@@ -19,6 +19,7 @@ import { notFound, ServiceError } from "./errors";
 import { getPartnerProfile } from "./onboarding";
 import { syncPromotionCode } from "./partners";
 import { getPayeeDetails } from "./payees";
+import { deleteRiskFlagsForAccount } from "./risk";
 
 // What a partner can do with their own account: rename, leave a program, export, delete.
 
@@ -235,6 +236,9 @@ export async function deleteAccount(
         .set({ disabledAt: now })
         .where(and(inArray(referralCodes.partnerId, ids), isNull(referralCodes.disabledAt)));
     }
+    // The partner rows stay (the ledger needs them), so their risk hints are deleted by hand,
+    // along with other partners' shared-payout hints naming this account.
+    await deleteRiskFlagsForAccount(tx, { partnerIds: ids, userId });
     await recordAudit(tx, {
       type: "account.deleted",
       subjectType: "partner",

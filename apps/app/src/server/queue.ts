@@ -33,6 +33,8 @@ export const QUEUES = {
   notification: "notification",
   /** Create imported partners' promotion codes in the payment provider. data: { partnerIds } */
   promotionCode: "promotion-code",
+  /** Recompute risk hints (shared payouts, one-time emails, paid-search clicks, self-referrals). Scheduled. */
+  riskSweep: "risk-sweep",
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];

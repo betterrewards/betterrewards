@@ -1,3 +1,4 @@
+import { landingUrlWithAdParameters } from "@betterrewards/core";
 import { type StoreProvider, storeForPlatform } from "../billing/store";
 import {
   type AppLinkSettings,
@@ -299,7 +300,10 @@ export async function handleTrackingHost(
   const clickId = await recordClick(ctx.db, {
     code,
     source: "short_link",
-    landingUrl: code.destinationUrl,
+    // Only the recorded landing page gains the request's recognised advertising parameters
+    // (gclid and friends), so the paid-search risk hint can see them; the redirect target
+    // below is unchanged.
+    landingUrl: landingUrlWithAdParameters(code.destinationUrl, url.searchParams),
     channel: normalizeChannel(url.searchParams.get("br_ch")),
     referrer: request.headers.get("referer"),
     userAgent: request.headers.get("user-agent"),

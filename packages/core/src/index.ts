@@ -16,6 +16,7 @@ export * from "./payouts/schedule";
 export * from "./rules/commission";
 export * from "./rules/duration";
 export * from "./rules/program";
+export * from "./rules/risk";
 export * from "./rules/self-referral";
 export * from "./rules/types";
 export * from "./shared/currency";

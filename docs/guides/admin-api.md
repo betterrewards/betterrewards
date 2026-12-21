@@ -119,6 +119,7 @@ your own network, a local test setup).
 | `commission.created` | `entry_id`, `partner_id`, `partner_external_id`, `program_id`, `customer_id`, `first_sale`, `revenue {amount, currency}`, `commission {amount, currency}`, `available_at` | The ledger recorded a commission for a sale |
 | `commission.reversed` | `entry_id`, `partner_id`, `program_id`, `commission {amount, currency}` (negative), `reason` (`refund`/`dispute`), `full` | A refund or dispute took a pending commission back |
 | `partner.applied` | `{ partner_id, program_id }` | A pending application was saved |
+| `partner.flagged` | `{ flag_id, partner_id, program_id, kind }` | The risk check found a new hint for a partner (ids and kind only; see [Risk hints](risk-hints.md)) |
 
 Change events carry ids only. Fetch the current state from the API, so a late or repeated event
 does no harm. Sale events are reminders, not an accounting feed — reconcile against the ledger

@@ -101,6 +101,33 @@ describe("chat message rendering", () => {
     expect(render(paid)).toContain("https://rewards.example.com/admin/payouts");
   });
 
+  it("renders risk hints as hints, not verdicts, with the risk page link", () => {
+    const flagged: Partial<ChatMessageInput> = {
+      eventType: "partner.flagged",
+      data: { flag_id: "rsk_1", partner_id: "ptr_123", program_id: "prg_1", kind: "shared_payout" },
+    };
+    const text = render(flagged);
+    expect(text).toContain("Risk hint in Bounty: Lin Example");
+    expect(text).toContain("two accounts use the same payout details");
+    expect(text).toContain("only a hint");
+    expect(text).toContain("https://rewards.example.com/admin/partners/risk");
+    expect(render({ ...flagged, locale: "zh" })).toContain("风险提示");
+    expect(render({ ...flagged, locale: "zh" })).toContain("只是提示");
+    // An unknown kind still renders a neutral line, and no payload value is echoed as evidence.
+    expect(render({ eventType: "partner.flagged", data: { kind: "mystery" } })).toContain(
+      "something needs a look",
+    );
+  });
+
+  it("renders the many-hints summary in one message", () => {
+    const summary = render({ eventType: "partner.flagged_summary", data: { count: 12 } });
+    expect(summary).toContain("12 new risk hints need a look");
+    expect(summary).toContain("https://rewards.example.com/admin/partners/risk");
+    expect(render({ eventType: "partner.flagged_summary", data: {}, locale: "zh" })).toContain(
+      "风险提示",
+    );
+  });
+
   it("omits the link when there is no app URL and never fails on odd payloads", () => {
     expect(render({ appUrl: null })).not.toContain("View:");
     expect(render({ appUrl: "not a url" })).not.toContain("View:");

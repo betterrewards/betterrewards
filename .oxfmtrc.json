@@ -15,6 +15,7 @@
     "**/*.md",
     "**/routeTree.gen.ts",
     "**/migrations/meta",
+    "**/disposable-domains.txt",
     "**/.output",
     "**/dist"
   ]

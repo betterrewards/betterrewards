@@ -171,6 +171,7 @@ amounts only — never names or emails.
 | `commission.created` | `entry_id`, `partner_id`, `partner_external_id`, `program_id`, `customer_id` (the provider's customer key), `first_sale`, `revenue {amount, currency}`, `commission {amount, currency}`, `available_at` | The billing ledger records a commission, in the same transaction — a rolled-back sale sends nothing, and a payment delivered twice earns (and sends) once. `revenue.currency` is what the customer paid in; `commission.currency` is the commission's own currency, which differs for a flat rate |
 | `commission.reversed` | `entry_id` (the original earning), `partner_id`, `program_id`, `commission {amount, currency}` (the negative share this event took back), `reason` (`refund` or `dispute`), `full` | A refund or dispute reverses or voids a pending commission |
 | `partner.applied` | `partner_id`, `program_id` | A new application, or a re-application after leaving or rejection, is saved as pending |
+| `partner.flagged` | `flag_id`, `partner_id`, `program_id`, `kind` | The risk check found a new hint for a partner, or a cleared hint appeared again. Ids and kind only — the evidence is on the risk page, never in the event. A sweep that finds more than five sends chat destinations one summary message instead |
 | `payout.confirmed` | the payout (above) | A payout was marked paid |
 | `instance.updated` | `{}` | Settings, branding or a provider connection changed |
 | `program.updated` | `{ program_id }` | A program was created, edited, archived or ended |
@@ -198,8 +199,8 @@ The URL is a credential — anyone who has it can post to the channel — so it 
 (`AUTH_SECRET`; keep `PREVIOUS_AUTH_SECRET` set during a rotation, or reconnect the destination)
 and shown only masked. It never appears in the Admin API, the audit log or delivery errors.
 
-Chat destinations receive only `commission.created`, `commission.reversed`, `partner.applied` and
-`payout.confirmed`, rendered with the partner's and program's names looked up when the message is
+Chat destinations receive only `commission.created`, `commission.reversed`, `partner.applied`,
+`partner.flagged` and `payout.confirmed`, rendered with the partner's and program's names looked up when the message is
 sent (a deleted partner reads as "a partner"), in the owner's language, with amounts formatted and
 a link to the matching admin page. Names are escaped, so a partner named `@everyone` or `<@U123>`
 cannot ping anyone. **Send test** posts a sample sale message. There is no signing header: the

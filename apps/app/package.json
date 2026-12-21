@@ -24,7 +24,8 @@
     "db:custom": "drizzle-kit generate --custom",
     "db:snapshot": "tsx scripts/db-snapshot.ts",
     "seed": "tsx scripts/seed.ts",
-    "demo": "tsx scripts/demo.ts"
+    "demo": "tsx scripts/demo.ts",
+    "refresh-disposable-domains": "node scripts/refresh-disposable-domains.mjs"
   },
   "dependencies": {
     "@betterrewards/app-store": "workspace:*",

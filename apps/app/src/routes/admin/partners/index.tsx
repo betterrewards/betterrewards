@@ -65,7 +65,7 @@ function PartnersPage() {
   const ts = useTranslations("states");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
-  const { partners, programs, groups } = Route.useLoaderData();
+  const { partners, programs, groups, openRiskHints } = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { run, pending } = useAction();
@@ -184,7 +184,7 @@ function PartnersPage() {
           </>
         }
       />
-      <AdminPartnerTabs />
+      <AdminPartnerTabs openRiskCount={openRiskHints} />
       {inviting ? (
         <Card className="mb-4" title={t("inviteTitle")}>
           <form

@@ -37,6 +37,7 @@ export const outboundEventTypeSchema = z.enum([
   "commission.created",
   "commission.reversed",
   "partner.applied",
+  "partner.flagged",
   "payout.confirmed",
   "instance.updated",
   "program.updated",
@@ -260,6 +261,8 @@ export async function enqueueWebhookEvent(
 export async function enqueueWebhookEvents(
   db: Executor,
   inputs: readonly EnqueueWebhookEventInput[],
+  /** Leaves chat channels out, for a caller that sends them a summary instead. */
+  options: { webhooksOnly?: boolean } = {},
 ): Promise<number> {
   if (inputs.length === 0) return 0;
   // Locked against deletion until the caller commits: an endpoint deleted between this read and
@@ -272,7 +275,11 @@ export async function enqueueWebhookEvents(
   const deliveries: (typeof webhookDeliveries.$inferInsert)[][] = [[]];
   let queued = 0;
   for (const input of inputs) {
-    const targets = endpoints.filter((endpoint) => endpointMatches(endpoint, input.type));
+    const targets = endpoints.filter(
+      (endpoint) =>
+        endpointMatches(endpoint, input.type) &&
+        !(options.webhooksOnly && endpoint.kind !== "webhook"),
+    );
     if (targets.length === 0) continue;
     const eventId = createId("evt");
     const payload = {
@@ -298,6 +305,42 @@ export async function enqueueWebhookEvents(
     if (batch.length > 0) await db.insert(webhookDeliveries).values(batch);
   }
   return queued;
+}
+
+/**
+ * One message to the chat channels subscribed to an event, in place of a burst of those events.
+ * The type is only for rendering (`chat-messages.ts`): nobody can subscribe to it.
+ */
+export async function enqueueChatSummary(
+  db: Executor,
+  input: {
+    subscribedTo: OutboundEventType;
+    type: "partner.flagged_summary";
+    data: { count: number };
+    now: Date;
+  },
+): Promise<number> {
+  const channels = (
+    await db
+      .select()
+      .from(webhookEndpoints)
+      .where(and(eq(webhookEndpoints.enabled, true), ne(webhookEndpoints.kind, "webhook")))
+      .for("key share")
+  ).filter((endpoint) => endpointMatches(endpoint, input.subscribedTo));
+  if (channels.length === 0) return 0;
+  const eventId = createId("evt");
+  const created = Math.floor(input.now.getTime() / 1000);
+  await db.insert(webhookDeliveries).values(
+    channels.map((endpoint) => ({
+      id: createId("whd"),
+      endpointId: endpoint.id,
+      eventId,
+      eventType: input.type,
+      payload: { id: eventId, type: input.type, created, data: input.data },
+      nextAttemptAt: input.now,
+    })),
+  );
+  return channels.length;
 }
 
 /**

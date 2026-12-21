@@ -12,10 +12,14 @@ type SubNavItem = {
     | "/admin/conversions"
     | "/admin/partners"
     | "/admin/partners/groups"
+    | "/admin/partners/risk"
     | "/admin/programs"
     | "/admin/materials";
   label: string;
   exact?: boolean;
+  /** Open-count pill after the label, styled like the sidebar's badges. */
+  badge?: number;
+  badgeLabel?: string;
 };
 
 /** The tab row under a page header; Payouts uses it with buttons instead of links. */
@@ -35,6 +39,15 @@ function SubNav({ items }: { items: SubNavItem[] }) {
           className={subNavItemClass}
         >
           {item.label}
+          {item.badge ? (
+            <span
+              title={item.badgeLabel}
+              aria-label={item.badgeLabel}
+              className="ml-1.5 rounded-full bg-sun px-1.5 py-px font-mono text-xs leading-4 font-semibold text-sun-foreground"
+            >
+              {item.badge > 99 ? "99+" : item.badge}
+            </span>
+          ) : null}
         </Link>
       ))}
     </nav>
@@ -70,14 +83,22 @@ export function AdminSettingsTabs() {
   );
 }
 
-/** Shared tabs across the Partners pages: the list and the groups. */
-export function AdminPartnerTabs() {
+/** Shared tabs across the Partners pages: the list, the groups and the risk hints. */
+export function AdminPartnerTabs(props: { openRiskCount?: number }) {
   const t = useTranslations("nav");
+  const openRiskCount = props.openRiskCount ?? 0;
   return (
     <SubNav
       items={[
         { to: "/admin/partners", label: t("partners"), exact: true },
         { to: "/admin/partners/groups", label: t("partnerGroups") },
+        {
+          to: "/admin/partners/risk",
+          label: t("riskHints"),
+          badge: openRiskCount > 0 ? openRiskCount : undefined,
+          badgeLabel:
+            openRiskCount > 0 ? t("badges.riskHints", { count: openRiskCount }) : undefined,
+        },
       ]}
     />
   );

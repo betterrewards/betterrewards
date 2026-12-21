@@ -160,6 +160,60 @@ export function renderChatMessage(input: ChatMessageInput): string {
       if (url) lines.push(locale === "zh" ? `查看：${url}` : `View: ${url}`);
       break;
     }
+    case "partner.flagged": {
+      // Ids and a plain phrase only: the evidence lives on the risk page, and the wording must
+      // never sound like a verdict (a family can share payout details; a program may allow ads).
+      const phrases: Record<string, { en: string; zh: string }> = {
+        shared_payout: {
+          en: "two accounts use the same payout details",
+          zh: "两个账号使用了相同的收款信息",
+        },
+        disposable_email: {
+          en: "the email address uses a one-time mailbox domain",
+          zh: "该邮箱使用了一次性邮箱域名",
+        },
+        paid_search: {
+          en: "clicks carried advertising parameters",
+          zh: "有些点击带有广告参数",
+        },
+        self_referral: {
+          en: "a purchase was made with the partner's own email, so it earned no commission",
+          zh: "有人用推广者本人的邮箱购买，没有计佣金",
+        },
+      };
+      const phrase =
+        phrases[asString(data.kind) ?? ""]?.[locale] ??
+        (locale === "zh" ? "有情况需要你看一下" : "something needs a look");
+      lines.push(
+        locale === "zh"
+          ? `风险提示（${program}）：${partner}，${phrase}。这只是提示，请确认后再决定。`
+          : `Risk hint in ${program}: ${partner} — ${phrase}. This is only a hint, so please check before deciding.`,
+      );
+      const url = link("/admin/partners/risk");
+      if (url) lines.push(locale === "zh" ? `查看：${url}` : `View: ${url}`);
+      break;
+    }
+    case "partner.flagged_summary": {
+      // One message when a sweep finds many hints at once, instead of one per hint.
+      const count = asNumber(data.count);
+      lines.push(
+        count === null
+          ? locale === "zh"
+            ? "有多条新的风险提示需要查看。"
+            : "Several new risk hints need a look."
+          : locale === "zh"
+            ? `有 ${count} 条新的风险提示需要查看。`
+            : `${count} new risk hints need a look.`,
+      );
+      lines.push(
+        locale === "zh"
+          ? "这只是提示，请打开页面确认后再决定。"
+          : "These are only hints. Open the page to check them before deciding.",
+      );
+      const url = link("/admin/partners/risk");
+      if (url) lines.push(locale === "zh" ? `查看：${url}` : `View: ${url}`);
+      break;
+    }
     case "payout.confirmed": {
       const amount = (() => {
         const value = asNumber(data.amount);

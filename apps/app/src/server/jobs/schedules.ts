@@ -39,6 +39,8 @@ export const scheduleEnvShape = {
   EXCHANGE_RATES_CRON: cron("0 18 * * *"),
   /** Daily App Store listing for the app link page (no-op without an App Store ID). */
   STORE_INFO_SYNC_CRON: cron("0 6 * * *"),
+  /** Recompute risk hints for partners (hints only; nothing is blocked or punished). */
+  RISK_SWEEP_CRON: cron("0 */6 * * *"),
 };
 
 export const scheduleEnvSchema = z.object(scheduleEnvShape);
@@ -61,5 +63,6 @@ export function jobSchedules(env: ScheduleEnv): JobSchedule[] {
     { queue: QUEUES.googlePlaySync, cron: env.GOOGLE_PLAY_SYNC_CRON },
     { queue: QUEUES.exchangeRates, cron: env.EXCHANGE_RATES_CRON },
     { queue: QUEUES.storeInfoSync, cron: env.STORE_INFO_SYNC_CRON },
+    { queue: QUEUES.riskSweep, cron: env.RISK_SWEEP_CRON },
   ];
 }

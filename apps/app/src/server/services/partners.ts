@@ -8,7 +8,7 @@ import {
 } from "@betterrewards/core";
 import { and, eq, sql } from "drizzle-orm";
 import { pgErrorCode, UNIQUE_VIOLATION } from "../db/errors";
-import type { Database, Executor } from "../db/index";
+import type { Database, Executor, Transaction } from "../db/index";
 import {
   partnerOverrides,
   partners,
@@ -432,7 +432,12 @@ export async function setPartnerStatus(
   partnerId: string,
   status: Exclude<PartnerStatus, "pending">,
   actorUserId: string,
-  options: { now?: Date; reason?: string | null } = {},
+  options: {
+    now?: Date;
+    reason?: string | null;
+    /** Runs in the same transaction: what must be saved with the new status, or not at all. */
+    inTransaction?: (tx: Transaction) => Promise<void>;
+  } = {},
 ): Promise<void> {
   const now = options.now ?? new Date();
   const [row] = await db
@@ -473,6 +478,7 @@ export async function setPartnerStatus(
       data: { from: partner.status },
     });
     await emitChange(tx, partnerChanged(partner), now);
+    await options.inTransaction?.(tx);
   });
 
   if (status === "approved") {

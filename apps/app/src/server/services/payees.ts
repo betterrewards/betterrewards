@@ -1,5 +1,10 @@
-import { PAYEE_METHODS, type PayeeMethod } from "@betterrewards/core";
-import { eq, inArray } from "drizzle-orm";
+import {
+  PAYEE_METHODS,
+  type PayeeMethod,
+  payoutComparisonKey,
+  type PayoutComparisonKey,
+} from "@betterrewards/core";
+import { asc, eq, gt, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
   formatStructuredPayeeSummary,
@@ -7,7 +12,7 @@ import {
   structuredPayeeSchema,
 } from "../../lib/payee-structured";
 import { type SecretList, sealSecret, unsealSecret } from "../crypto";
-import type { Database } from "../db/index";
+import type { Database, Executor } from "../db/index";
 import { payeeDetails } from "../db/schema/index";
 import { keyedRequestSlot, oncePerRequestFor } from "../request-cache";
 import { recordAudit } from "./audit";
@@ -173,6 +178,61 @@ export async function payeeDetailsByUser(
   if (ids.length === 0) return new Map();
   const rows = await db.select().from(payeeDetails).where(inArray(payeeDetails.userId, ids));
   return new Map(rows.map((row) => [row.userId, readRow(authSecret, row)]));
+}
+
+/** One account's payout comparison entry for the risk sweep: a key to match on, never the details. */
+export type PayeeComparisonEntry = {
+  userId: string;
+  /** Null when there is nothing safe to compare (`other`, free-text bank/Alipay, too short). */
+  comparison: PayoutComparisonKey | null;
+  /**
+   * True when the stored details could not be read at all (for example after AUTH_SECRET
+   * changed without the previous secret): the account counts as unknown, so a sweep must
+   * never treat its hints as gone.
+   */
+  undecryptable: boolean;
+};
+
+/**
+ * Reads every account's payout details for comparison, in portions ordered by account, handing
+ * each portion to `visit` before reading the next. Decryption stays here; callers keep only the
+ * comparison keys. Works inside the caller's transaction (the sweep).
+ */
+export async function forEachPayeeComparison(
+  db: Executor,
+  authSecret: SecretList,
+  visit: (portion: readonly PayeeComparisonEntry[]) => void | Promise<void>,
+  portionSize = 500,
+): Promise<void> {
+  let after: string | undefined;
+  for (;;) {
+    const rows = await db
+      .select()
+      .from(payeeDetails)
+      .where(after ? gt(payeeDetails.userId, after) : undefined)
+      .orderBy(asc(payeeDetails.userId))
+      .limit(portionSize);
+    if (rows.length === 0) return;
+    const entries: PayeeComparisonEntry[] = rows.map((row) => {
+      const payee = readRow(authSecret, row);
+      const undecryptable =
+        payee.details === null || (row.structuredEncrypted !== null && payee.structured === null);
+      return {
+        userId: row.userId,
+        undecryptable,
+        comparison: undecryptable
+          ? null
+          : payoutComparisonKey({
+              method: payee.method,
+              details: payee.details,
+              structured: payee.structured,
+            }),
+      };
+    });
+    await visit(entries);
+    after = rows.at(-1)?.userId;
+    if (!after || rows.length < portionSize) return;
+  }
 }
 
 export async function savePayeeDetails(

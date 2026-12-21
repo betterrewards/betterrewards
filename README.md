@@ -76,7 +76,8 @@ with Apple or Google before crediting it.
   display currency for reports (daily ECB rates); payout batches per partner and currency on a
   payout day you choose; pay in one click through the PayPal Payouts or Wise API, or by hand with
   the CSV and "mark all paid"; statements and a signed `payout.confirmed` webhook. Sale
-  notifications also reach Slack and Discord channels.
+  notifications also reach Slack and Discord channels. Risk hints point out shared payout details,
+  one-time emails, advertising clicks and self-purchases before you pay; they never block anyone.
 - **Insight:** analytics by time range, program, partner, traffic source and channel;
   conversions with what was sold; an audit log.
 - **Setup:** a four-step setup wizard (brand, program, sales tracking, launch), a guided
@@ -195,6 +196,7 @@ the commit it pins.
 | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) | the button, or by hand; Hyperdrive and Email Service |
 | [Admin API](docs/guides/admin-api.md) | tokens, the `/api/v1` endpoints, change webhooks, partner applications, OIDC sign-in |
 | [Importing partners](docs/guides/import-partners.md) | bringing partners, their codes and their existing customers over from another tool |
+| [Risk hints](docs/guides/risk-hints.md) | what is checked before you approve or pay someone, and what is stored |
 | [Architecture](docs/ARCHITECTURE.md) | how the pieces fit, and [the decisions behind them](docs/decisions/README.md) |
 
 ## Development

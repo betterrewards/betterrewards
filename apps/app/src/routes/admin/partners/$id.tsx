@@ -18,6 +18,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { EntriesTable } from "~/components/entries-table";
+import { RiskFlagEvidence, RiskStatusBadge, riskKindKey } from "~/components/risk-hints";
 import { CommissionTermsFields, type TermsDraft } from "~/components/commission-terms-fields";
 import { formatCommissionRate, formatDate, useDisplayTimeZone } from "~/lib/format";
 import { partnerShortLink } from "~/lib/links";
@@ -38,6 +39,7 @@ export const Route = createFileRoute("/admin/partners/$id")({
 
 function PartnerPage() {
   const t = useTranslations("partners");
+  const tr = useTranslations("risk");
   const to = useTranslations("overview");
   const tpp = useTranslations("partnerProfile");
   const tc = useTranslations("common");
@@ -131,6 +133,37 @@ function PartnerPage() {
           </>
         }
       />
+
+      {data.openRiskFlags.length > 0 ? (
+        <Card
+          title={tr("title")}
+          className="mb-4"
+          actions={
+            <Link
+              to="/admin/partners/risk"
+              search={{ view: "open" }}
+              className="text-sm font-medium underline underline-offset-4 hover:text-foreground"
+            >
+              {tr("viewRiskPage")}
+            </Link>
+          }
+        >
+          <div className="grid grid-cols-1 gap-3">
+            {data.openRiskFlags.map((flag) => {
+              const kindKey = riskKindKey(flag.kind);
+              return (
+                <div key={flag.id} className="grid grid-cols-1 gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {kindKey ? <span className="text-sm font-medium">{tr(kindKey)}</span> : null}
+                    <RiskStatusBadge status={flag.status} />
+                  </div>
+                  <RiskFlagEvidence flag={flag} />
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
 
       <Card title={t("profileCard")} className="mb-4">
         {data.profile ? (

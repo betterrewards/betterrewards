@@ -14,18 +14,20 @@ export type OutboundEventType =
   | "commission.created"
   | "commission.reversed"
   | "partner.applied"
+  | "partner.flagged"
   | "instance.updated"
   | "program.updated"
   | "partner.updated";
 
 /**
  * Events a person reads in a chat channel, as opposed to `*.updated` change notices a server
- * consumes. `partner.flagged` joins this list with the risk flags that emit it.
+ * consumes. `partner.flagged` (risk hints) carries ids only, like the other chat events.
  */
 export const CHAT_EVENT_TYPES: readonly OutboundEventType[] = [
   "commission.created",
   "commission.reversed",
   "partner.applied",
+  "partner.flagged",
   "payout.confirmed",
 ];
 
@@ -95,6 +97,17 @@ export type PartnerAppliedEvent = {
   data: { partner_id: string; program_id: string };
 };
 
+/**
+ * A new or reopened risk hint for a partner. Ids and the hint kind only: never the evidence
+ * behind it, which the owner reads on the risk-hints page.
+ */
+export type PartnerFlaggedEvent = {
+  id: string;
+  type: "partner.flagged";
+  created: number;
+  data: { flag_id: string; partner_id: string; program_id: string; kind: string };
+};
+
 export type PayoutConfirmedEvent = {
   id: string;
   type: "payout.confirmed";
@@ -119,6 +132,7 @@ export type OutboundEventDataMap = {
   "commission.created": CommissionCreatedEvent["data"];
   "commission.reversed": CommissionReversedEvent["data"];
   "partner.applied": PartnerAppliedEvent["data"];
+  "partner.flagged": PartnerFlaggedEvent["data"];
   "instance.updated": Record<string, never>;
   "program.updated": { program_id: string };
   "partner.updated": { partner_id: string; program_id: string };
@@ -128,6 +142,7 @@ export type OutboundEvent =
   | CommissionCreatedEvent
   | CommissionReversedEvent
   | PartnerAppliedEvent
+  | PartnerFlaggedEvent
   | PayoutConfirmedEvent;
 
 const encoder = new TextEncoder();
