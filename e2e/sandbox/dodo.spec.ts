@@ -102,7 +102,16 @@ async function payHostedCheckout(page: Page, buyer = BUYER_EMAIL): Promise<void>
   let frame: Frame | Page | null = null;
   for (let waited = 0; !frame && waited < 60_000; waited += 500) {
     frame = (await cardInput(page, ['input[autocomplete="cc-number"]']))?.frame ?? null;
-    if (!frame) await page.waitForTimeout(500);
+    if (frame) break;
+    // Where Dodo offers several payment methods (in the US, for one), the card fields only show
+    // once Card is chosen.
+    for (const candidate of page.frames()) {
+      const method = candidate.getByRole("radio", { name: "Card", exact: true });
+      if (await method.isVisible().catch(() => false)) {
+        await method.click({ timeout: 5_000 }).catch(() => undefined);
+      }
+    }
+    await page.waitForTimeout(500);
   }
   if (!frame) {
     throw new Error("Dodo hosted checkout card fields not found (see e2e/sandbox/dodo.md)");
@@ -127,9 +136,12 @@ async function payHostedCheckout(page: Page, buyer = BUYER_EMAIL): Promise<void>
     const name = card.locator('input[autocomplete="name"]');
     if ((await name.count()) > 0 && !(await name.inputValue())) await name.fill("Dodo Test Buyer");
     const country = card.locator('select[autocomplete="country"]');
-    if ((await country.count()) > 0) await country.selectOption("US");
+    // A session with a billing address fills these and locks them.
+    if ((await country.count()) > 0 && (await country.isEnabled())) {
+      await country.selectOption("US");
+    }
     const postal = card.locator('input[autocomplete="postal-code"]');
-    if ((await postal.count()) > 0) await postal.fill("10001");
+    if ((await postal.count()) > 0 && (await postal.isEditable())) await postal.fill("10001");
     await expect(pay).not.toHaveAttribute("aria-disabled", "true", { timeout: 5_000 });
   }).toPass({ timeout: 60_000 });
   await pay.click();
@@ -221,6 +233,8 @@ test.describe.serial("Dodo Payments end-to-end money path", () => {
     const session = await dodoApi("POST", "/checkouts", {
       product_cart: [{ product_id: productId, quantity: 1 }],
       customer: { email: BUYER_EMAIL, name: "Dodo Test Buyer" },
+      // Dodo picks the payment methods by country: the same ones on every machine.
+      billing_address: { country: "US", zipcode: "10001" },
       metadata: { betterrewards_referral: clickId },
       return_url: `${env.appUrl}/api/health`,
     });
