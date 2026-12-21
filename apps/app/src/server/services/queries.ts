@@ -1,12 +1,13 @@
-import { nextPayoutDate } from "@betterrewards/core";
+import { layerOverrides, nextPayoutDate, resolveCommissionRule } from "@betterrewards/core";
 import type { BillingProvider } from "../../lib/provider-ids";
-import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import { keyedRequestSlot, oncePerRequest, oncePerRequestFor, requestSlot } from "../request-cache";
 import type { Database } from "../db/index";
 import {
   commissionEntries,
   commissionEntryItems,
+  partnerGroups,
   partnerOverrides,
   partnerProfiles,
   partnerProofFiles,
@@ -34,7 +35,7 @@ import {
 import { topPartners, withReportTotal } from "./analytics";
 import { balances, notFullyReversed } from "./ledger";
 import { readSettings } from "./settings";
-import { overrideFromRow } from "./terms";
+import { overrideFromRow, programTermsFromRow } from "./terms";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -292,6 +293,8 @@ export async function listPartners(
     | {
         status?: (typeof partners.status.enumValues)[number];
         programId?: string;
+        /** A group id, or null for partners in no group; left out for either. */
+        groupId?: string | null;
         query?: string;
       },
 ) {
@@ -310,6 +313,8 @@ export async function listPartners(
       leftAt: partners.leftAt,
       programId: partners.programId,
       programName: programs.name,
+      groupId: partners.groupId,
+      groupName: partnerGroups.name,
       createdAt: partners.createdAt,
       referrals: sql<number>`(select count(*)::int from ${referrals} r where r.partner_id = ${partners.id})`,
       code: sql<
@@ -318,10 +323,16 @@ export async function listPartners(
     })
     .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
+    .leftJoin(partnerGroups, eq(partnerGroups.id, partners.groupId))
     .where(
       and(
         opts.status ? eq(partners.status, opts.status) : undefined,
         opts.programId ? eq(partners.programId, opts.programId) : undefined,
+        opts.groupId === null
+          ? isNull(partners.groupId)
+          : opts.groupId
+            ? eq(partners.groupId, opts.groupId)
+            : undefined,
         pattern
           ? sql`(
               lower(${partners.name}) like ${pattern} escape '\\'
@@ -343,17 +354,31 @@ export async function listPartners(
 
 export async function partnerDetail(db: Database, partnerId: string) {
   const [row] = await db
-    .select({ partner: partners, program: programs, override: partnerOverrides })
+    .select({
+      partner: partners,
+      program: programs,
+      override: partnerOverrides,
+      group: partnerGroups,
+    })
     .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
     .leftJoin(partnerOverrides, eq(partnerOverrides.partnerId, partners.id))
+    .leftJoin(
+      partnerGroups,
+      and(eq(partnerGroups.id, partners.groupId), eq(partnerGroups.programId, partners.programId)),
+    )
     .where(eq(partners.id, partnerId));
   if (!row) return null;
-  const [codes, promos, totals, entries] = await Promise.all([
+  const [codes, promos, totals, entries, programGroups] = await Promise.all([
     db.select().from(referralCodes).where(eq(referralCodes.partnerId, partnerId)),
     db.select().from(promotionCodes).where(eq(promotionCodes.partnerId, partnerId)),
     balances(db, partnerId),
     listEntries(db, { partnerId, limit: 50 }),
+    db
+      .select({ id: partnerGroups.id, name: partnerGroups.name })
+      .from(partnerGroups)
+      .where(eq(partnerGroups.programId, row.program.id))
+      .orderBy(asc(partnerGroups.createdAt), asc(partnerGroups.id)),
   ]);
   // The same person's memberships in other programs (same email).
   const otherPrograms = await db
@@ -366,11 +391,25 @@ export async function partnerDetail(db: Database, partnerId: string) {
         sql`${partners.id} <> ${partnerId}`,
       ),
     );
+  const groupOverride = overrideFromRow(row.group ?? undefined);
+  const ownOverride = overrideFromRow(row.override ?? undefined);
+  const programRule = programTermsFromRow(row.program, []);
   return {
     partner: row.partner,
     program: row.program,
     otherPrograms,
-    override: overrideFromRow(row.override ?? undefined),
+    /** The partner's own terms; empty fields inherit the group's, then the program's. */
+    override: ownOverride,
+    group: row.group
+      ? { id: row.group.id, name: row.group.name, programId: row.group.programId }
+      : null,
+    groupOverride,
+    /** Every group in this partner's program, for the group picker. */
+    programGroups,
+    /** Rate, duration and hold days in force, after all three layers. */
+    effective: resolveCommissionRule(programRule, layerOverrides(groupOverride, ownOverride)),
+    /** What a partner field inherits when empty: the group's terms over the program's. */
+    inherited: resolveCommissionRule(programRule, groupOverride),
     codes,
     promotionCodes: promos,
     balances: totals,

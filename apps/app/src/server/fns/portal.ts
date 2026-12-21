@@ -44,6 +44,7 @@ import { estimateInCurrency, payeeCurrency } from "../services/exchange-rates";
 import { liveDiscountProgramIds, shownDiscountBps } from "../services/discount-live";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 import { isProgramDiscoverable } from "../services/program-lifecycle";
+import { effectiveProgramColumns, effectiveTerms } from "../services/terms";
 
 // Partner portal and the public join page.
 
@@ -57,7 +58,10 @@ export const getPortal = createServerFn({ method: "GET" })
     if (memberships.length === 0) throw new HttpError(404, "No partner profile for this account");
     const membership = memberships.find((row) => row.program.id === data.program) ?? memberships[0];
     if (!membership) throw new HttpError(404, "No partner profile for this account");
-    const { partner, program } = membership;
+    const { program } = membership;
+    // A partner never learns their group exists: the id is not sent to the portal either.
+    const { groupId: _groupId, ...partner } = membership.partner;
+    const effective = (await effectiveTerms(ctx.db, [partner.id])).get(partner.id);
     const now = new Date();
     // A partner not yet approved (or turned down) sees the program and their checklist only.
     const earning = partner.status === "approved" || partner.status === "suspended";
@@ -117,13 +121,7 @@ export const getPortal = createServerFn({ method: "GET" })
           id: program.id,
           slug: program.slug,
           name: program.name,
-          rateType: program.rateType,
-          rateBps: program.rateBps,
-          rateAmount: program.rateAmount,
-          rateCurrency: program.rateCurrency,
-          durationKind: program.durationKind,
-          durationMonths: program.durationMonths,
-          holdDays: program.holdDays,
+          ...effectiveProgramColumns(program, effective),
           attributionWindowDays: program.attributionWindowDays,
           discountBps: shownDiscountBps(program, liveDiscounts),
           destinationUrl: program.destinationUrl,
@@ -181,13 +179,7 @@ export const getPortal = createServerFn({ method: "GET" })
       program: {
         id: program.id,
         name: program.name,
-        rateType: program.rateType,
-        rateBps: program.rateBps,
-        rateAmount: program.rateAmount,
-        rateCurrency: program.rateCurrency,
-        durationKind: program.durationKind,
-        durationMonths: program.durationMonths,
-        holdDays: program.holdDays,
+        ...effectiveProgramColumns(program, effective),
         attributionWindowDays: program.attributionWindowDays,
         discountBps: shownDiscountBps(program, liveDiscounts),
         destinationUrl: program.destinationUrl,
@@ -263,6 +255,12 @@ export const getPortalPrograms = createServerFn({ method: "GET" }).handler(async
     ? await ctx.db.select().from(programs).orderBy(asc(programs.createdAt))
     : memberships.map((row) => row.program);
   const statusByProgram = new Map(memberships.map((row) => [row.program.id, row.partner.status]));
+  const partnerByProgram = new Map(memberships.map((row) => [row.program.id, row.partner.id]));
+  // Joined programs show the terms in force; open ones the program's own.
+  const effectiveByPartner = await effectiveTerms(
+    ctx.db,
+    memberships.map((row) => row.partner.id),
+  );
   const agreement = await partnerAgreement(ctx.db);
   const liveDiscounts = await liveDiscountProgramIds(ctx.db, rows);
   return {
@@ -277,13 +275,10 @@ export const getPortalPrograms = createServerFn({ method: "GET" }).handler(async
         slug: program.slug,
         name: program.name,
         description: program.description,
-        rateType: program.rateType,
-        rateBps: program.rateBps,
-        rateAmount: program.rateAmount,
-        rateCurrency: program.rateCurrency,
-        durationKind: program.durationKind,
-        durationMonths: program.durationMonths,
-        holdDays: program.holdDays,
+        ...effectiveProgramColumns(
+          program,
+          effectiveByPartner.get(partnerByProgram.get(program.id) ?? ""),
+        ),
         discountBps: shownDiscountBps(program, liveDiscounts),
         endsAt: program.endsAt,
         open: isProgramOpen({ status: program.status, endsAt: program.endsAt }, now),

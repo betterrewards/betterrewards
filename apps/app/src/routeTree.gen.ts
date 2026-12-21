@@ -48,6 +48,7 @@ import { Route as PortalProgramsRouteImport } from './routes/portal/programs'
 import { Route as PortalOnboardingRouteImport } from './routes/portal_.onboarding'
 import { Route as AdminPartnersIndexRouteImport } from './routes/admin/partners/index'
 import { Route as AdminPartnersIdRouteImport } from './routes/admin/partners/$id'
+import { Route as AdminPartnersGroupsRouteImport } from './routes/admin/partners/groups'
 import { Route as ApiAdminLogoRouteImport } from './routes/api/admin/logo'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBrandLogoRouteImport } from './routes/api/brand/logo'
@@ -271,6 +272,11 @@ const AdminPartnersIdRoute = AdminPartnersIdRouteImport.update({
   path: '/partners/$id',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminPartnersGroupsRoute = AdminPartnersGroupsRouteImport.update({
+  id: '/partners/groups',
+  path: '/partners/groups',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const ApiAdminLogoRoute = ApiAdminLogoRouteImport.update({
   id: '/api/admin/logo',
   path: '/api/admin/logo',
@@ -454,6 +460,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
+  '/admin/partners/groups': typeof AdminPartnersGroupsRoute
   '/api/admin/logo': typeof ApiAdminLogoRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
@@ -520,6 +527,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/portal': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
+  '/admin/partners/groups': typeof AdminPartnersGroupsRoute
   '/api/admin/logo': typeof ApiAdminLogoRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
@@ -589,6 +597,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/portal/': typeof PortalIndexRoute
   '/admin/partners/$id': typeof AdminPartnersIdRoute
+  '/admin/partners/groups': typeof AdminPartnersGroupsRoute
   '/api/admin/logo': typeof ApiAdminLogoRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
@@ -659,6 +668,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/portal/'
     | '/admin/partners/$id'
+    | '/admin/partners/groups'
     | '/api/admin/logo'
     | '/api/auth/$'
     | '/api/brand/logo'
@@ -725,6 +735,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/portal'
     | '/admin/partners/$id'
+    | '/admin/partners/groups'
     | '/api/admin/logo'
     | '/api/auth/$'
     | '/api/brand/logo'
@@ -793,6 +804,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/portal/'
     | '/admin/partners/$id'
+    | '/admin/partners/groups'
     | '/api/admin/logo'
     | '/api/auth/$'
     | '/api/brand/logo'
@@ -1138,6 +1150,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPartnersIdRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/partners/groups': {
+      id: '/admin/partners/groups'
+      path: '/partners/groups'
+      fullPath: '/admin/partners/groups'
+      preLoaderRoute: typeof AdminPartnersGroupsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/api/admin/logo': {
       id: '/api/admin/logo'
       path: '/api/admin/logo'
@@ -1352,6 +1371,7 @@ interface AdminRouteRouteChildren {
   AdminWebhooksRoute: typeof AdminWebhooksRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminPartnersIdRoute: typeof AdminPartnersIdRoute
+  AdminPartnersGroupsRoute: typeof AdminPartnersGroupsRoute
   AdminPartnersIndexRoute: typeof AdminPartnersIndexRoute
 }
 
@@ -1377,6 +1397,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminWebhooksRoute: AdminWebhooksRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminPartnersIdRoute: AdminPartnersIdRoute,
+  AdminPartnersGroupsRoute: AdminPartnersGroupsRoute,
   AdminPartnersIndexRoute: AdminPartnersIndexRoute,
 }
 

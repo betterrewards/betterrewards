@@ -1,4 +1,3 @@
-import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ExternalLink, FileText } from "lucide-react";
 import { useState } from "react";
@@ -19,13 +18,15 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { EntriesTable } from "~/components/entries-table";
-import { formatDate, useDisplayTimeZone } from "~/lib/format";
+import { CommissionTermsFields, type TermsDraft } from "~/components/commission-terms-fields";
+import { formatCommissionRate, formatDate, useDisplayTimeZone } from "~/lib/format";
 import { partnerShortLink } from "~/lib/links";
 import {
   addReferralCodeFn,
   createPromotionCodeFn,
   getPartner,
   mapPromotionCodeFn,
+  movePartnersFn,
   setPartnerOverrideFn,
   setPartnerStatusFn,
 } from "~/server/fns/admin";
@@ -513,7 +514,24 @@ function PartnerPage() {
             </div>
 
             <div className="mt-4">
-              <OverrideCard partnerId={partner.id} override={data.override} />
+              <GroupTermsCard
+                partnerId={partner.id}
+                groupId={partner.groupId}
+                group={data.group}
+                groupOverride={data.groupOverride}
+                override={data.override}
+                effective={data.effective}
+                programGroups={data.programGroups}
+              />
+            </div>
+
+            <div className="mt-4">
+              <OverrideCard
+                key={`${partner.id}-${JSON.stringify(data.override)}`}
+                partnerId={partner.id}
+                override={data.override}
+                inherited={data.inherited}
+              />
             </div>
           </>
         );
@@ -540,152 +558,157 @@ function PartnerPage() {
 }
 
 type Override = Awaited<ReturnType<typeof getPartner>>["override"];
+type Inherited = Awaited<ReturnType<typeof getPartner>>["inherited"];
 
-const RATE_TYPES = ["", "percent", "flat"] as const;
-const DURATION_KINDS = ["", "first_payment", "fixed_months", "lifetime"] as const;
-const pick = <T extends string>(options: readonly [T, ...T[]], value: string): T =>
-  options.find((option) => option === value) ?? options[0];
-
-function OverrideCard(props: { partnerId: string; override: Override }) {
+/** The partner's current group (changeable here) and the terms in force, each with its source. */
+function GroupTermsCard(props: {
+  partnerId: string;
+  groupId: string | null;
+  group: Awaited<ReturnType<typeof getPartner>>["group"];
+  groupOverride: Awaited<ReturnType<typeof getPartner>>["groupOverride"];
+  override: Override;
+  effective: Awaited<ReturnType<typeof getPartner>>["effective"];
+  programGroups: Awaited<ReturnType<typeof getPartner>>["programGroups"];
+}) {
   const t = useTranslations("partners");
   const tp = useTranslations("programs");
   const tc = useTranslations("common");
+  const locale = useLocale();
   const { run, pending } = useAction();
-  const rate = props.override?.rate;
-  const duration = props.override?.duration;
-  const [rateType, setRateType] = useState<"" | "percent" | "flat">(rate?.type ?? "");
-  const [percent, setPercent] = useState(rate?.type === "percent" ? String(rate.bps / 100) : "");
-  const [flatAmount, setFlatAmount] = useState(
-    rate?.type === "flat" ? formatMinorUnits(rate.amount, rate.currency) : "",
+
+  const source = (field: "rate" | "duration" | "holdDays") => {
+    if (props.override?.[field] !== undefined) return t("fromPartner");
+    if (props.groupOverride?.[field] !== undefined && props.group) {
+      return t("fromGroup", { name: props.group.name });
+    }
+    return t("fromProgram");
+  };
+  const rows = [
+    {
+      label: tp("rate"),
+      value: formatCommissionRate(props.effective.rate, locale),
+      from: source("rate"),
+      linked: props.override?.rate === undefined && props.groupOverride?.rate !== undefined,
+    },
+    {
+      label: tp("duration"),
+      value:
+        props.effective.duration.kind === "first_payment"
+          ? tp("firstPayment")
+          : props.effective.duration.kind === "lifetime"
+            ? tp("lifetime")
+            : tp("monthsCount", { months: props.effective.duration.months }),
+      from: source("duration"),
+      linked: props.override?.duration === undefined && props.groupOverride?.duration !== undefined,
+    },
+    {
+      label: tp("holdDays"),
+      value: String(props.effective.holdDays),
+      from: source("holdDays"),
+      linked: props.override?.holdDays === undefined && props.groupOverride?.holdDays !== undefined,
+    },
+  ];
+
+  return (
+    <Card title={t("groupCard")}>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid content-start gap-2">
+          <Field label={t("group")} htmlFor="partner-group">
+            <select
+              id="partner-group"
+              className={nativeSelectClass}
+              value={props.groupId ?? ""}
+              disabled={pending}
+              onChange={(event) =>
+                void run(
+                  () =>
+                    movePartnersFn({
+                      data: {
+                        partnerIds: [props.partnerId],
+                        groupId: event.target.value || null,
+                      },
+                    }),
+                  tc("saved"),
+                )
+              }
+            >
+              <option value="">{t("noGroup")}</option>
+              {props.programGroups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <p className="text-xs text-muted-foreground">{t("futurePaymentsOnly")}</p>
+        </div>
+        <div>
+          <div className="mb-1.5 text-sm font-medium">{t("termsInForce")}</div>
+          <dl className="grid gap-1.5 text-sm">
+            {rows.map((row) => (
+              <div key={row.label} className="flex flex-wrap items-baseline gap-x-2">
+                <dt className="text-muted-foreground">{row.label}:</dt>
+                <dd className="font-medium">{row.value}</dd>
+                <dd className="text-xs text-muted-foreground">
+                  {row.linked && props.group ? (
+                    <>
+                      {t("fromGroupPrefix")}{" "}
+                      <Link to="/admin/partners/groups" className="underline underline-offset-4">
+                        {props.group.name}
+                      </Link>
+                    </>
+                  ) : (
+                    row.from
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+    </Card>
   );
-  const [flatCurrency, setFlatCurrency] = useState(rate?.type === "flat" ? rate.currency : "usd");
-  const [durationKind, setDurationKind] = useState<
-    "" | "first_payment" | "fixed_months" | "lifetime"
-  >(duration?.kind ?? "");
-  const [months, setMonths] = useState(
-    duration?.kind === "fixed_months" ? String(duration.months) : "12",
-  );
-  const [holdDays, setHoldDays] = useState(
-    props.override?.holdDays === undefined ? "" : String(props.override.holdDays),
-  );
+}
+
+function OverrideCard(props: { partnerId: string; override: Override; inherited: Inherited }) {
+  const t = useTranslations("partners");
+  const tc = useTranslations("common");
+  const { run, pending } = useAction();
+  const [draft, setDraft] = useState<TermsDraft | null>(null);
 
   function submit(clear: boolean) {
     const data = clear
       ? { id: props.partnerId, rate: null, duration: null, holdDays: null }
-      : {
-          id: props.partnerId,
-          rate:
-            rateType === "percent"
-              ? { type: "percent" as const, bps: Math.round(Number(percent) * 100) }
-              : rateType === "flat"
-                ? {
-                    type: "flat" as const,
-                    amount: parseMajorUnits(flatAmount, flatCurrency) ?? 0,
-                    currency: flatCurrency,
-                  }
-                : null,
-          duration:
-            durationKind === "fixed_months"
-              ? { kind: "fixed_months" as const, months: Number(months) }
-              : durationKind === ""
-                ? null
-                : { kind: durationKind },
-          holdDays: holdDays === "" ? null : Number(holdDays),
-        };
+      : draft
+        ? { id: props.partnerId, ...draft }
+        : null;
+    if (!data) return;
     void run(() => setPartnerOverrideFn({ data }), tc("saved"));
   }
 
   return (
     <Card title={t("override")}>
       <p className="mb-3 text-xs text-muted-foreground">{t("overrideHint")}</p>
-      {/* One column per term: what is paid, for how long, and how long it is held. */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <div className="grid content-start gap-3">
-          <Field label={tp("rate")}>
-            <select
-              className={nativeSelectClass}
-              value={rateType}
-              onChange={(e) => setRateType(pick(RATE_TYPES, e.target.value))}
-            >
-              <option value="">—</option>
-              <option value="percent">{tp("percent")}</option>
-              <option value="flat">{tp("flat")}</option>
-            </select>
-          </Field>
-          {rateType === "percent" ? (
-            <Field label={tp("percentValue")}>
-              <Input
-                type="number"
-                min={0}
-                max={100}
-                step="0.01"
-                value={percent}
-                onChange={(e) => setPercent(e.target.value)}
-              />
-            </Field>
-          ) : rateType === "flat" ? (
-            <div className="grid grid-cols-2 gap-2">
-              <Field label={tp("flatAmount")}>
-                <Input
-                  inputMode="decimal"
-                  pattern="[0-9]+(\.[0-9]+)?"
-                  placeholder="10.00"
-                  value={flatAmount}
-                  onChange={(e) => setFlatAmount(e.target.value)}
-                />
-              </Field>
-              <Field label={tc("currency")}>
-                <Input
-                  value={flatCurrency}
-                  maxLength={3}
-                  onChange={(e) => setFlatCurrency(e.target.value.toLowerCase())}
-                />
-              </Field>
-            </div>
-          ) : null}
+      <CommissionTermsFields
+        initial={props.override}
+        inherited={props.inherited}
+        onDraft={setDraft}
+      />
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">{t("futurePaymentsOnly")}</p>
+        <div className="flex gap-2">
+          <Button variant="ghost" loading={pending} onClick={() => submit(true)}>
+            {t("clearOverride")}
+          </Button>
+          <Button
+            variant="outline"
+            loading={pending}
+            disabled={!draft}
+            onClick={() => submit(false)}
+          >
+            {tc("save")}
+          </Button>
         </div>
-        <div className="grid content-start gap-3">
-          <Field label={tp("duration")}>
-            <select
-              className={nativeSelectClass}
-              value={durationKind}
-              onChange={(e) => setDurationKind(pick(DURATION_KINDS, e.target.value))}
-            >
-              <option value="">—</option>
-              <option value="first_payment">{tp("firstPayment")}</option>
-              <option value="fixed_months">{tp("fixedMonths")}</option>
-              <option value="lifetime">{tp("lifetime")}</option>
-            </select>
-          </Field>
-          {durationKind === "fixed_months" ? (
-            <Field label={tp("months")}>
-              <Input
-                type="number"
-                min={1}
-                max={120}
-                value={months}
-                onChange={(e) => setMonths(e.target.value)}
-              />
-            </Field>
-          ) : null}
-        </div>
-        <Field label={tp("holdDays")}>
-          <Input
-            type="number"
-            min={0}
-            max={365}
-            value={holdDays}
-            onChange={(e) => setHoldDays(e.target.value)}
-          />
-        </Field>
-      </div>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" loading={pending} onClick={() => submit(true)}>
-          {t("clearOverride")}
-        </Button>
-        <Button variant="outline" loading={pending} onClick={() => submit(false)}>
-          {tc("save")}
-        </Button>
       </div>
     </Card>
   );

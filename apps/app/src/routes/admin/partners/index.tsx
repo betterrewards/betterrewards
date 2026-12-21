@@ -28,11 +28,13 @@ import {
   TableHeader,
   TableRow,
 } from "~/components/ui/table";
+import { AdminPartnerTabs } from "~/components/admin-sub-nav";
 import { formatDate, useDisplayTimeZone } from "~/lib/format";
 import {
   createPartnerFn,
   getPartners,
   invitePartnersFn,
+  movePartnersFn,
   setPartnerStatusFn,
 } from "~/server/fns/admin";
 
@@ -42,12 +44,14 @@ export const Route = createFileRoute("/admin/partners/")({
   validateSearch: z.object({
     status: z.enum(STATUSES).optional(),
     program: z.string().max(64).optional(),
+    group: z.string().max(64).optional(),
     q: z.string().max(120).optional(),
     invite: z.coerce.boolean().optional(),
   }),
   loaderDeps: ({ search }) => ({
     status: search.status,
     program: search.program,
+    group: search.group,
     q: search.q,
   }),
   loader: ({ deps }) => getPartners({ data: deps }),
@@ -61,7 +65,7 @@ function PartnersPage() {
   const ts = useTranslations("states");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
-  const { partners, programs } = Route.useLoaderData();
+  const { partners, programs, groups } = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { run, pending } = useAction();
@@ -79,6 +83,69 @@ function PartnersPage() {
     programId: activePrograms[0]?.id ?? "",
     approve: true,
   });
+  // Selection never outlives the filtered list: partners leaving the page leave the selection.
+  // Pruned during render when the visible list changes (the React docs pattern for deriving
+  // state from props), so no invisible partner stays selected between renders.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [chosenTarget, setMoveTarget] = useState("");
+  const visibleKey = partners.map((partner) => partner.id).join(",");
+  const [lastVisibleKey, setLastVisibleKey] = useState(visibleKey);
+  if (visibleKey !== lastVisibleKey) {
+    setLastVisibleKey(visibleKey);
+    const visible = new Set(visibleKey ? visibleKey.split(",") : []);
+    const next = new Set([...selected].filter((id) => visible.has(id)));
+    if (next.size !== selected.size) setSelected(next);
+  }
+  const selectedRows = partners.filter((partner) => selected.has(partner.id));
+  const selectedProgramIds = new Set(selectedRows.map((partner) => partner.programId));
+  const mixedPrograms = selectedProgramIds.size > 1;
+  const tooManySelected = selectedRows.length > 500;
+  const groupsForSelection = mixedPrograms
+    ? []
+    : groups.filter((group) => group.programId === [...selectedProgramIds][0]);
+  // A group chosen for an earlier selection may not fit this one: then nothing is chosen.
+  const moveTarget =
+    chosenTarget === "none" || groupsForSelection.some((group) => group.id === chosenTarget)
+      ? chosenTarget
+      : "";
+
+  function togglePartner(id: string, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function toggleAllVisible(checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const partner of partners) {
+        if (checked) next.add(partner.id);
+        else next.delete(partner.id);
+      }
+      return next;
+    });
+  }
+
+  function moveSelected() {
+    void run(
+      () =>
+        movePartnersFn({
+          data: {
+            partnerIds: selectedRows.map((partner) => partner.id),
+            groupId: moveTarget === "none" ? null : moveTarget,
+          },
+        }),
+      tc("saved"),
+    ).then((result) => {
+      if (result) {
+        setSelected(new Set());
+        setMoveTarget("");
+      }
+    });
+  }
 
   function closeInvite() {
     setInviteOpen(false);
@@ -114,6 +181,7 @@ function PartnersPage() {
           </>
         }
       />
+      <AdminPartnerTabs />
       {inviting ? (
         <Card className="mb-4" title={t("inviteTitle")}>
           <form
@@ -255,7 +323,7 @@ function PartnersPage() {
         <div className="flex flex-wrap gap-2">
           <Link
             to="/admin/partners"
-            search={{ program: search.program, q: search.q }}
+            search={{ program: search.program, group: search.group, q: search.q }}
             className={filterChipClass}
             activeOptions={{ includeSearch: true }}
           >
@@ -265,7 +333,7 @@ function PartnersPage() {
             <Link
               key={value}
               to="/admin/partners"
-              search={{ status: value, program: search.program, q: search.q }}
+              search={{ status: value, program: search.program, group: search.group, q: search.q }}
               className={filterChipClass}
               activeOptions={{ includeSearch: true }}
             >
@@ -284,6 +352,16 @@ function PartnersPage() {
                   search: {
                     status: search.status,
                     program: event.target.value || undefined,
+                    // A group belongs to one program: drop it when it is not in the new one.
+                    group:
+                      !event.target.value ||
+                      search.group === "none" ||
+                      groups.some(
+                        (group) =>
+                          group.id === search.group && group.programId === event.target.value,
+                      )
+                        ? search.group
+                        : undefined,
                     q: search.q,
                   },
                 })
@@ -297,6 +375,33 @@ function PartnersPage() {
               ))}
             </select>
           ) : null}
+          {groups.length > 0 ? (
+            <select
+              aria-label={t("group")}
+              className={filterSelectClass}
+              value={search.group ?? ""}
+              onChange={(event) =>
+                void navigate({
+                  search: {
+                    status: search.status,
+                    program: search.program,
+                    group: event.target.value || undefined,
+                    q: search.q,
+                  },
+                })
+              }
+            >
+              <option value="">{t("allGroups")}</option>
+              <option value="none">{t("noGroup")}</option>
+              {groups
+                .filter((group) => !search.program || group.programId === search.program)
+                .map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {programs.length > 1 ? `${group.programName} · ${group.name}` : group.name}
+                  </option>
+                ))}
+            </select>
+          ) : null}
           <form
             className="flex items-center gap-1.5"
             onSubmit={(event) => {
@@ -305,6 +410,7 @@ function PartnersPage() {
                 search: {
                   status: search.status,
                   program: search.program,
+                  group: search.group,
                   q: queryInput.trim() || undefined,
                 },
               });
@@ -331,13 +437,74 @@ function PartnersPage() {
         </div>
       </FilterBar>
 
+      {selectedRows.length > 0 ? (
+        <div className="mb-4 grid gap-2 rounded-xl border bg-card px-4 py-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">
+              {t("selectedCount", { count: selectedRows.length })}
+            </span>
+            <select
+              aria-label={t("moveToGroup")}
+              className={filterSelectClass}
+              value={moveTarget}
+              disabled={mixedPrograms}
+              onChange={(event) => setMoveTarget(event.target.value)}
+            >
+              <option value="">{t("chooseGroup")}</option>
+              <option value="none">{t("noGroup")}</option>
+              {groupsForSelection.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              size="sm"
+              loading={pending}
+              disabled={!moveTarget || mixedPrograms || tooManySelected}
+              onClick={moveSelected}
+            >
+              {t("moveToGroup")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setSelected(new Set());
+                setMoveTarget("");
+              }}
+            >
+              {t("clearSelection")}
+            </Button>
+          </div>
+          {mixedPrograms ? (
+            <p className="text-xs text-muted-foreground">{t("differentPrograms")}</p>
+          ) : null}
+          {tooManySelected ? (
+            <p className="text-xs text-muted-foreground">{t("moveTooMany")}</p>
+          ) : null}
+        </div>
+      ) : null}
+
       <Card>
         {partners.length === 0 ? (
-          <Empty>{search.q || search.program || search.status ? t("noMatches") : t("empty")}</Empty>
+          <Empty>
+            {search.q || search.program || search.status || search.group
+              ? t("noMatches")
+              : t("empty")}
+          </Empty>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead>
+                  <input
+                    type="checkbox"
+                    aria-label={t("selectAll")}
+                    checked={partners.length > 0 && selectedRows.length === partners.length}
+                    onChange={(event) => toggleAllVisible(event.target.checked)}
+                  />
+                </TableHead>
                 <TableHead>{tc("partner")}</TableHead>
                 <TableHead>{tc("program")}</TableHead>
                 <TableHead>{t("code")}</TableHead>
@@ -350,6 +517,14 @@ function PartnersPage() {
             <TableBody>
               {partners.map((partner) => (
                 <TableRow key={partner.id}>
+                  <TableCell>
+                    <input
+                      type="checkbox"
+                      aria-label={t("selectPartner", { name: partner.name })}
+                      checked={selected.has(partner.id)}
+                      onChange={(event) => togglePartner(partner.id, event.target.checked)}
+                    />
+                  </TableCell>
                   <TableCell>
                     <Link
                       to="/admin/partners/$id"
@@ -370,7 +545,12 @@ function PartnersPage() {
                       ) : null}
                     </div>
                   </TableCell>
-                  <TableCell>{partner.programName}</TableCell>
+                  <TableCell>
+                    {partner.programName}
+                    {partner.groupName ? (
+                      <div className="text-xs text-muted-foreground">{partner.groupName}</div>
+                    ) : null}
+                  </TableCell>
                   <TableCell className="font-mono text-xs">
                     {partner.code ?? partner.requestedCode ?? "—"}
                     {!partner.code && partner.requestedCode ? (

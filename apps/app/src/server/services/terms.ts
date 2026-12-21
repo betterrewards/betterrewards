@@ -1,15 +1,18 @@
 import { STORE_PROVIDERS } from "../billing/store";
-import type {
-  AttributionPartner,
-  CommissionDuration,
-  CommissionRate,
-  PartnerOverride,
-  PartnerStatus,
-  ProgramTerms,
+import {
+  layerOverrides,
+  resolveCommissionRule,
+  type AttributionPartner,
+  type CommissionDuration,
+  type CommissionRate,
+  type PartnerOverride,
+  type PartnerStatus,
+  type ProgramTerms,
 } from "@betterrewards/core";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Executor } from "../db/index";
 import {
+  partnerGroups,
   partnerOverrides,
   partners,
   programWebProducts,
@@ -19,7 +22,17 @@ import {
 } from "../db/schema/index";
 
 type ProgramRow = typeof programs.$inferSelect;
-type OverrideRow = typeof partnerOverrides.$inferSelect;
+
+/** The terms columns `partner_overrides` and `partner_groups` share. */
+type TermsColumnsRow = {
+  rateType: "percent" | "flat" | null;
+  rateBps: number | null;
+  rateAmount: number | null;
+  rateCurrency: string | null;
+  durationKind: "first_payment" | "fixed_months" | "lifetime" | null;
+  durationMonths: number | null;
+  holdDays: number | null;
+};
 
 function rateOf(row: {
   rateType: "percent" | "flat" | null;
@@ -80,7 +93,7 @@ export function programTermsFromRow(row: ProgramRow, eligibleProductIds: string[
   };
 }
 
-export function overrideFromRow(row: OverrideRow | undefined): PartnerOverride | null {
+export function overrideFromRow(row: TermsColumnsRow | undefined): PartnerOverride | null {
   if (!row) return null;
   const override: PartnerOverride = {};
   const rate = rateOf(row);
@@ -99,16 +112,30 @@ export type PartnerTerms = {
   override: PartnerOverride | null;
 };
 
-/** Loads a partner with their program's terms and their own override. */
+/**
+ * Loads a partner with their program's terms and their layered override: their own terms over
+ * their group's, field by field (`layerOverrides`). This stays the only terms read for
+ * calculation, so `planEarning` needs no change. The group only ever joins within the
+ * partner's own program.
+ */
 export async function loadPartnerTerms(
   db: Executor,
   partnerId: string,
 ): Promise<PartnerTerms | null> {
   const [row] = await db
-    .select({ partner: partners, program: programs, override: partnerOverrides })
+    .select({
+      partner: partners,
+      program: programs,
+      override: partnerOverrides,
+      group: partnerGroups,
+    })
     .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
     .leftJoin(partnerOverrides, eq(partnerOverrides.partnerId, partners.id))
+    .leftJoin(
+      partnerGroups,
+      and(eq(partnerGroups.id, partners.groupId), eq(partnerGroups.programId, partners.programId)),
+    )
     .where(eq(partners.id, partnerId));
   if (!row) return null;
   const eligible = await db
@@ -123,8 +150,91 @@ export async function loadPartnerTerms(
       row.program,
       eligible.map((e) => e.id),
     ),
-    override: overrideFromRow(row.override ?? undefined),
+    override: layerOverrides(
+      overrideFromRow(row.group ?? undefined),
+      overrideFromRow(row.override ?? undefined),
+    ),
   };
+}
+
+/**
+ * A program's terms columns with a membership's terms in force applied, for pages that
+ * describe a program a partner has joined. Without resolved terms (an open program) the
+ * program's own columns stand.
+ */
+export function effectiveProgramColumns(
+  program: ProgramRow,
+  terms: { rate: CommissionRate; duration: CommissionDuration; holdDays: number } | undefined,
+) {
+  if (!terms) {
+    return {
+      rateType: program.rateType,
+      rateBps: program.rateBps,
+      rateAmount: program.rateAmount,
+      rateCurrency: program.rateCurrency,
+      durationKind: program.durationKind,
+      durationMonths: program.durationMonths,
+      holdDays: program.holdDays,
+    };
+  }
+  return {
+    ...rateColumns(terms.rate),
+    ...durationColumns(terms.duration),
+    holdDays: terms.holdDays,
+  };
+}
+
+export type EffectiveTerms = {
+  partnerId: string;
+  programId: string;
+  rate: CommissionRate;
+  duration: CommissionDuration;
+  holdDays: number;
+};
+
+/**
+ * The terms in force for each partner: program, then their group, then their own. One query
+ * for any number of partners (never one per row), for everything that tells a partner their
+ * own rate — the portal, onboarding's joined programs, the approval email. The result carries
+ * no group id or name, so it is safe to show a partner as it stands.
+ */
+export async function effectiveTerms(
+  db: Executor,
+  partnerIds: readonly string[],
+): Promise<Map<string, EffectiveTerms>> {
+  const ids = [...new Set(partnerIds)];
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({
+      partnerId: partners.id,
+      programId: partners.programId,
+      program: programs,
+      override: partnerOverrides,
+      group: partnerGroups,
+    })
+    .from(partners)
+    .innerJoin(programs, eq(programs.id, partners.programId))
+    .leftJoin(partnerOverrides, eq(partnerOverrides.partnerId, partners.id))
+    .leftJoin(
+      partnerGroups,
+      and(eq(partnerGroups.id, partners.groupId), eq(partnerGroups.programId, partners.programId)),
+    )
+    .where(inArray(partners.id, ids));
+  return new Map(
+    rows.map((row) => {
+      const rule = resolveCommissionRule(
+        programTermsFromRow(row.program, []),
+        layerOverrides(
+          overrideFromRow(row.group ?? undefined),
+          overrideFromRow(row.override ?? undefined),
+        ),
+      );
+      return [
+        row.partnerId,
+        { partnerId: row.partnerId, programId: row.programId, ...rule },
+      ] as const;
+    }),
+  );
 }
 
 /** Status and attribution window per partner, for core's decideAttribution. */

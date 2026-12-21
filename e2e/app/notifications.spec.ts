@@ -1,12 +1,15 @@
 import { expect, test } from "../fixtures";
+import { seedFinishedSetup } from "../support/seed";
 
 // The Notifications & webhooks page: add a signed webhook destination for a sale event, add a
 // Slack destination (its URL is a secret: only the masked form is ever shown), and delete it
 // again behind a confirmation. Each test starts from a fresh instance.
 
 test("the owner adds destinations, sees chat URLs only masked, and can delete one", async ({
+  db,
   signedIn,
 }) => {
+  await seedFinishedSetup(db);
   const owner = await signedIn("owner@acme.example.com");
   await owner.goto("/admin/webhooks");
 
@@ -37,8 +40,8 @@ test("the owner adds destinations, sees chat URLs only masked, and can delete on
     owner.getByText("Nothing sent yet. Use Send test on a destination to try it."),
   ).toBeVisible();
 
-  // Deleting asks first, and the masked card goes away.
-  await owner.getByRole("button", { name: "Delete", exact: true }).first().click();
+  // Deleting asks first, and the masked card (added last) goes away.
+  await owner.getByRole("button", { name: "Delete", exact: true }).last().click();
   await expect(owner.getByRole("heading", { name: "Delete this destination?" })).toBeVisible();
   await owner.getByRole("button", { name: "Delete destination" }).click();
   await expect(owner.getByText("https://hooks.slack.com/services/•••")).toHaveCount(0);

@@ -497,12 +497,8 @@ export type OverrideInput = {
   holdDays: number | null;
 };
 
-export async function setPartnerOverride(
-  db: Database,
-  partnerId: string,
-  input: OverrideInput,
-  actorUserId: string,
-): Promise<void> {
+/** Validates a nullable terms layer (a partner's or a group's): what is set must be in range. */
+export function assertValidTermsInput(input: OverrideInput): void {
   const issues = validateCommissionRule({
     rate: input.rate ?? { type: "percent", bps: 0 },
     duration: input.duration ?? { kind: "lifetime" },
@@ -511,6 +507,15 @@ export async function setPartnerOverride(
   if (issues.length > 0) {
     throw new ServiceError("invalid_terms", issues.map((i) => `${i.path} ${i.message}`).join("; "));
   }
+}
+
+export async function setPartnerOverride(
+  db: Database,
+  partnerId: string,
+  input: OverrideInput,
+  actorUserId: string,
+): Promise<void> {
+  assertValidTermsInput(input);
   const empty = !input.rate && !input.duration && input.holdDays === null;
   await db.transaction(async (tx) => {
     if (empty) {

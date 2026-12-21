@@ -63,8 +63,9 @@ with Apple or Google before crediting it.
 
 **For you, the owner**
 
-- **Programs:** percent or flat; first payment, N months or lifetime; per-partner overrides; a
-  hold period; end dates and archiving. A program's coupon applies only to its products.
+- **Programs:** percent or flat; first payment, N months or lifetime; per-partner overrides and
+  partner groups (one shared layer of terms per program); a hold period; end dates and
+  archiving. A program's coupon applies only to its products.
 - **Recruiting:** a public partner directory (`/`) and branded join pages with an earnings
   estimator, dynamic FAQ, inline email/Google sign-in, optional partner agreement, `robots.txt` /
   `sitemap.xml`, email invitations and self-referral blocking. Applications carry the partner's

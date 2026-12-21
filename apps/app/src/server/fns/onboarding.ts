@@ -26,6 +26,7 @@ import { listStoreProducts } from "../services/store-catalog";
 import { listStoreOffers } from "../services/store-offers";
 import { listWebCatalog, partnersForUser, portalOverview } from "../services/queries";
 import { isProgramDiscoverable } from "../services/program-lifecycle";
+import { effectiveProgramColumns, effectiveTerms } from "../services/terms";
 
 // --- Product (Owner) onboarding -----------------------------------------------------------------
 
@@ -176,6 +177,11 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
   const activeMemberships = memberships.filter(
     (row) => !row.partner.leftAt && row.partner.status !== "rejected",
   );
+  // Joined programs show the terms in force; the open ones above keep the program's own.
+  const effectiveByPartner = await effectiveTerms(
+    ctx.db,
+    activeMemberships.map((row) => row.partner.id),
+  );
   const primary =
     activeMemberships.find((row) => row.partner.status === "approved") ?? activeMemberships[0];
 
@@ -217,7 +223,7 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
         : null,
       promoCode: activePromo,
       promoNotes: primary.program.promoNotes,
-      holdDays: primary.program.holdDays,
+      holdDays: effectiveByPartner.get(primary.partner.id)?.holdDays ?? primary.program.holdDays,
       lastClickAt: lastClick?.createdAt ?? null,
     };
   }
@@ -252,13 +258,7 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
         id: row.program.id,
         slug: row.program.slug,
         name: row.program.name,
-        rateType: row.program.rateType,
-        rateBps: row.program.rateBps,
-        rateAmount: row.program.rateAmount,
-        rateCurrency: row.program.rateCurrency,
-        durationKind: row.program.durationKind,
-        durationMonths: row.program.durationMonths,
-        holdDays: row.program.holdDays,
+        ...effectiveProgramColumns(row.program, effectiveByPartner.get(row.partner.id)),
         attributionWindowDays: row.program.attributionWindowDays,
         discountBps: row.program.discountBps,
       },

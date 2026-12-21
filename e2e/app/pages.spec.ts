@@ -15,6 +15,7 @@ const ADMIN_PAGES = [
   "/admin",
   "/admin/programs",
   "/admin/partners",
+  "/admin/partners/groups",
   "/admin/commissions",
   "/admin/conversions",
   "/admin/payouts",

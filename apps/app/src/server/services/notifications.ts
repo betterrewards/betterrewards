@@ -35,6 +35,7 @@ import {
 import { partnerShortLink } from "../../lib/links";
 import { getBranding } from "./branding";
 import { programDiscountLive } from "./discount-live";
+import { durationColumns, effectiveTerms, rateColumns } from "./terms";
 
 // Notification emails, queued by request handlers and sent by the worker (QUEUES.notification),
 // so a slow or failing mail server never blocks a request and sends are retried.
@@ -266,13 +267,22 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         return 0;
       }
       const locale = await partnerLocale(deps.db, row.partner);
+      // The welcome email states the terms in force for this partner — their group and own
+      // override included — never the group itself; the invite email above keeps the
+      // program's, because its reader has not joined anything yet.
+      const effective = (await effectiveTerms(deps.db, [row.partner.id])).get(row.partner.id);
       await mailer.send(
         partnerApprovedEmail({
           to: row.partner.email,
           name: row.partner.name,
           programName: row.programName,
           url: url(`/portal/links?program=${row.partner.programId}`),
-          terms: termsText(row.program, locale),
+          terms: effective
+            ? termsText(
+                { ...rateColumns(effective.rate), ...durationColumns(effective.duration) },
+                locale,
+              )
+            : termsText(row.program, locale),
           locale,
           ...(await startingKit(
             deps.db,

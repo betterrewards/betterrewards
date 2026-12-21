@@ -36,8 +36,16 @@ amount per payment in one currency. Flat amounts never convert currencies.
 **Commission duration**: which payments of a referred customer earn a commission: *first payment*
 only, payments within *N months* of the first commission, or *lifetime*.
 
-**Partner override**: per-partner rate, duration or hold period that replaces the program's
-value. Fields left empty inherit the program's terms.
+**Partner override**: per-partner rate, duration or hold period that replaces the value below
+it. Fields left empty inherit the group's terms, or the program's when the partner is in no
+group.
+
+**Partner group**: a named set of partners in one program sharing one layer of commission
+terms — rate, duration or hold period, any of which may be left empty to inherit the
+program's. Terms layer partner → group → program, field by field (a rate is replaced whole;
+0% and 0 hold days are real values). One partner belongs to at most one group, only in their
+own program. The group name is the owner's label only: partners never see a group or its
+name. Changing a group's terms, or moving a partner, affects later payments only.
 
 **Referral code**: the code in a partner's links (`?via=<code>`, `go.example.com/<code>`).
 

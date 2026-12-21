@@ -171,6 +171,20 @@ database trigger enforces this, refuses deletes/truncation and records transitio
   in full stops counting as revenue and as a conversion in reports, as a voided one does.
 - After approval, refunds are recorded but do not change the ledger (decision #5).
 - `approve-due` approves entries whose hold period has elapsed.
+- Commission terms layer **partner → group → program**, field by field: a partner's own
+  override (`partner_overrides`) wins over their group's (`partner_groups`), which wins over
+  the program's. Core `layerOverrides` merges the two override layers (a rate is replaced
+  whole; 0% and 0 hold days are values, not "unset"), and `loadPartnerTerms` — the only terms
+  read for calculation — joins the group and returns the layered override, so `planEarning`
+  is unchanged. A group belongs to one program: the composite foreign key
+  `partners (group_id, program_id) → partner_groups (id, program_id)` keeps a partner in a
+  group of their own program, and deleting a group first moves its members out in the same
+  transaction. Changing terms or moving partners affects later payments only; recorded
+  entries never change. Everything that tells a partner their own terms — the portal,
+  onboarding's joined programs, the approval email — reads `effectiveTerms` (one query for
+  many partners); the public join page, the public directory and the Admin API's
+  `GET /programs` keep the program's terms. A partner never sees a group: its name and id are
+  absent from portal results, emails, exports and the Admin API.
 
 ## Payouts
 

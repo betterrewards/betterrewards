@@ -3,6 +3,7 @@ import {
   calculateCommission,
   calculateCommissionableRevenue,
   type CommissionRule,
+  layerOverrides,
   type ProgramTerms,
   resolveCommissionRule,
   validateCommissionRule,
@@ -156,6 +157,59 @@ describe("resolveCommissionRule", () => {
       type: "percent",
       bps: 0,
     });
+  });
+});
+
+describe("layerOverrides", () => {
+  const group = {
+    rate: { type: "percent" as const, bps: 3000 },
+    duration: { kind: "lifetime" as const },
+    holdDays: 14,
+  };
+
+  it("returns null when neither layer sets anything", () => {
+    expect(layerOverrides(null, null)).toBeNull();
+    expect(layerOverrides(undefined, undefined)).toBeNull();
+    expect(layerOverrides({}, {})).toBeNull();
+    expect(layerOverrides(group, null)).toEqual(group);
+  });
+
+  it("lets the partner's 0% beat the group's rate", () => {
+    expect(layerOverrides(group, { rate: { type: "percent", bps: 0 } })?.rate).toEqual({
+      type: "percent",
+      bps: 0,
+    });
+  });
+
+  it("keeps the group rate with the partner's own duration", () => {
+    const layered = layerOverrides(group, { duration: { kind: "fixed_months", months: 6 } });
+    expect(layered).toEqual({
+      rate: { type: "percent", bps: 3000 },
+      duration: { kind: "fixed_months", months: 6 },
+      holdDays: 14,
+    });
+    // And over the program, each field comes from its winning layer.
+    expect(resolveCommissionRule(program, layered)).toEqual({
+      rate: { type: "percent", bps: 3000 },
+      duration: { kind: "fixed_months", months: 6 },
+      holdDays: 14,
+    });
+  });
+
+  it("supports a group with only hold days, and a partner's 0 days", () => {
+    expect(layerOverrides({ holdDays: 7 }, null)).toEqual({ holdDays: 7 });
+    expect(layerOverrides(group, { holdDays: 0 })?.holdDays).toBe(0);
+  });
+
+  it("replaces a flat rate whole, never mixing percent and flat", () => {
+    const flatGroup = { rate: { type: "flat" as const, amount: 5000, currency: "jpy" } };
+    expect(layerOverrides(flatGroup, { rate: { type: "percent", bps: 1000 } })?.rate).toEqual({
+      type: "percent",
+      bps: 1000,
+    });
+    expect(
+      layerOverrides(group, { rate: { type: "flat", amount: 1500, currency: "jpy" } })?.rate,
+    ).toEqual({ type: "flat", amount: 1500, currency: "jpy" });
   });
 });
 

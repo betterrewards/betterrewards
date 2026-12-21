@@ -59,6 +59,25 @@ export function calculateCommission(
   return { amount: rate.amount, currency };
 }
 
+/**
+ * Layers a group's override under a partner's: field by field, the partner wins, and a rate
+ * (percent or flat) is replaced whole. 0% and 0 hold days are values, not "unset" (`??`, not
+ * truthiness). Null when neither layer sets anything.
+ */
+export function layerOverrides(
+  group: PartnerOverride | null | undefined,
+  partner: PartnerOverride | null | undefined,
+): PartnerOverride | null {
+  const layered: PartnerOverride = {};
+  const rate = partner?.rate ?? group?.rate;
+  const duration = partner?.duration ?? group?.duration;
+  const holdDays = partner?.holdDays ?? group?.holdDays;
+  if (rate) layered.rate = rate;
+  if (duration) layered.duration = duration;
+  if (holdDays !== undefined) layered.holdDays = holdDays;
+  return Object.keys(layered).length > 0 ? layered : null;
+}
+
 export function resolveCommissionRule(
   program: ProgramTerms,
   override?: PartnerOverride | null,

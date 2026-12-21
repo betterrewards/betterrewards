@@ -323,6 +323,13 @@
       "when": 1798676922061,
       "tag": "0045_webhook_endpoint_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798763322061,
+      "tag": "0046_partner_groups",
+      "breakpoints": true
     }
   ]
 }

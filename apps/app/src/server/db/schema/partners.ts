@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -26,6 +27,55 @@ export const partnerStatus = pgEnum("partner_status", [
 ]);
 
 /**
+ * A named set of partners in one program, sharing one layer of commission terms between the
+ * program's and each partner's own. Every terms column is nullable: empty inherits the program.
+ * The name is the owner's own label; partners never see it.
+ */
+export const partnerGroups = pgTable(
+  "partner_groups",
+  {
+    id: text("id").primaryKey(),
+    programId: text("program_id")
+      .notNull()
+      .references(() => programs.id),
+    name: text("name").notNull(),
+    rateType: rateType("rate_type"),
+    rateBps: integer("rate_bps"),
+    rateAmount: integer("rate_amount"),
+    rateCurrency: text("rate_currency"),
+    durationKind: durationKind("duration_kind"),
+    durationMonths: integer("duration_months"),
+    holdDays: integer("hold_days"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    // The composite key a partner's (group_id, program_id) foreign key points at.
+    uniqueIndex("partner_groups_id_program_unique").on(table.id, table.programId),
+    uniqueIndex("partner_groups_name_program_unique").on(
+      sql`lower(${table.name})`,
+      table.programId,
+    ),
+    index("partner_groups_program_idx").on(table.programId),
+    check(
+      "partner_groups_rate_shape",
+      sql`(${table.rateType} is null and ${table.rateBps} is null and ${table.rateAmount} is null and ${table.rateCurrency} is null)
+       or (${table.rateType} = 'percent' and ${table.rateBps} between 0 and 10000 and ${table.rateAmount} is null and ${table.rateCurrency} is null)
+       or (${table.rateType} = 'flat' and ${table.rateBps} is null and ${table.rateAmount} > 0 and ${table.rateCurrency} ~ '^[a-z]{3}$')`,
+    ),
+    check(
+      "partner_groups_duration_shape",
+      sql`(${table.durationKind} is not distinct from 'fixed_months') = (${table.durationMonths} is not null)
+       and (${table.durationMonths} is null or ${table.durationMonths} between 1 and 120)`,
+    ),
+    check(
+      "partner_groups_hold_days",
+      sql`${table.holdDays} is null or ${table.holdDays} between 0 and 365`,
+    ),
+  ],
+);
+
+/**
  * A person's membership in one program. One account (user_id, email) can hold several, one per
  * program; attribution, codes, overrides, the ledger and payouts all hang off this row.
  */
@@ -39,6 +89,8 @@ export const partners = pgTable(
       .notNull()
       .references(() => programs.id),
     status: partnerStatus("status").notNull().default("pending"),
+    /** The partner's group in this program, if any. The composite key below keeps it in-program. */
+    groupId: text("group_id"),
     name: text("name").notNull(),
     email: text("email").notNull(),
     /** The owner's own id for this partner; keys the `payout.confirmed` webhook. */
@@ -77,7 +129,15 @@ export const partners = pgTable(
       table.programId,
     ),
     index("partners_program_status_idx").on(table.programId, table.status),
+    index("partners_group_idx").on(table.groupId),
     uniqueIndex("partners_requested_code_unique").on(sql`lower(${table.requestedCode})`),
+    // A null group_id matches nothing (MATCH SIMPLE), so ungrouped partners pass whatever
+    // program they are in; a set one must name a group of this same program.
+    foreignKey({
+      columns: [table.groupId, table.programId],
+      foreignColumns: [partnerGroups.id, partnerGroups.programId],
+      name: "partners_group_program_fk",
+    }),
   ],
 );
 

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { currencyExponent } from "@betterrewards/core";
+import { currencyExponent, type CommissionRate } from "@betterrewards/core";
 
 export function formatMoney(amount: number, currency: string, locale: string): string {
   const exponent = currencyExponent(currency);
@@ -9,6 +9,13 @@ export function formatMoney(amount: number, currency: string, locale: string): s
     minimumFractionDigits: exponent,
     maximumFractionDigits: exponent,
   }).format(amount / 10 ** exponent);
+}
+
+/** A commission rate as shown to staff: "30%" or the flat amount in its own currency. */
+export function formatCommissionRate(rate: CommissionRate, locale: string): string {
+  return rate.type === "percent"
+    ? `${rate.bps / 100}%`
+    : formatMoney(rate.amount, rate.currency, locale);
 }
 
 const noSubscription = () => () => {};

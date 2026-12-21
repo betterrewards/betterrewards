@@ -9,7 +9,9 @@ type SubNavItem = {
     | "/admin/api"
     | "/admin/audit"
     | "/admin/commissions"
-    | "/admin/conversions";
+    | "/admin/conversions"
+    | "/admin/partners"
+    | "/admin/partners/groups";
   label: string;
   exact?: boolean;
 };
@@ -61,6 +63,19 @@ export function AdminSettingsTabs() {
         { to: "/admin/webhooks", label: t("webhooks") },
         { to: "/admin/api", label: t("api") },
         { to: "/admin/audit", label: t("audit") },
+      ]}
+    />
+  );
+}
+
+/** Shared tabs across the Partners pages: the list and the groups. */
+export function AdminPartnerTabs() {
+  const t = useTranslations("nav");
+  return (
+    <SubNav
+      items={[
+        { to: "/admin/partners", label: t("partners"), exact: true },
+        { to: "/admin/partners/groups", label: t("partnerGroups") },
       ]}
     />
   );

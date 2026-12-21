@@ -67,6 +67,15 @@ import {
   setPartnerStatus,
 } from "../services/partners";
 import {
+  createPartnerGroup,
+  deletePartnerGroup,
+  listPartnerGroups,
+  MAX_PARTNERS_PER_MOVE,
+  movePartnersToGroup,
+  updatePartnerGroup,
+} from "../services/partner-groups";
+import { programTermsFromRow } from "../services/terms";
+import {
   createPayoutBatch,
   markBatchPaid,
   markPayoutFailed,
@@ -183,19 +192,33 @@ export const getPartners = createServerFn({ method: "GET" })
     z.object({
       status: z.enum(["pending", "approved", "rejected", "suspended"]).optional(),
       program: z.string().max(64).optional(),
+      /** A group id, or "none" for partners in no group. */
+      group: z.string().max(64).optional(),
       q: z.string().max(120).optional(),
     }),
   )
   .handler(async ({ data }) => {
     await requireStaff();
     const db = getContext().db;
-    const [partners, programs] = await Promise.all([
-      listPartners(db, { status: data.status, programId: data.program, query: data.q }),
+    const [partners, programs, groups] = await Promise.all([
+      listPartners(db, {
+        status: data.status,
+        programId: data.program,
+        groupId: data.group === "none" ? null : data.group,
+        query: data.q,
+      }),
       listPrograms(db),
+      listPartnerGroups(db),
     ]);
     return {
       partners,
       programs: programs.map((p) => ({ id: p.id, name: p.name, status: p.status })),
+      groups: groups.map((g) => ({
+        id: g.id,
+        name: g.name,
+        programId: g.programId,
+        programName: g.programName,
+      })),
     };
   });
 
@@ -318,6 +341,75 @@ export const setPartnerOverrideFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const user = await requireStaff();
     await setPartnerOverride(getContext().db, data.id, data, user.id);
+  });
+
+// --- Partner groups -----------------------------------------------------------------------------
+
+const groupTermsSchema = {
+  rate: rateSchema.nullable(),
+  duration: durationSchema.nullable(),
+  holdDays: z.number().int().min(0).max(365).nullable(),
+};
+
+export const getPartnerGroupsFn = createServerFn({ method: "GET" }).handler(async () => {
+  await requireStaff();
+  const db = getContext().db;
+  const [groups, programs] = await Promise.all([listPartnerGroups(db), listPrograms(db)]);
+  return {
+    groups,
+    programs: programs.map((p) => ({
+      id: p.id,
+      name: p.name,
+      status: p.status,
+      terms: programTermsFromRow(p, []),
+    })),
+  };
+});
+
+export const createPartnerGroupFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      programId: z.string().min(1).max(64),
+      name: z.string().trim().min(1).max(80),
+      ...groupTermsSchema,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    return createPartnerGroup(getContext().db, data, user.id);
+  });
+
+export const updatePartnerGroupFn = createServerFn({ method: "POST" })
+  .validator(
+    id.extend({
+      name: z.string().trim().min(1).max(80),
+      ...groupTermsSchema,
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    const { id: groupId, ...input } = data;
+    await updatePartnerGroup(getContext().db, groupId, input, user.id);
+  });
+
+export const deletePartnerGroupFn = createServerFn({ method: "POST" })
+  .validator(id)
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    await deletePartnerGroup(getContext().db, data.id, user.id);
+  });
+
+/** Moves partners into a group, or out of all groups with `groupId: null`. One transaction. */
+export const movePartnersFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      partnerIds: z.array(z.string().min(1).max(64)).min(1).max(MAX_PARTNERS_PER_MOVE),
+      groupId: z.string().min(1).max(64).nullable(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    return movePartnersToGroup(getContext().db, data.partnerIds, data.groupId, user.id);
   });
 
 export const addReferralCodeFn = createServerFn({ method: "POST" })
