@@ -539,7 +539,20 @@ export async function listWebCatalog(db: Database, provider?: BillingProvider) {
 
 export async function listWebhooks(db: Database) {
   const [endpoints, deliveries] = await Promise.all([
-    db.select().from(webhookEndpoints).orderBy(asc(webhookEndpoints.createdAt)),
+    // No `urlEncrypted`: a chat URL is a credential, the console only ever sees the masked `url`.
+    db
+      .select({
+        id: webhookEndpoints.id,
+        kind: webhookEndpoints.kind,
+        url: webhookEndpoints.url,
+        description: webhookEndpoints.description,
+        eventTypes: webhookEndpoints.eventTypes,
+        enabled: webhookEndpoints.enabled,
+        createdAt: webhookEndpoints.createdAt,
+        updatedAt: webhookEndpoints.updatedAt,
+      })
+      .from(webhookEndpoints)
+      .orderBy(asc(webhookEndpoints.createdAt)),
     db
       .select({
         id: webhookDeliveries.id,

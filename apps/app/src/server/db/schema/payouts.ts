@@ -147,22 +147,40 @@ export const payoutItems = pgTable(
   ],
 );
 
+/** Where an outbound notification goes: a signed webhook, or a chat channel by webhook URL. */
+export const WEBHOOK_ENDPOINT_KINDS = ["webhook", "slack", "discord"] as const;
+export type WebhookEndpointKind = (typeof WEBHOOK_ENDPOINT_KINDS)[number];
+
 /**
  * Outbound webhook endpoints. The signing secret is not stored: it is derived from AUTH_SECRET
- * and the endpoint id (HMAC), so no secret material lives in the database.
+ * and the endpoint id (HMAC), so no secret material lives in the database. A chat URL is itself
+ * a credential, so for `slack`/`discord` it is sealed in `urlEncrypted` and `url` only holds a
+ * masked form of it.
  */
-export const webhookEndpoints = pgTable("webhook_endpoints", {
-  id: text("id").primaryKey(),
-  url: text("url").notNull(),
-  description: text("description"),
-  eventTypes: text("event_types")
-    .array()
-    .notNull()
-    .default(sql`'{}'::text[]`),
-  enabled: boolean("enabled").notNull().default(true),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const webhookEndpoints = pgTable(
+  "webhook_endpoints",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: WEBHOOK_ENDPOINT_KINDS }).notNull().default("webhook"),
+    url: text("url").notNull(),
+    urlEncrypted: text("url_encrypted"),
+    description: text("description"),
+    eventTypes: text("event_types")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    oneOf("webhook_endpoints_kind", table.kind, WEBHOOK_ENDPOINT_KINDS),
+    check(
+      "webhook_endpoints_kind_url",
+      sql`(${table.kind} = 'webhook') = (${table.urlEncrypted} is null)`,
+    ),
+  ],
+);
 
 export const webhookDeliveryStatus = pgEnum("webhook_delivery_status", [
   "pending",

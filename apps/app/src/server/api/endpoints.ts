@@ -1,4 +1,4 @@
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { promotionCodeIssuer } from "../billing/connectors";
 import { webhookEndpoints } from "../db/schema/index";
@@ -10,7 +10,7 @@ import {
 } from "../services/applications";
 import { partnerAgreement } from "../services/branding";
 import { deliverWebhooksSoon } from "../services/change-events";
-import { ServiceError } from "../services/errors";
+import { notFound, ServiceError } from "../services/errors";
 import {
   dailyReport,
   instanceCapabilities,
@@ -127,14 +127,18 @@ const endpointView = (endpoint: typeof webhookEndpoints.$inferSelect) => ({
 });
 
 export async function listWebhookEndpoints({ ctx }: ApiRequest) {
+  // The Admin API manages signed webhooks only; chat destinations live in the console.
   const rows = await ctx.db
     .select()
     .from(webhookEndpoints)
+    .where(eq(webhookEndpoints.kind, "webhook"))
     .orderBy(asc(webhookEndpoints.createdAt));
   return apiJson({ endpoints: rows.map(endpointView) });
 }
 
-const webhookCreateSchema = webhookEndpointInputSchema.extend({
+/** Webhook endpoints only: no `kind`, so a chat destination cannot be created (or listed) here. */
+const webhookCreateSchema = z.strictObject({
+  url: webhookEndpointInputSchema.shape.url,
   description: webhookEndpointInputSchema.shape.description.default(null),
   eventTypes: webhookEndpointInputSchema.shape.eventTypes.default([]),
 });
@@ -151,9 +155,10 @@ export async function createWebhookEndpointRoute({ ctx, request, caller }: ApiRe
   const input = await readJsonBody(request, snakeBody(webhookCreateSchema));
   const endpoint = await createWebhookEndpoint(
     ctx.db,
-    input,
+    { ...input, kind: "webhook" },
     { userId: null, tokenId: caller.tokenId },
     { allowPrivate: ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS },
+    ctx.env.AUTH_SECRET,
   );
   return apiJson(
     { ...endpointView(endpoint), secret: endpointSecret(ctx.env.AUTH_SECRET, endpoint.id) },
@@ -162,6 +167,11 @@ export async function createWebhookEndpointRoute({ ctx, request, caller }: ApiRe
 }
 
 export async function deleteWebhookEndpointRoute({ ctx, params, caller }: ApiRequest) {
+  const [endpoint] = await ctx.db
+    .select({ kind: webhookEndpoints.kind })
+    .from(webhookEndpoints)
+    .where(eq(webhookEndpoints.id, params.endpointId ?? ""));
+  if (!endpoint || endpoint.kind !== "webhook") throw notFound("Webhook endpoint");
   await deleteWebhookEndpoint(ctx.db, params.endpointId ?? "", {
     userId: null,
     tokenId: caller.tokenId,

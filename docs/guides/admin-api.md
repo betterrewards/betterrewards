@@ -104,7 +104,7 @@ months of payouts. It never includes payout details or customer data.
 ### Webhooks
 
 `POST /webhook-endpoints` takes `url`, `description` and `event_types` (empty means every event).
-The response includes the signing secret, once. The console's **Settings → Outbound webhooks**
+The response includes the signing secret, once. The console's **Settings → Notifications & webhooks**
 shows the same endpoints. Deliveries are signed and retried as described in
 [Payouts and webhooks](payouts-and-webhooks.md#payoutconfirmed-webhook). An endpoint must be a
 public https address unless the instance sets `ALLOW_PRIVATE_WEBHOOK_URLS=true` (a service on
@@ -116,9 +116,16 @@ your own network, a local test setup).
 | `program.updated` | `{ program_id }` | A program was created, edited, archived or ended |
 | `partner.updated` | `{ partner_id, program_id }` | A membership was created, approved, rejected, suspended, renamed, left or deleted |
 | `payout.confirmed` | the payout | A payout was marked paid |
+| `commission.created` | `entry_id`, `partner_id`, `partner_external_id`, `program_id`, `customer_id`, `first_sale`, `revenue {amount, currency}`, `commission {amount, currency}`, `available_at` | The ledger recorded a commission for a sale |
+| `commission.reversed` | `entry_id`, `partner_id`, `program_id`, `commission {amount, currency}` (negative), `reason` (`refund`/`dispute`), `full` | A refund or dispute took a pending commission back |
+| `partner.applied` | `{ partner_id, program_id }` | A pending application was saved |
 
 Change events carry ids only. Fetch the current state from the API, so a late or repeated event
-does no harm.
+does no harm. Sale events are reminders, not an accounting feed — reconcile against the ledger
+API reports, and note a restored commission (dispute won) sends no event.
+
+The API manages signed webhook endpoints only: Slack and Discord destinations are created in the
+console (Settings → Notifications & webhooks) and never appear here.
 
 ## Single sign-on (OIDC)
 

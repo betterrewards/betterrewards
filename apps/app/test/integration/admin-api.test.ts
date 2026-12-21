@@ -25,7 +25,9 @@ import {
   settings,
   users,
   webhookDeliveries,
+  webhookEndpoints,
 } from "~/server/db/schema/index";
+import { encryptChatWebhookUrl } from "~/server/services/webhooks";
 import { parseEnv } from "~/server/env";
 import { setPartnerStatus } from "~/server/services/partners";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
@@ -475,6 +477,81 @@ describe("the Admin API", () => {
         })
       ).status,
     ).toBe(404);
+  });
+
+  it("keeps chat destinations out of the Admin API", async () => {
+    // A Slack destination created in the console (its URL is sealed, only a mask stored).
+    const [chat] = await db
+      .insert(webhookEndpoints)
+      .values({
+        id: "whe_chat_api",
+        kind: "slack",
+        url: "https://hooks.slack.com/services/•••",
+        urlEncrypted: encryptChatWebhookUrl(
+          "x".repeat(32),
+          "https://hooks.slack.com/services/T000/B000/secretsegmentvalue",
+        ),
+        eventTypes: [],
+      })
+      .returning();
+    expect(chat).toBeTruthy();
+
+    const list = await body(
+      await call("write:webhooks", endpoints.listWebhookEndpoints),
+      webhookEndpointListSchema,
+    );
+    expect(list.endpoints.map((row) => row.id)).not.toContain(chat?.id);
+    expect(JSON.stringify(list)).not.toContain("secretsegmentvalue");
+
+    // Deleting it through the API is a 404, as if it were not there.
+    expect(
+      (
+        await call("write:webhooks", endpoints.deleteWebhookEndpointRoute, {
+          method: "DELETE",
+          params: { endpointId: chat?.id ?? "" },
+        })
+      ).status,
+    ).toBe(404);
+    const [stillThere] = await db
+      .select()
+      .from(webhookEndpoints)
+      .where(eq(webhookEndpoints.id, chat?.id ?? ""));
+    expect(stillThere?.kind).toBe("slack");
+
+    // Creating one through the API: `kind` is not accepted there at all.
+    const rejected = await call("write:webhooks", endpoints.createWebhookEndpointRoute, {
+      body: {
+        url: "https://hooks.slack.com/services/T000/B000/secretsegmentvalue",
+        kind: "slack",
+        event_types: [],
+      },
+    });
+    expect(rejected.status).toBe(400);
+    const created = await db
+      .select()
+      .from(webhookEndpoints)
+      .where(
+        eq(webhookEndpoints.url, "https://hooks.slack.com/services/T000/B000/secretsegmentvalue"),
+      );
+    expect(created).toHaveLength(0);
+
+    // And the published document offers no `kind` for webhook endpoints.
+    const document = openApiDocument() as {
+      paths: Record<
+        string,
+        {
+          post?: {
+            requestBody?: {
+              content: Record<string, { schema: { properties?: Record<string, unknown> } }>;
+            };
+          };
+        }
+      >;
+    };
+    const properties =
+      document.paths["/webhook-endpoints"]?.post?.requestBody?.content["application/json"]?.schema
+        .properties ?? {};
+    expect(Object.keys(properties)).not.toContain("kind");
   });
 
   it("publishes an OpenAPI document that covers every endpoint", () => {

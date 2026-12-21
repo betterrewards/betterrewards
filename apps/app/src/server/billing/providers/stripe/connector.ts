@@ -124,8 +124,8 @@ export const stripeConnector = {
     queue: QUEUES.stripeEvent,
     process: (deps, data) => runStripeEventJob(deps, data),
     requeueStale: (deps) => requeueStaleStripeEvents(deps),
-    // A processed payment or refund emails the partner.
-    followUps: [QUEUES.notification],
+    // A processed payment or refund emails the partner and sends any sale notification.
+    followUps: [QUEUES.notification, QUEUES.webhookDelivery],
   },
   async promotionCodes({ db, env }) {
     return (await getStripe({ db, env })).account;

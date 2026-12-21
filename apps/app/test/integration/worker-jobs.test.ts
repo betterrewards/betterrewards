@@ -255,8 +255,59 @@ describe("worker jobs", () => {
       receivedAt: new Date(clock.getTime() - 10 * 60 * 1000),
     });
     sent.length = 0;
-    expect(await runMaintenanceJob(deps())).toEqual({ requeued: 1 });
+    expect(await runMaintenanceJob(deps())).toEqual({ requeued: 1, prunedWebhookDeliveries: 0 });
     expect(sent).toEqual([{ name: "stripe-event", data: { eventId: "evt_stalled" } }]);
+  });
+
+  it("maintenance prunes finished deliveries older than 90 days, never pending ones", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const payload = { id: "evt_prune", type: "commission.created", created: 0, data: {} };
+    await db.insert(webhookDeliveries).values([
+      {
+        id: "whd_old_succeeded",
+        endpointId: "whe_test",
+        eventId: "evt_prune_old_ok",
+        eventType: "commission.created",
+        payload,
+        status: "succeeded",
+        createdAt: new Date(clock.getTime() - 91 * day),
+      },
+      {
+        id: "whd_old_failed",
+        endpointId: "whe_test",
+        eventId: "evt_prune_old_bad",
+        eventType: "commission.created",
+        payload,
+        status: "failed",
+        createdAt: new Date(clock.getTime() - 91 * day),
+      },
+      {
+        id: "whd_old_pending",
+        endpointId: "whe_test",
+        eventId: "evt_prune_old_pending",
+        eventType: "commission.created",
+        payload,
+        status: "pending",
+        createdAt: new Date(clock.getTime() - 91 * day),
+      },
+      {
+        id: "whd_recent",
+        endpointId: "whe_test",
+        eventId: "evt_prune_recent",
+        eventType: "commission.created",
+        payload,
+        status: "succeeded",
+        createdAt: new Date(clock.getTime() - 89 * day),
+      },
+    ]);
+    const outcome = await runMaintenanceJob(deps());
+    expect(outcome.prunedWebhookDeliveries).toBe(2);
+    const left = await db.select({ id: webhookDeliveries.id }).from(webhookDeliveries);
+    const ids = left.map((row) => row.id);
+    expect(ids).not.toContain("whd_old_succeeded");
+    expect(ids).not.toContain("whd_old_failed");
+    expect(ids).toContain("whd_old_pending");
+    expect(ids).toContain("whd_recent");
   });
 
   it("maintenance deletes expired sessions and keeps live ones", async () => {

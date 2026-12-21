@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isChatEventType,
   nextDeliveryDelaySeconds,
   signWebhookPayload,
   verifyWebhookSignature,
@@ -33,6 +34,19 @@ describe("outbound webhook signatures", () => {
     await expect(
       verifyWebhookSignature({ secret, body, header: "garbage", now: at }),
     ).resolves.toBe(false);
+  });
+});
+
+describe("chat events", () => {
+  it("sends people-readable events to chat and never change notices", () => {
+    expect(isChatEventType("commission.created")).toBe(true);
+    expect(isChatEventType("commission.reversed")).toBe(true);
+    expect(isChatEventType("partner.applied")).toBe(true);
+    expect(isChatEventType("payout.confirmed")).toBe(true);
+    expect(isChatEventType("instance.updated")).toBe(false);
+    expect(isChatEventType("program.updated")).toBe(false);
+    expect(isChatEventType("partner.updated")).toBe(false);
+    expect(isChatEventType("partner.flagged")).toBe(false);
   });
 });
 

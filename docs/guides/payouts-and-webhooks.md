@@ -92,7 +92,7 @@ approved on your PayPal Business account; Wise Live transfers need a funded bala
 ## `payout.confirmed` webhook
 
 Optional. Use it to update your own system when you have paid a partner, for example to show
-"paid" in your SaaS or to keep your books in sync. Add an endpoint under **Settings → Outbound
+"paid" in your SaaS or to keep your books in sync. Add an endpoint under **Settings → Notifications &
 webhooks** (owner only). Each payout that becomes paid, by hand or through PayPal or Wise, is sent
 once:
 
@@ -126,13 +126,13 @@ partner, so you can match them in your own system. `partner_external_id` and `re
 - Respond **2xx** to acknowledge. The notification does not change the payout: it is already
   paid when the event is sent.
 - Any other response or a timeout (10 s) is retried with backoff: 30 s, doubling, up to 6 h
-  between attempts, 24 attempts (about 3.5 days). Settings → Outbound webhooks shows each
+  between attempts, 24 attempts (about 3.5 days). Settings → Notifications & webhooks shows each
   delivery.
 - Deliveries can repeat. Deduplicate on `Idempotency-Key` (or `payout_id`).
 
 ### Verifying the signature
 
-The signing secret is shown under Settings → Outbound webhooks → **Show signing secret**. It
+The signing secret is shown under Settings → Notifications & webhooks → **Show signing secret**. It
 is derived from `AUTH_SECRET`, so rotating `AUTH_SECRET` rotates it. Compute
 `HMAC-SHA256(secret, "<t>.<raw body>")` in hex over the exact bytes received, compare it to `v1`
 in constant time, and reject timestamps more than 5 minutes from now:
@@ -159,6 +159,52 @@ export async function verifyBetterRewards(rawBody: string, header: string, secre
 ```
 
 Inside this monorepo, `verifyWebhookSignature` in `@betterrewards/core` does the same.
+
+## All outbound events
+
+Every event uses the same envelope (`id`, `type`, `created` as Unix seconds, `data`) and the same
+signed delivery and retries. Amounts are minor units. Times are Unix seconds. Events carry ids and
+amounts only — never names or emails.
+
+| Event | `data` | Sent when |
+|---|---|---|
+| `commission.created` | `entry_id`, `partner_id`, `partner_external_id`, `program_id`, `customer_id` (the provider's customer key), `first_sale`, `revenue {amount, currency}`, `commission {amount, currency}`, `available_at` | The billing ledger records a commission, in the same transaction — a rolled-back sale sends nothing, and a payment delivered twice earns (and sends) once. `revenue.currency` is what the customer paid in; `commission.currency` is the commission's own currency, which differs for a flat rate |
+| `commission.reversed` | `entry_id` (the original earning), `partner_id`, `program_id`, `commission {amount, currency}` (the negative share this event took back), `reason` (`refund` or `dispute`), `full` | A refund or dispute reverses or voids a pending commission |
+| `partner.applied` | `partner_id`, `program_id` | A new application, or a re-application after leaving or rejection, is saved as pending |
+| `payout.confirmed` | the payout (above) | A payout was marked paid |
+| `instance.updated` | `{}` | Settings, branding or a provider connection changed |
+| `program.updated` | `{ program_id }` | A program was created, edited, archived or ended |
+| `partner.updated` | `{ partner_id, program_id }` | A membership changed |
+
+**These events are reminders, not an accounting feed.** Reconcile against the commission ledger,
+not the notifications: when a dispute is won (or a refund fails) the commission is restored and no
+event is sent. Finished deliveries are deleted after 90 days; pending ones are kept until they
+succeed or fail for good. Deduplicate on `Idempotency-Key` (the event `id`).
+
+Which events a destination receives is chosen when it is added. An empty selection means every
+event (for chat destinations: every chat event, including ones added later).
+
+## Slack and Discord destinations
+
+Add one under **Settings → Notifications & webhooks**, choose **Slack channel** or **Discord
+channel**, and paste the channel's incoming webhook URL:
+
+- Slack: create an incoming webhook for the channel in your Slack app; its URL is
+  `https://hooks.slack.com/services/…`.
+- Discord: in the channel's **Integrations → Webhooks**, create a webhook; its URL is
+  `https://discord.com/api/webhooks/…` (the `discordapp.com` and `ptb.`/`canary.` hosts work too).
+
+The URL is a credential — anyone who has it can post to the channel — so it is stored encrypted
+(`AUTH_SECRET`; keep `PREVIOUS_AUTH_SECRET` set during a rotation, or reconnect the destination)
+and shown only masked. It never appears in the Admin API, the audit log or delivery errors.
+
+Chat destinations receive only `commission.created`, `commission.reversed`, `partner.applied` and
+`payout.confirmed`, rendered with the partner's and program's names looked up when the message is
+sent (a deleted partner reads as "a partner"), in the owner's language, with amounts formatted and
+a link to the matching admin page. Names are escaped, so a partner named `@everyone` or `<@U123>`
+cannot ping anyone. **Send test** posts a sample sale message. There is no signing header: the
+secret URL *is* the credential, and a 2xx from Slack/Discord marks the delivery sent. These events
+are also not an accounting feed — see above.
 
 ## Adding a payout provider
 

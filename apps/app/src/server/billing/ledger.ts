@@ -19,6 +19,7 @@ import {
 } from "../db/schema/index";
 import { recordAudit } from "../services/audit";
 import { loadAttributionPartners, type PartnerTerms } from "../services/terms";
+import { enqueueWebhookEvent } from "../services/webhooks";
 
 /**
  * The write side every billing integration shares: creating referrals, recording earnings,
@@ -330,6 +331,29 @@ export async function recordEarning(
       })),
     );
   }
+  // The event rides in this transaction: no earning, no notice; an earning always has one.
+  const [partner] = await tx
+    .select({ externalId: partnerTable.externalId })
+    .from(partnerTable)
+    .where(eq(partnerTable.id, terms.partnerId));
+  await enqueueWebhookEvent(tx, {
+    type: "commission.created",
+    now: input.now,
+    data: {
+      entry_id: plan.entry.id,
+      partner_id: terms.partnerId,
+      partner_external_id: partner?.externalId ?? null,
+      program_id: terms.programId,
+      customer_id: referral.customerKey,
+      first_sale: first === undefined,
+      revenue: {
+        amount: plan.commissionableRevenue,
+        currency: payment.currency.trim().toLowerCase(),
+      },
+      commission: { amount: plan.entry.amount, currency: plan.entry.currency },
+      available_at: Math.floor(plan.entry.availableAt.getTime() / 1000),
+    },
+  });
   return {
     outcome: { result: "earned", entryId: plan.entry.id, amount: plan.entry.amount },
     entry: plan.entry,
@@ -401,12 +425,46 @@ export async function applyReversal(
       referralId: earning.referralId,
     };
   }
+  // Live reversals taken back before this event, as `planReversal` counted them.
+  const alreadyReversed = reversals
+    .filter((entry) => entry.state !== "void")
+    .reduce((sum, entry) => sum - entry.amount, 0);
+  // With the ledger change, in the same transaction — except eventId null, which only
+  // re-applies a charge after a restore and announces nothing.
+  const announceReversal = async (amount: number, full: boolean): Promise<void> => {
+    if (input.eventId === null) return;
+    let programId = earning.programId;
+    if (!programId) {
+      const [partner] = await tx
+        .select({ programId: partnerTable.programId })
+        .from(partnerTable)
+        .where(eq(partnerTable.id, earning.partnerId));
+      programId = partner?.programId ?? null;
+    }
+    await enqueueWebhookEvent(tx, {
+      type: "commission.reversed",
+      now: input.now,
+      data: {
+        entry_id: earning.id,
+        partner_id: earning.partnerId,
+        program_id: programId ?? "",
+        commission: { amount, currency: earning.currency },
+        reason: input.voidReason.includes("dispute") ? "dispute" : "refund",
+        full,
+      },
+    });
+  };
+
   if (plan.action === "reverse") {
     await tx.insert(commissionEntries).values({
       ...entryColumns(plan.entry),
       programId: earning.programId,
       sourceEventId: input.eventId,
     });
+    await announceReversal(
+      plan.entry.amount,
+      alreadyReversed - plan.entry.amount >= earning.amount,
+    );
     return {
       result: "reversed",
       entryId: plan.entry.id,
@@ -420,6 +478,8 @@ export async function applyReversal(
     .where(
       and(inArray(commissionEntries.id, plan.entryIds), eq(commissionEntries.state, "pending")),
     );
+  const takenBack = earning.amount - alreadyReversed;
+  await announceReversal(takenBack === 0 ? 0 : -takenBack, true);
   return { result: "voided", entryIds: plan.entryIds, referralId: earning.referralId };
 }
 

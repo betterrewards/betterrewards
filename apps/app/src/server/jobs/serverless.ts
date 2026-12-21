@@ -40,6 +40,7 @@ export async function workQueues(options: {
         db: ctx.db,
         jobs,
         authSecret: ctx.env.AUTH_SECRET,
+        previousAuthSecret: ctx.env.PREVIOUS_AUTH_SECRET,
         fetch: platformFetch,
         now: () => new Date(),
         allowPrivateWebhooks: ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS,

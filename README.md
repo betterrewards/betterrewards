@@ -74,7 +74,8 @@ with Apple or Google before crediting it.
 - **Payouts & currencies:** commissions stay in the customer's payment currency with an optional
   display currency for reports (daily ECB rates); payout batches per partner and currency on a
   payout day you choose; pay in one click through the PayPal Payouts or Wise API, or by hand with
-  the CSV and "mark all paid"; statements and a signed `payout.confirmed` webhook.
+  the CSV and "mark all paid"; statements and a signed `payout.confirmed` webhook. Sale
+  notifications also reach Slack and Discord channels.
 - **Insight:** analytics by time range, program, partner, traffic source and channel;
   conversions with what was sold; an audit log.
 - **Setup:** a four-step setup wizard (brand, program, sales tracking, launch), a guided

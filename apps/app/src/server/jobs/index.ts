@@ -17,7 +17,7 @@ import type { BillingJobDeps } from "../billing/connector";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { syncSubmittedPayouts } from "../payout-providers/service";
 import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
-import { deliverDueWebhooks } from "../services/webhooks";
+import { deliverDueWebhooks, pruneFinishedWebhookDeliveries } from "../services/webhooks";
 import type { Mailer } from "../email/mailer";
 import type { CapabilitiesEnv } from "../services/instance-info";
 import { sendNotification } from "../services/notifications";
@@ -34,6 +34,8 @@ export type JobDeps = {
   db: Database;
   jobs: JobSender;
   authSecret: string;
+  /** Still opens secrets sealed before an AUTH_SECRET rotation (chat webhook URLs). */
+  previousAuthSecret?: string;
   fetch: typeof fetch;
   now: () => Date;
   /** ALLOW_PRIVATE_WEBHOOK_URLS: webhooks may go to http and private addresses. */
@@ -140,6 +142,8 @@ export async function runStoreInfoSyncJob(deps: JobDeps) {
 export async function runWebhookDeliveryJob(deps: JobDeps) {
   return deliverDueWebhooks(deps.db, {
     authSecret: deps.authSecret,
+    previousAuthSecret: deps.previousAuthSecret,
+    appUrl: deps.appUrl,
     now: deps.now,
     fetch: deps.fetch,
     allowPrivate: deps.allowPrivateWebhooks ?? false,
@@ -157,7 +161,8 @@ export async function runMaintenanceJob(deps: JobDeps) {
   }
   await pruneRateLimits(deps.db, deps.now());
   await pruneExpiredSessions(deps.db, deps.now());
-  return { requeued };
+  const prunedWebhookDeliveries = await pruneFinishedWebhookDeliveries(deps.db, deps.now());
+  return { requeued, prunedWebhookDeliveries };
 }
 
 /** Closes programs past their end date. */

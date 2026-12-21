@@ -11,9 +11,30 @@ const MAX_RETRY_SECONDS = 6 * 60 * 60;
 
 export type OutboundEventType =
   | "payout.confirmed"
+  | "commission.created"
+  | "commission.reversed"
+  | "partner.applied"
   | "instance.updated"
   | "program.updated"
   | "partner.updated";
+
+/**
+ * Events a person reads in a chat channel, as opposed to `*.updated` change notices a server
+ * consumes. `partner.flagged` joins this list with the risk flags that emit it.
+ */
+export const CHAT_EVENT_TYPES: readonly OutboundEventType[] = [
+  "commission.created",
+  "commission.reversed",
+  "partner.applied",
+  "payout.confirmed",
+];
+
+export function isChatEventType(type: string): boolean {
+  return (CHAT_EVENT_TYPES as readonly string[]).includes(type);
+}
+
+/** An amount in minor units of its own currency; the two are never converted between events. */
+export type EventMoney = { amount: number; currency: string };
 
 /**
  * Change notices for readers of the Admin API: they carry ids only, and the reader fetches the
@@ -23,6 +44,56 @@ export type ChangeEvent =
   | { type: "instance.updated"; data: Record<string, never> }
   | { type: "program.updated"; data: { program_id: string } }
   | { type: "partner.updated"; data: { partner_id: string; program_id: string } };
+
+/**
+ * Sale notices from the billing ledger kernel. They are reminders, not an accounting feed: the
+ * ledger stays the source of truth, and a dispute won (commission restored) emits no event.
+ * `revenue.currency` is what the customer paid in; `commission.currency` is the commission's own
+ * currency, which differs for a flat rate. Times are Unix seconds.
+ */
+export type CommissionCreatedEvent = {
+  id: string;
+  type: "commission.created";
+  created: number;
+  data: {
+    entry_id: string;
+    partner_id: string;
+    partner_external_id: string | null;
+    program_id: string;
+    /** The provider's customer key the referral belongs to. */
+    customer_id: string;
+    /** No earlier non-void earning for this referral. */
+    first_sale: boolean;
+    revenue: EventMoney;
+    commission: EventMoney;
+    /** Unix seconds: when the commission stops being pending. */
+    available_at: number;
+  };
+};
+
+export type CommissionReversedEvent = {
+  id: string;
+  type: "commission.reversed";
+  created: number;
+  data: {
+    /** The original earning that was reversed or voided. */
+    entry_id: string;
+    partner_id: string;
+    program_id: string;
+    /** Negative: the share of the commission this event took back. */
+    commission: EventMoney;
+    reason: "refund" | "dispute";
+    /** This event took back the rest of the commission. */
+    full: boolean;
+  };
+};
+
+export type PartnerAppliedEvent = {
+  id: string;
+  type: "partner.applied";
+  created: number;
+  data: { partner_id: string; program_id: string };
+};
 
 export type PayoutConfirmedEvent = {
   id: string;
@@ -41,6 +112,23 @@ export type PayoutConfirmedEvent = {
     paid_at: number;
   };
 };
+
+/** The `data` each event type carries, so enqueueing is checked per event. */
+export type OutboundEventDataMap = {
+  "payout.confirmed": PayoutConfirmedEvent["data"];
+  "commission.created": CommissionCreatedEvent["data"];
+  "commission.reversed": CommissionReversedEvent["data"];
+  "partner.applied": PartnerAppliedEvent["data"];
+  "instance.updated": Record<string, never>;
+  "program.updated": { program_id: string };
+  "partner.updated": { partner_id: string; program_id: string };
+};
+
+export type OutboundEvent =
+  | CommissionCreatedEvent
+  | CommissionReversedEvent
+  | PartnerAppliedEvent
+  | PayoutConfirmedEvent;
 
 const encoder = new TextEncoder();
 

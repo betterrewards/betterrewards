@@ -316,6 +316,13 @@
       "when": 1798590522061,
       "tag": "0044_programs_listed_by_default",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798676922061,
+      "tag": "0045_webhook_endpoint_kinds",
+      "breakpoints": true
     }
   ]
 }

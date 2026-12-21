@@ -11,7 +11,7 @@ import { enqueueWebhookEvent } from "./webhooks";
 
 /** Queues `event` for every subscribed endpoint; returns how many deliveries were queued. */
 export function emitChange(db: Executor, event: ChangeEvent, now = new Date()): Promise<number> {
-  return enqueueWebhookEvent(db, { type: event.type, data: event.data, now });
+  return enqueueWebhookEvent(db, { ...event, now });
 }
 
 export const partnerChanged = (partner: { id: string; programId: string }): ChangeEvent => ({

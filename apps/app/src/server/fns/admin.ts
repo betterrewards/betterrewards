@@ -93,7 +93,9 @@ import {
   payableSummary,
 } from "../services/queries";
 import {
+  CHAT_OUTBOUND_EVENT_TYPES,
   createWebhookEndpoint,
+  deleteWebhookEndpoint,
   endpointSecret,
   OUTBOUND_EVENT_TYPES,
   sendTestWebhook,
@@ -812,7 +814,11 @@ export const checkShortLinkFn = createServerFn({ method: "POST" }).handler(async
 
 export const getWebhooks = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
-  return { ...(await listWebhooks(getContext().db)), eventTypes: OUTBOUND_EVENT_TYPES };
+  return {
+    ...(await listWebhooks(getContext().db)),
+    eventTypes: OUTBOUND_EVENT_TYPES,
+    chatEventTypes: CHAT_OUTBOUND_EVENT_TYPES,
+  };
 });
 
 export const createWebhookEndpointFn = createServerFn({ method: "POST" })
@@ -825,8 +831,16 @@ export const createWebhookEndpointFn = createServerFn({ method: "POST" })
       data,
       { userId: user.id },
       { allowPrivate: ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS },
+      ctx.env.AUTH_SECRET,
     );
     return endpoint.id;
+  });
+
+export const deleteWebhookEndpointFn = createServerFn({ method: "POST" })
+  .validator(id)
+  .handler(async ({ data }) => {
+    const user = await requireOwner();
+    await deleteWebhookEndpoint(getContext().db, data.id, { userId: user.id });
   });
 
 export const setWebhookEndpointEnabledFn = createServerFn({ method: "POST" })
@@ -839,12 +853,21 @@ export const setWebhookEndpointEnabledFn = createServerFn({ method: "POST" })
       .where(eq(webhookEndpoints.id, data.id));
   });
 
-/** The signing secret is derived, not stored; it is shown to the owner on request. */
+/** The signing secret is derived, not stored; it is shown to the owner on request. Chat
+ * destinations have none (their URL is the credential, and it is never shown again). */
 export const revealWebhookSecretFn = createServerFn({ method: "POST" })
   .validator(id)
   .handler(async ({ data }) => {
     await requireOwner();
-    return endpointSecret(getContext().env.AUTH_SECRET, data.id);
+    const ctx = getContext();
+    const [endpoint] = await ctx.db
+      .select({ kind: webhookEndpoints.kind })
+      .from(webhookEndpoints)
+      .where(eq(webhookEndpoints.id, data.id));
+    if (endpoint && endpoint.kind !== "webhook") {
+      throw new ServiceError("no_signing_secret", "Chat destinations have no signing secret", 400);
+    }
+    return endpointSecret(ctx.env.AUTH_SECRET, data.id);
   });
 
 /** Sends one signed test `payout.confirmed` event immediately to verify the endpoint. */
@@ -860,6 +883,8 @@ export const sendTestWebhookFn = createServerFn({ method: "POST" })
     return sendTestWebhook(ctx.db, {
       endpointId: data.id,
       authSecret: ctx.env.AUTH_SECRET,
+      previousAuthSecret: ctx.env.PREVIOUS_AUTH_SECRET,
+      appUrl: ctx.env.APP_URL,
       fetch: globalThis.fetch,
       now: new Date(),
       allowPrivate: ctx.env.ALLOW_PRIVATE_WEBHOOK_URLS,

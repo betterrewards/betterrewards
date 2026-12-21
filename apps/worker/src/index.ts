@@ -89,6 +89,7 @@ function makeJobDeps(
     db,
     jobs: { send },
     authSecret: env.AUTH_SECRET,
+    previousAuthSecret: env.PREVIOUS_AUTH_SECRET,
     fetch: globalThis.fetch,
     now: () => new Date(),
     allowPrivateWebhooks: env.ALLOW_PRIVATE_WEBHOOK_URLS,

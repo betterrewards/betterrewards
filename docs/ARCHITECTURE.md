@@ -208,6 +208,25 @@ Built in, with no third-party service. Each delivery is a row in `webhook_delive
 carry `BetterRewards-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "t.body">` and `Idempotency-Key`.
 Retries back off from 30 seconds, doubling up to 6 hours, for 24 attempts (about 3.5 days). Endpoint
 secrets are derived from `AUTH_SECRET` and the endpoint id, so no endpoint secret is stored.
+Finished deliveries are pruned by `maintenance` after 90 days; pending ones never are.
+
+Sale events (`commission.created`, `commission.reversed`) are queued by the billing ledger kernel
+(`server/billing/ledger.ts`) inside the same transaction that writes the entry, so every provider
+gets them and a rollback leaves none; callers only wake delivery (`deliverWebhooksSoon`) after
+their transaction commits. `partner.applied` is queued where a pending application is saved. The
+typed payloads live in `packages/core/src/webhooks/outbound.ts`; events carry ids and amounts only,
+never names or emails, and are reminders rather than an accounting feed (a restored commission
+emits nothing).
+
+`webhook_endpoints.kind` is `webhook`, `slack` or `discord`, on the same delivery pipeline. A
+chat URL is a credential: it is sealed with `sealSecret` (own purpose, `PREVIOUS_AUTH_SECRET`
+still opens it) and only a masked form is stored in `url`. Chat destinations receive only the
+people-readable events (`commission.*`, `partner.applied`, `payout.confirmed`); `*.updated` never
+goes to chat. At send time `deliverDueWebhooks` looks names up by the payload's ids, renders a
+pure function (`server/services/chat-messages.ts`: escaping, platform length limits, the owner's
+locale, an admin link) and POSTs `{ text }` to Slack or `{ content, allowed_mentions: { parse: [] } }`
+to Discord with no signature header. The Admin API lists, creates and deletes `webhook` endpoints
+only.
 
 ## Admin API and sign-in from outside
 

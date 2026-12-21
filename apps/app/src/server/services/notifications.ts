@@ -89,7 +89,7 @@ const asLocale = (value: string | null | undefined): Locale | null =>
   value === "zh" || value === "en" ? value : null;
 
 /** The owner's language: what the instance speaks to someone whose own language is unknown. */
-async function instanceLocale(db: Database): Promise<Locale> {
+export async function instanceLocale(db: Database): Promise<Locale> {
   const [owner] = await db
     .select({ locale: users.locale })
     .from(users)

@@ -4,6 +4,7 @@ import type { Database, Transaction as Tx } from "../db/index";
 import { billingEvents, clicks, referrals } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "../services/audit";
+import { deliverWebhooksSoon } from "../services/change-events";
 import { installCheckClickId, recordAttributionCheck } from "../services/install";
 import { loadPartnerTerms, storeProductEligible } from "../services/terms";
 import {
@@ -589,6 +590,10 @@ export async function applyCanonicalBillingEvent(input: {
         { singletonKey: `reversed:${outcome.entryId}` },
       );
     }
+    // The reversal event was queued in the transaction above; send it now, not at the next tick.
+    if (outcome.result === "reversed" || outcome.result === "voided") {
+      await deliverWebhooksSoon(input.db, input.jobs);
+    }
     return { ...outcome, ...event.extraOutcome };
   }
 
@@ -726,6 +731,10 @@ export async function applyCanonicalBillingEvent(input: {
       { type: "commission_earned", entryId: outcome.entryId },
       { singletonKey: `earned:${outcome.entryId}` },
     );
+  }
+  // The created (and any prior-refund reversed) events were queued in the transaction above.
+  if (outcome.result === "earned") {
+    await deliverWebhooksSoon(input.db, input.jobs);
   }
 
   return { ...outcome, ...event.extraOutcome };

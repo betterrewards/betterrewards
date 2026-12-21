@@ -2,6 +2,7 @@ import { and, eq, lt } from "drizzle-orm";
 import type { Database } from "../../../db/index";
 import { billingEvents } from "../../../db/schema/index";
 import { type JobSender, QUEUES } from "../../../queue";
+import { deliverWebhooksSoon } from "../../../services/change-events";
 import { installCheckClickId } from "../../../services/install";
 import type { BillingJobDeps } from "../../connector";
 import { getStripe } from "./clients";
@@ -58,6 +59,10 @@ export async function runStripeEventJob(deps: BillingJobDeps<StripeCredentialEnv
       },
       { singletonKey: `reversed:${outcome.entryId}` },
     );
+  }
+  // The sale event was queued by the ledger kernel in its transaction; send it now.
+  if (outcome.result === "earned" || outcome.result === "reversed" || outcome.result === "voided") {
+    await deliverWebhooksSoon(deps.db, deps.jobs);
   }
   return outcome;
 }

@@ -51,7 +51,7 @@ export function AdminIntegrationsBack() {
   );
 }
 
-/** Shared horizontal tab bar across Settings: General, Outbound webhooks, API & Audit log. */
+/** Shared horizontal tab bar across Settings: General, Notifications & webhooks, API & Audit log. */
 export function AdminSettingsTabs() {
   const t = useTranslations("nav");
   return (

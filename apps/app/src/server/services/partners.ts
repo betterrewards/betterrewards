@@ -28,6 +28,7 @@ import { isCodeAvailable } from "./codes";
 import { notFound, ServiceError } from "./errors";
 import { slugify } from "./programs";
 import { durationColumns, rateColumns } from "./terms";
+import { enqueueWebhookEvent } from "./webhooks";
 
 type PartnerRow = typeof partners.$inferSelect;
 
@@ -197,6 +198,16 @@ export type ApplicationSource = {
   attributes: PartnerSourceAttribute[];
 };
 
+/** A pending application announces itself; an auto-approved one does not (it was not reviewed). */
+async function announceApplication(db: Executor, partner: PartnerRow, now: Date): Promise<void> {
+  if (partner.status !== "pending") return;
+  await enqueueWebhookEvent(db, {
+    type: "partner.applied",
+    data: { partner_id: partner.id, program_id: partner.programId },
+    now,
+  });
+}
+
 /**
  * Partner sign-up: from the public join page (the user is signed in), or from an application
  * the Admin API received (`source`; the applicant may not have an account yet).
@@ -296,6 +307,7 @@ export async function applyToProgram(
       data: { status, ...(input.source ? { source: input.source.source } : {}) },
     });
     await emitChange(db, partnerChanged(rejoined), now);
+    await announceApplication(db, rejoined, now);
     if (status === "approved") {
       await ensureReferralCode(db, rejoined);
       await reopenPartnerCodes(db, promotions, rejoined.id, now);
@@ -332,6 +344,7 @@ export async function applyToProgram(
         data: { status, ...(input.source ? { source: input.source.source } : {}) },
       });
       await emitChange(tx, partnerChanged(created), now);
+      await announceApplication(tx, created, now);
       return created;
     });
   } catch (error) {
