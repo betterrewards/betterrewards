@@ -71,7 +71,7 @@ export async function saveBillingPlatforms(
     .insert(billingProviderPlatforms)
     .values({ provider: input.provider, platforms })
     .onConflictDoUpdate({
-      target: billingProviderPlatforms.provider,
+      target: [billingProviderPlatforms.tenantId, billingProviderPlatforms.provider],
       set: { platforms, updatedAt: new Date() },
     });
 

@@ -40,6 +40,9 @@ export async function syncAppStoreListing(deps: StoreInfoDeps): Promise<AppStore
   await deps.db
     .insert(settings)
     .values({ id: 1, appStoreListing: result })
-    .onConflictDoUpdate({ target: settings.id, set: { appStoreListing: result } });
+    .onConflictDoUpdate({
+      target: [settings.tenantId, settings.id],
+      set: { appStoreListing: result },
+    });
   return result;
 }

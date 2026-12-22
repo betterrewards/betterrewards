@@ -14,7 +14,7 @@ import { env } from "./env";
 
 /**
  * Empties every application table (migrations and the job queue's schema are kept), then puts
- * back the settings singleton the migrations seed. Ledger guards refuse truncation, so they are
+ * back the instance's tenant and settings as the migrations seed them. Ledger guards refuse truncation, so they are
  * bypassed for this session only (replica role: the stack's user owns the database).
  */
 export async function resetInstance(db: Database): Promise<void> {
@@ -30,7 +30,7 @@ export async function resetInstance(db: Database): Promise<void> {
         sql`, `,
       )} restart identity cascade`,
     );
-    await tx.insert(settings).values({ id: 1 });
+    await tx.execute(sql`select create_tenant('default')`);
   });
 }
 

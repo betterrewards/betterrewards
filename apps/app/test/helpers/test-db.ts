@@ -5,8 +5,15 @@ import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { Pool } from "pg";
 import { inject } from "vitest";
-import { closeDatabase, createDatabase, type Database, runMigrations } from "~/server/db/index";
-import { settings } from "~/server/db/schema/index";
+import {
+  closeDatabase,
+  createDatabase,
+  type Database,
+  type DatabaseTarget,
+  grantAppRole,
+  runMigrations,
+} from "~/server/db/index";
+import { DEFAULT_TENANT } from "~/server/tenant-id";
 
 export const MIGRATIONS_FOLDER = fileURLToPath(
   new URL("../../src/server/db/migrations", import.meta.url),
@@ -30,6 +37,30 @@ function providedTemplateName(): string | null {
 }
 
 const TEMPLATE_LOCK_KEY = 884_210_917;
+
+// Tests run as a tenant of a shared database: the app's role, held to one tenant by row-level
+// security. That is the stricter of the two ways to run (an instance of its own connects as the
+// owner, who sees everything), so a query that works here works there.
+export const TEST_TENANT = "acme";
+export const TEST_APP_ROLE = "br_test_app";
+const APP_PASSWORD = "br_test_app";
+
+/** Server-wide, so made once, under the template's lock. */
+async function ensureAppRole(client: { query(text: string): Promise<unknown> }): Promise<void> {
+  await client.query(`DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${TEST_APP_ROLE}') THEN
+      CREATE ROLE ${TEST_APP_ROLE} LOGIN PASSWORD '${APP_PASSWORD}';
+    END IF;
+  END $$`);
+}
+
+/** `url`'s database as one of its tenants, connected as the app's role. */
+export function tenantTarget(url: string, tenantId: string): DatabaseTarget {
+  const parsed = new URL(url);
+  parsed.username = TEST_APP_ROLE;
+  parsed.password = APP_PASSWORD;
+  return { DATABASE_URL: parsed.toString(), TENANT_ID: tenantId };
+}
 let cachedTemplateName: string | null = null;
 let templateReadyPromise: Promise<string> | null = null;
 
@@ -113,11 +144,14 @@ export async function ensureTemplateDatabase(adminUrl: string): Promise<string> 
         const existing = await client.query("SELECT 1 FROM pg_database WHERE datname = $1", [
           templateName,
         ]);
+        await ensureAppRole(client);
         if (existing.rowCount === 0) {
           await client.query(`CREATE DATABASE "${templateName}"`);
           const tplDb = createDatabase(withDatabaseName(adminUrl, templateName), { max: 2 });
           try {
             await runMigrations(tplDb, MIGRATIONS_FOLDER);
+            await grantAppRole(tplDb, TEST_APP_ROLE);
+            await tplDb.execute(sql`select create_tenant(${TEST_TENANT})`);
           } finally {
             await closeDatabase(tplDb);
           }
@@ -165,7 +199,16 @@ function providedRunPrefix(): string | null {
   }
 }
 
-type PooledDb = { name: string; url: string; db: Database };
+// The owner's connection behind each tenant's `db`, naming the same tenant.
+const owners = new WeakMap<Database, Database>();
+
+/**
+ * The connection for what the app itself may not do to `db`: truncate, or switch triggers off to
+ * set up rows a test needs. New rows still go to the same tenant.
+ */
+export const ownerOf = (db: Database): Database => owners.get(db) ?? db;
+
+type PooledDb = { url: string; db: Database; target: DatabaseTarget };
 
 // Inside Vitest workers, standard migrated databases are reused across files via fast TRUNCATE
 // reset instead of paying CREATE DATABASE + DROP DATABASE WAL overhead 30+ times per run.
@@ -175,14 +218,17 @@ const idleWorkerDbs = new Map<string, PooledDb[]>();
 /**
  * Creates a throwaway database, migrates it (unless `migrate: false`), and returns a handle plus
  * a cleanup function. Standard migrated databases inside Vitest are pooled per worker and reset
- * via `resetTestDatabase` between files; pass `isolated: true` for tests that install extra
- * schemas (e.g. `pg-boss`) or alter DDL.
+ * via `resetTestDatabase` between files, and `db` is a tenant's connection. Pass `isolated: true`
+ * for tests that install extra schemas (e.g. `pg-boss`) or alter DDL: they get a database of
+ * their own, as its owner.
  */
 export async function createTestDatabase(
   options: { migrate?: boolean; isolated?: boolean } = {},
 ): Promise<{
   db: Database;
-  /** Connection string of the throwaway database (e.g. for pg-boss). */
+  /** What `db` is connected to. */
+  target: DatabaseTarget;
+  /** The owner's connection string (e.g. for pg-boss). */
   url: string;
   drop: () => Promise<void>;
 }> {
@@ -199,8 +245,7 @@ export async function createTestDatabase(
     if (parked) {
       await resetTestDatabase(parked.db);
       return {
-        db: parked.db,
-        url: parked.url,
+        ...parked,
         drop: async () => {
           const stack = idleWorkerDbs.get(adminUrl) ?? [];
           stack.push(parked);
@@ -222,18 +267,24 @@ export async function createTestDatabase(
   }
 
   const url = withDatabaseName(adminUrl, name);
-  const db = createDatabase(url, { max: 4, allowExitOnIdle: canPool });
-  if (canPool) {
-    db.$client.on("error", () => {
-      // Idle pooled connections may drop when the throwaway Postgres stops after the run.
-    });
-  }
+  const own: DatabaseTarget = {
+    DATABASE_URL: url,
+    TENANT_ID: canPool ? TEST_TENANT : DEFAULT_TENANT,
+  };
+  const owner = createDatabase(own, { max: 4, allowExitOnIdle: canPool });
 
   if (canPool) {
-    const entry: PooledDb = { name, url, db };
+    const target = tenantTarget(url, TEST_TENANT);
+    const db = createDatabase(target, { max: 4, allowExitOnIdle: true });
+    for (const { $client } of [owner, db]) {
+      $client.on("error", () => {
+        // Idle pooled connections may drop when the throwaway Postgres stops after the run.
+      });
+    }
+    owners.set(db, owner);
+    const entry: PooledDb = { url, db, target };
     return {
-      db,
-      url,
+      ...entry,
       drop: async () => {
         const stack = idleWorkerDbs.get(adminUrl) ?? [];
         stack.push(entry);
@@ -243,10 +294,11 @@ export async function createTestDatabase(
   }
 
   return {
-    db,
+    db: owner,
+    target: own,
     url,
     drop: async () => {
-      await closeDatabase(db);
+      await closeDatabase(owner);
       try {
         await pool.query(`DROP DATABASE IF EXISTS "${name}"`);
       } catch (error) {
@@ -264,8 +316,8 @@ let cachedPublicTables: readonly string[] | null = null;
 
 /**
  * Resets a throwaway test database back to its post-migration empty state (all public tables
- * truncated + the singleton `settings` row restored) in one fast transaction, avoiding the cost
- * of creating and dropping a Postgres database per test.
+ * truncated + the test tenant made again) in one fast transaction, avoiding the cost of creating
+ * and dropping a Postgres database per test.
  */
 export async function resetTestDatabase(db: Database): Promise<void> {
   if (!cachedPublicTables) {
@@ -275,7 +327,7 @@ export async function resetTestDatabase(db: Database): Promise<void> {
     cachedPublicTables = tables.rows.map((row) => row.name);
   }
   const names = cachedPublicTables;
-  await db.transaction(async (tx) => {
+  await ownerOf(db).transaction(async (tx) => {
     await tx.execute(sql`set local session_replication_role = replica`);
     await tx.execute(
       sql`truncate table ${sql.join(
@@ -283,6 +335,8 @@ export async function resetTestDatabase(db: Database): Promise<void> {
         sql`, `,
       )} restart identity cascade`,
     );
-    await tx.insert(settings).values({ id: 1 });
+    await tx.execute(
+      sql`select create_tenant(tenant) from unnest(array[${DEFAULT_TENANT}, ${TEST_TENANT}]) as tenant`,
+    );
   });
 }

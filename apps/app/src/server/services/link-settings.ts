@@ -33,7 +33,7 @@ async function upsert(db: Database, values: Partial<typeof settings.$inferInsert
   await db
     .insert(settings)
     .values({ id: 1, ...values })
-    .onConflictDoUpdate({ target: settings.id, set: values });
+    .onConflictDoUpdate({ target: [settings.tenantId, settings.id], set: values });
 }
 
 export async function getLinkSettings(db: Pick<Database, "select">): Promise<LinkSettings> {

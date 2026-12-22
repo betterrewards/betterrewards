@@ -2,6 +2,7 @@ import { buildPayoutBatch, createId, payoutsToCsv } from "@betterrewards/core";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { SecretList } from "../crypto";
 import type { Database, Executor } from "../db/index";
+import { lockKey } from "../db/lock";
 import {
   commissionEntries,
   partners,
@@ -179,7 +180,7 @@ export async function createPayoutBatch(
 ): Promise<string | null> {
   return db.transaction(async (tx) => {
     // Serialize batch creation so two runs cannot claim the same entries.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('betterrewards:payout-batch'))`);
+    await tx.execute(sql`select pg_advisory_xact_lock(${lockKey("payout-batch")})`);
 
     const [config] = await tx.select().from(settings);
     const entries = await payableEntries(tx);

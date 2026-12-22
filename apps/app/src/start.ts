@@ -16,7 +16,7 @@ const databaseReady = createMiddleware().server(async ({ request, next }) => {
   if (usesInlineJobs() && pathname !== "/api/health" && pathname !== "/robots.txt") {
     const { ensureDatabaseReady } = await import("./server/db/setup");
     const { db, env } = getContext();
-    await ensureDatabaseReady(db, env.DATABASE_URL);
+    await ensureDatabaseReady(db, env);
   }
   return next();
 });

@@ -1,5 +1,11 @@
 import { fileURLToPath } from "node:url";
-import { closeDatabase, createDatabase, runMigrations } from "@betterrewards/app/db";
+import {
+  closeDatabase,
+  createDatabase,
+  type DatabaseTarget,
+  grantAppRole,
+  runMigrations,
+} from "@betterrewards/app/db";
 import {
   claimTickWindow,
   createJobHandlers,
@@ -15,11 +21,14 @@ import {
   type QueueName,
   withBoss,
 } from "@betterrewards/app/queue";
+import { DEFAULT_TENANT, tenantIdSchema } from "@betterrewards/app/tenant";
 import type { PgBoss } from "pg-boss";
 import { parseWorkerEnv, workerMailer, type WorkerEnv } from "./env";
 
 // Commands (same Docker image as the app):
-//   node worker/index.mjs migrate                               apply migrations, then exit
+//   node worker/index.mjs migrate                               apply migrations, then exit;
+//                                                               for a shared database, let
+//                                                               APP_DATABASE_ROLE use it
 //   node worker/index.mjs create-owner <email> [--replace]      set the instance owner, then exit
 //   node worker/index.mjs tick                                  run one scheduled tick, then exit
 //   node worker/index.mjs                                       run background jobs
@@ -27,15 +36,16 @@ import { parseWorkerEnv, workerMailer, type WorkerEnv } from "./env";
 const MIGRATIONS_FOLDER =
   process.env.MIGRATIONS_DIR ?? fileURLToPath(new URL("./migrations", import.meta.url));
 
-async function migrate(databaseUrl: string): Promise<void> {
-  const db = createDatabase(databaseUrl, { max: 1 });
+async function migrate(databaseUrl: string, appRole: string | undefined): Promise<void> {
+  const target: DatabaseTarget = { DATABASE_URL: databaseUrl, TENANT_ID: DEFAULT_TENANT };
+  const db = createDatabase(target, { max: 1 });
   try {
     await runMigrations(db, MIGRATIONS_FOLDER);
   } finally {
     await closeDatabase(db);
   }
   // The job queues too: a Docker worker would create them on start, a Cloudflare Worker does not.
-  const boss = createBoss(databaseUrl, { supervise: false });
+  const boss = createBoss(target, { supervise: false });
   boss.on("error", (error) => console.error("[migrate] queue error", error));
   await boss.start();
   try {
@@ -43,14 +53,22 @@ async function migrate(databaseUrl: string): Promise<void> {
   } finally {
     await boss.stop({ graceful: false });
   }
+  if (appRole) {
+    const owner = createDatabase(target, { max: 1 });
+    try {
+      await grantAppRole(owner, appRole);
+    } finally {
+      await closeDatabase(owner);
+    }
+  }
   console.info("[migrate] database is up to date");
 }
 
 /** Sets the instance owner. They then sign in at APP_URL with a magic link or Google. */
-async function setOwner(databaseUrl: string, args: string[]): Promise<void> {
+async function setOwner(target: DatabaseTarget, args: string[]): Promise<void> {
   const email = args.find((arg) => !arg.startsWith("--"));
   if (!email) throw new UsageError("Usage: create-owner <email> [--replace]");
-  const db = createDatabase(databaseUrl, { max: 1 });
+  const db = createDatabase(target, { max: 1 });
   try {
     const result = await createOwner(db, email, { replace: args.includes("--replace") });
     const demoted = result.demoted.length ? ` (now admin: ${result.demoted.join(", ")})` : "";
@@ -102,11 +120,11 @@ function makeJobDeps(
 
 /** One-shot tick for external schedulers (K8s CronJob, Fly scheduled machine, system cron). */
 async function tick(env: WorkerEnv): Promise<void> {
-  const db = createDatabase(env.DATABASE_URL, { max: 4 });
+  const db = createDatabase(env, { max: 4 });
   try {
     const now = new Date();
     const since = await claimTickWindow(db, now);
-    const result = await withBoss(env.DATABASE_URL, async (boss) => {
+    const result = await withBoss(env, async (boss) => {
       const deps = makeJobDeps(
         db,
         (name, data, options) => boss.send(name, data, options ?? {}),
@@ -144,8 +162,8 @@ async function work(env: WorkerEnv): Promise<void> {
     return;
   }
 
-  const db = createDatabase(env.DATABASE_URL, { max: env.WORKER_CONCURRENCY + 2 });
-  const boss = createBoss(env.DATABASE_URL, { supervise: true });
+  const db = createDatabase(env, { max: env.WORKER_CONCURRENCY + 2 });
+  const boss = createBoss(env, { supervise: true });
   boss.on("error", (error) => console.error("[worker] queue error", error));
   await boss.start();
   await ensureQueues(boss);
@@ -187,7 +205,11 @@ async function main(): Promise<void> {
   if (command === "migrate" || command === "create-owner") {
     const url = process.env.DATABASE_URL;
     if (!url) throw new UsageError("DATABASE_URL is required");
-    await (command === "migrate" ? migrate(url) : setOwner(url, args));
+    if (command === "migrate") await migrate(url, process.env.APP_DATABASE_ROLE);
+    else {
+      const tenant = tenantIdSchema.parse(process.env.TENANT_ID);
+      await setOwner({ DATABASE_URL: url, TENANT_ID: tenant }, args);
+    }
     return;
   }
   if (command === "tick") {

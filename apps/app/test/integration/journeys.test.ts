@@ -160,7 +160,10 @@ describe("partner and owner journeys", () => {
     await db
       .insert(settings)
       .values({ id: 1, businessName: "Acme" })
-      .onConflictDoUpdate({ target: settings.id, set: { businessName: "Acme" } });
+      .onConflictDoUpdate({
+        target: [settings.tenantId, settings.id],
+        set: { businessName: "Acme" },
+      });
     programId = await createProgramForTest(db, { ...baseProgram, name: "Acme Pro" });
   });
   afterAll(async () => {

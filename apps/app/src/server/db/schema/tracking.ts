@@ -7,9 +7,12 @@ import {
   pgTable,
   primaryKey,
   text,
+  unique,
+  foreignKey,
 } from "drizzle-orm/pg-core";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { partners, promotionCodes } from "./partners";
+import { tenantId, tenantScoped } from "./tenants";
 
 export const clickSource = pgEnum("click_source", ["snippet", "short_link", "code"]);
 
@@ -20,6 +23,7 @@ export const clickSource = pgEnum("click_source", ["snippet", "short_link", "cod
 export const clicks = pgTable(
   "clicks",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     partnerId: text("partner_id")
       .notNull()
@@ -36,6 +40,7 @@ export const clicks = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    ...tenantScoped("clicks", table, table.createdAt),
     index("clicks_partner_created_idx").on(table.partnerId, table.createdAt),
     index("clicks_created_idx").on(table.createdAt),
   ],
@@ -51,11 +56,10 @@ export const referralSource = pgEnum("referral_source", ["click", "promotion_cod
 export const referrals = pgTable(
   "referrals",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
-    partnerId: text("partner_id")
-      .notNull()
-      .references(() => partners.id),
-    customerKey: text("customer_key").notNull().unique(),
+    partnerId: text("partner_id").notNull(),
+    customerKey: text("customer_key").notNull(),
     source: referralSource("source").notNull(),
     clickId: text("click_id").references(() => clicks.id, { onDelete: "set null" }),
     promotionCodeId: text("promotion_code_id").references(() => promotionCodes.id, {
@@ -81,6 +85,14 @@ export const referrals = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    ...tenantScoped("referrals", table, table.createdAt),
+    unique("referrals_tenant_id_unique").on(table.tenantId, table.id),
+    unique("referrals_customer_key_unique").on(table.customerKey, table.tenantId),
+    foreignKey({
+      columns: [table.tenantId, table.partnerId],
+      foreignColumns: [partners.tenantId, partners.id],
+      name: "referrals_partner_fk",
+    }),
     index("referrals_partner_created_idx").on(table.partnerId, table.createdAt),
     index("referrals_created_idx").on(table.createdAt),
     index("referrals_next_sync_idx")
@@ -98,6 +110,7 @@ export const referrals = pgTable(
 export const referredUsers = pgTable(
   "referred_users",
   {
+    tenantId: tenantId(),
     partnerId: text("partner_id")
       .notNull()
       .references(() => partners.id, { onDelete: "cascade" }),
@@ -110,6 +123,7 @@ export const referredUsers = pgTable(
     signedUpAt: timestamptz("signed_up_at"),
   },
   (table) => [
+    ...tenantScoped("referred_users", table),
     primaryKey({ columns: [table.partnerId, table.accountKey] }),
     index("referred_users_partner_seen_idx").on(table.partnerId, table.firstSeenAt),
     index("referred_users_partner_signed_up_idx")

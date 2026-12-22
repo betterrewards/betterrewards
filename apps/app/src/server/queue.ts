@@ -1,5 +1,6 @@
-import { normalizeConnectionString } from "./db/index";
 import { PgBoss } from "pg-boss";
+import { type DatabaseTarget, isShared, normalizeConnectionString } from "./db/index";
+import { tenantQueues } from "./db/tenant-queues";
 
 /** Background job queues (pg-boss, Postgres-backed). The worker process runs the handlers. */
 export const QUEUES = {
@@ -44,9 +45,50 @@ export const PG_BOSS_SCHEMA = "pgboss";
 /** Retries for job handlers (not for outbound webhooks, which keep their own schedule). */
 export const JOB_RETRY = { retryLimit: 8, retryDelay: 15, retryBackoff: true, retryDelayMax: 3600 };
 
-export function createBoss(connectionString: string, options: { supervise: boolean }): PgBoss {
-  return new PgBoss({
-    connectionString: normalizeConnectionString(connectionString),
+/** A tenant's own queue: jobs carry no tenant, so a queue must hold only one's. */
+export const queueName = (target: DatabaseTarget, name: string) =>
+  isShared(target) ? `${name}/${target.TENANT_ID}` : name;
+
+/** pg-boss's methods that do not start with a queue's name. */
+const UNNAMED = new Set<PropertyKey>(["stop", "on", "once", "off", "supervise"]);
+
+/** `boss` as the target's tenant sees it: the names in QUEUES mean its own queues. */
+function forTenant(boss: PgBoss, target: DatabaseTarget): PgBoss {
+  if (!isShared(target)) return boss;
+  const own: PgBoss = new Proxy(boss, {
+    get(source, property) {
+      if (property === "start") return () => source.start().then(() => own);
+      if (property === "getQueues") {
+        const suffix = queueName(target, "").length;
+        // Row-level security leaves only the tenant's own.
+        return async () =>
+          (await source.getQueues()).map((queue) => ({
+            ...queue,
+            name: queue.name.slice(0, -suffix),
+          }));
+      }
+      const value: unknown = Reflect.get(source, property, source);
+      if (typeof value !== "function") return value;
+      if (UNNAMED.has(property)) return value.bind(source);
+      return (name: unknown, ...rest: unknown[]) => {
+        if (typeof name !== "string") throw new TypeError("Name the queue first");
+        return Reflect.apply(value, source, [queueName(target, name), ...rest]);
+      };
+    },
+  });
+  return own;
+}
+
+/** A long-lived pg-boss. A shared database's jobs are worked by ticks (jobs/tick.ts) instead. */
+export function createBoss(target: DatabaseTarget, options: { supervise: boolean }): PgBoss {
+  if (isShared(target) && options.supervise) {
+    throw new Error("TENANT_ID is set: work a shared database's jobs with `tick`, not a worker");
+  }
+  const own = isShared(target) ? tenantQueues(target, 2) : null;
+  const boss = new PgBoss({
+    ...(own
+      ? { db: own.db, migrate: false }
+      : { connectionString: normalizeConnectionString(target.DATABASE_URL) }),
     schema: PG_BOSS_SCHEMA,
     // Only the worker maintains queues, fires cron schedules and registers itself as an active
     // instance; the app container just sends jobs and should not run background heartbeats.
@@ -54,6 +96,8 @@ export function createBoss(connectionString: string, options: { supervise: boole
     schedule: options.supervise,
     registerInstance: options.supervise,
   });
+  boss.once("stopped", () => void own?.close());
+  return forTenant(boss, target);
 }
 
 /**
@@ -62,13 +106,15 @@ export function createBoss(connectionString: string, options: { supervise: boole
  * keeps timers, nor registers itself as a long-running instance.
  */
 export async function withBoss<T>(
-  connectionString: string,
+  target: DatabaseTarget,
   work: (boss: PgBoss) => Promise<T>,
 ): Promise<T> {
+  const own = isShared(target) ? tenantQueues(target, 2) : null;
   const boss = new PgBoss({
-    connectionString: normalizeConnectionString(connectionString),
+    ...(own
+      ? { db: own.db }
+      : { connectionString: normalizeConnectionString(target.DATABASE_URL), max: 2 }),
     schema: PG_BOSS_SCHEMA,
-    max: 2,
     migrate: false,
     supervise: false,
     schedule: false,
@@ -79,12 +125,13 @@ export async function withBoss<T>(
     // On Workers, pg's socket reports "closed" once more after the pool has shut down cleanly.
     if (!stopping) console.error("[jobs] queue error", error);
   });
-  await boss.start();
   try {
-    return await work(boss);
+    await boss.start();
+    return await work(forTenant(boss, target));
   } finally {
     stopping = true;
     await boss.stop({ graceful: false, close: true });
+    await own?.close();
   }
 }
 

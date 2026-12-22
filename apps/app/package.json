@@ -10,7 +10,8 @@
     "./queue": "./src/server/queue.ts",
     "./owner": "./src/server/services/owner.ts",
     "./mailer": "./src/server/email/mailer.ts",
-    "./provider-env": "./src/server/provider-env.ts"
+    "./provider-env": "./src/server/provider-env.ts",
+    "./tenant": "./src/server/tenant-id.ts"
   },
   "scripts": {
     "dev": "node scripts/copy-snippet.mjs && vite dev",

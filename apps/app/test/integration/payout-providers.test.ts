@@ -37,7 +37,7 @@ import {
 import type { JobSender } from "~/server/queue";
 import { getPayeeDetails, savePayeeDetails } from "~/server/services/payees";
 import { createPayoutBatch, payoutPreview } from "~/server/services/payouts";
-import { createTestDatabase } from "../helpers/test-db";
+import { createTestDatabase, ownerOf } from "../helpers/test-db";
 import { createPartnerForTest, createProgramForTest } from "../helpers/factories";
 
 const AUTH_SECRET = "s".repeat(32);
@@ -193,7 +193,7 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
   beforeEach(async () => {
     queued.length = 0;
     clearPayPalTokenCache();
-    await db.transaction(async (tx) => {
+    await ownerOf(db).transaction(async (tx) => {
       await tx.execute(sql`set local session_replication_role = replica`);
       await tx.execute(
         sql`truncate table payout_provider_configs, payout_provider_events, payouts, payout_batches, commission_entry_events, commission_entries, referrals, payee_details, partners cascade`,

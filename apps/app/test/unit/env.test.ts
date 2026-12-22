@@ -24,6 +24,15 @@ describe("parseEnv", () => {
     expect(env.HOSTING_NOTICE).toBeUndefined();
   });
 
+  it("names the tenant only on a shared database", () => {
+    expect(parseEnv(base).TENANT_ID).toBe("default");
+    expect(parseEnv({ ...base, TENANT_ID: "" }).TENANT_ID).toBe("default");
+    expect(parseEnv({ ...base, TENANT_ID: "acme-2" }).TENANT_ID).toBe("acme-2");
+    for (const TENANT_ID of ["Acme", "acme/2", "-acme", "a".repeat(64)]) {
+      expect(() => parseEnv({ ...base, TENANT_ID })).toThrow(/TENANT_ID/);
+    }
+  });
+
   it("parses hosted-instance hints from the environment", () => {
     const env = parseEnv({
       ...base,

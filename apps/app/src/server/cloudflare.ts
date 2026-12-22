@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, isNull, like, ne, or } from "drizzle-orm";
 import { closeScopedContext, getContext } from "./context";
-import { closeDatabase, createDatabase, databaseIdentity } from "./db/index";
+import { closeDatabase, createDatabase, databaseIdentity, type DatabaseTarget } from "./db/index";
 import { jobTicks, settings } from "./db/schema/index";
 import { ensureDatabaseReady } from "./db/setup";
 import { type Env, parseEnv } from "./env";
@@ -10,6 +10,7 @@ import { runScheduledTick, workAfterResponse } from "./jobs/serverless";
 import { LruMap } from "./lru";
 import type { QueueName } from "./queue";
 import { type CloudflareBindings, runInScope, trackQueuedJobs } from "./runtime";
+import { tenantIdSchema } from "./tenant-id";
 
 // The Cloudflare Worker (entry: src/server.cloudflare.ts). Every request and cron tick runs in
 // its own scope (server/runtime.ts). Background jobs use the same pg-boss queues as the Docker
@@ -33,8 +34,13 @@ function stringVars(bindings: CloudflareBindings): Record<string, string> {
   return vars;
 }
 
-const databaseUrlOf = (bindings: CloudflareBindings) =>
-  bindings.HYPERDRIVE?.connectionString ?? stringVars(bindings).DATABASE_URL ?? "";
+function databaseOf(bindings: CloudflareBindings): DatabaseTarget {
+  const vars = stringVars(bindings);
+  return {
+    DATABASE_URL: bindings.HYPERDRIVE?.connectionString ?? vars.DATABASE_URL ?? "",
+    TENANT_ID: tenantIdSchema.parse(vars.TENANT_ID),
+  };
+}
 
 /**
  * APP_URL is optional on Cloudflare, so neither a one-click deploy nor adding a custom domain
@@ -75,7 +81,7 @@ const configCache = new LruMap<string, WorkerConfig>(CONFIG_CACHE_LIMIT);
 
 function workerConfig(bindings: CloudflareBindings, appUrl: string): WorkerConfig {
   const vars = stringVars(bindings);
-  const databaseUrl = databaseUrlOf(bindings);
+  const { DATABASE_URL: databaseUrl } = databaseOf(bindings);
   const fingerprint = createHash("sha256")
     .update(
       JSON.stringify([
@@ -108,8 +114,8 @@ const REMEMBERED_APP_URL_LIMIT = 256;
 const rememberedAppUrls = new LruMap<string, string | null>(REMEMBERED_APP_URL_LIMIT);
 
 /** Without APP_URL: stores the address requests arrive at, for work outside requests. */
-async function rememberAppUrl(databaseUrl: string, appUrl: string): Promise<void> {
-  const key = databaseIdentity(databaseUrl);
+async function rememberAppUrl(database: DatabaseTarget, appUrl: string): Promise<void> {
+  const key = databaseIdentity(database);
   const remembered = rememberedAppUrls.get(key);
   if (remembered !== undefined && !shouldRemember(appUrl, remembered)) return;
   try {
@@ -140,13 +146,13 @@ async function rememberAppUrl(databaseUrl: string, appUrl: string): Promise<void
  * this isolate's copy (short-link requests); cron ticks read the database, as a domain may have
  * been added since.
  */
-async function storedAppUrl(databaseUrl: string, cached = false): Promise<string | null> {
-  const key = databaseIdentity(databaseUrl);
+async function storedAppUrl(database: DatabaseTarget, cached = false): Promise<string | null> {
+  const key = databaseIdentity(database);
   // Only a known address is served from memory: null (not opened yet) is read again, as the app
   // may have been opened since through another isolate.
   const remembered = cached ? rememberedAppUrls.get(key) : undefined;
   if (remembered) return remembered;
-  const db = createDatabase(databaseUrl, { max: 1 });
+  const db = createDatabase(database, { max: 1 });
   try {
     const [row] = await db
       .select({ appUrl: settings.appUrlSeen })
@@ -190,7 +196,10 @@ async function assertFreshReads(): Promise<void> {
       await db
         .insert(jobTicks)
         .values({ id, lastTickAt: new Date(at) })
-        .onConflictDoUpdate({ target: jobTicks.id, set: { lastTickAt: new Date(at) } });
+        .onConflictDoUpdate({
+          target: [jobTicks.tenantId, jobTicks.id],
+          set: { lastTickAt: new Date(at) },
+        });
       if ((await read()) !== at) throw new QueryCacheError();
     }
   } finally {
@@ -215,10 +224,10 @@ const freshReadsChecked = new LruMap<string, true>(FRESH_READS_LIMIT);
 
 /** Before the first request for a database touches it: migrations, queues, fresh reads. */
 async function prepareWorker(env: Env, hasHyperdrive: boolean): Promise<void> {
-  await ensureDatabaseReady(getContext().db, env.DATABASE_URL);
+  await ensureDatabaseReady(getContext().db, env);
   // Only Hyperdrive can serve stale cached reads; direct Postgres / Neon -pooler connections do not.
   if (!hasHyperdrive) return;
-  const key = databaseIdentity(env.DATABASE_URL);
+  const key = databaseIdentity(env);
   if (freshReadsChecked.get(key)) return;
   await assertFreshReads();
   freshReadsChecked.set(key, true);
@@ -258,7 +267,7 @@ async function jobsAppUrl(
   bindings: CloudflareBindings,
 ): Promise<string> {
   if (configured || !isPlatformAddress(current)) return current;
-  const stored = await storedAppUrl(databaseUrlOf(bindings));
+  const stored = await storedAppUrl(databaseOf(bindings));
   return stored && !isPlatformAddress(stored) ? stored : current;
 }
 
@@ -280,7 +289,7 @@ export async function handleFetch(
     requestAppUrl(
       request.url,
       trackingDomain,
-      onTrackingHost ? await storedAppUrl(databaseUrlOf(bindings), true) : null,
+      onTrackingHost ? await storedAppUrl(databaseOf(bindings), true) : null,
     );
   const { env } = workerConfig(bindings, appUrl);
   const hasHyperdrive = Boolean(bindings.HYPERDRIVE);
@@ -319,7 +328,7 @@ export async function handleFetch(
       );
     }
     if (!configured && !onTrackingHost && !skipSetup && result.status < 400) {
-      background.push(rememberAppUrl(env.DATABASE_URL, env.APP_URL));
+      background.push(rememberAppUrl(env, env.APP_URL));
     }
     ctx.waitUntil(
       (async () => {
@@ -340,7 +349,7 @@ export async function handleScheduled(
   controller: WorkerScheduledController,
   bindings: CloudflareBindings,
 ): Promise<void> {
-  const appUrl = configuredAppUrl(bindings) ?? (await storedAppUrl(databaseUrlOf(bindings)));
+  const appUrl = configuredAppUrl(bindings) ?? (await storedAppUrl(databaseOf(bindings)));
   if (!appUrl) {
     console.info("[jobs] tick skipped: the app was not opened yet and APP_URL is not set");
     return;

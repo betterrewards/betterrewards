@@ -165,7 +165,10 @@ export function providerConfigStore<K extends ProviderKind>(
       await db
         .insert(table)
         .values({ provider: name, ...values })
-        .onConflictDoUpdate({ target: table.provider, set: { ...values, updatedAt: new Date() } });
+        .onConflictDoUpdate({
+          target: [table.tenantId, table.provider],
+          set: { ...values, updatedAt: new Date() },
+        });
       forgetRequestLoad(storedRowSlots[kind]);
       await recordAudit(db, {
         type: `${subjectType}.updated`,
@@ -195,7 +198,7 @@ export function providerConfigStore<K extends ProviderKind>(
           config: patch,
           secretsEncrypted: null,
         })
-        .onConflictDoNothing({ target: table.provider });
+        .onConflictDoNothing({ target: [table.tenantId, table.provider] });
       forgetRequestLoad(storedRowSlots[kind]);
     },
 

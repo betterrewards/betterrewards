@@ -216,20 +216,27 @@ describe("hosted Postgres URLs", () => {
   });
 });
 
+const identity = (DATABASE_URL: string, TENANT_ID = "default") =>
+  databaseIdentity({ DATABASE_URL, TENANT_ID });
+
 describe("databaseIdentity", () => {
   it("names the database without its password, so a rotated password keeps the same key", () => {
-    expect(databaseIdentity("postgres://u:old@h.hyperdrive.local:5432/db")).toBe(
-      databaseIdentity("postgres://u:new@h.hyperdrive.local:5432/db"),
+    expect(identity("postgres://u:old@h.hyperdrive.local:5432/db")).toBe(
+      identity("postgres://u:new@h.hyperdrive.local:5432/db"),
     );
-    expect(databaseIdentity("postgres://u:p@h:5432/db")).not.toContain(":p@");
+    expect(identity("postgres://u:p@h:5432/db")).not.toContain(":p@");
+    // So is another tenant of the same database.
+    expect(identity("postgres://u:p@h:5432/db", "acme")).not.toBe(
+      identity("postgres://u:p@h:5432/db", "globex"),
+    );
     // Another database, user or host is another key.
     for (const other of [
       "postgres://u:p@h:5432/other",
       "postgres://v:p@h:5432/db",
       "postgres://u:p@g:5432/db",
     ]) {
-      expect(databaseIdentity(other)).not.toBe(databaseIdentity("postgres://u:p@h:5432/db"));
+      expect(identity(other)).not.toBe(identity("postgres://u:p@h:5432/db"));
     }
-    expect(databaseIdentity("not a url")).toBe("not a url");
+    expect(identity("not a url")).toBe("default@not a url");
   });
 });

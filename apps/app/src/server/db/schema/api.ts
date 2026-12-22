@@ -1,6 +1,7 @@
 import { index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { createdAt, timestamptz } from "./columns";
+import { tenantId, tenantScoped } from "./tenants";
 
 /**
  * Admin API tokens the owner created under Settings → API (server/api). Only a SHA-256 hash of
@@ -9,6 +10,7 @@ import { createdAt, timestamptz } from "./columns";
 export const apiTokens = pgTable(
   "api_tokens",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     name: text("name").notNull(),
     tokenHash: text("token_hash").notNull(),
@@ -24,6 +26,7 @@ export const apiTokens = pgTable(
     revokedAt: timestamptz("revoked_at"),
   },
   (table) => [
+    ...tenantScoped("api_tokens", table),
     uniqueIndex("api_tokens_hash_unique").on(table.tokenHash),
     index("api_tokens_created_idx").on(table.createdAt),
   ],

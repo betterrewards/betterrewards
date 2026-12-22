@@ -14,6 +14,7 @@ import {
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { programs } from "./programs";
 import { oneOf, STORE_PROVIDER_IDS } from "./providers";
+import { tenantId, tenantScoped } from "./tenants";
 
 /**
  * Subscriptions imported from the App Store (App Store Connect API) and Google Play (one row per
@@ -22,6 +23,7 @@ import { oneOf, STORE_PROVIDER_IDS } from "./providers";
 export const storeProducts = pgTable(
   "store_products",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     provider: text("provider", { enum: STORE_PROVIDER_IDS }).notNull(),
     /** App Store product id, or the Play subscription's product id. */
@@ -43,8 +45,14 @@ export const storeProducts = pgTable(
     importedAt: timestamptz("imported_at").notNull().defaultNow(),
   },
   (table) => [
+    ...tenantScoped("store_products", table),
     oneOf("store_products_provider", table.provider, STORE_PROVIDER_IDS),
-    uniqueIndex("store_products_identity").on(table.provider, table.productId, table.basePlanId),
+    uniqueIndex("store_products_identity").on(
+      table.provider,
+      table.productId,
+      table.basePlanId,
+      table.tenantId,
+    ),
   ],
 );
 
@@ -55,6 +63,7 @@ export const storeProducts = pgTable(
 export const programStoreProducts = pgTable(
   "program_store_products",
   {
+    tenantId: tenantId(),
     programId: text("program_id")
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
@@ -70,6 +79,7 @@ export const programStoreProducts = pgTable(
     }),
   },
   (table) => [
+    ...tenantScoped("program_store_products", table),
     primaryKey({ columns: [table.programId, table.storeProductId] }),
     index("program_store_products_referral_idx").on(table.referralProductId),
   ],
@@ -92,6 +102,7 @@ export const storeOfferStatus = pgEnum("store_offer_status", [
 export const programStoreOffers = pgTable(
   "program_store_offers",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     programId: text("program_id")
       .notNull()
@@ -120,6 +131,7 @@ export const programStoreOffers = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    ...tenantScoped("program_store_offers", table),
     oneOf("program_store_offers_provider", table.provider, STORE_PROVIDER_IDS),
     uniqueIndex("program_store_offers_product").on(table.programId, table.storeProductId),
     check(

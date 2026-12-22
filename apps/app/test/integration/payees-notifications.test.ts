@@ -148,7 +148,10 @@ describe("memberships, payee details and notifications", () => {
       logoUrl: "https://podwise.example.com/logo.png",
       websiteUrl: "https://podwise.example.com",
     };
-    await db.insert(settings).values(brand).onConflictDoUpdate({ target: settings.id, set: brand });
+    await db
+      .insert(settings)
+      .values(brand)
+      .onConflictDoUpdate({ target: [settings.tenantId, settings.id], set: brand });
     await applyToProgram(db, null, {
       userId: "usr_pat",
       email: "pat@example.com",

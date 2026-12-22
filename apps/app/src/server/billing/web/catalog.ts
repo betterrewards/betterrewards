@@ -34,7 +34,7 @@ export async function importWebCatalog(
         .insert(webProducts)
         .values({ id: product.id, provider, name: product.name, active: product.active })
         .onConflictDoUpdate({
-          target: webProducts.id,
+          target: [webProducts.id, webProducts.tenantId],
           set: { provider, name: product.name, active: product.active, importedAt: sql`now()` },
         });
       for (const price of product.prices) {
@@ -51,7 +51,7 @@ export async function importWebCatalog(
           .insert(webPrices)
           .values(values)
           .onConflictDoUpdate({
-            target: webPrices.id,
+            target: [webPrices.id, webPrices.tenantId],
             set: { ...values, importedAt: sql`now()` },
           });
       }

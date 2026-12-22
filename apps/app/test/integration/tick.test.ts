@@ -3,13 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { claimTickWindow } from "~/server/jobs/serverless";
 import { type JobHandlers, runTick } from "~/server/jobs/tick";
 import { createBoss, ensureQueues, QUEUES, type QueueName, withBoss } from "~/server/queue";
-import type { Database } from "~/server/db/index";
+import type { Database, DatabaseTarget } from "~/server/db/index";
 import { createTestDatabase } from "../helpers/test-db";
 
 // The Cloudflare cron tick against real pg-boss tables: the same queues the Docker worker uses.
 
 describe("job tick (Cloudflare background work)", () => {
-  let url: string;
+  let target: DatabaseTarget;
   let db: Database;
   let drop: () => Promise<void>;
   let installer: PgBoss;
@@ -30,10 +30,10 @@ describe("job tick (Cloudflare background work)", () => {
   beforeAll(async () => {
     const created = await createTestDatabase({ isolated: true });
     drop = created.drop;
-    url = created.url;
+    target = created.target;
     db = created.db;
     // What `migrate` does: install pg-boss and create the queues.
-    installer = createBoss(url, { supervise: false });
+    installer = createBoss(target, { supervise: false });
     await installer.start();
     await ensureQueues(installer);
     await installer.stop({ graceful: false });
@@ -51,7 +51,7 @@ describe("job tick (Cloudflare background work)", () => {
       { queue: QUEUES.payoutBatch, cron: "" },
       { queue: QUEUES.programSweep, cron: "20 0 * * *" },
     ];
-    const first = await withBoss(url, (boss) =>
+    const first = await withBoss(target, (boss) =>
       runTick(boss, handlers(), { now, schedules, supervise: true, deadline: Date.now() + 10_000 }),
     );
     expect(first.scheduled.toSorted()).toEqual(
@@ -59,7 +59,7 @@ describe("job tick (Cloudflare background work)", () => {
     );
     expect(first.completed).toBe(2);
     // The trigger firing twice for the same minute gets an empty window and queues nothing.
-    const again = await withBoss(url, (boss) =>
+    const again = await withBoss(target, (boss) =>
       runTick(boss, handlers(), { now, since: now, schedules, deadline: Date.now() + 10_000 }),
     );
     expect(again.scheduled).toEqual([]);
@@ -70,12 +70,12 @@ describe("job tick (Cloudflare background work)", () => {
 
   it("works jobs a request queued, payments first, and hands failures to pg-boss retries", async () => {
     ran.length = 0;
-    await withBoss(url, async (boss) => {
+    await withBoss(target, async (boss) => {
       await boss.send(QUEUES.notification, { type: "partner_approved", partnerId: "ptr_1" });
       await boss.send(QUEUES.stripeEvent, { eventId: "evt_1" });
       await boss.send(QUEUES.webhookDelivery, {});
     });
-    const result = await withBoss(url, (boss) =>
+    const result = await withBoss(target, (boss) =>
       runTick(boss, handlers({ [QUEUES.webhookDelivery]: "endpoint down" }), {
         now: new Date(),
         queues: [QUEUES.stripeEvent, QUEUES.notification, QUEUES.webhookDelivery],
@@ -91,7 +91,7 @@ describe("job tick (Cloudflare background work)", () => {
     expect(result).toMatchObject({ completed: 2, failed: 1 });
 
     // The failed job waits for its retry (JOB_RETRY backoff) instead of running again at once.
-    const [failed] = await withBoss(url, (boss) =>
+    const [failed] = await withBoss(target, (boss) =>
       boss.findJobs(QUEUES.webhookDelivery, { queued: true }),
     );
     expect(failed?.state).toBe("retry");
@@ -99,10 +99,10 @@ describe("job tick (Cloudflare background work)", () => {
 
   it("stops fetching once the time budget is spent", async () => {
     ran.length = 0;
-    await withBoss(url, async (boss) => {
+    await withBoss(target, async (boss) => {
       for (let i = 0; i < 3; i++) await boss.send(QUEUES.notification, { n: i });
     });
-    const result = await withBoss(url, (boss) =>
+    const result = await withBoss(target, (boss) =>
       runTick(boss, handlers(), {
         now: new Date(),
         queues: [QUEUES.notification],
@@ -110,7 +110,7 @@ describe("job tick (Cloudflare background work)", () => {
       }),
     );
     expect(result.completed).toBe(0);
-    const drained = await withBoss(url, (boss) =>
+    const drained = await withBoss(target, (boss) =>
       runTick(boss, handlers(), {
         now: new Date(),
         queues: [QUEUES.notification],
@@ -135,7 +135,7 @@ describe("job tick (Cloudflare background work)", () => {
       { queue: QUEUES.payoutBatch, cron: "0 6 * * *" },
       { queue: QUEUES.programSweep, cron: "20 0 * * *" },
     ];
-    const result = await withBoss(url, (boss) =>
+    const result = await withBoss(target, (boss) =>
       runTick(boss, handlers(), {
         now: tick2,
         since,
@@ -153,7 +153,7 @@ describe("job tick (Cloudflare background work)", () => {
     ran.length = 0;
     const every = [{ queue: QUEUES.webhookDelivery, cron: "* * * * *" }];
     const tick = (since: string, now: string) =>
-      withBoss(url, (boss) =>
+      withBoss(target, (boss) =>
         runTick(boss, handlers(), {
           now: new Date(now),
           since: new Date(since),

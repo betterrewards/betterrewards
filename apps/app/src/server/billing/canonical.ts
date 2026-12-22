@@ -790,7 +790,7 @@ export async function recordAndApplyCanonicalEvent(input: {
     // A delivery that failed is processed again when the provider redelivers it; anything
     // else already recorded is a duplicate.
     .onConflictDoUpdate({
-      target: billingEvents.id,
+      target: [billingEvents.id, billingEvents.tenantId],
       set: { status: "received", error: null },
       setWhere: eq(billingEvents.status, "failed"),
     })

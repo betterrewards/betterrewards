@@ -30,7 +30,12 @@ async function saveProducts(db: Database, provider: StoreProvider, products: Imp
         .insert(storeProducts)
         .values({ id: createId("spr"), provider, ...values })
         .onConflictDoUpdate({
-          target: [storeProducts.provider, storeProducts.productId, storeProducts.basePlanId],
+          target: [
+            storeProducts.provider,
+            storeProducts.productId,
+            storeProducts.basePlanId,
+            storeProducts.tenantId,
+          ],
           set: values,
         })
         .returning({ id: storeProducts.id });

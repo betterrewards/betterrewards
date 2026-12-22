@@ -2,6 +2,7 @@ import { z } from "zod";
 import { API_SCOPES, type ApiScope, isApiScope } from "./api/scopes";
 import { providerEnvShape } from "./provider-env";
 import { currentScope } from "./runtime";
+import { tenantIdSchema } from "./tenant-id";
 
 // Every secret and deployment setting comes from the environment (never from the database).
 // Parsed once per process (in Docker) or per Worker isolate (on Cloudflare, from its bindings);
@@ -33,6 +34,7 @@ export const envSchema = z
     /** Optional short-link host served by the same app, e.g. go.example.com */
     TRACKING_DOMAIN: hostname.optional().or(z.literal("").transform(() => undefined)),
     DATABASE_URL: z.string().min(1),
+    TENANT_ID: tenantIdSchema,
     /** Signs sessions and derived tokens. At least 32 characters. */
     AUTH_SECRET: z.string().min(32),
     /**

@@ -34,6 +34,7 @@ import type { Database } from "../../src/server/db/index";
 import type { JobSender } from "../../src/server/queue";
 import { installCheckClickId } from "../../src/server/services/install";
 import { approveDue } from "../../src/server/services/ledger";
+import { ownerOf } from "../helpers/test-db";
 import { createStripeGateway } from "../../src/server/billing/providers/stripe/gateway";
 import { ingestStripeWebhook } from "../../src/server/billing/providers/stripe/ingest";
 import { processStripeEvent } from "../../src/server/billing/providers/stripe/process";
@@ -286,7 +287,7 @@ async function insertSetupTables(
 }
 
 async function loadSetup(db: Database, setup: RecordedFixture["setup"]) {
-  await db.transaction(async (tx) => {
+  await ownerOf(db).transaction(async (tx) => {
     await tx.execute(sql`set local session_replication_role = replica`);
     for (const table of SETUP_TABLES) {
       const tableRows = setup[table] ?? [];
@@ -317,7 +318,7 @@ export async function resetReplayDatabase(
     sql`, `,
   );
 
-  await db.transaction(async (tx) => {
+  await ownerOf(db).transaction(async (tx) => {
     await tx.execute(sql`set local session_replication_role = replica`);
     await tx.execute(sql`truncate table ${truncateList} restart identity cascade`);
     await insertSetupTables(tx, fixture.setup, tablesToInsert);

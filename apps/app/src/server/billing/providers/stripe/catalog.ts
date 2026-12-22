@@ -23,7 +23,7 @@ export async function importCatalog(
           active: product.active,
         })
         .onConflictDoUpdate({
-          target: webProducts.id,
+          target: [webProducts.id, webProducts.tenantId],
           set: {
             provider: "stripe",
             name: product.name,
@@ -45,7 +45,7 @@ export async function importCatalog(
           .insert(webPrices)
           .values(values)
           .onConflictDoUpdate({
-            target: webPrices.id,
+            target: [webPrices.id, webPrices.tenantId],
             set: { ...values, importedAt: sql`now()` },
           });
       }

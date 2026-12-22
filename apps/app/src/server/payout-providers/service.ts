@@ -497,7 +497,7 @@ export async function handleProviderWebhook(
       status: "received",
       payload: verified.rawPayload,
     })
-    .onConflictDoNothing({ target: payoutProviderEvents.id })
+    .onConflictDoNothing({ target: [payoutProviderEvents.id, payoutProviderEvents.tenantId] })
     .returning({ id: payoutProviderEvents.id });
 
   if (inserted.length === 0) {

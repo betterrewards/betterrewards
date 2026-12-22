@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { JobSender } from "../queue";
 import { QUEUES, sendJobs } from "../queue";
 import type { Database, Executor } from "../db/index";
+import { lockKey } from "../db/lock";
 import {
   partnerGroups,
   partnerOverrides,
@@ -1084,9 +1085,7 @@ export async function importCsv(
   const now = validated.now;
 
   const outcome = await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`import:${input.programId}`}, 0))`,
-    );
+    await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(`import:${input.programId}`)})`);
     const state = await readImportState(tx, input.programId, stateReadFor(validated, input));
     if (input.kind === "partners" && !isProgramOpen(state.program, now)) {
       throw new ServiceError("program_closed", "This program has ended. Restore it first.", 400);
@@ -1210,7 +1209,7 @@ export async function importCsv(
                   updatedAt: now,
                 })),
               )
-              .onConflictDoNothing({ target: referrals.customerKey })
+              .onConflictDoNothing({ target: [referrals.customerKey, referrals.tenantId] })
               .returning({ id: referrals.id })
           ).length,
       );

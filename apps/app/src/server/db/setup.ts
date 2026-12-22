@@ -1,9 +1,17 @@
 import { PgBoss } from "pg-boss";
 import { LruMap } from "../lru";
-import { ensureQueues, PG_BOSS_SCHEMA } from "../queue";
-import { type Database, databaseIdentity, normalizeConnectionString } from "./index";
+import { sql } from "drizzle-orm";
+import { ensureQueues, PG_BOSS_SCHEMA, withBoss } from "../queue";
+import {
+  type Database,
+  databaseIdentity,
+  type DatabaseTarget,
+  isShared,
+  normalizeConnectionString,
+} from "./index";
 import {
   applyMigrations as applyPendingMigrations,
+  countPendingMigrations,
   hashMigration,
   type Migration,
 } from "./migrate";
@@ -64,13 +72,45 @@ export async function installQueues(connectionString: string): Promise<void> {
 const READY_LIMIT = 512;
 const ready = new LruMap<string, true>(READY_LIMIT);
 
-/** Makes sure the database is migrated and the queues exist before the first request uses it. */
-export async function ensureDatabaseReady(db: Database, connectionString: string): Promise<void> {
-  const key = databaseIdentity(connectionString);
+/**
+ * A shared database belongs to its host, who migrates it before deploying: the app only checks
+ * that it may serve this tenant from it. Refuses a role the row-level security policies do not
+ * hold (the owner, a superuser), which would see every tenant.
+ */
+async function checkSharedDatabase(db: Database, tenantId: string): Promise<void> {
+  const pending = await countPendingMigrations(db, MIGRATIONS);
+  if (pending > 0) {
+    throw new Error(
+      `The shared database lacks ${pending} migrations: run \`migrate\` as its owner`,
+    );
+  }
+  const { rows } = await db.execute<{ secured: boolean; known: boolean }>(sql`
+    select row_security_active('public.settings') as secured,
+      exists (select 1 from tenants where id = ${tenantId}) as known
+  `);
+  if (!rows[0]?.secured) {
+    throw new Error(
+      "TENANT_ID is set, but this database role bypasses row-level security: connect as the role given to grant_app_role()",
+    );
+  }
+  if (!rows[0].known) throw new Error(`The shared database has no tenant "${tenantId}"`);
+}
+
+/**
+ * Makes sure the database is migrated and the queues exist before the first request uses it. A
+ * shared database is only checked; the tenant's queues are made in it.
+ */
+export async function ensureDatabaseReady(db: Database, target: DatabaseTarget): Promise<void> {
+  const key = databaseIdentity(target);
   if (ready.get(key)) return;
-  const applied = await applyMigrations(db);
-  await installQueues(connectionString);
-  if (applied > 0) console.info(`[setup] applied ${applied} database migrations`);
+  if (isShared(target)) {
+    await checkSharedDatabase(db, target.TENANT_ID);
+    await withBoss(target, ensureQueues);
+  } else {
+    const applied = await applyMigrations(db);
+    await installQueues(target.DATABASE_URL);
+    if (applied > 0) console.info(`[setup] applied ${applied} database migrations`);
+  }
   ready.set(key, true);
 }
 

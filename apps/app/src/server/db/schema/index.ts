@@ -8,5 +8,6 @@ export * from "./programs";
 export * from "./providers";
 export * from "./risk";
 export * from "./system";
+export * from "./tenants";
 export * from "./tracking";
 export * from "./store";

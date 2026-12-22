@@ -105,7 +105,7 @@ export async function uploadBrandLogo(
         updatedAt: now,
       })
       .onConflictDoUpdate({
-        target: brandLogos.id,
+        target: [brandLogos.tenantId, brandLogos.id],
         set: {
           mimeType: detectedMime,
           sizeBytes: input.bytes.byteLength,
@@ -114,10 +114,13 @@ export async function uploadBrandLogo(
           updatedAt: now,
         },
       });
-    await tx.insert(settings).values({ id: 1, logoUrl }).onConflictDoUpdate({
-      target: settings.id,
-      set: { logoUrl },
-    });
+    await tx
+      .insert(settings)
+      .values({ id: 1, logoUrl })
+      .onConflictDoUpdate({
+        target: [settings.tenantId, settings.id],
+        set: { logoUrl },
+      });
     await recordAudit(tx, {
       type: "brand.logo_uploaded",
       actorUserId: input.actorUserId,
