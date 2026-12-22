@@ -3,6 +3,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { AdminIntegrationsBack } from "~/components/admin-sub-nav";
 import { GooglePlayConnect } from "~/components/google-play-connect";
 import { Card, Empty, PageHeader, StatusBadge } from "~/components/kit";
+import { ProviderIcon } from "~/components/provider-icon";
 import {
   Table,
   TableBody,
@@ -30,7 +31,11 @@ function GooglePlayPage() {
   return (
     <>
       <AdminIntegrationsBack />
-      <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
+      <PageHeader
+        icon={<ProviderIcon provider="google_play" />}
+        title={t("pageTitle")}
+        description={t("pageDescription")}
+      />
 
       <GooglePlayConnect config={config} canEdit={canEdit} />
 

@@ -1,8 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { BillingProvider } from "../../lib/provider-ids";
 import { ArrowRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { PageHeader } from "~/components/kit";
+import { ProviderIcon, TrackingIcon } from "~/components/provider-icon";
 import {
   APP_BILLING_PROVIDERS,
   BILLING_PROVIDER_PREFERENCE,
@@ -26,6 +28,7 @@ type Status = { label: string; tone: Tone } | null;
 type Item = {
   key: string;
   to: BillingProviderInfo["adminPath"] | "/admin/install";
+  icon: ReactNode;
   name: string;
   description: string;
   status: Status;
@@ -43,6 +46,7 @@ function IntegrationsPage() {
     return {
       key: provider,
       to: info.adminPath,
+      icon: <ProviderIcon provider={provider} className="size-8" />,
       name: info.label,
       description: t(`providers.${provider}`),
       status: ready[provider]
@@ -62,6 +66,7 @@ function IntegrationsPage() {
   const tracking: Item = {
     key: "install",
     to: "/admin/install",
+    icon: <TrackingIcon className="size-8" />,
     name: tn("install"),
     description: t("install"),
     status: installDone
@@ -118,8 +123,9 @@ function IntegrationCard({ item }: { item: Item }) {
       to={item.to}
       className="group flex h-full flex-col gap-3 rounded-xl border bg-card p-5 text-card-foreground transition-colors outline-none hover:border-primary/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="font-semibold">{item.name}</span>
+      <div className="flex items-center gap-2">
+        {item.icon}
+        <span className="min-w-0 flex-1 font-semibold">{item.name}</span>
         {item.status ? (
           <span className="inline-flex flex-none items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium">
             <span

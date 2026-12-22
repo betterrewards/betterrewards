@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useLocale, useTranslations } from "use-intl";
 import { AdminIntegrationsBack } from "~/components/admin-sub-nav";
 import { Card, Empty, PageHeader, StatusBadge } from "~/components/kit";
+import { ProviderIcon } from "~/components/provider-icon";
 import { RevenueCatConnect } from "~/components/revenuecat-connect";
 import {
   Table,
@@ -30,7 +31,11 @@ function RevenueCatPage() {
   return (
     <>
       <AdminIntegrationsBack />
-      <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
+      <PageHeader
+        icon={<ProviderIcon provider="revenuecat" />}
+        title={t("pageTitle")}
+        description={t("pageDescription")}
+      />
 
       <RevenueCatConnect config={config} canEdit={canEdit} />
 

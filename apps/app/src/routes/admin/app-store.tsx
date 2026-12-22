@@ -3,6 +3,7 @@ import { useLocale, useTranslations } from "use-intl";
 import { AdminIntegrationsBack } from "~/components/admin-sub-nav";
 import { AppStoreConnect } from "~/components/app-store-connect";
 import { Card, Empty, PageHeader, StatusBadge } from "~/components/kit";
+import { ProviderIcon } from "~/components/provider-icon";
 import {
   Table,
   TableBody,
@@ -30,7 +31,11 @@ function AppStorePage() {
   return (
     <>
       <AdminIntegrationsBack />
-      <PageHeader title={t("pageTitle")} description={t("pageDescription")} />
+      <PageHeader
+        icon={<ProviderIcon provider="app_store" />}
+        title={t("pageTitle")}
+        description={t("pageDescription")}
+      />
 
       <AppStoreConnect config={config} canEdit={canEdit} />
 

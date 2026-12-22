@@ -22,13 +22,22 @@ import { errorMessage, formatDate, formatMoney, isValidationError } from "~/lib/
 import { type Tone, toneClassName } from "~/lib/tone";
 import { cn } from "~/lib/utils";
 
-export function PageHeader(props: { title: string; actions?: ReactNode; description?: string }) {
+export function PageHeader(props: {
+  title: string;
+  actions?: ReactNode;
+  description?: string;
+  /** A tile before the title, such as a provider's mark. */
+  icon?: ReactNode;
+}) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-[clamp(26px,2.6vw,32px)] leading-[1.1] tracking-[-0.02em] text-foreground">
-          {props.title}
-        </h1>
+        <div className="flex items-center gap-3">
+          {props.icon}
+          <h1 className="text-[clamp(26px,2.6vw,32px)] leading-[1.1] tracking-[-0.02em] text-foreground">
+            {props.title}
+          </h1>
+        </div>
         {props.description ? (
           <p className="mt-1 text-sm text-muted-foreground">{props.description}</p>
         ) : null}

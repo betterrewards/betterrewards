@@ -4,6 +4,7 @@ import { AdminIntegrationsBack } from "~/components/admin-sub-nav";
 import { AppLinkSettingsPanel } from "~/components/app-link-settings";
 import { InstallGuide } from "~/components/install-guide";
 import { Card, PageHeader } from "~/components/kit";
+import { TrackingIcon } from "~/components/provider-icon";
 import { LinkSettings } from "~/components/link-settings";
 import { getInstallFn } from "~/server/fns/admin";
 
@@ -21,7 +22,7 @@ function InstallPage() {
   return (
     <>
       <AdminIntegrationsBack />
-      <PageHeader title={t("title")} description={t("subtitle")} />
+      <PageHeader icon={<TrackingIcon />} title={t("title")} description={t("subtitle")} />
       <InstallGuide data={data} framed />
       <Card title={tl("title")} className="mt-4">
         <LinkSettings data={data.links} />

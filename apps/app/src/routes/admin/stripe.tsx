@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useLocale, useTranslations } from "use-intl";
 import { AdminIntegrationsBack } from "~/components/admin-sub-nav";
 import { Card, Empty, PageHeader, StatusBadge, useAction } from "~/components/kit";
+import { ProviderIcon } from "~/components/provider-icon";
 import { StripeConnect } from "~/components/stripe-connect";
 import { Button } from "~/components/ui/button";
 import {
@@ -39,6 +40,7 @@ function StripePage() {
     <>
       <AdminIntegrationsBack />
       <PageHeader
+        icon={<ProviderIcon provider="stripe" />}
         title={t("title")}
         description={t("guide")}
         actions={
