@@ -100,8 +100,10 @@ function AdminLayout() {
       name={viewer.name}
       role={viewer.role === "owner" ? t("roles.owner") : t("roles.admin")}
       account={{
-        label: viewer.role === "owner" ? t("roles.ownerAccount") : t("roles.adminAccount"),
+        detail: viewer.role === "owner" ? t("roles.ownerAccount") : t("roles.adminAccount"),
+        label: t("settings"),
         to: "/admin/settings",
+        icon: Settings,
       }}
       promo={
         showRecruitPromo

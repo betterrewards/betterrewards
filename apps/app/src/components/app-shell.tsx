@@ -1,18 +1,17 @@
-import { Link, useRouter, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { ArrowRight, ChevronRight, type LucideIcon, Search } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslations } from "use-intl";
+import { AccountMenu } from "~/components/account-menu";
 import { BrandMark } from "~/components/brand";
 import {
   CommandPalette,
   type PaletteSearcher,
   useCommandShortcutHint,
 } from "~/components/command-palette";
-import { LocaleSwitcher } from "~/components/locale-switcher";
 import { PoweredByBetterRewards } from "~/components/powered-by";
-import { ThemeToggle } from "~/components/theme";
 import { Button } from "~/components/ui/button";
-import { authClient } from "~/lib/auth-client";
+import { DropdownMenuItem, DropdownMenuSeparator } from "~/components/ui/dropdown-menu";
 
 export type NavItem = {
   to: string;
@@ -53,7 +52,8 @@ export function AppShell(props: {
   email: string;
   name?: string | null;
   role: string;
-  account: { label: string; to: string };
+  /** What the account may do here, and the page about it. */
+  account: { detail: string; label: string; to: string; icon: LucideIcon };
   promo?: ShellPromo;
   /** Server search for the ⌘K palette; staff layouts pass it, the partner portal leaves it out. */
   paletteSearcher?: PaletteSearcher;
@@ -63,10 +63,25 @@ export function AppShell(props: {
   const tp = useTranslations("palette");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const shortcutHint = useCommandShortcutHint();
-  const router = useRouter();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const current = activeItem(props.nav, pathname);
-  const displayName = props.name?.trim() || props.email;
+  const account = {
+    label: props.name?.trim() || props.email,
+    detail: props.account.detail,
+    name: props.name,
+    email: props.email,
+    children: (
+      <>
+        <DropdownMenuItem asChild>
+          <Link to={props.account.to}>
+            <props.account.icon aria-hidden />
+            {props.account.label}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+      </>
+    ),
+  };
   // The card only shows when it fits under the navigation, above the badge and the account.
   const itemCount = props.nav.reduce((total, group) => total + group.items.length, 0);
   const promoVisibility =
@@ -91,9 +106,8 @@ export function AppShell(props: {
           >
             <BrandMark fit />
           </Link>
-          <span className="flex-none rounded-sm border px-2 py-1 text-xs font-medium md:hidden">
-            {props.role}
-          </span>
+          {/* On phones the sidebar is the page's header. */}
+          <AccountMenu {...account} compact className="md:hidden" />
         </div>
         <Button
           type="button"
@@ -170,28 +184,12 @@ export function AppShell(props: {
             </div>
           ) : null}
           <PoweredByBetterRewards className={`hidden ${badgeVisibility}`} />
-          <Link
-            to={props.account.to}
-            title={props.email}
-            className="flex items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-primary p-2.5 text-sidebar-primary-foreground transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <span className="flex size-9 flex-none items-center justify-center rounded-lg bg-secondary type-section text-foreground">
-              {displayName.charAt(0).toUpperCase()}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold" title={displayName}>
-                {displayName}
-              </span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {props.account.label}
-              </span>
-            </span>
-          </Link>
+          <AccountMenu {...account} />
         </div>
       </aside>
       <div className="min-w-0 flex-1 md:py-2.5 md:pr-2.5">
         <div className="flex min-h-[calc(100vh-120px)] flex-col rounded-t-xl bg-background md:min-h-[calc(100vh-20px)] md:rounded-xl md:border">
-          <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3.5 sm:px-6">
+          <header className="flex min-h-14 items-center justify-between gap-4 border-b px-4 py-2 sm:px-6">
             <nav
               aria-label={t("breadcrumb")}
               className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"
@@ -206,31 +204,16 @@ export function AppShell(props: {
                 </>
               ) : null}
             </nav>
-            <div className="ml-auto flex items-center gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label={tp("title")}
-                onClick={() => setPaletteOpen(true)}
-                className="md:hidden"
-              >
-                <Search className="size-4" aria-hidden />
-              </Button>
-              <LocaleSwitcher />
-              <ThemeToggle
-                labels={{ light: t("themeLight"), dark: t("themeDark"), system: t("themeSystem") }}
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  void authClient.signOut().then(() => router.navigate({ to: "/login" }));
-                }}
-              >
-                {t("signOut")}
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label={tp("title")}
+              onClick={() => setPaletteOpen(true)}
+              className="ml-auto md:hidden"
+            >
+              <Search className="size-4" aria-hidden />
+            </Button>
           </header>
           <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 pt-7 pb-9 sm:px-6">
             {props.children}

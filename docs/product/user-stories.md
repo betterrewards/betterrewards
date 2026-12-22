@@ -157,7 +157,7 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **P6.** If I am suspended, I keep earning on customers I already referred.
   *(`canEarnFromExistingReferral`)*
 - **P7.** I use the portal in English or Chinese.
-- **P8.** As an approved partner, I find this company's other open programs in the portal and
+- **P8.** As an approved partner, I find this product's other open programs in the portal and
   apply. Each application is reviewed unless the program approves automatically.
 - **P9.** When I apply, I can pick my own code and see at once whether it is free.
   *(`program-rules.test.ts`)*

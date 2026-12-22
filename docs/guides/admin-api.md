@@ -172,7 +172,7 @@ leave them unset:
 
 - `POWERED_BY=false` hides "Powered by betterrewards.network" on public pages, the admin sidebar
   and emails.
-- `CUSTOM_FAVICON=false` keeps the default browser tab icon instead of the company's logo.
+- `CUSTOM_FAVICON=false` keeps the default browser tab icon instead of your logo.
 - `HOSTING_MANAGE_URL` adds a "Plan and billing" card at the top of Settings linking to the
   provider's console.
 - `HOSTING_NOTICE` shows a plain-text banner (at most 300 characters) at the top of every admin

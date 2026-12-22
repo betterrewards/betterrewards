@@ -43,7 +43,12 @@ function PortalLayout() {
       email={viewer.email}
       name={viewer.name}
       role={t("roles.partner")}
-      account={{ label: t("roles.partnerAccount"), to: "/portal/account" }}
+      account={{
+        detail: t("roles.partnerAccount"),
+        label: t("account"),
+        to: "/portal/account",
+        icon: UserRound,
+      }}
       promo={
         canDiscover
           ? {

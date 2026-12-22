@@ -1,6 +1,4 @@
-import { Monitor, Moon, Sun } from "lucide-react";
 import { useSyncExternalStore } from "react";
-import { Button } from "~/components/ui/button";
 
 export type Theme = "light" | "dark" | "system";
 
@@ -40,34 +38,19 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-const NEXT: Record<Theme, Theme> = { system: "light", light: "dark", dark: "system" };
-const ICONS = { light: Sun, dark: Moon, system: Monitor } as const;
-
-/** Cycles system → light → dark. The choice is remembered in this browser. */
-export function ThemeToggle(props: { labels: Record<Theme, string> }) {
+/** The chosen theme and a setter. The choice is remembered in this browser. */
+export function useTheme(): [Theme, (theme: Theme) => void] {
   // The server renders "system"; the browser reads the saved choice after hydration.
   const theme = useSyncExternalStore(subscribe, readTheme, () => "system" as const);
+  return [theme, chooseTheme];
+}
 
-  const Icon = ICONS[theme];
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="icon-sm"
-      aria-label={props.labels[theme]}
-      title={props.labels[theme]}
-      onClick={() => {
-        const next = NEXT[theme];
-        try {
-          window.localStorage.setItem(STORAGE_KEY, next);
-        } catch {
-          // Private mode: the choice just isn't remembered.
-        }
-        applyTheme(next);
-        window.dispatchEvent(new Event(CHANGE_EVENT));
-      }}
-    >
-      <Icon className="size-4" />
-    </Button>
-  );
+function chooseTheme(theme: Theme): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, theme);
+  } catch {
+    // Private mode: the choice just isn't remembered.
+  }
+  applyTheme(theme);
+  window.dispatchEvent(new Event(CHANGE_EVENT));
 }
