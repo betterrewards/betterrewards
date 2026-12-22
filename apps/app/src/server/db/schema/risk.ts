@@ -3,6 +3,7 @@ import { check, index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-
 import { timestamptz } from "./columns";
 import { partners } from "./partners";
 import { users } from "./auth";
+import { tenantId, tenantScoped } from "./tenants";
 
 /**
  * What a risk hint's evidence holds, one shape per kind (checked with zod when read). It never
@@ -35,6 +36,7 @@ export type RiskFlagStatus = (typeof RISK_FLAG_STATUSES)[number];
 export const riskFlags = pgTable(
   "risk_flags",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     partnerId: text("partner_id")
       .notNull()
@@ -51,6 +53,7 @@ export const riskFlags = pgTable(
     note: text("note"),
   },
   (table) => [
+    ...tenantScoped("risk_flags", table),
     uniqueIndex("risk_flags_partner_kind_subject_unique").on(
       table.partnerId,
       table.kind,

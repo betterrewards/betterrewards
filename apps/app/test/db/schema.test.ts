@@ -10,7 +10,7 @@ import {
   settings,
   billingEvents,
 } from "~/server/db/schema/index";
-import { createTestDatabase } from "../helpers/test-db";
+import { createTestDatabase, ownerOf } from "../helpers/test-db";
 
 const codeOf = (value: unknown): string | undefined =>
   typeof value === "object" && value !== null && "code" in value && typeof value.code === "string"
@@ -224,21 +224,30 @@ describe("database schema", () => {
       ).toBe("23514");
     });
 
+    // As the owner: the app's role on a shared database may not even try.
     it("refuses deletes and truncation", async () => {
+      const owner = ownerOf(db);
       await db.insert(commissionEntries).values(earning("ent_del", "pi_del"));
       expect(
-        await pgErrorCode(db.delete(commissionEntries).where(eq(commissionEntries.id, "ent_del"))),
+        await pgErrorCode(
+          owner.delete(commissionEntries).where(eq(commissionEntries.id, "ent_del")),
+        ),
       ).toBe("23001");
-      expect(await pgErrorCode(db.execute(sql`truncate commission_entries cascade`))).toBe("23001");
+      expect(await pgErrorCode(owner.execute(sql`truncate commission_entries cascade`))).toBe(
+        "23001",
+      );
     });
 
     it("keeps the transition log append-only", async () => {
       // Its own entry, so the log has a row to refuse whatever ran before (row triggers).
+      const owner = ownerOf(db);
       await db.insert(commissionEntries).values(earning("ent_log", "pi_log"));
       const ownLog = eq(commissionEntryEvents.entryId, "ent_log");
-      expect(await pgErrorCode(db.delete(commissionEntryEvents).where(ownLog))).toBe("23001");
+      expect(await pgErrorCode(owner.delete(commissionEntryEvents).where(ownLog))).toBe("23001");
       expect(
-        await pgErrorCode(db.update(commissionEntryEvents).set({ reason: "edited" }).where(ownLog)),
+        await pgErrorCode(
+          owner.update(commissionEntryEvents).set({ reason: "edited" }).where(ownLog),
+        ),
       ).toBe("23001");
     });
   });

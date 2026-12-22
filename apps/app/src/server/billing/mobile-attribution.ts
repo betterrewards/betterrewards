@@ -1,6 +1,7 @@
 import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { constantTimeEqual } from "../crypto";
 import type { Database, Executor, Transaction } from "../db/index";
+import { lockKey } from "../db/lock";
 import {
   clicks,
   mobileAttributionTokens,
@@ -28,7 +29,7 @@ const accountKey = (id: string) => id.trim().toLowerCase();
  */
 async function lockAccount(tx: Transaction, accountId: string): Promise<void> {
   const key = `mobile-binding:${accountKey(accountId)}`;
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(key)})`);
 }
 
 /**
@@ -49,7 +50,7 @@ export async function findAccountBinding(
       boundAt: mobileAttributionTokens.updatedAt,
     })
     .from(mobileAttributionTokens)
-    .where(inArray(sql`lower(${mobileAttributionTokens.externalAccountId})`, keys))
+    .where(inArray(mobileAttributionTokens.accountKey, keys))
     .orderBy(desc(mobileAttributionTokens.updatedAt))
     .limit(1);
   return bound ?? null;
@@ -84,7 +85,10 @@ export async function identifyAccount(
     await db
       .insert(settings)
       .values({ id: 1, installCheckBinding: binding })
-      .onConflictDoUpdate({ target: settings.id, set: { installCheckBinding: binding } });
+      .onConflictDoUpdate({
+        target: [settings.tenantId, settings.id],
+        set: { installCheckBinding: binding },
+      });
     return { ok: true, bound: true };
   }
   return bindMobileAttributionToken(db, input);
@@ -245,7 +249,11 @@ export async function bindMobileAttributionToken(
         updatedAt: boundAt,
       })
       .onConflictDoUpdate({
-        target: [mobileAttributionTokens.platform, mobileAttributionTokens.externalAccountId],
+        target: [
+          mobileAttributionTokens.platform,
+          mobileAttributionTokens.externalAccountId,
+          mobileAttributionTokens.tenantId,
+        ],
         set: { clickId: click.id, updatedAt: boundAt },
       });
     await countReferredUser(tx, click, normalizedId, input.signup ?? false);
@@ -307,7 +315,11 @@ export async function verifyAndBindConversionAttribution(
         updatedAt: sql`clock_timestamp()`,
       })
       .onConflictDoNothing({
-        target: [mobileAttributionTokens.platform, mobileAttributionTokens.externalAccountId],
+        target: [
+          mobileAttributionTokens.platform,
+          mobileAttributionTokens.externalAccountId,
+          mobileAttributionTokens.tenantId,
+        ],
       });
   });
   return click.id;

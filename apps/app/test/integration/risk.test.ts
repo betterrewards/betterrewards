@@ -3,6 +3,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
+import { lockKey } from "~/server/db/lock";
 import {
   auditEvents,
   clicks,
@@ -780,7 +781,9 @@ describe("risk hints", () => {
       lockedSignal.resolve = resolve;
     });
     const holding = db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext('betterrewards:risk-sweep'))`);
+      await tx.execute(
+        sql`select pg_try_advisory_xact_lock(${lockKey("betterrewards:risk-sweep")})`,
+      );
       lockedSignal.resolve?.();
       await gatePromise;
     });

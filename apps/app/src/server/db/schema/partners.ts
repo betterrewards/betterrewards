@@ -10,11 +10,13 @@ import {
   pgTable,
   text,
   uniqueIndex,
+  unique,
 } from "drizzle-orm/pg-core";
 import type { AudienceSize, PartnerChannel, PartnerProofLink } from "../../../lib/onboarding";
 import { users } from "./auth";
 import { bytea, createdAt, timestamptz, updatedAt } from "./columns";
 import { durationKind, programs, rateType } from "./programs";
+import { tenantId, tenantScoped } from "./tenants";
 
 /** One fact an application's source shows the owner, e.g. a directory's reputation level. */
 export type PartnerSourceAttribute = { label: string; value: string; url?: string | null };
@@ -34,6 +36,7 @@ export const partnerStatus = pgEnum("partner_status", [
 export const partnerGroups = pgTable(
   "partner_groups",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     programId: text("program_id")
       .notNull()
@@ -50,6 +53,7 @@ export const partnerGroups = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    ...tenantScoped("partner_groups", table),
     // The composite key a partner's (group_id, program_id) foreign key points at.
     uniqueIndex("partner_groups_id_program_unique").on(table.id, table.programId),
     uniqueIndex("partner_groups_name_program_unique").on(
@@ -82,12 +86,11 @@ export const partnerGroups = pgTable(
 export const partners = pgTable(
   "partners",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     /** Portal login. Null for partners the owner created without an account yet. */
     userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
-    programId: text("program_id")
-      .notNull()
-      .references(() => programs.id),
+    programId: text("program_id").notNull(),
     status: partnerStatus("status").notNull().default("pending"),
     /** The partner's group in this program, if any. The composite key below keeps it in-program. */
     groupId: text("group_id"),
@@ -120,6 +123,13 @@ export const partners = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    ...tenantScoped("partners", table, table.createdAt),
+    unique("partners_tenant_id_unique").on(table.tenantId, table.id),
+    foreignKey({
+      columns: [table.tenantId, table.programId],
+      foreignColumns: [programs.tenantId, programs.id],
+      name: "partners_program_fk",
+    }),
     uniqueIndex("partners_email_program_unique").on(sql`lower(${table.email})`, table.programId),
     uniqueIndex("partners_user_program_unique").on(table.userId, table.programId),
     uniqueIndex("partners_external_id_program_unique").on(table.externalId, table.programId),
@@ -130,7 +140,10 @@ export const partners = pgTable(
     ),
     index("partners_program_status_idx").on(table.programId, table.status),
     index("partners_group_idx").on(table.groupId),
-    uniqueIndex("partners_requested_code_unique").on(sql`lower(${table.requestedCode})`),
+    uniqueIndex("partners_requested_code_unique").on(
+      sql`lower(${table.requestedCode})`,
+      table.tenantId,
+    ),
     // A null group_id matches nothing (MATCH SIMPLE), so ungrouped partners pass whatever
     // program they are in; a set one must name a group of this same program.
     foreignKey({
@@ -146,44 +159,54 @@ export const partners = pgTable(
  * in the payout CSV. One row per account (shared by all the account's programs). The details
  * are encrypted at rest with a key derived from AUTH_SECRET.
  */
-export const payeeDetails = pgTable("payee_details", {
-  userId: text("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  method: text("method", {
-    enum: ["paypal", "wise", "bank_transfer", "alipay", "other"],
-  }).notNull(),
-  /** AES-256-GCM: base64url(iv).base64url(ciphertext+tag). Human-readable summary or email. */
-  detailsEncrypted: text("details_encrypted").notNull(),
-  /** Encrypted JSON for structured bank / Alipay fields used by API payout providers (e.g. Wise). */
-  structuredEncrypted: text("structured_encrypted"),
-  /** Encrypted JSON: { legalName, taxId }, for the owner's records and payout statements. */
-  taxEncrypted: text("tax_encrypted"),
-  updatedAt: updatedAt(),
-});
+export const payeeDetails = pgTable(
+  "payee_details",
+  {
+    tenantId: tenantId(),
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    method: text("method", {
+      enum: ["paypal", "wise", "bank_transfer", "alipay", "other"],
+    }).notNull(),
+    /** AES-256-GCM: base64url(iv).base64url(ciphertext+tag). Human-readable summary or email. */
+    detailsEncrypted: text("details_encrypted").notNull(),
+    /** Encrypted JSON for structured bank / Alipay fields used by API payout providers (e.g. Wise). */
+    structuredEncrypted: text("structured_encrypted"),
+    /** Encrypted JSON: { legalName, taxId }, for the owner's records and payout statements. */
+    taxEncrypted: text("tax_encrypted"),
+    updatedAt: updatedAt(),
+  },
+  (table) => [...tenantScoped("payee_details", table)],
+);
 
 /**
  * Promotion profile and supporting links submitted by a partner during onboarding,
  * shown to staff when reviewing partner applications. One row per account.
  */
-export const partnerProfiles = pgTable("partner_profiles", {
-  userId: text("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
-  bio: text("bio").notNull().default(""),
-  websiteUrl: text("website_url"),
-  audienceSize: text("audience_size").$type<AudienceSize>(),
-  channels: jsonb("channels")
-    .$type<PartnerChannel[]>()
-    .notNull()
-    .default(sql`'[]'::jsonb`),
-  proofLinks: jsonb("proof_links")
-    .$type<PartnerProofLink[]>()
-    .notNull()
-    .default(sql`'[]'::jsonb`),
-  createdAt: createdAt(),
-  updatedAt: updatedAt(),
-});
+export const partnerProfiles = pgTable(
+  "partner_profiles",
+  {
+    tenantId: tenantId(),
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    bio: text("bio").notNull().default(""),
+    websiteUrl: text("website_url"),
+    audienceSize: text("audience_size").$type<AudienceSize>(),
+    channels: jsonb("channels")
+      .$type<PartnerChannel[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    proofLinks: jsonb("proof_links")
+      .$type<PartnerProofLink[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [...tenantScoped("partner_profiles", table)],
+);
 
 /**
  * Supporting proof files (PDF / screenshots / media kits) uploaded by partners during onboarding.
@@ -192,6 +215,7 @@ export const partnerProfiles = pgTable("partner_profiles", {
 export const partnerProofFiles = pgTable(
   "partner_proof_files",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     userId: text("user_id")
       .notNull()
@@ -202,13 +226,17 @@ export const partnerProofFiles = pgTable(
     data: bytea("data").notNull(),
     createdAt: createdAt(),
   },
-  (table) => [index("partner_proof_files_user_id_idx").on(table.userId)],
+  (table) => [
+    ...tenantScoped("partner_proof_files", table),
+    index("partner_proof_files_user_id_idx").on(table.userId),
+  ],
 );
 
 /** Per-partner commission override. A null column inherits the program's value. */
 export const partnerOverrides = pgTable(
   "partner_overrides",
   {
+    tenantId: tenantId(),
     partnerId: text("partner_id")
       .primaryKey()
       .references(() => partners.id, { onDelete: "cascade" }),
@@ -222,6 +250,7 @@ export const partnerOverrides = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    ...tenantScoped("partner_overrides", table),
     check(
       "partner_overrides_rate_shape",
       sql`(${table.rateType} is null and ${table.rateBps} is null and ${table.rateAmount} is null and ${table.rateCurrency} is null)
@@ -247,15 +276,18 @@ export const partnerOverrides = pgTable(
 export const referralCodes = pgTable(
   "referral_codes",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     partnerId: text("partner_id")
       .notNull()
       .references(() => partners.id, { onDelete: "cascade" }),
-    code: text("code").notNull().unique(),
+    code: text("code").notNull(),
     disabledAt: timestamptz("disabled_at"),
     createdAt: createdAt(),
   },
   (table) => [
+    ...tenantScoped("referral_codes", table),
+    unique("referral_codes_code_unique").on(table.code, table.tenantId),
     index("referral_codes_partner_id_idx").on(table.partnerId),
     check("referral_codes_format", sql`${table.code} ~ '^[a-z0-9][a-z0-9_-]{1,62}$'`),
   ],
@@ -268,6 +300,7 @@ export const referralCodes = pgTable(
 export const promotionCodes = pgTable(
   "promotion_codes",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     partnerId: text("partner_id")
       .notNull()
@@ -276,7 +309,7 @@ export const promotionCodes = pgTable(
       .notNull()
       .references(() => programs.id),
     code: text("code").notNull(),
-    externalId: text("external_id").notNull().unique(),
+    externalId: text("external_id").notNull(),
     couponId: text("coupon_id").notNull(),
     /** Created by the instance (Coupons/Promotion codes: write) or mapped from an existing code. */
     origin: text("origin", { enum: ["created", "mapped"] }).notNull(),
@@ -285,7 +318,9 @@ export const promotionCodes = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    ...tenantScoped("promotion_codes", table),
+    unique("promotion_codes_external_id_unique").on(table.externalId, table.tenantId),
     index("promotion_codes_partner_id_idx").on(table.partnerId),
-    uniqueIndex("promotion_codes_code_lower_unique").on(sql`lower(${table.code})`),
+    uniqueIndex("promotion_codes_code_lower_unique").on(sql`lower(${table.code})`, table.tenantId),
   ],
 );

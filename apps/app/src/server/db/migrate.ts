@@ -45,6 +45,14 @@ async function readApplied(db: Pick<Database, "execute">): Promise<AppliedMigrat
   }
 }
 
+/** How many migrations have yet to run. */
+export async function countPendingMigrations(
+  db: Database,
+  migrations: readonly Migration[],
+): Promise<number> {
+  return pendingMigrations(migrations, (await readApplied(db)) ?? []).length;
+}
+
 /** Applies what has not run yet, in one transaction; returns how many ran. */
 export async function applyMigrations(
   db: Database,

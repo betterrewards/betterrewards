@@ -10,11 +10,13 @@ import {
   primaryKey,
   text,
   uniqueIndex,
+  unique,
 } from "drizzle-orm/pg-core";
 import { createdAt, timestamptz } from "./columns";
 import { partners } from "./partners";
 import { programs } from "./programs";
 import { referrals } from "./tracking";
+import { tenantId, tenantScoped } from "./tenants";
 
 export const entryKind = pgEnum("entry_kind", ["earning", "reversal"]);
 export const entryState = pgEnum("entry_state", ["pending", "approved", "paid", "void"]);
@@ -27,15 +29,12 @@ export const entryState = pgEnum("entry_state", ["pending", "approved", "paid", 
 export const commissionEntries = pgTable(
   "commission_entries",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
-    partnerId: text("partner_id")
-      .notNull()
-      .references(() => partners.id),
-    referralId: text("referral_id")
-      .notNull()
-      .references(() => referrals.id),
+    partnerId: text("partner_id").notNull(),
+    referralId: text("referral_id").notNull(),
     /** Program whose terms priced the earning (snapshot for reporting). */
-    programId: text("program_id").references(() => programs.id),
+    programId: text("program_id"),
     kind: entryKind("kind").notNull(),
     amount: integer("amount").notNull(),
     currency: text("currency").notNull(),
@@ -53,13 +52,32 @@ export const commissionEntries = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    ...tenantScoped("commission_entries", table, table.createdAt),
+    unique("commission_entries_tenant_id_unique").on(table.tenantId, table.id),
+    // With the tenant, here and on everything money hangs off: foreign keys are checked past
+    // row-level security, so the key itself keeps an entry from naming another tenant's rows.
     foreignKey({
-      columns: [table.reversesEntryId],
-      foreignColumns: [table.id],
+      columns: [table.tenantId, table.partnerId],
+      foreignColumns: [partners.tenantId, partners.id],
+      name: "commission_entries_partner_fk",
+    }),
+    foreignKey({
+      columns: [table.tenantId, table.referralId],
+      foreignColumns: [referrals.tenantId, referrals.id],
+      name: "commission_entries_referral_fk",
+    }),
+    foreignKey({
+      columns: [table.tenantId, table.programId],
+      foreignColumns: [programs.tenantId, programs.id],
+      name: "commission_entries_program_fk",
+    }),
+    foreignKey({
+      columns: [table.tenantId, table.reversesEntryId],
+      foreignColumns: [table.tenantId, table.id],
       name: "commission_entries_reverses_entry_fk",
     }),
     uniqueIndex("commission_entries_earning_payment_key_unique")
-      .on(table.paymentKey)
+      .on(table.paymentKey, table.tenantId)
       .where(sql`${table.kind} = 'earning'`),
     index("commission_entries_partner_state_idx").on(table.partnerId, table.state),
     index("commission_entries_referral_idx").on(table.referralId, table.createdAt),
@@ -89,9 +107,8 @@ export const commissionEntries = pgTable(
 export const commissionEntryItems = pgTable(
   "commission_entry_items",
   {
-    entryId: text("entry_id")
-      .notNull()
-      .references(() => commissionEntries.id),
+    tenantId: tenantId(),
+    entryId: text("entry_id").notNull(),
     position: integer("position").notNull(),
     productId: text("product_id"),
     /** Line total net of tax, minor units. */
@@ -99,23 +116,38 @@ export const commissionEntryItems = pgTable(
     /** Whether this line counted toward the commission. */
     eligible: boolean("eligible").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.entryId, table.position] })],
+  (table) => [
+    ...tenantScoped("commission_entry_items", table),
+    foreignKey({
+      columns: [table.tenantId, table.entryId],
+      foreignColumns: [commissionEntries.tenantId, commissionEntries.id],
+      name: "commission_entry_items_entry_fk",
+    }),
+    primaryKey({ columns: [table.entryId, table.position] }),
+  ],
 );
 
 /** Every state transition of a ledger entry, written by the database trigger. */
 export const commissionEntryEvents = pgTable(
   "commission_entry_events",
   {
+    tenantId: tenantId(),
     id: text("id")
       .primaryKey()
       .default(sql`'cee_' || replace(gen_random_uuid()::text, '-', '')`),
-    entryId: text("entry_id")
-      .notNull()
-      .references(() => commissionEntries.id),
+    entryId: text("entry_id").notNull(),
     fromState: entryState("from_state"),
     toState: entryState("to_state").notNull(),
     reason: text("reason"),
     createdAt: createdAt(),
   },
-  (table) => [index("commission_entry_events_entry_idx").on(table.entryId, table.createdAt)],
+  (table) => [
+    ...tenantScoped("commission_entry_events", table),
+    foreignKey({
+      columns: [table.tenantId, table.entryId],
+      foreignColumns: [commissionEntries.tenantId, commissionEntries.id],
+      name: "commission_entry_events_entry_fk",
+    }),
+    index("commission_entry_events_entry_idx").on(table.entryId, table.createdAt),
+  ],
 );

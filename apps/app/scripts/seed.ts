@@ -36,7 +36,10 @@ async function main() {
     await db
       .insert(settings)
       .values({ id: 1, businessName: "Acme SaaS" })
-      .onConflictDoUpdate({ target: settings.id, set: { businessName: "Acme SaaS" } });
+      .onConflictDoUpdate({
+        target: [settings.tenantId, settings.id],
+        set: { businessName: "Acme SaaS" },
+      });
 
     const programId = await createProgram(
       db,

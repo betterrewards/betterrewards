@@ -59,7 +59,8 @@ See [TESTING.md](TESTING.md) for how each layer works, the authoring rules and t
 - `packages/core/test`, `plugins/*/test`: fast unit tests for every rule.
 - `apps/app/test/db`: schema, constraints and ledger triggers against Postgres.
 - `apps/app/test/integration`: the acceptance flows and the worker jobs, in-process against a
-  throwaway Postgres database created by `test/helpers/test-db.ts`.
+  throwaway Postgres database created by `test/helpers/test-db.ts`, as one tenant under row-level
+  security (`docs/ARCHITECTURE.md`, "Tenancy").
 - `apps/app/test/recorded`: deterministic replay of recorded provider lifecycles (`scripts/e2e-*`
   drive live sandbox runs; they are smoke checks against real provider sandboxes, not the gate).
 

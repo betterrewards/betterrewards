@@ -10,10 +10,13 @@ import {
   primaryKey,
   text,
   uniqueIndex,
+  unique,
+  foreignKey,
 } from "drizzle-orm/pg-core";
 import type { AppStoreListing } from "../../../lib/store-listings";
 import { bytea, createdAt, timestamptz, updatedAt } from "./columns";
 import { BILLING_PROVIDER_IDS, oneOf } from "./providers";
+import { tenantId, tenantPolicy, tenantScoped } from "./tenants";
 
 /** Instance-wide settings: exactly one row (id = 1). */
 /** The test device's binding for the mobile install check (`settings.install_check_binding`). */
@@ -28,7 +31,8 @@ export type InstallCheckBinding = {
 export const settings = pgTable(
   "settings",
   {
-    id: integer("id").primaryKey().default(1),
+    tenantId: tenantId(),
+    id: integer("id").notNull().default(1),
     businessName: text("business_name").notNull().default(""),
     /** Shown to partners on the join page and in the portal. */
     websiteUrl: text("website_url"),
@@ -113,6 +117,8 @@ export const settings = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    tenantPolicy(table),
+    primaryKey({ columns: [table.tenantId, table.id] }),
     check("settings_singleton", sql`${table.id} = 1`),
     check(
       "settings_payout_day",
@@ -128,7 +134,8 @@ export const settings = pgTable(
 export const brandLogos = pgTable(
   "brand_logos",
   {
-    id: integer("id").primaryKey().default(1),
+    tenantId: tenantId(),
+    id: integer("id").notNull().default(1),
     mimeType: text("mime_type").notNull(),
     sizeBytes: integer("size_bytes").notNull(),
     hash: text("hash").notNull(),
@@ -136,6 +143,8 @@ export const brandLogos = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    tenantPolicy(table),
+    primaryKey({ columns: [table.tenantId, table.id] }),
     check("brand_logos_singleton", sql`${table.id} = 1`),
     check("brand_logos_size_positive", sql`${table.sizeBytes} > 0`),
   ],
@@ -156,9 +165,10 @@ export const attributionModel = pgEnum("attribution_model", ["last_click", "firs
 export const programs = pgTable(
   "programs",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     name: text("name").notNull(),
-    slug: text("slug").notNull().unique(),
+    slug: text("slug").notNull(),
     status: programStatus("status").notNull().default("active"),
     isDefault: boolean("is_default").notNull().default(false),
     /** Where short links and the join page send visitors (the SaaS landing page). */
@@ -201,8 +211,11 @@ export const programs = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    tenantPolicy(table),
+    unique("programs_tenant_id_unique").on(table.tenantId, table.id),
+    unique("programs_slug_unique").on(table.slug, table.tenantId),
     uniqueIndex("programs_single_default")
-      .on(table.isDefault)
+      .on(table.tenantId)
       .where(sql`${table.isDefault}`),
     check(
       "programs_rate_shape",
@@ -236,6 +249,7 @@ export const programMaterialKind = pgEnum("program_material_kind", ["image", "te
 export const programMaterials = pgTable(
   "program_materials",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     programId: text("program_id")
       .notNull()
@@ -251,6 +265,7 @@ export const programMaterials = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    ...tenantScoped("program_materials", table),
     index("program_materials_program_created_idx").on(table.programId, table.createdAt),
     check(
       "program_materials_kind_shape",
@@ -262,25 +277,37 @@ export const programMaterials = pgTable(
 );
 
 /** An image material's bytes, keyed by the material (cascade-deleted with it). */
-export const programMaterialFiles = pgTable("program_material_files", {
-  materialId: text("material_id")
-    .primaryKey()
-    .references(() => programMaterials.id, { onDelete: "cascade" }),
-  data: bytea("data").notNull(),
-});
+export const programMaterialFiles = pgTable(
+  "program_material_files",
+  {
+    tenantId: tenantId(),
+    materialId: text("material_id")
+      .primaryKey()
+      .references(() => programMaterials.id, { onDelete: "cascade" }),
+    data: bytea("data").notNull(),
+  },
+  (table) => [...tenantScoped("program_material_files", table)],
+);
 
 /** Web products a program pays on. No rows = every product. */
 export const programWebProducts = pgTable(
   "program_web_products",
   {
+    tenantId: tenantId(),
     programId: text("program_id")
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
-    productId: text("product_id")
-      .notNull()
-      .references(() => webProducts.id, { onDelete: "cascade" }),
+    productId: text("product_id").notNull(),
   },
-  (table) => [primaryKey({ columns: [table.programId, table.productId] })],
+  (table) => [
+    ...tenantScoped("program_web_products", table),
+    foreignKey({
+      columns: [table.productId, table.tenantId],
+      foreignColumns: [webProducts.id, webProducts.tenantId],
+      name: "program_web_products_product_fk",
+    }).onDelete("cascade"),
+    primaryKey({ columns: [table.programId, table.productId] }),
+  ],
 );
 
 /**
@@ -290,23 +317,29 @@ export const programWebProducts = pgTable(
 export const webProducts = pgTable(
   "web_products",
   {
-    id: text("id").primaryKey(),
+    tenantId: tenantId(),
+    /** The provider's product id. */
+    id: text("id").notNull(),
     /** The web billing provider the product was imported from. */
     provider: text("provider", { enum: BILLING_PROVIDER_IDS }).notNull().default("stripe"),
     name: text("name").notNull(),
     active: boolean("active").notNull(),
     importedAt: timestamptz("imported_at").notNull().defaultNow(),
   },
-  (table) => [oneOf("web_products_provider", table.provider, BILLING_PROVIDER_IDS)],
+  (table) => [
+    ...tenantScoped("web_products", table),
+    primaryKey({ columns: [table.id, table.tenantId] }),
+    oneOf("web_products_provider", table.provider, BILLING_PROVIDER_IDS),
+  ],
 );
 
 export const webPrices = pgTable(
   "web_prices",
   {
-    id: text("id").primaryKey(),
-    productId: text("product_id")
-      .notNull()
-      .references(() => webProducts.id, { onDelete: "cascade" }),
+    tenantId: tenantId(),
+    /** The provider's price id. */
+    id: text("id").notNull(),
+    productId: text("product_id").notNull(),
     currency: text("currency").notNull(),
     unitAmount: integer("unit_amount"),
     recurringInterval: text("recurring_interval"),
@@ -314,5 +347,14 @@ export const webPrices = pgTable(
     active: boolean("active").notNull(),
     importedAt: timestamptz("imported_at").notNull().defaultNow(),
   },
-  (table) => [index("web_prices_product_id_idx").on(table.productId)],
+  (table) => [
+    ...tenantScoped("web_prices", table),
+    primaryKey({ columns: [table.id, table.tenantId] }),
+    foreignKey({
+      columns: [table.productId, table.tenantId],
+      foreignColumns: [webProducts.id, webProducts.tenantId],
+      name: "web_prices_product_fk",
+    }).onDelete("cascade"),
+    index("web_prices_product_id_idx").on(table.productId),
+  ],
 );

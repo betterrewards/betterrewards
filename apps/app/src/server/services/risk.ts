@@ -15,6 +15,7 @@ import { z } from "zod";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import type { SecretList } from "../crypto";
 import type { Database, Executor } from "../db/index";
+import { lockKey } from "../db/lock";
 import {
   auditEvents,
   clicks,
@@ -420,7 +421,7 @@ export async function sweepRiskFlags(input: {
   return db.transaction(async (tx) => {
     const [locked] = await tx
       .execute<{ locked: boolean }>(
-        sql`select pg_try_advisory_xact_lock(hashtext(${SWEEP_LOCK_KEY})) as locked`,
+        sql`select pg_try_advisory_xact_lock(${lockKey(SWEEP_LOCK_KEY)}) as locked`,
       )
       .then((result) => result.rows);
     if (!locked?.locked) {

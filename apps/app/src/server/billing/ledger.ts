@@ -11,6 +11,7 @@ import {
 import type { BillingProvider } from "../../lib/provider-ids";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Transaction as Tx } from "../db/index";
+import { lockKey } from "../db/lock";
 import {
   commissionEntries,
   commissionEntryItems,
@@ -117,7 +118,7 @@ export function isCrossProviderCustomerKey(existingKey: string, incomingKey: str
  */
 export async function lockPayment(tx: Tx, paymentKey: string): Promise<void> {
   const key = storePaymentId(paymentKey) ?? paymentKey;
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(${lockKey(key)})`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -227,7 +228,7 @@ export async function insertReferral(
       clickId: input.decision.clickId,
       ...input.values,
     })
-    .onConflictDoNothing({ target: referrals.customerKey });
+    .onConflictDoNothing({ target: [referrals.customerKey, referrals.tenantId] });
 
   const [created] = await tx
     .select()

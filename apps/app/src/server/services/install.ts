@@ -53,7 +53,7 @@ export async function recordInstallCheck(db: Database, rawOrigin: string | null,
   await db
     .insert(settings)
     .values({ id: 1, ...values })
-    .onConflictDoUpdate({ target: settings.id, set: values });
+    .onConflictDoUpdate({ target: [settings.tenantId, settings.id], set: values });
 }
 
 /** A Stripe payment carried the install-check click id. */
@@ -61,5 +61,8 @@ export async function recordAttributionCheck(db: Executor, now: Date) {
   await db
     .insert(settings)
     .values({ id: 1, attributionVerifiedAt: now })
-    .onConflictDoUpdate({ target: settings.id, set: { attributionVerifiedAt: now } });
+    .onConflictDoUpdate({
+      target: [settings.tenantId, settings.id],
+      set: { attributionVerifiedAt: now },
+    });
 }

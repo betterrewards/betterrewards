@@ -1,6 +1,7 @@
 import { scheduleEnvShape } from "@betterrewards/app/jobs";
 import { createResendMailer, createSmtpMailer, type Mailer } from "@betterrewards/app/mailer";
 import { providerEnvShape } from "@betterrewards/app/provider-env";
+import { tenantIdSchema } from "@betterrewards/app/tenant";
 import { z } from "zod";
 
 const optional = z
@@ -11,6 +12,8 @@ const optional = z
 
 export const workerEnvSchema = z.object({
   DATABASE_URL: z.string().min(1),
+  /** Same value as the app: which tenant of a shared database to work for. */
+  TENANT_ID: tenantIdSchema,
   /** Same secret as the app: outbound webhook secrets are derived from it. */
   AUTH_SECRET: z.string().min(32),
   /** Billing & payout provider credentials + PREVIOUS_AUTH_SECRET, shared with apps/app. */

@@ -56,7 +56,7 @@ export async function ingestStripeWebhook(input: {
       payload: event,
       providerCreatedAt: new Date(event.created * 1000),
     })
-    .onConflictDoNothing({ target: billingEvents.id })
+    .onConflictDoNothing({ target: [billingEvents.id, billingEvents.tenantId] })
     .returning({ id: billingEvents.id });
 
   if (inserted.length > 0) {

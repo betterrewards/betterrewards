@@ -32,7 +32,7 @@ export async function workQueues(options: {
   // A request may start this (after its response, or a cron call); jobs read what they write, so
   // never through the request's cache (request-cache.ts).
   return outsideRequestCache(() =>
-    withBoss(ctx.env.DATABASE_URL, async (boss) => {
+    withBoss(ctx.env, async (boss) => {
       const jobs: JobSender = {
         send: (name, data, sendOptions) => boss.send(name, data, sendOptions ?? {}),
       };
@@ -153,7 +153,7 @@ export function ensureInlineTickScheduler(): void {
   const runTickSafely = async () => {
     try {
       const ctx = getContext();
-      await ensureDatabaseReady(ctx.db, ctx.env.DATABASE_URL);
+      await ensureDatabaseReady(ctx.db, ctx.env);
       await runScheduledTick({
         now: new Date(),
         schedules: tickSchedules(),

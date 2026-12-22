@@ -48,7 +48,7 @@ export async function consumeRateLimit(
     .insert(requestRateLimits)
     .values({ key: `${rule.name}:${subject}`, windowStart, count: 1 })
     .onConflictDoUpdate({
-      target: [requestRateLimits.key, requestRateLimits.windowStart],
+      target: [requestRateLimits.tenantId, requestRateLimits.key, requestRateLimits.windowStart],
       set: { count: sql`${requestRateLimits.count} + 1` },
     })
     .returning({ count: requestRateLimits.count });

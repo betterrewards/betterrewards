@@ -71,7 +71,7 @@ async function main() {
     await db
       .insert(settings)
       .values({ id: 1, ...config })
-      .onConflictDoUpdate({ target: settings.id, set: config });
+      .onConflictDoUpdate({ target: [settings.tenantId, settings.id], set: config });
 
     // As after pasting a working restricted key (never used: the demo makes no Stripe calls).
     const stripePermissions = {

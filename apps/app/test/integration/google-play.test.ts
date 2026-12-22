@@ -37,7 +37,7 @@ import {
   recordCodeAttribution,
   referralForClick,
 } from "~/server/tracking/clicks";
-import { createTestDatabase } from "../helpers/test-db";
+import { createTestDatabase, ownerOf } from "../helpers/test-db";
 import { createProgramForTest, createPartnerForTest } from "../helpers/factories";
 import { NOW } from "../helpers/clock";
 import { rtdnVoidedRequest, rtdnRequest as rtdnEvent } from "../fixtures/events";
@@ -124,7 +124,7 @@ describe("Google Play Billing end-to-end", () => {
   });
 
   beforeEach(async () => {
-    await db.transaction(async (tx) => {
+    await ownerOf(db).transaction(async (tx) => {
       await tx.execute(sql`set local session_replication_role = replica`);
       await tx.execute(
         sql`truncate table billing_events, billing_provider_configs, mobile_attribution_tokens, commission_entry_items, commission_entry_events, commission_entries, referrals, clicks, referral_codes, partners cascade`,

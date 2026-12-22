@@ -1,6 +1,6 @@
 import type { PgBoss } from "pg-boss";
 import { type Auth, createAuth } from "./auth/auth";
-import { closeDatabase, createDatabase, type Database } from "./db/index";
+import { closeDatabase, createDatabase, type Database, type DatabaseTarget } from "./db/index";
 import { createMailerFromEnv, type Mailer } from "./email/mailer";
 import { type Env, getEnv } from "./env";
 import { createBoss, ensureQueues, type JobSender, QUEUES, withBoss } from "./queue";
@@ -26,11 +26,11 @@ export type AppContext = {
 
 let context: AppContext | undefined;
 
-function createJobSender(connectionString: string): JobSender {
+function createJobSender(target: DatabaseTarget): JobSender {
   let started: Promise<PgBoss> | undefined;
   const boss = () => {
     started ??= (async () => {
-      const instance = await createBoss(connectionString, { supervise: false }).start();
+      const instance = await createBoss(target, { supervise: false }).start();
       await ensureQueues(instance);
       return instance;
     })();
@@ -51,16 +51,16 @@ function createJobSender(connectionString: string): JobSender {
  * Serverless (Cloudflare, Vercel): a short-lived pg-boss per send, and the queue is noted so
  * the job is worked off right after the response instead of at the next cron tick.
  */
-function createServerlessJobSender(connectionString: string): JobSender {
+function createServerlessJobSender(target: DatabaseTarget): JobSender {
   return {
     async send(name, data, options) {
       if (!Object.values(QUEUES).includes(name)) throw new Error(`Unknown queue ${name}`);
-      const id = await withBoss(connectionString, (boss) => boss.send(name, data, options ?? {}));
+      const id = await withBoss(target, (boss) => boss.send(name, data, options ?? {}));
       noteQueuedJob(name);
       return id;
     },
     async sendMany(name, jobs) {
-      const ids = await withBoss(connectionString, (boss) => boss.insert(name, [...jobs]));
+      const ids = await withBoss(target, (boss) => boss.insert(name, [...jobs]));
       noteQueuedJob(name);
       return ids;
     },
@@ -70,7 +70,7 @@ function createServerlessJobSender(connectionString: string): JobSender {
 function createContext(env: Env, scope: RequestScope | undefined): AppContext {
   const inlineJobs = usesInlineJobs(env);
   // Few connections per request/instance when running serverless or inline against Neon/poolers.
-  const db = createDatabase(env.DATABASE_URL, inlineJobs ? { max: 5 } : {});
+  const db = createDatabase(env, inlineJobs ? { max: 5 } : {});
   if (onVercel()) {
     // Closes idle connections before Vercel suspends the function.
     void import("@vercel/functions").then(({ attachDatabasePool }) =>
@@ -81,9 +81,7 @@ function createContext(env: Env, scope: RequestScope | undefined): AppContext {
   return {
     env,
     db,
-    jobs: inlineJobs
-      ? createServerlessJobSender(env.DATABASE_URL)
-      : createJobSender(env.DATABASE_URL),
+    jobs: inlineJobs ? createServerlessJobSender(env) : createJobSender(env),
     mailer,
     auth: createAuth({ db, env, mailer }),
   };

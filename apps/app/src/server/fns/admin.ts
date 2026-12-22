@@ -1398,7 +1398,7 @@ export const addAdminFn = createServerFn({ method: "POST" })
     await db
       .insert(users)
       .values({ id: createId("usr"), email, role: "admin" })
-      .onConflictDoUpdate({ target: users.email, set: { role: "admin" } });
+      .onConflictDoUpdate({ target: [users.email, users.tenantId], set: { role: "admin" } });
     await recordAudit(db, { type: "team.admin_added", actorUserId: owner.id, data: { email } });
   });
 

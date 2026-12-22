@@ -10,34 +10,42 @@ import {
   primaryKey,
   text,
   uniqueIndex,
+  unique,
+  foreignKey,
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { oneOf, PAYOUT_CHANNELS, PAYOUT_PROVIDER_IDS } from "./providers";
 import { commissionEntries } from "./ledger";
 import { partners } from "./partners";
+import { tenantId, tenantPolicy, tenantScoped } from "./tenants";
 
 export const payoutBatchStatus = pgEnum("payout_batch_status", ["open", "completed"]);
 export const payoutStatus = pgEnum("payout_status", ["pending", "submitted", "paid", "failed"]);
 
 /** One run of the payout job (or a manual "create batch"). */
-export const payoutBatches = pgTable("payout_batches", {
-  id: text("id").primaryKey(),
-  status: payoutBatchStatus("status").notNull().default("open"),
-  createdAt: createdAt(),
-  completedAt: timestamptz("completed_at"),
-});
+export const payoutBatches = pgTable(
+  "payout_batches",
+  {
+    tenantId: tenantId(),
+    id: text("id").primaryKey(),
+    status: payoutBatchStatus("status").notNull().default("open"),
+    createdAt: createdAt(),
+    completedAt: timestamptz("completed_at"),
+  },
+  (table) => [
+    tenantPolicy(table),
+    unique("payout_batches_tenant_id_unique").on(table.tenantId, table.id),
+  ],
+);
 
 export const payouts = pgTable(
   "payouts",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
-    batchId: text("batch_id")
-      .notNull()
-      .references(() => payoutBatches.id),
-    partnerId: text("partner_id")
-      .notNull()
-      .references(() => partners.id),
+    batchId: text("batch_id").notNull(),
+    partnerId: text("partner_id").notNull(),
     currency: text("currency").notNull(),
     amount: integer("amount").notNull(),
     status: payoutStatus("status").notNull().default("pending"),
@@ -65,6 +73,18 @@ export const payouts = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    ...tenantScoped("payouts", table, table.createdAt),
+    unique("payouts_tenant_id_unique").on(table.tenantId, table.id),
+    foreignKey({
+      columns: [table.tenantId, table.batchId],
+      foreignColumns: [payoutBatches.tenantId, payoutBatches.id],
+      name: "payouts_batch_fk",
+    }),
+    foreignKey({
+      columns: [table.tenantId, table.partnerId],
+      foreignColumns: [partners.tenantId, partners.id],
+      name: "payouts_partner_fk",
+    }),
     uniqueIndex("payouts_batch_partner_currency_unique").on(
       table.batchId,
       table.partnerId,
@@ -74,7 +94,7 @@ export const payouts = pgTable(
       .on(table.idempotencyKey)
       .where(sql`${table.idempotencyKey} is not null`),
     uniqueIndex("payouts_provider_payout_id_unique")
-      .on(table.provider, table.providerPayoutId)
+      .on(table.provider, table.providerPayoutId, table.tenantId)
       .where(sql`${table.providerPayoutId} is not null`),
     index("payouts_partner_idx").on(table.partnerId, table.createdAt),
     index("payouts_submitted_idx").on(table.status, table.lastSyncedAt),
@@ -91,7 +111,8 @@ export const payouts = pgTable(
 export const payoutProviderConfigs = pgTable(
   "payout_provider_configs",
   {
-    provider: text("provider", { enum: PAYOUT_PROVIDER_IDS }).primaryKey(),
+    tenantId: tenantId(),
+    provider: text("provider", { enum: PAYOUT_PROVIDER_IDS }).notNull(),
     enabled: boolean("enabled").notNull().default(false),
     mode: text("mode", { enum: ["sandbox", "live"] })
       .notNull()
@@ -105,14 +126,19 @@ export const payoutProviderConfigs = pgTable(
     secretsEncrypted: text("secrets_encrypted"),
     updatedAt: updatedAt(),
   },
-  (table) => [oneOf("payout_provider_configs_provider", table.provider, PAYOUT_PROVIDER_IDS)],
+  (table) => [
+    tenantPolicy(table),
+    primaryKey({ columns: [table.tenantId, table.provider] }),
+    oneOf("payout_provider_configs_provider", table.provider, PAYOUT_PROVIDER_IDS),
+  ],
 );
 
 /** Deduplication and audit log of inbound PayPal / Wise webhook events. */
 export const payoutProviderEvents = pgTable(
   "payout_provider_events",
   {
-    id: text("id").primaryKey(),
+    tenantId: tenantId(),
+    id: text("id").notNull(),
     provider: text("provider", { enum: PAYOUT_PROVIDER_IDS }).notNull(),
     eventType: text("event_type").notNull(),
     payoutId: text("payout_id").references(() => payouts.id, { onDelete: "set null" }),
@@ -125,6 +151,8 @@ export const payoutProviderEvents = pgTable(
     processedAt: timestamptz("processed_at"),
   },
   (table) => [
+    ...tenantScoped("payout_provider_events", table, table.receivedAt),
+    primaryKey({ columns: [table.id, table.tenantId] }),
     oneOf("payout_provider_events_provider", table.provider, PAYOUT_PROVIDER_IDS),
     index("payout_provider_events_provider_idx").on(table.provider, table.receivedAt),
   ],
@@ -134,14 +162,22 @@ export const payoutProviderEvents = pgTable(
 export const payoutItems = pgTable(
   "payout_items",
   {
-    payoutId: text("payout_id")
-      .notNull()
-      .references(() => payouts.id, { onDelete: "cascade" }),
-    entryId: text("entry_id")
-      .notNull()
-      .references(() => commissionEntries.id),
+    tenantId: tenantId(),
+    payoutId: text("payout_id").notNull(),
+    entryId: text("entry_id").notNull(),
   },
   (table) => [
+    ...tenantScoped("payout_items", table),
+    foreignKey({
+      columns: [table.tenantId, table.payoutId],
+      foreignColumns: [payouts.tenantId, payouts.id],
+      name: "payout_items_payout_fk",
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.tenantId, table.entryId],
+      foreignColumns: [commissionEntries.tenantId, commissionEntries.id],
+      name: "payout_items_entry_fk",
+    }),
     primaryKey({ columns: [table.payoutId, table.entryId] }),
     uniqueIndex("payout_items_entry_unique").on(table.entryId),
   ],
@@ -160,6 +196,7 @@ export type WebhookEndpointKind = (typeof WEBHOOK_ENDPOINT_KINDS)[number];
 export const webhookEndpoints = pgTable(
   "webhook_endpoints",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     kind: text("kind", { enum: WEBHOOK_ENDPOINT_KINDS }).notNull().default("webhook"),
     url: text("url").notNull(),
@@ -174,6 +211,7 @@ export const webhookEndpoints = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
+    ...tenantScoped("webhook_endpoints", table),
     oneOf("webhook_endpoints_kind", table.kind, WEBHOOK_ENDPOINT_KINDS),
     check(
       "webhook_endpoints_kind_url",
@@ -191,6 +229,7 @@ export const webhookDeliveryStatus = pgEnum("webhook_delivery_status", [
 export const webhookDeliveries = pgTable(
   "webhook_deliveries",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     endpointId: text("endpoint_id")
       .notNull()
@@ -208,6 +247,7 @@ export const webhookDeliveries = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    ...tenantScoped("webhook_deliveries", table, table.createdAt),
     uniqueIndex("webhook_deliveries_endpoint_event_unique").on(table.endpointId, table.eventId),
     index("webhook_deliveries_created_idx").on(table.createdAt),
     index("webhook_deliveries_due_idx")

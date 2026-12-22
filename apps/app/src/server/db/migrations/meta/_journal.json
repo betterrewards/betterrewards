@@ -351,6 +351,13 @@
       "when": 1799022522061,
       "tag": "0049_risk_flags",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1799108922061,
+      "tag": "0050_tenants",
+      "breakpoints": true
     }
   ]
 }

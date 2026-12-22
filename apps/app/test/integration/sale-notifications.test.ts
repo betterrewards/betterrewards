@@ -200,7 +200,8 @@ describe("sale notifications", () => {
     const rows = await db
       .select()
       .from(webhookDeliveries)
-      .where(eq(webhookDeliveries.endpointId, endpointId));
+      .where(eq(webhookDeliveries.endpointId, endpointId))
+      .orderBy(webhookDeliveries.createdAt);
     return rows
       .map((row) => row.payload as Payload)
       .filter((payload) => !type || payload.type === type);

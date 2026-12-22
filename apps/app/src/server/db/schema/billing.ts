@@ -3,6 +3,7 @@ import { boolean, index, integer, jsonb, pgTable, primaryKey, text } from "drizz
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { BILLING_PROVIDER_IDS, oneOf } from "./providers";
 import { clicks } from "./tracking";
+import { tenantId, tenantPolicy, tenantScoped } from "./tenants";
 
 /**
  * Owner-configured billing providers (Stripe, App Store, Google Play Billing, RevenueCat).
@@ -12,7 +13,8 @@ import { clicks } from "./tracking";
 export const billingProviderConfigs = pgTable(
   "billing_provider_configs",
   {
-    provider: text("provider", { enum: BILLING_PROVIDER_IDS }).primaryKey(),
+    tenantId: tenantId(),
+    provider: text("provider", { enum: BILLING_PROVIDER_IDS }).notNull(),
     enabled: boolean("enabled").notNull().default(false),
     mode: text("mode", { enum: ["sandbox", "live"] })
       .notNull()
@@ -26,7 +28,11 @@ export const billingProviderConfigs = pgTable(
     secretsEncrypted: text("secrets_encrypted"),
     updatedAt: updatedAt(),
   },
-  (table) => [oneOf("billing_provider_configs_provider", table.provider, BILLING_PROVIDER_IDS)],
+  (table) => [
+    tenantPolicy(table),
+    primaryKey({ columns: [table.tenantId, table.provider] }),
+    oneOf("billing_provider_configs_provider", table.provider, BILLING_PROVIDER_IDS),
+  ],
 );
 
 /**
@@ -36,14 +42,19 @@ export const billingProviderConfigs = pgTable(
 export const billingProviderPlatforms = pgTable(
   "billing_provider_platforms",
   {
-    provider: text("provider", { enum: BILLING_PROVIDER_IDS }).primaryKey(),
+    tenantId: tenantId(),
+    provider: text("provider", { enum: BILLING_PROVIDER_IDS }).notNull(),
     platforms: text("platforms")
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
     updatedAt: updatedAt(),
   },
-  (table) => [oneOf("billing_provider_platforms_provider", table.provider, BILLING_PROVIDER_IDS)],
+  (table) => [
+    tenantPolicy(table),
+    primaryKey({ columns: [table.tenantId, table.provider] }),
+    oneOf("billing_provider_platforms_provider", table.provider, BILLING_PROVIDER_IDS),
+  ],
 );
 
 /**
@@ -55,7 +66,8 @@ export const billingProviderPlatforms = pgTable(
 export const billingEvents = pgTable(
   "billing_events",
   {
-    id: text("id").primaryKey(),
+    tenantId: tenantId(),
+    id: text("id").notNull(),
     provider: text("provider", { enum: BILLING_PROVIDER_IDS }).notNull(),
     eventType: text("event_type").notNull(),
     environment: text("environment").notNull().default("Production"),
@@ -86,6 +98,8 @@ export const billingEvents = pgTable(
     refundReversible: boolean("refund_reversible").notNull().default(false),
   },
   (table) => [
+    ...tenantScoped("billing_events", table, table.receivedAt),
+    primaryKey({ columns: [table.id, table.tenantId] }),
     oneOf("billing_events_provider", table.provider, BILLING_PROVIDER_IDS),
     index("billing_events_provider_idx").on(table.provider, table.receivedAt),
     index("billing_events_pending_idx")
@@ -111,8 +125,16 @@ export const billingEvents = pgTable(
 export const mobileAttributionTokens = pgTable(
   "mobile_attribution_tokens",
   {
+    tenantId: tenantId(),
     platform: text("platform", { enum: ["ios", "android", "web"] }).notNull(),
     externalAccountId: text("external_account_id").notNull(),
+    /**
+     * What purchases look an account up by, on either platform, ignoring case. A column, not an
+     * index on lower(): row-level security keeps queries from using such an index.
+     */
+    accountKey: text("account_key")
+      .notNull()
+      .generatedAlwaysAs(sql`lower("external_account_id")`),
     clickId: text("click_id")
       .notNull()
       .references(() => clicks.id, { onDelete: "cascade" }),
@@ -120,9 +142,12 @@ export const mobileAttributionTokens = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
-    primaryKey({ columns: [table.platform, table.externalAccountId] }),
+    ...tenantScoped("mobile_attribution_tokens", table),
+    primaryKey({
+      name: "mobile_attribution_tokens_pk",
+      columns: [table.platform, table.externalAccountId, table.tenantId],
+    }),
     index("mobile_attribution_tokens_click_idx").on(table.clickId),
-    // Purchases look an account up on either platform, ignoring case.
-    index("mobile_attribution_tokens_account_idx").on(sql`lower(${table.externalAccountId})`),
+    index("mobile_attribution_tokens_account_idx").on(table.accountKey),
   ],
 );

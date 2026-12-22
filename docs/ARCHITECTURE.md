@@ -1,7 +1,8 @@
 # Architecture
 
-betterrewards is a single-business, self-hosted referral service. One instance belongs to one SaaS
-business and can run multiple programs. It is the source of truth for clicks, attributed customers,
+betterrewards is a self-hosted referral service. One instance belongs to one SaaS business and can
+run multiple programs; a host can serve many instances from one database (see
+[Tenancy](#tenancy)). It is the source of truth for clicks, attributed customers,
 the commission ledger and payouts. It accepts billing events from Stripe, Apple App Store, Google
 Play and RevenueCat, and can pay partners manually, through PayPal Payouts or through Wise. It does
 not hold funds itself.
@@ -397,6 +398,49 @@ The tables are declared in `apps/app/src/server/db/schema/` and migrated under
 each migration in `drizzle.__drizzle_migrations` as drizzle does, but treats a migration as
 applied when a row has its hash or its journal `when`, not when it is older than the newest row.
 A database that skipped a migration therefore still gets it.
+
+## Tenancy
+
+Every row belongs to one tenant: one business, with its own users, programs, billing accounts and
+ledger. A self-hosted instance has a database of its own, with the one tenant `default`, and needs
+no configuration for it. Whoever hosts many businesses can keep them in one database instead, and
+sets `TENANT_ID` for each instance.
+
+What the app does, in both cases:
+
+- **Rows.** Each table has a `tenant_id` that the database fills in from the connection
+  (`db/schema/tenants.ts`), so queries do not mention it. Identifiers from outside (emails, slugs,
+  provider ids) are unique within a tenant, and the ledger's foreign keys include the tenant.
+- **Isolation.** Row-level security shows and accepts only the connection's tenant. The connection
+  names it in `app.tenant_id` with every query, in the same round trip and for that transaction
+  only (`db/tenant-client.ts`), so it is safe behind a transaction pooler. A connection that names
+  no tenant sees nothing.
+- **Jobs.** A tenant's queues are named `<queue>/<tenant>` and pg-boss's tables have the same
+  policies. Each tenant's jobs are worked by its own ticks; the long-running worker only serves a
+  database of its own.
+- **The rest.** Advisory locks and state kept in memory include the tenant. `AUTH_SECRET` stays per
+  instance: tenants share a database, not keys or sessions.
+
+The owner of the tables is not subject to the policies. A self-hosted instance normally connects as
+the owner, so nothing changes for it. With `TENANT_ID` set, the app refuses to start on a role that
+bypasses them, on a tenant that does not exist, and on a database with pending migrations.
+
+What it leaves to the host is everything about managing tenants: which address belongs to which
+tenant, sign-up, plans, suspension and backups. The host works with the database's owner role and
+this contract:
+
+| | |
+|---|---|
+| `APP_DATABASE_ROLE=<role> pnpm db:migrate` | Before each deploy: applies migrations, then `grant_app_role(<role>)`. |
+| `select create_tenant('<id>')` | Lowercase letters, digits and dashes, up to 63 characters. |
+| `select delete_tenant('<id>')` | Deletes everything the tenant has, its ledger and jobs included. |
+| `pg_dump --enable-row-security` as the app's role, with `PGOPTIONS='-c app.tenant_id=<id>'` | One tenant's export. Restored into an empty database and after `select adopt_tenant('<id>')`, it is a self-hosted instance. |
+| `DATABASE_URL`, `TENANT_ID` | Per instance: the shared database as the app's role, and the tenant. |
+
+A new table gets `tenantId()` and `tenantScoped()`; `test/db/tenancy.test.ts` fails without them.
+Row-level security keeps Postgres from using an index on an expression such as `lower(email)`, so a
+lookup in a table that grows with traffic needs a plain column. Most tests run as one tenant of a
+shared database, the stricter of the two setups.
 
 ## Analytics and privacy
 

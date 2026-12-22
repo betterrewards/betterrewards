@@ -9,11 +9,13 @@ import {
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { createdAt, timestamptz, updatedAt } from "./columns";
+import { tenantId, tenantPolicy, tenantScoped } from "./tenants";
 
 /** Who did what: owner/admin actions and notable system decisions. */
 export const auditEvents = pgTable(
   "audit_events",
   {
+    tenantId: tenantId(),
     id: text("id").primaryKey(),
     type: text("type").notNull(),
     actorUserId: text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
@@ -23,6 +25,7 @@ export const auditEvents = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    ...tenantScoped("audit_events", table, table.createdAt),
     index("audit_events_created_idx").on(table.createdAt),
     index("audit_events_subject_idx").on(table.subjectType, table.subjectId),
   ],
@@ -35,12 +38,14 @@ export const auditEvents = pgTable(
 export const requestRateLimits = pgTable(
   "request_rate_limits",
   {
+    tenantId: tenantId(),
     key: text("key").notNull(),
     windowStart: timestamptz("window_start").notNull(),
     count: integer("count").notNull(),
   },
   (table) => [
-    primaryKey({ columns: [table.key, table.windowStart] }),
+    tenantPolicy(table),
+    primaryKey({ columns: [table.tenantId, table.key, table.windowStart] }),
     index("request_rate_limits_window_idx").on(table.windowStart),
   ],
 );
@@ -51,10 +56,15 @@ export const requestRateLimits = pgTable(
  * schedule that fell due since then, however irregular the trigger (Vercel Hobby: every 15
  * minutes with up to 15 minutes of jitter). Docker's worker does not use it.
  */
-export const jobTicks = pgTable("job_ticks", {
-  id: text("id").primaryKey(),
-  lastTickAt: timestamptz("last_tick_at").notNull(),
-});
+export const jobTicks = pgTable(
+  "job_ticks",
+  {
+    tenantId: tenantId(),
+    id: text("id").notNull(),
+    lastTickAt: timestamptz("last_tick_at").notNull(),
+  },
+  (table) => [tenantPolicy(table), primaryKey({ columns: [table.tenantId, table.id] })],
+);
 
 /**
  * Reference exchange rates for display (the European Central Bank's daily rates), as units of
