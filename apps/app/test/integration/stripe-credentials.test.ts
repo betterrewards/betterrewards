@@ -133,8 +133,9 @@ describe("connecting Stripe from the setup page", () => {
       .from(billingProviderConfigs)
       .where(eq(billingProviderConfigs.provider, "stripe"));
     expect(row?.secretsEncrypted).toBeTruthy();
-    expect(row?.secretsEncrypted).not.toContain("rk_");
-    expect(row?.secretsEncrypted).not.toContain("whsec_");
+    // Whole values: random ciphertext can contain a short prefix like "rk_".
+    expect(row?.secretsEncrypted).not.toContain(KEY);
+    expect(row?.secretsEncrypted).not.toContain("whsec_created123456");
     expect(row?.config.webhookEndpointId).toBe("we_1");
 
     expect(await readStripeCredentials(db, env)).toMatchObject({
