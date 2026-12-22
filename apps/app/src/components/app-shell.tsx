@@ -67,7 +67,7 @@ export function AppShell(props: {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const current = activeItem(props.nav, pathname);
   const displayName = props.name?.trim() || props.email;
-  // The card only shows when it fits under the navigation above the attribution badge.
+  // The card only shows when it fits under the navigation, above the badge and the account.
   const itemCount = props.nav.reduce((total, group) => total + group.items.length, 0);
   const promoVisibility =
     itemCount > 9
@@ -78,12 +78,12 @@ export function AppShell(props: {
     itemCount > 9
       ? "[@media(min-width:768px)_and_(min-height:860px)]:flex"
       : itemCount > 6
-        ? "[@media(min-width:768px)_and_(min-height:800px)]:flex"
+        ? "[@media(min-width:768px)_and_(min-height:760px)]:flex"
         : "[@media(min-width:768px)_and_(min-height:680px)]:flex";
 
   return (
     <div className="min-h-screen bg-sidebar md:flex">
-      <aside className="flex flex-none flex-col gap-4 px-3.5 pt-5 pb-3 text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-[241px] md:gap-[22px] md:overflow-y-auto md:pb-5">
+      <aside className="flex flex-none flex-col gap-4 px-3.5 pt-5 pb-3 text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-[241px] md:gap-[22px] md:pb-5">
         <div className="flex items-center justify-between gap-2 px-2.5 pt-1">
           <Link
             to="/"
@@ -91,27 +91,10 @@ export function AppShell(props: {
           >
             <BrandMark fit />
           </Link>
-          <span className="flex-none rounded-md border px-2 py-1 text-xs font-medium md:hidden">
+          <span className="flex-none rounded-sm border px-2 py-1 text-xs font-medium md:hidden">
             {props.role}
           </span>
         </div>
-        <Link
-          to={props.account.to}
-          title={props.email}
-          className="hidden items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-primary p-2.5 text-sidebar-primary-foreground shadow-xs transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 md:flex"
-        >
-          <span className="flex size-9 flex-none items-center justify-center rounded-lg bg-sun font-display text-lg text-sun-foreground">
-            {displayName.charAt(0).toUpperCase()}
-          </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold" title={displayName}>
-              {displayName}
-            </span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {props.account.label}
-            </span>
-          </span>
-        </Link>
         <Button
           type="button"
           variant="outline"
@@ -126,7 +109,7 @@ export function AppShell(props: {
             </kbd>
           ) : null}
         </Button>
-        <nav className="flex gap-1 overflow-x-auto pb-1 max-md:pr-6 max-md:[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] md:flex-col md:overflow-visible md:pb-0">
+        <nav className="flex gap-1 overflow-x-auto pb-1 max-md:pr-6 max-md:[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] md:-m-1 md:min-h-0 md:flex-1 md:flex-col md:overflow-y-auto md:p-1">
           {props.nav.map((group, index) => (
             <div key={group.label ?? index} className="flex gap-1 md:contents">
               {group.label ? (
@@ -147,7 +130,7 @@ export function AppShell(props: {
                     to={item.to}
                     activeOptions={{ exact: item.exact ?? false }}
                     data-current={isCurrent ? "true" : undefined}
-                    className="relative hit-44 flex h-9 flex-none items-center gap-3 rounded-lg px-3 text-sm font-medium whitespace-nowrap text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 hover:text-sidebar-accent-foreground data-[current=true]:bg-sidebar-primary data-[current=true]:font-semibold data-[current=true]:text-sidebar-primary-foreground data-[current=true]:shadow-xs data-[current=true]:ring-1 data-[current=true]:ring-sidebar-border data-[status=active]:bg-sidebar-primary data-[status=active]:font-semibold data-[status=active]:text-sidebar-primary-foreground data-[status=active]:shadow-xs data-[status=active]:ring-1 data-[status=active]:ring-sidebar-border"
+                    className="relative hit-44 flex h-9 flex-none items-center gap-3 rounded-lg px-3 text-sm font-medium whitespace-nowrap text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 hover:text-sidebar-accent-foreground data-[current=true]:bg-sidebar-primary data-[current=true]:font-semibold data-[current=true]:text-sidebar-primary-foreground data-[current=true]:ring-1 data-[current=true]:ring-sidebar-border data-[status=active]:bg-sidebar-primary data-[status=active]:font-semibold data-[status=active]:text-sidebar-primary-foreground data-[status=active]:ring-1 data-[status=active]:ring-sidebar-border"
                   >
                     <item.icon className="size-4" aria-hidden />
                     {item.label}
@@ -155,7 +138,7 @@ export function AppShell(props: {
                       <span
                         title={item.badgeLabel}
                         aria-label={item.badgeLabel}
-                        className="ml-auto rounded-full bg-sun px-1.5 py-px font-mono text-xs leading-4 font-semibold text-sun-foreground"
+                        className="ml-auto rounded-sm bg-foreground/10 px-1.5 py-px text-xs leading-4 font-medium text-foreground tabular-nums"
                       >
                         {item.badge > 99 ? "99+" : item.badge}
                       </span>
@@ -166,30 +149,48 @@ export function AppShell(props: {
             </div>
           ))}
         </nav>
-        <div className={`mt-auto hidden flex-none flex-col gap-3 ${badgeVisibility}`}>
+        {/* Pinned below the menu, which scrolls on its own when the window is short. */}
+        <div className="hidden flex-none flex-col gap-3 md:flex">
           {props.promo ? (
             <div
-              className={`hidden flex-none flex-col gap-2.5 rounded-xl border border-sidebar-border bg-card p-4 text-card-foreground shadow-xs ${promoVisibility}`}
+              className={`hidden flex-none flex-col gap-2.5 rounded-xl border border-sidebar-border bg-card p-4 text-card-foreground ${promoVisibility}`}
             >
               <span className="text-xs font-medium text-muted-foreground">
                 {props.promo.eyebrow}
               </span>
-              <span className="font-display text-lg leading-tight">{props.promo.title}</span>
+              <span className="type-section">{props.promo.title}</span>
               <Link
                 to={props.promo.to}
                 search={props.promo.search}
-                className="relative hit-44 inline-flex h-8 items-center gap-1.5 self-start rounded-lg border bg-background px-3 text-xs font-semibold shadow-xs outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="relative hit-44 inline-flex h-8 items-center gap-1.5 self-start rounded-lg border bg-background px-3 text-xs font-semibold outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 {props.promo.cta}
                 <ArrowRight className="size-3" aria-hidden />
               </Link>
             </div>
           ) : null}
-          <PoweredByBetterRewards />
+          <PoweredByBetterRewards className={`hidden ${badgeVisibility}`} />
+          <Link
+            to={props.account.to}
+            title={props.email}
+            className="flex items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-primary p-2.5 text-sidebar-primary-foreground transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
+            <span className="flex size-9 flex-none items-center justify-center rounded-lg bg-secondary type-section text-foreground">
+              {displayName.charAt(0).toUpperCase()}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold" title={displayName}>
+                {displayName}
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {props.account.label}
+              </span>
+            </span>
+          </Link>
         </div>
       </aside>
       <div className="min-w-0 flex-1 md:py-2.5 md:pr-2.5">
-        <div className="flex min-h-[calc(100vh-120px)] flex-col rounded-t-xl bg-background md:min-h-[calc(100vh-20px)] md:rounded-xl md:border md:shadow-xs">
+        <div className="flex min-h-[calc(100vh-120px)] flex-col rounded-t-xl bg-background md:min-h-[calc(100vh-20px)] md:rounded-xl md:border">
           <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-3.5 sm:px-6">
             <nav
               aria-label={t("breadcrumb")}

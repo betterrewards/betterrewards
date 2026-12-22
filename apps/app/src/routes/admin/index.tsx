@@ -52,15 +52,6 @@ function initials(name: string): string {
     .join("");
 }
 
-// Fixed mid tones that keep white initials readable in both modes.
-const AVATAR_TONES = [
-  "bg-[#2f5bea]",
-  "bg-[#7c3aed]",
-  "bg-[#15803d]",
-  "bg-[#db2777]",
-  "bg-[#c2410c]",
-];
-
 function Overview() {
   const t = useTranslations("overview");
   const locale = useLocale();
@@ -87,7 +78,7 @@ function Overview() {
     <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[clamp(26px,2.6vw,32px)] leading-[1.1] tracking-[-0.02em] text-foreground">
+          <h1 className="type-page text-foreground">
             {data.businessName ? t("title", { name: data.businessName }) : t("titleNoName")}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -102,9 +93,9 @@ function Overview() {
           {connectedBilling.length === 0 ? (
             <Link
               to={billingLinkTo}
-              className="relative hit-44 inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors outline-none hover:border-primary/40 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="relative hit-44 inline-flex items-center gap-2 rounded-sm border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors outline-none hover:border-primary/40 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
-              <span className="size-1.5 rounded-full bg-chart-2" aria-hidden />
+              <span className="size-1.5 rounded-full bg-warning" aria-hidden />
               {t("billingMissing")}
             </Link>
           ) : null}
@@ -124,9 +115,9 @@ function Overview() {
       {data.jobsHealth && (data.jobsHealth.backlogged > 0 || data.jobsHealth.failed > 0) ? (
         <div
           role="alert"
-          className="mt-4 flex items-start gap-2.5 rounded-xl border border-chart-2/50 bg-chart-2/10 px-4 py-3 text-sm"
+          className="mt-4 flex items-start gap-2.5 rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-sm"
         >
-          <AlertTriangle className="mt-0.5 size-4 flex-none text-chart-2" aria-hidden />
+          <AlertTriangle className="mt-0.5 size-4 flex-none text-warning" aria-hidden />
           <p className="m-0">
             <strong className="font-semibold">{t("jobsAlertTitle")}</strong>{" "}
             {t("jobsAlertBody", {
@@ -173,16 +164,16 @@ function Overview() {
         <Card className="flex flex-col">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-[22px] leading-tight">{t("revenueVsCommission")}</h2>
+              <h2 className="type-section">{t("revenueVsCommission")}</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">{t("dailyFromStripe")}</p>
             </div>
             <span className="flex items-center gap-4 text-xs">
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-2.5 rounded-sm bg-primary" aria-hidden />
+                <span className="size-2.5 rounded-xs bg-chart-3" aria-hidden />
                 {t("revenueLegend")}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-[3px] w-3.5 rounded-full bg-chart-2" aria-hidden />
+                <span className="h-[3px] w-3.5 rounded-full bg-chart-1" aria-hidden />
                 {t("commissionLegend")}
               </span>
             </span>
@@ -197,25 +188,21 @@ function Overview() {
           <Card
             title={t("applications")}
             actions={
-              <span className="rounded-full bg-sun px-2.5 py-0.5 text-xs font-medium text-sun-foreground">
+              <span className="rounded-sm bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-foreground">
                 {t("waiting", { count: waitingApplications })}
               </span>
             }
           >
             {data.applications.length === 0 ? null : (
               <ul className="m-0 grid list-none gap-3 p-0">
-                {data.applications.map((application, index) => (
+                {data.applications.map((application) => (
                   <li
                     key={application.id}
                     className="grid gap-2.5 border-b pb-3 last:border-0 last:pb-0"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className={`flex size-9 flex-none items-center justify-center rounded-full font-display text-sm text-white ${
-                            AVATAR_TONES[index % AVATAR_TONES.length]
-                          }`}
-                        >
+                        <span className="flex size-9 flex-none items-center justify-center rounded-full font-display text-sm bg-secondary text-foreground">
                           {initials(application.name)}
                         </span>
                         <div className="min-w-0">
@@ -242,9 +229,7 @@ function Overview() {
                       </span>
                     </div>
                     {application.note ? (
-                      <p className="m-0 line-clamp-2 text-[13px] leading-snug">
-                        “{application.note}”
-                      </p>
+                      <p className="m-0 line-clamp-2 text-sm leading-snug">“{application.note}”</p>
                     ) : null}
                     <div className="flex gap-2">
                       <Button
@@ -298,8 +283,8 @@ function Overview() {
       {data.payoutReadyCount > 0 || data.owed.approved.amount > 0 ? (
         <section className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4 text-card-foreground">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2 className="font-display text-[22px] leading-tight">{t("nextPayout")}</h2>
-            <span className="font-display text-[26px] leading-none tabular-nums">
+            <h2 className="type-section">{t("nextPayout")}</h2>
+            <span className="type-number">
               <MoneyTotal total={data.owed.approved} />
             </span>
             <span className="text-xs text-muted-foreground">
@@ -317,7 +302,7 @@ function Overview() {
           </div>
           <Link
             to="/admin/payouts"
-            className="inline-flex w-fit items-center gap-1.5 text-xs font-semibold text-primary underline-offset-4 hover:underline"
+            className="inline-flex w-fit items-center gap-1.5 text-xs font-semibold underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-foreground"
           >
             {t("openPayouts")}
             <ArrowRight className="size-3" aria-hidden />
@@ -328,7 +313,7 @@ function Overview() {
       <Card className="mt-4">
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-[22px] leading-tight">{t("topPartners")}</h2>
+            <h2 className="type-section">{t("topPartners")}</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">{t("topPartnersHint")}</p>
           </div>
           <Button asChild size="sm" variant="outline">
@@ -364,11 +349,7 @@ function Overview() {
                         <span className="w-6 font-mono text-xs text-muted-foreground">
                           {String(index + 1).padStart(2, "0")}
                         </span>
-                        <span
-                          className={`flex size-7 flex-none items-center justify-center rounded-full font-display text-xs text-white ${
-                            AVATAR_TONES[index % AVATAR_TONES.length]
-                          }`}
-                        >
+                        <span className="flex size-7 flex-none items-center justify-center rounded-full font-display text-xs bg-secondary text-foreground">
                           {initials(partner.name)}
                         </span>
                         {partner.name}
@@ -439,7 +420,7 @@ function ApplicationEvidence({
             target="_blank"
             rel="noreferrer noopener"
             title={link.url}
-            className="relative hit-44 inline-flex max-w-56 items-center gap-1 truncate rounded-full border px-2 py-0.5 outline-none hover:border-primary/50 hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="relative hit-44 inline-flex max-w-56 items-center gap-1 truncate rounded-sm border px-2 py-0.5 outline-none hover:border-primary/50 hover:text-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <span className="truncate">{link.label}</span>
             <ExternalLink className="size-3 flex-none" aria-hidden />
@@ -451,7 +432,7 @@ function ApplicationEvidence({
           <Link
             to="/admin/partners/$id"
             params={{ id }}
-            className="inline-flex rounded-full px-1 py-0.5 font-medium text-primary hover:underline"
+            className="inline-flex rounded-sm px-1 py-0.5 font-medium text-primary hover:underline"
           >
             {t("applicationMore", { count: hidden })}
           </Link>
@@ -519,7 +500,7 @@ function NotReadyAlert({
   return (
     <div
       role="alert"
-      className="mb-4 flex flex-wrap items-start justify-between gap-4 rounded-xl border border-chart-2/50 bg-chart-2/10 p-4"
+      className="mb-4 flex flex-wrap items-start justify-between gap-4 rounded-xl border border-warning/40 bg-warning-soft p-4"
     >
       <div className="flex min-w-0 gap-3">
         <AlertTriangle className="mt-0.5 size-5 flex-none" aria-hidden />
@@ -530,7 +511,7 @@ function NotReadyAlert({
             {items.map((item) => (
               <li key={item.key} className="flex items-center gap-1.5">
                 {item.done ? (
-                  <Check className="size-3.5 text-chart-3" aria-hidden />
+                  <Check className="size-3.5 text-success-foreground" aria-hidden />
                 ) : (
                   <Circle className="size-3.5 text-muted-foreground" aria-hidden />
                 )}

@@ -60,7 +60,7 @@ function SettingsPage() {
               href={hosting.manageUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm font-medium text-primary underline underline-offset-4"
+              className="text-sm font-medium underline underline-offset-4"
             >
               {t("managePlanAndBilling")}
             </a>

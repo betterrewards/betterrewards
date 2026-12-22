@@ -3,71 +3,79 @@
 @import "tw-animate-css";
 
 /* Dark mode is a class on <html> (set by the theme toggle, default: follow the system). */
-@custom-variant dark (&:is(.dark *));
+/* Pages pinned to light keep their light controls when the rest of the app is dark. */
+@custom-variant dark (&:is(.dark *):not(:where(.force-light *)));
 
 /*
- * Dashboard palettes (shadcn/ui tokens, Tailwind v4). Neutral, so a company's own logo and colors
- * read on them:
- *   light  - white surfaces, zinc text, blue primary
- *   dark   - near-black surfaces, light zinc text, the same blue lifted for contrast
- *   sidebar - a step off the page (zinc-50 in light, near-black in dark)
- *   type   - Instrument Sans for headings, Inter for text, IBM Plex Mono for code (fonts.css);
- *            Chinese uses the system font (PingFang SC, Microsoft YaHei)
+ * Console palettes (shadcn/ui tokens, Tailwind v4). Black and white carry the brand; colour only
+ * says what happened to the money, so a company's own logo and colours read on them:
+ *   light   - white surfaces, ink text, ink buttons
+ *   dark    - near-black surfaces, white text, white buttons
+ *   sidebar - a step off the page in light, the page itself in dark
+ *   status  - success (paid, verified, running), warning (waiting), danger (reversed, failed);
+ *             always with a word next to it. `-soft` is the label's ground, `-foreground` its text
+ *   charts  - three greys; more groups than that go into "Other" or their own chart
+ *   type    - five sizes: type-page, type-number, type-section, text-sm (body), text-xs (caption).
+ *             Instrument Sans for headings and numbers, Inter for text, IBM Plex Mono for code
+ *             (fonts.css); Chinese uses the system font (PingFang SC, Microsoft YaHei)
  * `.force-light` pins a subtree (sign-in and join pages) to the light palette.
  */
 :root,
 .force-light {
-  --radius: 0.75rem;
-
   --background: #ffffff; /* page */
-  --foreground: #18181b; /* body text */
+  --foreground: #0a0a0b; /* headings, body text */
   --card: #ffffff; /* cards, popovers, inputs */
-  --card-foreground: #18181b;
+  --card-foreground: #0a0a0b;
   --popover: #ffffff;
-  --popover-foreground: #18181b;
+  --popover-foreground: #0a0a0b;
 
-  --primary: #2f5bea; /* buttons, active states, links */
+  --primary: #0a0a0b; /* the one main action, the current step */
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f5; /* secondary buttons, tab lists */
-  --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #6b6b76; /* captions, table headers */
+  --secondary: #f5f5f6; /* secondary buttons, tab lists */
+  --secondary-foreground: #0a0a0b;
+  --muted: #f5f5f6;
+  --muted-foreground: #6b6b73; /* captions, table headers */
   /* Lighter than muted-foreground so a placeholder never reads as typed text. */
-  --placeholder: #a1a1aa;
-  --accent: #f4f4f5; /* menu / row hover */
-  --accent-foreground: #18181b;
-  --destructive: #c62a1f; /* reversals, errors */
+  --placeholder: #9a9aa3;
+  --accent: #f5f5f6; /* menu / row hover */
+  --accent-foreground: #0a0a0b;
+  --destructive: #b3261e; /* delete, errors, negative amounts */
   --destructive-foreground: #ffffff;
 
-  --border: #e7e7ea; /* card and table hairlines */
-  --input: #d4d4d8; /* input / outline borders */
-  --ring: #2f5bea; /* focus ring */
+  --border: #e6e6e9; /* card and table hairlines */
+  --input: #d2d2d7; /* input / outline borders */
+  --ring: #0a0a0b; /* focus ring */
 
-  --tw-shadow-color: rgb(24 24 27 / 0.08);
-  --overlay: rgb(24 24 27 / 0.45);
+  --tw-shadow-color: rgb(10 10 11 / 0.08);
+  --overlay: rgb(10 10 11 / 0.45);
 
   /* Chart series, in order. */
-  --chart-1: #2f5bea;
-  --chart-2: #f59e0b;
-  --chart-3: #22a05a;
-  --chart-4: #8b5cf6;
-  --chart-5: #ec4899;
+  --chart-1: #0a0a0b;
+  --chart-2: #6b6b73;
+  --chart-3: #a8a8b0;
 
-  --sidebar: #f7f7f8;
-  --sidebar-foreground: #3f3f46;
+  --sidebar: #fafafb;
+  --sidebar-foreground: #45454d;
   --sidebar-primary: #ffffff; /* active nav item: a raised white row */
-  --sidebar-primary-foreground: #18181b;
-  --sidebar-accent: #ececef;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e4e4e7;
-  --sidebar-ring: #2f5bea;
+  --sidebar-primary-foreground: #0a0a0b;
+  --sidebar-accent: #f0f0f2;
+  --sidebar-accent-foreground: #0a0a0b;
+  --sidebar-border: #e6e6e9;
+  --sidebar-ring: #0a0a0b;
 
-  --success: #1e8e3e; /* live, verified, paid */
-  --success-soft: #e3f3e6;
-  --success-foreground: #1e6b33;
-  /* Badges and counters: amber with dark text in both modes. */
-  --sun: #f59e0b;
-  --sun-foreground: #18181b;
+  --success: #159a5b;
+  --success-soft: #e7f5ed;
+  --success-foreground: #0f6b3e;
+  --warning: #c98200;
+  --warning-soft: #fcf2dc;
+  --warning-foreground: #7a4b00;
+  --danger: #d9382e;
+  --danger-soft: #fcebe9;
+  --danger-foreground: #b3261e;
+
+  /* The better rewards mark (Mono Ink): one colour, ink on light grounds and white on dark. */
+  --brand-ink: #0a0a0b;
+  --brand-tile-outline: transparent;
 }
 
 /* Re-apply the resolved colors so a forced-light subtree does not inherit dark values. */
@@ -78,47 +86,51 @@
 }
 
 .dark {
-  --background: #111114;
-  --foreground: #ececf0;
-  --card: #17171b;
-  --card-foreground: #ececf0;
-  --popover: #17171b;
-  --popover-foreground: #ececf0;
-  --primary: #3d66f2;
-  --primary-foreground: #ffffff;
-  --secondary: #1f1f25;
-  --secondary-foreground: #ececf0;
-  --muted: #1f1f25;
-  --muted-foreground: #9b9ba6;
+  --background: #0a0a0b;
+  --foreground: #f4f4f6;
+  --card: #141416;
+  --card-foreground: #f4f4f6;
+  --popover: #141416;
+  --popover-foreground: #f4f4f6;
+  --primary: #f4f4f6;
+  --primary-foreground: #0a0a0b;
+  --secondary: #1e1e22;
+  --secondary-foreground: #f4f4f6;
+  --muted: #1e1e22;
+  --muted-foreground: #9a9aa3;
   /* Dimmer than muted-foreground: at dark lightness they would otherwise look alike. */
-  --placeholder: #6b6b76;
-  --accent: #1f1f25;
-  --accent-foreground: #ececf0;
-  --destructive: #f97066;
-  --destructive-foreground: #111114;
-  --border: #26262c;
-  --input: #33333b;
-  --ring: #6b8afd;
+  --placeholder: #6b6b73;
+  --accent: #1e1e22;
+  --accent-foreground: #f4f4f6;
+  --destructive: #ff8a80;
+  --destructive-foreground: #0a0a0b;
+  --border: #2a2a2e;
+  --input: #3a3a40;
+  --ring: #f4f4f6;
   --tw-shadow-color: rgb(0 0 0 / 0.5);
   --overlay: rgb(0 0 0 / 0.6);
-  --chart-1: #6b8afd;
-  --chart-2: #f59e0b;
-  --chart-3: #3fb35f;
-  --chart-4: #a78bfa;
-  --chart-5: #f472b6;
-  --sidebar: #0b0b0d;
-  --sidebar-foreground: #b4b4be;
-  --sidebar-primary: #1f1f25;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #17171b;
-  --sidebar-accent-foreground: #ececf0;
-  --sidebar-border: #26262c;
-  --sidebar-ring: #6b8afd;
-  --success: #3fb35f;
-  --success-soft: rgb(63 179 95 / 0.16);
-  --success-foreground: #8fdca4;
-  --sun: #f59e0b;
-  --sun-foreground: #18181b;
+  --chart-1: #f4f4f6;
+  --chart-2: #9a9aa3;
+  --chart-3: #5c5c65;
+  --sidebar: #0a0a0b;
+  --sidebar-foreground: #b4b4bc;
+  --sidebar-primary: #1e1e22;
+  --sidebar-primary-foreground: #f4f4f6;
+  --sidebar-accent: #141416;
+  --sidebar-accent-foreground: #f4f4f6;
+  --sidebar-border: #2a2a2e;
+  --sidebar-ring: #f4f4f6;
+  --success: #5fd197;
+  --success-soft: #12291e;
+  --success-foreground: #5fd197;
+  --warning: #f0b84a;
+  --warning-soft: #2c2210;
+  --warning-foreground: #f0b84a;
+  --danger: #ff8a80;
+  --danger-soft: #331816;
+  --danger-foreground: #ff8a80;
+  --brand-ink: #ffffff;
+  --brand-tile-outline: #2a2a2e; /* keeps the ink tile off a near-black surface */
 }
 
 @theme inline {
@@ -126,10 +138,12 @@
   --font-display: var(--font-instrument), var(--font-cjk), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 
-  --radius-sm: calc(var(--radius) - 6px);
-  --radius-md: calc(var(--radius) - 4px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 6px);
+  /* 6 for labels and small controls, 10 for buttons and inputs, 12 for cards, 16 for dialogs. */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -155,8 +169,6 @@
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -168,8 +180,13 @@
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-success-foreground: var(--success-foreground);
-  --color-sun: var(--sun);
-  --color-sun-foreground: var(--sun-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-brand-ink: var(--brand-ink);
 }
 
 /*
@@ -203,6 +220,42 @@
   background-size: 14px 14px;
 }
 
+/* The console's text sizes above body text (text-sm) and captions (text-xs). */
+@utility type-page {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+@utility type-number {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+@utility type-section {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* Sign-in, join and other pages a visitor sees first: one large line per page. */
+@utility type-heading {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  @media (width >= 48rem) {
+    font-size: 36px;
+    line-height: 42px;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -215,6 +268,11 @@
     font-family: var(--font-display);
     font-weight: 600;
     letter-spacing: -0.03em;
+  }
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"] {
+    accent-color: var(--primary);
   }
   /* Both text fonts default to proportional figures; columns of amounts need tabular ones. */
   table {
@@ -247,10 +305,19 @@
 }
 
 /*
+ * Instrument Sans draws its tabular figures wide and slabbed; a large number standing alone keeps
+ * the normal ones, also inside an amount that sets tabular-nums. Unlayered so it wins over that.
+ */
+:is(.type-number, .type-heading),
+:is(.type-number, .type-heading) * {
+  font-variant-numeric: normal;
+}
+
+/*
  * Chinese headings: CJK glyphs fill the whole em, so the negative tracking and the tight line
  * heights tuned for Latin crowd them. Unlayered so it wins over the tracking and leading utilities.
  */
-:lang(zh) :is(h1, .font-display) {
+:lang(zh) :is(h1, .font-display, .type-page, .type-number, .type-section, .type-heading) {
   letter-spacing: 0;
-  line-height: 1.15;
+  line-height: 1.3;
 }

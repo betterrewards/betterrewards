@@ -84,7 +84,7 @@ function CopyInline({
     >
       {iconOnly ? null : <span className="max-w-52 truncate">{value}</span>}
       {copied ? (
-        <Check className="size-3 flex-none text-chart-3" aria-hidden />
+        <Check className="size-3 flex-none text-success-foreground" aria-hidden />
       ) : (
         <Copy className="size-3 flex-none text-muted-foreground" aria-hidden />
       )}
@@ -204,7 +204,7 @@ function PayoutsPage() {
                             <Money
                               amount={row.amount}
                               currency={row.currency}
-                              className="text-lg font-semibold"
+                              className="type-section"
                             />{" "}
                             <span className="text-muted-foreground">
                               · {t("partnerCount", { count: readyPartnerCount })}
@@ -225,7 +225,7 @@ function PayoutsPage() {
                             <Money
                               amount={row.amount}
                               currency={row.currency}
-                              className="text-lg font-semibold text-muted-foreground"
+                              className="type-section text-muted-foreground"
                             />
                           </li>
                         ))}
@@ -303,7 +303,7 @@ function PayoutsPage() {
                             <Link
                               to="/admin/partners/risk"
                               search={{ view: "open" }}
-                              className="text-xs font-medium text-amber-600 underline underline-offset-4 dark:text-amber-400"
+                              className="text-xs font-medium text-warning-foreground underline underline-offset-4"
                             >
                               {t("riskHintLabel")}
                             </Link>
@@ -524,7 +524,7 @@ function PayoutsPage() {
                                 <Link
                                   to="/admin/partners/risk"
                                   search={{ view: "open" }}
-                                  className="text-xs font-medium text-amber-600 underline underline-offset-4 dark:text-amber-400"
+                                  className="text-xs font-medium text-warning-foreground underline underline-offset-4"
                                 >
                                   {t("riskHintLabel")}
                                 </Link>
@@ -695,7 +695,7 @@ function PayoutsPage() {
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">{t("modeLabel")}</span>
                 <span
-                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                  className={`rounded-sm px-2 py-0.5 text-xs font-medium ${
                     confirmSend.mode === "live"
                       ? "bg-destructive/15 text-destructive"
                       : "bg-muted text-foreground"

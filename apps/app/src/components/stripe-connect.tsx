@@ -26,11 +26,11 @@ function Notice({ tone, children }: { tone: "ok" | "warn"; children: React.React
     <p
       role="status"
       className={`flex items-start gap-2 rounded-lg border p-3 text-xs ${
-        tone === "ok" ? "border-chart-3/40 bg-chart-3/10" : "border-chart-2/50 bg-chart-2/10"
+        tone === "ok" ? "border-success/40 bg-success-soft" : "border-warning/40 bg-warning-soft"
       }`}
     >
       {tone === "ok" ? (
-        <Check className="mt-0.5 size-4 flex-none text-chart-3" aria-hidden />
+        <Check className="mt-0.5 size-4 flex-none text-success-foreground" aria-hidden />
       ) : (
         <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden />
       )}
@@ -154,13 +154,13 @@ export function StripeConnect({
         ) : null}
         {connection.apiKeyMode ? (
           <p className="mb-2">
-            <span className="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium">
+            <span className="inline-flex items-center rounded-sm border px-2.5 py-0.5 text-xs font-medium">
               {connection.apiKeyMode === "test" ? t("testModeBadge") : t("liveModeBadge")}
             </span>
           </p>
         ) : null}
         {connection.apiKeyMode === "test" && (keySaved || keyFromEnv) ? (
-          <p className="mb-2 rounded-lg border border-chart-2/50 bg-chart-2/10 p-3 text-xs">
+          <p className="mb-2 rounded-lg border border-warning/40 bg-warning-soft p-3 text-xs">
             {t("testRehearsal")}
           </p>
         ) : null}

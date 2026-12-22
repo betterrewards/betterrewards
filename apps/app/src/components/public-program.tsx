@@ -187,7 +187,7 @@ export function ProgramEarningsCalculator(props: {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-xs font-medium text-muted-foreground">{t("calculatorEyebrow")}</p>
-            <h2 className="mt-1 font-display text-2xl leading-tight">{tj("estimatorTitle")}</h2>
+            <h2 className="mt-1 type-section">{tj("estimatorTitle")}</h2>
           </div>
           {props.programs.length > 1 ? (
             <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t("chooseProgram")}>
@@ -201,7 +201,7 @@ export function ProgramEarningsCalculator(props: {
                     aria-selected={selected}
                     onClick={() => setSelectedId(program.id)}
                     className={cn(
-                      "relative hit-44 inline-flex h-6 items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                      "relative hit-44 inline-flex h-6 items-center rounded-sm border px-3 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                       selected
                         ? "border-primary bg-secondary text-foreground"
                         : "bg-background/70 text-foreground hover:bg-secondary",
@@ -231,7 +231,7 @@ export function ProgramEarningsCalculator(props: {
                     type="button"
                     onClick={() => setCustomers(preset)}
                     className={cn(
-                      "relative hit-44 rounded-full border px-2.5 py-0.5 font-mono text-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                      "relative hit-44 rounded-sm border px-2.5 py-0.5 font-mono text-xs transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
                       customers === preset
                         ? "border-primary bg-secondary text-foreground"
                         : "bg-background/60 text-muted-foreground hover:text-foreground",
@@ -287,7 +287,7 @@ export function ProgramEarningsCalculator(props: {
             {durationShort(activeProgram.durationKind, activeProgram.durationMonths)}
           </p>
           <div className="mt-3 flex flex-wrap items-baseline gap-2">
-            <span className="font-display text-4xl leading-none text-primary tabular-nums sm:text-5xl">
+            <span className="type-heading text-foreground">
               {formatMoney(estimatedMinor, currency, locale)}
             </span>
             <span className="text-xs text-muted-foreground">
@@ -355,13 +355,13 @@ export function HowItWorksSection(props: {
               className={cn(
                 "flex size-8 items-center justify-center rounded-full font-mono text-xs font-semibold",
                 step.highlight
-                  ? "bg-sun text-sun-foreground"
+                  ? "bg-primary text-primary-foreground"
                   : "border bg-background text-foreground",
               )}
             >
               {step.num}
             </span>
-            <h3 className="font-display text-xl leading-tight">{step.title}</h3>
+            <h3 className="type-section">{step.title}</h3>
             <p className="text-sm leading-relaxed text-muted-foreground">{step.body}</p>
             {step.code ? (
               <code className="mt-auto block truncate rounded-lg border bg-background px-2.5 py-1.5 font-mono text-xs text-foreground">

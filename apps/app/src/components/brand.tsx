@@ -1,6 +1,7 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
+import { BetterRewardsLockup } from "~/components/better-rewards-logo";
 
 const root = getRouteApi("__root__");
 
@@ -65,32 +66,10 @@ function LetterTile({ className, letter }: { className: string; letter: string }
 }
 
 /**
- * How wide `name` sets in the display face, in ems: a CJK or full-width character takes about a
- * full em, anything else a little over half. Enough to pick a size without measuring the page.
- */
-function nameEms(name: string): number {
-  let ems = 0;
-  for (const character of name) ems += (character.codePointAt(0) ?? 0) >= 0x2e80 ? 1 : 0.55;
-  return ems;
-}
-
-/**
- * The size for the name in a narrow spot like the sidebar (about 6em of room at 25px): short
- * names keep the full size, longer ones step down and take a second line, so a company's name
- * is never cut short mid-word when it can fit.
- */
-function fittedNameClass(name: string): string {
-  const ems = nameEms(name);
-  if (ems <= 6.2) return "text-[25px]";
-  if (ems <= 14) return "text-[21px]";
-  return "text-[18px]";
-}
-
-/**
- * The company's logo and name; the product name until the owner has set them. `logoClassName`
- * sizes the logo where the name is set larger than body text. `fit` is for narrow, fixed-width
- * spots (the sidebar): the name sets its own size from its length and wraps to two lines
- * instead of running past the edge.
+ * The company's logo and name; the Better Rewards logo until the owner has set them.
+ * `logoClassName` sizes the company's logo where the name is set larger than body text. `fit` is
+ * for narrow, fixed-width spots (the sidebar): the name wraps to two lines instead of running past
+ * the edge.
  */
 export function BrandMark({
   logoClassName = "size-7",
@@ -103,9 +82,14 @@ export function BrandMark({
 }) {
   const t = useTranslations("common");
   const brand = useBrand();
-  const name = brand.name || t("appName");
+  const name = brand.name.trim() || t("appName");
+  if (!brand.name.trim() && !brand.logoUrl) {
+    return <BetterRewardsLockup className={fit ? "h-4" : "h-[18px]"} />;
+  }
   return (
-    <span className={`${fit ? "flex w-full" : "inline-flex"} min-w-0 items-center ${className}`}>
+    <span
+      className={`${fit ? "flex w-full" : "inline-flex"} min-w-0 items-center text-foreground ${className}`}
+    >
       {brand.logoUrl ? (
         <BrandLogo
           src={brand.logoUrl}
@@ -113,15 +97,12 @@ export function BrandMark({
           className={`${logoClassName} flex-none rounded object-contain`}
         />
       ) : (
-        <LetterTile
-          className={`${logoClassName} flex-none rounded`}
-          letter={brand.name.trim() || t("appName")}
-        />
+        <LetterTile className={`${logoClassName} flex-none rounded`} letter={name} />
       )}
       {fit ? (
         <span
           title={name}
-          className={`line-clamp-2 min-w-0 leading-[1.1] text-balance break-words ${fittedNameClass(name)}`}
+          className="line-clamp-2 min-w-0 type-section leading-5 text-balance break-words"
         >
           {name}
         </span>

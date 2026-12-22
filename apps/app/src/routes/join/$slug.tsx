@@ -148,7 +148,7 @@ function JoinPage() {
                 {company.logoUrl ? (
                   <BrandLogo src={company.logoUrl} className="size-7 rounded object-contain" />
                 ) : null}
-                {company.name ? <span className="font-display text-lg">{company.name}</span> : null}
+                {company.name ? <span className="type-section">{company.name}</span> : null}
               </div>
             ) : null}
           </div>
@@ -170,28 +170,26 @@ function JoinPage() {
           <section className="min-w-0 rounded-xl border bg-card p-6 lg:col-start-1">
             <div className="flex flex-wrap items-center gap-2">
               {autoApprove ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success-foreground">
+                <span className="inline-flex items-center gap-1.5 rounded-sm bg-success-soft px-2.5 py-0.5 text-xs font-semibold text-success-foreground">
                   <Sparkles className="size-3" aria-hidden />
                   {tl("instantBadge")}
                 </span>
               ) : null}
               {platformsText ? (
-                <span className="rounded-full border bg-background px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
+                <span className="rounded-sm border bg-background px-2.5 py-0.5 font-mono text-xs text-muted-foreground">
                   {platformsText}
                 </span>
               ) : null}
             </div>
 
-            <h1 className="mt-3 font-display text-[clamp(28px,4vw,40px)] leading-[1.08] text-foreground">
+            <h1 className="mt-3 type-heading text-foreground">
               {t(hasProgramWord(program.name) ? "titleDirect" : "title", {
                 program: program.name,
               })}
             </h1>
 
             <div className="mt-5 flex flex-wrap items-baseline gap-3 rounded-xl border bg-background/70 px-4 py-3.5">
-              <span className="font-display text-4xl leading-none text-primary tabular-nums sm:text-5xl">
-                {headline}
-              </span>
+              <span className="type-heading text-foreground">{headline}</span>
               <div className="min-w-0">
                 <p className="text-sm font-semibold">
                   {durationShort(program.durationKind, program.durationMonths)}
@@ -201,8 +199,8 @@ function JoinPage() {
             </div>
 
             {program.discountBps ? (
-              <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-sun/35 bg-secondary/75 px-3 py-1.5 text-xs font-semibold text-foreground">
-                <Gift className="size-3.5 text-sun" aria-hidden />
+              <div className="mt-4 inline-flex items-center gap-2 rounded-xl border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground">
+                <Gift className="size-3.5" aria-hidden />
                 {t("discount", { percent: formatPercent(program.discountBps) })}
               </div>
             ) : null}
@@ -223,10 +221,8 @@ function JoinPage() {
             id="apply"
             className="min-w-0 scroll-mt-6 lg:col-start-2 lg:row-start-1 lg:row-end-[-1] lg:self-start lg:sticky lg:top-6"
           >
-            <div className="rounded-xl border bg-card p-6 shadow-sm">
-              <h2 className="font-display text-2xl leading-tight text-foreground">
-                {tp("joinCardHeading")}
-              </h2>
+            <div className="rounded-xl border bg-card p-6">
+              <h2 className="type-section text-foreground">{tp("joinCardHeading")}</h2>
               <p className="mt-1.5 text-sm text-muted-foreground">
                 {autoApprove ? tp("joinCardSubtitleInstant") : tp("joinCardSubtitleReview")}
               </p>
@@ -301,14 +297,14 @@ function JoinPage() {
                   </div>
                 ) : isStaffPreview && viewer ? (
                   <div className="grid gap-4">
-                    <div className="rounded-xl border border-primary/25 bg-secondary/70 p-3.5 text-xs">
+                    <div className="rounded-xl border bg-secondary/70 p-3.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-foreground">
                           {t("staffPreviewTitle")}
                         </span>
                         <Link
                           to="/admin/programs"
-                          className="font-semibold text-primary underline underline-offset-4"
+                          className="font-semibold underline underline-offset-4"
                         >
                           {t("staffPreviewBack")}
                         </Link>

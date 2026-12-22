@@ -237,7 +237,7 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
         <div className="grid gap-2">
           <CopyField value={snippet} />
           {isLocalhost ? (
-            <p className="flex items-start gap-2 rounded-lg border border-chart-2/50 bg-chart-2/10 p-3 text-xs">
+            <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft p-3 text-xs">
               {t("localhostHint")}
             </p>
           ) : null}
@@ -281,7 +281,7 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
             ))}
           </div>
           {checkoutPath === "noCode" ? (
-            <p className="rounded-lg border border-chart-3/40 bg-chart-3/10 p-3 text-sm">
+            <p className="rounded-lg border border-success/40 bg-success-soft p-3 text-sm">
               {t(`checkouts.${checkoutProvider}.noCodeHint`)}
             </p>
           ) : (

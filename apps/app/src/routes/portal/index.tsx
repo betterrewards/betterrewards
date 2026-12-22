@@ -120,7 +120,7 @@ function RecentCommissions(props: {
     <Card className="mt-4">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-display text-[22px] leading-tight">{t("recentCommissions")}</h2>
+          <h2 className="type-section">{t("recentCommissions")}</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">{t("recentSubtitle")}</p>
         </div>
         <ChartTabs
@@ -287,7 +287,7 @@ function PortalOverview() {
                   </span>
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-display text-xl leading-tight">{t("pendingReview")}</h2>
+                      <h2 className="type-section">{t("pendingReview")}</h2>
                       <StatusBadge state="pending" />
                     </div>
                     <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">
@@ -387,7 +387,10 @@ function PortalOverview() {
                   </li>
                   <li className="flex items-start gap-2.5">
                     {data.payee ? (
-                      <Check className="mt-0.5 size-4 flex-none text-chart-3" aria-hidden />
+                      <Check
+                        className="mt-0.5 size-4 flex-none text-success-foreground"
+                        aria-hidden
+                      />
                     ) : (
                       <Circle
                         className="mt-0.5 size-4 flex-none text-muted-foreground"
@@ -406,7 +409,7 @@ function PortalOverview() {
                         <Link
                           to="/portal/account"
                           search={{ tab: "payout" }}
-                          className="w-fit text-xs font-semibold text-primary underline underline-offset-4"
+                          className="w-fit text-xs font-semibold underline underline-offset-4"
                         >
                           {t("payoutMethodCta")}
                         </Link>
@@ -414,12 +417,15 @@ function PortalOverview() {
                     </div>
                   </li>
                   <li className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 size-4 flex-none text-chart-3" aria-hidden />
+                    <Check
+                      className="mt-0.5 size-4 flex-none text-success-foreground"
+                      aria-hidden
+                    />
                     <div className="grid gap-1">
                       <span>{t("pendingNextStepProfile")}</span>
                       <Link
                         to="/portal/account"
-                        className="w-fit text-xs font-semibold text-primary underline underline-offset-4"
+                        className="w-fit text-xs font-semibold underline underline-offset-4"
                       >
                         {t("pendingProfileCta")}
                       </Link>
@@ -516,7 +522,7 @@ function PortalOverview() {
     <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[clamp(26px,2.6vw,32px)] leading-[1.1] tracking-[-0.02em] text-foreground">
+          <h1 className="type-page text-foreground">
             {t(
               `greeting.${hour === null ? (isGreetingKey(overview.greeting) ? overview.greeting : "evening") : greetingFor(hour)}`,
               {
@@ -552,7 +558,7 @@ function PortalOverview() {
         </p>
       ) : null}
       {!data.billingReady ? (
-        <p className="mb-4 rounded-xl border border-chart-2/50 bg-chart-2/10 p-3 text-sm">
+        <p className="mb-4 rounded-xl border border-warning/40 bg-warning-soft p-3 text-sm">
           {t("preLaunchNotice")}
         </p>
       ) : null}
@@ -613,7 +619,7 @@ function PortalOverview() {
         <Card>
           <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="font-display text-[22px] leading-tight">{t("performance")}</h2>
+              <h2 className="type-section">{t("performance")}</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {metric === "earnings"
                   ? t("earnedSubtitle")
@@ -633,9 +639,7 @@ function PortalOverview() {
             />
           </div>
           <p className="mb-3 flex flex-wrap items-baseline gap-2">
-            <span className="font-display text-[28px] leading-none tabular-nums">
-              {show(total)}
-            </span>
+            <span className="type-number">{show(total)}</span>
             <span className="text-xs text-muted-foreground">
               {peak.value > 0
                 ? t("peak", {
@@ -648,22 +652,22 @@ function PortalOverview() {
           <AreaTrend data={series} />
         </Card>
 
-        <section className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-[22px] text-card-foreground shadow-xs">
+        <section className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-5 text-card-foreground">
           <div className="relative flex items-center justify-between gap-2">
-            <h2 className="font-display text-[24px] leading-none">{t("nextPayout")}</h2>
+            <h2 className="type-section">{t("nextPayout")}</h2>
             {isProcessingOnly ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-sun px-2.5 py-1 text-xs font-medium text-sun-foreground">
+              <span className="inline-flex items-center gap-1 rounded-sm bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-foreground">
                 {t("processingBadge")}
               </span>
             ) : ready ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-chart-3/15 px-2.5 py-1 text-xs font-medium text-chart-3">
+              <span className="inline-flex items-center gap-1 rounded-sm bg-success-soft px-2 py-0.5 text-xs font-medium text-success-foreground">
                 <Check className="size-3" aria-hidden />
                 {t("ready")}
               </span>
             ) : null}
           </div>
           <div className="relative">
-            <div className="font-display text-[42px] leading-none tabular-nums">
+            <div className="type-number">
               <Money
                 amount={
                   isProcessingOnly ? processing : upcomingFirst ? upcomingFirst.amount : payable
@@ -737,7 +741,7 @@ function PortalOverview() {
               >
                 {projectedProgress > payableProgress ? (
                   <div
-                    className="absolute inset-y-0 left-0 rounded-full bg-sun"
+                    className="absolute inset-y-0 left-0 rounded-full bg-chart-3"
                     style={{ width: `${projectedProgress}%` }}
                   />
                 ) : null}
@@ -756,11 +760,11 @@ function PortalOverview() {
                     ? t("pendingHold", { days: program.holdDays })
                     : t("pendingNoHold"),
                   pending,
-                  "bg-sun",
+                  "bg-warning",
                 ],
                 [t("payable"), payable, "bg-primary"],
-                ...(processing > 0 ? ([[t("inPayout"), processing, "bg-chart-4"]] as const) : []),
-                [t("paidShort"), paid, "bg-chart-3"],
+                ...(processing > 0 ? ([[t("inPayout"), processing, "bg-chart-2"]] as const) : []),
+                [t("paidShort"), paid, "bg-success"],
               ] as const
             ).map(([label, amount, dot]) => (
               <li
@@ -776,12 +780,12 @@ function PortalOverview() {
             ))}
           </ul>
           {!data.payee && (pending > 0 || payable > 0) ? (
-            <div className="relative flex flex-wrap items-center justify-between gap-2 rounded-lg border border-chart-2/50 bg-chart-2/10 px-3.5 py-2.5 text-xs">
+            <div className="relative flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning-soft px-3.5 py-2.5 text-xs">
               <span>{t("payeeWarningText")}</span>
               <Link
                 to="/portal/account"
                 search={{ tab: "payout" }}
-                className="relative hit-44 inline-flex items-center gap-1 rounded-lg border bg-background px-2.5 py-1 font-semibold shadow-xs outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                className="relative hit-44 inline-flex items-center gap-1 rounded-lg border bg-background px-2.5 py-1 font-semibold outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 {t("payeeWarningCta")}
                 <ArrowRight className="size-3" aria-hidden />
@@ -791,7 +795,7 @@ function PortalOverview() {
           <Link
             to="/portal/payouts"
             search={{ program: program.id }}
-            className="relative inline-flex w-fit items-center gap-1.5 text-xs font-semibold text-primary underline-offset-4 hover:underline"
+            className="relative inline-flex w-fit items-center gap-1.5 text-xs font-semibold underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-foreground"
           >
             {t("payoutHistory")}
             <ArrowRight className="size-3" aria-hidden />

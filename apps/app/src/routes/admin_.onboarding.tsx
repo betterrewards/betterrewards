@@ -383,12 +383,12 @@ function AdminOnboardingPage() {
           {isDisplayableLogoUrl(logoUrl) ? (
             <BrandLogo src={logoUrl.trim()} className="size-9 rounded-lg object-contain" />
           ) : (
-            <span className="flex size-9 items-center justify-center rounded-lg bg-foreground font-display text-lg text-background">
+            <span className="flex size-9 items-center justify-center rounded-lg bg-foreground type-section text-background">
               {(businessName.trim() || t("previewNameFallback")).charAt(0).toUpperCase()}
             </span>
           )}
           <div className="min-w-0">
-            <div className="truncate font-display text-lg leading-tight">
+            <div className="truncate type-section">
               {businessName.trim() || t("previewNameFallback")}
             </div>
             {websiteUrl ? (
@@ -400,10 +400,10 @@ function AdminOnboardingPage() {
           {about.trim() || t("previewAboutFallback")}
         </p>
         <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-3 text-xs text-muted-foreground">
-          <span className="rounded-full border px-2 py-0.5">
+          <span className="rounded-sm border px-2 py-0.5">
             {payoutDay ? ts("payoutDayOption", { day: Number(payoutDay) }) : ts("payoutDayManual")}
           </span>
-          <span className="rounded-full border px-2 py-0.5">
+          <span className="rounded-sm border px-2 py-0.5">
             {autoApprove ? t("previewAutoApprove") : t("previewManualApprove")}
           </span>
         </div>
@@ -415,9 +415,7 @@ function AdminOnboardingPage() {
   const programPreview = (
     <Card title={t("previewProgramTitle")}>
       <div className="rounded-xl border bg-background p-4">
-        <div className="font-display text-lg leading-tight">
-          {programForm.name.trim() || "Partner Program"}
-        </div>
+        <div className="type-section">{programForm.name.trim() || "Partner Program"}</div>
         <p className="mt-2 text-sm font-semibold text-primary">
           {programForm.rateType === "percent"
             ? `${programForm.percent || "0"}%`
@@ -675,9 +673,9 @@ function AdminOnboardingPage() {
           title={t("billing.title")}
           actions={
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+              className={`rounded-sm border px-2.5 py-0.5 text-xs font-medium ${
                 data.status.billingDone
-                  ? "border-chart-3/40 bg-chart-3/10 text-foreground"
+                  ? "border-success/40 bg-success-soft text-foreground"
                   : "text-muted-foreground"
               }`}
             >
@@ -739,8 +737,8 @@ function AdminOnboardingPage() {
                         <Icon className="size-4" aria-hidden />
                       </span>
                       {provider.done ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-chart-3/40 bg-chart-3/10 px-2 py-0.5 text-xs font-medium text-foreground">
-                          <Check className="size-3 text-chart-3" aria-hidden />
+                        <span className="inline-flex items-center gap-1 rounded-sm border border-success/40 bg-success-soft px-2 py-0.5 text-xs font-medium text-foreground">
+                          <Check className="size-3 text-success-foreground" aria-hidden />
                           {t("billing.statusConnected")}
                         </span>
                       ) : null}
@@ -876,7 +874,7 @@ function AdminOnboardingPage() {
           )}
 
           {!data.status.billingDone ? (
-            <p className="mt-4 flex items-start gap-2 rounded-lg border border-chart-2/50 bg-chart-2/10 p-3 text-xs">
+            <p className="mt-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft p-3 text-xs">
               <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden />
               {t("billing.skipWarning")}
             </p>
@@ -905,9 +903,9 @@ function AdminOnboardingPage() {
         <Card title={t("program.title")}>
           <p className="mb-4 text-sm text-muted-foreground">{t("program.description")}</p>
           {primaryProgram ? (
-            <div className="mb-4 rounded-xl border border-chart-3/40 bg-chart-3/10 p-4 text-sm">
+            <div className="mb-4 rounded-xl border border-success/40 bg-success-soft p-4 text-sm">
               <div className="flex items-center gap-2 font-semibold">
-                <Check className="size-4 text-chart-3" aria-hidden />
+                <Check className="size-4 text-success-foreground" aria-hidden />
                 {t("program.alreadyCreated", { name: primaryProgram.name })}
               </div>
               <p className="mt-1 text-xs text-muted-foreground">{joinUrl}</p>
@@ -1125,7 +1123,7 @@ function AdminOnboardingPage() {
               </div>
 
               {primaryProgram ? null : (
-                <div className="grid gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-4 sm:col-span-2">
+                <div className="grid gap-3 rounded-xl border bg-secondary/50 p-4 sm:col-span-2">
                   <div className="grid gap-1">
                     <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
                       <input
@@ -1142,7 +1140,7 @@ function AdminOnboardingPage() {
                     ) : (
                       // Nothing connected can give a discount (RevenueCat only reports purchases):
                       // say so, rather than promise one partners would then advertise.
-                      <p className="rounded-md border border-chart-2/50 bg-chart-2/10 p-2 text-xs">
+                      <p className="rounded-md border border-warning/40 bg-warning-soft p-2 text-xs">
                         {tp("discountNoSource")}
                       </p>
                     )}
@@ -1401,7 +1399,7 @@ const result = await applyCode(code, { userId });`}
                 <ul className="m-0 grid list-none gap-1 p-0 text-xs">
                   <li className="flex items-center gap-1.5">
                     {data.status.mobileEventsDone ? (
-                      <Check className="size-3.5 text-chart-3" aria-hidden />
+                      <Check className="size-3.5 text-success-foreground" aria-hidden />
                     ) : (
                       <Circle className="size-3.5 text-muted-foreground" aria-hidden />
                     )}
@@ -1409,7 +1407,7 @@ const result = await applyCode(code, { userId });`}
                   </li>
                   <li className="flex items-center gap-1.5">
                     {data.status.attributionDone ? (
-                      <Check className="size-3.5 text-chart-3" aria-hidden />
+                      <Check className="size-3.5 text-success-foreground" aria-hidden />
                     ) : (
                       <Circle className="size-3.5 text-muted-foreground" aria-hidden />
                     )}
@@ -1477,14 +1475,14 @@ const result = await applyCode(code, { userId });`}
             <div
               className={`rounded-xl border p-4 ${
                 data.status.launchReady
-                  ? "border-chart-3/40 bg-chart-3/10"
-                  : "border-chart-2/50 bg-chart-2/10"
+                  ? "border-success/40 bg-success-soft"
+                  : "border-warning/40 bg-warning-soft"
               }`}
             >
               <div className="mb-2 text-sm font-semibold">{t("launch.readinessTitle")}</div>
               {data.status.launchReady ? (
-                <div className="mb-3 flex items-center gap-2 font-display text-xl">
-                  <Check className="size-5 text-chart-3" aria-hidden />
+                <div className="mb-3 flex items-center gap-2 type-section">
+                  <Check className="size-5 text-success-foreground" aria-hidden />
                   {t("launch.liveTitle")}
                 </div>
               ) : null}
@@ -1493,7 +1491,7 @@ const result = await applyCode(code, { userId });`}
                   <li key={item.key} className="flex items-center justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-2">
                       {item.done ? (
-                        <Check className="size-4 flex-none text-chart-3" aria-hidden />
+                        <Check className="size-4 flex-none text-success-foreground" aria-hidden />
                       ) : (
                         <Circle className="size-4 flex-none text-muted-foreground" aria-hidden />
                       )}
@@ -1533,7 +1531,7 @@ const result = await applyCode(code, { userId });`}
                 {t("launch.shareHeading")}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 grow basis-64">
                   <CopyField value={joinUrl} />
                 </div>
                 <Button asChild size="sm" variant="outline">

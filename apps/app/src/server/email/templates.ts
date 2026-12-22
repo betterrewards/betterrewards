@@ -69,8 +69,7 @@ export function magicLinkEmail(input: {
       subject,
       [
         preheader(`你的登录链接。${expiry}`),
-        eyebrow("登录"),
-        title(brandName ? `登录 ${brandName}。` : "你的登录链接。"),
+        title(brandName ? `登录 ${brandName}` : "你的登录链接"),
         paragraph(`点击下面的按钮即可登录。${expiry}`),
         button("登录", input.url),
         fallbackLink(input.url, "按钮打不开？把这个链接复制到浏览器里打开："),
@@ -94,7 +93,6 @@ export function magicLinkEmail(input: {
     brandName ? `Sign in to ${brandName}` : "Your sign-in link",
     [
       preheader(`Your sign-in link. ${expiry}`),
-      eyebrow("Sign in"),
       title(brandName ? `Sign in to ${brandName}.` : "Your sign-in link."),
       paragraph(`Tap the button to sign in. ${expiry}`),
       button("Sign in", input.url),
@@ -131,8 +129,8 @@ export function partnerAppliedEmail(input: {
       `新的推广者申请：${input.partnerName}`,
       [
         preheader(`${input.partnerName} 申请加入 ${input.programName}。`),
-        eyebrow("新申请", "sun"),
-        title(`${input.partnerName} 想加入。`),
+        eyebrow("新申请", "pending"),
+        title(`${input.partnerName} 想加入`),
         paragraph(
           `${input.partnerName} 申请加入 ${input.programName}，资料已填写完整。通过后对方会立刻拿到推广链接。`,
         ),
@@ -147,7 +145,7 @@ export function partnerAppliedEmail(input: {
     `New partner application: ${input.partnerName}`,
     [
       preheader(`${input.partnerName} applied to ${input.programName}.`),
-      eyebrow("New application", "sun"),
+      eyebrow("New application", "pending"),
       title(`${input.partnerName} wants to join.`),
       paragraph(
         `${input.partnerName} applied to ${input.programName}. Approve them and they get their referral link right away.`,
@@ -233,7 +231,7 @@ export function partnerApprovedEmail(input: {
       [
         preheader(`你已通过审核，${input.programName} 批准了你的推广者账号。`),
         eyebrow("审核通过", "success"),
-        title(`欢迎加入 ${input.programName}。`),
+        title(`欢迎加入 ${input.programName}`),
         paragraph(
           `${input.name}，你好！${input.programName} 已通过你的申请。下面这些可以直接分享：`,
         ),
@@ -242,7 +240,6 @@ export function partnerApprovedEmail(input: {
           "下一步：发一条带链接的内容，第一位粉丝付款后你会收到邮件。用这个邮箱登录即可随时查看点击、佣金和打款。",
           {
             muted: true,
-            size: 15,
           },
         ),
         button("打开推广者门户", input.url),
@@ -270,7 +267,7 @@ export function partnerApprovedEmail(input: {
       rows(details),
       paragraph(
         "Next: post something with your link. You get an email when your first customer pays. Sign in with this email to see your clicks, commissions and payouts.",
-        { muted: true, size: 15 },
+        { muted: true },
       ),
       button("Open your partner portal", input.url),
     ],
@@ -301,7 +298,7 @@ export function partnerRejectedEmail(input: {
       [
         preheader(`${input.programName} 的申请有了结果。`),
         eyebrow("申请结果"),
-        title("这次没有通过。"),
+        title("这次没有通过"),
         paragraph(`${input.name}，你好。${input.programName} 暂时没有通过你的推广者申请。`),
         input.reason ? quote(input.reason, `${input.programName} 的说明`) : "",
       ],
@@ -361,8 +358,8 @@ export function partnerInvitedEmail(input: {
       `${from} 邀请你加入推广计划`,
       [
         preheader(`把 ${from} 推荐给你的受众，按成交拿佣金。`),
-        eyebrow("邀请", "sun"),
-        title(`${from} 邀请你。`),
+        eyebrow("邀请"),
+        title(`${from} 邀请你`),
         paragraph(
           `${hi}${from} 邀请你加入「${input.programName}」推广计划，推荐来的客户付款后你就能拿佣金。`,
         ),
@@ -385,7 +382,7 @@ export function partnerInvitedEmail(input: {
     `${from} invited you to its partner program`,
     [
       preheader(`Earn commission on the customers you refer to ${from}.`),
-      eyebrow("Invitation", "sun"),
+      eyebrow("Invitation"),
       title(`${from} invited you.`),
       paragraph(
         `${hi}, ${from} would like you to join the ${input.programName} partner program and earn commission on the customers you refer.`,
@@ -459,11 +456,10 @@ export function commissionEarnedEmail(input: {
         input.belowMinimum
           ? paragraph(`可结算余额达到 ${input.belowMinimum} 后会在下一次打款中付给你。`, {
               muted: true,
-              size: 15,
             })
           : "",
         input.needsPayoutMethod
-          ? callout(`请在打款前告诉 ${input.programName} 怎么给你打款。`, "warn", {
+          ? callout(`请在打款前告诉 ${input.programName} 怎么给你打款。`, "pending", {
               label: "填写收款方式",
               url: methodUrl,
             })
@@ -516,11 +512,11 @@ export function commissionEarnedEmail(input: {
       input.belowMinimum
         ? paragraph(
             `You are paid in the next payout once your payable balance reaches ${input.belowMinimum}.`,
-            { muted: true, size: 15 },
+            { muted: true },
           )
         : "",
       input.needsPayoutMethod
-        ? callout(`Tell ${input.programName} how to pay you before then.`, "warn", {
+        ? callout(`Tell ${input.programName} how to pay you before then.`, "pending", {
             label: "Add a payout method",
             url: methodUrl,
           })
@@ -676,12 +672,12 @@ export function payoutFailedEmail(input: {
       [
         preheader("钱仍在你的余额里，请检查收款方式。"),
         eyebrow("打款失败", "danger"),
-        title("这次打款没有成功。"),
+        title("这次打款没有成功"),
         paragraph(
           `${input.name}，你好。${input.programName} 给你的 ${input.amount} 打款没有完成，钱仍在你的余额里。`,
         ),
         input.error ? callout(`原因：${input.error}`, "danger") : "",
-        paragraph("检查一下收款方式，下次打款会再给你。", { muted: true, size: 15 }),
+        paragraph("检查一下收款方式，下次打款会再给你。", { muted: true }),
         button("检查收款方式", input.url),
       ],
       [
@@ -707,7 +703,6 @@ export function payoutFailedEmail(input: {
       input.error ? callout(`Reason: ${input.error}`, "danger") : "",
       paragraph("Check your payout method and you’ll be included in the next payout.", {
         muted: true,
-        size: 15,
       }),
       button("Check your payout method", input.url),
     ],
@@ -737,7 +732,7 @@ export function payoutMethodNeededEmail(input: {
       `填写收款方式，领取 ${input.amount}`,
       [
         preheader(`${input.programName} 准备给你打款 ${input.amount}。`),
-        eyebrow("需要你操作", "sun"),
+        eyebrow("需要你操作", "pending"),
         highlight({ label: "待打款", value: input.amount, note: `来自 ${input.programName}` }),
         paragraph(
           `${input.name}，你好！${input.programName} 准备给你打款，但还不知道怎么付给你。填好收款方式，下次打款就会包含你。`,
@@ -757,7 +752,7 @@ export function payoutMethodNeededEmail(input: {
     `Add a payout method to receive ${input.amount}`,
     [
       preheader(`${input.programName} is ready to pay you ${input.amount}.`),
-      eyebrow("Action needed", "sun"),
+      eyebrow("Action needed", "pending"),
       highlight({
         label: "Ready to pay you",
         value: input.amount,
@@ -795,7 +790,7 @@ export function payoutBatchReadyEmail(input: {
       [
         preheader(`本期打款批次已为 ${who}准备好。`),
         eyebrow("打款"),
-        title(`批次已就绪：${who}。`),
+        title(`批次已就绪：${who}`),
         paragraph("本期打款批次已准备好，三步完成："),
         ...(input.totals?.length ? [paragraph(`本批次合计：${input.totals.join(" · ")}。`)] : []),
         steps([
@@ -859,12 +854,11 @@ export function programEndedEmail(input: {
       [
         preheader("你的链接和优惠码已失效，已赚到的佣金照常支付。"),
         eyebrow("计划已结束"),
-        title(`${input.programName} 已结束。`),
+        title(`${input.programName} 已结束`),
         paragraph(`${input.name}，你好。${input.programName} 推广计划已经结束。`),
-        callout("你的链接和优惠码已经失效，请停止分享。", "warn"),
+        callout("你的链接和优惠码已经失效，请停止分享。", "pending"),
         paragraph("已经推荐来的客户仍按计划条款给你计佣，已赚到的佣金照常支付。", {
           muted: true,
-          size: 15,
         }),
         button("打开推广者门户", input.url),
       ],
@@ -885,12 +879,11 @@ export function programEndedEmail(input: {
       eyebrow("Program ended"),
       title(`${input.programName} has ended.`),
       paragraph(`Hi ${input.name}, the ${input.programName} partner program has ended.`),
-      callout("Your links and discount codes no longer work. Please stop sharing them.", "warn"),
+      callout("Your links and discount codes no longer work. Please stop sharing them.", "pending"),
       paragraph(
         "Customers you already referred keep earning you commission under the program’s terms, and what you have earned is still paid.",
         {
           muted: true,
-          size: 15,
         },
       ),
       button("Open your partner portal", input.url),

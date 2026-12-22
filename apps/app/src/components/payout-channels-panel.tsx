@@ -21,10 +21,7 @@ export function PayoutChannelsPanel({
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
           <span className="font-medium text-foreground">{t("partnerVisibleMethods")}:</span>
           {providers.availableMethods.map((method) => (
-            <span
-              key={method}
-              className="rounded-full border bg-muted/40 px-2.5 py-0.5 font-medium"
-            >
+            <span key={method} className="rounded-sm border bg-muted/40 px-2.5 py-0.5 font-medium">
               {tp(`methods.${method}`)}
             </span>
           ))}

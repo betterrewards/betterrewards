@@ -98,9 +98,9 @@ function LandingPage() {
               <BrandLogo src={company.logoUrl} className="size-10 rounded-lg object-contain" />
             ) : null}
             {company.name ? (
-              <span className="font-display text-2xl leading-none">{company.name}</span>
+              <span className="type-page">{company.name}</span>
             ) : (
-              <span className="font-display text-2xl leading-none">
+              <span className="type-page">
                 <BrandMark />
               </span>
             )}
@@ -131,7 +131,7 @@ function LandingPage() {
                 {t("eyebrow")}
               </span>
               {autoApprove ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1 text-xs font-semibold text-success-foreground">
+                <span className="inline-flex items-center gap-1.5 rounded-sm bg-success-soft px-3 py-1 text-xs font-semibold text-success-foreground">
                   <Sparkles className="size-3.5" aria-hidden />
                   {t("instantBadge")}
                 </span>
@@ -139,10 +139,10 @@ function LandingPage() {
             </div>
 
             <div>
-              <h1 className="font-display text-[clamp(36px,5.2vw,56px)] leading-[1.02] text-foreground">
+              <h1 className="type-heading text-foreground">
                 {company.name ? t("title", { name: company.name }) : t("titleNoName")}
               </h1>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed whitespace-pre-wrap text-muted-foreground sm:text-lg">
+              <p className="mt-4 max-w-2xl text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
                 {company.about || t("subtitle")}
               </p>
             </div>
@@ -177,7 +177,7 @@ function LandingPage() {
                   <p className="text-xs font-medium text-muted-foreground">
                     {t("kpiCommissionLabel")}
                   </p>
-                  <p className="mt-1.5 font-display text-3xl leading-none text-primary tabular-nums">
+                  <p className="mt-1.5 type-number text-foreground">
                     {programs.length > 1 && headlineProgram.rateType === "percent"
                       ? t("kpiUpTo", { rate: headlineRate })
                       : headlineRate}
@@ -190,7 +190,7 @@ function LandingPage() {
 
               <div className="rounded-xl border bg-card px-4 py-4">
                 <p className="text-xs font-medium text-muted-foreground">{t("kpiWindowLabel")}</p>
-                <p className="mt-1.5 font-display text-3xl leading-none text-foreground tabular-nums">
+                <p className="mt-1.5 type-number text-foreground">
                   {t("kpiWindowValue", { days: maxWindowDays })}
                 </p>
                 <p className="mt-1.5 text-xs text-muted-foreground">{t("kpiWindowSub")}</p>
@@ -198,7 +198,7 @@ function LandingPage() {
 
               <div className="rounded-xl border bg-card px-4 py-4">
                 <p className="text-xs font-medium text-muted-foreground">{t("kpiPayoutLabel")}</p>
-                <p className="mt-1.5 font-display text-2xl leading-tight text-foreground sm:text-[26px]">
+                <p className="mt-1.5 type-number text-foreground">
                   {payoutDay ? t("kpiPayoutDay", { day: payoutDay }) : t("kpiPayoutManual")}
                 </p>
                 <p className="mt-1.5 truncate text-xs text-muted-foreground">{methodsText}</p>
@@ -210,7 +210,7 @@ function LandingPage() {
                     ? t("kpiPlatformsLabel")
                     : t("kpiApprovalLabel")}
                 </p>
-                <p className="mt-1.5 font-display text-2xl leading-tight text-foreground sm:text-[26px]">
+                <p className="mt-1.5 type-number text-foreground">
                   {autoApprove
                     ? t("kpiApprovalInstant")
                     : multiPlatformText
@@ -242,18 +242,16 @@ function LandingPage() {
                     className="flex flex-col justify-between gap-5 rounded-xl border bg-card p-6 transition-colors hover:border-primary/40"
                   >
                     <div>
-                      <h3 className="font-display text-2xl leading-tight">{program.name}</h3>
+                      <h3 className="type-section">{program.name}</h3>
 
                       <div className="mt-4 flex flex-wrap items-baseline gap-2.5">
-                        <span className="font-display text-4xl leading-none text-primary sm:text-5xl">
-                          {headline}
-                        </span>
+                        <span className="type-heading text-foreground">{headline}</span>
                         <span className="text-sm text-muted-foreground">{duration}</span>
                       </div>
 
                       {program.discountBps ? (
-                        <div className="mt-4 inline-flex items-center gap-2 rounded-xl border border-sun/35 bg-secondary/75 px-3 py-1.5 text-xs font-semibold text-foreground">
-                          <Gift className="size-3.5 text-sun" aria-hidden />
+                        <div className="mt-4 inline-flex items-center gap-2 rounded-xl border bg-secondary px-3 py-1.5 text-xs font-semibold text-foreground">
+                          <Gift className="size-3.5" aria-hidden />
                           {t("discountBadge", { percent: formatPercent(program.discountBps) })}
                         </div>
                       ) : null}
@@ -265,15 +263,15 @@ function LandingPage() {
                       ) : null}
 
                       <div className="mt-4 flex flex-wrap gap-2 text-xs text-muted-foreground">
-                        <span className="rounded-full border bg-background/60 px-2.5 py-0.5">
+                        <span className="rounded-sm border bg-background/60 px-2.5 py-0.5">
                           {t("windowBadge", { days: program.attributionWindowDays })}
                         </span>
-                        <span className="rounded-full border bg-background/60 px-2.5 py-0.5">
+                        <span className="rounded-sm border bg-background/60 px-2.5 py-0.5">
                           {program.holdDays > 0
                             ? t("holdBadge", { days: program.holdDays })
                             : t("noHoldBadge")}
                         </span>
-                        <span className="rounded-full border bg-background/60 px-2.5 py-0.5">
+                        <span className="rounded-sm border bg-background/60 px-2.5 py-0.5">
                           {t("customCodeBadge")}
                         </span>
                       </div>
@@ -300,7 +298,7 @@ function LandingPage() {
                 <Link
                   to="/join/$slug"
                   params={{ slug: program.slug }}
-                  className="relative hit-44 inline-flex h-10 items-center justify-center gap-2 rounded-lg border bg-background px-5 text-sm font-semibold shadow-xs transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  className="relative hit-44 inline-flex h-10 items-center justify-center gap-2 rounded-lg border bg-background px-5 text-sm font-semibold transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   {t("applyProgram", { program: program.name })}
                   <ArrowRight className="size-4" aria-hidden />

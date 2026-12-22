@@ -479,7 +479,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           ) : null}
         </div>
 
-        <fieldset className="grid gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-4 md:col-span-2">
+        <fieldset className="grid gap-3 rounded-xl border bg-secondary/50 p-4 md:col-span-2">
           {p?.couponId ? (
             <div className="grid gap-1">
               <span className="text-sm font-semibold">{t("discount")}</span>

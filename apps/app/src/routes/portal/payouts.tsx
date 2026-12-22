@@ -136,7 +136,7 @@ function PortalPayouts() {
                       <Money
                         amount={unbatchedPayable}
                         currency={balance.currency}
-                        className="font-display text-2xl"
+                        className="type-number"
                       />
                       {minimum > 0 ? (
                         <div className="mt-1 text-xs text-muted-foreground">
@@ -160,7 +160,7 @@ function PortalPayouts() {
                         <Money
                           amount={processing}
                           currency={balance.currency}
-                          className="font-display text-2xl"
+                          className="type-number"
                         />
                       </div>
                     ) : null}
@@ -169,7 +169,7 @@ function PortalPayouts() {
                       <Money
                         amount={balance.pending}
                         currency={balance.currency}
-                        className="font-display text-2xl"
+                        className="type-number"
                       />
                     </div>
                     <div>
@@ -177,7 +177,7 @@ function PortalPayouts() {
                       <Money
                         amount={balance.paid}
                         currency={balance.currency}
-                        className="font-display text-2xl"
+                        className="type-number"
                       />
                     </div>
                   </li>

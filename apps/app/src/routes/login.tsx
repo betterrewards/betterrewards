@@ -6,7 +6,8 @@ import { z } from "zod";
 import { BrandMark, useBrand } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
 import { LoginPreview } from "~/components/login-preview";
-import { BetterRewardsCoin, PoweredByFooter } from "~/components/powered-by";
+import { BetterRewardsMark, BetterRewardsWordmark } from "~/components/better-rewards-logo";
+import { PoweredByFooter } from "~/components/powered-by";
 import { ButtonSpinner, useHydrated } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
@@ -125,7 +126,7 @@ function LoginPage() {
   const callbackURL = safeNextPath(next);
   const oidcLabel = options.oidc;
   const oidcIsBetterRewards = oidcLabel !== null && isBetterRewardsOidc(oidcLabel);
-  const oidcDisplayName = oidcIsBetterRewards ? "better rewards" : oidcLabel;
+  const oidcDisplayName = oidcIsBetterRewards ? "Better Rewards" : oidcLabel;
   const autoOidc = provider === "oidc" && oidcLabel !== null && linkError === null;
 
   useEffect(() => {
@@ -166,14 +167,14 @@ function LoginPage() {
       <aside className="flex flex-none flex-col bg-sidebar text-sidebar-foreground lg:min-h-screen lg:w-[52.3%] lg:border-r lg:border-sidebar-border">
         <div className="flex flex-1 flex-col gap-10 p-6 sm:p-8 lg:p-12">
           <div className="flex items-center justify-between gap-6">
-            <span className="min-w-0 font-display text-[24px] leading-none lg:text-[34px]">
+            <span className="min-w-0 type-page">
               {/* The logo about as tall as the name's capitals and ascenders, not a small icon. */}
-              <BrandMark logoClassName="size-7 lg:size-8" className="gap-2 lg:gap-2.5" />
+              <BrandMark logoClassName="size-7" className="gap-2.5" />
             </span>
             {brand.websiteUrl ? (
               <a
                 href={brand.websiteUrl}
-                className="inline-flex flex-none items-center gap-1.5 text-xs font-medium whitespace-nowrap lg:gap-2 lg:text-[13px]"
+                className="inline-flex flex-none items-center gap-1.5 text-xs font-medium whitespace-nowrap lg:gap-2 lg:text-sm"
               >
                 <ChevronLeft className="size-3.5" aria-hidden />
                 {t("back")}
@@ -188,10 +189,10 @@ function LoginPage() {
                   ? t("heroEyebrowBrand", { name: brand.name })
                   : t("heroEyebrow")}
             </span>
-            <p className="m-0 font-display text-[clamp(32px,3.4vw,44px)] leading-[1.05] tracking-[-0.02em] text-balance text-foreground">
+            <p className="m-0 type-heading text-foreground">
               {setup ? t("setupTitle") : t("heroTitle")}
             </p>
-            <p className="m-0 max-w-[420px] text-base leading-relaxed">
+            <p className="m-0 max-w-[420px] text-sm leading-relaxed">
               {setup ? t("setupLead") : options.google ? t("heroLead") : t("heroLeadEmail")}
             </p>
           </div>
@@ -214,10 +215,8 @@ function LoginPage() {
         <div className="flex flex-1 items-center justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-12">
           <div className="flex w-full max-w-[440px] flex-col gap-7">
             <div className="flex flex-col gap-3">
-              <h1 className="m-0 font-display text-[clamp(28px,3vw,36px)] leading-[1.1] tracking-[-0.02em] text-foreground">
-                {t("title")}
-              </h1>
-              <p className="m-0 text-base leading-relaxed text-muted-foreground">{t("subtitle")}</p>
+              <h1 className="m-0 type-page text-foreground">{t("title")}</h1>
+              <p className="m-0 text-sm leading-relaxed text-muted-foreground">{t("subtitle")}</p>
               {setup ? (
                 <p className="m-0 text-sm leading-relaxed text-muted-foreground">
                   {t("setupHint")}
@@ -226,12 +225,12 @@ function LoginPage() {
             </div>
             {options.owner === "claimable" ? (
               // Never shows OWNER_EMAIL itself: this page is public.
-              <p className="m-0 rounded-xl border border-sun/40 bg-secondary p-3 text-xs">
+              <p className="m-0 rounded-xl border border-warning/40 bg-warning-soft p-3 text-xs">
                 {t("ownerClaimable")}
               </p>
             ) : null}
             {options.owner === "missing" ? (
-              <p className="m-0 rounded-xl border border-sun/40 bg-secondary p-3 text-xs">
+              <p className="m-0 rounded-xl border border-warning/40 bg-warning-soft p-3 text-xs">
                 {t("ownerMissing")}{" "}
                 <code className="font-mono">
                   node worker/index.mjs create-owner you@example.com
@@ -298,24 +297,28 @@ function LoginPage() {
                       className={cn("inline-flex items-center gap-2.5", autoOidc && "invisible")}
                     >
                       {oidcIsBetterRewards ? (
-                        <BetterRewardsCoin small className="size-[21px] flex-none" />
+                        <BetterRewardsMark className="size-[18px] flex-none" />
                       ) : (
                         <KeyRound className="size-[18px] flex-none opacity-80" aria-hidden />
                       )}
                       <span className="leading-none">
                         {t.rich(autoOidc ? "oidcRedirecting" : "oidc", {
                           provider: oidcDisplayName,
-                          brand: (chunks) => (
-                            <span className="mx-px font-display text-[18px] leading-none">
-                              {chunks}
-                            </span>
-                          ),
+                          brand: (chunks) =>
+                            oidcIsBetterRewards ? (
+                              <BetterRewardsWordmark
+                                label={oidcDisplayName}
+                                className="mx-px inline-block h-[11px] w-auto align-baseline"
+                              />
+                            ) : (
+                              <span className="mx-px font-semibold">{chunks}</span>
+                            ),
                         })}
                       </span>
                     </span>
                     {autoOidc ? <ButtonSpinner /> : null}
                     {lastMethod === "oidc" ? (
-                      <span className="absolute -top-2.5 right-5 rounded-md bg-sun px-2.5 py-0.5 text-xs font-medium text-sun-foreground">
+                      <span className="absolute -top-2.5 right-5 rounded-sm border bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
                         {t("lastUsed")}
                       </span>
                     ) : null}
@@ -334,7 +337,7 @@ function LoginPage() {
                     <GoogleMark />
                     {t("google")}
                     {lastMethod === "google" ? (
-                      <span className="absolute -top-2.5 right-5 rounded-md bg-sun px-2.5 py-0.5 text-xs font-medium text-sun-foreground">
+                      <span className="absolute -top-2.5 right-5 rounded-sm border bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
                         {t("lastUsed")}
                       </span>
                     ) : null}
@@ -391,7 +394,7 @@ function LoginPage() {
                     {state === "sending" ? <ButtonSpinner /> : null}
                   </button>
                   {shownError ? <p className="m-0 text-sm text-destructive">{shownError}</p> : null}
-                  <p className="m-0 text-[13px] leading-relaxed text-muted-foreground">
+                  <p className="m-0 text-sm leading-relaxed text-muted-foreground">
                     {t("linkNote")}
                   </p>
                 </form>

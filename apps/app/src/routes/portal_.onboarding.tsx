@@ -360,7 +360,7 @@ function PartnerOnboardingPage() {
         <Card
           title={t("payout.title")}
           actions={
-            <span className="rounded-full border bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+            <span className="rounded-sm border bg-muted/50 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
               {t("payout.optionalNotice")}
             </span>
           }
@@ -549,16 +549,16 @@ function PartnerOnboardingPage() {
               </div>
               <ul className="mt-4 grid gap-2 text-sm">
                 <li className="flex items-center gap-2">
-                  <Check className="size-4 text-chart-3" aria-hidden />
+                  <Check className="size-4 text-success-foreground" aria-hidden />
                   {t("share.checkProfile")}
                 </li>
                 <li className="flex items-center gap-2">
-                  <Check className="size-4 text-chart-3" aria-hidden />
+                  <Check className="size-4 text-success-foreground" aria-hidden />
                   {t("share.checkProgram")}
                 </li>
                 <li className="flex flex-wrap items-center gap-2">
                   {data.status.payoutDone ? (
-                    <Check className="size-4 text-chart-3" aria-hidden />
+                    <Check className="size-4 text-success-foreground" aria-hidden />
                   ) : (
                     <Circle className="size-4 text-muted-foreground" aria-hidden />
                   )}

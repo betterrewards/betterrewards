@@ -59,7 +59,7 @@ function AccountPage() {
               onClick={() => void navigate({ search: { tab } })}
               className={`relative hit-44 inline-flex h-8 items-center rounded-lg px-3 py-1.5 font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${
                 selected
-                  ? "bg-card font-medium text-foreground shadow-xs ring-1 ring-border"
+                  ? "bg-card font-medium text-foreground ring-1 ring-border"
                   : "text-muted-foreground hover:bg-secondary hover:text-foreground"
               }`}
             >

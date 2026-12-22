@@ -302,7 +302,10 @@ export function LinkSettings({ data }: { data: LinkSettingsData }) {
                   className="flex items-start gap-1.5 text-xs"
                 >
                   {check?.ok || (!check && data.shortLinkVerifiedAt) ? (
-                    <Check className="mt-0.5 size-3.5 flex-none text-chart-3" aria-hidden />
+                    <Check
+                      className="mt-0.5 size-3.5 flex-none text-success-foreground"
+                      aria-hidden
+                    />
                   ) : null}
                   {check
                     ? checkMessage(check)

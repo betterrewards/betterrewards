@@ -1,5 +1,5 @@
 import { Monitor, Moon, Sun } from "lucide-react";
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { Button } from "~/components/ui/button";
 
 export type Theme = "light" | "dark" | "system";
@@ -10,7 +10,7 @@ const STORAGE_KEY = "theme";
  * Inline script for <head>: applies the saved theme before first paint, so a dark-mode user
  * never sees a light flash. Mirrors applyTheme below.
  */
-export const THEME_BOOT_SCRIPT = `(function(){try{var t=localStorage.getItem("${STORAGE_KEY}");var d=t==="dark"||((!t||t==="system")&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
+export const THEME_BOOT_SCRIPT = `(function(){try{var m=matchMedia("(prefers-color-scheme: dark)");var f=function(){var t=null;try{t=localStorage.getItem("${STORAGE_KEY}")}catch(e){}var d=t==="dark"||(t!=="light"&&m.matches);document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light"};f();m.addEventListener("change",f)}catch(e){}})()`;
 
 function readTheme(): Theme {
   try {
@@ -47,15 +47,6 @@ const ICONS = { light: Sun, dark: Moon, system: Monitor } as const;
 export function ThemeToggle(props: { labels: Record<Theme, string> }) {
   // The server renders "system"; the browser reads the saved choice after hydration.
   const theme = useSyncExternalStore(subscribe, readTheme, () => "system" as const);
-
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => {
-      if (readTheme() === "system") applyTheme("system");
-    };
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, []);
 
   const Icon = ICONS[theme];
   return (

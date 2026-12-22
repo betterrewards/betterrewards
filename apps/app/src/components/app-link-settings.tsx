@@ -58,7 +58,7 @@ function Status(props: { ready: boolean; label: string; missing: string[] }) {
   return (
     <li className="flex items-start gap-2 text-xs">
       {props.ready ? (
-        <Check className="mt-0.5 size-3.5 flex-none text-chart-3" aria-hidden />
+        <Check className="mt-0.5 size-3.5 flex-none text-success-foreground" aria-hidden />
       ) : (
         <Minus className="mt-0.5 size-3.5 flex-none text-muted-foreground" aria-hidden />
       )}
@@ -132,7 +132,7 @@ function FromTheStores(props: { data: AppLinkSettingsData }) {
   const { run, pending } = useAction();
   const { appStore, settings } = props.data;
   return (
-    <div className="grid gap-3 border-t pt-4 first:border-t-0 first:pt-0">
+    <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-sm font-medium">{t("storeTitle")}</div>
         {props.data.canEdit ? (
@@ -238,11 +238,8 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
           });
         }}
       >
-        <fieldset
-          className="grid gap-3 border-t pt-4 first:border-t-0 first:pt-0"
-          disabled={!data.canEdit}
-        >
-          <legend className="px-1 text-sm font-medium">{t("ios")}</legend>
+        <fieldset className="grid gap-3" disabled={!data.canEdit}>
+          <legend className="mb-3 text-sm font-semibold">{t("ios")}</legend>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={t("teamId")} hint={hint("iosTeamId", t("teamIdHint"))} htmlFor="al-team">
               <Input
@@ -287,11 +284,8 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
           </div>
         </fieldset>
 
-        <fieldset
-          className="grid gap-3 border-t pt-4 first:border-t-0 first:pt-0"
-          disabled={!data.canEdit}
-        >
-          <legend className="px-1 text-sm font-medium">{t("android")}</legend>
+        <fieldset className="grid gap-3" disabled={!data.canEdit}>
+          <legend className="mb-3 text-sm font-semibold">{t("android")}</legend>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field
               label={t("packageName")}

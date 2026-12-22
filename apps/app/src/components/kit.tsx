@@ -34,9 +34,7 @@ export function PageHeader(props: {
       <div>
         <div className="flex items-center gap-3">
           {props.icon}
-          <h1 className="text-[clamp(26px,2.6vw,32px)] leading-[1.1] tracking-[-0.02em] text-foreground">
-            {props.title}
-          </h1>
+          <h1 className="type-page text-foreground">{props.title}</h1>
         </div>
         {props.description ? (
           <p className="mt-1 text-sm text-muted-foreground">{props.description}</p>
@@ -60,9 +58,7 @@ export function Card(props: {
       {props.title || props.actions ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           {props.title ? (
-            <h2 className="min-w-0 font-display text-xl leading-tight break-words">
-              {props.title}
-            </h2>
+            <h2 className="min-w-0 type-section break-words">{props.title}</h2>
           ) : (
             <span />
           )}
@@ -93,15 +89,14 @@ export function Stat(props: {
       >
         {props.label}
       </div>
-      <div className="mt-2 font-display text-[32px] leading-[1.1] break-words tabular-nums">
-        {props.value}
-      </div>
+      <div className="mt-2 type-number break-words">{props.value}</div>
       {props.trend ? (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           <span
             className={cn(
-              "rounded-full px-2 py-0.5 font-medium tabular-nums",
-              up ? "bg-chart-3/15 text-chart-3" : "bg-muted text-muted-foreground",
+              "rounded-sm px-2 py-0.5 font-medium tabular-nums",
+              "bg-secondary",
+              up ? "text-foreground" : "text-muted-foreground",
             )}
           >
             {props.trend.change === null
@@ -132,7 +127,7 @@ export function DailyBars(props: { data: { day: string; value: number }[] }) {
           title={`${point.day}: ${point.value}`}
         >
           <div
-            className="w-full rounded-t-sm bg-chart-1"
+            className="w-full rounded-t-xs bg-chart-1"
             style={{ height: `${(Math.max(0, point.value) / max) * 100}%` }}
           />
         </div>
@@ -200,11 +195,11 @@ export function AreaTrend({ data }: { data: Point[] }) {
               vectorEffect="non-scaling-stroke"
             />
           ))}
-          <polygon points={`0,100 ${line} 100,100`} className="fill-primary/12" />
+          <polygon points={`0,100 ${line} 100,100`} className="fill-chart-1/6" />
           <polyline
             points={line}
             fill="none"
-            className="stroke-primary"
+            className="stroke-chart-1"
             strokeWidth="2"
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
@@ -213,7 +208,7 @@ export function AreaTrend({ data }: { data: Point[] }) {
         {peakIndex >= 0 ? (
           <span
             aria-hidden="true"
-            className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-chart-2 ring-2 ring-card"
+            className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-chart-1 ring-2 ring-card"
             style={{ left: `${x(peakIndex)}%`, top: `${y(max)}%` }}
           />
         ) : null}
@@ -251,7 +246,7 @@ export function BarsWithLine(props: { bars: Point[]; line: Point[]; label: strin
               title={`${point.day}: ${point.value}`}
             >
               <div
-                className="w-full rounded-t-sm bg-primary"
+                className="w-full rounded-t-xs bg-chart-3"
                 style={{ height: `${(Math.max(0, point.value) / max) * 100}%` }}
               />
             </div>
@@ -274,7 +269,7 @@ export function BarsWithLine(props: { bars: Point[]; line: Point[]; label: strin
           <polyline
             points={points}
             fill="none"
-            className="stroke-chart-2"
+            className="stroke-chart-1"
             strokeWidth="2.5"
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
@@ -293,7 +288,7 @@ export function ChartTabs<T extends string>(props: {
   onChange: (key: T) => void;
 }) {
   return (
-    <div className="inline-flex items-center gap-1 rounded-full bg-muted p-1 text-xs">
+    <div className="inline-flex items-center gap-1 rounded-md bg-muted p-1 text-xs">
       {props.options.map((option) => (
         <button
           key={option.key}
@@ -301,9 +296,9 @@ export function ChartTabs<T extends string>(props: {
           aria-pressed={props.value === option.key}
           onClick={() => props.onChange(option.key)}
           className={cn(
-            "inline-flex h-6 cursor-pointer items-center rounded-full px-3 py-1 font-medium",
+            "inline-flex h-6 cursor-pointer items-center rounded-sm px-3 py-1 font-medium",
             props.value === option.key
-              ? "bg-card text-foreground font-medium shadow-xs ring-1 ring-border"
+              ? "bg-card text-foreground font-medium ring-1 ring-border"
               : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -342,7 +337,12 @@ export function StatusBadge(props: { state: string }) {
   const tone = STATE_TONES[props.state] ?? "neutral";
   const label = isStateKey(props.state) ? t(props.state) : props.state;
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium">
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+        toneClassName(tone, "badge"),
+      )}
+    >
       <span className={cn("size-1.5 rounded-full", toneClassName(tone, "dot"))} aria-hidden />
       {label}
     </span>
@@ -495,11 +495,11 @@ export function ClicksChart(props: {
                 >
                   {/* Rounded on whichever segment ends up on top, so every bar has the same cap. */}
                   <div
-                    className={`w-full bg-chart-5/60 ${above > 0 ? "rounded-t-sm" : ""}`}
+                    className={`w-full bg-chart-3 ${above > 0 ? "rounded-t-xs" : ""}`}
                     style={{ height: `${(above / max) * 100}%` }}
                   />
                   <div
-                    className={`w-full bg-chart-1 ${above > 0 ? "" : "rounded-t-sm"}`}
+                    className={`w-full bg-chart-1 ${above > 0 ? "" : "rounded-t-xs"}`}
                     style={{ height: `${(day.visits / max) * 100}%` }}
                   />
                 </div>
@@ -512,12 +512,12 @@ export function ClicksChart(props: {
       </div>
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden="true" className="size-2.5 rounded-sm bg-chart-1" />
+          <span aria-hidden="true" className="size-2.5 rounded-xs bg-chart-1" />
           {props.visitsLabel}
         </span>
         {hasOther ? (
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2.5 rounded-sm bg-chart-5/60" />
+            <span aria-hidden="true" className="size-2.5 rounded-xs bg-chart-3" />
             {props.otherLabel}
           </span>
         ) : null}
@@ -616,7 +616,7 @@ export function PromptButton(props: {
                   type="button"
                   onClick={() => setValue(preset)}
                   className={cn(
-                    "cursor-pointer rounded-full border px-2.5 py-1 text-left text-xs transition-colors",
+                    "cursor-pointer rounded-sm border px-2.5 py-1 text-left text-xs transition-colors",
                     value === preset
                       ? "border-primary bg-secondary text-foreground"
                       : "bg-muted/40 text-muted-foreground hover:border-primary/40 hover:text-foreground",
@@ -772,7 +772,7 @@ export function Field(props: {
 // A native <select> is a replaced element (`::after` hit area cannot apply), so it grows to
 // 44px on coarse pointers only; desktop keeps h-9.
 export const nativeSelectClass =
-  "native-select-chevron h-9 w-full cursor-pointer rounded-md border border-input bg-transparent py-1 pr-8 pl-3 text-sm shadow-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:min-h-11";
+  "native-select-chevron h-9 w-full cursor-pointer rounded-md border border-input bg-transparent py-1 pr-8 pl-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:min-h-11";
 
 /** A select in a FilterBar: as wide as its options, not the row. */
 export const filterSelectClass = cn(nativeSelectClass, "w-auto min-w-40");

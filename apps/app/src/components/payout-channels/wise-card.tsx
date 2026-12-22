@@ -39,9 +39,9 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
       title="Wise Business API"
       actions={
         <span
-          className={`rounded-full border px-2 py-0.5 text-xs font-medium ${
+          className={`rounded-sm border px-2 py-0.5 text-xs font-medium ${
             config.enabled
-              ? "border-chart-3/40 bg-chart-3/10 text-foreground"
+              ? "border-success/40 bg-success-soft text-foreground"
               : "text-muted-foreground"
           }`}
         >
@@ -197,7 +197,7 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
           <div
             className={`grid gap-2 rounded-md border px-3 py-2 text-xs ${
               testResult.ok
-                ? "border-chart-3/40 bg-chart-3/10 text-foreground"
+                ? "border-success/40 bg-success-soft text-foreground"
                 : "border-destructive/40 bg-destructive/5 text-destructive"
             }`}
           >

@@ -70,7 +70,7 @@ export function AnalyticsFilters(props: {
       <div
         role="group"
         aria-label={t("range")}
-        className="inline-flex gap-1 rounded-full bg-muted p-1"
+        className="inline-flex gap-1 rounded-md bg-muted p-1"
       >
         {RANGES.map((days) => (
           <button
@@ -78,7 +78,7 @@ export function AnalyticsFilters(props: {
             type="button"
             aria-pressed={props.days === days}
             onClick={() => props.onChange({ days, program: props.program })}
-            className="cursor-pointer rounded-full px-3 py-1 text-xs font-medium aria-pressed:bg-card aria-pressed:shadow-sm"
+            className="cursor-pointer rounded-sm px-3 py-1 text-xs font-medium aria-pressed:bg-card aria-pressed:ring-1 aria-pressed:ring-border"
           >
             {t("days", { days })}
           </button>

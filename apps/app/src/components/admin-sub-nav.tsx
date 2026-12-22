@@ -26,7 +26,7 @@ type SubNavItem = {
 export const subNavClass =
   "mb-5 flex min-h-11 flex-wrap items-center gap-1.5 border-b pb-3 text-sm";
 export const subNavItemClass =
-  "relative hit-44 inline-flex h-8 cursor-pointer items-center rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring/50 hover:text-foreground data-[status=active]:bg-card data-[status=active]:font-medium data-[status=active]:text-foreground data-[status=active]:shadow-xs data-[status=active]:ring-1 data-[status=active]:ring-border";
+  "relative hit-44 inline-flex h-8 cursor-pointer items-center rounded-lg px-3 py-1.5 font-medium text-muted-foreground transition-colors outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring/50 hover:text-foreground data-[status=active]:bg-card data-[status=active]:font-medium data-[status=active]:text-foreground data-[status=active]:ring-1 data-[status=active]:ring-border";
 
 function SubNav({ items }: { items: SubNavItem[] }) {
   return (
@@ -43,7 +43,7 @@ function SubNav({ items }: { items: SubNavItem[] }) {
             <span
               title={item.badgeLabel}
               aria-label={item.badgeLabel}
-              className="ml-1.5 rounded-full bg-sun px-1.5 py-px font-mono text-xs leading-4 font-semibold text-sun-foreground"
+              className="ml-1.5 rounded-sm bg-foreground/10 px-1.5 py-px text-xs leading-4 font-medium text-foreground tabular-nums"
             >
               {item.badge > 99 ? "99+" : item.badge}
             </span>

@@ -201,7 +201,7 @@ function AdminLayout() {
                 href={hosting.manageUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-medium text-primary underline underline-offset-4"
+                className="font-medium underline underline-offset-4"
               >
                 {tc("managePlan")}
               </a>

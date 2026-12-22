@@ -47,7 +47,7 @@ function downloadQrPng(value: string) {
   if (!ctx) return;
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "#111111";
+  ctx.fillStyle = "#0a0a0b";
   for (const [x, y] of dark) ctx.fillRect(x * scale, y * scale, scale, scale);
   downloadCanvas(canvas, "referral-qr.png");
 }
@@ -89,7 +89,7 @@ function downloadPoster(input: {
   if (!ctx) return;
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, 1080, 1350);
-  ctx.fillStyle = "#18181b";
+  ctx.fillStyle = "#0a0a0b";
   ctx.font = posterFont(700, 88);
   ctx.fillText(input.product, 90, 190, 900);
   ctx.font = posterFont(400, 54);
@@ -100,13 +100,13 @@ function downloadPoster(input: {
   }
   if (input.code) {
     ctx.font = posterFont(400, 36);
-    ctx.fillStyle = "#2f5bea";
+    ctx.fillStyle = "#6b6b73";
     ctx.fillText(input.codeLabel, 90, y + 60);
-    ctx.fillStyle = "#f4f4f5";
+    ctx.fillStyle = "#f5f5f6";
     ctx.beginPath();
     ctx.roundRect(90, y + 90, 900, 150, 28);
     ctx.fill();
-    ctx.fillStyle = "#18181b";
+    ctx.fillStyle = "#0a0a0b";
     ctx.font = posterFont(700, 96);
     ctx.textAlign = "center";
     ctx.fillText(input.code.toUpperCase(), 540, y + 200, 840);
@@ -121,11 +121,11 @@ function downloadPoster(input: {
   ctx.beginPath();
   ctx.roundRect(qrX - 20, qrY - 20, qrSize + 40, qrSize + 40, 24);
   ctx.fill();
-  ctx.fillStyle = "#111111";
+  ctx.fillStyle = "#0a0a0b";
   for (const [x, yy] of dark) {
     ctx.fillRect(qrX + x * scale, qrY + yy * scale, Math.ceil(scale), Math.ceil(scale));
   }
-  ctx.fillStyle = "#52525b";
+  ctx.fillStyle = "#6b6b73";
   ctx.font = posterFont(400, 34);
   ctx.textAlign = "center";
   ctx.fillText(input.scanLabel, 540, 1350 - 70);
@@ -212,7 +212,7 @@ export function ShareKit(props: {
           <div>
             <div className="mb-1 text-xs text-muted-foreground">{t("yourCode")}</div>
             <div className="flex flex-wrap items-center gap-3">
-              <code className="rounded-lg border bg-muted px-3 py-1.5 font-mono text-lg tracking-wider">
+              <code className="rounded-lg border bg-muted px-3 py-1.5 font-mono text-base">
                 {props.code.toUpperCase()}
               </code>
               <CopyText value={props.code.toUpperCase()} label={t("copyCode")} />
@@ -308,7 +308,7 @@ function QrCode({
   }, [value]);
 
   function downloadSvg() {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="512" height="512"><rect width="100%" height="100%" fill="#ffffff"/><path d="${path}" fill="#111111"/></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="512" height="512"><rect width="100%" height="100%" fill="#ffffff"/><path d="${path}" fill="#0a0a0b"/></svg>`;
     const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");

@@ -44,10 +44,10 @@ export function OnboardingFrame(props: {
                 className="size-8 rounded-lg bg-card object-contain p-0.5 ring-1 ring-border"
               />
             ) : null}
-            <span className="min-w-0 font-display text-2xl leading-none break-words">
+            <span className="min-w-0 type-section break-words text-foreground">
               {props.company?.name ? props.company.name : <BrandMark />}
             </span>
-            <span className="hidden rounded-md border px-2.5 py-0.5 text-xs font-medium text-muted-foreground sm:inline-flex">
+            <span className="hidden rounded-sm border px-2.5 py-0.5 text-xs font-medium text-muted-foreground sm:inline-flex">
               {props.eyebrow}
             </span>
           </div>
@@ -81,7 +81,7 @@ export function OnboardingFrame(props: {
                     className={cn(
                       "flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
                       active
-                        ? "border-transparent bg-card text-card-foreground shadow-xs ring-1 ring-border"
+                        ? "border-transparent bg-card text-card-foreground ring-1 ring-border"
                         : step.done
                           ? "cursor-pointer border-sidebar-border text-sidebar-foreground hover:bg-sidebar-accent"
                           : disabled

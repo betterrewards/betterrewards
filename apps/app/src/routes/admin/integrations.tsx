@@ -103,7 +103,7 @@ function Group(props: { title: string; hint?: string; items: Item[] }) {
   return (
     <section className="mb-8">
       <div className="mb-3">
-        <h2 className="font-display text-xl leading-tight">{props.title}</h2>
+        <h2 className="type-section">{props.title}</h2>
         {props.hint ? <p className="mt-0.5 text-sm text-muted-foreground">{props.hint}</p> : null}
       </div>
       <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 xl:grid-cols-3">
@@ -127,7 +127,12 @@ function IntegrationCard({ item }: { item: Item }) {
         {item.icon}
         <span className="min-w-0 flex-1 font-semibold">{item.name}</span>
         {item.status ? (
-          <span className="inline-flex flex-none items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium">
+          <span
+            className={cn(
+              "inline-flex flex-none items-center gap-1.5 rounded-sm px-2 py-0.5 text-xs font-medium",
+              toneClassName(item.status.tone, "badge"),
+            )}
+          >
             <span
               className={cn("size-1.5 rounded-full", toneClassName(item.status.tone, "dot"))}
               aria-hidden
