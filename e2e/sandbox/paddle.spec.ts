@@ -23,8 +23,9 @@ import { addPartnerViaUI, createSimpleProgram, field } from "../support/ui";
 // the catalog), add a program and partner, click the partner link and prepare a checkout
 // transaction carrying the click. The suite pays it in Paddle's checkout frame with the test card
 // (PADDLE_SANDBOX_INTERACTIVE=1 leaves the card to a person in a headed browser), buys again
-// through a paddle_button the snippet tagged, then creates the API full refund, whose webhook
-// (Paddle auto-approves sandbox refunds about every ten minutes) must void the pending commission.
+// through a paddle_button the snippet tagged and pays a one-time price, then refunds the
+// subscription's payment and the one-time payment in full through the API; the webhooks (Paddle
+// auto-approves sandbox refunds about every ten minutes) must void both pending commissions.
 //
 // One real lifecycle, in order (test.describe.serial): later steps use the objects earlier steps
 // made in the sandbox account. Everything named br-e2e-<run> is cleaned up at the end.
@@ -70,6 +71,21 @@ const dataOf = (value: ApiRecord): ApiRecord => {
 
 const quietly = (call: Promise<unknown>) => call.catch(() => undefined);
 
+/** A new customer's transaction for a price, carrying a click. */
+async function createTransaction(price: string, email: string, click: string) {
+  const customer = dataOf(await paddleApi("POST", "/customers", { email, name: "Paddle Buyer" }));
+  const transaction = dataOf(
+    await paddleApi("POST", "/transactions", {
+      items: [{ price_id: price, quantity: 1 }],
+      customer_id: customer.id,
+      custom_data: { betterrewards_referral: click },
+      collection_mode: "automatic",
+    }),
+  );
+  expect(String(transaction.id)).toMatch(/^txn_/);
+  return { customerId: String(customer.id), transactionId: String(transaction.id) };
+}
+
 /** Paddle's checkout frame once Paddle.js opened the overlay and showed one of its forms. */
 async function paddleCheckoutFrame(page: Page): Promise<Frame> {
   for (let waited = 0; waited < 60_000; waited += 500) {
@@ -85,6 +101,30 @@ async function paddleCheckoutFrame(page: Page): Promise<Frame> {
     await page.waitForTimeout(500);
   }
   throw new Error("Paddle's checkout frame did not open");
+}
+
+/** Opens Paddle.js's overlay for a transaction. */
+async function openPaddleOverlay(page: Page, transactionId: string): Promise<void> {
+  await page.goto(`${env.appUrl}/api/health`);
+  const token = JSON.stringify(CLIENT_TOKEN);
+  const transaction = JSON.stringify(transactionId);
+  const successUrl = JSON.stringify(`${env.appUrl}/api/health`);
+  await page.setContent(
+    `<!doctype html><html><body>
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script>
+window.addEventListener("load", function () {
+  Paddle.Environment.set("sandbox");
+  Paddle.Initialize({
+    token: ${token},
+    checkout: { settings: { displayMode: "overlay", variant: "one-page", successUrl: ${successUrl} } }
+  });
+  Paddle.Checkout.open({ transactionId: ${transaction} });
+});
+</script>
+</body></html>`,
+    { waitUntil: "load" },
+  );
 }
 
 /** Pays the open Paddle overlay with the sandbox test card (CVV 100). */
@@ -132,14 +172,32 @@ test.describe.serial("paddle sandbox end-to-end money path", () => {
   let page: Page;
   let productId = "";
   let priceId = "";
+  let oneTimePriceId = "";
   let endpointId = "";
   let programId = "";
   let partnerId = "";
   let partnerCode = "";
-  let clickId = "";
   let customerId = "";
   let transactionId = "";
-  let adjustmentId = "";
+  let oneTimeCustomerId = "";
+  let oneTimeTransactionId = "";
+
+  /** A click on the partner's link. */
+  async function trackClick(): Promise<string> {
+    const response = await fetch(`${env.appUrl}/api/track/click`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: SITE.replace(/\/$/, ""),
+        "user-agent": "Mozilla/5.0",
+      },
+      body: JSON.stringify({ code: partnerCode, url: `${SITE}?via=${partnerCode}` }),
+    });
+    const click: unknown = await response.json();
+    const id = isRecord(click) && typeof click.clickId === "string" ? click.clickId : "";
+    expect(id).toMatch(/^clk_/);
+    return id;
+  }
 
   test.beforeAll(async ({ browser, db: shared, mail: inbox }) => {
     db = shared;
@@ -151,7 +209,9 @@ test.describe.serial("paddle sandbox end-to-end money path", () => {
     if (endpointId) {
       await quietly(paddleApi("DELETE", `/notification-settings/${endpointId}`));
     }
-    if (priceId) await quietly(paddleApi("PATCH", `/prices/${priceId}`, { status: "archived" }));
+    for (const id of [priceId, oneTimePriceId]) {
+      if (id) await quietly(paddleApi("PATCH", `/prices/${id}`, { status: "archived" }));
+    }
     if (productId) {
       await quietly(paddleApi("PATCH", `/products/${productId}`, { status: "archived" }));
     }
@@ -178,6 +238,17 @@ test.describe.serial("paddle sandbox end-to-end money path", () => {
       }),
     );
     priceId = String(price.id);
+    // Without a billing_cycle the price is charged once.
+    const oneTimePrice = dataOf(
+      await paddleApi("POST", "/prices", {
+        product_id: productId,
+        description: `${RUN} One-time`,
+        name: "One-time",
+        unit_price: { amount: "2000", currency_code: "USD" },
+        quantity: { minimum: 1, maximum: 100 },
+      }),
+    );
+    oneTimePriceId = String(oneTimePrice.id);
 
     await db
       .update(settings)
@@ -239,36 +310,11 @@ test.describe.serial("paddle sandbox end-to-end money path", () => {
     partnerCode = (await referralCodeForPartner(db, partnerId)) ?? "";
     if (!partnerCode) throw new Error("the partner has no referral code");
 
-    const clickResponse = await fetch(`${env.appUrl}/api/track/click`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: SITE.replace(/\/$/, ""),
-        "user-agent": "Mozilla/5.0",
-      },
-      body: JSON.stringify({ code: partnerCode, url: `${SITE}?via=${partnerCode}` }),
-    });
-    const click: unknown = await clickResponse.json();
-    clickId = isRecord(click) && typeof click.clickId === "string" ? click.clickId : "";
-    expect(clickId).toMatch(/^clk_/);
-
-    const customer = dataOf(
-      await paddleApi("POST", "/customers", {
-        email: `paddle-buyer-${RUN}@mailinator.com`,
-        name: "Paddle Buyer",
-      }),
-    );
-    customerId = String(customer.id);
-    const transaction = dataOf(
-      await paddleApi("POST", "/transactions", {
-        items: [{ price_id: priceId, quantity: 1 }],
-        customer_id: customerId,
-        custom_data: { betterrewards_referral: clickId },
-        collection_mode: "automatic",
-      }),
-    );
-    transactionId = String(transaction.id);
-    expect(transactionId).toMatch(/^txn_/);
+    ({ customerId, transactionId } = await createTransaction(
+      priceId,
+      `paddle-buyer-${RUN}@mailinator.com`,
+      await trackClick(),
+    ));
   });
 
   test("the buyer pays in Paddle Checkout and the webhook earns the commission", async ({
@@ -278,26 +324,7 @@ test.describe.serial("paddle sandbox end-to-end money path", () => {
     test.skip(!CLIENT_TOKEN, "Set PADDLE_SANDBOX_CLIENT_TOKEN to open Paddle.js Checkout");
     test.setTimeout(20 * 60_000);
 
-    await page.goto(`${env.appUrl}/api/health`);
-    const token = JSON.stringify(CLIENT_TOKEN);
-    const transaction = JSON.stringify(transactionId);
-    const successUrl = JSON.stringify(`${env.appUrl}/api/health`);
-    await page.setContent(
-      `<!doctype html><html><body>
-<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
-<script>
-window.addEventListener("load", function () {
-  Paddle.Environment.set("sandbox");
-  Paddle.Initialize({
-    token: ${token},
-    checkout: { settings: { displayMode: "overlay", variant: "one-page", successUrl: ${successUrl} } }
-  });
-  Paddle.Checkout.open({ transactionId: ${transaction} });
-});
-</script>
-</body></html>`,
-      { waitUntil: "load" },
-    );
+    await openPaddleOverlay(page, transactionId);
     if (INTERACTIVE) {
       console.info(
         `[paddle-e2e] Complete the Paddle sandbox checkout in the browser: card 4242 4242 4242 4242, any future expiry, CVV 100, cardholder Paddle Buyer.`,
@@ -352,29 +379,62 @@ window.addEventListener("load", function () {
     await visitor.context().close();
   });
 
-  test("a full refund through the API voids the pending commission", async () => {
+  test("a one-time price earns the same way", async ({ page: checkoutPage }) => {
+    test.skip(!CLIENT_TOKEN, "Set PADDLE_SANDBOX_CLIENT_TOKEN to open Paddle.js Checkout");
+    test.skip(INTERACTIVE, "The interactive harness pays by hand once");
+    test.setTimeout(10 * 60_000);
+    const email = `paddle-onetime-${RUN}@mailinator.com`;
+    ({ customerId: oneTimeCustomerId, transactionId: oneTimeTransactionId } =
+      await createTransaction(oneTimePriceId, email, await trackClick()));
+    await openPaddleOverlay(checkoutPage, oneTimeTransactionId);
+    await payPaddleOverlay(checkoutPage, email);
+    const ledger = await eventually(
+      "transaction.completed for the one-time purchase and its commission",
+      async () => {
+        const lines = await ledgerTextForCustomer(db, `paddle:${oneTimeCustomerId}`);
+        return lines.length > 0 ? lines : null;
+      },
+      5 * 60_000,
+    );
+    expect(ledger, "25% of $20.00").toEqual(["earning 500 pending"]);
+    const paid = dataOf(await paddleApi("GET", `/transactions/${oneTimeTransactionId}`));
+    expect(paid.subscription_id, "a one-time purchase starts no subscription").toBeNull();
+  });
+
+  test("full refunds through the API void the pending commissions", async () => {
     test.skip(!CLIENT_TOKEN, "Needs the checkout payment first");
     test.setTimeout(20 * 60_000);
 
-    const refund = dataOf(
-      await paddleApi("POST", "/adjustments", {
-        action: "refund",
-        type: "full",
-        transaction_id: transactionId,
-        reason: "BetterRewards sandbox e2e refund",
-      }),
-    );
-    adjustmentId = String(refund.id);
-    expect(adjustmentId).toMatch(/^adj_/);
-
-    const ledger = await eventually(
-      "the sandbox refund approval webhook (Paddle auto-approves about every 10 minutes)",
-      async () => {
-        const lines = await ledgerTextForCustomer(db, `paddle:${customerId}`);
-        return lines.some((line) => line.includes("void")) ? lines : null;
-      },
-      15 * 60_000,
-    );
-    expect(ledger).toEqual(["earning 250 void refund"]);
+    const refunded = [{ transaction: transactionId, customer: customerId, earned: 250 }];
+    if (oneTimeTransactionId) {
+      refunded.push({
+        transaction: oneTimeTransactionId,
+        customer: oneTimeCustomerId,
+        earned: 500,
+      });
+    }
+    // Both first: Paddle approves whatever is waiting in one go.
+    for (const { transaction } of refunded) {
+      const refund = dataOf(
+        await paddleApi("POST", "/adjustments", {
+          action: "refund",
+          type: "full",
+          transaction_id: transaction,
+          reason: "BetterRewards sandbox e2e refund",
+        }),
+      );
+      expect(String(refund.id)).toMatch(/^adj_/);
+    }
+    for (const { customer, earned } of refunded) {
+      const ledger = await eventually(
+        "the sandbox refund approval webhook (Paddle auto-approves about every 10 minutes)",
+        async () => {
+          const lines = await ledgerTextForCustomer(db, `paddle:${customer}`);
+          return lines.some((line) => line.includes("void")) ? lines : null;
+        },
+        15 * 60_000,
+      );
+      expect(ledger).toEqual([`earning ${earned} void refund`]);
+    }
   });
 });

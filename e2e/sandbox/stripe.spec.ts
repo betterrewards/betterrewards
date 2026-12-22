@@ -47,10 +47,10 @@ import { addPartnerViaUI, createSimpleProgram, field, submitFirstForm } from "..
 
 // The money path against a real Stripe test account: click → customer → payment → commission →
 // approval → payout batch (CSV) → marked paid → partner emailed. Plus attribution by promotion
-// code, a refund after approval (commission unchanged, Q4), and the order lifecycle on Stripe
-// test clocks: renewals under each commission duration, free trials, refunds, cancellation, a
-// dispute and a refund that fails. Hosted Checkout is not driven (it shows an hCaptcha to
-// automated browsers); checkout.session.completed is covered by apps/app/test.
+// code, a refund after approval (commission unchanged, Q4), one-time payments through Checkout and
+// a PaymentIntent, and the order lifecycle on Stripe test clocks: renewals under each commission
+// duration, free trials, refunds, cancellation, a dispute and a refund that fails. Checkout's page
+// shows an hCaptcha to automated browsers, so its payments are confirmed through the API.
 //
 // One real lifecycle, in order (test.describe.serial): later phases build on the objects
 // earlier ones made in Stripe. Run by e2e/sandbox/stripe.sh, which starts the stack and
@@ -120,6 +120,24 @@ async function payInvoice(customerId: string, priceId: string) {
   return stripe.one("invoice", "POST", `/invoices/${draft.id}/pay`);
 }
 
+/**
+ * Pays an open Checkout Session with the test card, as `stripe trigger checkout.session.completed`
+ * does: the call the hosted page makes, without its hCaptcha. Returns the completed session.
+ */
+async function payCheckout(session: StripeObject<"checkout.session">, email: string) {
+  const card = await stripe.one("payment_method", "POST", "/payment_methods", {
+    type: "card",
+    "card[token]": "tok_visa",
+    "billing_details[name]": "Checkout Buyer",
+    "billing_details[email]": email,
+  });
+  await stripe.call("POST", `/payment_pages/${session.id}/confirm`, {
+    payment_method: card.id,
+    expected_amount: session.amount_total ?? 0,
+  });
+  return stripe.one("checkout.session", "GET", `/checkout/sessions/${session.id}`);
+}
+
 /** The subscription's paid renewal invoices, oldest first. */
 async function renewals(subscriptionId: string) {
   return (await stripe.list("invoice", `/invoices?subscription=${subscriptionId}&limit=20`))
@@ -152,6 +170,7 @@ test.describe.serial("stripe end-to-end money path", () => {
   let niaId: string;
   let batchId: string;
   let lateCustomer: Customer;
+  let otto: Member;
   let lifecycleStartedAt = "";
   let hal: Member;
   let fay: Member;
@@ -522,6 +541,65 @@ test.describe.serial("stripe end-to-end money path", () => {
       () => 5_000,
     );
     expect(otherTotal, "another product gets no discount").toBe(5_000);
+  });
+
+  // One-time payments have no invoice: they earn from the Checkout Session, or from the
+  // PaymentIntent when there is no session either. A 30-day hold keeps these pending.
+  test("a one-time Checkout payment earns once, and its refunds reverse it", async () => {
+    const program = await createProgram({
+      name: `${RUN} Once`,
+      percent: 20,
+      paysOn: "first_payment",
+      holdDays: 30,
+    });
+    otto = await addPartner("Otto Onetime", "otto@example.com", program);
+    const session = await payCheckout(
+      await stripe.one("checkout.session", "POST", "/checkout/sessions", {
+        mode: "payment",
+        "line_items[0][price]": oneTime.id,
+        "line_items[0][quantity]": 1,
+        "metadata[betterrewards_referral]": await trackClick(otto.code),
+        success_url: SITE,
+      }),
+      `${RUN}-checkout@example.com`,
+    );
+    expect(session.payment_status).toBe("paid");
+    expect(session.customer, "a guest: Stripe creates no customer").toBeNull();
+    const buyer = `guest:${session.id}`;
+    const paymentIntent = idOf(session.payment_intent);
+
+    await processed("checkout.session.completed", session.id);
+    // Stripe also reports the session's PaymentIntent: the same money, earned only once.
+    expect(await processed("payment_intent.succeeded", paymentIntent)).toMatchObject({
+      result: "skipped",
+      reason: "handled_by_checkout",
+    });
+    expect(await ledgerOf(buyer), "20% of $100.00").toEqual(["earning 2000 pending"]);
+    expect(await referralSourceForCustomer(db, buyer)).toBe("click");
+
+    await stripe.call("POST", "/refunds", { payment_intent: paymentIntent, amount: 2_500 });
+    await expect
+      .poll(() => ledgerOf(buyer), { message: "a quarter refunded", timeout: 180_000 })
+      .toEqual(["earning 2000 pending", "reversal -500 pending"]);
+    await stripe.call("POST", "/refunds", { payment_intent: paymentIntent });
+    await expect
+      .poll(() => ledgerOf(buyer), { message: "the rest refunded", timeout: 180_000 })
+      .toEqual(["earning 2000 pending", "reversal -500 pending", "reversal -1500 pending"]);
+  });
+
+  test("a one-time PaymentIntent without Checkout (Elements) earns", async () => {
+    const paymentIntent = await stripe.one("payment_intent", "POST", "/payment_intents", {
+      amount: 10_000,
+      currency: "usd",
+      confirm: true,
+      payment_method: "pm_card_visa",
+      "automatic_payment_methods[enabled]": true,
+      "automatic_payment_methods[allow_redirects]": "never",
+      "metadata[betterrewards_referral]": await trackClick(otto.code),
+    });
+    expect(paymentIntent.status).toBe("succeeded");
+    await processed("payment_intent.succeeded", paymentIntent.id);
+    expect(await ledgerOf(`guest:${paymentIntent.id}`)).toEqual(["earning 2000 pending"]);
   });
 
   test("archiving the program turns its Stripe code off and stops its links", async () => {

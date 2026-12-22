@@ -7,7 +7,9 @@ recorded and its id written onto a Stripe customer, as the SDK does; an invoice 
 attributed to the click and a subscription to the promotion code; the scheduled job approves
 both commissions; a refund after approval leaves them unchanged; the owner creates a payout
 batch, the CSV carries the payout method, marking it paid settles the commissions and emails
-the partner.
+the partner. Two one-time payments follow: a Checkout Session (`mode: payment`), which earns once
+although Stripe reports it as `checkout.session.completed` and `payment_intent.succeeded`, and
+whose partial and final refunds reverse the commission; and a PaymentIntent without Checkout.
 
 It then runs the rest of the order lifecycle under a 30-day hold, so commissions stay pending:
 subscriptions on a Stripe test clock renew under each commission duration (every payment, first
@@ -20,8 +22,8 @@ commission, cancelling the subscription records the end on the referral, and a d
 (`pm_card_createDispute`) reverses its commission even though Stripe delivers it before the
 payment's `invoice.paid`; winning it (test mode's `winning_evidence`) voids the reversal.
 
-Hosted Checkout is not part of this run: Stripe shows an hCaptcha challenge to automated
-browsers. `checkout.session.completed` attribution is covered by `apps/app/test/integration`.
+No browser opens Checkout's hosted page: Stripe shows an hCaptcha challenge to automated ones.
+The Checkout Session is paid with the API call `stripe trigger checkout.session.completed` uses.
 
 Every Stripe object it creates is named `br-e2e-<run>` and removed or deactivated at the end
 (invoices, charges and refunds cannot be deleted in Stripe and stay in test data). The Stripe

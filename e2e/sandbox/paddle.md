@@ -3,7 +3,7 @@
 The money path against a real Paddle Billing **sandbox** account, through the compose stack, the
 setup page and a public tunnel:
 
-1. The run creates a uniquely named product and monthly price in the sandbox through the API
+1. The run creates a uniquely named product with a monthly and a one-time price in the sandbox through the API
    (`POST /products`, `POST /prices`) and opens the owner's Paddle setup page
    (`/admin/paddle`). Saving the sandbox API key validates it (`GET /event-types`), creates a
    notification destination through `POST /notification-settings` pointing at the tunnel's
@@ -25,10 +25,12 @@ setup page and a public tunnel:
    custom data: the snippet merges `betterrewards_referral` into `data-custom-data` before
    Paddle.js reads it, and the purchase earns for that click. Without a customer on the
    transaction, Paddle's checkout first asks for the email, country and postcode, then the card.
-4. The run creates a full refund adjustment through `POST /adjustments` (`action: refund`,
-   `type: full`). Paddle sandbox auto-approves refunds about every ten minutes; when
-   `adjustment.updated` with `status: approved` arrives, the pending commission is voided.
-5. Cleanup deletes the notification destination and archives the price and product. Sandbox
+   A third buyer pays the one-time price in the overlay and earns the same way, with no
+   subscription in Paddle.
+4. The run refunds the first purchase and the one-time one in full through `POST /adjustments`
+   (`action: refund`, `type: full`). Paddle sandbox auto-approves refunds about every ten minutes;
+   when `adjustment.updated` with `status: approved` arrives, the pending commission is voided.
+5. Cleanup deletes the notification destination and archives the prices and product. Sandbox
    transactions/adjustments remain in Paddle (financial records cannot be deleted).
 
 First credentialed run: 2026-12-17, passed (all five steps, the refund approved in about three

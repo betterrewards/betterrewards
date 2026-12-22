@@ -16,6 +16,9 @@ type Objects = {
   dispute: Stripe.Dispute;
   coupon: Stripe.Coupon;
   promotion_code: Stripe.PromotionCode;
+  payment_method: Stripe.PaymentMethod;
+  payment_intent: Stripe.PaymentIntent;
+  "checkout.session": Stripe.Checkout.Session;
   "test_helpers.test_clock": Stripe.TestHelpers.TestClock;
 };
 export type StripeKind = keyof Objects;
