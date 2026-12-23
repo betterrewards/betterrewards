@@ -21,6 +21,7 @@ import { en } from "~/i18n/messages";
 import { errorMessage, formatDate, formatMoney, isValidationError } from "~/lib/format";
 import { type Tone, toneClassName } from "~/lib/tone";
 import { cn } from "~/lib/utils";
+import type { ReportCurrencyLabel } from "~/server/services/exchange-rates";
 
 export function PageHeader(props: {
   title: string;
@@ -404,15 +405,18 @@ export function MoneyTotal(props: { total: CurrencyTotal; className?: string }) 
 
 /** Which currency the totals on a page are in, and at which rates. */
 export function ReportCurrencyNote(props: {
-  report: { currency: string; chosen: boolean; rateDate: string | null };
-  /** Owners are pointed to the setting; partners only see the note once a currency is chosen. */
+  report: ReportCurrencyLabel;
+  /**
+   * Until a currency is chosen, owners are pointed to the setting when there are several to add
+   * up; partners see nothing.
+   */
   audience: "admin" | "partner";
   className?: string;
 }) {
   const t = useTranslations("reportCurrency");
   const locale = useLocale();
   const { report } = props;
-  if (!report.chosen && props.audience === "partner") return null;
+  if (!report.chosen && (props.audience === "partner" || !report.undecided)) return null;
   const currency = report.currency.toUpperCase();
   return (
     <p className={cn("text-xs text-muted-foreground", props.className)}>

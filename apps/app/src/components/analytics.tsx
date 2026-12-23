@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "~/components/ui/table";
 import { formatConversion, formatDate, formatMoney } from "~/lib/format";
+import type { ReportCurrencyLabel } from "~/server/services/exchange-rates";
 
 type Money = { currency: string; revenue: number; commission: number };
 type Total = {
@@ -46,7 +47,7 @@ type Counters = {
 type Report = {
   from: Date | string;
   to: Date | string;
-  reportCurrency: { currency: string; chosen: boolean; rateDate: string | null };
+  reportCurrency: ReportCurrencyLabel;
   totals: Counters;
   daily: { day: string; clicks: number; visits: number }[];
   byProgram: (Counters & { id: string; name: string })[];

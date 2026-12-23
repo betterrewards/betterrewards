@@ -95,7 +95,7 @@ Entries, refunds and payouts keep it; PayPal or Wise converts when a partner is 
 **Display currency**: the one currency the owner picks in Settings for reports and totals. Totals
 are converted at the European Central Bank's latest daily rates; amounts in a currency it does
 not publish are listed apart. Until one is picked, totals use the most common commission
-currency and list the others apart. It never changes what a partner earns or is paid.
+currency and list the others apart; a note says so once there is a second one. It never changes what a partner earns or is paid.
 
 **Payout batch**: a run that groups approved entries into one *payout* per partner and currency,
 netting reversals and applying per-currency minimums.
