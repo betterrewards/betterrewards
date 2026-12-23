@@ -46,6 +46,7 @@ export async function getPartnerCommissions(input: ApiRequest) {
       products: entry.products,
       source: entry.source,
       renewal: entry.renewal,
+      test: entry.test,
       availableAt: entry.availableAt,
       createdAt: entry.createdAt,
     })),

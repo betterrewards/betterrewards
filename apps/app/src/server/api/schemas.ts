@@ -215,6 +215,8 @@ export const partnerCommissionsSchema = z
         /** How the customer was referred; null when no referral is behind the entry. */
         source: z.enum(["click", "promotion_code", "manual"]).nullable(),
         renewal: z.boolean(),
+        /** Paid in the payment provider's test or sandbox mode: no real sale. */
+        test: z.boolean(),
         /** When a pending commission becomes payable. */
         available_at: isoTime,
         created_at: isoTime,

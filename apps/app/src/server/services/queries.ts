@@ -447,6 +447,7 @@ export async function listEntries(
       partnerId: commissionEntries.partnerId,
       partnerName: partners.name,
       revenue: commissionEntries.commissionableRevenue,
+      test: commissionEntries.test,
       customerId: referrals.customerKey,
       source: referrals.source,
       // A later payment of a customer who already paid once: a renewal, not a new customer.

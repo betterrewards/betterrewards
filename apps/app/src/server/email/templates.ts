@@ -169,7 +169,7 @@ export function partnerApprovedEmail(input: {
   referralLink?: string | null;
   shortLink?: string | null;
   promotionCode?: string | null;
-  /** The partner's own code, to type into the app when the program sells in an app. */
+  /** The partner's own code, to type into the app; null when nothing is sold in an app. */
   referralCode?: string | null;
   /** The program's terms in a few words, e.g. "20% · 12 months". */
   terms?: string | null;
@@ -403,6 +403,12 @@ export function partnerInvitedEmail(input: {
   );
 }
 
+/** Said in the email about a commission whose payment was a test. */
+const TEST_PAYMENT = {
+  en: "This came from a test payment, not a real sale.",
+  zh: "这笔佣金来自测试付款，不是真实成交。",
+};
+
 /** A new customer paid through the partner. */
 export function commissionEarnedEmail(input: {
   to: string;
@@ -417,6 +423,8 @@ export function commissionEarnedEmail(input: {
   belowMinimum?: string | null;
   /** The partner has not said how to be paid yet. */
   needsPayoutMethod?: boolean;
+  /** The payment was made in the provider's test mode. */
+  test?: boolean;
   url: string;
   payoutMethodUrl?: string;
   locale?: Locale;
@@ -442,7 +450,7 @@ export function commissionEarnedEmail(input: {
     return message(
       locale,
       input.to,
-      `你从 ${input.programName} 赚到了 ${input.amount}`,
+      `${input.test ? "【测试】" : ""}你从 ${input.programName} 赚到了 ${input.amount}`,
       [
         preheader(`你推荐给 ${input.programName} 的客户刚刚付款了。`),
         eyebrow("新佣金", "success"),
@@ -452,6 +460,7 @@ export function commissionEarnedEmail(input: {
           note: `来自 ${input.programName} 的新客户`,
         }),
         paragraph(`${input.name}，你好！你推荐给 ${input.programName} 的一位新客户刚刚付款了。`),
+        input.test ? callout(TEST_PAYMENT.zh, "pending") : "",
         rows(details),
         input.belowMinimum
           ? paragraph(`可结算余额达到 ${input.belowMinimum} 后会在下一次打款中付给你。`, {
@@ -468,6 +477,7 @@ export function commissionEarnedEmail(input: {
       ],
       [
         `${input.name}，你好！你推荐给 ${input.programName} 的一位新客户刚刚付款了，你赚到了 ${input.amount}。`,
+        input.test ? TEST_PAYMENT.zh : null,
         ...textRows(details, locale),
         input.needsPayoutMethod ? `请在打款前填写收款方式：${methodUrl}` : null,
         "",
@@ -498,7 +508,7 @@ export function commissionEarnedEmail(input: {
   return message(
     locale,
     input.to,
-    `You earned ${input.amount} from ${input.programName}`,
+    `${input.test ? "[Test] " : ""}You earned ${input.amount} from ${input.programName}`,
     [
       preheader(`A customer you referred to ${input.programName} just paid.`),
       eyebrow("Commission earned", "success"),
@@ -508,6 +518,7 @@ export function commissionEarnedEmail(input: {
         note: `from a new ${input.programName} customer`,
       }),
       paragraph(`Hi ${input.name}, a new customer you referred to ${input.programName} just paid.`),
+      input.test ? callout(TEST_PAYMENT.en, "pending") : "",
       rows(details),
       input.belowMinimum
         ? paragraph(
@@ -525,6 +536,7 @@ export function commissionEarnedEmail(input: {
     ],
     [
       `Hi ${input.name}, a new customer you referred to ${input.programName} just paid. You earned ${input.amount}.`,
+      input.test ? TEST_PAYMENT.en : null,
       payableText,
       paidOn ? `It is expected in the payout on ${longDate(paidOn, locale)}.` : null,
       input.belowMinimum

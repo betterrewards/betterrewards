@@ -106,6 +106,8 @@ function LoginPage() {
   // Nobody owns this instance yet: whoever reads this page is setting it up, not a partner.
   const setup = options.owner !== "present";
   const { next, email: suggestedEmail, provider } = Route.useSearch();
+  // An application to a program may start on this page too, even when only the team works here.
+  const team = options.teamOnly && !/^\/(join|portal)\b/.test(next ?? "");
   const brand = useBrand();
   // Sign-in is client-wired (magic link / social): until hydration the buttons must not
   // submit natively, which would reload the page and silently send no email.
@@ -185,19 +187,27 @@ function LoginPage() {
             <span className="text-xs font-medium text-muted-foreground">
               {setup
                 ? t("setupEyebrow")
-                : brand.name
-                  ? t("heroEyebrowBrand", { name: brand.name })
-                  : t("heroEyebrow")}
+                : team
+                  ? t("teamEyebrow", { name: brand.name || "Better Rewards" })
+                  : brand.name
+                    ? t("heroEyebrowBrand", { name: brand.name })
+                    : t("heroEyebrow")}
             </span>
             <p className="m-0 type-heading text-foreground">
-              {setup ? t("setupTitle") : t("heroTitle")}
+              {setup ? t("setupTitle") : team ? t("teamTitle") : t("heroTitle")}
             </p>
             <p className="m-0 max-w-[420px] text-sm leading-relaxed">
-              {setup ? t("setupLead") : options.google ? t("heroLead") : t("heroLeadEmail")}
+              {setup
+                ? t("setupLead")
+                : team
+                  ? t("teamLead")
+                  : options.google
+                    ? t("heroLead")
+                    : t("heroLeadEmail")}
             </p>
           </div>
           <div className="hidden flex-1 items-center lg:flex">
-            <LoginPreview />
+            <LoginPreview team={setup || team} />
           </div>
           <div className="hidden items-center justify-between gap-6 rounded-lg border bg-card px-5 py-3 text-xs text-muted-foreground lg:flex [@media(max-height:860px)]:hidden">
             <span className="inline-flex items-center gap-3 font-mono">

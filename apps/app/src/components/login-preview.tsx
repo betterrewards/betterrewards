@@ -19,11 +19,11 @@ function sparkline(width: number, height: number) {
 }
 
 /**
- * A still of the partner portal for the sign-in panel: what a partner gets once in. The figures are
- * a fixed sample, drawn with the theme tokens so it follows the instance's own colours.
+ * A still of the partner portal for the sign-in panel: what a partner gets once in, or with `team`
+ * what the people who run the program see. The figures are a fixed sample, drawn with the theme tokens so it follows the instance's own colours.
  */
-export function LoginPreview() {
-  const t = useTranslations("login.preview");
+export function LoginPreview(props: { team?: boolean }) {
+  const t = useTranslations(props.team ? "login.previewTeam" : "login.preview");
   const chart = sparkline(300, 84);
 
   return (

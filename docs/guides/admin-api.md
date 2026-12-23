@@ -78,7 +78,7 @@ Find the partner's memberships with `GET /partners?email=robin@example.com`, the
 | Request | Answers or does |
 | --- | --- |
 | `GET /partners/{id}/summary` | Every program of the account: status, terms, links, balances, 30-day stats |
-| `GET /partners/{id}/commissions` | The latest 200 commissions, with product names and no customer |
+| `GET /partners/{id}/commissions` | The latest 200 commissions, with product names and no customer. `test` marks payments made in a provider's test mode |
 | `GET /partners/{id}/payouts` | Balances, the latest 100 payouts, the next payout day, and when money on hold is paid |
 | `GET /partners/{id}/analytics?days=30` | Clicks, visits, customers and sales over 7, 30 or 90 days |
 | `GET /partners/{id}/materials` | Texts, links and images to post; `/materials/{material_id}/image` has an image's bytes |
@@ -113,6 +113,7 @@ Set `PARTNER_PORTAL_URL` to that console's address and the built-in portal steps
   "note": "I review productivity apps",
   "requested_code": "ROBIN",
   "accepted_terms_version": "3f2a…",
+  "locale": "en",
   "attributes": [{ "label": "Level", "value": "Gold", "url": "https://directory.example/robin" }]
 }
 ```
@@ -128,8 +129,17 @@ Set `PARTNER_PORTAL_URL` to that console's address and the built-in portal steps
   terms_not_accepted`.
 - `409 program_closed` means the program has ended. `409 staff_email` means the email belongs to
   the owner or an admin.
+- `locale` (`en` or `zh`, optional) is the language of the applicant's emails until they sign in
+  here themselves.
 - The applicant needs no account yet. When they sign in with that email, by link or through the
   OIDC provider, the membership is theirs.
+
+### Daily reports
+
+`GET /reports/daily?from=2026-12-01&to=2026-12-07` counts each UTC day in the range, at most 92
+days: clicks, new referrals, active partners, and per currency what partners earned and were paid,
+the revenue behind it and what was reversed. Payments made in a provider's test or sandbox mode are
+left out of the money.
 
 ### Webhooks
 
@@ -142,11 +152,11 @@ your own network, a local test setup).
 
 | Event | `data` | Sent when |
 | --- | --- | --- |
-| `instance.updated` | `{}` | Settings, branding or a provider connection changed |
+| `instance.updated` | `{}` | Settings, branding or a provider connection changed, or a tracking check passed for the first time |
 | `program.updated` | `{ program_id }` | A program was created, edited, archived or ended |
 | `partner.updated` | `{ partner_id, program_id }` | A membership was created, approved, rejected, suspended, renamed, left or deleted |
 | `payout.confirmed` | the payout | A payout was marked paid |
-| `commission.created` | `entry_id`, `partner_id`, `partner_external_id`, `program_id`, `customer_id`, `first_sale`, `revenue {amount, currency}`, `commission {amount, currency}`, `available_at` | The ledger recorded a commission for a sale |
+| `commission.created` | `entry_id`, `partner_id`, `partner_external_id`, `program_id`, `customer_id`, `first_sale`, `revenue {amount, currency}`, `commission {amount, currency}`, `available_at`, `test` | The ledger recorded a commission for a sale |
 | `commission.reversed` | `entry_id`, `partner_id`, `program_id`, `commission {amount, currency}` (negative), `reason` (`refund`/`dispute`), `full` | A refund or dispute took a pending commission back |
 | `partner.applied` | `{ partner_id, program_id }` | A pending application was saved |
 | `partner.flagged` | `{ flag_id, partner_id, program_id, kind }` | The risk check found a new hint for a partner (ids and kind only; see [Risk hints](risk-hints.md)) |

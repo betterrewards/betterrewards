@@ -37,6 +37,7 @@ export const Route = createFileRoute("/api/admin/conversions/csv")({
           "commission",
           "state",
           "items",
+          "test",
         ];
         const lines = [
           header.join(","),
@@ -54,6 +55,7 @@ export const Route = createFileRoute("/api/admin/conversions/csv")({
               formatMinorUnits(row.commission, row.currency),
               row.state,
               row.items.map((item) => item.name ?? "unknown").join("; "),
+              row.test ? "yes" : "",
             ]
               .map(csvCell)
               .join(","),

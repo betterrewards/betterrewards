@@ -283,7 +283,9 @@ function PartnerPage() {
             </div>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">{t("profileMissing")}</p>
+          <p className="text-sm text-muted-foreground">
+            {partner.source ? t("profileElsewhere") : t("profileMissing")}
+          </p>
         )}
       </Card>
 

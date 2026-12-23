@@ -297,6 +297,25 @@ describe("branded emails", () => {
     expect(mail.text).toContain("$11.99 was taken back");
   });
 
+  it("never lets a test payment read like a real sale", () => {
+    const input = {
+      to: "pat@example.com",
+      name: "Pat",
+      programName: "Acme Pro",
+      amount: "$11.99",
+      payable: "now" as const,
+      url: "https://rewards.acme.example.com/portal/payouts",
+    };
+    const test = commissionEarnedEmail({ ...input, test: true });
+    expect(test.subject).toBe("[Test] You earned $11.99 from Acme Pro");
+    expect(test.text).toContain("not a real sale");
+    expect(test.html).toContain("not a real sale");
+    expect(commissionEarnedEmail(input).text).not.toContain("test payment");
+    expect(commissionEarnedEmail({ ...input, test: true, locale: "zh" }).subject).toMatch(
+      /^【测试】/,
+    );
+  });
+
   it("promises no payout date while the balance is under the minimum", () => {
     const mail = commissionEarnedEmail({
       to: "pat@example.com",

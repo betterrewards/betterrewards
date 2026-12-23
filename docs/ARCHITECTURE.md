@@ -176,6 +176,10 @@ database trigger enforces this, refuses deletes/truncation and records transitio
 - A refund/dispute while pending appends a negative reversal. Stripe refunds and disputes, and
   Apple refunds, never void the earning; other stores void it when fully refunded. A sale reversed
   in full stops counting as revenue and as a conversion in reports, as a voided one does.
+- `test` marks an entry whose payment was made in the provider's test or sandbox mode (the event's
+  `environment` is not `Production`), and never changes. Such entries behave like any other, so the
+  whole flow can be tried, but lists, exports and emails label them and the daily report leaves
+  them out. Void them before the first real payout.
 - After approval, refunds are recorded but do not change the ledger (decision #5).
 - `approve-due` approves entries whose hold period has elapsed.
 - Commission terms layer **partner → group → program**, field by field: a partner's own

@@ -372,6 +372,8 @@ export type AdminOnboardingStatus = {
   billingConnected: Record<BillingProvider, boolean>;
   /** True when at least one billing provider (Stripe, App Store, Google Play, or RevenueCat) is ready. */
   billingDone: boolean;
+  /** A ready provider takes real payments: not in its test or sandbox mode. */
+  billingLive: boolean;
   programDone: boolean;
   installDone: boolean;
   /** A payment arrived carrying a click id (the install check's, or a real one), any provider. */
@@ -382,7 +384,7 @@ export type AdminOnboardingStatus = {
   payoutsDone: boolean;
   /** Brand and program: the minimum to leave the wizard. */
   requiredComplete: boolean;
-  /** Everything a partner needs to actually earn from a link. */
+  /** Sales reach partners from end to end. In test mode too: see `billingLive`. */
   launchReady: boolean;
   completedAt: Date | null;
 };
@@ -442,6 +444,9 @@ async function loadAdminOnboardingStatus(
         (!tracking || connector.tracking === tracking) && billingProviders[connector.id],
     );
   const billingDone = ready();
+  const billingLive = billingConnectors().some(
+    (connector) => billingProviders[connector.id] && connections[connector.id].mode === "live",
+  );
   const programDone = activeProgramCount > 0;
   const installDone = Boolean(config?.installVerifiedAt) || clickReferralCount > 0;
   const attributionDone = Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0;
@@ -463,6 +468,7 @@ async function loadAdminOnboardingStatus(
     billingProviders,
     billingConnected,
     billingDone,
+    billingLive,
     programDone,
     installDone,
     attributionDone,

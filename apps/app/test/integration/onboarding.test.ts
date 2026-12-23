@@ -1,5 +1,5 @@
 import { referralMetadata } from "@betterrewards/sdk";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
@@ -16,6 +16,8 @@ import {
   referrals,
   settings,
   users,
+  webhookDeliveries,
+  webhookEndpoints,
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { deleteAccount, exportAccountData } from "~/server/services/account";
@@ -357,9 +359,22 @@ describe("product and partner onboarding flows", () => {
     const [config] = await db.select().from(settings);
     expect(config?.attributionVerifiedAt).toBeInstanceOf(Date);
 
+    // Whoever reads the Admin API (a directory, say) hears that sales can be tracked now, once.
+    const told = () =>
+      db.$count(webhookDeliveries, sql`${webhookDeliveries.payload}->>'type' = 'instance.updated'`);
+    await db.insert(webhookEndpoints).values({
+      id: "whe_directory",
+      url: "https://directory.example.com/changes",
+      eventTypes: ["instance.updated"],
+    });
     await recordInstallCheck(db, "https://acme.example.com", paidAt);
+    expect(await told()).toBe(1);
+    await recordInstallCheck(db, "https://acme.example.com", new Date(paidAt.getTime() + 60_000));
+    expect(await told()).toBe(1);
     expect(await getAdminOnboardingStatus(db)).toMatchObject({
       billingProviders: { stripe: true },
+      // A key of Stripe's test mode: ready to try out, not to sell.
+      billingLive: false,
       installDone: true,
       attributionDone: true,
       payoutsDone: false,

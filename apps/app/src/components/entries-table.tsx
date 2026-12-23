@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "use-intl";
-import { Empty, Money, StatusBadge } from "~/components/kit";
+import { Empty, Money, StatusBadge, TestSaleBadge } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import {
   Table,
@@ -27,6 +27,8 @@ export type EntryRow = {
   products?: string[];
   /** A later payment of an earlier customer. */
   renewal?: boolean;
+  /** A payment in the provider's test or sandbox mode. */
+  test?: boolean;
 };
 
 /** Ledger entries; shared by the admin commissions page, partner detail and the portal. */
@@ -77,6 +79,7 @@ export function EntriesTable(props: {
   const status = (entry: EntryRow) => (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
       <StatusBadge state={entry.state} />
+      {entry.test ? <TestSaleBadge /> : null}
       {entry.voidReason ? (
         <span className="text-xs text-muted-foreground">{entry.voidReason}</span>
       ) : null}

@@ -225,6 +225,8 @@ export async function applyToProgram(
     customCode?: string | null;
     /** Required when the owner has a partner agreement. */
     acceptedTerms?: boolean;
+    /** The language of the page they applied on. */
+    locale?: "en" | "zh" | null;
     source?: ApplicationSource;
   },
   now = new Date(),
@@ -292,6 +294,7 @@ export async function applyToProgram(
         name: input.name,
         applicationNote: input.note,
         requestedCode: customCode,
+        ...(input.locale ? { locale: input.locale } : {}),
         statusChangedAt: now,
         ...terms,
         ...sourceColumns,
@@ -329,6 +332,7 @@ export async function applyToProgram(
           email,
           applicationNote: input.note,
           requestedCode: customCode,
+          locale: input.locale ?? null,
           statusChangedAt: new Date(),
           ...terms,
           ...sourceColumns,

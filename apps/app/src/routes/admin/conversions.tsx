@@ -12,6 +12,7 @@ import {
   Money,
   PageHeader,
   StatusBadge,
+  TestSaleBadge,
 } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import {
@@ -189,7 +190,10 @@ function ConversionsPage() {
                         <Money amount={row.commission} currency={row.currency} />
                       </TableCell>
                       <TableCell>
-                        <StatusBadge state={row.state} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge state={row.state} />
+                          {row.test ? <TestSaleBadge /> : null}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -219,6 +223,7 @@ function ConversionsPage() {
                   {sale(row)}
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                     <StatusBadge state={row.state} />
+                    {row.test ? <TestSaleBadge /> : null}
                     {formatDate(row.createdAt, locale, timeZone)}{" "}
                     {formatTime(row.createdAt, locale, timeZone)}
                   </div>

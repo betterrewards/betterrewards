@@ -60,7 +60,7 @@ Always available, whatever else you connect:
 
 ### Paying through PayPal or Wise
 
-Connect a channel in the setup wizard (step 5, Payouts) or under **Payouts → Payout channels**.
+Connect a channel under **Payouts → Payout channels**.
 Only the owner can edit credentials and send API payouts; owners and admins can prepare batches,
 download files, record manual results and sync. Credentials are stored encrypted (AES-256-GCM);
 environment variables take precedence when set.
@@ -168,12 +168,12 @@ amounts only — never names or emails.
 
 | Event | `data` | Sent when |
 |---|---|---|
-| `commission.created` | `entry_id`, `partner_id`, `partner_external_id`, `program_id`, `customer_id` (the provider's customer key), `first_sale`, `revenue {amount, currency}`, `commission {amount, currency}`, `available_at` | The billing ledger records a commission, in the same transaction — a rolled-back sale sends nothing, and a payment delivered twice earns (and sends) once. `revenue.currency` is what the customer paid in; `commission.currency` is the commission's own currency, which differs for a flat rate |
+| `commission.created` | `entry_id`, `partner_id`, `partner_external_id`, `program_id`, `customer_id` (the provider's customer key), `first_sale`, `revenue {amount, currency}`, `commission {amount, currency}`, `available_at`, `test` | The billing ledger records a commission, in the same transaction — a rolled-back sale sends nothing, and a payment delivered twice earns (and sends) once. `revenue.currency` is what the customer paid in; `commission.currency` is the commission's own currency, which differs for a flat rate. `test` is true when the payment was made in the provider's test or sandbox mode |
 | `commission.reversed` | `entry_id` (the original earning), `partner_id`, `program_id`, `commission {amount, currency}` (the negative share this event took back), `reason` (`refund` or `dispute`), `full` | A refund or dispute reverses or voids a pending commission |
 | `partner.applied` | `partner_id`, `program_id` | A new application, or a re-application after leaving or rejection, is saved as pending |
 | `partner.flagged` | `flag_id`, `partner_id`, `program_id`, `kind` | The risk check found a new hint for a partner, or a cleared hint appeared again. Ids and kind only — the evidence is on the risk page, never in the event. A sweep that finds more than five sends chat destinations one summary message instead |
 | `payout.confirmed` | the payout (above) | A payout was marked paid |
-| `instance.updated` | `{}` | Settings, branding or a provider connection changed |
+| `instance.updated` | `{}` | Settings, branding or a provider connection changed, or a tracking check passed for the first time |
 | `program.updated` | `{ program_id }` | A program was created, edited, archived or ended |
 | `partner.updated` | `{ partner_id, program_id }` | A membership changed |
 

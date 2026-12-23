@@ -46,6 +46,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { DOCS } from "~/lib/docs";
+import { withHttps } from "~/lib/links";
 import { describeDiscount } from "~/lib/referral-discount";
 import { formatDateTime, formatMoney, useDisplayTimeZone } from "~/lib/format";
 import { isDisplayableLogoUrl } from "~/lib/logo";
@@ -115,6 +116,7 @@ type StepStatus = {
   brandDone: boolean;
   billingProviders: Record<BillingProvider, boolean>;
   billingDone: boolean;
+  billingLive: boolean;
   programDone: boolean;
   installDone: boolean;
   attributionDone: boolean;
@@ -218,7 +220,11 @@ function AdminOnboardingPage() {
   const search = Route.useSearch();
   const { run, pending } = useAction();
 
-  const currentStep = clampStep(search.step, data.status);
+  // Whoever runs the instance may have filled in the name and website when it was set up. The
+  // owner still starts at Brand: it is also where the logo and the partner approval are set.
+  const brandUnseen =
+    data.status.needsOnboarding && !data.status.programDone && !data.settings?.logoUrl;
+  const currentStep = clampStep(search.step ?? (brandUnseen ? "brand" : undefined), data.status);
   const primaryProgram = data.activePrograms[0] ?? null;
 
   // Step 1: Brand. Payout rules start from defaults and sit behind "advanced".
@@ -236,6 +242,14 @@ function AdminOnboardingPage() {
 
   // Step 3: First program, prefilled from the existing one so its terms stay editable.
   const firstTemplate = PROGRAM_TEMPLATES[0];
+  const defaultProgramName = (brand: string) =>
+    brand.trim() ? tp("defaultNameBrand", { brand: brand.trim() }) : tp("defaultName");
+  // What the program form was last filled with from the brand step: replaced when that changes,
+  // unless the owner typed something else.
+  const [filled, setFilled] = useState({
+    name: defaultProgramName(data.settings?.businessName ?? ""),
+    destinationUrl: data.settings?.websiteUrl ?? "https://",
+  });
   const [programForm, setProgramForm] = useState<ProgramForm>(() =>
     primaryProgram
       ? {
@@ -263,7 +277,7 @@ function AdminOnboardingPage() {
           storeProducts: primaryProgram.storeProducts,
         }
       : {
-          name: tp("defaultName"),
+          name: defaultProgramName(data.settings?.businessName ?? ""),
           destinationUrl: data.settings?.websiteUrl ?? "https://",
           description: "",
           promoNotes: "",
@@ -314,7 +328,11 @@ function AdminOnboardingPage() {
   // Follows what is connected until the owner picks a tab (billing is often connected after
   // this component first renders).
   const [pickedInstallPlatform, setInstallPlatform] = useState<"web" | "mobile" | null>(null);
-  const installPlatform = pickedInstallPlatform ?? (isAppOnlyBilling(bp) ? "mobile" : "web");
+  const installPlatform =
+    pickedInstallPlatform ??
+    (isAppOnlyBilling(bp) || (!data.status.billingDone && billingForm === "mobile")
+      ? "mobile"
+      : "web");
 
   // Step 5: Invite state
   const [inviteText, setInviteText] = useState("");
@@ -325,17 +343,19 @@ function AdminOnboardingPage() {
     // program after it ("Lumen Partner Program", join link /join/lumen) and land partners on the
     // site the owner entered, unless the owner already typed something else.
     if (step === "program" && !primaryProgram) {
-      const brand = businessName.trim();
-      const site = websiteUrl.trim();
+      const next = {
+        name: defaultProgramName(businessName),
+        destinationUrl: withHttps(websiteUrl) || "https://",
+      };
       setProgramForm((prev) => ({
         ...prev,
-        name:
-          brand && prev.name === tp("defaultName") ? tp("defaultNameBrand", { brand }) : prev.name,
+        name: prev.name === filled.name || !prev.name.trim() ? next.name : prev.name,
         destinationUrl:
-          site && (prev.destinationUrl === "https://" || !prev.destinationUrl.trim())
-            ? site
+          prev.destinationUrl === filled.destinationUrl || !prev.destinationUrl.trim()
+            ? next.destinationUrl
             : prev.destinationUrl,
       }));
+      setFilled(next);
     }
     void navigate({ search: { step } });
   };
@@ -460,7 +480,7 @@ function AdminOnboardingPage() {
     updateSettingsFn({
       data: {
         businessName: businessName.trim(),
-        websiteUrl: websiteUrl.trim(),
+        websiteUrl: withHttps(websiteUrl),
         logoUrl: logoUrl.trim() || null,
         about: about.trim() || null,
         partnerTerms: partnerTerms.trim() || null,
@@ -506,6 +526,16 @@ function AdminOnboardingPage() {
       done: data.status.billingDone,
       step: "sales",
     },
+    ...(data.status.billingDone
+      ? [
+          {
+            key: "live",
+            label: t("launch.readiness.live"),
+            done: data.status.billingLive,
+            step: "sales" as const,
+          },
+        ]
+      : []),
     ...(mobileOnlyBilling
       ? [
           {
@@ -536,6 +566,13 @@ function AdminOnboardingPage() {
           },
         ]),
   ];
+
+  /** Something connected can give customers a discount. */
+  const discountSource =
+    data.promotionCodesAvailable || data.stores.app_store || data.stores.google_play;
+
+  /** Real sales are counted from end to end, not only test ones. */
+  const live = data.status.launchReady && data.status.billingLive;
 
   const billingCard = (provider: BillingProvider) => ({
     key: provider,
@@ -589,7 +626,7 @@ function AdminOnboardingPage() {
                   updateSettingsFn({
                     data: {
                       businessName: businessName.trim(),
-                      websiteUrl: websiteUrl.trim(),
+                      websiteUrl: withHttps(websiteUrl),
                       logoUrl: logoUrl.trim() || null,
                       about: about.trim() || null,
                       partnerTerms: partnerTerms.trim() || null,
@@ -601,10 +638,7 @@ function AdminOnboardingPage() {
                 tc("saved"),
               ).then((result) => {
                 if (result?.ok) {
-                  const trimmedSite = websiteUrl.trim();
-                  if (!programForm.destinationUrl || programForm.destinationUrl === "https://") {
-                    setField("destinationUrl", trimmedSite);
-                  }
+                  setWebsiteUrl(withHttps(websiteUrl));
                   goTo("program");
                 }
               });
@@ -624,9 +658,11 @@ function AdminOnboardingPage() {
               <Field label={ts("websiteUrl")} htmlFor="ob-website">
                 <Input
                   id="ob-website"
-                  type="url"
+                  inputMode="url"
+                  autoComplete="url"
                   maxLength={2048}
-                  pattern="https://.+"
+                  // The scheme may be left out: it is added when saving.
+                  pattern="\s*(https://)?[^\s:\/]+\.[^\s]+"
                   title={t("brand.httpsOnly")}
                   required
                   placeholder="https://acme.com"
@@ -872,30 +908,6 @@ function AdminOnboardingPage() {
           ) : (
             <GooglePlayConnect config={data.billing.google_play} canEdit compact />
           )}
-
-          {!data.status.billingDone ? (
-            <p className="mt-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft p-3 text-xs">
-              <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden />
-              {t("billing.skipWarning")}
-            </p>
-          ) : null}
-
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-            <Button type="button" variant="outline" onClick={() => goTo("program")}>
-              {t("back")}
-            </Button>
-            {data.status.billingDone ? (
-              <Button type="button" onClick={() => goTo("launch")}>
-                {t("continue")}
-                <ArrowRight className="size-4" aria-hidden />
-              </Button>
-            ) : (
-              <Button type="button" variant="outline" onClick={() => goTo("launch")}>
-                {t("skipForNow")}
-                <ArrowRight className="size-4" aria-hidden />
-              </Button>
-            )}
-          </div>
         </Card>
       ) : null}
 
@@ -1114,6 +1126,10 @@ function AdminOnboardingPage() {
                   webCatalog={data.webCatalog}
                   storeCatalog={data.storeCatalog}
                   stores={data.stores}
+                  storeNotes={
+                    data.status.billingConnected.app_store ||
+                    data.status.billingConnected.google_play
+                  }
                   eligible={programForm.eligible}
                   onEligible={(eligible) => setField("eligible", eligible)}
                   webLocked={Boolean(primaryProgram?.couponId)}
@@ -1129,13 +1145,13 @@ function AdminOnboardingPage() {
                       <input
                         type="checkbox"
                         checked={programForm.discount}
+                        disabled={!discountSource && !programForm.discount}
                         onChange={(event) => setField("discount", event.target.checked)}
                       />
                       {tp("discount")}
                     </label>
                     <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
-                    {data.promotionCodesAvailable ? null : data.stores.app_store ||
-                      data.stores.google_play ? (
+                    {data.promotionCodesAvailable ? null : discountSource ? (
                       <p className="text-xs text-muted-foreground">{tp("discountWithoutStripe")}</p>
                     ) : (
                       // Nothing connected can give a discount (RevenueCat only reports purchases):
@@ -1322,7 +1338,7 @@ function AdminOnboardingPage() {
 
           {installPlatform === "web" ? (
             <>
-              <InstallGuide data={data.install} framed={false} />
+              <InstallGuide data={data.install} framed={false} provider={billingProvider} />
               <details className="mt-3 rounded-lg bg-muted/50 p-3 text-sm">
                 <summary className="cursor-pointer font-medium">
                   {t("install.advancedLinks")}
@@ -1468,22 +1484,47 @@ const result = await applyCode(code, { userId });`}
         </Card>
       ) : null}
 
+      {currentStep === "sales" ? (
+        <Card>
+          {!data.status.billingDone || !trackingStepDone ? (
+            <p className="m-0 mb-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft p-3 text-xs">
+              <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden />
+              {data.status.billingDone ? t("install.skipWarning") : t("billing.skipWarning")}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button type="button" variant="outline" onClick={() => goTo("program")}>
+              {t("back")}
+            </Button>
+            {data.status.billingDone && trackingStepDone ? (
+              <Button type="button" onClick={() => goTo("launch")}>
+                {t("continue")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            ) : (
+              <Button type="button" variant="outline" onClick={() => goTo("launch")}>
+                {t("skipForNow")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            )}
+          </div>
+        </Card>
+      ) : null}
+
       {currentStep === "launch" ? (
         <Card title={t("launch.title")}>
           <p className="mb-4 text-sm text-muted-foreground">{t("launch.description")}</p>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
             <div
               className={`rounded-xl border p-4 ${
-                data.status.launchReady
-                  ? "border-success/40 bg-success-soft"
-                  : "border-warning/40 bg-warning-soft"
+                live ? "border-success/40 bg-success-soft" : "border-warning/40 bg-warning-soft"
               }`}
             >
               <div className="mb-2 text-sm font-semibold">{t("launch.readinessTitle")}</div>
               {data.status.launchReady ? (
                 <div className="mb-3 flex items-center gap-2 type-section">
                   <Check className="size-5 text-success-foreground" aria-hidden />
-                  {t("launch.liveTitle")}
+                  {live ? t("launch.liveTitle") : t("launch.testTitle")}
                 </div>
               ) : null}
               <ul className="m-0 grid grid-cols-[minmax(0,1fr)] list-none gap-1.5 p-0 text-sm">
@@ -1512,7 +1553,11 @@ const result = await applyCode(code, { userId });`}
                 ))}
               </ul>
               <p className="mt-2 text-xs text-muted-foreground">
-                {data.status.launchReady ? t("launch.allReady") : t("launch.notReady")}
+                {live
+                  ? t("launch.allReady")
+                  : data.status.launchReady
+                    ? t("launch.testReady")
+                    : t("launch.notReady")}
               </p>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5 text-xs">
                 <span className="text-muted-foreground">

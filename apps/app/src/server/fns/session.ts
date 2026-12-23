@@ -62,6 +62,8 @@ export const getHostingEnv = createServerFn({ method: "GET" }).handler(async () 
     poweredBy: env.POWERED_BY,
     customFavicon: env.CUSTOM_FAVICON,
     manageUrl: env.HOSTING_MANAGE_URL ?? null,
+    /** Someone else runs the server: advice about variables and deploys would be of no use. */
+    managed: env.HOSTING_MANAGE_URL !== undefined,
     notice: env.HOSTING_NOTICE ?? null,
   };
 });
@@ -91,6 +93,8 @@ export const getLoginOptions = createServerFn({ method: "GET" }).handler(async (
         ? ("claimable" as const)
         : ("missing" as const),
     appHost: new URL(env.APP_URL).host,
+    /** Partners use a console of their own elsewhere: those who sign in here run the program. */
+    teamOnly: Boolean(env.PARTNER_PORTAL_URL),
     hintEmail,
   };
 });

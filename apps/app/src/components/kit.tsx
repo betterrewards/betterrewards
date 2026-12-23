@@ -349,6 +349,22 @@ export function StatusBadge(props: { state: string }) {
   );
 }
 
+/** Next to a commission's state: its payment was made in the provider's test or sandbox mode. */
+export function TestSaleBadge() {
+  const t = useTranslations("commissions");
+  return (
+    <span
+      title={t("testSaleHint")}
+      className={cn(
+        "inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+        toneClassName("pending", "badge"),
+      )}
+    >
+      {t("testSale")}
+    </span>
+  );
+}
+
 export function Money(props: { amount: number; currency: string; className?: string }) {
   const locale = useLocale();
   return (

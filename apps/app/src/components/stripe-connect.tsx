@@ -2,6 +2,7 @@ import type { BillingPlatform } from "../lib/provider-ids";
 import { AlertTriangle, Check, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useTranslations } from "use-intl";
+import { useHostingEnv } from "~/components/brand";
 import { BillingPlatformsPicker } from "~/components/billing-platforms-picker";
 import { CopyField, Field, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
@@ -58,6 +59,7 @@ export function StripeConnect({
   const tst = useTranslations("stripe");
   const { run, pending } = useAction();
   const { connection } = data;
+  const { managed } = useHostingEnv();
   const [apiKey, setApiKey] = useState("");
   const [secret, setSecret] = useState("");
   const [replacing, setReplacing] = useState(false);
@@ -311,18 +313,20 @@ export function StripeConnect({
         </div>
       ) : null}
 
-      <details className="rounded-lg bg-muted/40 p-3 text-xs">
-        <summary className="cursor-pointer font-medium">{t("envTitle")}</summary>
-        <p className="mt-2 text-muted-foreground">{t("envHint")}</p>
-        <pre className="my-2 w-0 min-w-full overflow-x-auto rounded-md bg-muted p-2.5 font-mono">
-          {"STRIPE_API_KEY=rk_live_…\nSTRIPE_WEBHOOK_SECRET=whsec_…"}
-        </pre>
-        <ul className="m-0 grid list-disc gap-1 pl-5 text-muted-foreground">
-          <li>{t("envVercel")}</li>
-          <li>{t("envCloudflare")}</li>
-          <li>{t("envDocker")}</li>
-        </ul>
-      </details>
+      {managed ? null : (
+        <details className="rounded-lg bg-muted/40 p-3 text-xs">
+          <summary className="cursor-pointer font-medium">{t("envTitle")}</summary>
+          <p className="mt-2 text-muted-foreground">{t("envHint")}</p>
+          <pre className="my-2 w-0 min-w-full overflow-x-auto rounded-md bg-muted p-2.5 font-mono">
+            {"STRIPE_API_KEY=rk_live_…\nSTRIPE_WEBHOOK_SECRET=whsec_…"}
+          </pre>
+          <ul className="m-0 grid list-disc gap-1 pl-5 text-muted-foreground">
+            <li>{t("envVercel")}</li>
+            <li>{t("envCloudflare")}</li>
+            <li>{t("envDocker")}</li>
+          </ul>
+        </details>
+      )}
 
       {compact ? null : (
         <BillingPlatformsPicker

@@ -26,6 +26,7 @@ export type InstallGuideData = {
 };
 
 const SNIPPET_WATCH_MS = 2 * 60_000;
+const SNIPPET_SLOW_MS = 10_000;
 const PAYMENT_WATCH_MS = 15 * 60_000;
 const POLL_MS = 3000;
 
@@ -157,20 +158,38 @@ const isCheckoutProvider = (provider: BillingProvider): provider is CheckoutProv
  * checks that prove each half works. Step 2 shows the connected web providers (all of them when
  * none is connected yet). Used by the Install page (`framed`, one card per step) and the setup wizard.
  */
-export function InstallGuide({ data, framed }: { data: InstallGuideData; framed: boolean }) {
+export function InstallGuide({
+  data,
+  framed,
+  provider,
+}: {
+  data: InstallGuideData;
+  framed: boolean;
+  /** The provider picked elsewhere on the page (the wizard): step 2 shows it, whatever is connected. */
+  provider?: BillingProvider;
+}) {
   const t = useTranslations("install");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const router = useRouter();
   const [page, setPage] = useState(data.landingUrl ?? "https://");
   const connected = data.webProviders.filter(isCheckoutProvider);
-  const checkoutProviders = connected.length > 0 ? connected : CHECKOUT_PROVIDERS;
-  const [checkoutProvider, setCheckoutProvider] = useState<CheckoutProvider>(
-    checkoutProviders[0] ?? "stripe",
-  );
+  const suggested = provider && isCheckoutProvider(provider) ? provider : null;
+  const checkoutProviders =
+    connected.length === 0
+      ? CHECKOUT_PROVIDERS
+      : suggested && !connected.includes(suggested)
+        ? [suggested, ...connected]
+        : connected;
+  // Follows the suggestion until the owner picks a tab here.
+  const [pickedProvider, setCheckoutProvider] = useState<CheckoutProvider | null>(null);
+  const checkoutProvider = pickedProvider ?? suggested ?? checkoutProviders[0] ?? "stripe";
   const [checkoutPath, setCheckoutPath] = useState<"noCode" | "code">("noCode");
   const [snippetSince, setSnippetSince] = useState<number | null>(null);
   const [paymentSince, setPaymentSince] = useState<number | null>(null);
+
+  // No report after a while: say what usually is wrong, while still waiting.
+  const [snippetSlow, setSnippetSlow] = useState(false);
 
   const snippetVerified = Boolean(data.verifiedAt);
   const paymentVerified = Boolean(data.attributionVerifiedAt);
@@ -196,8 +215,12 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
   }, [snippetWaiting, paymentWaiting, router]);
   useEffect(() => {
     if (!snippetWaiting) return undefined;
+    const slow = setTimeout(() => setSnippetSlow(true), SNIPPET_SLOW_MS);
     const stop = setTimeout(() => setSnippetSince(null), SNIPPET_WATCH_MS);
-    return () => clearTimeout(stop);
+    return () => {
+      clearTimeout(slow);
+      clearTimeout(stop);
+    };
   }, [snippetWaiting]);
   useEffect(() => {
     if (!paymentWaiting) return undefined;
@@ -250,17 +273,17 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
         <div className="grid min-w-0 gap-3">
           {checkoutProviders.length > 1 ? (
             <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("step2Provider")}>
-              {checkoutProviders.map((provider) => (
+              {checkoutProviders.map((name) => (
                 <Button
-                  key={provider}
+                  key={name}
                   type="button"
                   role="tab"
-                  aria-selected={checkoutProvider === provider}
+                  aria-selected={checkoutProvider === name}
                   size="sm"
-                  variant={checkoutProvider === provider ? "secondary" : "ghost"}
-                  onClick={() => setCheckoutProvider(provider)}
+                  variant={checkoutProvider === name ? "secondary" : "ghost"}
+                  onClick={() => setCheckoutProvider(name)}
                 >
-                  {billingProviderInfo(provider).label}
+                  {billingProviderInfo(name).label}
                 </Button>
               ))}
             </div>
@@ -318,6 +341,7 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
               onClick={() => {
                 const since = Date.now() - 2000;
                 setSnippetSince(since);
+                setSnippetSlow(false);
                 // The test page also sets the test click; the owner's next payment proves step 2.
                 setPaymentSince(since);
               }}
@@ -342,6 +366,11 @@ export function InstallGuide({ data, framed }: { data: InstallGuideData; framed:
                   })
                 : t("notVerified")}
           </p>
+          {snippetSlow && !reportedSince(data.verifiedAt, snippetSince) ? (
+            <p className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-xs">
+              {t("troubleshoot")}
+            </p>
+          ) : null}
         </div>,
         snippetVerified ? "active" : "pending",
       )}

@@ -60,8 +60,14 @@ export async function runStripeEventJob(deps: BillingJobDeps<StripeCredentialEnv
       { singletonKey: `reversed:${outcome.entryId}` },
     );
   }
-  // The sale event was queued by the ledger kernel in its transaction; send it now.
-  if (outcome.result === "earned" || outcome.result === "reversed" || outcome.result === "voided") {
+  // The sale event was queued by the ledger kernel in its transaction, as was the notice that the
+  // owner's test purchase proved the integration; send it now.
+  if (
+    outcome.result === "earned" ||
+    outcome.result === "reversed" ||
+    outcome.result === "voided" ||
+    outcome.reason === "install_check"
+  ) {
     await deliverWebhooksSoon(deps.db, deps.jobs);
   }
   return outcome;

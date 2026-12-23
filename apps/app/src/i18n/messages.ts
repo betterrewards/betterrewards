@@ -121,6 +121,18 @@ export const en = {
       newSale: "New sale from your link",
       newSaleDetail: "Pro plan · 30% commission",
     },
+    teamEyebrow: "{name} · Partner program",
+    teamTitle: "Your program at a glance.",
+    teamLead:
+      "Partners, commissions, payouts and settings in one place. Sign in with the email address of your account or your team invitation.",
+    previewTeam: {
+      earned: "Sales from partners · last 30 days",
+      nextPayout: "Next payout to partners",
+      ready: "Ready",
+      payoutDate: "Sends Jan 15",
+      newSale: "New sale from a partner",
+      newSaleDetail: "Pro plan · 30% commission",
+    },
     back: "Back to site",
     lastUsed: "Last used",
     orEmail: "Or use email",
@@ -242,6 +254,10 @@ export const en = {
     notReadyHint:
       "Partners can join and share links, but no commission is recorded until these are done.",
     notReadyCta: "Finish setup",
+    testModeTitle: "You're in test mode",
+    testModeHint:
+      "The whole path works, but only test payments are counted. Connect your payment provider with its live key before you invite partners. Test commissions are marked; void them before your first payout.",
+    testModeCta: "Go live",
     newProgram: "New program",
     revenueDriven: "Revenue driven · 30 days",
     verifiedSales: "Verified sales",
@@ -387,6 +403,8 @@ export const en = {
     moreDetails: "Links, codes, overrides & ledger",
     profileCard: "Promotion profile & proof",
     profileMissing: "No promotion channels or proof documents submitted yet.",
+    profileElsewhere:
+      "This partner applied from another site. Their channels and note are under Application & payout below.",
     bio: "About & promotion plan",
     website: "Website",
     audience: "Audience size",
@@ -583,7 +601,8 @@ export const en = {
       'Partner short links show it on phones too (for example "20% off your first 3 months"). For the App Store and Google Play products picked below, the instance sets the offer up in the stores; for others, set it up yourself and enter it under Mobile offers.',
     discountWithoutStripe:
       "No web payment provider that creates codes is connected, so it is not applied on the web; it is shown on the app link page, and can still be changed later.",
-    discountNoSource: "Connect a payment provider first to offer a customer discount.",
+    discountNoSource:
+      "Nothing connected can give a discount yet. Connect your payment provider in the next step, then turn the discount on under Programs.",
     discountMonths: "Months discounted",
     discountMonthsHint:
       "1 = the first payment only. At most 12: yearly plans get their first year, monthly plans the first N months.",
@@ -782,6 +801,8 @@ export const en = {
       "The amount is removed from the partner's balance and cannot be restored. Enter a brief reason (at least 3 characters) for the record.",
     voidReason: "Reason",
     empty: "No commissions yet. Commissions appear here once a referred customer pays.",
+    testSale: "Test payment",
+    testSaleHint: "Paid in your payment provider's test mode. It is not a real sale.",
   },
   payouts: {
     title: "Payouts",
@@ -1497,7 +1518,7 @@ export const en = {
     permsDiscounts: "Write, only if your programs offer customers a discount",
     stepPaste: "2. Paste it here",
     stepPasteHint:
-      "betterrewards checks the key, stores it encrypted and sets up the webhook in Stripe for you. No restart or redeploy.",
+      "betterrewards checks the key, stores it encrypted and sets up the webhook in Stripe for you.",
     keyLabel: "Restricted key",
     statusKey: "Stripe key",
     statusSecret: "Webhook signing secret",
@@ -1704,8 +1725,11 @@ export const en = {
     apiKeyHint: "Stored encrypted; never shown again.",
     webhookUrl: "Webhook URL",
     webhookManaged: "betterrewards created and manages this endpoint.",
+    webhookAuto:
+      "Nothing to do here: betterrewards creates this endpoint in {provider} when you save your key.",
     webhookManual:
-      "Create a webhook endpoint in {provider} with this URL and paste its signing secret below.",
+      "betterrewards could not create this endpoint in {provider}. Check that the key may write webhooks and save it again, or create the endpoint there with this URL and enter its signing secret under “I created the webhook myself”.",
+    ownWebhook: "I created the webhook myself",
     webhookConfigured: "Webhook signing secret configured",
     webhookMissing: "Webhook signing secret missing",
     webhookSecretHint: "Only needed when you create the endpoint yourself.",
@@ -1723,6 +1747,8 @@ export const en = {
     eventsEmpty: "No events yet.",
   },
   paddle: {
+    keyWhere:
+      "In Paddle: Settings → Authentication → API keys → New API key. For a test key, use the sandbox dashboard (sandbox-vendors.paddle.com).",
     pageTitle: "Paddle",
     pageDescription:
       "Connect Paddle Billing to track web checkout, subscription renewals, refunds and disputes.",
@@ -1733,6 +1759,8 @@ export const en = {
     help: "Use a Paddle API key with the product.read, price.read, customer.read, subscription.read and notification_setting.read/write permissions, plus discount.read/write for program discounts. Paddle signs webhooks with its own signature format.",
   },
   polar: {
+    keyWhere:
+      "In your Polar organization: Settings → Access Tokens → Create token. For a test token, use sandbox.polar.sh.",
     pageTitle: "Polar",
     pageDescription:
       "Connect Polar to track web checkout, subscription renewals, refunds and disputes.",
@@ -1743,6 +1771,8 @@ export const en = {
     help: "Use a Polar organization access token with the products:read, webhooks:read and webhooks:write scopes, plus discounts:read/write for program discounts. Polar signs webhooks with the Standard Webhooks format.",
   },
   creem: {
+    keyWhere:
+      "In Creem: open Developers in the sidebar and copy the API key. For a test key, turn on Test Mode at the bottom of the sidebar first.",
     pageTitle: "Creem",
     pageDescription:
       "Connect Creem to track web checkout, subscription renewals, refunds and disputes.",
@@ -1750,9 +1780,11 @@ export const en = {
     apiKeyPlaceholder: "creem_test_…",
     webhookSecretLabel: "Creem webhook signing secret",
     webhookSecretPlaceholder: "whsec_…",
-    help: "Use a Creem API key with product, subscription, checkout, discount and webhook access. The setup creates a webhook endpoint through the API, or you can paste the signing secret of an endpoint you created in Creem.",
+    help: "Use a Creem API key with product, subscription, checkout, discount and webhook access. betterrewards creates its webhook when you save the key.",
   },
   dodo: {
+    keyWhere:
+      "In Dodo Payments: Developer → API Keys → Create API key. A key works in the mode it was created in.",
     pageTitle: "Dodo Payments",
     pageDescription:
       "Connect Dodo Payments to track web checkout, subscription renewals, refunds and disputes.",
@@ -1904,6 +1936,8 @@ export const en = {
     pageLabel: "A page with the snippet",
     openTest: "Open test page",
     waiting: "Waiting for your page to report…",
+    troubleshoot:
+      "Nothing yet? Check that the page you opened has the snippet in its source, that you published the site after adding it, and that no ad blocker or cookie banner stops it. Then open the test page again.",
     notVerified: "Not checked yet.",
     verified: "Working: the snippet reported from {origin} on {date}.",
     step4: "4. Check that payments carry the click",
@@ -1920,6 +1954,8 @@ export const en = {
       "Set up your iOS and Android app so partner short links ({example}) work on phones. They open the app when it is installed. Otherwise phones get a page with your app, the partner's offer and code, and the store button: iPhones copy the code on the way to the App Store, and Android phones carry the referral through Google Play.",
     noDomain:
       "Phone links run on the short-link domain. Set TRACKING_DOMAIN (for example go.example.com), point it at this instance, and come back.",
+    noDomainManaged:
+      "Phone links need a short-link domain of your own, which this instance does not have yet. Ask whoever hosts it to add one.",
     ios: "iOS",
     teamId: "Team ID",
     teamIdHint: "Apple Developer → Membership details. 10 letters and digits.",
@@ -2016,7 +2052,11 @@ export const en = {
     kitHint: "Your code, a caption to paste and a poster for image-first feeds.",
     yourCode: "Your referral code",
     yourCodeHint:
-      "Say it in videos and posts: buyers type it in the app or at checkout and it counts for you, no link needed.",
+      "Say it in videos and posts: buyers enter it at checkout for the discount, and the sale counts for you, no link needed.",
+    yourCodeHintApp:
+      "Say it in videos and posts: buyers type it in the app and it counts for you, no link needed. On the website, a sale counts when they came through your link.",
+    yourCodeHintLink:
+      "It is the last part of your link. Always share the link: a sale counts when the buyer came through it, and there is nowhere to enter the code by itself.",
     copyCode: "Copy code",
     caption: "Caption",
     copyCaption: "Copy caption",
@@ -2027,16 +2067,16 @@ export const en = {
     posterCodeLabel: "My code",
     posterScan: "Scan to get it",
     captionPlain: "I've been using {product} and love it. Try it here:",
-    captionCode: "I've been using {product} and love it. Use my code {code} when you sign up:",
+    captionCode: "I've been using {product} and love it. Use my code {code} in the app:",
     captionDiscount: "I've been using {product}. Use my code {code} for {percent}% off:",
     captionToneNeutral: "Neutral",
     captionToneTrying: "Trying it out",
     captionToneUsing: "Long-time user",
     captionNeutralPlain: "Worth a look: {product}",
-    captionNeutralCode: "Worth a look: {product}. Use my code {code} when you sign up:",
+    captionNeutralCode: "Worth a look: {product}. Use my code {code} in the app:",
     captionNeutralDiscount: "Worth a look: {product}. Use my code {code} for {percent}% off:",
     captionTryingPlain: "Trying {product} this week — first look:",
-    captionTryingCode: "Trying {product} this week. Use my code {code} when you sign up:",
+    captionTryingCode: "Trying {product} this week. Use my code {code} in the app:",
     captionTryingDiscount: "Trying {product} this week. Use my code {code} for {percent}% off:",
   },
   account: {
@@ -2124,6 +2164,8 @@ export const en = {
     staffPreviewBack: "Back to admin",
     noteLabel: "Where will you promote us? (optional)",
     applied: "Thanks! Your application is pending review.",
+    appliedNext: "{company} reviews it and emails the decision to {email}.",
+    portalElsewhere: "Your links and earnings are on {host}. Sign in there with {email}.",
     approved: "You're in. Open your partner portal.",
     openPortal: "Open partner portal",
     codeLabel: "Your code (optional)",
@@ -2373,9 +2415,9 @@ export const en = {
         httpsOnly: "Use an address that starts with https://",
       },
       billing: {
-        title: "Connect billing & in-app purchases",
+        title: "1. Connect where customers pay",
         description:
-          "Connect whichever platforms you sell on — a web payment provider (Stripe, Paddle, Polar, Creem or Dodo Payments), Apple App Store (iOS), and/or Google Play (Android). You can skip any or all of them now and finish later under Integrations.",
+          "betterrewards reads your verified payments from here. You can also do this later under Integrations.",
         connectedCount: "{count} connected",
         noneConnected: "None connected",
         formLabel: "How do customers pay you?",
@@ -2421,7 +2463,7 @@ export const en = {
           },
         },
         skipWarning:
-          "No billing provider connected yet — you can still skip for now. Partners can share links, and commissions will record once you connect a web payment provider, RevenueCat, Apple App Store, or Google Play under Integrations.",
+          "Nothing is connected yet, so no commission is recorded. You can finish this later under Integrations.",
       },
       stripe: {
         title: "Connect Stripe",
@@ -2454,10 +2496,12 @@ export const en = {
         },
       },
       install: {
-        title: "Install & verify tracking",
+        title: "2. Install & verify tracking",
+        skipWarning:
+          "Tracking is not verified yet. Partners can share links, but no sale is credited to them until both checks above pass.",
         advancedLinks: "Optional: parameters for old links and custom short links",
         description:
-          "Add client tracking for the platforms you sell on — the Web snippet for your web checkout, and/or @betterrewards/expo for iOS & Android apps.",
+          "This tells betterrewards which partner sent each customer. Without it, payments arrive but nobody is credited.",
         tabWeb: "Web",
         tabMobile: "Mobile (iOS & Android)",
         mobileIntro:
@@ -2488,10 +2532,12 @@ export const en = {
       launch: {
         title: "Recruit your first partners",
         liveTitle: "You're live",
+        testTitle: "It works, in test mode",
         description: "Share your public join link or invite creators you already know.",
         readinessTitle: "Can partners earn from their links?",
         readiness: {
           billing: "Billing connected ({providers})",
+          live: "Taking real payments, not test ones",
           billingMissing: "At least one billing provider connected (web, iOS, or Android)",
           mobileEvents: "Store events reach betterrewards",
           mobileAttribution: "A test purchase carried a partner code",
@@ -2501,6 +2547,8 @@ export const en = {
         },
         fix: "Fix",
         allReady: "Everything is connected. A partner's link will earn commission.",
+        testReady:
+          "Test payments reach the right partner. No real sale is counted until you connect your payment provider with its live key.",
         notReady:
           "Partners can join and share links now, but no commission is recorded until every item above is done. Your dashboard keeps a reminder.",
         payoutChannelsLabel: "Payout channels",
@@ -2700,6 +2748,17 @@ export const zh: DeepStrings<Messages> = {
       newSale: "你的链接带来一笔新订单",
       newSaleDetail: "Pro 套餐 · 30% 佣金",
     },
+    teamEyebrow: "{name} · 推广计划",
+    teamTitle: "推广计划，一目了然",
+    teamLead: "推广者、佣金、打款和设置都在这里。请用你的账号邮箱或团队邀请所用的邮箱登录。",
+    previewTeam: {
+      earned: "推广带来的成交 · 近 30 天",
+      nextPayout: "下次给推广者打款",
+      ready: "可付款",
+      payoutDate: "1 月 15 日发放",
+      newSale: "推广者带来一笔新订单",
+      newSaleDetail: "Pro 套餐 · 30% 佣金",
+    },
     back: "返回官网",
     lastUsed: "上次使用",
     orEmail: "或使用邮箱",
@@ -2817,6 +2876,10 @@ export const zh: DeepStrings<Messages> = {
     notReadyTitle: "推广者现在还不能通过链接赚钱",
     notReadyHint: "推广者可以加入并分享链接，但在下面几项完成之前，不会产生任何佣金。",
     notReadyCta: "继续完成设置",
+    testModeTitle: "当前是测试模式",
+    testModeHint:
+      "整条链路已经跑通，但现在只会记录测试付款。邀请推广者之前，请用支付通道的正式密钥重新连接。测试佣金有标记，首次打款前请先作废。",
+    testModeCta: "切换到正式收款",
     newProgram: "新建计划",
     revenueDriven: "带来收入 · 30 天",
     verifiedSales: "已验证成交",
@@ -2952,6 +3015,7 @@ export const zh: DeepStrings<Messages> = {
     moreDetails: "链接、推广码、单独佣金与明细",
     profileCard: "推广渠道与证明材料",
     profileMissing: "该推广者暂未提交推广渠道或证明文件。",
+    profileElsewhere: "该推广者是从其他网站申请的，渠道和说明见下方“申请与收款信息”。",
     bio: "简介与推广方式",
     website: "个人网站",
     audience: "受众规模",
@@ -3122,7 +3186,8 @@ export const zh: DeepStrings<Messages> = {
       "手机访客打开推广短链时也会看到它（例如「前 3 个月 8 折」）。对下面选中的 App Store 和 Google Play 商品，系统会自动在商店里设置优惠；其他商品请自行设置，并填在「移动端优惠」里。",
     discountWithoutStripe:
       "还没有连接能创建推广码的网页支付通道，网页上不会应用这个折扣，只显示在 App 推荐页上，之后也可以修改。",
-    discountNoSource: "先连接一个支付服务商，才能给客户提供折扣。",
+    discountNoSource:
+      "现在还没有能发放折扣的支付渠道。先在下一步连接支付渠道，再到“推广计划”里开启折扣。",
     discountMonths: "打折月数",
     discountMonthsHint: "填 1 表示只打首期。最多 12 个月：年付按首年打折，月付按前 N 个月打折。",
     discountLegacyForever:
@@ -3298,6 +3363,8 @@ export const zh: DeepStrings<Messages> = {
     voidHint: "金额将从推广者余额中扣除，无法恢复。请填写简短原因（至少 3 个字符），以便留痕。",
     voidReason: "原因",
     empty: "还没有佣金。推广客户完成付款后，佣金会显示在这里。",
+    testSale: "测试付款",
+    testSaleHint: "这笔付款来自支付通道的测试模式，不是真实成交。",
   },
   payouts: {
     title: "打款",
@@ -3968,8 +4035,7 @@ export const zh: DeepStrings<Messages> = {
     permsWebhook: "Write（写入），让 betterrewards 自动创建 Webhook",
     permsDiscounts: "Write（写入），仅当推广计划给客户提供折扣时需要",
     stepPaste: "2. 粘贴到这里",
-    stepPasteHint:
-      "betterrewards 会检查密钥、加密保存，并自动在 Stripe 里配置好 Webhook。不需要重启或重新部署。",
+    stepPasteHint: "betterrewards 会检查密钥、加密保存，并自动在 Stripe 里配置好 Webhook。",
     keyLabel: "受限密钥",
     statusKey: "Stripe 密钥",
     statusSecret: "Webhook 签名密钥",
@@ -4169,7 +4235,10 @@ export const zh: DeepStrings<Messages> = {
     apiKeyHint: "加密保存，之后不再显示。",
     webhookUrl: "Webhook 地址",
     webhookManaged: "该端点由 betterrewards 自动创建并管理。",
-    webhookManual: "请在 {provider} 中用此地址创建 Webhook 端点，并在下方粘贴签名密钥。",
+    webhookAuto: "这里不用做什么：保存密钥时，betterrewards 会自动在 {provider} 里创建这个端点。",
+    webhookManual:
+      "没能在 {provider} 里自动创建这个端点。请确认密钥有写入 Webhook 的权限后重新保存；也可以用这个地址自建端点，再把签名密钥填到“我自己创建了 Webhook”里。",
+    ownWebhook: "我自己创建了 Webhook",
     webhookConfigured: "已配置 Webhook 签名密钥",
     webhookMissing: "缺少 Webhook 签名密钥",
     webhookSecretHint: "仅在你自行创建端点时需要填写。",
@@ -4187,6 +4256,8 @@ export const zh: DeepStrings<Messages> = {
     eventsEmpty: "暂无事件。",
   },
   paddle: {
+    keyWhere:
+      "在 Paddle 打开 Settings → Authentication → API keys → New API key。测试密钥请在沙盒后台（sandbox-vendors.paddle.com）创建。",
     pageTitle: "Paddle",
     pageDescription: "连接 Paddle Billing，追踪 Web 结账、订阅续费、退款与争议。",
     apiKeyLabel: "Paddle API 密钥",
@@ -4196,6 +4267,8 @@ export const zh: DeepStrings<Messages> = {
     help: "请使用带 product.read、price.read、customer.read、subscription.read 和 notification_setting.read/write 权限的 Paddle API 密钥；计划要给客户折扣时再加 discount.read/write。Paddle Webhook 使用其自有签名格式。",
   },
   polar: {
+    keyWhere:
+      "在 Polar 组织里打开 Settings → Access Tokens → Create token。测试令牌请在 sandbox.polar.sh 创建。",
     pageTitle: "Polar",
     pageDescription: "连接 Polar，追踪 Web 结账、订阅续费、退款与争议。",
     apiKeyLabel: "Polar 访问令牌",
@@ -4205,15 +4278,19 @@ export const zh: DeepStrings<Messages> = {
     help: "请使用带 products:read、webhooks:read 和 webhooks:write 权限的 Polar 组织访问令牌；计划要给客户折扣时再加 discounts:read/write。Polar Webhook 使用 Standard Webhooks 格式。",
   },
   creem: {
+    keyWhere:
+      "在 Creem 侧边栏打开 Developers，复制 API 密钥。需要测试密钥时，先打开侧边栏底部的 Test Mode。",
     pageTitle: "Creem",
     pageDescription: "连接 Creem，追踪 Web 结账、订阅续费、退款与争议。",
     apiKeyLabel: "Creem API 密钥",
     apiKeyPlaceholder: "creem_test_…",
     webhookSecretLabel: "Creem Webhook 签名密钥",
     webhookSecretPlaceholder: "whsec_…",
-    help: "请使用具有商品、订阅、结账、折扣与 Webhook 访问权限的 Creem API 密钥。保存时会通过 API 创建 Webhook 端点，也可以粘贴你在 Creem 中自建端点的签名密钥。",
+    help: "请使用具有商品、订阅、结账、折扣与 Webhook 访问权限的 Creem API 密钥。保存密钥时会自动创建 Webhook。",
   },
   dodo: {
+    keyWhere:
+      "在 Dodo Payments 打开 Developer → API Keys → Create API key。密钥只在创建时所处的模式下有效。",
     pageTitle: "Dodo Payments",
     pageDescription: "连接 Dodo Payments，追踪 Web 结账、订阅续费、退款与争议。",
     apiKeyLabel: "Dodo Payments API 密钥",
@@ -4355,6 +4432,8 @@ export const zh: DeepStrings<Messages> = {
     pageLabel: "已安装代码片段的页面",
     openTest: "打开测试页面",
     waiting: "正在等待页面回报…",
+    troubleshoot:
+      "还没有回报？请检查：打开的页面源代码里有这段代码；加完代码后已经发布网站；没有被广告拦截插件或 Cookie 弹窗挡住。然后重新打开测试页面。",
     notVerified: "尚未验证。",
     verified: "已生效：代码片段于 {date} 从 {origin} 回报。",
     step4: "4. 验证付款带上了点击信息",
@@ -4371,6 +4450,7 @@ export const zh: DeepStrings<Messages> = {
       "配置你的 iOS 和 Android App，让推广短链（{example}）在手机上也能用：已安装 App 时直接打开 App；没安装时，手机会看到一个页面，上面有你的 App、推广者的优惠和推荐码，以及应用商店按钮：iPhone 前往 App Store 时会先复制推荐码，Android 经 Google Play 安装后自动带上推荐信息。",
     noDomain:
       "手机链接依赖短链域名。请先设置 TRACKING_DOMAIN（例如 go.example.com）并指向这个实例，然后再回来配置。",
+    noDomainManaged: "手机链接需要一个你自己的短链域名，这个实例还没有。请联系托管方添加。",
     ios: "iOS",
     teamId: "Team ID",
     teamIdHint: "Apple Developer → Membership details，10 位字母和数字。",
@@ -4463,7 +4543,12 @@ export const zh: DeepStrings<Messages> = {
     kitTitle: "一键发帖素材",
     kitHint: "推荐码、可直接粘贴的文案，以及适合小红书等图文平台的海报。",
     yourCode: "你的推荐码",
-    yourCodeHint: "在视频和笔记里口播它：粉丝在 App 里或结账时输入就算你的，不需要点链接。",
+    yourCodeHint:
+      "在视频和笔记里口播它：粉丝结账时输入即可享受折扣，这笔成交就算你的，不需要点链接。",
+    yourCodeHintApp:
+      "在视频和笔记里口播它：粉丝在 App 里输入就算你的，不需要点链接。在网站上购买时，要通过你的链接进入才算。",
+    yourCodeHintLink:
+      "它是你推广链接的结尾部分。请始终分享链接：买家通过链接进入，成交才算你的；没有单独输入推荐码的地方。",
     copyCode: "复制推荐码",
     caption: "文案",
     copyCaption: "复制文案",
@@ -4474,16 +4559,16 @@ export const zh: DeepStrings<Messages> = {
     posterCodeLabel: "我的推荐码",
     posterScan: "扫码立即体验",
     captionPlain: "最近一直在用 {product}，真心推荐，戳这里试试：",
-    captionCode: "最近一直在用 {product}，真心推荐！注册时填我的推荐码 {code}：",
+    captionCode: "最近一直在用 {product}，真心推荐！在 App 里填我的推荐码 {code}：",
     captionDiscount: "最近一直在用 {product}，填我的推荐码 {code} 立减 {percent}%：",
     captionToneNeutral: "中性推荐",
     captionToneTrying: "正在体验",
     captionToneUsing: "长期在用",
     captionNeutralPlain: "值得一看：{product}",
-    captionNeutralCode: "值得一看：{product}。注册时填我的推荐码 {code}：",
+    captionNeutralCode: "值得一看：{product}。在 App 里填我的推荐码 {code}：",
     captionNeutralDiscount: "值得一看：{product}。填我的推荐码 {code} 立减 {percent}%：",
     captionTryingPlain: "这周在试 {product}，先睹为快：",
-    captionTryingCode: "这周在试 {product}。注册时填我的推荐码 {code}：",
+    captionTryingCode: "这周在试 {product}。在 App 里填我的推荐码 {code}：",
     captionTryingDiscount: "这周在试 {product}。填我的推荐码 {code} 立减 {percent}%：",
   },
   account: {
@@ -4568,6 +4653,8 @@ export const zh: DeepStrings<Messages> = {
     staffPreviewBack: "返回管理后台",
     noteLabel: "你会在哪里推广？（可选）",
     applied: "谢谢！你的申请正在审核中。",
+    appliedNext: "{company} 会审核申请，并把结果发到 {email}。",
+    portalElsewhere: "推广链接和收益在 {host} 查看，请用 {email} 登录。",
     approved: "已加入，打开你的推广后台吧。",
     openPortal: "打开推广后台",
     codeLabel: "你的推广码（可选）",
@@ -4795,9 +4882,8 @@ export const zh: DeepStrings<Messages> = {
         httpsOnly: "请填写以 https:// 开头的地址",
       },
       billing: {
-        title: "连接支付与内购",
-        description:
-          "按你的产品形态自由接入网页支付通道（Stripe、Paddle、Polar、Creem 或 Dodo Payments）、Apple App Store（iOS）和/或 Google Play（Android）。可以现在接入任意一个或多个，也可以先跳过，随时在后台“集成”页补齐。",
+        title: "1. 连接收款通道",
+        description: "betterrewards 从这里读取已验证的付款。也可以之后在后台“集成”页再连接。",
         connectedCount: "已连接 {count} 个",
         noneConnected: "尚未连接",
         formLabel: "你的客户通过什么方式付款？",
@@ -4842,8 +4928,7 @@ export const zh: DeepStrings<Messages> = {
             subtitle: "Android Play 内购",
           },
         },
-        skipWarning:
-          "当前尚未连接任何支付通道，你仍然可以先跳过继续。推广者可先加入并分享链接，后续在后台“集成”页连接网页支付通道、RevenueCat、Apple App Store 或 Google Play 后即可自动记录佣金。",
+        skipWarning: "还没有连接任何收款通道，因此不会记录佣金。可以之后在后台“集成”页完成。",
       },
       stripe: {
         title: "连接 Stripe",
@@ -4873,10 +4958,12 @@ export const zh: DeepStrings<Messages> = {
         },
       },
       install: {
-        title: "安装并验证追踪代码",
+        title: "2. 安装并验证追踪代码",
+        skipWarning:
+          "追踪还没有验证。推广者可以分享链接，但上面两项检查都通过之前，成交不会算给他们。",
         advancedLinks: "可选：兼容旧链接的参数、自定义短链",
         description:
-          "按你的平台安装客户端追踪：Web 站点安装追踪脚本并把点击传给收银台；iOS / Android App 使用 @betterrewards/expo 透传点击归因。",
+          "它告诉 betterrewards 每位客户是哪位推广者带来的。没有它，付款能收到，但不会算给任何人。",
         tabWeb: "Web",
         tabMobile: "移动端（iOS / Android）",
         mobileIntro:
@@ -4907,10 +4994,12 @@ export const zh: DeepStrings<Messages> = {
       launch: {
         title: "开始招募推广者",
         liveTitle: "已上线",
+        testTitle: "已跑通，但还在测试模式",
         description: "分享你的公开加入链接，或直接邮件邀请你认识的创作者。",
         readinessTitle: "推广者现在能通过链接赚钱吗？",
         readiness: {
           billing: "已连接支付通道（{providers}）",
+          live: "正在接收真实付款（不是测试付款）",
           billingMissing: "至少连接一个支付通道（网页、iOS 或 Android）",
           mobileEvents: "已收到商店发来的事件",
           mobileAttribution: "一笔测试购买带上了推荐码",
@@ -4920,6 +5009,8 @@ export const zh: DeepStrings<Messages> = {
         },
         fix: "去完成",
         allReady: "全部连通了。推广者的链接带来的成交会产生佣金。",
+        testReady:
+          "测试付款已能归到对应的推广者。用支付通道的正式密钥重新连接之前，不会记录真实成交。",
         notReady:
           "推广者现在就可以加入并分享链接，但上面几项全部完成之前，不会记录任何佣金。后台首页会一直提醒你。",
         payoutChannelsLabel: "打款通道",

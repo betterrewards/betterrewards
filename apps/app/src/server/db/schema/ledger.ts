@@ -45,6 +45,11 @@ export const commissionEntries = pgTable(
     /** Revenue the earning was computed from (earnings only), minor units. */
     commissionableRevenue: integer("commissionable_revenue"),
     sourceEventId: text("source_event_id"),
+    /**
+     * The payment was made in the provider's test or sandbox mode. Shown as a test everywhere and
+     * left out of the daily report; a reversal takes it from its earning.
+     */
+    test: boolean("test").notNull().default(false),
     approvedAt: timestamptz("approved_at"),
     paidAt: timestamptz("paid_at"),
     voidedAt: timestamptz("voided_at"),

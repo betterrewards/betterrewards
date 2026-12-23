@@ -36,6 +36,7 @@ describe("daily report revenue", () => {
     amount: number;
     revenue: number;
     at: Date;
+    test?: boolean;
   }) {
     await db.insert(commissionEntries).values({
       id: input.id,
@@ -43,6 +44,7 @@ describe("daily report revenue", () => {
       referralId: input.referralId,
       programId,
       kind: "earning",
+      test: input.test ?? false,
       amount: input.amount,
       commissionableRevenue: input.revenue,
       currency: input.currency,
@@ -146,6 +148,21 @@ describe("daily report revenue", () => {
       revenue: 9_000,
       at: day(14),
     });
+    // A purchase in the provider's test mode, voided again: neither is part of any day.
+    const rT = await referral("ref_rev_t", "cus_rev_t");
+    await earning({
+      id: "ce_rev_t",
+      referralId: rT,
+      currency: "usd",
+      amount: 7_000,
+      revenue: 70_000,
+      at: day(15),
+      test: true,
+    });
+    await db
+      .update(commissionEntries)
+      .set({ state: "void", voidedAt: day(16), voidReason: "manual" })
+      .where(eq(commissionEntries.id, "ce_rev_t"));
   });
 
   afterAll(async () => {

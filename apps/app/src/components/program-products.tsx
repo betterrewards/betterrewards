@@ -240,6 +240,8 @@ export function ProgramProductsField(props: {
   webCatalog: WebCatalogProduct[];
   storeCatalog: StoreCatalogProduct[];
   stores: Record<StoreProvider, boolean>;
+  /** Say what connecting a store would add. Only of use to a product sold in one. */
+  storeNotes?: boolean;
   eligible: string[];
   onEligible: (ids: string[]) => void;
   /** A Stripe coupon pins the Stripe products. */
@@ -252,6 +254,9 @@ export function ProgramProductsField(props: {
   const locale = useLocale();
   const { run, pending } = useAction();
   const selected = new Map(props.selection.map((row) => [row.id, row]));
+  const storeNotes =
+    props.storeNotes ??
+    (props.webCatalog.length === 0 || props.stores.app_store || props.stores.google_play);
 
   const price = (minor: number | null, currency: string | null) =>
     minor !== null && currency ? formatMoney(minor, currency, locale) : null;
@@ -404,8 +409,8 @@ export function ProgramProductsField(props: {
         {props.webCatalog.length === 0 ? <p>{t("allProducts")}</p> : null}
         {props.eligible.length > 0 ? <p>{t("stripeWholeProduct")}</p> : null}
         {anyAppleChosen ? <p>{t("referralProductHint")}</p> : null}
-        {!props.stores.app_store ? <p>{t("appleNotConnected")}</p> : null}
-        {!props.stores.google_play ? <p>{t("googleNotConnected")}</p> : null}
+        {storeNotes && !props.stores.app_store ? <p>{t("appleNotConnected")}</p> : null}
+        {storeNotes && !props.stores.google_play ? <p>{t("googleNotConnected")}</p> : null}
         {props.stores.app_store || props.stores.google_play ? (
           props.storeCatalog.length === 0 ? (
             <p>{t("noStoreProducts")}</p>
