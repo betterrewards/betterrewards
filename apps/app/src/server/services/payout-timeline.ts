@@ -21,6 +21,24 @@ export type UpcomingPayout = {
   minimum: number;
 };
 
+/** What can go into the next payout, per currency: approved, less what a payout already holds. */
+export function payableByCurrency(
+  balances: readonly { currency: string; approved: number }[],
+  payouts: readonly { currency: string; amount: number; status: string }[],
+): Record<string, number> {
+  const processing = new Map<string, number>();
+  for (const payout of payouts) {
+    if (payout.status !== "pending" && payout.status !== "submitted") continue;
+    processing.set(payout.currency, (processing.get(payout.currency) ?? 0) + payout.amount);
+  }
+  return Object.fromEntries(
+    balances.map((balance) => [
+      balance.currency,
+      Math.max(0, balance.approved - (processing.get(balance.currency) ?? 0)),
+    ]),
+  );
+}
+
 export async function upcomingPayout(
   db: Database,
   input: {

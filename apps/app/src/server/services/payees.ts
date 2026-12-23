@@ -240,7 +240,11 @@ export async function savePayeeDetails(
   authSecret: string,
   userId: string,
   input: z.infer<typeof payeeInputSchema>,
-  options?: { allowedMethods?: readonly PayeeMethod[] },
+  options?: {
+    allowedMethods?: readonly PayeeMethod[];
+    /** The Admin API token that saved them for the partner. */
+    apiToken?: string;
+  },
 ): Promise<void> {
   if (options?.allowedMethods && !options.allowedMethods.includes(input.method)) {
     throw new ServiceError(
@@ -286,6 +290,9 @@ export async function savePayeeDetails(
     actorUserId: userId,
     subjectType: "user",
     subjectId: userId,
-    data: { method: input.method },
+    data: {
+      method: input.method,
+      ...(options?.apiToken ? { apiToken: options.apiToken } : {}),
+    },
   });
 }

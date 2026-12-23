@@ -23,6 +23,9 @@ import { deleteRiskFlagsForAccount } from "./risk";
 
 // What a partner can do with their own account: rename, leave a program, export, delete.
 
+/** The address a deleted account's memberships keep, so the ledger points at no person. */
+export const DELETED_EMAIL_DOMAIN = "@deleted.invalid";
+
 async function turnOffCodes(
   db: Database,
   promotions: PromotionCodeIssuer | null,
@@ -216,7 +219,7 @@ export async function deleteAccount(
         .set({
           userId: null,
           name: "Deleted partner",
-          email: `deleted-${partner.id}@deleted.invalid`,
+          email: `deleted-${partner.id}${DELETED_EMAIL_DOMAIN}`,
           status: "rejected",
           statusReason: null,
           applicationNote: null,

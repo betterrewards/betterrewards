@@ -20,6 +20,12 @@ const booleanString = z
   .optional()
   .transform((value) => (value === "" || value === undefined ? undefined : value === "true"));
 
+/** Plain text a hosting provider writes: at most 300 characters, empty counts as unset. */
+const shortText = z
+  .string()
+  .optional()
+  .transform((value) => value?.trim().slice(0, 300) || undefined);
+
 const hostname = z
   .string()
   .trim()
@@ -119,6 +125,14 @@ export const envSchema = z
      * your own network, a local test setup). Default false: public https only.
      */
     ALLOW_PRIVATE_WEBHOOK_URLS: booleanString,
+    /**
+     * A partner console that replaces the built-in portal: /portal redirects there, with the
+     * instance and the page in the query. It reads this instance through the Admin API.
+     */
+    PARTNER_PORTAL_URL: z
+      .url()
+      .optional()
+      .or(z.literal("").transform(() => undefined)),
     /** A directory of other partner programs, linked from the partner portal. */
     PORTAL_DISCOVER_URL: z
       .url()
@@ -174,17 +188,16 @@ export const envSchema = z
       .optional()
       .or(z.literal("").transform(() => undefined)),
     /**
+     * Optional plain-text line about the current plan and its usage, shown with HOSTING_MANAGE_URL
+     * on the Settings page. At most 300 characters; staff only.
+     */
+    HOSTING_PLAN: shortText,
+    /**
      * Optional plain-text notice shown as a banner on every admin page (for example when a plan's
      * usage limit is exceeded). At most 300 characters; hosting providers write it, self-hosted
      * instances normally do not.
      */
-    HOSTING_NOTICE: z
-      .string()
-      .optional()
-      .transform((value) => {
-        const text = value?.trim().slice(0, 300);
-        return text ? text : undefined;
-      }),
+    HOSTING_NOTICE: shortText,
     /**
      * How background jobs run in Docker/Node: "worker" (default: a separate `worker` container
      * polls pg-boss) or "inline" (no worker container: requests work off queued jobs right after

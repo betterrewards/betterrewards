@@ -80,7 +80,16 @@ import { Route as ApiWebhooksBillingProviderRouteImport } from './routes/api/web
 import { Route as ApiWebhooksPayoutsProviderRouteImport } from './routes/api/webhooks/payouts/$provider'
 import { Route as ApiAdminPayoutBatchesBatchIdCsvRouteImport } from './routes/api/admin/payout-batches/$batchId/csv'
 import { Route as ApiAdminPayoutBatchesBatchIdPaypalRouteImport } from './routes/api/admin/payout-batches/$batchId/paypal'
+import { Route as ApiV1PartnersPartnerIdIndexRouteImport } from './routes/api/v1/partners/$partnerId/index'
+import { Route as ApiV1PartnersPartnerIdAccountRouteImport } from './routes/api/v1/partners/$partnerId/account'
+import { Route as ApiV1PartnersPartnerIdAnalyticsRouteImport } from './routes/api/v1/partners/$partnerId/analytics'
+import { Route as ApiV1PartnersPartnerIdCommissionsRouteImport } from './routes/api/v1/partners/$partnerId/commissions'
+import { Route as ApiV1PartnersPartnerIdLeaveRouteImport } from './routes/api/v1/partners/$partnerId/leave'
+import { Route as ApiV1PartnersPartnerIdPayeeRouteImport } from './routes/api/v1/partners/$partnerId/payee'
+import { Route as ApiV1PartnersPartnerIdPayoutsRouteImport } from './routes/api/v1/partners/$partnerId/payouts'
 import { Route as ApiV1PartnersPartnerIdSummaryRouteImport } from './routes/api/v1/partners/$partnerId/summary'
+import { Route as ApiV1PartnersPartnerIdMaterialsIndexRouteImport } from './routes/api/v1/partners/$partnerId/materials/index'
+import { Route as ApiV1PartnersPartnerIdMaterialsMaterialIdImageRouteImport } from './routes/api/v1/partners/$partnerId/materials/$materialId/image'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -444,10 +453,64 @@ const ApiAdminPayoutBatchesBatchIdPaypalRoute =
     path: '/api/admin/payout-batches/$batchId/paypal',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1PartnersPartnerIdIndexRoute =
+  ApiV1PartnersPartnerIdIndexRouteImport.update({
+    id: '/api/v1/partners/$partnerId/',
+    path: '/api/v1/partners/$partnerId/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1PartnersPartnerIdAccountRoute =
+  ApiV1PartnersPartnerIdAccountRouteImport.update({
+    id: '/api/v1/partners/$partnerId/account',
+    path: '/api/v1/partners/$partnerId/account',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1PartnersPartnerIdAnalyticsRoute =
+  ApiV1PartnersPartnerIdAnalyticsRouteImport.update({
+    id: '/api/v1/partners/$partnerId/analytics',
+    path: '/api/v1/partners/$partnerId/analytics',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1PartnersPartnerIdCommissionsRoute =
+  ApiV1PartnersPartnerIdCommissionsRouteImport.update({
+    id: '/api/v1/partners/$partnerId/commissions',
+    path: '/api/v1/partners/$partnerId/commissions',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1PartnersPartnerIdLeaveRoute =
+  ApiV1PartnersPartnerIdLeaveRouteImport.update({
+    id: '/api/v1/partners/$partnerId/leave',
+    path: '/api/v1/partners/$partnerId/leave',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1PartnersPartnerIdPayeeRoute =
+  ApiV1PartnersPartnerIdPayeeRouteImport.update({
+    id: '/api/v1/partners/$partnerId/payee',
+    path: '/api/v1/partners/$partnerId/payee',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1PartnersPartnerIdPayoutsRoute =
+  ApiV1PartnersPartnerIdPayoutsRouteImport.update({
+    id: '/api/v1/partners/$partnerId/payouts',
+    path: '/api/v1/partners/$partnerId/payouts',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1PartnersPartnerIdSummaryRoute =
   ApiV1PartnersPartnerIdSummaryRouteImport.update({
     id: '/api/v1/partners/$partnerId/summary',
     path: '/api/v1/partners/$partnerId/summary',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1PartnersPartnerIdMaterialsIndexRoute =
+  ApiV1PartnersPartnerIdMaterialsIndexRouteImport.update({
+    id: '/api/v1/partners/$partnerId/materials/',
+    path: '/api/v1/partners/$partnerId/materials/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1PartnersPartnerIdMaterialsMaterialIdImageRoute =
+  ApiV1PartnersPartnerIdMaterialsMaterialIdImageRouteImport.update({
+    id: '/api/v1/partners/$partnerId/materials/$materialId/image',
+    path: '/api/v1/partners/$partnerId/materials/$materialId/image',
     getParentRoute: () => rootRouteImport,
   } as any)
 
@@ -523,7 +586,16 @@ export interface FileRoutesByFullPath {
   '/api/v1/webhook-endpoints/': typeof ApiV1WebhookEndpointsIndexRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
+  '/api/v1/partners/$partnerId/account': typeof ApiV1PartnersPartnerIdAccountRoute
+  '/api/v1/partners/$partnerId/analytics': typeof ApiV1PartnersPartnerIdAnalyticsRoute
+  '/api/v1/partners/$partnerId/commissions': typeof ApiV1PartnersPartnerIdCommissionsRoute
+  '/api/v1/partners/$partnerId/leave': typeof ApiV1PartnersPartnerIdLeaveRoute
+  '/api/v1/partners/$partnerId/payee': typeof ApiV1PartnersPartnerIdPayeeRoute
+  '/api/v1/partners/$partnerId/payouts': typeof ApiV1PartnersPartnerIdPayoutsRoute
   '/api/v1/partners/$partnerId/summary': typeof ApiV1PartnersPartnerIdSummaryRoute
+  '/api/v1/partners/$partnerId/': typeof ApiV1PartnersPartnerIdIndexRoute
+  '/api/v1/partners/$partnerId/materials/': typeof ApiV1PartnersPartnerIdMaterialsIndexRoute
+  '/api/v1/partners/$partnerId/materials/$materialId/image': typeof ApiV1PartnersPartnerIdMaterialsMaterialIdImageRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -595,7 +667,16 @@ export interface FileRoutesByTo {
   '/api/v1/webhook-endpoints': typeof ApiV1WebhookEndpointsIndexRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
+  '/api/v1/partners/$partnerId/account': typeof ApiV1PartnersPartnerIdAccountRoute
+  '/api/v1/partners/$partnerId/analytics': typeof ApiV1PartnersPartnerIdAnalyticsRoute
+  '/api/v1/partners/$partnerId/commissions': typeof ApiV1PartnersPartnerIdCommissionsRoute
+  '/api/v1/partners/$partnerId/leave': typeof ApiV1PartnersPartnerIdLeaveRoute
+  '/api/v1/partners/$partnerId/payee': typeof ApiV1PartnersPartnerIdPayeeRoute
+  '/api/v1/partners/$partnerId/payouts': typeof ApiV1PartnersPartnerIdPayoutsRoute
   '/api/v1/partners/$partnerId/summary': typeof ApiV1PartnersPartnerIdSummaryRoute
+  '/api/v1/partners/$partnerId': typeof ApiV1PartnersPartnerIdIndexRoute
+  '/api/v1/partners/$partnerId/materials': typeof ApiV1PartnersPartnerIdMaterialsIndexRoute
+  '/api/v1/partners/$partnerId/materials/$materialId/image': typeof ApiV1PartnersPartnerIdMaterialsMaterialIdImageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -670,7 +751,16 @@ export interface FileRoutesById {
   '/api/v1/webhook-endpoints/': typeof ApiV1WebhookEndpointsIndexRoute
   '/api/admin/payout-batches/$batchId/csv': typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   '/api/admin/payout-batches/$batchId/paypal': typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
+  '/api/v1/partners/$partnerId/account': typeof ApiV1PartnersPartnerIdAccountRoute
+  '/api/v1/partners/$partnerId/analytics': typeof ApiV1PartnersPartnerIdAnalyticsRoute
+  '/api/v1/partners/$partnerId/commissions': typeof ApiV1PartnersPartnerIdCommissionsRoute
+  '/api/v1/partners/$partnerId/leave': typeof ApiV1PartnersPartnerIdLeaveRoute
+  '/api/v1/partners/$partnerId/payee': typeof ApiV1PartnersPartnerIdPayeeRoute
+  '/api/v1/partners/$partnerId/payouts': typeof ApiV1PartnersPartnerIdPayoutsRoute
   '/api/v1/partners/$partnerId/summary': typeof ApiV1PartnersPartnerIdSummaryRoute
+  '/api/v1/partners/$partnerId/': typeof ApiV1PartnersPartnerIdIndexRoute
+  '/api/v1/partners/$partnerId/materials/': typeof ApiV1PartnersPartnerIdMaterialsIndexRoute
+  '/api/v1/partners/$partnerId/materials/$materialId/image': typeof ApiV1PartnersPartnerIdMaterialsMaterialIdImageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -746,7 +836,16 @@ export interface FileRouteTypes {
     | '/api/v1/webhook-endpoints/'
     | '/api/admin/payout-batches/$batchId/csv'
     | '/api/admin/payout-batches/$batchId/paypal'
+    | '/api/v1/partners/$partnerId/account'
+    | '/api/v1/partners/$partnerId/analytics'
+    | '/api/v1/partners/$partnerId/commissions'
+    | '/api/v1/partners/$partnerId/leave'
+    | '/api/v1/partners/$partnerId/payee'
+    | '/api/v1/partners/$partnerId/payouts'
     | '/api/v1/partners/$partnerId/summary'
+    | '/api/v1/partners/$partnerId/'
+    | '/api/v1/partners/$partnerId/materials/'
+    | '/api/v1/partners/$partnerId/materials/$materialId/image'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -818,7 +917,16 @@ export interface FileRouteTypes {
     | '/api/v1/webhook-endpoints'
     | '/api/admin/payout-batches/$batchId/csv'
     | '/api/admin/payout-batches/$batchId/paypal'
+    | '/api/v1/partners/$partnerId/account'
+    | '/api/v1/partners/$partnerId/analytics'
+    | '/api/v1/partners/$partnerId/commissions'
+    | '/api/v1/partners/$partnerId/leave'
+    | '/api/v1/partners/$partnerId/payee'
+    | '/api/v1/partners/$partnerId/payouts'
     | '/api/v1/partners/$partnerId/summary'
+    | '/api/v1/partners/$partnerId'
+    | '/api/v1/partners/$partnerId/materials'
+    | '/api/v1/partners/$partnerId/materials/$materialId/image'
   id:
     | '__root__'
     | '/'
@@ -892,7 +1000,16 @@ export interface FileRouteTypes {
     | '/api/v1/webhook-endpoints/'
     | '/api/admin/payout-batches/$batchId/csv'
     | '/api/admin/payout-batches/$batchId/paypal'
+    | '/api/v1/partners/$partnerId/account'
+    | '/api/v1/partners/$partnerId/analytics'
+    | '/api/v1/partners/$partnerId/commissions'
+    | '/api/v1/partners/$partnerId/leave'
+    | '/api/v1/partners/$partnerId/payee'
+    | '/api/v1/partners/$partnerId/payouts'
     | '/api/v1/partners/$partnerId/summary'
+    | '/api/v1/partners/$partnerId/'
+    | '/api/v1/partners/$partnerId/materials/'
+    | '/api/v1/partners/$partnerId/materials/$materialId/image'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -934,7 +1051,16 @@ export interface RootRouteChildren {
   ApiV1WebhookEndpointsIndexRoute: typeof ApiV1WebhookEndpointsIndexRoute
   ApiAdminPayoutBatchesBatchIdCsvRoute: typeof ApiAdminPayoutBatchesBatchIdCsvRoute
   ApiAdminPayoutBatchesBatchIdPaypalRoute: typeof ApiAdminPayoutBatchesBatchIdPaypalRoute
+  ApiV1PartnersPartnerIdAccountRoute: typeof ApiV1PartnersPartnerIdAccountRoute
+  ApiV1PartnersPartnerIdAnalyticsRoute: typeof ApiV1PartnersPartnerIdAnalyticsRoute
+  ApiV1PartnersPartnerIdCommissionsRoute: typeof ApiV1PartnersPartnerIdCommissionsRoute
+  ApiV1PartnersPartnerIdLeaveRoute: typeof ApiV1PartnersPartnerIdLeaveRoute
+  ApiV1PartnersPartnerIdPayeeRoute: typeof ApiV1PartnersPartnerIdPayeeRoute
+  ApiV1PartnersPartnerIdPayoutsRoute: typeof ApiV1PartnersPartnerIdPayoutsRoute
   ApiV1PartnersPartnerIdSummaryRoute: typeof ApiV1PartnersPartnerIdSummaryRoute
+  ApiV1PartnersPartnerIdIndexRoute: typeof ApiV1PartnersPartnerIdIndexRoute
+  ApiV1PartnersPartnerIdMaterialsIndexRoute: typeof ApiV1PartnersPartnerIdMaterialsIndexRoute
+  ApiV1PartnersPartnerIdMaterialsMaterialIdImageRoute: typeof ApiV1PartnersPartnerIdMaterialsMaterialIdImageRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1436,11 +1562,74 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminPayoutBatchesBatchIdPaypalRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/partners/$partnerId/': {
+      id: '/api/v1/partners/$partnerId/'
+      path: '/api/v1/partners/$partnerId'
+      fullPath: '/api/v1/partners/$partnerId/'
+      preLoaderRoute: typeof ApiV1PartnersPartnerIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/partners/$partnerId/account': {
+      id: '/api/v1/partners/$partnerId/account'
+      path: '/api/v1/partners/$partnerId/account'
+      fullPath: '/api/v1/partners/$partnerId/account'
+      preLoaderRoute: typeof ApiV1PartnersPartnerIdAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/partners/$partnerId/analytics': {
+      id: '/api/v1/partners/$partnerId/analytics'
+      path: '/api/v1/partners/$partnerId/analytics'
+      fullPath: '/api/v1/partners/$partnerId/analytics'
+      preLoaderRoute: typeof ApiV1PartnersPartnerIdAnalyticsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/partners/$partnerId/commissions': {
+      id: '/api/v1/partners/$partnerId/commissions'
+      path: '/api/v1/partners/$partnerId/commissions'
+      fullPath: '/api/v1/partners/$partnerId/commissions'
+      preLoaderRoute: typeof ApiV1PartnersPartnerIdCommissionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/partners/$partnerId/leave': {
+      id: '/api/v1/partners/$partnerId/leave'
+      path: '/api/v1/partners/$partnerId/leave'
+      fullPath: '/api/v1/partners/$partnerId/leave'
+      preLoaderRoute: typeof ApiV1PartnersPartnerIdLeaveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/partners/$partnerId/payee': {
+      id: '/api/v1/partners/$partnerId/payee'
+      path: '/api/v1/partners/$partnerId/payee'
+      fullPath: '/api/v1/partners/$partnerId/payee'
+      preLoaderRoute: typeof ApiV1PartnersPartnerIdPayeeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/partners/$partnerId/payouts': {
+      id: '/api/v1/partners/$partnerId/payouts'
+      path: '/api/v1/partners/$partnerId/payouts'
+      fullPath: '/api/v1/partners/$partnerId/payouts'
+      preLoaderRoute: typeof ApiV1PartnersPartnerIdPayoutsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/partners/$partnerId/summary': {
       id: '/api/v1/partners/$partnerId/summary'
       path: '/api/v1/partners/$partnerId/summary'
       fullPath: '/api/v1/partners/$partnerId/summary'
       preLoaderRoute: typeof ApiV1PartnersPartnerIdSummaryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/partners/$partnerId/materials/': {
+      id: '/api/v1/partners/$partnerId/materials/'
+      path: '/api/v1/partners/$partnerId/materials'
+      fullPath: '/api/v1/partners/$partnerId/materials/'
+      preLoaderRoute: typeof ApiV1PartnersPartnerIdMaterialsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/partners/$partnerId/materials/$materialId/image': {
+      id: '/api/v1/partners/$partnerId/materials/$materialId/image'
+      path: '/api/v1/partners/$partnerId/materials/$materialId/image'
+      fullPath: '/api/v1/partners/$partnerId/materials/$materialId/image'
+      preLoaderRoute: typeof ApiV1PartnersPartnerIdMaterialsMaterialIdImageRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -1572,7 +1761,19 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminPayoutBatchesBatchIdCsvRoute: ApiAdminPayoutBatchesBatchIdCsvRoute,
   ApiAdminPayoutBatchesBatchIdPaypalRoute:
     ApiAdminPayoutBatchesBatchIdPaypalRoute,
+  ApiV1PartnersPartnerIdAccountRoute: ApiV1PartnersPartnerIdAccountRoute,
+  ApiV1PartnersPartnerIdAnalyticsRoute: ApiV1PartnersPartnerIdAnalyticsRoute,
+  ApiV1PartnersPartnerIdCommissionsRoute:
+    ApiV1PartnersPartnerIdCommissionsRoute,
+  ApiV1PartnersPartnerIdLeaveRoute: ApiV1PartnersPartnerIdLeaveRoute,
+  ApiV1PartnersPartnerIdPayeeRoute: ApiV1PartnersPartnerIdPayeeRoute,
+  ApiV1PartnersPartnerIdPayoutsRoute: ApiV1PartnersPartnerIdPayoutsRoute,
   ApiV1PartnersPartnerIdSummaryRoute: ApiV1PartnersPartnerIdSummaryRoute,
+  ApiV1PartnersPartnerIdIndexRoute: ApiV1PartnersPartnerIdIndexRoute,
+  ApiV1PartnersPartnerIdMaterialsIndexRoute:
+    ApiV1PartnersPartnerIdMaterialsIndexRoute,
+  ApiV1PartnersPartnerIdMaterialsMaterialIdImageRoute:
+    ApiV1PartnersPartnerIdMaterialsMaterialIdImageRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

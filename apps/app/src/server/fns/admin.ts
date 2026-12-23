@@ -1340,7 +1340,13 @@ export const revokeApiTokenFn = createServerFn({ method: "POST" })
 
 export const getSettingsFn = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
-  return { ...(await getSettings(getContext().db)), viewerRole: viewer.role };
+  const { db, env } = getContext();
+  return {
+    ...(await getSettings(db)),
+    viewerRole: viewer.role,
+    // Not with the other hosting hints (getHostingEnv): those are readable without signing in.
+    hostingPlan: env.HOSTING_PLAN ?? null,
+  };
 });
 
 export const updateSettingsFn = createServerFn({ method: "POST" })
