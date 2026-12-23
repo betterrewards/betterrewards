@@ -10,6 +10,7 @@ import { balances } from "../services/ledger";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
 import { promotionCodeIssuer, sellsInApp } from "../billing/connectors";
 import { getContext } from "../context";
+import { oidcLabel } from "../env";
 import { programs, settings } from "../db/schema/index";
 import { deleteAccount, leaveProgram, renamePartner } from "../services/account";
 import { partnerAgreement } from "../services/branding";
@@ -411,6 +412,8 @@ export const getJoinPage = createServerFn({ method: "GET" })
       platforms: capabilities.platforms,
       defaultEstimatePrice,
       googleEnabled: Boolean(ctx.env.GOOGLE_CLIENT_ID && ctx.env.GOOGLE_CLIENT_SECRET),
+      /** The OIDC provider's name, when it is the only way to sign in. */
+      onlyOidc: ctx.env.OIDC_ONLY ? oidcLabel(ctx.env) : null,
       terms: agreement?.text ?? null,
       /** Where approved partners go, when it is not this app's own portal. */
       portalHost: ctx.env.PARTNER_PORTAL_URL ? new URL(ctx.env.PARTNER_PORTAL_URL).host : null,

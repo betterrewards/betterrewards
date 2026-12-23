@@ -33,6 +33,7 @@ describe("OIDC sign-in", () => {
   let idp: TestOidcProvider;
   let auth: Auth;
   let staffAuth: Auth;
+  let onlyAuth: Auth;
   let programId = "";
 
   beforeAll(async () => {
@@ -55,7 +56,7 @@ describe("OIDC sign-in", () => {
     // Created for someone who never proved the address to this instance.
     await seedUser(db, { id: "usr_unproven", email: "unproven@example.com", role: "partner" });
     programId = await createProgramForTest(db);
-    const env = (allowStaff: boolean) =>
+    const env = (allowStaff: boolean, only = false) =>
       parseEnv({
         APP_URL,
         DATABASE_URL: db.$client.options.connectionString ?? "",
@@ -67,10 +68,14 @@ describe("OIDC sign-in", () => {
         OIDC_CLIENT_SECRET: idp.clientSecret,
         OIDC_LABEL: "Example Directory",
         OIDC_ALLOW_STAFF: allowStaff ? "true" : "false",
+        OIDC_ONLY: only ? "true" : "false",
+        GOOGLE_CLIENT_ID: "google",
+        GOOGLE_CLIENT_SECRET: "google-secret",
       });
     const mailer = { send: async () => undefined };
     auth = createAuth({ db, env: env(false), mailer });
     staffAuth = createAuth({ db, env: env(true), mailer });
+    onlyAuth = createAuth({ db, env: env(true, true), mailer });
   });
 
   afterAll(async () => {
@@ -79,6 +84,22 @@ describe("OIDC sign-in", () => {
   });
 
   let browsers = 0;
+
+  /** One request to the sign-in API, each from its own address. */
+  const post = (via: Auth, path: string, body: object) => {
+    browsers += 1;
+    return via.handler(
+      new Request(`${APP_URL}/api/auth/${path}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: APP_URL,
+          [CLIENT_IP_HEADER]: `198.51.100.${browsers}`,
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+  };
 
   /** The browser's round trip: start at the app, sign in at the provider, back to the app. */
   async function signIn(as: OidcUser, via: Auth = auth) {
@@ -193,6 +214,28 @@ describe("OIDC sign-in", () => {
       staffAuth,
     );
     expect(trusted.session).toBe(true);
+  });
+
+  it("is the only way in with OIDC_ONLY", async () => {
+    const link = { email: "partner@example.com", callbackURL: "/portal" };
+    expect((await post(staffAuth, "sign-in/magic-link", link)).status).toBe(200);
+    expect((await post(onlyAuth, "sign-in/magic-link", link)).status).toBe(403);
+    const google = { provider: "google", callbackURL: "/portal" };
+    expect((await post(staffAuth, "sign-in/social", google)).status).toBe(200);
+    expect((await post(onlyAuth, "sign-in/social", google)).status).toBe(404);
+
+    // An admin the owner added by email has never proven the address here; the provider does.
+    await seedUser(db, { id: "usr_invited", email: "invited@example.com", role: "admin" });
+    const invited = { sub: "sub-invited", email: "invited@example.com" };
+    expect((await signIn({ ...invited, email_verified: false }, onlyAuth)).session).toBe(false);
+    expect((await signIn({ ...invited, email_verified: true }, onlyAuth)).session).toBe(true);
+
+    // An account is never made for an address the provider did not verify.
+    const stranger = { sub: "sub-stranger", email: "stranger@example.com", email_verified: false };
+    const refused = await signIn(stranger, onlyAuth);
+    expect(refused.session).toBe(false);
+    expect(refused.location).toMatch(/\/login\?error=sso/);
+    expect(await db.$count(users, eq(users.email, "stranger@example.com"))).toBe(0);
   });
 
   it("leaves the other sign-in methods alone", async () => {

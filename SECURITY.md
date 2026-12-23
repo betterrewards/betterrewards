@@ -81,7 +81,8 @@ forward) and refuse deletes and truncation. Every transition is logged in the ap
   counts, and daily aggregates; never customer PII, billing ids or partner payout details. Tokens
   are stored as SHA-256 hashes and shown once. Details: [docs/guides/admin-api.md](docs/guides/admin-api.md).
 - An `OIDC_*` sign-in provider opens partner sessions only, unless `OIDC_ALLOW_STAFF=true`, and
-  links to an existing account only by an email it reports as verified.
+  links to an existing account only by an email it reports as verified. With `OIDC_ONLY=true` it is
+  the only way in, and whoever runs it decides who can sign in, as the owner too.
 
 ## Hardening checklist
 

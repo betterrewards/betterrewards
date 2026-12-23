@@ -1,12 +1,18 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { ArrowRight, CheckCircle2, ChevronLeft, KeyRound, Link2, RotateCw } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowRight, CheckCircle2, ChevronLeft, Link2, LoaderCircle, RotateCw } from "lucide-react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 import { BrandMark, useBrand } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
 import { LoginPreview } from "~/components/login-preview";
-import { BetterRewardsMark, BetterRewardsWordmark } from "~/components/better-rewards-logo";
+import {
+  isBetterRewardsOidc,
+  OidcButton,
+  oidcDisplayName,
+  OidcMessage,
+  startOidcSignIn,
+} from "~/components/oidc-sign-in";
 import { PoweredByFooter } from "~/components/powered-by";
 import { ButtonSpinner, useHydrated } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
@@ -30,6 +36,8 @@ export const Route = createFileRoute("/login")({
     email: z.email().optional().catch(undefined),
     /** Starts the OIDC sign-in at once, for a link from the provider's own site. */
     provider: z.literal("oidc").optional().catch(undefined),
+    /** Just signed out: with a single way in, going there at once would sign them back in. */
+    signedOut: z.boolean().optional().catch(undefined),
   }),
   beforeLoad: async ({ search }) => {
     const viewer = await getViewer();
@@ -62,21 +70,6 @@ function rememberMethod(method: "google" | "oidc" | "email") {
   }
 }
 
-const BETTER_REWARDS_OIDC = /^better\s*rewards(\.network)?$/i;
-
-function isBetterRewardsOidc(label: string): boolean {
-  return BETTER_REWARDS_OIDC.test(label.trim());
-}
-
-function startOidcSignIn(callbackURL: string) {
-  rememberMethod("oidc");
-  void authClient.signIn.social({
-    provider: "oidc",
-    callbackURL,
-    errorCallbackURL: "/login?error=sso",
-  });
-}
-
 function GoogleMark() {
   return (
     <svg viewBox="0 0 48 48" className="size-5 flex-none" aria-hidden="true">
@@ -105,7 +98,7 @@ function LoginPage() {
   const options = Route.useLoaderData();
   // Nobody owns this instance yet: whoever reads this page is setting it up, not a partner.
   const setup = options.owner !== "present";
-  const { next, email: suggestedEmail, provider } = Route.useSearch();
+  const { next, email: suggestedEmail, provider, signedOut } = Route.useSearch();
   // An application to a program may start on this page too, even when only the team works here.
   const team = options.teamOnly && !/^\/(join|portal)\b/.test(next ?? "");
   const brand = useBrand();
@@ -121,20 +114,42 @@ function LoginPage() {
   // Back from an expired or already used sign-in link (better-auth adds ?error=…): say so,
   // instead of showing the same form again as if nothing happened.
   const linkError = useSyncExternalStore(noLinkSubscription, readLinkError, () => null);
+  const oidcLabel = options.oidc;
+  const ssoError =
+    options.oidcOnly && oidcLabel
+      ? t("ssoOnlyFailed", { provider: oidcDisplayName(oidcLabel) })
+      : t("ssoFailed");
   const shownError =
     error ??
-    (linkError && state === "idle" ? (linkError === "sso" ? t("ssoFailed") : LINK_ERROR) : null);
+    (linkError && state === "idle"
+      ? linkError === "sso" || options.oidcOnly
+        ? ssoError
+        : LINK_ERROR
+      : null);
   // Only same-app relative paths; blocks "//host", "/\host", and control characters.
   const callbackURL = safeNextPath(next);
-  const oidcLabel = options.oidc;
-  const oidcIsBetterRewards = oidcLabel !== null && isBetterRewardsOidc(oidcLabel);
-  const oidcDisplayName = oidcIsBetterRewards ? "Better Rewards" : oidcLabel;
-  const autoOidc = provider === "oidc" && oidcLabel !== null && linkError === null;
+  const oidcFirst = oidcLabel !== null && (options.oidcOnly || isBetterRewardsOidc(oidcLabel));
+  const autoOidc =
+    oidcLabel !== null &&
+    linkError === null &&
+    (provider === "oidc" || (options.oidcOnly && !signedOut));
+
+  const signInWithOidc = useCallback(() => {
+    rememberMethod("oidc");
+    startOidcSignIn(callbackURL);
+  }, [callbackURL]);
 
   useEffect(() => {
-    // A link that asks for the OIDC provider goes there once the page can run it.
-    if (autoOidc && hydrated) startOidcSignIn(callbackURL);
-  }, [autoOidc, hydrated, callbackURL]);
+    if (!autoOidc || !hydrated) return undefined;
+    // Goes to the OIDC provider once the page can run it.
+    signInWithOidc();
+    // Back from there, the browser may show this page as it was left: on its way out.
+    const again = (event: PageTransitionEvent) => {
+      if (event.persisted) signInWithOidc();
+    };
+    window.addEventListener("pageshow", again);
+    return () => window.removeEventListener("pageshow", again);
+  }, [autoOidc, hydrated, signInWithOidc]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return undefined;
@@ -162,6 +177,20 @@ function LoginPage() {
         setError(errorMessage(cause));
         setState("idle");
       });
+  }
+
+  if (options.oidcOnly && autoOidc) {
+    // Nothing to choose here, so no sign-in page of our own on the way.
+    return (
+      <main className="force-light flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
+        <p role="status" className="m-0 inline-flex items-center gap-3 text-sm">
+          <LoaderCircle className="size-4 animate-spin text-muted-foreground" aria-hidden />
+          <span>
+            <OidcMessage label={oidcLabel} redirecting />
+          </span>
+        </p>
+      </main>
+    );
   }
 
   return (
@@ -201,9 +230,11 @@ function LoginPage() {
                 ? t("setupLead")
                 : team
                   ? t("teamLead")
-                  : options.google
-                    ? t("heroLead")
-                    : t("heroLeadEmail")}
+                  : options.oidcOnly
+                    ? t("heroLeadOidc")
+                    : options.google
+                      ? t("heroLead")
+                      : t("heroLeadEmail")}
             </p>
           </div>
           <div className="hidden flex-1 items-center lg:flex">
@@ -225,8 +256,12 @@ function LoginPage() {
         <div className="flex flex-1 items-center justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-12">
           <div className="flex w-full max-w-[440px] flex-col gap-7">
             <div className="flex flex-col gap-3">
-              <h1 className="m-0 type-page text-foreground">{t("title")}</h1>
-              <p className="m-0 text-sm leading-relaxed text-muted-foreground">{t("subtitle")}</p>
+              <h1 className="m-0 type-page text-foreground">
+                {signedOut ? t("signedOutTitle") : t("title")}
+              </h1>
+              <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+                {signedOut ? t("signedOutLead") : t("subtitle")}
+              </p>
               {setup ? (
                 <p className="m-0 text-sm leading-relaxed text-muted-foreground">
                   {t("setupHint")}
@@ -288,51 +323,25 @@ function LoginPage() {
               </div>
             ) : (
               <>
-                {oidcLabel && oidcDisplayName ? (
-                  <button
-                    type="button"
-                    disabled={!hydrated || autoOidc}
-                    aria-busy={autoOidc || undefined}
+                {oidcLabel ? (
+                  <OidcButton
+                    label={oidcLabel}
                     // Hosted instances sign in through BetterRewards: that button is the page's
                     // primary and the email form steps back to outline.
-                    className={cn(
-                      "relative flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg px-6 text-sm font-semibold transition-colors duration-150 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
-                      oidcIsBetterRewards
-                        ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                        : "border border-input bg-card text-foreground hover:bg-secondary",
-                    )}
-                    onClick={() => startOidcSignIn(callbackURL)}
+                    primary={oidcFirst}
+                    busy={autoOidc}
+                    disabled={!hydrated}
+                    onClick={signInWithOidc}
                   >
-                    <span
-                      className={cn("inline-flex items-center gap-2.5", autoOidc && "invisible")}
-                    >
-                      {oidcIsBetterRewards ? (
-                        <BetterRewardsMark className="size-[18px] flex-none" />
-                      ) : (
-                        <KeyRound className="size-[18px] flex-none opacity-80" aria-hidden />
-                      )}
-                      <span className="leading-none">
-                        {t.rich(autoOidc ? "oidcRedirecting" : "oidc", {
-                          provider: oidcDisplayName,
-                          brand: (chunks) =>
-                            oidcIsBetterRewards ? (
-                              <BetterRewardsWordmark
-                                label={oidcDisplayName}
-                                className="mx-px inline-block h-[11px] w-auto align-baseline"
-                              />
-                            ) : (
-                              <span className="mx-px font-semibold">{chunks}</span>
-                            ),
-                        })}
-                      </span>
-                    </span>
-                    {autoOidc ? <ButtonSpinner /> : null}
-                    {lastMethod === "oidc" ? (
+                    {lastMethod === "oidc" && !options.oidcOnly ? (
                       <span className="absolute -top-2.5 right-5 rounded-sm border bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
                         {t("lastUsed")}
                       </span>
                     ) : null}
-                  </button>
+                  </OidcButton>
+                ) : null}
+                {options.oidcOnly && shownError ? (
+                  <p className="m-0 text-sm text-destructive">{shownError}</p>
                 ) : null}
                 {options.google ? (
                   <button
@@ -353,61 +362,65 @@ function LoginPage() {
                     ) : null}
                   </button>
                 ) : null}
-                {options.google || oidcLabel ? (
+                {options.oidcOnly ? null : options.google || oidcLabel ? (
                   <div className="flex items-center gap-4 text-xs font-medium text-muted-foreground">
                     <span className="h-px flex-1 bg-border" />
                     {t("orEmail")}
                     <span className="h-px flex-1 bg-border" />
                   </div>
                 ) : null}
-                <form
-                  noValidate
-                  className="flex flex-col gap-3.5"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    sendMagicLink();
-                  }}
-                >
-                  <label htmlFor="email" className="text-sm font-semibold">
-                    {t("emailLabel")}
-                  </label>
-                  <input
-                    id="email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    className="h-11 w-full rounded-lg border bg-card px-4 text-base outline-none placeholder:text-placeholder focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!hydrated || state === "sending"}
-                    aria-busy={state === "sending" || undefined}
-                    className={cn(
-                      "relative flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg text-sm font-semibold transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
-                      oidcIsBetterRewards
-                        ? "border border-input bg-card text-foreground hover:bg-secondary"
-                        : "bg-primary text-primary-foreground hover:bg-primary/90",
-                    )}
+                {options.oidcOnly ? null : (
+                  <form
+                    noValidate
+                    className="flex flex-col gap-3.5"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      sendMagicLink();
+                    }}
                   >
-                    <span
+                    <label htmlFor="email" className="text-sm font-semibold">
+                      {t("emailLabel")}
+                    </label>
+                    <input
+                      id="email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      className="h-11 w-full rounded-lg border bg-card px-4 text-base outline-none placeholder:text-placeholder focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/30"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!hydrated || state === "sending"}
+                      aria-busy={state === "sending" || undefined}
                       className={cn(
-                        "inline-flex items-center gap-2.5",
-                        state === "sending" && "invisible",
+                        "relative flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg text-sm font-semibold transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60",
+                        oidcFirst
+                          ? "border border-input bg-card text-foreground hover:bg-secondary"
+                          : "bg-primary text-primary-foreground hover:bg-primary/90",
                       )}
                     >
-                      {t("send")}
-                      <ArrowRight className="size-4" aria-hidden />
-                    </span>
-                    {state === "sending" ? <ButtonSpinner /> : null}
-                  </button>
-                  {shownError ? <p className="m-0 text-sm text-destructive">{shownError}</p> : null}
-                  <p className="m-0 text-sm leading-relaxed text-muted-foreground">
-                    {t("linkNote")}
-                  </p>
-                </form>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-2.5",
+                          state === "sending" && "invisible",
+                        )}
+                      >
+                        {t("send")}
+                        <ArrowRight className="size-4" aria-hidden />
+                      </span>
+                      {state === "sending" ? <ButtonSpinner /> : null}
+                    </button>
+                    {shownError ? (
+                      <p className="m-0 text-sm text-destructive">{shownError}</p>
+                    ) : null}
+                    <p className="m-0 text-sm leading-relaxed text-muted-foreground">
+                      {t("linkNote")}
+                    </p>
+                  </form>
+                )}
               </>
             )}
           </div>

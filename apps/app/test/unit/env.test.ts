@@ -114,6 +114,21 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...base, OIDC_ISSUER: oidc.OIDC_ISSUER })).toThrow(/OIDC/);
   });
 
+  it("makes OIDC the only way in when the owner can use it", () => {
+    const oidc = {
+      OIDC_ISSUER: "https://id.example.com",
+      OIDC_CLIENT_ID: "client",
+      OIDC_CLIENT_SECRET: "secret",
+      OIDC_ALLOW_STAFF: "true",
+    };
+    expect(parseEnv({ ...base, ...oidc }).OIDC_ONLY).toBe(false);
+    expect(parseEnv({ ...base, ...oidc, OIDC_ONLY: "true" }).OIDC_ONLY).toBe(true);
+    expect(() => parseEnv({ ...base, OIDC_ONLY: "true" })).toThrow(/OIDC_ONLY/);
+    expect(() =>
+      parseEnv({ ...base, ...oidc, OIDC_ALLOW_STAFF: "false", OIDC_ONLY: "true" }),
+    ).toThrow(/OIDC_ONLY/);
+  });
+
   it("rejects a tracking domain with a scheme", () => {
     expect(() => parseEnv({ ...base, TRACKING_DOMAIN: "https://go.example.com" })).toThrow(
       /TRACKING_DOMAIN/,

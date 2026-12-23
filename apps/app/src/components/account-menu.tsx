@@ -170,7 +170,9 @@ export function AccountMenu(props: {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={() => {
-            void authClient.signOut().then(() => router.navigate({ to: "/login" }));
+            void authClient
+              .signOut()
+              .then(() => router.navigate({ to: "/login", search: { signedOut: true } }));
           }}
         >
           <LogOut aria-hidden />

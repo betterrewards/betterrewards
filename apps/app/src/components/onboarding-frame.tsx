@@ -57,7 +57,9 @@ export function OnboardingFrame(props: {
               variant="outline"
               size="sm"
               onClick={() => {
-                void authClient.signOut().then(() => router.navigate({ to: "/login" }));
+                void authClient
+                  .signOut()
+                  .then(() => router.navigate({ to: "/login", search: { signedOut: true } }));
               }}
             >
               {tc("signOut")}

@@ -176,6 +176,7 @@ OIDC_CLIENT_ID=…
 OIDC_CLIENT_SECRET=…
 OIDC_LABEL="Example Directory"            # the sign-in button: "Continue with Example Directory"
 # OIDC_ALLOW_STAFF=true                   # let the owner and admins use it too
+# OIDC_ONLY=true                          # no other way in; needs OIDC_ALLOW_STAFF=true
 ```
 
 Register `<APP_URL>/api/auth/callback/oidc` as the redirect URI. The provider must sign its ID
@@ -187,6 +188,10 @@ tokens: discovery has to publish the issuer and its keys.
   Whoever runs the provider could otherwise claim a team member's email.
 - `/login?provider=oidc&next=/portal` starts the provider's sign-in at once. A partner directory
   can link straight into an instance's portal this way.
+- With `OIDC_ONLY=true` the provider is the only way in. Email links and Google are off, `/login`
+  goes straight to the provider, and program join pages offer only its button. The provider must
+  report the person's email as verified. An admin added by email signs in there with that address.
+  Signing out ends the session here, not the one at the provider.
 
 ## Listed and invite-only programs
 
