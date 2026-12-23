@@ -21,7 +21,9 @@ describe("parseEnv", () => {
     expect(env.POWERED_BY).toBe(true);
     expect(env.CUSTOM_FAVICON).toBe(true);
     expect(env.HOSTING_MANAGE_URL).toBeUndefined();
+    expect(env.HOSTING_PLAN).toBeUndefined();
     expect(env.HOSTING_NOTICE).toBeUndefined();
+    expect(env.PARTNER_PORTAL_URL).toBeUndefined();
   });
 
   it("names the tenant only on a shared database", () => {
@@ -39,11 +41,13 @@ describe("parseEnv", () => {
       POWERED_BY: "false",
       CUSTOM_FAVICON: "false",
       HOSTING_MANAGE_URL: "https://betterrewards.network/hosting/inst_1",
+      HOSTING_PLAN: " Growth plan, billed monthly. ",
       HOSTING_NOTICE: `  ${"a".repeat(400)}  `,
     });
     expect(env.POWERED_BY).toBe(false);
     expect(env.CUSTOM_FAVICON).toBe(false);
     expect(env.HOSTING_MANAGE_URL).toBe("https://betterrewards.network/hosting/inst_1");
+    expect(env.HOSTING_PLAN).toBe("Growth plan, billed monthly.");
     expect(env.HOSTING_NOTICE).toHaveLength(300);
     expect(parseEnv({ ...base, POWERED_BY: "" }).POWERED_BY).toBe(true);
     expect(parseEnv({ ...base, CUSTOM_FAVICON: "" }).CUSTOM_FAVICON).toBe(true);
@@ -59,10 +63,12 @@ describe("parseEnv", () => {
       ...base,
       STRIPE_API_KEY: "",
       PORTAL_DISCOVER_URL: "",
+      PARTNER_PORTAL_URL: "",
       TRACKING_DOMAIN: "",
     });
     expect(env.STRIPE_API_KEY).toBeUndefined();
     expect(env.PORTAL_DISCOVER_URL).toBeUndefined();
+    expect(env.PARTNER_PORTAL_URL).toBeUndefined();
     expect(env.TRACKING_DOMAIN).toBeUndefined();
   });
 

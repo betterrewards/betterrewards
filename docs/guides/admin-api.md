@@ -1,10 +1,10 @@
 # Admin API, single sign-on and the portal directory link
 
 An instance has three generic integration points. Other services use them to work with it from
-outside its process: a partner directory, a hosting provider's console, your own scripts.
+outside its process: a partner directory or console, a hosting provider, your own scripts.
 
 - **Admin API** (`/api/v1`). Read the product, programs, partners and daily reports, manage
-  webhook endpoints, and send partner applications.
+  webhook endpoints, send partner applications, and act for a partner in a console of your own.
 - **Change webhooks.** Thin `instance.updated`, `program.updated` and `partner.updated` events
   tell a reader what to fetch again.
 - **OpenID Connect sign-in.** Partners can sign in through another service's account, next to
@@ -37,9 +37,10 @@ curl -H "Authorization: Bearer brk_…" https://rewards.example.com/api/v1/progr
 | --- | --- |
 | `read:instance` | `GET /instance`: product, verified capabilities, partner agreement version, when an admin last used the console |
 | `read:programs` | `GET /programs`: every program and its terms |
-| `read:partners` | `GET /partners`, `GET /partners/{id}/summary` |
+| `read:partners` | `GET /partners`, `GET /partners/{id}/summary`, and one membership's `/commissions`, `/payouts`, `/analytics` and `/materials` |
 | `read:reports` | `GET /reports/daily` |
 | `write:applications` | `POST /applications` |
+| `write:partner-accounts` | `GET`/`PUT /partners/{id}/payee`, `PATCH /partners/{id}`, `POST /partners/{id}/leave`, `DELETE /partners/{id}/account` |
 | `write:webhooks` | `GET`/`POST /webhook-endpoints`, `DELETE /webhook-endpoints/{id}` |
 
 Requests are limited to 600 a minute per token. Failed sign-ins are limited per client IP.
@@ -68,6 +69,35 @@ Filter by `program_id`, or by `source` to see only the applications a service se
 `GET /partners/{id}/summary` describes the whole partner account behind one membership: every
 program that email belongs to, with balances, links, 30-day stats, the next payout and twelve
 months of payouts. It never includes payout details or customer data.
+
+### A partner console of your own
+
+A service that already signs partners in can show them their work here without a second sign-in.
+Find the partner's memberships with `GET /partners?email=robin@example.com`, then use an id:
+
+| Request | Answers or does |
+| --- | --- |
+| `GET /partners/{id}/summary` | Every program of the account: status, terms, links, balances, 30-day stats |
+| `GET /partners/{id}/commissions` | The latest 200 commissions, with product names and no customer |
+| `GET /partners/{id}/payouts` | Balances, the latest 100 payouts, the next payout day, and when money on hold is paid |
+| `GET /partners/{id}/analytics?days=30` | Clicks, visits, customers and sales over 7, 30 or 90 days |
+| `GET /partners/{id}/materials` | Texts, links and images to post; `/materials/{material_id}/image` has an image's bytes |
+| `GET /partners/{id}/payee` | The payout method, account numbers masked, and the methods you support |
+| `PUT /partners/{id}/payee` | Sets the payout method for the whole account. Stored encrypted, never returned in full |
+| `PATCH /partners/{id}` | Renames the account |
+| `POST /partners/{id}/leave` | Leaves the program. What was earned is still paid |
+| `DELETE /partners/{id}/account` | Deletes the account and its personal data, unless money is still owed |
+
+The caller vouches for the person. Send these requests only for someone who proved they own the
+partner's email address, and give `write:partner-accounts` only to a service you trust with
+where partners are paid. Payout statements and the account's data export hold payout details, so
+the API does not return them. Link the partner to `/api/payouts/{payout_id}/statement` or
+`/api/portal/export` through [single sign-on](#single-sign-on-oidc) instead.
+
+Set `PARTNER_PORTAL_URL` to that console's address and the built-in portal steps aside: every
+`/portal` page, and each link to one in an email, redirects to
+`<PARTNER_PORTAL_URL>?instance=<APP_URL>&page=/portal/payouts`. A link about one program adds
+`&program=<program_id>`. Join pages, tracking and emails stay on the instance.
 
 ### Applications
 
@@ -167,7 +197,7 @@ example to a directory the instance is listed in.
 
 ## Hosted instances
 
-A hosting provider may set four generic environment variables; self-hosted instances normally
+A hosting provider may set five generic environment variables; self-hosted instances normally
 leave them unset:
 
 - `POWERED_BY=false` hides "Powered by betterrewards.network" on public pages, the admin sidebar
@@ -175,5 +205,7 @@ leave them unset:
 - `CUSTOM_FAVICON=false` keeps the default browser tab icon instead of your logo.
 - `HOSTING_MANAGE_URL` adds a "Plan and billing" card at the top of Settings linking to the
   provider's console.
+- `HOSTING_PLAN` is a line of plain text in that card (at most 300 characters), such as the plan's
+  name and this month's usage.
 - `HOSTING_NOTICE` shows a plain-text banner (at most 300 characters) at the top of every admin
   page; with `HOSTING_MANAGE_URL` set, the banner ends with a "Manage plan" link.

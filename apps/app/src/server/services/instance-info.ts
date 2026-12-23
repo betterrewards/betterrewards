@@ -48,6 +48,7 @@ import { resolveProviderEnv } from "../provider-env";
 import { liveDiscountProgramIds, shownDiscountBps } from "./discount-live";
 import { balances } from "./ledger";
 import { isPayoutReady } from "./partner-nav";
+import { type EffectiveTerms, effectiveTerms } from "./terms";
 
 // What this instance is and how it is doing, read for its Admin API (server/api) and its own
 // public pages: the product from Settings, verified capabilities, program terms, daily counts
@@ -415,6 +416,7 @@ export async function listPartnerMemberships(
   input: {
     source?: string;
     programId?: string;
+    email?: string;
     updatedSince?: Date;
     /** From the previous page. */
     cursor?: { updatedAt: Date; id: string };
@@ -431,6 +433,7 @@ export async function listPartnerMemberships(
       and(
         input.source ? eq(partners.source, input.source) : undefined,
         input.programId ? eq(partners.programId, input.programId) : undefined,
+        input.email ? sql`lower(${partners.email}) = ${input.email.toLowerCase()}` : undefined,
         input.updatedSince ? gte(partners.updatedAt, input.updatedSince) : undefined,
         after ? sql`(${changedAt}, ${partners.id}) > (${after.updatedAt}, ${after.id})` : undefined,
       ),
@@ -500,7 +503,14 @@ export type MembershipSummary = {
   programId: string;
   programName: string;
   status: "pending" | "approved" | "rejected" | "suspended";
+  statusReason: string | null;
   programOpen: boolean;
+  /** In force for this partner: their own or their group's before the program's. */
+  terms: Pick<EffectiveTerms, "rate" | "duration" | "holdDays">;
+  landingUrl: string;
+  promoNotes: string | null;
+  discountBps: number | null;
+  referralCode: string | null;
   referralUrl: string | null;
   shortUrl: string | null;
   promotionCode: string | null;
@@ -686,7 +696,16 @@ export async function partnerAccountSummary(
   }
 
   const memberships: MembershipSummary[] = [];
+  const [termsByPartner, liveDiscounts] = await Promise.all([
+    effectiveTerms(db, partnerIds),
+    liveDiscountProgramIds(
+      db,
+      rows.map((row) => row.program),
+    ),
+  ]);
   for (const { partner, program } of rows) {
+    const terms = termsByPartner.get(partner.id);
+    if (!terms) continue;
     const programOpen = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
     const linkable = programOpen && partner.status === "approved";
     const activeCode = codes.find((c) => c.partnerId === partner.id && !c.disabledAt)?.code ?? null;
@@ -708,7 +727,13 @@ export async function partnerAccountSummary(
       programId: program.id,
       programName: program.name,
       status: partner.status,
+      statusReason: partner.statusReason,
       programOpen,
+      terms: { rate: terms.rate, duration: terms.duration, holdDays: terms.holdDays },
+      landingUrl: program.destinationUrl,
+      promoNotes: program.promoNotes,
+      discountBps: shownDiscountBps(program, liveDiscounts),
+      referralCode: linkable ? activeCode : null,
       referralUrl,
       shortUrl,
       promotionCode: linkable ? activePromo : null,

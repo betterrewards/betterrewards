@@ -27,7 +27,7 @@ import {
   endpointSecret,
   webhookEndpointInputSchema,
 } from "../services/webhooks";
-import { type ApiRequest, apiJson, readJsonBody, readQuery } from "./handler";
+import { type ApiRequest, apiJson, camelCase, readJsonBody, readQuery } from "./handler";
 import { dailyReportQuerySchema, partnerListQuerySchema } from "./schemas";
 
 // The Admin API's endpoints, one function each; routes under src/routes/api/v1/ mount them
@@ -36,13 +36,6 @@ import { dailyReportQuerySchema, partnerListQuerySchema } from "./schemas";
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The longest range one daily report request covers. */
 export const MAX_REPORT_DAYS = 92;
-
-const camelKey = (key: string) =>
-  key.replace(/_([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
-const camelKeys = (value: unknown): unknown =>
-  value && typeof value === "object" && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [camelKey(key), entry]))
-    : value;
 
 function encodeCursor(cursor: { updatedAt: Date; id: string }): string {
   return Buffer.from(`${cursor.updatedAt.toISOString()}|${cursor.id}`).toString("base64url");
@@ -83,6 +76,7 @@ export async function listPartners({ ctx, request }: ApiRequest) {
   const page = await listPartnerMemberships(ctx.db, {
     source: query.source,
     programId: query.program_id,
+    email: query.email,
     updatedSince: query.updated_since ? new Date(query.updated_since) : undefined,
     cursor: query.cursor ? decodeCursor(query.cursor) : undefined,
     limit: query.limit,
@@ -149,7 +143,7 @@ export const requestBodies = {
   application: applicationInputSchema,
 };
 
-const snakeBody = <T extends z.ZodType>(schema: T) => z.preprocess(camelKeys, schema);
+const snakeBody = <T extends z.ZodType>(schema: T) => z.preprocess(camelCase, schema);
 
 export async function createWebhookEndpointRoute({ ctx, request, caller }: ApiRequest) {
   const input = await readJsonBody(request, snakeBody(webhookCreateSchema));

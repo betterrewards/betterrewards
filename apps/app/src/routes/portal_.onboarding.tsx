@@ -16,6 +16,7 @@ import { PARTNER_ONBOARDING_STEPS, type PartnerOnboardingStep } from "~/lib/onbo
 import { completePartnerOnboardingFn, getPartnerOnboardingFn } from "~/server/fns/onboarding";
 import { savePayeeFn } from "~/server/fns/portal";
 import { getViewer } from "~/server/fns/session";
+import { leaveForExternalPortal } from "~/lib/leave-portal";
 
 export const Route = createFileRoute("/portal_/onboarding")({
   validateSearch: z.object({
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/portal_/onboarding")({
     program: z.string().max(64).optional(),
   }),
   beforeLoad: async ({ location }) => {
+    await leaveForExternalPortal(location);
     const viewer = await getViewer();
     if (!viewer) throw redirect({ to: "/login", search: { next: location.href } });
     if (viewer.role !== "partner") throw redirect({ to: "/admin" });

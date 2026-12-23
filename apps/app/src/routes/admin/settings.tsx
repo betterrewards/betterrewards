@@ -55,11 +55,12 @@ function SettingsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold">{t("planAndBilling")}</h3>
+              {data.hostingPlan ? (
+                <p className="mt-1 text-sm text-muted-foreground">{data.hostingPlan}</p>
+              ) : null}
             </div>
             <a
               href={hosting.manageUrl}
-              target="_blank"
-              rel="noopener noreferrer"
               className="text-sm font-medium underline underline-offset-4"
             >
               {t("managePlanAndBilling")}

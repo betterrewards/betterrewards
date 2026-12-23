@@ -66,6 +66,12 @@ export const getHostingEnv = createServerFn({ method: "GET" }).handler(async () 
   };
 });
 
+/** The partner console used instead of the built-in portal (PARTNER_PORTAL_URL), if any. */
+export const getExternalPortal = createServerFn({ method: "GET" }).handler(async () => {
+  const { env } = getContext();
+  return env.PARTNER_PORTAL_URL ? { url: env.PARTNER_PORTAL_URL, appUrl: env.APP_URL } : null;
+});
+
 /** What the login page offers. Google appears only when its keys are configured. */
 export const getLoginOptions = createServerFn({ method: "GET" }).handler(async () => {
   const { env, db } = getContext();

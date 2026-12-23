@@ -3,7 +3,7 @@ import { isProgramOpen, nextPayoutDate } from "@betterrewards/core";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { partnerShortLink } from "../../lib/links";
-import { upcomingPayout } from "../services/payout-timeline";
+import { payableByCurrency, upcomingPayout } from "../services/payout-timeline";
 import { balances } from "../services/ledger";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
 import { promotionCodeIssuer } from "../billing/connectors";
@@ -144,24 +144,11 @@ export const getPortal = createServerFn({ method: "GET" })
         materials: [],
       };
     }
-    const processingByCurrency = new Map<string, number>();
-    for (const payout of overview.payouts) {
-      if (payout.status !== "pending" && payout.status !== "submitted") continue;
-      processingByCurrency.set(
-        payout.currency,
-        (processingByCurrency.get(payout.currency) ?? 0) + payout.amount,
-      );
-    }
     const upcoming = await upcomingPayout(ctx.db, {
       partnerId: partner.id,
       payoutDay: config?.payoutDay ?? null,
       payoutMinimums: overview.payoutMinimums,
-      payable: Object.fromEntries(
-        overview.balances.map((balance) => [
-          balance.currency,
-          Math.max(0, balance.approved - (processingByCurrency.get(balance.currency) ?? 0)),
-        ]),
-      ),
+      payable: payableByCurrency(overview.balances, overview.payouts),
     });
     // Paid in another currency (Alipay pays CNY): roughly what the balance comes to there.
     const payoutCurrency = payee ? payeeCurrency(payee) : null;

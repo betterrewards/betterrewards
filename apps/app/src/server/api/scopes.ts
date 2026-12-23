@@ -1,12 +1,16 @@
 import { z } from "zod";
 
-/** What an Admin API token may do. Reads never include payout details or customer data. */
+/**
+ * What an Admin API token may do. Reads never include customer data, and payout details only as a
+ * masked line, with write:partner-accounts.
+ */
 export const API_SCOPES = [
   "read:instance",
   "read:programs",
   "read:partners",
   "read:reports",
   "write:applications",
+  "write:partner-accounts",
   "write:webhooks",
 ] as const;
 

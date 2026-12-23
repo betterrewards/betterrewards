@@ -145,5 +145,19 @@ export function snakeCase(value: unknown): unknown {
   return value;
 }
 
+/** Deep copy with snake_case keys in camelCase, for request bodies. */
+export function camelCase(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(camelCase);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key.replace(/_([a-z0-9])/g, (_, letter: string) => letter.toUpperCase()),
+        camelCase(entry),
+      ]),
+    );
+  }
+  return value;
+}
+
 /** A JSON response from a camelCase value, in the API's snake_case. */
 export const apiJson = (body: unknown, init: ResponseInit = {}) => json(snakeCase(body), init);

@@ -382,6 +382,25 @@ describe("the Admin API", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("finds one person's memberships by email", async () => {
+    const email = "Find.Me@example.com";
+    const ids = [
+      await createPartnerForTest(db, programId, { email }),
+      await createPartnerForTest(db, await createProgramForTest(db, { name: "Second" }), { email }),
+    ];
+    const found = await body(
+      await call("read:partners", endpoints.listPartners, {
+        path: "/partners?email=find.me%40example.com",
+      }),
+      partnerListSchema,
+    );
+    expect(found.partners.map((row) => row.id).toSorted()).toEqual(ids.toSorted());
+    expect(
+      (await call("read:partners", endpoints.listPartners, { path: "/partners?email=nobody" }))
+        .status,
+    ).toBe(400);
+  });
+
   it("summarizes a partner account and reports days", async () => {
     const partnerId = await createPartnerForTest(db, programId, { email: "sum@example.com" });
     const summary = await body(
@@ -563,6 +582,15 @@ describe("the Admin API", () => {
       "/applications",
       "/instance",
       "/partners",
+      "/partners/{partner_id}",
+      "/partners/{partner_id}/account",
+      "/partners/{partner_id}/analytics",
+      "/partners/{partner_id}/commissions",
+      "/partners/{partner_id}/leave",
+      "/partners/{partner_id}/materials",
+      "/partners/{partner_id}/materials/{material_id}/image",
+      "/partners/{partner_id}/payee",
+      "/partners/{partner_id}/payouts",
       "/partners/{partner_id}/summary",
       "/programs",
       "/reports/daily",

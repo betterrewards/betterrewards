@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { requestBodies } from "./endpoints";
+import { partnerNameSchema, payeeBodySchema } from "./partners";
 import {
   applicationSchema,
   createdWebhookEndpointSchema,
@@ -7,9 +8,15 @@ import {
   dailyReportSchema,
   errorSchema,
   instanceSchema,
+  partnerAnalyticsQuerySchema,
+  partnerAnalyticsSchema,
+  partnerCommissionsSchema,
   partnerListQuerySchema,
   partnerListSchema,
+  partnerMaterialsSchema,
+  partnerPayoutsSchema,
   partnerSummarySchema,
+  payeeSchema,
   programListSchema,
   webhookEndpointListSchema,
 } from "./schemas";
@@ -59,6 +66,13 @@ const errors = (...statuses: number[]) =>
     ]),
   );
 
+/** An operation on one partner that answers 204. */
+const noContent = (scope: ApiScope, statuses: number[]) => ({
+  security: [{ bearer: [scope] }],
+  parameters: [pathParameter("partner_id")],
+  responses: { "204": { description: "Done" }, ...errors(...statuses) },
+});
+
 function schemaBuilder(definitions: JsonSchema) {
   /** Inline JSON Schema for `schema`; schemas with a meta id go to components and are referenced. */
   function jsonSchema(schema: z.ZodType, io: "input" | "output" = "output"): JsonSchema {
@@ -96,6 +110,11 @@ function schemaBuilder(definitions: JsonSchema) {
     }));
   }
 
+  const jsonBody = (schema: z.ZodType) => ({
+    required: true,
+    content: { "application/json": { schema: snakeProperties(jsonSchema(schema, "input")) } },
+  });
+
   function operation(input: {
     summary: string;
     scope: ApiScope;
@@ -111,16 +130,7 @@ function schemaBuilder(definitions: JsonSchema) {
       ...(input.description ? { description: input.description } : {}),
       security: [{ bearer: [input.scope] }],
       ...(input.parameters ? { parameters: input.parameters } : {}),
-      ...(input.body
-        ? {
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": { schema: snakeProperties(jsonSchema(input.body, "input")) },
-              },
-            },
-          }
-        : {}),
+      ...(input.body ? { requestBody: jsonBody(input.body) } : {}),
       responses: {
         [String(input.status ?? 200)]: {
           description: "OK",
@@ -130,13 +140,13 @@ function schemaBuilder(definitions: JsonSchema) {
       },
     };
   }
-  return { jsonSchema, queryParameters, operation };
+  return { jsonSchema, jsonBody, queryParameters, operation };
 }
 
 /** Built per request: a few milliseconds, and nothing kept between requests. */
 export function openApiDocument(): JsonSchema {
   const definitions: JsonSchema = {};
-  const { queryParameters, operation, jsonSchema } = schemaBuilder(definitions);
+  const { queryParameters, operation, jsonSchema, jsonBody } = schemaBuilder(definitions);
   const paths = {
     "/instance": {
       get: operation({
@@ -171,6 +181,95 @@ export function openApiDocument(): JsonSchema {
         parameters: [pathParameter("partner_id")],
         errors: [404],
       }),
+    },
+    "/partners/{partner_id}": {
+      patch: {
+        summary: "Rename the partner account, in every program it belongs to",
+        ...noContent("write:partner-accounts", [400, 404, 409]),
+        requestBody: jsonBody(partnerNameSchema),
+      },
+    },
+    "/partners/{partner_id}/commissions": {
+      get: operation({
+        summary: "One membership's commissions, newest first",
+        scope: "read:partners",
+        response: partnerCommissionsSchema,
+        parameters: [pathParameter("partner_id")],
+        errors: [404],
+      }),
+    },
+    "/partners/{partner_id}/payouts": {
+      get: operation({
+        summary: "One membership's payouts, and when money on hold will be paid",
+        scope: "read:partners",
+        response: partnerPayoutsSchema,
+        parameters: [pathParameter("partner_id")],
+        errors: [404],
+      }),
+    },
+    "/partners/{partner_id}/analytics": {
+      get: operation({
+        summary: "One membership's clicks, customers and sales over 7, 30 or 90 days",
+        scope: "read:partners",
+        response: partnerAnalyticsSchema,
+        parameters: [pathParameter("partner_id"), ...queryParameters(partnerAnalyticsQuerySchema)],
+        errors: [400, 404],
+      }),
+    },
+    "/partners/{partner_id}/materials": {
+      get: operation({
+        summary: "Texts, links and images the program offers this partner",
+        description: "Empty until the partner is approved, and once they left.",
+        scope: "read:partners",
+        response: partnerMaterialsSchema,
+        parameters: [pathParameter("partner_id")],
+        errors: [404],
+      }),
+    },
+    "/partners/{partner_id}/materials/{material_id}/image": {
+      get: {
+        summary: "An image material's bytes",
+        security: [{ bearer: ["read:partners"] }],
+        parameters: [pathParameter("partner_id"), pathParameter("material_id")],
+        responses: {
+          "200": {
+            description: "The image",
+            content: { "image/*": { schema: { type: "string", format: "binary" } } },
+          },
+          ...errors(404),
+        },
+      },
+    },
+    "/partners/{partner_id}/payee": {
+      get: operation({
+        summary: "How the partner account is paid, masked, and the methods the owner supports",
+        scope: "write:partner-accounts",
+        response: payeeSchema,
+        parameters: [pathParameter("partner_id")],
+        errors: [404],
+      }),
+      put: operation({
+        summary: "Set how the partner account is paid, in every program it belongs to",
+        description:
+          "Stored encrypted and never returned in full. Creates the account when the partner has not signed in here yet, so send this only for someone who proved they own the partner's email address.",
+        scope: "write:partner-accounts",
+        body: payeeBodySchema,
+        response: payeeSchema,
+        parameters: [pathParameter("partner_id")],
+        errors: [400, 404, 409],
+      }),
+    },
+    "/partners/{partner_id}/leave": {
+      post: {
+        summary: "Leave the membership's program; what was earned is still paid",
+        ...noContent("write:partner-accounts", [404, 409]),
+      },
+    },
+    "/partners/{partner_id}/account": {
+      delete: {
+        summary: "Delete the partner account and its personal data; refused while money is owed",
+        ...noContent("write:partner-accounts", [404, 409]),
+      },
     },
     "/reports/daily": {
       get: operation({

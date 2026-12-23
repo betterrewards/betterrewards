@@ -3,6 +3,7 @@ import { Banknote, BarChart3, Compass, LayoutDashboard, Link2, UserRound } from 
 import { useTranslations } from "use-intl";
 import { AppShell } from "~/components/app-shell";
 import { getPartnerShell } from "~/server/fns/session";
+import { leaveForExternalPortal } from "~/lib/leave-portal";
 import type { PartnerShell } from "~/server/services/shell";
 
 /** The shell, for someone who may see the portal; anyone else is sent where they belong. */
@@ -25,9 +26,11 @@ export const Route = createFileRoute("/portal")({
   // Checked on entering the portal (a page load, or a link from elsewhere), in one request.
   // Moving between its pages skips it: each page's server function checks the session itself,
   // and an expired session sends the visitor to sign in (ErrorPage).
-  beforeLoad: async ({ location, cause }) => ({
-    shell: cause === "enter" ? admitted(await getPartnerShell(), location) : undefined,
-  }),
+  beforeLoad: async ({ location, cause }) => {
+    if (cause !== "enter") return { shell: undefined };
+    await leaveForExternalPortal(location);
+    return { shell: admitted(await getPartnerShell(), location) };
+  },
   // The shell the guard just read; after an action (router.invalidate) a fresh one, so the
   // badges and the approved partner's pages stay current.
   loader: async ({ context, location }) =>
