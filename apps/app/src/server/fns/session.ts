@@ -4,6 +4,7 @@ import type { SessionUser } from "../auth/auth";
 import { currentAccount, currentUser, storedUserLocale } from "../auth/session.server";
 import { getContext } from "../context";
 import { unsealSecret } from "../crypto";
+import { oidcLabel } from "../env";
 import { getBranding } from "../services/branding";
 import { hasOwner } from "../services/owner";
 import { readLocale } from "../../i18n/locale.server";
@@ -82,9 +83,11 @@ export const getLoginOptions = createServerFn({ method: "GET" }).handler(async (
     ? unsealSecret([env.AUTH_SECRET, env.PREVIOUS_AUTH_SECRET], LOGIN_HINT_PURPOSE, rawHint)
     : null;
   return {
-    google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) && !env.OIDC_ONLY,
     /** The OIDC_* sign-in's button label, when one is configured. */
-    oidc: env.OIDC_ISSUER ? (env.OIDC_LABEL ?? "Single sign-on") : null,
+    oidc: oidcLabel(env),
+    /** That sign-in is the only one: the page goes straight to it. */
+    oidcOnly: env.OIDC_ONLY,
     // Until there is an owner, nobody can reach the admin UI; the page says how to fix it. With
     // OWNER_EMAIL set (one-click deploys) that is signing in, not a server command.
     owner: (await hasOwner(db))

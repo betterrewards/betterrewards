@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { OidcButton, oidcDisplayName, startOidcSignIn } from "~/components/oidc-sign-in";
 import { ButtonSpinner } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { authClient } from "~/lib/auth-client";
@@ -558,6 +559,8 @@ function GoogleMark() {
 export function InlineJoinSignIn(props: {
   callbackURL: string;
   googleEnabled: boolean;
+  /** The OIDC provider's name, when it is the only way to sign in. */
+  onlyOidc: string | null;
   autoApprove: boolean;
   previewOnly?: boolean;
 }) {
@@ -636,6 +639,27 @@ export function InlineJoinSignIn(props: {
             {tl("differentEmail")}
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (props.onlyOidc) {
+    return (
+      <div className="flex flex-col gap-2.5">
+        <OidcButton
+          label={props.onlyOidc}
+          primary
+          disabled={props.previewOnly}
+          onClick={() =>
+            startOidcSignIn(props.callbackURL, props.callbackURL.replace(/(?=#|$)/, "?error=sso"))
+          }
+        />
+        {linkError ? (
+          <p className="m-0 text-xs text-destructive">
+            {tl("ssoOnlyFailed", { provider: oidcDisplayName(props.onlyOidc) })}
+          </p>
+        ) : null}
+        <p className="m-0 text-xs leading-relaxed text-muted-foreground">{t("inlineOidcNote")}</p>
       </div>
     );
   }

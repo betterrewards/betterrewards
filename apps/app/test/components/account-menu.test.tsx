@@ -61,6 +61,8 @@ describe("AccountMenu", () => {
     const { user, menu } = await openMenu();
     await user.click(menu.getByRole("menuitem", { name: "Sign out" }));
     expect(mocks.signOut).toHaveBeenCalled();
-    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/login" }));
+    await waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith({ to: "/login", search: { signedOut: true } }),
+    );
   });
 });

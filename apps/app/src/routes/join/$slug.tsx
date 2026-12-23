@@ -87,6 +87,7 @@ function JoinPage() {
     platforms,
     defaultEstimatePrice,
     googleEnabled,
+    onlyOidc,
     terms,
     portalHost,
   } = Route.useLoaderData();
@@ -339,6 +340,7 @@ function JoinPage() {
                     <InlineJoinSignIn
                       callbackURL={`/join/${slug}#apply`}
                       googleEnabled={googleEnabled}
+                      onlyOidc={onlyOidc}
                       autoApprove={autoApprove}
                       previewOnly
                     />
@@ -347,6 +349,7 @@ function JoinPage() {
                   <InlineJoinSignIn
                     callbackURL={`/join/${slug}#apply`}
                     googleEnabled={googleEnabled}
+                    onlyOidc={onlyOidc}
                     autoApprove={autoApprove}
                   />
                 ) : (

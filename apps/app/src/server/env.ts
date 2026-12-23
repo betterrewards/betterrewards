@@ -121,6 +121,11 @@ export const envSchema = z
      */
     OIDC_ALLOW_STAFF: booleanString,
     /**
+     * Whether the OIDC provider is the only way in: no email links, no Google, and the sign-in
+     * page goes straight to it. Needs OIDC_ALLOW_STAFF, or the owner could not get in.
+     */
+    OIDC_ONLY: booleanString,
+    /**
      * Whether webhook endpoints may be http or on private and local addresses (a service on
      * your own network, a local test setup). Default false: public https only.
      */
@@ -226,6 +231,10 @@ export const envSchema = z
       path: ["OIDC_CLIENT_SECRET"],
     },
   )
+  .refine((env) => !env.OIDC_ONLY || (env.OIDC_ISSUER !== undefined && env.OIDC_ALLOW_STAFF), {
+    message: "needs the other OIDC_* settings and OIDC_ALLOW_STAFF=true, or nobody could sign in",
+    path: ["OIDC_ONLY"],
+  })
   .refine((env) => (env.SMTP_USER === undefined) === (env.SMTP_PASSWORD === undefined), {
     message: "set both SMTP_USER and SMTP_PASSWORD, or neither",
     path: ["SMTP_PASSWORD"],
@@ -234,6 +243,7 @@ export const envSchema = z
     ({
       SMTP_SECURE,
       OIDC_ALLOW_STAFF,
+      OIDC_ONLY,
       ALLOW_PRIVATE_WEBHOOK_URLS,
       POWERED_BY,
       CUSTOM_FAVICON,
@@ -242,6 +252,7 @@ export const envSchema = z
       ...env,
       SMTP_SECURE: SMTP_SECURE ?? env.SMTP_PORT === 465,
       OIDC_ALLOW_STAFF: OIDC_ALLOW_STAFF ?? false,
+      OIDC_ONLY: OIDC_ONLY ?? false,
       ALLOW_PRIVATE_WEBHOOK_URLS: ALLOW_PRIVATE_WEBHOOK_URLS ?? false,
       POWERED_BY: POWERED_BY ?? true,
       CUSTOM_FAVICON: CUSTOM_FAVICON ?? true,
@@ -249,6 +260,10 @@ export const envSchema = z
   );
 
 export type Env = z.infer<typeof envSchema>;
+
+/** The name of the OIDC_* provider for its sign-in button, when one is configured. */
+export const oidcLabel = (env: Pick<Env, "OIDC_ISSUER" | "OIDC_LABEL">) =>
+  env.OIDC_ISSUER ? (env.OIDC_LABEL ?? "Single sign-on") : null;
 
 /**
  * false: the socket address; true: X-Forwarded-For; "cloudflare": CF-Connecting-IP;

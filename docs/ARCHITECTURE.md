@@ -382,7 +382,8 @@ owner's scripts, use generic integration points. They never use code inside the 
   `program.updated` and `partner.updated` deliveries on the outbound webhook pipeline. Readers
   fetch the current state, and catch up with `updated_since`.
 - **OIDC sign-in** is better-auth's generic OAuth provider (`OIDC_*`). It opens partner sessions
-  only, unless `OIDC_ALLOW_STAFF`. `/login?provider=oidc` starts it directly.
+  only, unless `OIDC_ALLOW_STAFF`. `/login?provider=oidc` starts it directly. `OIDC_ONLY` turns
+  the other ways in off.
 
 Guide: [guides/admin-api.md](guides/admin-api.md).
 

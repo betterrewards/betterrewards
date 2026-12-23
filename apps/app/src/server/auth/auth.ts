@@ -63,7 +63,7 @@ export async function allowSessionStart(
 
 /**
  * Sign-in: email magic link (always, delivered over SMTP), Google and an OpenID Connect
- * provider (each when configured).
+ * provider (each when configured); with OIDC_ONLY, that provider alone.
  * There are no passwords. Every new account is a partner account: the owner is set from the shell
  * (`create-owner`, which pre-creates the account) or, on one-click deploys, by signing in as
  * OWNER_EMAIL; admins are added by the owner.
@@ -85,11 +85,20 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
     session: { expiresIn: 7 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
     emailAndPassword: { enabled: false },
     socialProviders:
-      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && !env.OIDC_ONLY
         ? { google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } }
         : {},
-    // The OIDC provider links to an existing account only by an email it says it verified.
-    account: { accountLinking: { enabled: true, trustedProviders: ["google"] } },
+    // The OIDC provider links to an existing account only by an email it says it verified. The
+    // account's own address must be verified too, or someone else may have made the account. With
+    // OIDC_ONLY nobody else can (see user.create below), and an admin the owner added by email
+    // has no other way to verify it.
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: ["google"],
+        requireLocalEmailVerified: !env.OIDC_ONLY,
+      },
+    },
     user: {
       additionalFields: {
         role: { type: "string", required: false, defaultValue: "partner", input: false },
@@ -127,15 +136,23 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
       },
       user: {
         create: {
-          before: async (user) => ({
-            data: {
-              ...user,
-              email: user.email.toLowerCase(),
-              role: "partner",
-              // Known from the start, so the first email already speaks their language.
-              locale: requestLocale(),
-            },
-          }),
+          before: async (user, ctx) => {
+            // An unproven address here would later be linked to whoever proves it.
+            if (env.OIDC_ONLY && !user.emailVerified) {
+              throw ctx?.redirect
+                ? ctx.redirect(`${env.APP_URL}/login?error=sso`)
+                : new APIError("FORBIDDEN", { message: "This email address is not verified." });
+            }
+            return {
+              data: {
+                ...user,
+                email: user.email.toLowerCase(),
+                role: "partner",
+                // Known from the start, so the first email already speaks their language.
+                locale: requestLocale(),
+              },
+            };
+          },
           // A partner the owner added by email gets linked to the account on first sign-in.
           after: async (user) => {
             await db
@@ -173,6 +190,9 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
       magicLink({
         expiresIn: MAGIC_LINK_EXPIRES_IN_SECONDS,
         sendMagicLink: async ({ email, url }) => {
+          if (env.OIDC_ONLY) {
+            throw new APIError("FORBIDDEN", { message: "Email sign-in is turned off here." });
+          }
           // Per recipient, on top of better-auth's per-IP limit: a caller switching IPs still
           // cannot flood one inbox (or burn the sender's reputation and quota).
           const limit = await consumeRateLimit(db, RATE_LIMITS.magicLinkEmail, recipientKey(email));

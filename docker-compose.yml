@@ -66,6 +66,7 @@ x-app-env: &app-env
   OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
   OIDC_LABEL: ${OIDC_LABEL:-}
   OIDC_ALLOW_STAFF: ${OIDC_ALLOW_STAFF:-}
+  OIDC_ONLY: ${OIDC_ONLY:-}
   ALLOW_PRIVATE_WEBHOOK_URLS: ${ALLOW_PRIVATE_WEBHOOK_URLS:-}
   PORTAL_DISCOVER_URL: ${PORTAL_DISCOVER_URL:-}
   # Hosting-provider hints (optional for self-hosted instances): hide Powered by, keep the default

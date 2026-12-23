@@ -158,7 +158,9 @@ function AccountPage() {
                 if (value.toLowerCase() !== deleteWord.toLowerCase()) return;
                 void run(() => deleteAccountFn()).then((result) => {
                   if (!result?.ok) return;
-                  void authClient.signOut().then(() => router.navigate({ to: "/login" }));
+                  void authClient
+                    .signOut()
+                    .then(() => router.navigate({ to: "/login", search: { signedOut: true } }));
                 });
               }}
             />

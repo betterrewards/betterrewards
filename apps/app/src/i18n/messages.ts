@@ -150,6 +150,12 @@ export const en = {
     oidc: "Continue with <brand>{provider}</brand>",
     oidcRedirecting: "Taking you to <brand>{provider}</brand>…",
     ssoFailed: "That sign-in did not work. Team members sign in with an email link.",
+    ssoOnlyFailed:
+      "That sign-in did not work. Try again, and check that your email address is verified at {provider}.",
+    heroLeadOidc:
+      "One account and no password to remember. Your account here is created the first time you sign in.",
+    signedOutTitle: "You're signed out.",
+    signedOutLead: "Sign in again whenever you want to come back.",
     ownerMissing: "This instance has no owner yet. On the server, run:",
     ownerClaimable:
       "Setting up this instance? Sign in with the owner email it was set up with to become its owner.",
@@ -2350,6 +2356,7 @@ export const en = {
     joinTrustPayouts: "Paid via {methods}",
     inlineStartInstant: "Get my referral link",
     inlineStartApply: "Continue with email",
+    inlineOidcNote: "You will come right back to this application.",
     inlineEmailNote:
       "No password needed. We'll send a one-tap sign-in link right back to this application.",
   },
@@ -2812,6 +2819,10 @@ export const zh: DeepStrings<Messages> = {
     oidc: "使用 <brand>{provider}</brand> 登录",
     oidcRedirecting: "正在前往 <brand>{provider}</brand>…",
     ssoFailed: "这次登录没有成功。团队成员请使用邮件链接登录。",
+    ssoOnlyFailed: "这次登录没有成功。请重试，并确认你的邮箱已在 {provider} 验证。",
+    heroLeadOidc: "只用一个账号，无需记密码。首次登录时会自动在这里创建账户。",
+    signedOutTitle: "你已退出登录",
+    signedOutLead: "想回来时，重新登录即可。",
     ownerMissing: "这个实例还没有所有者。请在服务器上执行：",
     ownerClaimable: "正在设置这个实例？用部署时设定的所有者邮箱登录，即可成为所有者。",
   },
@@ -4857,6 +4868,7 @@ export const zh: DeepStrings<Messages> = {
     joinTrustPayouts: "支持 {methods} 结算",
     inlineStartInstant: "立即获取推广链接",
     inlineStartApply: "使用邮箱继续申请",
+    inlineOidcNote: "登录后会回到当前申请页。",
     inlineEmailNote: "无需注册密码，我们会向你的邮箱发送一键登录链接，点击即回到当前申请页。",
   },
   partnerProfile: {
