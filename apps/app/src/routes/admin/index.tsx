@@ -82,7 +82,7 @@ function Overview() {
             {data.businessName ? t("title", { name: data.businessName }) : t("titleNoName")}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {t(data.readiness.billingDone ? "period" : "periodUnverified", {
+            {t("period", {
               from: formatDate(data.periodFrom, locale, "UTC"),
               to: formatDate(data.periodTo, locale, "UTC"),
             })}

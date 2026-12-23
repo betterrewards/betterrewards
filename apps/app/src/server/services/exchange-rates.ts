@@ -101,13 +101,18 @@ export type ReportCurrency = {
   currency: string;
   /** True for a chosen display currency. */
   chosen: boolean;
+  /** None is chosen and commissions are in several currencies: choosing one would add them up. */
+  undecided: boolean;
   /** The day of the rates used; null when nothing is converted. */
   rateDate: string | null;
   rates: ExchangeRates;
 };
 
 /** What the pages show about the report currency (the rates stay on the server). */
-export type ReportCurrencyLabel = Pick<ReportCurrency, "currency" | "chosen" | "rateDate">;
+export type ReportCurrencyLabel = Pick<
+  ReportCurrency,
+  "currency" | "chosen" | "undecided" | "rateDate"
+>;
 
 export async function readReportCurrency(
   db: Database,
@@ -118,22 +123,30 @@ export async function readReportCurrency(
     return {
       currency: display.currency,
       chosen: true,
+      undecided: false,
       rateDate: display.rateDate,
       rates: display.rates,
     };
   }
-  const [common] = await db
+  const [common, other] = await db
     .select({ currency: commissionEntries.currency })
     .from(commissionEntries)
     .groupBy(commissionEntries.currency)
     .orderBy(desc(sql`count(*)`), commissionEntries.currency)
-    .limit(1);
-  return { currency: common?.currency ?? "usd", chosen: false, rateDate: null, rates: new Map() };
+    .limit(2);
+  return {
+    currency: common?.currency ?? "usd",
+    chosen: false,
+    undecided: other !== undefined,
+    rateDate: null,
+    rates: new Map(),
+  };
 }
 
 export const reportCurrencyLabel = (report: ReportCurrency): ReportCurrencyLabel => ({
   currency: report.currency,
   chosen: report.chosen,
+  undecided: report.undecided,
   rateDate: report.rateDate,
 });
 

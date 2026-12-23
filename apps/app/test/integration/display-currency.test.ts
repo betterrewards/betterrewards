@@ -66,6 +66,7 @@ describe("display currency", () => {
   let fetched = 0;
   const fetchedUrls: string[] = [];
   const earned: string[] = [];
+  const undecided: boolean[] = [];
   const jobs: JobSender = { send: async () => "job" };
   const ecb: typeof fetch = async (input) => {
     fetched += 1;
@@ -144,6 +145,7 @@ describe("display currency", () => {
         now: NOW,
       });
       earned.push(applied.outcome.result);
+      undecided.push((await readReportCurrency(db, { fetch: ecb, now: NOW })).undecided);
     }
   });
 
@@ -179,9 +181,19 @@ describe("display currency", () => {
     });
     const report = await readReportCurrency(db, { fetch: ecb, now: NOW });
     expect(fetched).toBe(0);
-    expect(report).toMatchObject({ currency: "usd", chosen: false, rateDate: null });
+    expect(report).toMatchObject({
+      currency: "usd",
+      chosen: false,
+      undecided: true,
+      rateDate: null,
+    });
     const overview = await adminOverview(db, NOW, report);
-    expect(overview.reportCurrency).toEqual({ currency: "usd", chosen: false, rateDate: null });
+    expect(overview.reportCurrency).toEqual({
+      currency: "usd",
+      chosen: false,
+      undecided: true,
+      rateDate: null,
+    });
     expect(overview.commission30).toEqual({
       currency: "usd",
       amount: 600,
@@ -192,6 +204,11 @@ describe("display currency", () => {
       ],
     });
     expect(overview.owed.pending.amount).toBe(600);
+  });
+
+  it("there is a currency to choose only once commissions are in a second one", () => {
+    // After each payment: usd, usd, jpy, aud, vnd.
+    expect(undecided).toEqual([false, false, true, true, true]);
   });
 
   it("with a display currency, reports convert at the ECB rates and list what they cannot", async () => {
@@ -218,6 +235,7 @@ describe("display currency", () => {
     expect(analytics.reportCurrency).toEqual({
       currency: "eur",
       chosen: true,
+      undecided: false,
       rateDate: "2026-06-09",
     });
     expect(analytics.totals.total.commission).toEqual(commission);
