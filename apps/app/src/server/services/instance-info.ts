@@ -49,6 +49,8 @@ import { liveDiscountProgramIds, shownDiscountBps } from "./discount-live";
 import { balances } from "./ledger";
 import { isPayoutReady } from "./partner-nav";
 import { type EffectiveTerms, effectiveTerms } from "./terms";
+import { analyticsFrom } from "./analytics";
+import { liveTrackingDomain } from "./tracking-domain";
 
 // What this instance is and how it is doing, read for its Admin API (server/api) and its own
 // public pages: the product from Settings, verified capabilities, program terms, daily counts
@@ -563,7 +565,8 @@ export async function partnerAccountSummary(
   const userIds = [
     ...new Set(rows.map((row) => row.partner.userId).filter((id): id is string => Boolean(id))),
   ];
-  const recentFrom = new Date(now.getTime() - 30 * DAY_MS);
+  // The same 30 days as the partner's analytics, so both show the same numbers.
+  const recentFrom = analyticsFrom(30, now);
   const recentUntil = new Date(now.getTime() + 1);
   const paidHistoryFrom = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
   const paidHistoryUntil = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
@@ -607,6 +610,8 @@ export async function partnerAccountSummary(
         payoutDay: settings.payoutDay,
         payoutMinimums: settings.payoutMinimums,
         shortLinkTemplate: settings.shortLinkTemplate,
+        trackingDomain: settings.trackingDomain,
+        trackingDomainVerifiedAt: settings.trackingDomainVerifiedAt,
       })
       .from(settings)
       .limit(1),
@@ -672,6 +677,7 @@ export async function partnerAccountSummary(
   const payoutDay = configRows[0]?.payoutDay ?? null;
   const payoutMinimums = configRows[0]?.payoutMinimums ?? {};
   const shortLinkTemplate = configRows[0]?.shortLinkTemplate ?? null;
+  const trackingDomain = liveTrackingDomain(env, configRows[0]);
   const nextPayoutOn = payoutDay ? nextPayoutDate(payoutDay, now).toISOString().slice(0, 10) : null;
   const stats = new Map(
     partnerIds.map((id) => [
@@ -724,10 +730,7 @@ export async function partnerAccountSummary(
       const destination = new URL(program.destinationUrl);
       destination.searchParams.set("via", activeCode);
       referralUrl = destination.toString();
-      shortUrl = partnerShortLink(
-        { template: shortLinkTemplate, trackingDomain: env.TRACKING_DOMAIN },
-        activeCode,
-      );
+      shortUrl = partnerShortLink({ template: shortLinkTemplate, trackingDomain }, activeCode);
     }
     const partnerBalances = await balances(db, partner.id);
     memberships.push({

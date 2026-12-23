@@ -283,7 +283,7 @@ export const en = {
     payoutManual: "No fixed payout day",
     readyToPay: "Approved and ready to pay now.",
     readyToPayBreakdown:
-      "{ready, plural, one {# ready to batch} other {# ready to batch}} · {blocked, plural, one {# missing payout method} other {# missing payout method}}",
+      "{ready, plural, one {# ready to batch} other {# ready to batch}} · {blocked, plural, one {# without a payout method} other {# without a payout method}}",
     openPayouts: "Open payouts",
     topPartners: "Top partners",
     topPartnersHint: "Ranked by revenue driven in the last 30 days.",
@@ -597,7 +597,7 @@ export const en = {
     defaultNameBrand: "{brand} Partner Program",
     needsStripe: "A discount needs STRIPE_API_KEY with Coupons: Write.",
     discountAppHint:
-      'Partner short links show it on phones too (for example "20% off your first 3 months"). For the App Store and Google Play products picked below, the instance sets the offer up in the stores; for others, set it up yourself and enter it under Mobile offers.',
+      'Partner short links show it on phones too (for example "20% off your first 3 months"). For the App Store and Google Play products picked above, the instance sets the offer up in the stores; for others, set it up yourself and enter it under Mobile offers.',
     discountWithoutStripe:
       "No web payment provider that creates codes is connected, so it is not applied on the web; it is shown on the app link page, and can still be changed later.",
     discountNoSource:
@@ -811,7 +811,7 @@ export const en = {
     heldSummaryLabel: "Held back",
     partnerCount: "{count, plural, one {# partner} other {# partners}}",
     heldMissingSummary:
-      "{count, plural, one {# missing payout method} other {# missing payout method}}",
+      "{count, plural, one {# partner without a payout method} other {# partners without a payout method}}",
     heldBelowSummary: "{count, plural, one {# below minimum} other {# below minimum}}",
     remindAllMissing: "Remind missing ({count})",
     remindPartner: "Remind",
@@ -867,7 +867,7 @@ export const en = {
     paypalChannelHint:
       "Send commission payouts directly to partners who choose PayPal. Requires PayPal Payouts API credentials.",
     wiseChannelHint:
-      "Send payouts via Wise Business API to Wise emails, local bank accounts (no Wise account needed for the partner), UnionPay cards, and personal Alipay (CNY).",
+      "Send payouts via Wise Business API to Wise emails, local bank accounts (no Wise account needed for the partner), and personal Alipay (CNY).",
     modeLabel: "Environment",
     modeSandbox: "Sandbox (test)",
     modeLive: "Live (real money)",
@@ -1061,6 +1061,9 @@ export const en = {
     logoUnsupported: "Only PNG, JPEG, and WebP images are supported.",
     about: "About your product",
     aboutHint: "A few sentences for people deciding whether to promote you.",
+    contactEmail: "Contact email for partners",
+    contactEmailHint:
+      "When a partner answers one of our emails, it arrives here. Partners can see this address. Leave it empty and they cannot answer.",
     partnerTerms: "Partner agreement",
     partnerTermsHint: "Optional. When set, applicants must accept it, and the date is recorded.",
     payoutDay: "Payout day",
@@ -1947,14 +1950,48 @@ export const en = {
     attributionVerified: "Working: a payment on {date} carried the click.",
     attributionWatch: "I've paid, check now",
   },
+  trackingDomain: {
+    title: "Short-link domain",
+    intro:
+      "Partners get short links on your own domain, such as {example}. They also work on phones, where they can open your app.",
+    label: "Domain",
+    hint: "A subdomain you use for nothing else, such as go.example.com.",
+    save: "Save",
+    remove: "Remove",
+    removeTitle: "Remove {domain}?",
+    removeHint: "Partners do not use it yet. You can add it again at any time.",
+    removeLive:
+      "Links partners already shared on this domain stop working. Their ?via= links keep working.",
+    fromEnvironment: "Set by TRACKING_DOMAIN in the environment. Remove it there to edit here.",
+    unavailable:
+      "Domains cannot be connected here yet. Ask whoever hosts this instance to add one for you.",
+    pointTitle: "Point {domain} here",
+    pointManaged: "Where you manage your domain's DNS, add this record:",
+    pointYourself: "Or add this record yourself:",
+    shortcutAdd: "Add it with {provider}",
+    shortcutAddHint: "Sign in to {provider} and confirm. Then come back and check the domain.",
+    shortcutOpen: "Open {provider} DNS",
+    shortcutOpenHint:
+      "Your domain is at {provider}. Add the record there with its proxy turned off, then come back and check the domain.",
+    recordType: "Type",
+    recordName: "Name",
+    recordValue: "Value",
+    pointSelf:
+      "Point the domain at the same server as {appUrl}, with its own HTTPS certificate: a DNS record and a host rule in your proxy, or a second custom domain on Vercel or Cloudflare.",
+    setupUnknown: "The DNS record cannot be shown right now. Reload the page in a minute.",
+    problem: "Not ready: {problem}",
+    check: "Check the domain",
+    notVerified: "Not checked yet. Partners get links on it once the check passes.",
+    checkFailed:
+      "{domain} does not reach this console yet. A new DNS record and its certificate usually take a few minutes, sometimes an hour. Then check again.",
+    liveTitle: "Partners' short links use this domain",
+    verified: "Working: checked on {date}.",
+  },
   appLinks: {
     title: "Mobile app links",
     intro:
       "Set up your iOS and Android app so partner short links ({example}) work on phones. They open the app when it is installed. Otherwise phones get a page with your app, the partner's offer and code, and the store button: iPhones copy the code on the way to the App Store, and Android phones carry the referral through Google Play.",
-    noDomain:
-      "Phone links run on the short-link domain. Set TRACKING_DOMAIN (for example go.example.com), point it at this instance, and come back.",
-    noDomainManaged:
-      "Phone links need a short-link domain of your own, which this instance does not have yet. Ask whoever hosts it to add one.",
+    noDomain: "Phone links run on the short-link domain. Add one above first.",
     ios: "iOS",
     teamId: "Team ID",
     teamIdHint: "Apple Developer → Membership details. 10 letters and digits.",
@@ -3181,7 +3218,7 @@ export const zh: DeepStrings<Messages> = {
     defaultNameBrand: "{brand} 推广计划",
     needsStripe: "设置折扣需要配置带 Coupons: Write 权限的 STRIPE_API_KEY。",
     discountAppHint:
-      "手机访客打开推广短链时也会看到它（例如「前 3 个月 8 折」）。对下面选中的 App Store 和 Google Play 商品，系统会自动在商店里设置优惠；其他商品请自行设置，并填在「移动端优惠」里。",
+      "手机访客打开推广短链时也会看到它（例如「前 3 个月 8 折」）。对上面选中的 App Store 和 Google Play 商品，系统会自动在商店里设置优惠；其他商品请自行设置，并填在「移动端优惠」里。",
     discountWithoutStripe:
       "还没有连接能创建推广码的网页支付通道，网页上不会应用这个折扣，只显示在 App 推荐页上，之后也可以修改。",
     discountNoSource:
@@ -3424,7 +3461,7 @@ export const zh: DeepStrings<Messages> = {
     managedByEnv: "当前凭据由环境变量管理，优先于数据库配置。",
     paypalChannelHint: "通过 PayPal Payouts API 直接给选择 PayPal 的推广者打款。",
     wiseChannelHint:
-      "通过 Wise Business API 打款至 Wise 邮箱、各国本地银行卡（推广者无需 Wise 账号）、国内银联卡及个人支付宝（CNY）。",
+      "通过 Wise Business API 打款至 Wise 邮箱、各国本地银行卡（推广者无需 Wise 账号）及个人支付宝（CNY）。",
     modeLabel: "运行环境",
     modeSandbox: "沙箱（测试）",
     modeLive: "生产（真实资金）",
@@ -3610,6 +3647,9 @@ export const zh: DeepStrings<Messages> = {
     logoUnsupported: "仅支持 PNG、JPEG 和 WebP 图片。",
     about: "产品介绍",
     aboutHint: "用几句话告诉推广者为什么值得推荐你。",
+    contactEmail: "推广者联系邮箱",
+    contactEmailHint:
+      "推广者回复系统邮件时，会发到这个邮箱。推广者能看到这个地址；留空则无法回复。",
     partnerTerms: "推广协议",
     partnerTermsHint: "选填。填写后，申请人必须接受，系统会记录接受时间。",
     payoutDay: "打款日",
@@ -4442,13 +4482,45 @@ export const zh: DeepStrings<Messages> = {
     attributionVerified: "已生效：{date} 的一笔付款带上了点击信息。",
     attributionWatch: "我已付款，立即检查",
   },
+  trackingDomain: {
+    title: "短链域名",
+    intro:
+      "推广者会得到你自己域名上的短链，比如 {example}。短链在手机上也能用，还可以直接打开你的 App。",
+    label: "域名",
+    hint: "一个没有其他用途的子域名，比如 go.example.com。",
+    save: "保存",
+    remove: "移除",
+    removeTitle: "移除 {domain}？",
+    removeHint: "推广者还没有用到它，之后随时可以重新添加。",
+    removeLive: "推广者已经用这个域名分享出去的链接会失效，?via= 链接不受影响。",
+    fromEnvironment: "由环境变量 TRACKING_DOMAIN 设置。如需在这里修改，请先移除该变量。",
+    unavailable: "这里暂时还不能连接域名，请联系托管方为你添加。",
+    pointTitle: "把 {domain} 指向这里",
+    pointManaged: "在管理域名 DNS 的地方添加这条记录：",
+    pointYourself: "或者自己添加这条记录：",
+    shortcutAdd: "用 {provider} 一键添加",
+    shortcutAddHint: "登录 {provider} 并确认，然后回到这里检查域名。",
+    shortcutOpen: "打开 {provider} DNS",
+    shortcutOpenHint: "你的域名在 {provider}。在那里添加这条记录并关闭代理，然后回到这里检查域名。",
+    recordType: "类型",
+    recordName: "名称",
+    recordValue: "值",
+    pointSelf:
+      "把域名指向 {appUrl} 所在的服务器，并为它配置 HTTPS 证书：添加 DNS 记录，并在反向代理里加上这个主机名；使用 Vercel 或 Cloudflare 时，添加为第二个自定义域名即可。",
+    setupUnknown: "暂时无法显示 DNS 记录，请稍后刷新页面。",
+    problem: "尚未就绪：{problem}",
+    check: "检查域名",
+    notVerified: "尚未检查。检查通过后，推广者才会得到这个域名的链接。",
+    checkFailed:
+      "{domain} 还没有连到这个后台。新的 DNS 记录和证书通常几分钟生效，有时需要一小时，之后再检查一次。",
+    liveTitle: "推广者的短链正在使用这个域名",
+    verified: "已生效：{date} 检查通过。",
+  },
   appLinks: {
     title: "移动 App 链接",
     intro:
       "配置你的 iOS 和 Android App，让推广短链（{example}）在手机上也能用：已安装 App 时直接打开 App；没安装时，手机会看到一个页面，上面有你的 App、推广者的优惠和推荐码，以及应用商店按钮：iPhone 前往 App Store 时会先复制推荐码，Android 经 Google Play 安装后自动带上推荐信息。",
-    noDomain:
-      "手机链接依赖短链域名。请先设置 TRACKING_DOMAIN（例如 go.example.com）并指向这个实例，然后再回来配置。",
-    noDomainManaged: "手机链接需要一个你自己的短链域名，这个实例还没有。请联系托管方添加。",
+    noDomain: "手机链接依赖短链域名，请先在上面添加。",
     ios: "iOS",
     teamId: "Team ID",
     teamIdHint: "Apple Developer → Membership details，10 位字母和数字。",

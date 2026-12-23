@@ -1,4 +1,4 @@
-import { escapeHtml, renderEmailShell } from "./email-ui";
+import { escapeHtml, renderEmailShell, replyInvitation } from "./email-ui";
 import type { EmailMessage } from "./mailer";
 
 export { escapeHtml };
@@ -8,6 +8,8 @@ export type EmailBrand = {
   name: string;
   logoUrl: string | null;
   websiteUrl: string | null;
+  /** Where the recipient's answers go; the footer then invites them. */
+  contactEmail?: string | null;
   /** False hides the "Powered by" line (POWERED_BY=false). */
   poweredBy?: boolean;
 };
@@ -22,17 +24,29 @@ export function brandEmail(message: EmailMessage, brand: EmailBrand): EmailMessa
   // Mail clients block plain-http images, and the logo is the owner's https URL anyway.
   const logoUrl = brand.logoUrl?.startsWith("https://") ? brand.logoUrl : null;
   const website = /^https?:\/\//.test(brand.websiteUrl ?? "") ? brand.websiteUrl : null;
+  const replyTo = brand.contactEmail || undefined;
   const html = renderEmailShell({
-    brand: { name, logoUrl, website, poweredBy: brand.poweredBy !== false },
+    brand: {
+      name,
+      logoUrl,
+      website,
+      canReply: Boolean(replyTo),
+      poweredBy: brand.poweredBy !== false,
+    },
     html: message.html,
     subject: message.subject,
     locale: message.locale,
   });
-  if (!name) return { ...message, html };
+  const reply = replyTo ? { replyTo } : {};
+  const question = replyTo ? ["", replyInvitation(message.locale)] : [];
+  if (!name) {
+    return { ...message, ...reply, html, text: [message.text, ...question].join("\n") };
+  }
   return {
     ...message,
+    ...reply,
     html,
     senderName: name,
-    text: [message.text, "", "--", name, ...(website ? [website] : [])].join("\n"),
+    text: [message.text, ...question, "", "--", name, ...(website ? [website] : [])].join("\n"),
   };
 }

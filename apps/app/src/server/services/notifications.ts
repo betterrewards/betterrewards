@@ -37,6 +37,7 @@ import { partnerShortLink } from "../../lib/links";
 import { getBranding } from "./branding";
 import { programDiscountLive } from "./discount-live";
 import { durationColumns, effectiveTerms, rateColumns } from "./terms";
+import { liveTrackingDomain } from "./tracking-domain";
 
 // Notification emails, queued by request handlers and sent by the worker (QUEUES.notification),
 // so a slow or failing mail server never blocks a request and sends are retried.
@@ -78,11 +79,18 @@ export const notificationSchema = z.discriminatedUnion("type", [
 
 export type Notification = z.infer<typeof notificationSchema>;
 
+/** Sent to the owner and admins; every other notification goes to a partner. */
+const STAFF_NOTIFICATIONS: ReadonlySet<Notification["type"]> = new Set([
+  "partner_applied",
+  "payout_batch_ready",
+]);
+
 export type NotifyDeps = {
   db: Database;
   mailer: Mailer;
   appUrl: string;
-  trackingDomain?: string | null;
+  /** TRACKING_DOMAIN, where set; the domain saved in the console is read with the settings. */
+  trackingDomain?: string;
   /** False hides "Powered by" in every email (POWERED_BY=false). */
   poweredBy?: boolean;
   /**
@@ -207,7 +215,7 @@ async function startingKit(
   db: Database,
   partnerId: string,
   destinationUrl: string,
-  trackingDomain?: string | null,
+  trackingDomain?: string,
   sellsInApp?: () => Promise<boolean>,
 ) {
   const [[code], [promo], [config], codeInApp] = await Promise.all([
@@ -221,7 +229,14 @@ async function startingKit(
       .from(promotionCodes)
       .where(and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.active, true)))
       .limit(1),
-    db.select({ shortLinkTemplate: settings.shortLinkTemplate }).from(settings).limit(1),
+    db
+      .select({
+        shortLinkTemplate: settings.shortLinkTemplate,
+        trackingDomain: settings.trackingDomain,
+        trackingDomainVerifiedAt: settings.trackingDomainVerifiedAt,
+      })
+      .from(settings)
+      .limit(1),
     sellsInApp?.() ?? false,
   ]);
   let referralLink: string | null = null;
@@ -231,7 +246,10 @@ async function startingKit(
     link.searchParams.set("via", code.code);
     referralLink = link.toString();
     shortLink = partnerShortLink(
-      { template: config?.shortLinkTemplate ?? null, trackingDomain },
+      {
+        template: config?.shortLinkTemplate ?? null,
+        trackingDomain: liveTrackingDomain({ TRACKING_DOMAIN: trackingDomain }, config),
+      },
       code.code,
     );
   }
@@ -249,10 +267,17 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
   const notification = notificationSchema.parse(raw);
   const url = (path: string) => new URL(path, deps.appUrl).toString();
   // Every email carries the company's name and logo and comes from the company.
-  const brand = await getBranding(deps.db);
+  const { contactEmail, ...brand } = await getBranding(deps.db);
   const mailer: Mailer = {
     send: (message) =>
-      deps.mailer.send(brandEmail(message, { ...brand, poweredBy: deps.poweredBy })),
+      deps.mailer.send(
+        brandEmail(message, {
+          ...brand,
+          poweredBy: deps.poweredBy,
+          // Partners can answer; the team would only write to itself.
+          contactEmail: STAFF_NOTIFICATIONS.has(notification.type) ? null : contactEmail,
+        }),
+      ),
   };
   switch (notification.type) {
     case "partner_applied": {

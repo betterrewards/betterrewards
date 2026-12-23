@@ -20,13 +20,48 @@ export type EmailBinding = {
     subject: string;
     html: string;
     text: string;
+    replyTo?: string;
   }): Promise<unknown>;
+};
+
+/** Where a domain the owner saved stands with whoever hosts the instance. */
+export type DomainSetup = {
+  /** The CNAME record the owner has to create for the domain. */
+  target: string;
+  /** Points here, and has its certificate. */
+  ready: boolean;
+  /** What keeps it from working, in the host's own words; null while it is only waiting. */
+  problem: string | null;
+  /** The quick way to add the record, when the host knows who runs the domain's DNS. */
+  shortcut?: DomainShortcut | null;
+};
+
+export type DomainShortcut = {
+  /** Shown to the owner, e.g. "Cloudflare". */
+  provider: string;
+  url: string;
+  /** The page adds the record once the owner confirms; otherwise it is only where to add it. */
+  automatic: boolean;
+};
+
+/**
+ * Connects the owner's short-link domain to a hosted instance: routes it and gets its certificate.
+ * Whoever hosts instances for others passes it as the DOMAINS binding (docs/ARCHITECTURE.md,
+ * "Tenancy"). Without it the owner points the domain at their own server.
+ */
+export type DomainsBinding = {
+  connect(
+    domain: string,
+  ): Promise<{ ok: true; setup: DomainSetup } | { ok: false; reason: "taken" | "not_allowed" }>;
+  status(domain: string): Promise<DomainSetup | null>;
+  disconnect(domain: string): Promise<void>;
 };
 
 /** Bindings of the Worker: plain vars and secrets, Hyperdrive and the optional email binding. */
 export type CloudflareBindings = {
   HYPERDRIVE?: { connectionString: string };
   EMAIL?: EmailBinding;
+  DOMAINS?: DomainsBinding;
   [name: string]: unknown;
 };
 
@@ -46,6 +81,11 @@ export function runInScope<T>(scope: RequestScope, fn: () => T): T {
 /** The current request's scope on Cloudflare; always undefined in Docker and on Vercel. */
 export function currentScope(): RequestScope | undefined {
   return storage.getStore();
+}
+
+/** The host's side of the short-link domain; null where the owner runs the server. */
+export function domainsBinding(): DomainsBinding | null {
+  return currentScope()?.bindings.DOMAINS ?? null;
 }
 
 /** Vercel sets VERCEL=1 in its builds and functions. */

@@ -7,6 +7,7 @@ import { promotionCodeIssuer, readBillingViews, storeConnections } from "../bill
 import { getContext } from "../context";
 import { clicks, programs, settings } from "../db/schema/index";
 import { partnerAgreement } from "../services/branding";
+import { liveTrackingDomain } from "../services/tracking-domain";
 import { installCheckCode } from "../services/install";
 import {
   announceReadyApplications,
@@ -31,7 +32,7 @@ import { effectiveProgramColumns, effectiveTerms } from "../services/terms";
 // --- Product (Owner) onboarding -----------------------------------------------------------------
 
 export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(async () => {
-  await requireOwner();
+  const owner = await requireOwner();
   const ctx = getContext();
   const deps = { db: ctx.db, env: ctx.env, jobs: ctx.jobs, appUrl: ctx.env.APP_URL, canEdit: true };
   // The billing views first: Stripe's runs its first permission check, which the status reads.
@@ -66,6 +67,7 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
     billing,
     appUrl: ctx.env.APP_URL,
     settings: config ?? null,
+    ownerEmail: owner.email,
     activePrograms: activePrograms.map((program) => ({
       id: program.id,
       slug: program.slug,
@@ -216,7 +218,7 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
         ? partnerShortLink(
             {
               template: config?.shortLinkTemplate ?? null,
-              trackingDomain: ctx.env.TRACKING_DOMAIN,
+              trackingDomain: liveTrackingDomain(ctx.env, config),
             },
             code,
           )

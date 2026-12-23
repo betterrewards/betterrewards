@@ -86,7 +86,25 @@ export function shortLinkFor(template: string, code: string): string | null {
   return parsed ? `${parsed.origin}${parsed.prefix}${encodeURIComponent(code)}` : null;
 }
 
-/** The partner-facing short link: the owner's custom template first, then TRACKING_DOMAIN. */
+/**
+ * A short-link domain as the owner types it (`https://Go.Acme.com/`), as a bare hostname; null
+ * when it is not a public domain name.
+ */
+export function normalizeTrackingDomain(raw: string): string | null {
+  const host = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/$/, "")
+    .replace(/\.$/, "");
+  const label = "[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?";
+  return host.length <= 253 &&
+    new RegExp(`^(${label}\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$`).test(host)
+    ? host
+    : null;
+}
+
+/** The partner-facing short link: the owner's custom template first, then the short-link domain. */
 export function partnerShortLink(
   options: { template: string | null; trackingDomain: string | null | undefined },
   code: string,

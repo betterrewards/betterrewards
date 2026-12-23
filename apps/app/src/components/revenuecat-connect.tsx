@@ -16,7 +16,9 @@ import type { RevenueCatPublicView } from "~/server/billing/providers/revenuecat
 import { saveRevenueCatConfigFn } from "~/server/billing/providers/revenuecat/fns";
 import { disconnectBillingProviderFn } from "~/server/fns/providers";
 
-const REVENUECAT_EXPO_SNIPPET = `// Expo / React Native (@betterrewards/expo + react-native-purchases)
+const expoSnippet = (
+  instanceUrl: string,
+) => `// Expo / React Native (@betterrewards/expo + react-native-purchases)
 import { Linking } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import Purchases from "react-native-purchases";
@@ -25,7 +27,7 @@ import { BetterRewardsProvider } from "@betterrewards/expo";
 export default function App() {
   return (
     <BetterRewardsProvider
-      instanceUrl="https://affiliates.yourapp.com"
+      instanceUrl="${instanceUrl}"
       linking={Linking}
       storage={SecureStore}
       revenueCat={Purchases}
@@ -192,7 +194,7 @@ export function RevenueCatConnect({
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("step3")}</p>
           <pre className="w-0 min-w-full overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs">
-            {REVENUECAT_EXPO_SNIPPET}
+            {expoSnippet(new URL(config.webhookUrl).origin)}
           </pre>
         </div>
       ) : null}

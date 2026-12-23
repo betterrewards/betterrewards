@@ -25,15 +25,13 @@ describe("the app's address on Cloudflare without APP_URL", () => {
   });
 
   it("runs requests at their own address, and short links with the app's", () => {
-    expect(requestAppUrl(`${CUSTOM}/login`, "go.podwise.example.com", CUSTOM)).toBe(CUSTOM);
-    expect(requestAppUrl(`${WORKERS}/admin`, "go.podwise.example.com", CUSTOM)).toBe(WORKERS);
-    expect(
-      requestAppUrl("https://go.podwise.example.com/ada", "go.podwise.example.com", CUSTOM),
-    ).toBe(CUSTOM);
+    expect(requestAppUrl(`${CUSTOM}/login`, false, CUSTOM)).toBe(CUSTOM);
+    expect(requestAppUrl(`${WORKERS}/admin`, false, CUSTOM)).toBe(WORKERS);
+    expect(requestAppUrl("https://go.podwise.example.com/ada", true, CUSTOM)).toBe(CUSTOM);
     // Before the app was opened anywhere, the short-link domain has nothing better.
-    expect(
-      requestAppUrl("https://go.podwise.example.com/ada", "go.podwise.example.com", null),
-    ).toBe("https://go.podwise.example.com");
+    expect(requestAppUrl("https://go.podwise.example.com/ada", true, null)).toBe(
+      "https://go.podwise.example.com",
+    );
   });
 
   it("skips database setup for health probes, static icons, and scanner 404s on the app host", () => {

@@ -181,9 +181,14 @@ export type EmailBrand = {
   logoUrl?: string | null;
   /** e.g. "https://podwise.ai": the name at the top links there. */
   website?: string | null;
+  /** The email has a reply-to someone reads: the footer says so. */
+  canReply?: boolean;
   /** Show "Partner program powered by betterrewards.network" in the footer. Default true. */
   poweredBy?: boolean;
 };
+
+export const replyInvitation = (locale?: "en" | "zh") =>
+  locale === "zh" ? "有问题？直接回复这封邮件即可。" : "Questions? Just reply to this email.";
 
 /**
  * The full email document around a template's `html`. Use it where the current
@@ -212,9 +217,13 @@ export function renderEmailShell(opts: {
       ? `<div style="width:32px;height:32px;border-radius:8px;background:${C.ink};font-family:${FONT.display};font-weight:600;font-size:16px;line-height:32px;text-align:center;color:#FFFFFF">${e((Array.from(name)[0] ?? "").toUpperCase())}</div>`
       : "";
 
-  const footer = poweredBy
+  const question = opts.brand.canReply
+    ? `<p style="margin:0${poweredBy ? " 0 6px" : ""};font-family:${FONT.sans};font-size:12px;line-height:18px;color:${C.muted}">${e(replyInvitation(opts.locale))}</p>`
+    : "";
+  const powered = poweredBy
     ? `<p style="margin:0;font-family:${FONT.sans};font-size:12px;line-height:18px;color:${C.muted}">${zh ? "推广计划由 " : "Partner program powered by "}<a href="https://betterrewards.network" style="font-weight:500;color:${C.ink};text-decoration:underline;text-underline-offset:3px">betterrewards.network</a>${zh ? " 提供支持" : ""}</p>`
     : "";
+  const footer = question + powered;
 
   return `<!DOCTYPE html>
 <html lang="${zh ? "zh-CN" : "en"}" xmlns="http://www.w3.org/1999/xhtml">

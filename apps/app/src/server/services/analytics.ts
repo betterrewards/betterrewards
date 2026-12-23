@@ -24,6 +24,12 @@ export type AnalyticsDays = (typeof ANALYTICS_RANGES)[number];
 
 const DAY = 24 * 60 * 60 * 1000;
 
+/** The first moment of a range: whole UTC days, today's included, as the daily chart counts them. */
+export function analyticsFrom(days: AnalyticsDays, now: Date): Date {
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return new Date(today - (days - 1) * DAY);
+}
+
 type MoneyRow = { currency: string; revenue: number; commission: number };
 type Counters = {
   clicks: number;
@@ -264,7 +270,7 @@ export async function analyticsReport(
     report?: ReportCurrency;
   },
 ) {
-  const from = new Date(input.now.getTime() - (input.days - 1) * DAY);
+  const from = analyticsFrom(input.days, input.now);
   const range = { from, now: input.now };
   const [report, members] = await Promise.all([
     input.report ?? readReportCurrency(db, { now: input.now }),

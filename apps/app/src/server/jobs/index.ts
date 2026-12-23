@@ -49,6 +49,8 @@ export type JobDeps = {
   appUrl: string | null;
   /** False hides "Powered by" in notification emails (POWERED_BY=false). */
   poweredBy?: boolean;
+  /** TRACKING_DOMAIN, where set: partners' short links in emails use it. */
+  trackingDomain?: string;
   /** Provider credentials from the environment, for the jobs that call a provider. */
   env?: CapabilitiesEnv;
   /** Store APIs for the offer sync; resolved from the provider configs when absent (tests inject fakes). */
@@ -249,6 +251,7 @@ export async function runNotificationJob(deps: JobDeps, data: unknown) {
         mailer: deps.mailer,
         appUrl: deps.appUrl,
         poweredBy: deps.poweredBy,
+        trackingDomain: deps.trackingDomain,
         sellsInApp: () => sellsInApp(deps.db, resolveProviderEnv(deps.authSecret, deps.env)),
       },
       data,
