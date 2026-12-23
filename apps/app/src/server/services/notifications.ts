@@ -85,6 +85,11 @@ export type NotifyDeps = {
   trackingDomain?: string | null;
   /** False hides "Powered by" in every email (POWERED_BY=false). */
   poweredBy?: boolean;
+  /**
+   * Whether customers buy in a mobile app (see `sellsInApp`). Passed in, because the billing
+   * connectors themselves queue notifications.
+   */
+  sellsInApp?: () => Promise<boolean>;
 };
 
 const asLocale = (value: string | null | undefined): Locale | null =>
@@ -100,10 +105,13 @@ export async function instanceLocale(db: Database): Promise<Locale> {
   return asLocale(owner?.locale) ?? "en";
 }
 
-/** The language a partner last used the app in (by account, else by email), else the instance's. */
+/**
+ * The language a partner last used the app in (by account, else by email), else the one they
+ * applied in, else the instance's.
+ */
 async function partnerLocale(
   db: Database,
-  partner: { userId: string | null; email: string },
+  partner: { userId: string | null; email: string; locale: string | null },
 ): Promise<Locale> {
   const [row] = await db
     .select({ locale: users.locale })
@@ -114,7 +122,7 @@ async function partnerLocale(
         : sql`lower(${users.email}) = ${partner.email.toLowerCase()}`,
     )
     .limit(1);
-  return asLocale(row?.locale) ?? (await instanceLocale(db));
+  return asLocale(row?.locale) ?? asLocale(partner.locale) ?? (await instanceLocale(db));
 }
 
 async function staffRecipients(db: Database): Promise<{ email: string; locale: Locale }[]> {
@@ -200,8 +208,9 @@ async function startingKit(
   partnerId: string,
   destinationUrl: string,
   trackingDomain?: string | null,
+  sellsInApp?: () => Promise<boolean>,
 ) {
-  const [[code], [promo], [config]] = await Promise.all([
+  const [[code], [promo], [config], codeInApp] = await Promise.all([
     db
       .select({ code: referralCodes.code })
       .from(referralCodes)
@@ -213,6 +222,7 @@ async function startingKit(
       .where(and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.active, true)))
       .limit(1),
     db.select({ shortLinkTemplate: settings.shortLinkTemplate }).from(settings).limit(1),
+    sellsInApp?.() ?? false,
   ]);
   let referralLink: string | null = null;
   let shortLink: string | null = null;
@@ -229,7 +239,8 @@ async function startingKit(
     referralLink,
     shortLink,
     promotionCode: promo?.code ?? null,
-    referralCode: code?.code ?? null,
+    // Sold on the web only, the code can be typed nowhere: the link carries it.
+    referralCode: codeInApp ? (code?.code ?? null) : null,
   };
 }
 
@@ -290,6 +301,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
             row.partner.id,
             row.program.destinationUrl,
             deps.trackingDomain,
+            deps.sellsInApp,
           )),
         }),
       );
@@ -421,6 +433,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
                 : "soon",
           paidOn: config?.payoutDay ? expectedPayoutDate(config.payoutDay, clears) : null,
           needsPayoutMethod: payee.length === 0,
+          test: entry.test,
           url: url(`/portal/payouts?program=${row.partner.programId}`),
           payoutMethodUrl: url(`/portal/account?program=${row.partner.programId}`),
         }),

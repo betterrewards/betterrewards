@@ -2,11 +2,12 @@ import { createServerFn } from "@tanstack/react-start";
 import { isProgramOpen, nextPayoutDate } from "@betterrewards/core";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { readLocale } from "../../i18n/locale.server";
 import { partnerShortLink } from "../../lib/links";
 import { payableByCurrency, upcomingPayout } from "../services/payout-timeline";
 import { balances } from "../services/ledger";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
-import { promotionCodeIssuer } from "../billing/connectors";
+import { promotionCodeIssuer, sellsInApp } from "../billing/connectors";
 import { getContext } from "../context";
 import { programs, settings } from "../db/schema/index";
 import { deleteAccount, leaveProgram, renamePartner } from "../services/account";
@@ -76,6 +77,7 @@ export const getPortal = createServerFn({ method: "GET" })
       [payee, availablePayeeMethods],
       billingReady,
       liveDiscounts,
+      codeInApp,
       config,
       [overview, entries],
     ] = await Promise.all([
@@ -87,6 +89,7 @@ export const getPortal = createServerFn({ method: "GET" })
       // be recorded until it is — the portal says so instead of letting partners share in vain.
       isBillingReady(ctx.db),
       liveDiscountProgramIds(ctx.db, [program]),
+      sellsInApp(ctx.db, ctx.env),
       earning
         ? ctx.db
             .select({
@@ -124,6 +127,7 @@ export const getPortal = createServerFn({ method: "GET" })
         checklist,
         programOpen,
         billingReady,
+        codeInApp,
         program: {
           id: program.id,
           slug: program.slug,
@@ -178,6 +182,7 @@ export const getPortal = createServerFn({ method: "GET" })
       checklist,
       programOpen,
       billingReady,
+      codeInApp,
       program: {
         id: program.id,
         name: program.name,
@@ -404,6 +409,8 @@ export const getJoinPage = createServerFn({ method: "GET" })
       defaultEstimatePrice,
       googleEnabled: Boolean(ctx.env.GOOGLE_CLIENT_ID && ctx.env.GOOGLE_CLIENT_SECRET),
       terms: agreement?.text ?? null,
+      /** Where approved partners go, when it is not this app's own portal. */
+      portalHost: ctx.env.PARTNER_PORTAL_URL ? new URL(ctx.env.PARTNER_PORTAL_URL).host : null,
     };
   });
 
@@ -435,6 +442,7 @@ export const applyFn = createServerFn({ method: "POST" })
       note: data.note || null,
       customCode: data.customCode ?? null,
       acceptedTerms: data.acceptedTerms ?? false,
+      locale: readLocale(),
     });
     // Auto-approved partners get their welcome email. Staff hear about a pending application
     // once the profile it needs is complete (now, or when the partner saves it).

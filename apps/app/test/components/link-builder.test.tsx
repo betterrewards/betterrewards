@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { LinkBuilder } from "~/components/link-builder";
+import { LinkBuilder, ShareKit } from "~/components/link-builder";
 import { renderWithIntl } from "./render";
 
 const BASE = "https://www.saas.example.com/?via=alice";
@@ -32,5 +32,22 @@ describe("LinkBuilder", () => {
     const { user } = renderWithIntl(<LinkBuilder baseLink={BASE} />);
     await user.type(screen.getByRole("textbox", { name: /Channel tag/ }), "my channel!");
     expect(screen.getByText("Use letters, digits, - and _.")).toBeVisible();
+  });
+});
+
+const kit = (props: { discountPercent: number | null; codeInApp: boolean }) =>
+  renderWithIntl(<ShareKit product="Lumen" link={BASE} code="alice" {...props} />);
+
+describe("ShareKit", () => {
+  it("puts the code in the caption only where a buyer can enter it", () => {
+    // Web only and no discount: there is nowhere to type it, so only the link earns.
+    const web = kit({ discountPercent: null, codeInApp: false });
+    expect(screen.getByTestId("share-caption")).not.toHaveTextContent("ALICE");
+    web.unmount();
+    const discount = kit({ discountPercent: 10, codeInApp: false });
+    expect(screen.getByTestId("share-caption")).toHaveTextContent("ALICE");
+    discount.unmount();
+    kit({ discountPercent: null, codeInApp: true });
+    expect(screen.getByTestId("share-caption")).toHaveTextContent("ALICE");
   });
 });

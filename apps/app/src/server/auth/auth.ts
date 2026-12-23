@@ -132,6 +132,8 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
               ...user,
               email: user.email.toLowerCase(),
               role: "partner",
+              // Known from the start, so the first email already speaks their language.
+              locale: requestLocale(),
             },
           }),
           // A partner the owner added by email gets linked to the account on first sign-in.

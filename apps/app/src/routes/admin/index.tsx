@@ -110,7 +110,26 @@ function Overview() {
       {!data.readiness.launchReady ? (
         <NotReadyAlert readiness={data.readiness} />
       ) : (
-        <SetupChecklist steps={data.checklist} scope="admin" />
+        <>
+          {data.readiness.billingLive ? null : (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-start justify-between gap-4 rounded-xl border border-warning/40 bg-warning-soft p-4 text-sm"
+            >
+              <div className="flex min-w-0 gap-3">
+                <AlertTriangle className="mt-0.5 size-5 flex-none" aria-hidden />
+                <div>
+                  <p className="m-0 font-semibold">{t("testModeTitle")}</p>
+                  <p className="m-0 mt-1 text-muted-foreground">{t("testModeHint")}</p>
+                </div>
+              </div>
+              <Button asChild size="sm">
+                <Link to={billingLinkTo}>{t("testModeCta")}</Link>
+              </Button>
+            </div>
+          )}
+          <SetupChecklist steps={data.checklist} scope="admin" />
+        </>
       )}
       {data.jobsHealth && (data.jobsHealth.backlogged > 0 || data.jobsHealth.failed > 0) ? (
         <div

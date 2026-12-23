@@ -33,6 +33,7 @@ export async function listConversions(
       currency: commissionEntries.currency,
       commission: commissionEntries.amount,
       revenue: commissionEntries.commissionableRevenue,
+      test: commissionEntries.test,
       partnerId: partners.id,
       partnerName: partners.name,
       programName: programs.name,

@@ -33,6 +33,13 @@ describe("chat message rendering", () => {
     expect(zh).toContain("这名客户的首笔付款。");
   });
 
+  it("says when the payment was only a test", () => {
+    const test = { data: { ...base.data, test: true } };
+    expect(render(test)).toContain("A test payment, not a real sale.");
+    expect(render({ ...test, locale: "zh" })).toContain("这是测试付款，不是真实成交。");
+    expect(render()).not.toContain("test payment");
+  });
+
   it("escapes Slack markup and mentions in names", () => {
     const text = render({ partnerName: "<@U123> & <!channel> <boddie>" });
     expect(text).toContain("&lt;@U123&gt; &amp; &lt;!channel&gt; &lt;boddie&gt;");

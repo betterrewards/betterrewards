@@ -224,6 +224,22 @@ describe("partner and owner journeys", () => {
     await db.update(settings).set({ partnerTerms: null });
   });
 
+  it("writes to a partner without an account in the language they applied in", async () => {
+    const [program] = await db.select().from(programs).where(eq(programs.id, programId));
+    const partner = await applyToProgram(db, null, {
+      userId: null,
+      email: "xiaolu@example.com",
+      program: { slug: program?.slug ?? "" },
+      name: "小鹿",
+      note: null,
+      locale: "zh",
+    });
+    await setPartnerStatus(db, null, partner.id, "rejected", "usr_owner");
+    await sendNotification(mail(), { type: "partner_rejected", partnerId: partner.id });
+    expect(sent.at(-1)?.to).toBe("xiaolu@example.com");
+    expect(sent.at(-1)?.subject).toMatch(/[\u4e00-\u9fff]/);
+  });
+
   it("holds partners with no payout method out of the batch, and tells them", async () => {
     await user("usr_paid", "paid@example.com");
     await user("usr_nomethod", "nomethod@example.com");

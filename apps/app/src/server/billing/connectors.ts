@@ -105,6 +105,20 @@ export async function readBillingConnections(
 }
 
 /**
+ * Whether customers buy in a mobile app, the one place a partner's own code can be typed in.
+ * On the web that code is only the last part of the link.
+ */
+export async function sellsInApp(db: Database, env: BillingConnectorEnv | null): Promise<boolean> {
+  const [platforms, connections] = await Promise.all([
+    readBillingPlatformsMap(db),
+    readBillingConnections(db, env),
+  ]);
+  return billingConnectors().some(
+    ({ id }) => connections[id].connected && platforms[id].some((platform) => platform !== "web"),
+  );
+}
+
+/**
  * The program coupon and partner promotion codes: from the first connected provider that keeps
  * them, else null (programs then run without codes in the payment provider).
  */

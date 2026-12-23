@@ -44,6 +44,8 @@ export const applicationInputSchema = z.object({
    * one). Required while the owner has an agreement.
    */
   acceptedTermsVersion: z.string().max(64).nullable().optional(),
+  /** The applicant's language: the emails about this application use it. */
+  locale: z.enum(["en", "zh"]).nullable().optional(),
   /** Facts the sender shows the owner next to the application. */
   attributes: z.array(sourceAttributeSchema).max(10).default([]),
 });
@@ -132,6 +134,7 @@ export async function submitApplication(
         note: input.note || null,
         customCode: input.requestedCode ?? null,
         acceptedTerms: agreement !== null,
+        locale: input.locale ?? null,
         source: {
           source: input.source,
           sourceRef: input.sourceRef,

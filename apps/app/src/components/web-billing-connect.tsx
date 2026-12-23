@@ -172,7 +172,7 @@ export function WebBillingConnect({
 
         <Field
           label={tp("apiKeyLabel")}
-          hint={config.apiKeyConfigured ? t("apiKeyHint") : undefined}
+          hint={config.apiKeyConfigured ? t("apiKeyHint") : tp("keyWhere")}
           htmlFor={`${provider}-api-key`}
           required
         >
@@ -206,22 +206,32 @@ export function WebBillingConnect({
         </div>
 
         {!config.webhookEndpointManaged ? (
-          <Field
-            label={tp("webhookSecretLabel")}
-            hint={config.webhookSecretConfigured ? t("webhookSecretSaved") : t("webhookSecretHint")}
-            htmlFor={`${provider}-webhook-secret`}
+          <details
+            className="rounded-md border p-3 text-sm"
+            open={config.apiKeyConfigured && !config.webhookSecretConfigured ? true : undefined}
           >
-            <Input
-              id={`${provider}-webhook-secret`}
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={disabled}
-              placeholder={tp("webhookSecretPlaceholder")}
-              value={webhookSecret}
-              onChange={(event) => setWebhookSecret(event.target.value)}
-            />
-          </Field>
+            <summary className="cursor-pointer font-medium">{t("ownWebhook")}</summary>
+            <div className="mt-3">
+              <Field
+                label={tp("webhookSecretLabel")}
+                hint={
+                  config.webhookSecretConfigured ? t("webhookSecretSaved") : t("webhookSecretHint")
+                }
+                htmlFor={`${provider}-webhook-secret`}
+              >
+                <Input
+                  id={`${provider}-webhook-secret`}
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={disabled}
+                  placeholder={tp("webhookSecretPlaceholder")}
+                  value={webhookSecret}
+                  onChange={(event) => setWebhookSecret(event.target.value)}
+                />
+              </Field>
+            </div>
+          </details>
         ) : null}
 
         <div className="flex flex-wrap gap-2 pt-1">
@@ -279,7 +289,11 @@ export function WebBillingConnect({
       <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
         {config.webhookEndpointManaged
           ? t("webhookManaged")
-          : t("webhookManual", { provider: providerName })}
+          : config.webhookSecretConfigured
+            ? t("webhookConfigured")
+            : config.apiKeyConfigured
+              ? t("webhookManual", { provider: providerName })
+              : t("webhookAuto", { provider: providerName })}
       </p>
       <div className="flex items-center justify-between gap-2 text-sm">
         <span>{config.webhookSecretConfigured ? t("webhookConfigured") : t("webhookMissing")}</span>

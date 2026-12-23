@@ -108,6 +108,8 @@ export const partners = pgTable(
     /** What the source tells the owner about the applicant: label, value and optional link. */
     sourceAttributes: jsonb("source_attributes").$type<PartnerSourceAttribute[]>(),
     /** Optional note from the partner's application (e.g. where they promote). */
+    /** The language they applied in; emails use it until they have an account of their own. */
+    locale: text("locale", { enum: ["en", "zh"] }),
     applicationNote: text("application_note"),
     /** The code the partner asked for when applying; reserved until they are rejected. */
     requestedCode: text("requested_code"),

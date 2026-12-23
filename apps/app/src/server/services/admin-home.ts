@@ -42,6 +42,7 @@ export async function adminHome(db: Database, env: Env, now: Date) {
     readiness: {
       billingProviders: readiness.billingProviders,
       billingDone: readiness.billingDone,
+      billingLive: readiness.billingLive,
       installDone: readiness.installDone,
       attributionDone: readiness.attributionDone,
       mobileEventsDone: readiness.mobileEventsDone,

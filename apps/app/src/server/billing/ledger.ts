@@ -13,6 +13,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Transaction as Tx } from "../db/index";
 import { lockKey } from "../db/lock";
 import {
+  billingEvents,
   commissionEntries,
   commissionEntryItems,
   partners as partnerTable,
@@ -313,6 +314,12 @@ export async function recordEarning(
     }
   }
 
+  const [event] = await tx
+    .select({ environment: billingEvents.environment })
+    .from(billingEvents)
+    .where(eq(billingEvents.id, input.eventId));
+  // Every connector names live events "Production"; anything else is a test of some kind.
+  const test = event !== undefined && event.environment !== "Production";
   const inserted = await tx
     .insert(commissionEntries)
     .values({
@@ -320,6 +327,7 @@ export async function recordEarning(
       programId: terms.programId,
       commissionableRevenue: plan.commissionableRevenue,
       sourceEventId: input.eventId,
+      test,
     })
     .onConflictDoNothing()
     .returning({ id: commissionEntries.id });
@@ -357,6 +365,7 @@ export async function recordEarning(
       },
       commission: { amount: plan.entry.amount, currency: plan.entry.currency },
       available_at: Math.floor(plan.entry.availableAt.getTime() / 1000),
+      test,
     },
   });
   return {
@@ -465,6 +474,7 @@ export async function applyReversal(
       ...entryColumns(plan.entry),
       programId: earning.programId,
       sourceEventId: input.eventId,
+      test: earning.test,
     });
     await announceReversal(
       plan.entry.amount,

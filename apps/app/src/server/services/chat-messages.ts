@@ -118,6 +118,11 @@ export function renderChatMessage(input: ChatMessageInput): string {
       if (data.first_sale === true) {
         lines.push(locale === "zh" ? "这名客户的首笔付款。" : "First sale for this customer.");
       }
+      if (data.test === true) {
+        lines.push(
+          locale === "zh" ? "这是测试付款，不是真实成交。" : "A test payment, not a real sale.",
+        );
+      }
       const url = link("/admin/commissions");
       if (url) lines.push(locale === "zh" ? `查看：${url}` : `View: ${url}`);
       break;

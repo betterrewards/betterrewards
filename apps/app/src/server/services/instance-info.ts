@@ -247,11 +247,12 @@ export type DailyReport = {
   }[];
 };
 
-/** Counts for one UTC day. No row-level data. */
+/** Counts for one UTC day. No row-level data. Money leaves out test payments. */
 export async function dailyReport(db: Database, day: Date): Promise<DailyReport> {
   const periodStart = new Date(`${day.toISOString().slice(0, 10)}T00:00:00.000Z`);
   const periodEnd = new Date(periodStart.getTime() + DAY_MS);
   const inPeriod = (column: AnyPgColumn) => and(gte(column, periodStart), lt(column, periodEnd));
+  const real = eq(commissionEntries.test, false);
   const reversedEarning = alias(commissionEntries, "reversed_earning");
 
   const [[clickCount], [referralCount], active, earned, paid, revenueRows, reversalRows, voided] =
@@ -269,12 +270,14 @@ export async function dailyReport(db: Database, day: Date): Promise<DailyReport>
       db
         .select({ currency: commissionEntries.currency, total: sum(commissionEntries.amount) })
         .from(commissionEntries)
-        .where(and(eq(commissionEntries.kind, "earning"), inPeriod(commissionEntries.createdAt)))
+        .where(
+          and(real, eq(commissionEntries.kind, "earning"), inPeriod(commissionEntries.createdAt)),
+        )
         .groupBy(commissionEntries.currency),
       db
         .select({ currency: commissionEntries.currency, total: sum(commissionEntries.amount) })
         .from(commissionEntries)
-        .where(and(isNotNull(commissionEntries.paidAt), inPeriod(commissionEntries.paidAt)))
+        .where(and(real, isNotNull(commissionEntries.paidAt), inPeriod(commissionEntries.paidAt)))
         .groupBy(commissionEntries.currency),
       db
         .select({
@@ -282,7 +285,9 @@ export async function dailyReport(db: Database, day: Date): Promise<DailyReport>
           total: sum(commissionEntries.commissionableRevenue),
         })
         .from(commissionEntries)
-        .where(and(eq(commissionEntries.kind, "earning"), inPeriod(commissionEntries.createdAt)))
+        .where(
+          and(real, eq(commissionEntries.kind, "earning"), inPeriod(commissionEntries.createdAt)),
+        )
         .groupBy(commissionEntries.currency),
       db
         .select({
@@ -293,7 +298,9 @@ export async function dailyReport(db: Database, day: Date): Promise<DailyReport>
         })
         .from(commissionEntries)
         .innerJoin(reversedEarning, eq(reversedEarning.id, commissionEntries.reversesEntryId))
-        .where(and(eq(commissionEntries.kind, "reversal"), inPeriod(commissionEntries.createdAt))),
+        .where(
+          and(real, eq(commissionEntries.kind, "reversal"), inPeriod(commissionEntries.createdAt)),
+        ),
       db
         .select({
           id: commissionEntries.id,
@@ -304,6 +311,7 @@ export async function dailyReport(db: Database, day: Date): Promise<DailyReport>
         .from(commissionEntries)
         .where(
           and(
+            real,
             eq(commissionEntries.kind, "earning"),
             eq(commissionEntries.state, "void"),
             inPeriod(commissionEntries.voidedAt),

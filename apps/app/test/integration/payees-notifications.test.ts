@@ -1,7 +1,15 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sellsInApp } from "~/server/billing/connectors";
 import type { Database } from "~/server/db/index";
-import { payeeDetails, payouts, settings, users } from "~/server/db/schema/index";
+import {
+  billingProviderConfigs,
+  payeeDetails,
+  payouts,
+  referralCodes,
+  settings,
+  users,
+} from "~/server/db/schema/index";
 import type { EmailMessage } from "~/server/email/mailer";
 import { sendNotification } from "~/server/services/notifications";
 import {
@@ -105,6 +113,7 @@ describe("memberships, payee details and notifications", () => {
     const [pro] = await partnersForUser(db, "usr_pat");
     if (!pro) throw new Error("membership");
     const deps = { db, mailer, appUrl: "https://rewards.example.com" };
+    expect(await sellsInApp(db, null)).toBe(false);
     expect(
       await sendNotification(deps, { type: "partner_applied", partnerId: pro.partner.id }),
     ).toBe(1);
@@ -118,12 +127,29 @@ describe("memberships, payee details and notifications", () => {
     ).toBe(0);
 
     await db.execute(`update partners set status = 'approved' where id = '${pro.partner.id}'`);
+    await db
+      .insert(referralCodes)
+      .values({ id: "cod_pat", partnerId: pro.partner.id, code: "pat-pro" });
     expect(
       await sendNotification(deps, { type: "partner_approved", partnerId: pro.partner.id }),
     ).toBe(1);
     expect(sent.at(-1)).toMatchObject({ to: "pat@example.com", subject: "Welcome to Pro" });
     // The welcome email opens the links page: the link, code and caption to post.
     expect(sent.at(-1)?.text).toContain(`/portal/links?program=${pro.program.id}`);
+    // Nothing is sold in an app, so there is nowhere to type the partner's own code.
+    expect(sent.at(-1)?.text).toContain("?via=pat-pro");
+    expect(sent.at(-1)?.text).not.toContain("Your referral code");
+
+    await db.insert(billingProviderConfigs).values({
+      provider: "revenuecat",
+      enabled: true,
+      mode: "live",
+    });
+    await sendNotification(
+      { ...deps, sellsInApp: () => sellsInApp(db, null) },
+      { type: "partner_approved", partnerId: pro.partner.id },
+    );
+    expect(sent.at(-1)?.text).toContain("Your referral code: pat-pro");
 
     await db.execute("insert into payout_batches (id) values ('pob_1')");
     await db.insert(payouts).values({

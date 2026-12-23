@@ -5,6 +5,12 @@
 // link such as https://acme.com/r/alice. That short link is a redirect rule on the owner's own
 // site (Cloudflare, Vercel, Netlify, nginx…) to ?via=<code>; this instance never serves it.
 
+/** An address as people type it (`youtube.com/@ada`), with https:// put in front when it has no scheme. */
+export function withHttps(raw: string): string {
+  const value = raw.trim();
+  return value === "" || /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+}
+
 export const REFERRAL_PARAM = "via";
 export const MAX_LEGACY_PARAMS = 5;
 export const CODE_PLACEHOLDER = "{code}";

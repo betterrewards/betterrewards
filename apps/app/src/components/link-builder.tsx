@@ -158,7 +158,7 @@ function CopyText({ value, label }: { value: string; label: string }) {
 }
 
 /**
- * Everything a creator posts with, on one card: the code to say out loud or type in the app,
+ * Everything a creator posts with, on one card: the code (where buyers can enter it),
  * a caption to paste, a poster for image-first feeds and the phone's own share sheet (WeChat,
  * Xiaohongshu and the rest live there, not behind web share links).
  */
@@ -168,16 +168,21 @@ export function ShareKit(props: {
   code: string | null;
   /** The audience discount in percent, when the program can actually give one. */
   discountPercent: number | null;
+  /** Buyers can type the code in the product's iOS or Android app. */
+  codeInApp: boolean;
 }) {
   const t = useTranslations("links");
+  // On the web only a discount code can be entered (at checkout). A code nobody can enter is not
+  // put into captions and posters: those sales would be credited to no one.
+  const spokenCode = props.discountPercent || props.codeInApp ? props.code : null;
   const [tone, setTone] = useState<"neutral" | "trying" | "using">("neutral");
   const headline =
-    props.discountPercent && props.code
+    props.discountPercent && spokenCode
       ? t("posterHeadlineDiscount", { product: props.product, percent: props.discountPercent })
       : t("posterHeadline", { product: props.product });
   const captionLine = () => {
-    const vars = { product: props.product, code: props.code?.toUpperCase() ?? "" };
-    if (props.discountPercent && props.code) {
+    const vars = { product: props.product, code: spokenCode?.toUpperCase() ?? "" };
+    if (props.discountPercent && spokenCode) {
       const args = { ...vars, percent: props.discountPercent };
       return tone === "neutral"
         ? t("captionNeutralDiscount", args)
@@ -185,7 +190,7 @@ export function ShareKit(props: {
           ? t("captionTryingDiscount", args)
           : t("captionDiscount", args);
     }
-    if (props.code) {
+    if (spokenCode) {
       return tone === "neutral"
         ? t("captionNeutralCode", vars)
         : tone === "trying"
@@ -217,7 +222,15 @@ export function ShareKit(props: {
               </code>
               <CopyText value={props.code.toUpperCase()} label={t("copyCode")} />
             </div>
-            <p className="mt-1 mb-0 text-xs text-muted-foreground">{t("yourCodeHint")}</p>
+            <p className="mt-1 mb-0 text-xs text-muted-foreground">
+              {t(
+                props.discountPercent
+                  ? "yourCodeHint"
+                  : props.codeInApp
+                    ? "yourCodeHintApp"
+                    : "yourCodeHintLink",
+              )}
+            </p>
           </div>
         ) : null}
         <div>
@@ -243,7 +256,10 @@ export function ShareKit(props: {
               </Button>
             ))}
           </div>
-          <pre className="m-0 rounded-lg border bg-muted p-3 text-sm whitespace-pre-wrap break-words">
+          <pre
+            data-testid="share-caption"
+            className="m-0 rounded-lg border bg-muted p-3 text-sm whitespace-pre-wrap break-words"
+          >
             {caption}
           </pre>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -267,7 +283,7 @@ export function ShareKit(props: {
                 downloadPoster({
                   product: props.product,
                   headline,
-                  code: props.code,
+                  code: spokenCode,
                   codeLabel: t("posterCodeLabel"),
                   link: props.link,
                   scanLabel: t("posterScan"),

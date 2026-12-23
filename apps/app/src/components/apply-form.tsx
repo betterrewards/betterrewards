@@ -5,6 +5,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
+import { withHttps } from "~/lib/links";
 import { AUDIENCE_SIZES, detectChannelKind, type AudienceSize } from "~/lib/onboarding";
 import { applyFn, checkCodeFn } from "~/server/fns/portal";
 
@@ -13,8 +14,10 @@ type FieldError = "name" | "terms" | "channel" | "website" | "proof";
 
 const isHttpUrl = (raw: string): boolean => {
   try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
+    const parsed = new URL(withHttps(raw));
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.hostname.includes(".")
+    );
   } catch {
     return false;
   }
@@ -121,10 +124,11 @@ export function ApplyForm(props: {
           return;
         }
         setFieldError(null);
-        const channel = channelUrl.trim();
+        const channel = withHttps(channelUrl);
+        const proof = withHttps(proofUrl);
         let proofLabel = "Proof";
         try {
-          proofLabel = new URL(proofUrl.trim()).hostname;
+          proofLabel = new URL(proof).hostname;
         } catch {
           // Keep the fallback label; the server still validates the URL.
         }
@@ -141,7 +145,7 @@ export function ApplyForm(props: {
                     profile: {
                       displayName: name.trim(),
                       bio: note,
-                      websiteUrl: websiteUrl.trim() || null,
+                      websiteUrl: withHttps(websiteUrl) || null,
                       audienceSize: audienceSize || null,
                       channels: channel
                         ? [
@@ -152,9 +156,7 @@ export function ApplyForm(props: {
                             },
                           ]
                         : [],
-                      proofLinks: proofUrl.trim()
-                        ? [{ label: proofLabel, url: proofUrl.trim() }]
-                        : [],
+                      proofLinks: proof ? [{ label: proofLabel, url: proof }] : [],
                     },
                   }
                 : {}),
@@ -217,7 +219,7 @@ export function ApplyForm(props: {
             type="url"
             required={Boolean(props.requireChannel)}
             aria-invalid={fieldError === "channel"}
-            placeholder="https://…"
+            placeholder="youtube.com/@yourchannel"
             value={channelUrl}
             onChange={(e) => {
               setChannelUrl(e.target.value);

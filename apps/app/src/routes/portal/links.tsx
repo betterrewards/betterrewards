@@ -151,6 +151,7 @@ function PortalLinks() {
                 link={data.links.short ?? data.links.via}
                 code={data.overview.codes[0] ?? null}
                 discountPercent={data.program.discountBps ? data.program.discountBps / 100 : null}
+                codeInApp={data.codeInApp}
               />
             </div>
           ) : null}

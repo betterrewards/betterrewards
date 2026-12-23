@@ -88,6 +88,7 @@ function JoinPage() {
     defaultEstimatePrice,
     googleEnabled,
     terms,
+    portalHost,
   } = Route.useLoaderData();
   const { slug } = Route.useParams();
   const [reapplying, setReapplying] = useState(false);
@@ -130,6 +131,13 @@ function JoinPage() {
   const minimumsText = formatMinimums(payoutMinimums);
   const methodsText = formatPayoutMethods(payoutMethods);
   const platformsText = platforms.length > 0 ? formatPlatforms(platforms) : null;
+
+  const elsewhere =
+    portalHost && viewer ? (
+      <p className="text-xs text-muted-foreground">
+        {t("portalElsewhere", { host: portalHost, email: viewer.email })}
+      </p>
+    ) : null;
 
   return (
     <main className="force-light flex min-h-screen flex-col bg-background text-foreground">
@@ -246,6 +254,7 @@ function JoinPage() {
                 {partnerStatus === "approved" || partnerStatus === "suspended" ? (
                   <div className="grid gap-3">
                     <p className="text-sm">{t("approved")}</p>
+                    {elsewhere}
                     <Button asChild className="rounded-lg">
                       <Link to="/portal" search={{ program: program.id }}>
                         {t("openPortal")}
@@ -288,7 +297,21 @@ function JoinPage() {
                   </div>
                 ) : partnerStatus ? (
                   <div className="grid gap-3">
-                    <p className="rounded-xl border bg-muted p-3 text-sm">{t("applied")}</p>
+                    <div
+                      role="status"
+                      className="grid gap-1 rounded-xl border bg-muted p-3 text-sm"
+                    >
+                      <p>{t("applied")}</p>
+                      {viewer ? (
+                        <p className="text-muted-foreground">
+                          {t("appliedNext", {
+                            company: company.name || program.name,
+                            email: viewer.email,
+                          })}
+                        </p>
+                      ) : null}
+                    </div>
+                    {elsewhere}
                     <Button asChild variant="outline" className="rounded-lg">
                       <Link to="/portal" search={{ program: program.id }}>
                         {t("openPortal")}
@@ -338,7 +361,11 @@ function JoinPage() {
                     onApplied={() => {
                       // Straight on: the portal sends first-time partners through the rest of
                       // onboarding, keeping this program selected.
-                      void router.navigate({ to: "/portal", search: { program: program.id } });
+                      // With the partner console elsewhere there is nothing more to fill in: stay
+                      // and say the application is in.
+                      void (portalHost
+                        ? router.invalidate()
+                        : router.navigate({ to: "/portal", search: { program: program.id } }));
                     }}
                   />
                 )}

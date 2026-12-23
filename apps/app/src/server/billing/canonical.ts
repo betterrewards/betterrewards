@@ -732,8 +732,9 @@ export async function applyCanonicalBillingEvent(input: {
       { singletonKey: `earned:${outcome.entryId}` },
     );
   }
-  // The created (and any prior-refund reversed) events were queued in the transaction above.
-  if (outcome.result === "earned") {
+  // The created (and any prior-refund reversed) events were queued in the transaction above, and
+  // so was the notice that the owner's test purchase proved the integration.
+  if (outcome.result === "earned" || outcome.reason === "install_check") {
     await deliverWebhooksSoon(input.db, input.jobs);
   }
 

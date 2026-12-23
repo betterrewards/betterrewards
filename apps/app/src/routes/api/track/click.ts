@@ -13,6 +13,7 @@ import {
   tooManyRequests,
 } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
+import { deliverWebhooksSoon } from "~/server/services/change-events";
 import {
   installCheckClickId,
   installCheckCode,
@@ -60,6 +61,7 @@ export const Route = createFileRoute("/api/track/click")({
           constantTimeEqual(parsed.data.code.toLowerCase(), installCheckCode(ctx.env.AUTH_SECRET))
         ) {
           await recordInstallCheck(ctx.db, request.headers.get("origin"), new Date());
+          await deliverWebhooksSoon(ctx.db, ctx.jobs);
           const testClickId = installCheckClickId(ctx.env.AUTH_SECRET);
           const bound = Boolean(parsed.data.userId);
           if (parsed.data.userId) {

@@ -70,6 +70,8 @@ export type CommissionCreatedEvent = {
     commission: EventMoney;
     /** Unix seconds: when the commission stops being pending. */
     available_at: number;
+    /** The payment was made in the provider's test or sandbox mode: no real sale. */
+    test: boolean;
   };
 };
 

@@ -12,6 +12,7 @@ import {
   billingConnectors,
   promotionCodeIssuer,
   resolveStoreApis,
+  sellsInApp,
 } from "../billing/connectors";
 import type { BillingJobDeps } from "../billing/connector";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
@@ -248,6 +249,7 @@ export async function runNotificationJob(deps: JobDeps, data: unknown) {
         mailer: deps.mailer,
         appUrl: deps.appUrl,
         poweredBy: deps.poweredBy,
+        sellsInApp: () => sellsInApp(deps.db, resolveProviderEnv(deps.authSecret, deps.env)),
       },
       data,
     ),

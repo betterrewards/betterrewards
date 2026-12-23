@@ -35,7 +35,9 @@ the key again.
 When set, these take precedence over what is saved in the admin UI, and the UI shows them as
 managed by the environment. They take effect after a restart or redeploy.
 
-Start in test mode (`rk_test_…`), check everything works, then repeat in live mode.
+Start in test mode (`rk_test_…`), check everything works, then repeat in live mode. Commissions of
+test payments are real entries in the ledger, marked **Test**: void the ones left over before your
+first payout.
 
 ## 1. Create the restricted key
 

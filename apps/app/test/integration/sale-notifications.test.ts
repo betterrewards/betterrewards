@@ -224,6 +224,8 @@ describe("sale notifications", () => {
       revenue: { amount: 5000, currency: "usd" },
       commission: { amount: 1000, currency: "usd" },
       available_at: Math.floor(new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000).getTime() / 1000),
+      // Paid in Paddle's sandbox.
+      test: true,
     });
     expect(created?.data.entry_id).toBe(first.outcome.entryId);
     // Delivery was woken, not left for the schedule.
@@ -243,6 +245,45 @@ describe("sale notifications", () => {
     const all = await payloadsFor(endpoint.id, "commission.created");
     expect(all).toHaveLength(2);
     expect(all[1]?.data.first_sale).toBe(false);
+  });
+
+  it("marks commissions of test payments, and their refunds, for good", async () => {
+    const ctx = await scenario();
+    const endpoint = await addEndpoint();
+    const live = await scenario();
+    await apply(payment(ctx, "evt_mark_test"));
+    await apply(
+      refund(ctx.paymentKey, "evt_mark_test_refund", { refunded: { amountMinor: 1000 } }),
+    );
+    await apply({ ...payment(live, "evt_mark_live"), environment: "Production" });
+
+    const rows = await db
+      .select({
+        id: commissionEntries.id,
+        partnerId: commissionEntries.partnerId,
+        kind: commissionEntries.kind,
+        test: commissionEntries.test,
+      })
+      .from(commissionEntries);
+    const of = (partnerId: string) =>
+      rows
+        .filter((row) => row.partnerId === partnerId)
+        .map(({ kind, test }) => `${kind}:${test}`)
+        .toSorted();
+    expect(of(ctx.partnerId)).toEqual(["earning:true", "reversal:true"]);
+    expect(of(live.partnerId)).toEqual(["earning:false"]);
+    const created = await payloadsFor(endpoint.id, "commission.created");
+    expect(created.find((payload) => payload.data.partner_id === live.partnerId)?.data.test).toBe(
+      false,
+    );
+
+    // Append-only: a test commission never turns into a real one.
+    await expect(
+      db
+        .update(commissionEntries)
+        .set({ test: false })
+        .where(eq(commissionEntries.id, rows.find((row) => row.test)?.id ?? "")),
+    ).rejects.toMatchObject({ cause: { message: expect.stringContaining("append-only") } });
   });
 
   it("a rolled-back earning leaves no event", async () => {

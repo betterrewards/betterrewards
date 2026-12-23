@@ -37,6 +37,7 @@ export const Route = createFileRoute("/api/admin/commissions/csv")({
           "products",
           "available_at",
           "void_reason",
+          "test",
         ];
         const lines = [
           header.join(","),
@@ -55,6 +56,7 @@ export const Route = createFileRoute("/api/admin/commissions/csv")({
               row.products.join("; "),
               row.availableAt.toISOString(),
               row.voidReason ?? "",
+              row.test ? "yes" : "",
             ]
               .map(csvCell)
               .join(","),
