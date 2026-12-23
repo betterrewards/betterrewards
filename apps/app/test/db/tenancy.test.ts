@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   closeDatabase,
   createDatabase,
@@ -396,6 +396,24 @@ describe("tenants of a shared database", () => {
         sql`insert into drizzle.__drizzle_migrations (id, hash, created_at) values (${last?.id}, ${last?.hash}, ${last?.created_at})`,
       );
       await ensureDatabaseReady(acme, targets.acme);
+    });
+
+    it("checks the database once for all its tenants, and each tenant and role by itself", async () => {
+      const query = vi.spyOn(globex.$client, "query");
+      await ensureDatabaseReady(acme, targets.acme);
+      await ensureDatabaseReady(globex, targets.globex);
+      expect(JSON.stringify(query.mock.calls)).toContain("from tenants");
+      expect(JSON.stringify(query.mock.calls)).not.toMatch(/__drizzle_migrations|row_security/);
+      query.mockRestore();
+
+      for (const [target, refusal] of [
+        [tenantTarget(url, "initech"), /no tenant "initech"/],
+        [{ DATABASE_URL: url, TENANT_ID: "acme" }, /bypasses row-level security/],
+      ] as const) {
+        const db = createDatabase(target, { max: 1 });
+        await expect(ensureDatabaseReady(db, target)).rejects.toThrow(refusal);
+        await closeDatabase(db);
+      }
     });
   });
 });
