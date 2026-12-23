@@ -19,6 +19,11 @@ import {
   storeProducts,
 } from "../db/schema/index";
 import { getAppLinkSettings } from "../services/app-links";
+import {
+  isTrackingHost,
+  TRACKING_CHECK_PATH,
+  trackingDomainToken,
+} from "../services/tracking-domain";
 import { describeDiscount, describeDiscountForPeriods } from "../../lib/referral-discount";
 import type { StoreListing } from "../../lib/store-listings";
 import {
@@ -106,6 +111,7 @@ async function destination(
   ctx: AppContext,
   code: ActiveCode,
   clickId: string,
+  host: string,
 ): Promise<Response> {
   const website = redirectTarget(code, clickId);
   const userAgent = request.headers.get("user-agent");
@@ -113,7 +119,6 @@ async function destination(
   const app: AppLinkSettings | null = platform ? await getAppLinkSettings(ctx.db) : null;
   const params = clickParams(code, clickId);
 
-  const host = ctx.env.TRACKING_DOMAIN ?? requestHost(request);
   const storeUrl =
     platform === "android" && app?.androidPackageName
       ? androidTarget({
@@ -249,7 +254,7 @@ function redirect(location: string): Response {
 }
 
 /**
- * Short links on TRACKING_DOMAIN: GET /<code> records a click, then sends the visitor on: to the
+ * Short links on the short-link domain: GET /<code> records a click, then sends the visitor on: to the
  * program's destination with ?via=<code>&betterrewards_referral=<id> (which the snippet turns
  * into the cookie), or, for phones when the owner's app is set up, to the app or its store.
  * Also serves the app's Universal Links / App Links files. Returns null for requests that are
@@ -260,13 +265,23 @@ export async function handleTrackingHost(
   ctx: AppContext,
   socketIp: string | undefined,
 ): Promise<Response | null> {
-  const trackingDomain = ctx.env.TRACKING_DOMAIN;
-  if (!trackingDomain || requestHost(request) !== trackingDomain) return null;
-
   const url = new URL(request.url);
   if (url.pathname === "/api/health") return null;
+  const host = requestHost(request);
+  if (!(await isTrackingHost(ctx, host))) return null;
+
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
+  }
+  if (url.pathname === TRACKING_CHECK_PATH) {
+    // Read by the console in the owner's browser, from its own address.
+    return new Response(trackingDomainToken(ctx.env.AUTH_SECRET, host), {
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "access-control-allow-origin": "*",
+      },
+    });
   }
   if (isWellKnownPath(url.pathname)) return wellKnownFile(ctx, url.pathname);
   if (url.pathname.startsWith(BADGE_PATH)) {
@@ -276,7 +291,7 @@ export async function handleTrackingHost(
   if (segments.length !== 1 || !segments[0]) {
     // The bare short-link domain leads to the app, unless the app's address is not known yet.
     const app = new URL(ctx.env.APP_URL);
-    return segments.length === 0 && app.hostname !== trackingDomain
+    return segments.length === 0 && app.host !== host
       ? Response.redirect(app.origin, 302)
       : notFoundPage();
   }
@@ -308,5 +323,5 @@ export async function handleTrackingHost(
     referrer: request.headers.get("referer"),
     userAgent: request.headers.get("user-agent"),
   });
-  return destination(request, ctx, code, clickId);
+  return destination(request, ctx, code, clickId, host);
 }

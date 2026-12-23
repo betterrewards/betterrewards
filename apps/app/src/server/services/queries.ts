@@ -1,6 +1,6 @@
 import { layerOverrides, nextPayoutDate, resolveCommissionRule } from "@betterrewards/core";
 import type { BillingProvider } from "../../lib/provider-ids";
-import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
 import { keyedRequestSlot, oncePerRequest, oncePerRequestFor, requestSlot } from "../request-cache";
 import type { Database } from "../db/index";
@@ -32,7 +32,7 @@ import {
   reportCurrencyLabel,
   toReportCurrency,
 } from "./exchange-rates";
-import { topPartners, withReportTotal } from "./analytics";
+import { analyticsFrom, topPartners, withReportTotal } from "./analytics";
 import { balances, notFullyReversed } from "./ledger";
 import { readSettings } from "./settings";
 import { overrideFromRow, programTermsFromRow } from "./terms";
@@ -49,12 +49,12 @@ function fillDays(days: string[], points: { day: string; value: number }[]) {
 
 /**
  * Per-day, per-currency commission totals of the current period (from `since`) and the previous
- * one (`previousSince` up to `previousTo`), read in one pass; void entries excluded (same rules
+ * one (`previousSince` up to `since`), read in one pass; void entries excluded (same rules
  * as balances).
  */
 async function ledgerWithPrevious(
   db: Database,
-  range: { previousSince: Date; previousTo: Date; since: Date },
+  range: { previousSince: Date; since: Date },
   partnerId?: string,
 ) {
   const rows = await db
@@ -72,10 +72,6 @@ async function ledgerWithPrevious(
     .where(
       and(
         gte(commissionEntries.createdAt, range.previousSince),
-        or(
-          lt(commissionEntries.createdAt, range.previousTo),
-          gte(commissionEntries.createdAt, range.since),
-        ),
         sql`${commissionEntries.state} <> 'void'`,
         partnerId ? eq(commissionEntries.partnerId, partnerId) : undefined,
       ),
@@ -187,9 +183,9 @@ export function countUnpaidPayouts(db: Database) {
 }
 
 export async function adminOverview(db: Database, now: Date, report?: ReportCurrency) {
-  const since = new Date(now.getTime() - 29 * DAY);
-  const previousSince = new Date(now.getTime() - 59 * DAY);
-  const previousTo = new Date(now.getTime() - 30 * DAY);
+  // The days the charts show, and as many before them: totals and charts then agree.
+  const since = analyticsFrom(30, now);
+  const previousSince = new Date(since.getTime() - 30 * DAY);
   const analytics = createPostgresAnalyticsStore(db);
   const [
     { daily, previousDaily },
@@ -212,7 +208,7 @@ export async function adminOverview(db: Database, now: Date, report?: ReportCurr
     db.$count(referrals, gte(referrals.createdAt, since)),
     db.$count(partners, and(eq(partners.status, "approved"), gte(partners.createdAt, since))),
     partnerStatusCounts(db),
-    ledgerWithPrevious(db, { previousSince, previousTo, since }),
+    ledgerWithPrevious(db, { previousSince, since }),
     dailyReferrals(db, since),
     db
       .select({
@@ -689,9 +685,9 @@ export async function portalOverview(
   now: Date,
   report?: ReportCurrency,
 ) {
-  const since = new Date(now.getTime() - 29 * DAY);
-  const previousSince = new Date(now.getTime() - 59 * DAY);
-  const previousTo = new Date(now.getTime() - 30 * DAY);
+  // The days the charts show, and as many before them: totals and charts then agree.
+  const since = analyticsFrom(30, now);
+  const previousSince = new Date(since.getTime() - 30 * DAY);
   const analytics = createPostgresAnalyticsStore(db);
   const [
     { daily, previousDaily },
@@ -725,7 +721,7 @@ export async function portalOverview(
       and(
         eq(referrals.partnerId, partnerId),
         gte(referrals.createdAt, previousSince),
-        sql`${referrals.createdAt} < ${previousTo}`,
+        lt(referrals.createdAt, since),
       ),
     ),
     db
@@ -751,7 +747,7 @@ export async function portalOverview(
       .where(eq(payouts.partnerId, partnerId))
       .orderBy(desc(payouts.createdAt))
       .limit(50),
-    ledgerWithPrevious(db, { previousSince, previousTo, since }, partnerId),
+    ledgerWithPrevious(db, { previousSince, since }, partnerId),
     dailyReferrals(db, since, partnerId),
     readSettings(db),
     report ?? readReportCurrency(db, { now }),

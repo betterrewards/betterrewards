@@ -68,8 +68,8 @@ const afterResponseJobs = createMiddleware().server(async ({ next }) => {
   return next();
 });
 
-// The app serves APP_URL and, when set, TRACKING_DOMAIN. Requests for the tracking host are
-// answered here (short-link redirects) before routing.
+// The app serves APP_URL and, when there is one, the short-link domain
+// (services/tracking-domain.ts). Requests for that host are answered here, before routing.
 const trackingHost = createMiddleware().server(async ({ request, next }) => {
   const response = await handleTrackingHost(request, getContext(), getRequestIP());
   return response ?? next();

@@ -12,9 +12,9 @@ import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-06-30T10:00:00.000Z");
-const since = new Date(NOW.getTime() - 29 * DAY);
-const previousSince = new Date(NOW.getTime() - 59 * DAY);
-const previousTo = new Date(NOW.getTime() - 30 * DAY);
+// 30 whole UTC days, today's included, and the 30 before them.
+const since = new Date("2026-06-01T00:00:00.000Z");
+const previousSince = new Date("2026-05-02T00:00:00.000Z");
 
 /** The statements that ran before, with the same parameters. */
 const repeated = (statements: string[]) =>
@@ -79,13 +79,11 @@ describe("the admin home page load", () => {
       }
     }
     const [first = "", second = ""] = partnerIds;
-    // Each period's edges: the previous one is [previousSince, previousTo), the current one
-    // starts at `since`; the day between them belongs to neither.
+    // Each period's edges: the previous one is [previousSince, since), the current one starts at
+    // `since`.
     await earning(first, new Date(previousSince.getTime() - 1), 1);
     await earning(first, previousSince, 10);
-    await earning(first, new Date(previousTo.getTime() - 1), 100);
-    await earning(first, previousTo, 1_000);
-    await earning(first, new Date(since.getTime() - 1), 10_000);
+    await earning(first, new Date(since.getTime() - 1), 100);
     await earning(second, since, 100_000);
     await earning(second, new Date(NOW.getTime() - DAY), 1_000_000);
   });
@@ -140,5 +138,8 @@ describe("the admin home page load", () => {
     const [, , home] = await withRequestCache(pageLoad);
     expect(home.revenue30.amount).toBe(1_100_000);
     expect(home.revenuePrevious.amount).toBe(110);
+    // What the owner reads next to it, under Analytics.
+    const report = await analyticsReport(db, { days: 30, now: NOW });
+    expect(report.totals.total.revenue.amount).toBe(home.revenue30.amount);
   });
 });

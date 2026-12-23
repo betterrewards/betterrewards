@@ -47,6 +47,7 @@ export async function workQueues(options: {
         mailer: ctx.mailer,
         appUrl: options.appUrl ?? ctx.env.APP_URL,
         poweredBy: ctx.env.POWERED_BY,
+        trackingDomain: ctx.env.TRACKING_DOMAIN,
         env: ctx.env,
       };
       return runTick(boss, createJobHandlers(deps), {

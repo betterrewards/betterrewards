@@ -440,6 +440,7 @@ this contract:
 | `select delete_tenant('<id>')` | Deletes everything the tenant has, its ledger and jobs included. |
 | `pg_dump --enable-row-security` as the app's role, with `PGOPTIONS='-c app.tenant_id=<id>'` | One tenant's export. Restored into an empty database and after `select adopt_tenant('<id>')`, it is a self-hosted instance. |
 | `DATABASE_URL`, `TENANT_ID` | Per instance: the shared database as the app's role, and the tenant. |
+| `DOMAINS` (Workers binding, optional) | Per instance: `connect`, `status` and `disconnect` for the short-link domain its owner saves (`DomainsBinding` in `server/runtime.ts`). The host routes the domain to the instance, gets its certificate and says which CNAME to show, with an optional link that adds it at the owner's DNS provider. Without it the console says domains cannot be connected. |
 
 A new table gets `tenantId()` and `tenantScoped()`; `test/db/tenancy.test.ts` fails without them.
 Row-level security keeps Postgres from using an index on an expression such as `lower(email)`, so a

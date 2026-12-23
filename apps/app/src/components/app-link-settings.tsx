@@ -1,7 +1,6 @@
 import { Check, Minus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
-import { useHostingEnv } from "~/components/brand";
 import { en } from "~/i18n/messages";
 import { CopyField, Field, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
@@ -168,12 +167,11 @@ function FromTheStores(props: { data: AppLinkSettingsData }) {
 }
 
 /**
- * The owner's iOS / Android app for short links on TRACKING_DOMAIN: what the Universal Links /
+ * The owner's iOS / Android app for links on the short-link domain: what the Universal Links /
  * App Links files need, where phones without the app are sent, and what to add in the app.
  */
 export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
   const t = useTranslations("appLinks");
-  const { managed } = useHostingEnv();
   const { run, pending } = useAction();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(data));
   const [saved, setSaved] = useState(false);
@@ -188,9 +186,7 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
     return (
       <div className="grid gap-2 text-sm">
         <p className="text-muted-foreground">{t("intro", { example })}</p>
-        <p className="rounded-md border border-dashed p-3 text-xs">
-          {t(managed ? "noDomainManaged" : "noDomain")}
-        </p>
+        <p className="rounded-md border border-dashed p-3 text-xs">{t("noDomain")}</p>
       </div>
     );
   }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { readLocale } from "../../i18n/locale.server";
 import { partnerShortLink } from "../../lib/links";
 import { payableByCurrency, upcomingPayout } from "../services/payout-timeline";
+import { liveTrackingDomain } from "../services/tracking-domain";
 import { balances } from "../services/ledger";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
 import { promotionCodeIssuer, sellsInApp } from "../billing/connectors";
@@ -95,6 +96,8 @@ export const getPortal = createServerFn({ method: "GET" })
             .select({
               payoutDay: settings.payoutDay,
               shortLinkTemplate: settings.shortLinkTemplate,
+              trackingDomain: settings.trackingDomain,
+              trackingDomainVerifiedAt: settings.trackingDomainVerifiedAt,
             })
             .from(settings)
             .then(([row]) => row)
@@ -195,7 +198,7 @@ export const getPortal = createServerFn({ method: "GET" })
       nextPayoutOn: config?.payoutDay ? nextPayoutDate(config.payoutDay, now) : null,
       upcoming,
       payoutEstimate,
-      trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
+      trackingDomain: liveTrackingDomain(ctx.env, config),
       overview,
       entries,
       materials,
@@ -207,7 +210,7 @@ export const getPortal = createServerFn({ method: "GET" })
               short: partnerShortLink(
                 {
                   template: config?.shortLinkTemplate ?? null,
-                  trackingDomain: ctx.env.TRACKING_DOMAIN,
+                  trackingDomain: liveTrackingDomain(ctx.env, config),
                 },
                 code,
               ),

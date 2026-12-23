@@ -6,6 +6,7 @@ import { InstallGuide } from "~/components/install-guide";
 import { Card, PageHeader } from "~/components/kit";
 import { TrackingIcon } from "~/components/provider-icon";
 import { LinkSettings } from "~/components/link-settings";
+import { TrackingDomainSettings } from "~/components/tracking-domain-settings";
 import { getInstallFn } from "~/server/fns/admin";
 
 export const Route = createFileRoute("/admin/install")({
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/admin/install")({
 function InstallPage() {
   const t = useTranslations("install");
   const tl = useTranslations("linkSettings");
+  const td = useTranslations("trackingDomain");
   const ta = useTranslations("appLinks");
   const data = Route.useLoaderData();
   return (
@@ -26,6 +28,9 @@ function InstallPage() {
       <InstallGuide data={data} framed />
       <Card title={tl("title")} className="mt-4">
         <LinkSettings data={data.links} />
+      </Card>
+      <Card title={td("title")} className="mt-4">
+        <TrackingDomainSettings data={data.trackingDomain} />
       </Card>
       <Card title={ta("title")} className="mt-4">
         <AppLinkSettingsPanel data={data.appLinks} />

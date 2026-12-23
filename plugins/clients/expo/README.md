@@ -24,7 +24,7 @@ export default {
       "@betterrewards/expo",
       {
         instanceUrl: "https://rewards.your-app.com",
-        // The instance's short-link domain (TRACKING_DOMAIN): partner links open the app.
+        // The instance's short-link domain: partner links open the app.
         trackingDomain: "go.your-app.com",
         // Optional: more Universal Links (iOS) / App Links (Android, autoVerify) domains.
         domains: ["your-app.com"],
@@ -145,7 +145,7 @@ Clicks, conversions, revenue, renewals, and refunds all work in no-login mode (r
 
 ### Partner links on phones (optional)
 
-Partner short links on the instance's `TRACKING_DOMAIN` (`https://go.your-app.com/alice`) work on phones once the app is set up under **Integrations → Tracking & links → Mobile app links** on the instance (Team ID, bundle ID, App Store ID, package name, signing certificate fingerprints). The instance then serves the Universal Links and App Links files on that domain and sends phone visitors on:
+Partner short links on the instance's short-link domain (`https://go.your-app.com/alice`) work on phones once the app is set up under **Integrations → Tracking & links → Mobile app links** on the instance (Team ID, bundle ID, App Store ID, package name, signing certificate fingerprints). The instance then serves the Universal Links and App Links files on that domain and sends phone visitors on:
 
 | Visitor | What happens | How the click reaches the app |
 |---|---|---|

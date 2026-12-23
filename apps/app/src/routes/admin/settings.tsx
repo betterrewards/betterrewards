@@ -42,6 +42,7 @@ function SettingsPage() {
   const [websiteUrl, setWebsiteUrl] = useState(data.settings?.websiteUrl ?? "");
   const [logoUrl, setLogoUrl] = useState(data.settings?.logoUrl ?? "");
   const [about, setAbout] = useState(data.settings?.about ?? "");
+  const [contactEmail, setContactEmail] = useState(data.settings?.contactEmail ?? "");
   const [partnerTerms, setPartnerTerms] = useState(data.settings?.partnerTerms ?? "");
   const [payoutDay, setPayoutDay] = useState(String(data.settings?.payoutDay ?? ""));
   const [displayCurrency, setDisplayCurrency] = useState(data.settings?.displayCurrency ?? "");
@@ -82,6 +83,7 @@ function SettingsPage() {
                       websiteUrl: websiteUrl.trim() || null,
                       logoUrl: logoUrl.trim() || null,
                       about: about.trim() || null,
+                      contactEmail: contactEmail.trim() || null,
                       partnerTerms: partnerTerms.trim() || null,
                       autoApprovePartners: autoApprove,
                       requirePartnerProof: requireProof,
@@ -141,6 +143,21 @@ function SettingsPage() {
                 disabled={!isOwner}
                 value={about}
                 onChange={(e) => setAbout(e.target.value)}
+              />
+            </Field>
+            <Field
+              label={t("contactEmail")}
+              hint={t("contactEmailHint")}
+              htmlFor="settings-contact"
+            >
+              <Input
+                id="settings-contact"
+                type="email"
+                maxLength={254}
+                disabled={!isOwner}
+                placeholder="partners@example.com"
+                value={contactEmail}
+                onChange={(e) => setContactEmail(e.target.value)}
               />
             </Field>
             <h3 className="border-t pt-4 text-sm font-semibold">{t("sectionApproval")}</h3>

@@ -36,6 +36,8 @@ export const settings = pgTable(
     businessName: text("business_name").notNull().default(""),
     /** Shown to partners on the join page and in the portal. */
     websiteUrl: text("website_url"),
+    /** Where partners reach the business: the reply-to of the emails they get. */
+    contactEmail: text("contact_email"),
     logoUrl: text("logo_url"),
     about: text("about"),
     /** Partner agreement. When set, applicants must accept it. */
@@ -83,6 +85,12 @@ export const settings = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /**
+     * The owner's short-link domain, e.g. go.acme.com: `https://go.acme.com/<code>`, served by this
+     * instance. TRACKING_DOMAIN, where set, comes first. Partners get links on it once verified.
+     */
+    trackingDomain: text("tracking_domain"),
+    trackingDomainVerifiedAt: timestamptz("tracking_domain_verified_at"),
     /** Custom short link served by a redirect on the owner's site, e.g. https://acme.com/r/{code}. */
     shortLinkTemplate: text("short_link_template"),
     shortLinkVerifiedAt: timestamptz("short_link_verified_at"),
@@ -95,7 +103,7 @@ export const settings = pgTable(
       .notNull()
       .default(sql`'{}'::text[]`),
     /**
-     * The owner's mobile app, for links on TRACKING_DOMAIN: the Universal Links / App Links
+     * The owner's mobile app, for links on the short-link domain: the Universal Links / App Links
      * files served there and where phone visitors are sent. None of it is secret.
      */
     iosTeamId: text("ios_team_id"),

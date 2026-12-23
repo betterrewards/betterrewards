@@ -231,6 +231,8 @@ function AdminOnboardingPage() {
   const [businessName, setBusinessName] = useState(data.settings?.businessName ?? "");
   const [websiteUrl, setWebsiteUrl] = useState(data.settings?.websiteUrl ?? "");
   const [logoUrl, setLogoUrl] = useState(data.settings?.logoUrl ?? "");
+  // Offered, not decided for them: the owner sees the address partners will see.
+  const [contactEmail, setContactEmail] = useState(data.settings?.contactEmail ?? data.ownerEmail);
   const [about, setAbout] = useState(data.settings?.about ?? "");
   const [partnerTerms, setPartnerTerms] = useState(data.settings?.partnerTerms ?? "");
   const [autoApprove, setAutoApprove] = useState(data.settings?.autoApprovePartners ?? false);
@@ -629,6 +631,7 @@ function AdminOnboardingPage() {
                       websiteUrl: withHttps(websiteUrl),
                       logoUrl: logoUrl.trim() || null,
                       about: about.trim() || null,
+                      contactEmail: contactEmail.trim() || null,
                       partnerTerms: partnerTerms.trim() || null,
                       autoApprovePartners: autoApprove,
                       payoutMinimums: minimums,
@@ -691,6 +694,16 @@ function AdminOnboardingPage() {
                 maxLength={2000}
                 value={about}
                 onChange={(event) => setAbout(event.target.value)}
+              />
+            </Field>
+            <Field label={ts("contactEmail")} hint={ts("contactEmailHint")} htmlFor="ob-contact">
+              <Input
+                id="ob-contact"
+                type="email"
+                maxLength={254}
+                placeholder="partners@example.com"
+                value={contactEmail}
+                onChange={(event) => setContactEmail(event.target.value)}
               />
             </Field>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2">

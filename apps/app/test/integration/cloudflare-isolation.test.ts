@@ -165,6 +165,22 @@ describe(
       }
     });
 
+    it("knows the short-link domain saved in the console from the app's address", async () => {
+      const database = await createTestDatabase({ isolated: true });
+      try {
+        const env = bindings(database.url, AUTH_A);
+        await call(ok, "https://app.example.com/login", env);
+        await database.db.update(settings).set({ trackingDomain: "go.example.com" });
+        const short = await call(readAppUrl, "https://go.example.com/ada", env);
+        expect(await short.text()).toBe("https://app.example.com");
+        const code = await call(readAppUrl, "https://go.example.com/wp-guru", env);
+        expect(await code.text()).toBe("https://app.example.com");
+        expect(await appUrlSeen(database.db)).toBe("https://app.example.com");
+      } finally {
+        await database.drop();
+      }
+    });
+
     it("parses a separate config when only a secret changes for the same database and app URL", async () => {
       const base = {
         DATABASE_URL: "postgres://unused:unused@hyperdrive.local:5432/db",

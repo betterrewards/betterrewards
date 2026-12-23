@@ -62,14 +62,10 @@ export const shouldRemember = (seen: string, remembered: string | null) =>
 /** The address a request runs with: its own, or the app's when it came in on the short-link domain. */
 export function requestAppUrl(
   requestUrl: string,
-  trackingDomain: string | undefined,
+  onTrackingHost: boolean,
   remembered: string | null,
 ): string {
-  const url = new URL(requestUrl);
-  if (trackingDomain && url.hostname === trackingDomain.toLowerCase() && remembered) {
-    return remembered;
-  }
-  return url.origin;
+  return onTrackingHost && remembered ? remembered : new URL(requestUrl).origin;
 }
 
 // Parsed once per set of bindings in this isolate. Hyperdrive's connection string is read on
@@ -129,6 +125,11 @@ async function rememberAppUrl(database: DatabaseTarget, appUrl: string): Promise
         and(
           eq(settings.id, 1),
           or(isNull(settings.appUrlSeen), ne(settings.appUrlSeen, appUrl)),
+          // Never the short-link domain, however the request was read.
+          or(
+            isNull(settings.trackingDomain),
+            ne(settings.trackingDomain, new URL(appUrl).hostname),
+          ),
           keepCustomDomain,
         ),
       );
@@ -163,6 +164,43 @@ async function storedAppUrl(database: DatabaseTarget, cached = false): Promise<s
     return appUrl;
   } catch {
     return null; // Not set up yet.
+  } finally {
+    await closeDatabase(db);
+  }
+}
+
+// The short-link domain saved in the console, as last seen in this isolate, per database.
+const TRACKING_DOMAIN_TTL_MS = 60_000;
+const savedTrackingDomains = new LruMap<string, { domain: string; at: number }>(
+  REMEMBERED_APP_URL_LIMIT,
+);
+
+/**
+ * Without APP_URL and TRACKING_DOMAIN: whether a request came in on the short-link domain saved in
+ * the console, and must not be taken for the app's address. Only a host that is not the known app
+ * address costs a read.
+ */
+async function onSavedTrackingDomain(database: DatabaseTarget, url: URL): Promise<boolean> {
+  if (isPlatformAddress(url.origin) || STATIC_NON_DB_PATHS.has(url.pathname)) return false;
+  // Scanners' paths, except those that could be a partner's code (/wp-guru).
+  if (skipsDatabaseSetup(url.pathname, false) && !/^\/[a-z0-9_-]+$/i.test(url.pathname))
+    return false;
+  const key = databaseIdentity(database);
+  const appUrl = rememberedAppUrls.get(key);
+  if (appUrl && new URL(appUrl).hostname === url.hostname) return false;
+  const saved = savedTrackingDomains.get(key);
+  if (saved?.domain === url.hostname && Date.now() - saved.at < TRACKING_DOMAIN_TTL_MS) return true;
+  const db = createDatabase(database, { max: 1 });
+  try {
+    const [row] = await db
+      .select({ domain: settings.trackingDomain })
+      .from(settings)
+      .where(and(eq(settings.id, 1), eq(settings.trackingDomain, url.hostname)));
+    if (!row?.domain) return false;
+    savedTrackingDomains.set(key, { domain: row.domain, at: Date.now() });
+    return true;
+  } catch {
+    return false; // Not set up yet.
   } finally {
     await closeDatabase(db);
   }
@@ -280,15 +318,17 @@ export async function handleFetch(
   const configured = configuredAppUrl(bindings);
   const trackingDomain = stringVars(bindings).TRACKING_DOMAIN;
   const requestUrl = new URL(request.url);
-  const onTrackingHost = Boolean(
-    !configured && trackingDomain && requestUrl.hostname === trackingDomain.toLowerCase(),
-  );
+  const onTrackingHost =
+    !configured &&
+    (trackingDomain
+      ? requestUrl.hostname === trackingDomain.toLowerCase()
+      : await onSavedTrackingDomain(databaseOf(bindings), requestUrl));
   const skipSetup = skipsDatabaseSetup(requestUrl.pathname, onTrackingHost);
   const appUrl =
     configured ??
     requestAppUrl(
       request.url,
-      trackingDomain,
+      onTrackingHost,
       onTrackingHost ? await storedAppUrl(databaseOf(bindings), true) : null,
     );
   const { env } = workerConfig(bindings, appUrl);

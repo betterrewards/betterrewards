@@ -10,6 +10,8 @@ export type EmailMessage = {
   html: string;
   /** Replaces EMAIL_FROM's display name, so emails come from the company (see brandEmail). */
   senderName?: string;
+  /** Where answers go, when not to EMAIL_FROM. */
+  replyTo?: string;
   /** The recipient's language; the shell's footer follows it. English when unset. */
   locale?: "en" | "zh";
 };
@@ -34,7 +36,13 @@ export function smtpTransportOptions(env: SmtpEnv): SMTPTransport.Options {
 
 /** The part of a nodemailer Transporter the mailer uses; tests pass a fake. */
 /** What a transport sends: the message without the shell-only fields (sender name, locale). */
-const content = ({ to, subject, text, html }: EmailMessage) => ({ to, subject, text, html });
+const content = ({ to, subject, text, html, replyTo }: EmailMessage) => ({
+  to,
+  subject,
+  text,
+  html,
+  ...(replyTo ? { replyTo } : {}),
+});
 
 export type MailTransport = {
   sendMail(mail: SendMailOptions): Promise<unknown>;
@@ -85,6 +93,7 @@ export function createResendMailer(
           subject: message.subject,
           html: message.html,
           text: message.text,
+          ...(message.replyTo ? { reply_to: message.replyTo } : {}),
         }),
       });
       if (!response.ok) {

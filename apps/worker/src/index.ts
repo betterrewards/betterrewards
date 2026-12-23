@@ -114,6 +114,7 @@ function makeJobDeps(
     mailer: workerMailer(env),
     appUrl: env.APP_URL ?? null,
     poweredBy: env.POWERED_BY,
+    trackingDomain: env.TRACKING_DOMAIN,
     env,
   };
 }

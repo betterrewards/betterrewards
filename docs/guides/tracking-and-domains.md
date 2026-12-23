@@ -5,15 +5,26 @@ you own. No third-party cookies.
 
 ## Hostnames
 
-| Variable | Example | Serves |
+| Hostname | Example | Serves |
 |---|---|---|
-| `APP_URL` | `https://rewards.example.com` | admin UI, partner portal, API, webhook, `/v1/br.js` |
-| `TRACKING_DOMAIN` (optional) | `go.example.com` | short links `https://go.example.com/<code>` |
+| The app (`APP_URL`) | `https://rewards.example.com` | admin UI, partner portal, API, webhook, `/v1/br.js` |
+| Short links (optional) | `go.example.com` | short links `https://go.example.com/<code>` |
 
 Both hostnames point at the same app container; it routes by the `Host` header. With the
 bundled Caddy (`docker compose --profile https`), list both in `CADDY_SITES` and set
 `TRUST_PROXY=true` so client IPs (rate limits, click de-duplication) come from
 `X-Forwarded-For`. Only set `TRUST_PROXY` behind a proxy you run.
+
+### The short-link domain
+
+Save it under **Integrations → Tracking & links → Short-link domain**. Use a subdomain that serves
+nothing else: every path on it is a partner's code. Then point it at the same server as the app,
+with its own HTTPS certificate, and click **Check the domain**. Your browser reads
+`https://go.example.com/_br/check` and compares the answer with this instance's own. Partners get
+links on the domain only after that check, so nobody shares a link that leads nowhere.
+
+`TRACKING_DOMAIN` sets the domain in the environment instead. It takes effect without a check, wins
+over the saved one, and makes the field in the console read-only.
 
 ## Link forms
 
@@ -21,7 +32,7 @@ Every approved partner gets a referral code, for example `adaexample`. Codes are
 
 1. **`?via=` on your site**: `https://your-saas.com/?via=adaexample` (any page). The snippet
    reports the click and stores the click id.
-2. **Short link** (needs `TRACKING_DOMAIN`): `https://go.example.com/adaexample` records the click
+2. **Short link** (needs a [short-link domain](#the-short-link-domain)): `https://go.example.com/adaexample` records the click
    and redirects to the program's landing page with `?via=adaexample&betterrewards_referral=clk_…`. The snippet
    only stores the id.
 
@@ -30,7 +41,7 @@ Every approved partner gets a referral code, for example `adaexample`. Codes are
    not serve it. See [Custom short links](#custom-short-links).
 
 Partners see the `?via=` link and, when configured, the short link in their portal. A custom
-short link takes the place of the `TRACKING_DOMAIN` one.
+short link takes the place of the one on the short-link domain.
 
 ## Custom short links
 
@@ -178,7 +189,7 @@ there and keep it until signup.
 
 ## Mobile apps
 
-Short links on `TRACKING_DOMAIN` also work for your iOS and Android app. Under
+Links on the [short-link domain](#the-short-link-domain) also work for your iOS and Android app. Under
 **Integrations → Tracking & links → Mobile app links**, enter:
 
 | Field | Where to find it | Used for |
@@ -190,7 +201,7 @@ Short links on `TRACKING_DOMAIN` also work for your iOS and Android app. Under
 | SHA-256 certificate fingerprints | Play Console → App integrity → App signing (the app signing key and the upload key) | App Links |
 | App URL scheme (optional) | Your app's own scheme, e.g. `acme` | "Open the app" on the iPhone page |
 
-None of these is secret. The instance then serves, on `TRACKING_DOMAIN` only:
+None of these is secret. The instance then serves, on the short-link domain only:
 
 - `/.well-known/apple-app-site-association`: every `/<code>` opens the app; the bare domain and
   `/.well-known/*` do not.
@@ -248,7 +259,7 @@ Play has no public listing API, and an app built with Expo looks the same on bot
 Store ID, both pages show the business name and logo.
 
 The badges are Apple's and Google's official artwork, served by the instance from
-`/_br/badges/` on `TRACKING_DOMAIN`; only their thin outer outline is removed so the button's
+`/_br/badges/` on the short-link domain; only their thin outer outline is removed so the button's
 own border frames them.
 
 The page is the only path on iPhones that needs the user's help: the App Store does not pass
@@ -256,7 +267,7 @@ anything to a newly installed app, so the user pastes the copied code on the pay
 instance does not match installs to clicks by IP address or device characteristics.
 
 A custom short link on your own site (above) is a redirect rule this instance never sees, so it
-cannot route phones or serve these files; apps need `TRACKING_DOMAIN`. Your own redirect may also
+cannot route phones or serve these files; apps need the short-link domain. Your own redirect may also
 drop advertising parameters (`gclid` and friends) from the visit before the recorded click, so the
 paid-search risk hint ([Risk hints](risk-hints.md)) cannot see clicks that arrived that way; on
 `TRACKING_DOMAIN` the recognised parameters are kept with the recorded click (the redirect itself

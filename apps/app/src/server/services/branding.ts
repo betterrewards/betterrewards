@@ -25,6 +25,7 @@ export async function getBranding(db: Database) {
     logoUrl: row?.logoUrl ?? null,
     websiteUrl: row?.websiteUrl ?? null,
     about: row?.about ?? null,
+    contactEmail: row?.contactEmail ?? null,
   };
 }
 

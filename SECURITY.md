@@ -57,7 +57,7 @@ confirmation) sends a signed `payout.confirmed` notification to systems you cont
 
 ### Public endpoints
 
-`/api/webhooks/*`, `/api/track/*` and short links on `TRACKING_DOMAIN` are
+`/api/webhooks/*`, `/api/track/*` and links on the short-link domain are
 rate limited per client IP. Billing and payout webhooks verify signatures or tokens before storing
 events once; mobile conversion reports (`POST /api/track/conversion`) are verified with Apple or
 Google before booking commissions. `X-Forwarded-For` is trusted only when `TRUST_PROXY=true`;

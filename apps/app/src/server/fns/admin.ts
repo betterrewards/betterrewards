@@ -52,6 +52,13 @@ import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboard
 import { importStoreCatalog, listStoreProducts } from "../services/store-catalog";
 import { enqueueStoreOfferSync, listStoreOffers } from "../services/store-offers";
 import { installCheckCode } from "../services/install";
+import {
+  readLiveTrackingDomain,
+  saveTrackingDomain,
+  trackingDomainData,
+  verifyTrackingDomain,
+} from "../services/tracking-domain";
+import { domainsBinding } from "../runtime";
 import { invitePartners } from "../services/invites";
 import {
   announceInstanceChange,
@@ -268,8 +275,9 @@ export const getPartner = createServerFn({ method: "GET" })
           getPartnerProfile(ctx.db, detail.partner.userId),
         ])
       : [null, null];
-    const [{ shortLinkTemplate }, openRiskFlags] = await Promise.all([
+    const [{ shortLinkTemplate }, trackingDomain, openRiskFlags] = await Promise.all([
       getLinkSettings(ctx.db),
+      readLiveTrackingDomain(ctx.db, ctx.env),
       // Staff only (this function is the partner page's): partners never see their hints.
       listOpenRiskFlagsForPartner(ctx.db, data.id),
     ]);
@@ -278,7 +286,7 @@ export const getPartner = createServerFn({ method: "GET" })
       payee,
       profile,
       openRiskFlags,
-      trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
+      trackingDomain,
       shortLinkTemplate,
     };
   });
@@ -1119,13 +1127,21 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
     storeAppIdentifiers(ctx.db, ctx.env),
     getAdminOnboardingStatus(ctx.db, ctx.env),
   ]);
+  const domains = domainsBinding();
+  const domain = await trackingDomainData(ctx.env, config, domains);
   return {
     appUrl: ctx.env.APP_URL,
-    trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
+    trackingDomain: {
+      ...domain,
+      appUrl: ctx.env.APP_URL,
+      canEdit: viewer.role === "owner",
+      // Hosted without a way to connect domains: saving one would lead nowhere.
+      available: Boolean(domain.fromEnvironment || domains || !ctx.env.HOSTING_MANAGE_URL),
+    },
     appLinks: {
       settings: appLinkSettingsOf(config),
       suggested: { iosBundleId: storeApps.ios, androidPackageName: storeApps.android },
-      trackingDomain: ctx.env.TRACKING_DOMAIN ?? null,
+      trackingDomain: domain.domain,
       appUrl: ctx.env.APP_URL,
       canEdit: viewer.role === "owner",
       appStore: config?.appStoreListing ?? null,
@@ -1207,6 +1223,33 @@ export const saveShortLinkTemplateFn = createServerFn({ method: "POST" })
       actorUserId: owner.id,
     });
     return { ok: true } as const;
+  });
+
+/** Sets or removes the short-link domain; a hosted instance connects it too. */
+export const saveTrackingDomainFn = createServerFn({ method: "POST" })
+  .validator(z.object({ domain: z.string().trim().max(300).nullable() }))
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const { db, env } = getContext();
+    await saveTrackingDomain(
+      { db, env, domains: domainsBinding() },
+      { domain: data.domain, actorUserId: owner.id },
+    );
+    return { ok: true } as const;
+  });
+
+/** What the owner's browser read from the domain (TRACKING_CHECK_PATH). */
+export const verifyTrackingDomainFn = createServerFn({ method: "POST" })
+  .validator(z.object({ domain: z.string().max(253), token: z.string().max(200) }))
+  .handler(async ({ data }) => {
+    const owner = await requireOwner();
+    const { db, env } = getContext();
+    return {
+      ok: await verifyTrackingDomain(
+        { db, authSecret: env.AUTH_SECRET, now: new Date() },
+        { ...data, actorUserId: owner.id },
+      ),
+    };
   });
 
 export const checkShortLinkFn = createServerFn({ method: "POST" }).handler(async () => {
@@ -1363,6 +1406,8 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
         )
         .nullable(),
       about: productProfileSchema.shape.about,
+      /** Left out, it stays as it is. */
+      contactEmail: z.email().max(254).nullable().optional(),
       partnerTerms: z.string().trim().max(20_000).nullable(),
       autoApprovePartners: z.boolean(),
       /** Left out, it stays as it is (the setup wizard does not ask). */
