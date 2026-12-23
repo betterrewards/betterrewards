@@ -37,19 +37,26 @@ export function normalizeConnectionString(connectionString: string): string {
 }
 
 /**
- * The database and tenant, without the password: the key for state kept in memory per instance
- * (migrations checked, the address remembered), so a rotated password does not look like a new
- * database and tenants of one database never read each other's.
+ * The database and the role it is used as, without the password, so a rotated password does not
+ * look like a new database: the key for what this process has found out about the database itself
+ * (its migrations, its policies), which holds for every tenant in it.
  */
-export function databaseIdentity({ DATABASE_URL, TENANT_ID }: DatabaseTarget): string {
+export function databaseKey({ DATABASE_URL }: Pick<DatabaseTarget, "DATABASE_URL">): string {
   try {
     const url = new URL(DATABASE_URL);
     url.password = "";
-    return `${TENANT_ID}@${url.toString()}`;
+    return url.toString();
   } catch {
-    return `${TENANT_ID}@${DATABASE_URL}`;
+    return DATABASE_URL;
   }
 }
+
+/**
+ * The database and tenant: the key for state kept in memory per instance (its queues made, the
+ * address remembered), so tenants of one database never read each other's.
+ */
+export const databaseIdentity = (target: DatabaseTarget): string =>
+  `${target.TENANT_ID}@${databaseKey(target)}`;
 
 /**
  * One pool per process. Plain Postgres over node-postgres (the driver pg-boss uses too). Every

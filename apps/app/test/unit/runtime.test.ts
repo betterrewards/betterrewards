@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getContext } from "~/server/context";
-import { databaseIdentity, normalizeConnectionString } from "~/server/db/index";
+import { databaseIdentity, databaseKey, normalizeConnectionString } from "~/server/db/index";
 import { getEnv, parseEnv, withPlatformDefaults } from "~/server/env";
 import { clientIp } from "~/server/http";
 import { cronDueBetween, cronMatches, parseCron } from "~/server/jobs/cron";
@@ -218,6 +218,7 @@ describe("hosted Postgres URLs", () => {
 
 const identity = (DATABASE_URL: string, TENANT_ID = "default") =>
   databaseIdentity({ DATABASE_URL, TENANT_ID });
+const key = (DATABASE_URL: string) => databaseKey({ DATABASE_URL });
 
 describe("databaseIdentity", () => {
   it("names the database without its password, so a rotated password keeps the same key", () => {
@@ -238,5 +239,10 @@ describe("databaseIdentity", () => {
       expect(identity(other)).not.toBe(identity("postgres://u:p@h:5432/db"));
     }
     expect(identity("not a url")).toBe("default@not a url");
+  });
+
+  it("names what tenants share by the database and role alone", () => {
+    expect(key("postgres://u:old@h:5432/db")).toBe(key("postgres://u:new@h:5432/db"));
+    expect(key("postgres://owner:p@h:5432/db")).not.toBe(key("postgres://u:p@h:5432/db"));
   });
 });

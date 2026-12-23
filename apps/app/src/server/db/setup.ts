@@ -5,6 +5,7 @@ import { ensureQueues, PG_BOSS_SCHEMA, withBoss } from "../queue";
 import {
   type Database,
   databaseIdentity,
+  databaseKey,
   type DatabaseTarget,
   isShared,
   normalizeConnectionString,
@@ -71,29 +72,37 @@ export async function installQueues(connectionString: string): Promise<void> {
 // another request started.
 const READY_LIMIT = 512;
 const ready = new LruMap<string, true>(READY_LIMIT);
+// What is true of a shared database for all its tenants, found out once rather than for each.
+const sharedChecked = new LruMap<string, true>(READY_LIMIT);
 
 /**
  * A shared database belongs to its host, who migrates it before deploying: the app only checks
- * that it may serve this tenant from it. Refuses a role the row-level security policies do not
- * hold (the owner, a superuser), which would see every tenant.
+ * that it may serve tenants from it. Refuses a role the row-level security policies do not hold
+ * (the owner, a superuser), which would see every tenant.
  */
-async function checkSharedDatabase(db: Database, tenantId: string): Promise<void> {
+async function checkSharedDatabase(db: Database, target: DatabaseTarget): Promise<void> {
+  const key = databaseKey(target);
+  if (sharedChecked.get(key)) return;
   const pending = await countPendingMigrations(db, MIGRATIONS);
   if (pending > 0) {
     throw new Error(
       `The shared database lacks ${pending} migrations: run \`migrate\` as its owner`,
     );
   }
-  const { rows } = await db.execute<{ secured: boolean; known: boolean }>(sql`
-    select row_security_active('public.settings') as secured,
-      exists (select 1 from tenants where id = ${tenantId}) as known
-  `);
+  const { rows } = await db.execute<{ secured: boolean }>(
+    sql`select row_security_active('public.settings') as secured`,
+  );
   if (!rows[0]?.secured) {
     throw new Error(
       "TENANT_ID is set, but this database role bypasses row-level security: connect as the role given to grant_app_role()",
     );
   }
-  if (!rows[0].known) throw new Error(`The shared database has no tenant "${tenantId}"`);
+  sharedChecked.set(key, true);
+}
+
+async function checkTenant(db: Database, tenantId: string): Promise<void> {
+  const { rows } = await db.execute(sql`select 1 from tenants where id = ${tenantId}`);
+  if (rows.length === 0) throw new Error(`The shared database has no tenant "${tenantId}"`);
 }
 
 /**
@@ -104,7 +113,8 @@ export async function ensureDatabaseReady(db: Database, target: DatabaseTarget):
   const key = databaseIdentity(target);
   if (ready.get(key)) return;
   if (isShared(target)) {
-    await checkSharedDatabase(db, target.TENANT_ID);
+    await checkSharedDatabase(db, target);
+    await checkTenant(db, target.TENANT_ID);
     await withBoss(target, ensureQueues);
   } else {
     const applied = await applyMigrations(db);
@@ -117,4 +127,5 @@ export async function ensureDatabaseReady(db: Database, target: DatabaseTarget):
 /** Tests only. */
 export function resetDatabaseReady(): void {
   ready.clear();
+  sharedChecked.clear();
 }

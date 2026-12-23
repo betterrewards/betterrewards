@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { and, eq, isNull, like, ne, or } from "drizzle-orm";
 import { closeScopedContext, getContext } from "./context";
-import { closeDatabase, createDatabase, databaseIdentity, type DatabaseTarget } from "./db/index";
+import {
+  closeDatabase,
+  createDatabase,
+  databaseIdentity,
+  databaseKey,
+  type DatabaseTarget,
+} from "./db/index";
 import { jobTicks, settings } from "./db/schema/index";
 import { ensureDatabaseReady } from "./db/setup";
 import { type Env, parseEnv } from "./env";
@@ -265,7 +271,7 @@ async function prepareWorker(env: Env, hasHyperdrive: boolean): Promise<void> {
   await ensureDatabaseReady(getContext().db, env);
   // Only Hyperdrive can serve stale cached reads; direct Postgres / Neon -pooler connections do not.
   if (!hasHyperdrive) return;
-  const key = databaseIdentity(env);
+  const key = databaseKey(env);
   if (freshReadsChecked.get(key)) return;
   await assertFreshReads();
   freshReadsChecked.set(key, true);
