@@ -14,6 +14,7 @@ import {
   useAction,
 } from "~/components/kit";
 import { PayoutMinimumsField } from "~/components/payout-minimums-field";
+import { TwoStepCard } from "~/components/two-step-card";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -249,54 +250,57 @@ function SettingsPage() {
             </div>
           </form>
         </Card>
-        <Card title={t("team")} className="self-start">
-          <p className="-mt-2 mb-4 text-sm text-muted-foreground">{t("teamHint")}</p>
-          <ul className="mb-4 grid gap-2 text-sm">
-            {data.team.map((member) => (
-              <li key={member.id} className="flex items-center justify-between gap-2">
-                <span>
-                  {member.email}{" "}
-                  <span className="text-xs text-muted-foreground">
-                    ({tn(`roles.${member.role === "owner" ? "owner" : "admin"}`)})
+        <div className="grid gap-4 self-start">
+          <TwoStepCard status={data.twoStep} />
+          <Card title={t("team")}>
+            <p className="-mt-2 mb-4 text-sm text-muted-foreground">{t("teamHint")}</p>
+            <ul className="mb-4 grid gap-2 text-sm">
+              {data.team.map((member) => (
+                <li key={member.id} className="flex items-center justify-between gap-2">
+                  <span>
+                    {member.email}{" "}
+                    <span className="text-xs text-muted-foreground">
+                      ({tn(`roles.${member.role === "owner" ? "owner" : "admin"}`)})
+                    </span>
                   </span>
-                </span>
-                {isOwner && member.role === "admin" ? (
-                  <ConfirmButton
-                    label={t("remove")}
-                    title={t("removeTitle", { email: member.email })}
-                    description={t("removeHint")}
-                    confirmLabel={t("removeConfirm", { email: member.email })}
-                    variant="danger"
-                    loading={pending}
-                    onConfirm={() => void run(() => removeAdminFn({ data: { id: member.id } }))}
-                  />
-                ) : null}
-              </li>
-            ))}
-          </ul>
-          {isOwner ? (
-            <form
-              className="flex gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run(() => addAdminFn({ data: { email: adminEmail } })).then(() =>
-                  setAdminEmail(""),
-                );
-              }}
-            >
-              <Input
-                type="email"
-                required
-                placeholder="teammate@example.com"
-                value={adminEmail}
-                onChange={(e) => setAdminEmail(e.target.value)}
-              />
-              <Button type="submit" variant="outline" loading={pending}>
-                {t("addAdmin")}
-              </Button>
-            </form>
-          ) : null}
-        </Card>
+                  {isOwner && member.role === "admin" ? (
+                    <ConfirmButton
+                      label={t("remove")}
+                      title={t("removeTitle", { email: member.email })}
+                      description={t("removeHint")}
+                      confirmLabel={t("removeConfirm", { email: member.email })}
+                      variant="danger"
+                      loading={pending}
+                      onConfirm={() => void run(() => removeAdminFn({ data: { id: member.id } }))}
+                    />
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            {isOwner ? (
+              <form
+                className="flex gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void run(() => addAdminFn({ data: { email: adminEmail } })).then(() =>
+                    setAdminEmail(""),
+                  );
+                }}
+              >
+                <Input
+                  type="email"
+                  required
+                  placeholder="teammate@example.com"
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                />
+                <Button type="submit" variant="outline" loading={pending}>
+                  {t("addAdmin")}
+                </Button>
+              </form>
+            ) : null}
+          </Card>
+        </div>
       </div>
     </>
   );

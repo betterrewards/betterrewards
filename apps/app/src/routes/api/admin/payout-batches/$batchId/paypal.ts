@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { currentUser } from "~/server/auth/session.server";
 import { getContext } from "~/server/context";
 import { errorResponse } from "~/server/http";
+import { recordAudit } from "~/server/services/audit";
 import { payoutBatchPaypalCsv } from "~/server/payout-providers/providers/paypal/batch-file";
 
 const SAFE_BATCH_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -38,6 +39,13 @@ export const Route = createFileRoute("/api/admin/payout-batches/$batchId/paypal"
             "No pending PayPal payouts in this currency",
           );
         }
+        await recordAudit(ctx.db, {
+          type: "payout_batch.exported",
+          actorUserId: user.id,
+          subjectType: "payout_batch",
+          subjectId: params.batchId,
+          data: { format: "paypal", currency },
+        });
         return new Response(result.csv, {
           headers: {
             "content-type": "text/csv; charset=utf-8",

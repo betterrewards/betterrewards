@@ -18,6 +18,7 @@ import {
 } from "~/components/ui/dialog";
 import { Textarea } from "~/components/ui/textarea";
 import { en } from "~/i18n/messages";
+import { withConfirmation } from "~/lib/confirm-identity";
 import { errorMessage, formatDate, formatMoney, isValidationError } from "~/lib/format";
 import { type Tone, toneClassName } from "~/lib/tone";
 import { cn } from "~/lib/utils";
@@ -546,7 +547,10 @@ export function ClicksChart(props: {
   );
 }
 
-/** Runs a server function, shows a toast on failure, then refreshes route data. */
+/**
+ * Runs a server function, shows a toast on failure, then refreshes route data. When the server
+ * wants to know first that it is still the person, asks them and runs it again.
+ */
 export function useAction() {
   const router = useRouter();
   const t = useTranslations("common");
@@ -554,10 +558,11 @@ export function useAction() {
   async function run<T>(action: () => Promise<T>, success?: string): Promise<T | undefined> {
     setPending(true);
     try {
-      const result = await action();
+      const result = await withConfirmation(action);
+      if (result.cancelled) return undefined;
       if (success) toast.success(success);
       await router.invalidate();
-      return result;
+      return result.value;
     } catch (error) {
       toast.error(t("error"), {
         description: isValidationError(error) ? t("invalidInput") : errorMessage(error),

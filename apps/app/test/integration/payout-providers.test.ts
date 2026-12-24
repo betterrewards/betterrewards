@@ -37,7 +37,11 @@ import {
 } from "~/server/payout-providers/service";
 import type { JobSender } from "~/server/queue";
 import { membershipPayouts } from "~/server/services/partner-access";
-import { getPayeeDetails, savePayeeDetails } from "~/server/services/payees";
+import {
+  getPayeeDetails,
+  savePayeeDetails,
+  unpaidDestinationChanges,
+} from "~/server/services/payees";
 import { createPayoutBatch, payoutPreview } from "~/server/services/payouts";
 import { createTestDatabase, ownerOf } from "../helpers/test-db";
 import { createPartnerForTest, createProgramForTest } from "../helpers/factories";
@@ -472,6 +476,37 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
     expect(summary).toMatchObject({ provider: "paypal", submitted: 2, rejected: 0, uncertain: 0 });
     expect(s.state.oauthCalls).toBe(1);
     expect(s.state.postedItems).toHaveLength(2);
+  });
+
+  it("sends nothing to a changed account until the owner confirms that very change", async () => {
+    const s = await seedPayPalBatch();
+    const [partner] = await db.select().from(partners).where(eq(partners.id, s.pay1.partnerId));
+    const userId = partner?.userId ?? "";
+    const change = async (details: string, now: Date) => {
+      await savePayeeDetails(db, AUTH_SECRET, userId, { method: "paypal", details }, { now });
+      return now;
+    };
+    const send = (changedAt?: Date) =>
+      executeBatchViaProvider(
+        { db, env: BASE_ENV, jobs, fetch: s.mockFetch, now: () => NOW },
+        {
+          batchId: s.batchId,
+          provider: "paypal",
+          actorUserId: "usr_owner",
+          ...(changedAt ? { confirmedChanges: [{ payoutId: s.pay1.id, changedAt }] } : {}),
+        },
+      );
+    const seen = await change("second@paypal.example.com", new Date("2026-05-01T08:00:00.000Z"));
+    await expect(send()).rejects.toMatchObject({ code: "payout_method_changed", status: 409 });
+    // Changed once more after the owner looked.
+    const last = await change("third@paypal.example.com", new Date("2026-05-01T09:00:00.000Z"));
+    await expect(send(seen)).rejects.toMatchObject({ code: "payout_method_changed" });
+    expect(s.state.postedItems).toHaveLength(0);
+
+    expect(await unpaidDestinationChanges(db, [userId])).toEqual(new Map([[userId, last]]));
+    expect((await send(last)).submitted).toBe(2);
+    // Paid there now: the next payout is an ordinary one.
+    expect(await unpaidDestinationChanges(db, [userId])).toEqual(new Map());
   });
 
   it("does not submit a PayPal batch twice, and keeps it open while payouts are submitted", async () => {

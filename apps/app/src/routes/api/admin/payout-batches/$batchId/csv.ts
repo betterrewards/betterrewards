@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { currentUser } from "~/server/auth/session.server";
 import { getContext } from "~/server/context";
 import { errorResponse } from "~/server/http";
+import { recordAudit } from "~/server/services/audit";
 import { payoutBatchCsv } from "~/server/services/payouts";
 
 const SAFE_BATCH_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -22,6 +23,13 @@ export const Route = createFileRoute("/api/admin/payout-batches/$batchId/csv")({
           ctx.env.PREVIOUS_AUTH_SECRET,
         ]).catch(() => null);
         if (!csv) return errorResponse(404, "not_found", "Payout batch not found");
+        await recordAudit(ctx.db, {
+          type: "payout_batch.exported",
+          actorUserId: user.id,
+          subjectType: "payout_batch",
+          subjectId: params.batchId,
+          data: { format: "csv" },
+        });
         // A byte-order mark so Excel reads the UTF-8 (names in Chinese, accents) correctly.
         return new Response(`\uFEFF${csv}`, {
           headers: {

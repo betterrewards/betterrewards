@@ -9,8 +9,9 @@ import { listOfferedMaterials, loadMaterialBytes } from "../services/materials";
 import { findMembership, membershipPayouts, partnerAccountId } from "../services/partner-access";
 import {
   getPayeeDetails,
-  type PayeeDetails,
+  maskedPayeeSummary,
   payeeInputSchema,
+  queuePayeeChangedEmail,
   savePayeeDetails,
 } from "../services/payees";
 import { listEntries } from "../services/queries";
@@ -128,12 +129,6 @@ export async function getPartnerMaterialImage(input: ApiRequest) {
 }
 
 /** Enough to recognize the payout method by. Structured details are masked when they are saved. */
-function payeeSummary(payee: PayeeDetails): string | null {
-  return payee.structured || payee.method === "paypal" || payee.method === "wise"
-    ? payee.details
-    : null;
-}
-
 async function payeeResponse({ ctx }: ApiRequest, userId: string | null) {
   const [payee, availableMethods] = await Promise.all([
     userId
@@ -144,7 +139,7 @@ async function payeeResponse({ ctx }: ApiRequest, userId: string | null) {
   return apiJson({
     payee: payee && {
       method: payee.method,
-      summary: payeeSummary(payee),
+      summary: maskedPayeeSummary(payee),
       updatedAt: payee.updatedAt,
     },
     availableMethods,
@@ -164,10 +159,15 @@ export async function savePartnerPayee(input: ApiRequest) {
   const body = await readJsonBody(request, z.preprocess(camelCase, payeeBodySchema));
   const userId = await accountOf(input);
   const allowedMethods = await getAvailablePayeeMethods(ctx.db, ctx.env);
-  await savePayeeDetails(ctx.db, ctx.env.AUTH_SECRET, userId, body, {
+  const { destinationChanged } = await savePayeeDetails(ctx.db, ctx.env.AUTH_SECRET, userId, body, {
     allowedMethods,
     apiToken: caller.tokenId ?? "env",
+    previousAuthSecret: ctx.env.PREVIOUS_AUTH_SECRET,
   });
+  // The console partners use instead of this app's (PARTNER_PORTAL_URL, with the token the host
+  // set) tells them itself: once, for a method it may send to many instances.
+  const toldElsewhere = caller.tokenId === null && ctx.env.PARTNER_PORTAL_URL !== undefined;
+  if (destinationChanged && !toldElsewhere) await queuePayeeChangedEmail(ctx.jobs, userId);
   return payeeResponse(input, userId);
 }
 

@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { IntlProvider } from "use-intl";
+import { ConfirmIdentityDialog } from "~/components/confirm-identity";
 import { THEME_BOOT_SCRIPT } from "~/components/theme";
 import { Toaster } from "~/components/ui/sonner";
 import { FormValidation } from "~/components/form-validation";
@@ -55,6 +56,7 @@ function RootComponent() {
       <Outlet />
       <Toaster />
       <FormValidation />
+      <ConfirmIdentityDialog />
     </IntlProvider>
   );
 }

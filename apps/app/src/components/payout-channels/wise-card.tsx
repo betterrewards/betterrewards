@@ -160,7 +160,9 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
                     variant="outline"
                     loading={pending}
                     onClick={() => {
-                      void generateWiseScaKeyFn().then((res) => setPublicKey(res.publicKeyPem));
+                      void run(() => generateWiseScaKeyFn()).then((res) => {
+                        if (res) setPublicKey(res.publicKeyPem);
+                      });
                     }}
                   >
                     {t("rotateScaKey")}
@@ -176,7 +178,9 @@ export function WiseChannelCard({ config, isOwner }: { config: WisePublicView; i
                 variant="outline"
                 loading={pending}
                 onClick={() => {
-                  void generateWiseScaKeyFn().then((res) => setPublicKey(res.publicKeyPem));
+                  void run(() => generateWiseScaKeyFn()).then((res) => {
+                    if (res) setPublicKey(res.publicKeyPem);
+                  });
                 }}
               >
                 {t("generateScaKey")}

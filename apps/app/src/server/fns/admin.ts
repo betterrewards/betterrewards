@@ -24,7 +24,7 @@ import { billingProviderInfo } from "../../lib/billing-providers";
 import { appLinkSettingsOf, saveAppLinkSettings } from "../services/app-links";
 import { syncAppStoreListing } from "../services/store-info";
 import { readSettings } from "../services/settings";
-import { requireOwner, requireStaff } from "../auth/session.server";
+import { requireConfirmedOwner, requireOwner, requireStaff } from "../auth/session.server";
 import { getContext } from "../context";
 import {
   addLegacyParams,
@@ -46,7 +46,8 @@ import {
 import { recordAudit } from "../services/audit";
 import { isOwnBrandLogoUrl } from "../services/branding";
 import { payeeCurrency, readDisplayCurrency } from "../services/exchange-rates";
-import { getPayeeDetails, payeeDetailsByUser } from "../services/payees";
+import { secondFactorStatus } from "../services/second-factor";
+import { getPayeeDetails, payeeDetailsByUser, unpaidDestinationChanges } from "../services/payees";
 import { searchPaletteForViewer } from "../services/palette-search";
 import { getAdminOnboardingStatus, getPartnerProfile } from "../services/onboarding";
 import { importStoreCatalog, listStoreProducts } from "../services/store-catalog";
@@ -283,7 +284,13 @@ export const getPartner = createServerFn({ method: "GET" })
     ]);
     return {
       ...detail,
-      payee,
+      // What the page shows, not the account itself: the full details are in the payout files.
+      payee: payee && {
+        method: payee.method,
+        details: payee.details,
+        legalName: payee.legalName,
+        taxId: payee.taxId,
+      },
       profile,
       openRiskFlags,
       trackingDomain,
@@ -928,6 +935,8 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
     [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET],
     userIds,
   );
+  const changes = await unpaidDestinationChanges(ctx.db, userIds);
+  const changedAtFor = (userId: string | null) => (userId && changes.get(userId)) || null;
   const detailsFor = (userId: string | null) =>
     userId ? (detailsByUser.get(userId)?.details ?? null) : null;
   const hasStructuredFor = (userId: string | null) =>
@@ -952,6 +961,7 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
         payoutDetails: detailsFor(userId),
         hasStructured: hasStructuredFor(userId),
         hasOpenRiskHint: riskHintPartnerIds.has(payout.partnerId),
+        payeeChangedAt: changedAtFor(userId),
       })),
     })),
     payable,
@@ -962,6 +972,7 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
         estimate: estimateFor(userId, row.amount, row.currency),
         payoutDetails: detailsFor(userId),
         hasOpenRiskHint: riskHintPartnerIds.has(row.partnerId),
+        payeeChangedAt: changedAtFor(userId),
       })),
       missingMethod: preview.missingMethod.map(({ userId: _u, ...row }) => row),
       belowMinimum: preview.belowMinimum.map(({ userId: _u, ...row }) => row),
@@ -1074,10 +1085,15 @@ export const executeBatchPayoutsFn = createServerFn({ method: "POST" })
       batchId: z.string().min(1).max(64),
       provider: payoutProviderSchema,
       payoutIds: z.array(z.string().min(1).max(64)).max(500).optional(),
+      /** The payouts whose account changed, as the owner saw and confirmed them. */
+      confirmedChanges: z
+        .array(z.object({ payoutId: z.string().min(1).max(64), changedAt: z.date() }))
+        .max(500)
+        .optional(),
     }),
   )
   .handler(async ({ data }) => {
-    const owner = await requireOwner();
+    const owner = await requireConfirmedOwner();
     const ctx = getContext();
     return executeBatchViaProvider(
       { db: ctx.db, env: ctx.env, jobs: ctx.jobs },
@@ -1085,6 +1101,7 @@ export const executeBatchPayoutsFn = createServerFn({ method: "POST" })
         batchId: data.batchId,
         provider: data.provider,
         payoutIds: data.payoutIds,
+        confirmedChanges: data.confirmedChanges,
         actorUserId: owner.id,
       },
     );
@@ -1271,7 +1288,7 @@ export const getWebhooks = createServerFn({ method: "GET" }).handler(async () =>
 export const createWebhookEndpointFn = createServerFn({ method: "POST" })
   .validator(webhookEndpointInputSchema)
   .handler(async ({ data }) => {
-    const user = await requireOwner();
+    const user = await requireConfirmedOwner();
     const ctx = getContext();
     const endpoint = await createWebhookEndpoint(
       ctx.db,
@@ -1305,7 +1322,7 @@ export const setWebhookEndpointEnabledFn = createServerFn({ method: "POST" })
 export const revealWebhookSecretFn = createServerFn({ method: "POST" })
   .validator(id)
   .handler(async ({ data }) => {
-    await requireOwner();
+    await requireConfirmedOwner();
     const ctx = getContext();
     const [endpoint] = await ctx.db
       .select({ kind: webhookEndpoints.kind })
@@ -1361,7 +1378,7 @@ export const createApiTokenFn = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    const user = await requireOwner();
+    const user = await requireConfirmedOwner();
     return createApiToken(getContext().db, {
       name: data.name,
       scopes: data.scopes,
@@ -1384,9 +1401,11 @@ export const revokeApiTokenFn = createServerFn({ method: "POST" })
 export const getSettingsFn = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
   const { db, env } = getContext();
+  const [values, twoStep] = await Promise.all([getSettings(db), secondFactorStatus(db, viewer.id)]);
   return {
-    ...(await getSettings(db)),
+    ...values,
     viewerRole: viewer.role,
+    twoStep,
     // Not with the other hosting hints (getHostingEnv): those are readable without signing in.
     hostingPlan: env.HOSTING_PLAN ?? null,
   };
@@ -1442,7 +1461,7 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
 export const addAdminFn = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.email() }))
   .handler(async ({ data }) => {
-    const owner = await requireOwner();
+    const owner = await requireConfirmedOwner();
     const db = getContext().db;
     const email = data.email.toLowerCase();
     // Pre-creating the user means their first magic-link sign-in lands on an admin account.
@@ -1456,7 +1475,7 @@ export const addAdminFn = createServerFn({ method: "POST" })
 export const removeAdminFn = createServerFn({ method: "POST" })
   .validator(id)
   .handler(async ({ data }) => {
-    const owner = await requireOwner();
+    const owner = await requireConfirmedOwner();
     const db = getContext().db;
     await db
       .update(users)

@@ -82,8 +82,8 @@ Find the partner's memberships with `GET /partners?email=robin@example.com`, the
 | `GET /partners/{id}/payouts` | Balances, the latest 100 payouts, the next payout day, and when money on hold is paid |
 | `GET /partners/{id}/analytics?days=30` | Clicks, visits, customers and sales over 7, 30 or 90 days |
 | `GET /partners/{id}/materials` | Texts, links and images to post; `/materials/{material_id}/image` has an image's bytes |
-| `GET /partners/{id}/payee` | The payout method, account numbers masked, and the methods you support |
-| `PUT /partners/{id}/payee` | Sets the payout method for the whole account. Stored encrypted, never returned in full |
+| `GET /partners/{id}/payee` | The payout method, account numbers and addresses masked, and the methods you support |
+| `PUT /partners/{id}/payee` | Sets the payout method for the whole account. Stored encrypted, never returned in full. The partner is emailed about it, except for the host's `ADMIN_API_TOKEN` with `PARTNER_PORTAL_URL` set: that console tells them itself |
 | `PATCH /partners/{id}` | Renames the account |
 | `POST /partners/{id}/leave` | Leaves the program. What was earned is still paid |
 | `DELETE /partners/{id}/account` | Deletes the account and its personal data, unless money is still owed |

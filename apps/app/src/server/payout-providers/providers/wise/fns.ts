@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireOwner } from "../../../auth/session.server";
+import { requireConfirmedOwner } from "../../../auth/session.server";
 import { getContext } from "../../../context";
 import { saveConfigAction } from "../../../provider-actions";
 import { generateAndSaveWiseScaKey } from "./config";
@@ -16,7 +16,7 @@ export const saveWiseConfigFn = createServerFn({ method: "POST" })
 
 /** Makes the key pair Wise asks for to approve transfers (Strong Customer Authentication). */
 export const generateWiseScaKeyFn = createServerFn({ method: "POST" }).handler(async () => {
-  const owner = await requireOwner();
+  const owner = await requireConfirmedOwner();
   const ctx = getContext();
   return generateAndSaveWiseScaKey(ctx.db, ctx.env, owner.id);
 });

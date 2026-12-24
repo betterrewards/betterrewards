@@ -156,7 +156,9 @@ Open http://localhost:3000, sign in with that email and follow the setup wizard.
 walkthrough is in the [product owner guide](https://betterrewards.network/docs/getting-started-product).
 
 Everyone else who signs in gets a partner account. To hand ownership to someone else later, run
-`create-owner other@example.com --replace` (the current owner becomes an admin).
+`create-owner other@example.com --replace` (the current owner becomes an admin). Turn on two-step
+verification under Settings; `reset-two-step you@example.com` turns it off again for someone who lost
+their phone and recovery codes.
 
 No mail provider yet? Set `SMTP_HOST=mailpit` and `SMTP_PORT=1025`, run
 `docker compose --profile dev-mail up`, and read sign-in emails at http://localhost:8025.

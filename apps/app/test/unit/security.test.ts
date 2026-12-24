@@ -181,8 +181,10 @@ describe("crypto rotation and constant-time equality", () => {
       unsealSecret([NEW_SECRET, OLD_SECRET], "betterrewards:billing-providers", providerSealed),
     ).toBe(JSON.stringify({ apiKey: "rk_test_1234567890" }));
 
-    const payeeSealed = encryptPayeeDetails(OLD_SECRET, "alice@paypal.example");
-    expect(decryptPayeeDetails([NEW_SECRET, OLD_SECRET], payeeSealed)).toBe("alice@paypal.example");
+    const payeeSealed = encryptPayeeDetails(OLD_SECRET, "usr_alice", "alice@paypal.example");
+    expect(decryptPayeeDetails([NEW_SECRET, OLD_SECRET], "usr_alice", payeeSealed)).toBe(
+      "alice@paypal.example",
+    );
   });
 
   it("compares strings in constant time", () => {

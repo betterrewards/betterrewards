@@ -29,6 +29,8 @@ export const users = pgTable(
     onboardingCompletedAt: timestamptz("onboarding_completed_at"),
     /** The language the person last used the app in ("en" | "zh"): their emails follow it. */
     locale: text("locale"),
+    /** Signing in takes a code from their authenticator app too (user_second_factors). */
+    secondFactorEnabled: boolean("second_factor_enabled").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -49,6 +51,10 @@ export const sessions = pgTable(
     expiresAt: timestamptz("expires_at").notNull(),
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
+    /** When a code from the authenticator app was last entered on this session. */
+    secondFactorAt: timestamptz("second_factor_at"),
+    /** When the person last proved it is them: signing in here, or a code since. */
+    confirmedAt: timestamptz("confirmed_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -56,6 +62,29 @@ export const sessions = pgTable(
     ...tenantScoped("sessions", table),
     tenantReference("sessions_user_fk", table, table.userId, users).onDelete("cascade"),
     index("sessions_user_id_idx").on(table.userId),
+  ],
+);
+
+/** Two-step verification: an account's authenticator app (services/second-factor.ts). */
+export const userSecondFactors = pgTable(
+  "user_second_factors",
+  {
+    tenantId: tenantId(),
+    userId: text("user_id").primaryKey(),
+    /** Encrypted with a key derived from AUTH_SECRET, and bound to the account. */
+    secretEncrypted: text("secret_encrypted").notNull(),
+    /** Null until a first code was entered: until then it asks nothing of anyone. */
+    confirmedAt: timestamptz("confirmed_at"),
+    /** The time step of the last code used; an earlier or equal one is refused. */
+    lastStep: integer("last_step"),
+    /** Unused recovery codes. */
+    recoveryCodeHashes: text("recovery_code_hashes").array().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    ...tenantScoped("user_second_factors", table),
+    tenantReference("user_second_factors_user_fk", table, table.userId, users).onDelete("cascade"),
   ],
 );
 

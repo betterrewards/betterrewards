@@ -1,5 +1,5 @@
 import type { BillingProvider } from "../lib/provider-ids";
-import { requireOwner, requireStaff } from "./auth/session.server";
+import { requireConfirmedOwner, requireOwner, requireStaff } from "./auth/session.server";
 import { readBillingPlatforms } from "./billing/platforms";
 import { getContext } from "./context";
 import type { Database } from "./db/index";
@@ -15,9 +15,13 @@ import { announceInstanceChange } from "./services/change-events";
 
 /** The setup-page dependencies after the session check (`userId` is the acting user). */
 export async function adminDeps(
-  role: "owner" | "staff",
+  role: "owner" | "confirmed_owner" | "staff",
 ): Promise<ProviderAdminDeps<Env> & { userId: string }> {
-  const viewer = role === "owner" ? await requireOwner() : await requireStaff();
+  const viewer = await {
+    owner: requireOwner,
+    confirmed_owner: requireConfirmedOwner,
+    staff: requireStaff,
+  }[role]();
   const ctx = getContext();
   return {
     db: ctx.db,
@@ -44,12 +48,12 @@ export async function billingSetupAction<View extends object, Event extends obje
   return { config: { ...config, platforms }, events, canEdit: deps.canEdit };
 }
 
-/** Saves an integration's settings (already validated by its schema); owner only. */
+/** Saves an integration's settings (already validated by its schema); the owner, confirmed. */
 export async function saveConfigAction<Input, Result extends object>(
   save: { run(deps: ProviderAdminDeps<Env>, input: Input, actorUserId: string): Promise<Result> },
   input: Input,
 ): Promise<Result> {
-  const deps = await adminDeps("owner");
+  const deps = await adminDeps("confirmed_owner");
   const result = await save.run(deps, input, deps.userId);
   await announceInstanceChange(deps.db, deps.jobs);
   return result;
