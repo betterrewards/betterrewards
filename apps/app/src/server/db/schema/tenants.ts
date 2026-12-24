@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, index, pgPolicy, pgTable, text } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, foreignKey, index, pgPolicy, pgTable, text } from "drizzle-orm/pg-core";
 import { createdAt } from "./columns";
 
 // Tenancy. Every row belongs to one tenant (one product), named by its `tenant_id`. A self-hosted
@@ -49,3 +49,21 @@ export const tenantScoped = (name: string, table: TenantTable, ...columns: AnyPg
   tenantPolicy(table),
   index(`${name}_tenant_idx`).on(table.tenantId, ...columns),
 ];
+
+/**
+ * A foreign key to another table with a tenant. Foreign keys are checked past row-level security,
+ * so the tenant is part of the key: a row can only name rows of its own tenant. The referenced
+ * table has a unique key on its tenant and id. In the migration, "set null" has to name the
+ * column, `ON DELETE SET NULL ("click_id")`: drizzle's SQL would clear the tenant as well.
+ */
+export const tenantReference = (
+  name: string,
+  table: TenantTable,
+  column: AnyPgColumn,
+  to: TenantTable & { id: AnyPgColumn },
+) =>
+  foreignKey({
+    name,
+    columns: [table.tenantId, column],
+    foreignColumns: [to.tenantId, to.id],
+  });

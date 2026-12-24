@@ -10,21 +10,23 @@ reports within a few working days.
 
 ## Security model
 
-betterrewards is self-hosted. You operate the instance, its database and its secrets.
+When you host betterrewards yourself, you operate the instance, its database and its secrets. When
+someone hosts it for you, they do, and this page describes what the app itself guarantees. Instances
+that share a host's database are kept apart by row-level security
+([Tenancy](docs/ARCHITECTURE.md#tenancy)).
 
 ### Secrets
 
 - Infrastructure secrets come from environment variables: `AUTH_SECRET`, `SMTP_PASSWORD`,
   `RESEND_API_KEY`, `GOOGLE_CLIENT_SECRET`, `CRON_SECRET`, the database password. None are written
   to the database or logs.
-- Billing and payout provider credentials (Stripe, Apple App Store, Google Play, RevenueCat,
-  PayPal, Wise) come from environment variables when set. Otherwise the owner configures them in
-  the admin UI and they are stored encrypted (AES-256-GCM, key derived from `AUTH_SECRET` with
-  HKDF), as are partner payout details. A database dump alone does not
-  reveal them; the UI only ever shows masked suffixes (last four characters), and only the owner
-  can edit provider credentials. To rotate `AUTH_SECRET`, set the old value as
-  `PREVIOUS_AUTH_SECRET`: stored secrets stay readable and are re-encrypted with the new secret
-  when saved again.
+- Billing and payout provider credentials (Stripe, Paddle, Polar, Creem, Dodo Payments, App Store,
+  Google Play, RevenueCat, PayPal, Wise) come from environment variables when set. Otherwise the
+  owner configures them in the admin UI and they are stored encrypted (AES-256-GCM, key derived from
+  `AUTH_SECRET` with HKDF), as are partner payout details. A database dump alone does not reveal
+  them; the UI only ever shows masked suffixes (last four characters), and only the owner can edit
+  provider credentials. To rotate `AUTH_SECRET`, set the old value as `PREVIOUS_AUTH_SECRET`: stored
+  secrets stay readable and are re-encrypted with the new secret when saved again.
 - Outbound webhook signing secrets are derived from `AUTH_SECRET` and the endpoint id (HMAC).
   They are not stored; rotating `AUTH_SECRET` rotates them, and also signs everyone out.
 - Use a restricted Stripe key with only the permissions in
@@ -43,15 +45,16 @@ confirmation) sends a signed `payout.confirmed` notification to systems you cont
 
 ### Authentication and authorization
 
-- Sign-in is by email magic link (single use, 10 minutes) or Google. There are no passwords.
+- Sign-in is by email magic link (single use, 10 minutes), Google or, if configured, an OIDC
+  provider. There are no passwords.
 - Roles: `owner` (set from the server shell with `create-owner`, or `OWNER_EMAIL`: the first
   sign-in with that address, while the instance has no owner), `admin` (added by the owner),
   `partner` (everyone else who signs in). Signing in proves control of the address; nobody else
   can make themselves owner through the web. Once an owner exists, `OWNER_EMAIL` does nothing.
   Every admin server function checks the session role. Partners only see their own data.
 - Sessions are httpOnly cookies managed by better-auth. State-changing requests must be
-  same-origin (CSRF middleware); only `/api/webhooks/*` (Stripe, the App Store, Google Play,
-  RevenueCat, PayPal, Wise), `/api/track/*`, `/api/v1/*` (the Admin API) and `/api/cron/*` are
+  same-origin (CSRF middleware); only `/api/webhooks/*` (the billing providers, PayPal,
+  Wise), `/api/track/*`, `/api/v1/*` (the Admin API) and `/api/cron/*` are
   exempt, and each is authenticated by cryptographic signature, bearer/query token, or is
   anonymous by design. The Admin API accepts only a Bearer token, never a session cookie.
 

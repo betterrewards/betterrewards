@@ -1,5 +1,5 @@
 // Builds the app as a prebuilt Cloudflare Worker for hosts that wrap it in a Worker of their own
-// (betterrewards.network builds it from a pinned commit), into dist/worker/:
+// (betterrewards.network builds it from the head of main), into dist/worker/:
 //
 //   betterrewards-worker.tar.gz  server/ (ES modules, entry server/index.js, whose default export
 //                                has fetch and scheduled), client/ (static assets) and

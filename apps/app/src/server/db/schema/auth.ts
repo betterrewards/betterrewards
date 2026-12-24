@@ -9,7 +9,7 @@ import {
   unique,
 } from "drizzle-orm/pg-core";
 import { createdAt, timestamptz, updatedAt } from "./columns";
-import { tenantId, tenantScoped } from "./tenants";
+import { tenantId, tenantPolicy, tenantReference, tenantScoped } from "./tenants";
 
 // better-auth tables. Field names follow better-auth's schema; `users` adds the instance role.
 
@@ -33,7 +33,8 @@ export const users = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
-    ...tenantScoped("users", table),
+    tenantPolicy(table),
+    unique("users_tenant_id_unique").on(table.tenantId, table.id),
     unique("users_email_unique").on(table.email, table.tenantId),
   ],
 );
@@ -43,9 +44,7 @@ export const sessions = pgTable(
   {
     tenantId: tenantId(),
     id: text("id").primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
     token: text("token").notNull().unique(),
     expiresAt: timestamptz("expires_at").notNull(),
     ipAddress: text("ip_address"),
@@ -53,7 +52,11 @@ export const sessions = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [...tenantScoped("sessions", table), index("sessions_user_id_idx").on(table.userId)],
+  (table) => [
+    ...tenantScoped("sessions", table),
+    tenantReference("sessions_user_fk", table, table.userId, users).onDelete("cascade"),
+    index("sessions_user_id_idx").on(table.userId),
+  ],
 );
 
 /** Linked sign-in methods (Google). A magic link sign-in alone creates no row. */
@@ -62,9 +65,7 @@ export const accounts = pgTable(
   {
     tenantId: tenantId(),
     id: text("id").primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull(),
     accountId: text("account_id").notNull(),
     providerId: text("provider_id").notNull(),
     accessToken: text("access_token"),
@@ -77,7 +78,11 @@ export const accounts = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [...tenantScoped("accounts", table), index("accounts_user_id_idx").on(table.userId)],
+  (table) => [
+    ...tenantScoped("accounts", table),
+    tenantReference("accounts_user_fk", table, table.userId, users).onDelete("cascade"),
+    index("accounts_user_id_idx").on(table.userId),
+  ],
 );
 
 /** Magic link tokens. `identifier` = email, `value` = token. */

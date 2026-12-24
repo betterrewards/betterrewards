@@ -379,6 +379,13 @@
       "when": 1799368122061,
       "tag": "0053_short_link_domain",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1799454522061,
+      "tag": "0054_money_64_bit_and_tenant_keys",
+      "breakpoints": true
     }
   ]
 }

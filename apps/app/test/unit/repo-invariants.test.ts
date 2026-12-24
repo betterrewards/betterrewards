@@ -47,8 +47,8 @@ function flatKeys(value: unknown, prefix = ""): string[] {
 
 describe("workspace boundaries", () => {
   it("keeps injected root instructions small", () => {
-    // The truncation threshold is intentionally tight: the ablation found no score benefit from
-    // more text. Grow this only with a transcript-backed reason.
+    // Intentionally tight: when we compared longer versions, agents did no better with more text
+    // (docs/agent-text-audit.md in the git history). Grow it only for a mistake agents really make.
     expect(statSync(join(root, "AGENTS.md")).size).toBeLessThan(600);
   });
 

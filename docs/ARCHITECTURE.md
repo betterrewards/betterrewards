@@ -1,17 +1,29 @@
 # Architecture
 
-betterrewards is a self-hosted referral service. One instance belongs to one SaaS business and can
-run multiple programs; a host can serve many instances from one database (see
-[Tenancy](#tenancy)). It is the source of truth for clicks, attributed customers,
-the commission ledger and payouts. It accepts billing events from Stripe, Apple App Store, Google
-Play and RevenueCat, and can pay partners manually, through PayPal Payouts or through Wise. It does
-not hold funds itself.
+betterrewards is a referral service that you run yourself or have hosted. One instance belongs to
+one SaaS business and can run multiple programs. It is the source of truth for clicks, attributed
+customers, the commission ledger and payouts. It accepts billing events from Stripe, Paddle, Polar,
+Creem, Dodo Payments, the App Store, Google Play and RevenueCat, and can pay partners manually,
+through PayPal Payouts or through Wise. It does not hold funds itself.
+
+The same code runs in two ways:
+
+| | Standalone (default) | Shared database |
+|---|---|---|
+| Who runs it | one business, for itself | a host, for many businesses |
+| Database | its own, with the one tenant `default` | one for all instances, each serving one tenant |
+| Chosen by | leaving `TENANT_ID` unset | setting `TENANT_ID` for each instance |
+| Runs on | Docker, Vercel or Cloudflare Workers | short-lived processes only, such as Workers: the long-running worker, and so Docker Compose, is standalone only |
+| Managing tenants | nothing to manage | the host's own work: domains, sign-up, plans, suspension |
+
+[betterrewards.network](https://betterrewards.network) hosts instances the second way. What it adds
+is not in this repository; see [Tenancy](#tenancy) for where the line is.
 
 ```
  visitor ─?via=─▶ SaaS site ─br.js─ POST /api/track/click ─┐
  visitor ──────▶ tracking domain/<code> ──302──────────────┤
  mobile app ── POST /api/track/attribution / conversion ───┤
- Stripe ────── POST /api/webhooks/billing/stripe ──────────┤
+ Stripe / Paddle / Polar / Creem / Dodo ─ webhooks ────────┤
  Apple / Google / RevenueCat ─ verified events ───────────┼─▶ apps/app
  PayPal / Wise ─ verified payout webhooks ────────────────┤        │
  owner / admin / partner ── UI + API ────────────────────┘        ▼
@@ -37,12 +49,14 @@ last tick is stored in `job_ticks`, so late or jittered triggers do not silently
 ## Workspace and plugin layout
 
 `apps/app` holds the UI, server functions, routes, Drizzle schema, services, provider adapters and
-job handlers. Each billing provider has its own folder under `server/billing/providers/`
-(`stripe`, `app-store`, `google-play`, `revenuecat`) with its settings, event processing and a
-`connector.ts`; see [Billing providers](#billing-providers). `apps/worker` is the long-running process and CLI. `packages/core` is pure business
-logic with no Node, database or framework imports. `plugins/clients/` contains the browser and Expo SDKs; `plugins/billing/`
-contains provider-specific verification and normalization. Each plugin is an independent workspace
-package, and heavy Expo/React Native dependencies stay out of the server deployment.
+job handlers. Each billing provider has its own folder under `server/billing/providers/` (`stripe`,
+`paddle`, `polar`, `creem`, `dodo`, `app-store`, `google-play`, `revenuecat`) with its settings,
+event processing and a `connector.ts`; see [Billing providers](#billing-providers). `apps/worker` is
+the long-running process and CLI. `packages/core` is pure business logic with no Node, database or
+framework imports. `plugins/clients/` contains the browser and Expo SDKs; `plugins/billing/`
+contains provider-specific verification and normalization (`standard-webhooks` is the signature
+scheme Polar and Dodo Payments share). Each plugin is an independent workspace package, and heavy
+Expo/React Native dependencies stay out of the server deployment.
 
 ## Request paths
 
@@ -60,6 +74,8 @@ path list.
    Checkout, customer or PaymentIntent `metadata.betterrewards_referral`; the snippet sets
    `client_reference_id` on Payment Links and pricing tables. The instance accepts either.
    `@betterrewards/stripe` is the in-repo reference used by the end-to-end tests.
+   Paddle, Polar, Creem and Dodo Payments carry the same key in their checkout metadata
+   (`custom_data` on Paddle).
 3. Mobile clients can use the id as StoreKit 2 `appAccountToken` or Play `obfuscatedAccountId`.
    `POST /api/track/attribution` also returns the converted Apple UUID and supports binding an
    app-managed account id. `mobile_attribution_tokens` preserves that binding for renewals.
@@ -68,7 +84,8 @@ path list.
    and first-/last-click behavior.
 5. The first attributed payment creates a referral. Later payments resolve through the existing
    referral without another cookie. `referrals.customer_key` is the Stripe customer id, or a
-   provider-prefixed key (`apple:…`, `gplay:…`, `rc:…`) for the stores.
+   provider-prefixed key for every other provider (`paddle:…`, `polar:…`, `creem:…`, `dodo:…`,
+   `apple:…`, `gplay:…`, `rc:…`).
 6. Core `decideAttribution` gives precedence to an existing referral, then a mapped promotion code,
    then an unexpired click. New referrals require an approved partner; suspended partners keep
    earning on customers they already referred.
@@ -89,7 +106,8 @@ Every provider implements the `BillingConnector` interface (`server/billing/conn
 of its client-safe entry in `lib/billing-providers.ts` (name, tracking proof, default platforms,
 setup page, guide): its connection state, its setup page (`admin`), recent events, webhook and
 mobile conversion ingress, and the optional capabilities it has: an event `inbox` worked off a
-queue (Stripe), a scheduled `sync` (the stores), `promotionCodes` (Stripe) and `store` catalog
+queue (Stripe), a scheduled `sync` (App Store, Google Play), `promotionCodes` (Stripe, Paddle,
+Polar, Creem, Dodo Payments) and `store` catalog
 and offer mirroring (App Store, Google Play; `server/billing/store.ts`).
 `server/billing/connectors.ts` is the one list of them, keyed by `BillingProvider`
 (`lib/provider-ids.ts`); onboarding, the setup pages, the instance capabilities, webhook/conversion routing, the jobs and
@@ -101,14 +119,13 @@ Billing connectors and payout channels answer the same setup contract, `Provider
 (`server/provider-admin.ts`): the page's view, saving settings validated by the provider's own
 schema, disconnecting and testing. Each provider's `fns.ts` declares its server functions as
 one-liners over the shared actions in `server/provider-actions.ts`, which infer the provider's own
-types; actions whose result is the same for all (disconnect, event retry, platforms) are
-dispatched by id in `server/fns/providers.ts`. A provider folder holds `connector.ts` (or
-`provider.ts`), `env.ts` (collected by `billing/env.ts` or `payout-providers/env.ts` into
-`server/provider-env.ts`), `config.ts`, `schema.ts` (client-safe form input), `fns.ts` and its
-processing code; nothing outside `server/billing/` and `server/payout-providers/` imports a
-provider folder (`test/repo-invariants.test.ts`). Owner-entered credentials for every billing
-provider (including Stripe) and payout channel go through one sealed store
-(`server/provider-config.ts`).
+types; actions whose result is the same for all (disconnect, event retry, platforms) are dispatched
+by id in `server/fns/providers.ts`. A provider folder holds `connector.ts` (or `provider.ts`),
+`env.ts` (collected by `billing/env.ts` or `payout-providers/env.ts` into `server/provider-env.ts`),
+`config.ts`, `schema.ts` (client-safe form input), `fns.ts` and its processing code; nothing outside
+`server/billing/` and `server/payout-providers/` imports a provider folder
+(`apps/app/test/unit/repo-invariants.test.ts`). Owner-entered credentials for every billing provider
+(including Stripe) and payout channel go through one sealed store (`server/provider-config.ts`).
 
 Adding a billing provider: its id in `lib/provider-ids.ts`, its entry in `lib/billing-providers.ts`,
 its folder (`connector.ts`, `env.ts`, `config.ts`, `schema.ts`, `fns.ts`), one line each in
@@ -117,7 +134,9 @@ its folder (`connector.ts`, `env.ts`, `config.ts`, `schema.ts`, `fns.ts`), one l
 Every provider records inbound events in one shared log, `billing_events` (`server/billing/events.ts`).
 Stripe's webhook route only verifies, deduplicates and enqueues into `billing_events` with its
 `payload`; its connector's `inbox` processes the stored event from the `stripe-event` queue with
-retries and clears its payload afterward. Apple, Google Play and RevenueCat translate
+retries and clears its payload afterward. Every other provider is applied while its request is
+answered: Paddle, Polar, Creem and Dodo Payments through one shared intake
+(`server/billing/web/ingest.ts`), the stores and RevenueCat through their own. They translate
 their native payloads or verified API snapshots into `CanonicalBillingEvent` values in
 `server/billing/canonical.ts`. Both paths write through the same kernel,
 `server/billing/ledger.ts`: creating a referral (attribution, self-referral blocking), recording an
@@ -125,10 +144,10 @@ earning once per payment across every key it has, and reversing or restoring it.
 only what is Stripe's own (line items, promotion codes, disputes and failed refunds, event
 ordering). Client-supplied amounts, currencies and statuses are never trusted.
 
-Refunds and disputes **reverse** with a negative entry rather than voiding the earning, because a
-failed refund, a won dispute or Apple's `REFUND_REVERSED` can restore it; other stores void a fully
-refunded sale. Google Play reconciliation also reads `orders.get`, because a refund without revoke
-or a partial refund appears there but not in voided purchases or RTDN.
+A refund or dispute that can be taken back **reverses** with a negative entry rather than voiding
+the earning: a Stripe refund can fail, a dispute can be won, and Apple can send `REFUND_REVERSED`.
+Other full refunds void it. Google Play reconciliation also reads `orders.get`, because a refund
+without revoke or a partial refund appears there but not in voided purchases or RTDN.
 
 `billing_events` records provider event deduplication, processing status and outcome across every
 billing provider. `mobile_attribution_tokens` maps store account identifiers to clicks. Free trials
@@ -173,8 +192,9 @@ database trigger enforces this, refuses deletes/truncation and records transitio
   as new again by a first-payment or fixed-months program.
 - Each payment earns at most once through the unique `commission_entries.payment_key` index. Stripe
   payment ids and provider-prefixed store transaction keys share this invariant.
-- A refund/dispute while pending appends a negative reversal. Stripe refunds and disputes, and
-  Apple refunds, never void the earning; other stores void it when fully refunded. A sale reversed
+- A refund/dispute while pending appends a negative reversal. Stripe refunds, Apple refunds and
+  disputes a web provider reports never void the earning; other refunds void it when they add up
+  to the whole payment. A sale reversed
   in full stops counting as revenue and as a conversion in reports, as a voided one does.
 - `test` marks an entry whose payment was made in the provider's test or sandbox mode (the event's
   `environment` is not `Production`), and never changes. Such entries behave like any other, so the
@@ -182,20 +202,19 @@ database trigger enforces this, refuses deletes/truncation and records transitio
   them out. Void them before the first real payout.
 - After approval, refunds are recorded but do not change the ledger (decision #5).
 - `approve-due` approves entries whose hold period has elapsed.
-- Commission terms layer **partner → group → program**, field by field: a partner's own
-  override (`partner_overrides`) wins over their group's (`partner_groups`), which wins over
-  the program's. Core `layerOverrides` merges the two override layers (a rate is replaced
-  whole; 0% and 0 hold days are values, not "unset"), and `loadPartnerTerms` — the only terms
-  read for calculation — joins the group and returns the layered override, so `planEarning`
-  is unchanged. A group belongs to one program: the composite foreign key
-  `partners (group_id, program_id) → partner_groups (id, program_id)` keeps a partner in a
-  group of their own program, and deleting a group first moves its members out in the same
-  transaction. Changing terms or moving partners affects later payments only; recorded
-  entries never change. Everything that tells a partner their own terms — the portal,
-  onboarding's joined programs, the approval email — reads `effectiveTerms` (one query for
-  many partners); the public join page, the public directory and the Admin API's
-  `GET /programs` keep the program's terms. A partner never sees a group: its name and id are
-  absent from portal results, emails, exports and the Admin API.
+- Commission terms layer **partner → group → program**, field by field: a partner's own override
+  (`partner_overrides`) wins over their group's (`partner_groups`), which wins over the program's.
+  Core `layerOverrides` merges the two override layers (a rate is replaced whole; 0% and 0 hold days
+  are values, not "unset"), and `loadPartnerTerms` — the only terms read for calculation — joins the
+  group and returns the layered override, so `planEarning` is unchanged. A group belongs to one
+  program: the composite foreign key `partners (tenant_id, group_id, program_id) → partner_groups
+  (tenant_id, id, program_id)` keeps a partner in a group of their own program, and deleting a group
+  first moves its members out in the same transaction. Changing terms or moving partners affects
+  later payments only; recorded entries never change. Everything that tells a partner their own
+  terms — the portal, onboarding's joined programs, the approval email — reads `effectiveTerms` (one
+  query for many partners); the public join page, the public directory and the Admin API's `GET
+  /programs` keep the program's terms. A partner never sees a group: its name and id are absent from
+  portal results, emails, exports and the Admin API.
 
 ## Importing partners and customers
 
@@ -407,26 +426,28 @@ A database that skipped a migration therefore still gets it.
 ## Tenancy
 
 Every row belongs to one tenant: one business, with its own users, programs, billing accounts and
-ledger. A self-hosted instance has a database of its own, with the one tenant `default`, and needs
-no configuration for it. Whoever hosts many businesses can keep them in one database instead, and
-sets `TENANT_ID` for each instance.
+ledger. A **standalone** instance, the default, has a database of its own with the one tenant
+`default`, and needs no configuration for it. Whoever hosts many businesses can keep them in one
+**shared database** instead, and sets `TENANT_ID` for each instance. `TENANT_ID` only says which
+tenant the instance serves: the tenant must exist already, and it turns on nothing else.
 
 What the app does, in both cases:
 
 - **Rows.** Each table has a `tenant_id` that the database fills in from the connection
   (`db/schema/tenants.ts`), so queries do not mention it. Identifiers from outside (emails, slugs,
-  provider ids) are unique within a tenant, and the ledger's foreign keys include the tenant.
+  provider ids) are unique within a tenant. Every foreign key includes the tenant, because the
+  database checks them past row-level security.
 - **Isolation.** Row-level security shows and accepts only the connection's tenant. The connection
   names it in `app.tenant_id` with every query, in the same round trip and for that transaction
   only (`db/tenant-client.ts`), so it is safe behind a transaction pooler. A connection that names
   no tenant sees nothing.
 - **Jobs.** A tenant's queues are named `<queue>/<tenant>` and pg-boss's tables have the same
-  policies. Each tenant's jobs are worked by its own ticks; the long-running worker only serves a
-  database of its own.
+  policies. Each tenant's jobs are worked by its own ticks; the long-running worker refuses to start
+  with `TENANT_ID` set, so Docker Compose, which does not pass it on, is always standalone.
 - **The rest.** Advisory locks and state kept in memory include the tenant. `AUTH_SECRET` stays per
   instance: tenants share a database, not keys or sessions.
 
-The owner of the tables is not subject to the policies. A self-hosted instance normally connects as
+The owner of the tables is not subject to the policies. A standalone instance normally connects as
 the owner, so nothing changes for it. With `TENANT_ID` set, the app refuses to start on a role that
 bypasses them, on a tenant that does not exist, and on a database with pending migrations.
 
@@ -439,11 +460,12 @@ this contract:
 | `APP_DATABASE_ROLE=<role> pnpm db:migrate` | Before each deploy: applies migrations, then `grant_app_role(<role>)`. |
 | `select create_tenant('<id>')` | Lowercase letters, digits and dashes, up to 63 characters. |
 | `select delete_tenant('<id>')` | Deletes everything the tenant has, its ledger and jobs included. |
-| `pg_dump --enable-row-security` as the app's role, with `PGOPTIONS='-c app.tenant_id=<id>'` | One tenant's export. Restored into an empty database and after `select adopt_tenant('<id>')`, it is a self-hosted instance. |
+| `pg_dump --enable-row-security` as the app's role, with `PGOPTIONS='-c app.tenant_id=<id>'` | One tenant's export. Restored into an empty database and after `select adopt_tenant('<id>')`, it is a standalone instance. |
 | `DATABASE_URL`, `TENANT_ID` | Per instance: the shared database as the app's role, and the tenant. |
 | `DOMAINS` (Workers binding, optional) | Per instance: `connect`, `status` and `disconnect` for the short-link domain its owner saves (`DomainsBinding` in `server/runtime.ts`). The host routes the domain to the instance, gets its certificate and says which CNAME to show, with an optional link that adds it at the owner's DNS provider. Without it the console says domains cannot be connected. |
 
-A new table gets `tenantId()` and `tenantScoped()`; `test/db/tenancy.test.ts` fails without them.
+A new table gets `tenantId()` and `tenantScoped()`, and refers to others with `tenantReference()`;
+`test/db/tenancy.test.ts` fails without them. Amounts of money are `minorUnits()`, 64 bits.
 Row-level security keeps Postgres from using an index on an expression such as `lower(email)`, so a
 lookup in a table that grows with traffic needs a plain column. Most tests run as one tenant of a
 shared database, the stricter of the two setups.
@@ -451,8 +473,8 @@ shared database, the stricter of the two setups.
 ## Analytics and privacy
 
 Clicks live in Postgres behind the `AnalyticsStore` interface. The default store answers daily
-clicks, non-bot visits and top referrers with SQL. Analytics never feed attribution. Raw click IPs
-are not stored, only a keyed hash for deduplication. Provider secrets and partner payout/tax
+clicks, non-bot visits and top referrers with SQL. Analytics never feed attribution. Clicks
+store no IP address, not even a hash, and no user agent. Provider secrets and partner payout/tax
 details are encrypted at rest; processed Stripe event payloads are cleared.
 
 ## Key decisions

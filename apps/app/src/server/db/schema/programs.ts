@@ -14,9 +14,9 @@ import {
   foreignKey,
 } from "drizzle-orm/pg-core";
 import type { AppStoreListing } from "../../../lib/store-listings";
-import { bytea, createdAt, timestamptz, updatedAt } from "./columns";
+import { bytea, createdAt, minorUnits, timestamptz, updatedAt } from "./columns";
 import { BILLING_PROVIDER_IDS, oneOf } from "./providers";
-import { tenantId, tenantPolicy, tenantScoped } from "./tenants";
+import { tenantId, tenantPolicy, tenantReference, tenantScoped } from "./tenants";
 
 /** Instance-wide settings: exactly one row (id = 1). */
 /** The test device's binding for the mobile install check (`settings.install_check_binding`). */
@@ -183,7 +183,7 @@ export const programs = pgTable(
     destinationUrl: text("destination_url").notNull(),
     rateType: rateType("rate_type").notNull(),
     rateBps: integer("rate_bps"),
-    rateAmount: integer("rate_amount"),
+    rateAmount: minorUnits("rate_amount"),
     rateCurrency: text("rate_currency"),
     durationKind: durationKind("duration_kind").notNull(),
     durationMonths: integer("duration_months"),
@@ -259,9 +259,7 @@ export const programMaterials = pgTable(
   {
     tenantId: tenantId(),
     id: text("id").primaryKey(),
-    programId: text("program_id")
-      .notNull()
-      .references(() => programs.id, { onDelete: "cascade" }),
+    programId: text("program_id").notNull(),
     kind: programMaterialKind("kind").notNull(),
     title: text("title").notNull(),
     body: text("body"),
@@ -273,7 +271,11 @@ export const programMaterials = pgTable(
     updatedAt: updatedAt(),
   },
   (table) => [
-    ...tenantScoped("program_materials", table),
+    tenantPolicy(table),
+    unique("program_materials_tenant_id_unique").on(table.tenantId, table.id),
+    tenantReference("program_materials_program_fk", table, table.programId, programs).onDelete(
+      "cascade",
+    ),
     index("program_materials_program_created_idx").on(table.programId, table.createdAt),
     check(
       "program_materials_kind_shape",
@@ -289,12 +291,18 @@ export const programMaterialFiles = pgTable(
   "program_material_files",
   {
     tenantId: tenantId(),
-    materialId: text("material_id")
-      .primaryKey()
-      .references(() => programMaterials.id, { onDelete: "cascade" }),
+    materialId: text("material_id").primaryKey(),
     data: bytea("data").notNull(),
   },
-  (table) => [...tenantScoped("program_material_files", table)],
+  (table) => [
+    ...tenantScoped("program_material_files", table),
+    tenantReference(
+      "program_material_files_material_fk",
+      table,
+      table.materialId,
+      programMaterials,
+    ).onDelete("cascade"),
+  ],
 );
 
 /** Web products a program pays on. No rows = every product. */
@@ -302,13 +310,14 @@ export const programWebProducts = pgTable(
   "program_web_products",
   {
     tenantId: tenantId(),
-    programId: text("program_id")
-      .notNull()
-      .references(() => programs.id, { onDelete: "cascade" }),
+    programId: text("program_id").notNull(),
     productId: text("product_id").notNull(),
   },
   (table) => [
     ...tenantScoped("program_web_products", table),
+    tenantReference("program_web_products_program_fk", table, table.programId, programs).onDelete(
+      "cascade",
+    ),
     foreignKey({
       columns: [table.productId, table.tenantId],
       foreignColumns: [webProducts.id, webProducts.tenantId],
@@ -349,7 +358,7 @@ export const webPrices = pgTable(
     id: text("id").notNull(),
     productId: text("product_id").notNull(),
     currency: text("currency").notNull(),
-    unitAmount: integer("unit_amount"),
+    unitAmount: minorUnits("unit_amount"),
     recurringInterval: text("recurring_interval"),
     recurringIntervalCount: integer("recurring_interval_count"),
     active: boolean("active").notNull(),

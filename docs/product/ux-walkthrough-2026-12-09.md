@@ -1,5 +1,8 @@
 # Better Rewards 双角色浏览器走查与 100 倍体验改进报告
 
+> **历史文档。** 记录当时的计划和结论，和现在的实现不一定一致。现状见 [Architecture](../ARCHITECTURE.md)
+> 和 [Glossary](glossary.md)。
+
 - 日期：2026-12-09
 - 方法：真实 Chromium 浏览器走查（Playwright 驱动，两个隔离会话，1440×1000），全新 Postgres + Mailpit，清空实例从零开始；每步截图 + 页面文本留档（`ux-walkthrough-shots/`）。销售环节没有 Stripe 测试账户，佣金用账本服务（`createEarning` + `approveDueEntries`，与 `demo` 脚本同一路径）注入 4 笔：3 笔 40 天前（已过 30 天 hold）、1 笔昨天（pending）。
 - 被测对象：当前工作区代码（含一批未提交的 UX 修改，见 `git status`，约 58 个文件）。结论针对这个状态，不是 `main` HEAD。

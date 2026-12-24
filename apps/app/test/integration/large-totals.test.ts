@@ -1,17 +1,18 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import { commissionEntries, referrals } from "~/server/db/schema/index";
+import { commissionEntries, partners, payouts, referrals } from "~/server/db/schema/index";
 import { balances } from "~/server/services/ledger";
+import { createPayoutBatch } from "~/server/services/payouts";
 import { payableSummary } from "~/server/services/queries";
 import { createTestDatabase } from "../helpers/test-db";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
 const NOW = new Date("2026-06-10T08:00:00.000Z");
-// Two commissions of 2 billion dong (about $80k each): each fits a 32-bit column, the total does not.
-const AMOUNT = 2_000_000_000;
+// IDR has two decimals: a commission of IDR 30 million (about USD 1,800) is past 2^31 already.
+const AMOUNT = 3_000_000_000;
 
-describe("ledger totals past 2^31 minor units", () => {
+describe("amounts past 2^31 minor units", () => {
   let db: Database;
   let drop: () => Promise<void>;
 
@@ -20,6 +21,7 @@ describe("ledger totals past 2^31 minor units", () => {
     await seedUser(db);
     const programId = await createProgramForTest(db);
     const partnerId = await createPartnerForTest(db, programId);
+    await db.update(partners).set({ externalId: "acct_large" });
     await db.insert(referrals).values({
       id: "ref_large",
       partnerId,
@@ -34,7 +36,8 @@ describe("ledger totals past 2^31 minor units", () => {
         programId,
         kind: "earning",
         amount: AMOUNT,
-        currency: "vnd",
+        commissionableRevenue: 10 * AMOUNT,
+        currency: "idr",
         state: "pending",
         availableAt: NOW,
         paymentKey: `pi_${id}`,
@@ -50,15 +53,24 @@ describe("ledger totals past 2^31 minor units", () => {
     await drop();
   });
 
+  it("an entry keeps its exact amount and revenue", async () => {
+    const [entry] = await db.select().from(commissionEntries);
+    expect(entry).toMatchObject({ amount: AMOUNT, commissionableRevenue: 10 * AMOUNT });
+  });
+
   it("balances add up without overflowing", async () => {
     expect(await balances(db)).toEqual([
-      { currency: "vnd", pending: 0, approved: 2 * AMOUNT, paid: 0 },
+      { currency: "idr", pending: 0, approved: 2 * AMOUNT, paid: 0 },
     ]);
   });
 
-  it("the payable summary adds up without overflowing", async () => {
+  it("the payable summary adds them up and a payout batch pays them", async () => {
     expect(await payableSummary(db)).toEqual([
-      { currency: "vnd", amount: 2 * AMOUNT, partners: 1 },
+      { currency: "idr", amount: 2 * AMOUNT, partners: 1 },
+    ]);
+    await createPayoutBatch(db, { actorUserId: null, now: NOW });
+    expect(await db.select({ amount: payouts.amount }).from(payouts)).toEqual([
+      { amount: 2 * AMOUNT },
     ]);
   });
 });

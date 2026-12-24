@@ -38,13 +38,13 @@ serverless builds locally: `cd apps/app && BR_TARGET=vercel pnpm build` and
 | Persistence and orchestration | `apps/app/src/server/services` |
 | A billing provider (settings, event processing, connector, its setup server functions) | `apps/app/src/server/billing/providers/<provider>/` (`connector.ts`, `env.ts`, `config.ts`, `schema.ts`, `fns.ts`), its entry in `src/lib/billing-providers.ts`, listed in `billing/connectors.ts` and `billing/env.ts`; ledger writes go through `billing/ledger.ts` |
 | A payout channel | `apps/app/src/server/payout-providers/providers/<channel>/` (`provider.ts`, `env.ts`, `config.ts`, `schema.ts`, `fns.ts`), its entry in `src/lib/payout-channels.ts`, listed in `payout-providers/registry.ts` and `payout-providers/env.ts` |
-| Client SDKs & provider normalizers | `plugins/clients/` (`web`, `expo`) and `plugins/billing/` (`stripe`, `app-store`, `google-play`, `revenuecat`) |
+| Client SDKs & provider normalizers | `plugins/clients/` (`web`, `expo`) and `plugins/billing/` (`stripe`, `paddle`, `polar`, `creem`, `dodo`, `app-store`, `google-play`, `revenuecat`) |
 | UI data access | a server function in `apps/app/src/server/fns`, which checks the role and calls a service |
 | HTTP endpoint | a route in `apps/app/src/routes/api` (or top-level public routes), kept thin: validate, call a service, return |
 | Background work | a handler in `apps/app/src/server/jobs`, added to `createJobHandlers`; a schedule goes in `jobs/schedules.ts` |
 | Schema | `apps/app/src/server/db/schema`, then `pnpm --filter @betterrewards/app db:generate`; for a hand-written migration (triggers, data, a rename drizzle-kit would ask about), `db:custom`, then `db:snapshot` so the next generated one starts from it. Each journal `when` must be later than the one before (a repo test checks) |
 
-The invariant suite in `apps/app/test/repo-invariants.test.ts` turns the repository rules into
+The invariant suite in `apps/app/test/unit/repo-invariants.test.ts` turns the repository rules into
 failing tests, including the ratchet for new inline UI strings. Fix the failure rather than
 adding a note to this file.
 

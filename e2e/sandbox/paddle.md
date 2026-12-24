@@ -78,7 +78,7 @@ in Paddle > Events > Notifications) when exercising the simulator. The hermetic 
 list, discount create/archive, notification destination create/delete) and skips when
 `PADDLE_SANDBOX_API_KEY` is unset.
 
-The replay recorder (`scripts/e2e-record/record.ts`, `apps/app/test/recorded/replay.ts`) does not
+The replay recorder (`record.ts` and `replay.ts` in `apps/app/test/recorded`) does not
 support `paddle` yet (it allows only `stripe`, `revenuecat`, `google_play` and `app_store`). To
 record a Paddle fixture it would need `paddle` added to the recorder's provider allowlist and a
 replay branch posting the recorded signed webhook deliveries to `ingestPaddleWebhook` with a

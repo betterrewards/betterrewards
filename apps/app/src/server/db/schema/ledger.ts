@@ -12,7 +12,7 @@ import {
   uniqueIndex,
   unique,
 } from "drizzle-orm/pg-core";
-import { createdAt, timestamptz } from "./columns";
+import { createdAt, minorUnits, timestamptz } from "./columns";
 import { partners } from "./partners";
 import { programs } from "./programs";
 import { referrals } from "./tracking";
@@ -36,14 +36,14 @@ export const commissionEntries = pgTable(
     /** Program whose terms priced the earning (snapshot for reporting). */
     programId: text("program_id"),
     kind: entryKind("kind").notNull(),
-    amount: integer("amount").notNull(),
+    amount: minorUnits("amount").notNull(),
     currency: text("currency").notNull(),
     state: entryState("state").notNull().default("pending"),
     availableAt: timestamptz("available_at").notNull(),
     paymentKey: text("payment_key"),
     reversesEntryId: text("reverses_entry_id"),
     /** Revenue the earning was computed from (earnings only), minor units. */
-    commissionableRevenue: integer("commissionable_revenue"),
+    commissionableRevenue: minorUnits("commissionable_revenue"),
     sourceEventId: text("source_event_id"),
     /**
      * The payment was made in the provider's test or sandbox mode. Shown as a test everywhere and
@@ -117,7 +117,7 @@ export const commissionEntryItems = pgTable(
     position: integer("position").notNull(),
     productId: text("product_id"),
     /** Line total net of tax, minor units. */
-    amount: integer("amount").notNull(),
+    amount: minorUnits("amount").notNull(),
     /** Whether this line counted toward the commission. */
     eligible: boolean("eligible").notNull(),
   },
