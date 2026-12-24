@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { WiseResolvedConfig } from "../../apps/app/src/server/payout-providers/providers/wise/config";
 import type { ResolvedPayoutInstruction } from "../../apps/app/src/server/payout-providers/types";
 import { createWisePayoutClient } from "../../apps/app/src/server/payout-providers/providers/wise/client";
@@ -10,6 +11,11 @@ import { createWisePayoutClient } from "../../apps/app/src/server/payout-provide
 // plus Sandbox Simulation transitions -> client.syncPayout().
 
 const BASE = "https://api.wise-sandbox.com";
+
+// Wise processes a transfer in the background and asks for at least 5 seconds between funding and
+// each simulated step. Going faster fails now and then with "Transfer processing is suspended".
+// https://docs.wise.com/guides/product/send-money/tracking/transfer-statuses
+const SIMULATION_GAP_MS = 6_000;
 
 function readToken(): string {
   if (process.env.WISE_SANDBOX_API_TOKEN?.trim()) {
@@ -43,6 +49,23 @@ async function rawWise(
     // keep raw text
   }
   return { status: res.status, json };
+}
+
+async function simulateSteps(
+  apiToken: string,
+  payoutId: string,
+  transferId: string,
+  steps: readonly string[],
+) {
+  for (const step of steps) {
+    await sleep(SIMULATION_GAP_MS);
+    const sim = await rawWise(apiToken, `/v1/simulation/transfers/${transferId}/${step}`);
+    expect(
+      sim.status,
+      `Simulation ${step} failed for ${payoutId}: ${JSON.stringify(sim.json)}`,
+    ).toBe(200);
+  }
+  await sleep(SIMULATION_GAP_MS);
 }
 
 describe("wise sandbox payouts", () => {
@@ -273,12 +296,11 @@ describe("wise sandbox payouts", () => {
     console.info("[wise-e2e] 4. Simulating transfer lifecycle and verifying syncPayout()...");
     for (const id of [`pay_eur_${runId}`, `pay_usd_${runId}`, `pay_alipay_${runId}`]) {
       const transferId = transferIdFor(id);
-      for (const step of ["processing", "funds_converted", "outgoing_payment_sent"]) {
-        const sim = await rawWise(apiToken, `/v1/simulation/transfers/${transferId}/${step}`);
-        expect(sim.status, `Simulation ${step} failed for ${id}: ${JSON.stringify(sim.json)}`).toBe(
-          200,
-        );
-      }
+      await simulateSteps(apiToken, id, transferId, [
+        "processing",
+        "funds_converted",
+        "outgoing_payment_sent",
+      ]);
       const synced = await client.syncPayout({
         payoutId: id,
         provider: "wise",
@@ -296,13 +318,12 @@ describe("wise sandbox payouts", () => {
   it("simulates a bounced CNY bank payout as failed", async () => {
     // Simulate CNY bank -> bounced_back -> failed
     const cnyTid = transferIdFor(`pay_cnybank_${runId}`);
-    for (const step of ["processing", "funds_converted", "outgoing_payment_sent", "bounced_back"]) {
-      const sim = await rawWise(apiToken, `/v1/simulation/transfers/${cnyTid}/${step}`);
-      expect(
-        sim.status,
-        `Simulation ${step} failed for CNY bank: ${JSON.stringify(sim.json)}`,
-      ).toBe(200);
-    }
+    await simulateSteps(apiToken, `pay_cnybank_${runId}`, cnyTid, [
+      "processing",
+      "funds_converted",
+      "outgoing_payment_sent",
+      "bounced_back",
+    ]);
     const cnySynced = await client.syncPayout({
       payoutId: `pay_cnybank_${runId}`,
       provider: "wise",
