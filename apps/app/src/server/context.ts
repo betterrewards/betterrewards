@@ -21,7 +21,8 @@ export type AppContext = {
   db: Database;
   jobs: JobSender;
   mailer: Mailer;
-  auth: Auth;
+  /** Created when first read: with OIDC_* set, creating it asks the provider for its settings. */
+  readonly auth: Auth;
 };
 
 let context: AppContext | undefined;
@@ -78,12 +79,16 @@ function createContext(env: Env, scope: RequestScope | undefined): AppContext {
     );
   }
   const mailer = createMailerFromEnv(env, { email: scope?.bindings.EMAIL });
+  let auth: Auth | undefined;
   return {
     env,
     db,
     jobs: inlineJobs ? createServerlessJobSender(env) : createJobSender(env),
     mailer,
-    auth: createAuth({ db, env, mailer }),
+    get auth() {
+      auth ??= createAuth({ db, env, mailer });
+      return auth;
+    },
   };
 }
 

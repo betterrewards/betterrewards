@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { handleFetch } from "~/server/cloudflare";
 import { getContext } from "~/server/context";
 import type { Database } from "~/server/db/index";
@@ -94,6 +94,36 @@ describe(
       } finally {
         await first.drop();
         await second.drop();
+      }
+    });
+
+    it("asks the OIDC provider for nothing until a request deals with sign-in", async () => {
+      const { url, drop } = await createTestDatabase({ isolated: true });
+      const fetched = vi
+        .spyOn(globalThis, "fetch")
+        .mockImplementation(async () => new Response(null, { status: 503 }));
+      const env = {
+        ...bindings(url, AUTH_A),
+        APP_URL: "https://oidc.example.com",
+        OIDC_ISSUER: "https://id.example.com",
+        OIDC_CLIENT_ID: "client",
+        OIDC_CLIENT_SECRET: "secret",
+      };
+      try {
+        await call(readSettingsId, "https://oidc.example.com/r/partner", env);
+        expect(fetched).not.toHaveBeenCalled();
+        await call(
+          async () => {
+            await getContext().auth.$context;
+            return new Response("ok");
+          },
+          "https://oidc.example.com/login",
+          env,
+        );
+        expect(fetched).toHaveBeenCalled();
+      } finally {
+        fetched.mockRestore();
+        await drop();
       }
     });
 
