@@ -21,14 +21,14 @@ payment ─▶ pending ──(hold period ends)──▶ approved ──(payout 
 ## Payout batches
 
 **Payouts** previews the next batch: who is ready, how they want to be paid, and who is held
-back. **Create payout batch** builds it. To do this on a schedule, pick a **Payout day** in
-Settings: partners see the next date, and that day the worker prepares the batch and emails you
+back. **Create payout batch** builds it. To do this on a schedule, pick a **Payout day** under
+**Payout rules** there: partners see the next date, and that day the worker prepares the batch and emails you
 (`PAYOUT_SCHEDULE_CRON` controls when it checks). `PAYOUT_BATCH_CRON` remains for a custom cron.
 A batch has one payout per partner membership (a person in several programs gets one per program)
 and currency:
 
 - includes every approved commission not already in a payout, with reversals netted;
-- skips balances below the currency's minimum (Settings, for example `usd=50`); they carry over;
+- skips balances below the currency's minimum (**Payout rules**, for example USD 50); they carry over;
 - skips partners with no way to be paid (no payout method and no external id). Their balance waits,
   and they are emailed to add a method;
 - never converts currencies.

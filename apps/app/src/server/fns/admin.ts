@@ -23,6 +23,7 @@ import { resolveProviderEnv } from "../provider-env";
 import { billingProviderInfo } from "../../lib/billing-providers";
 import { appLinkSettingsOf, saveAppLinkSettings } from "../services/app-links";
 import { syncAppStoreListing } from "../services/store-info";
+import { partnerApproval } from "../../lib/partner-approval";
 import { readSettings } from "../services/settings";
 import { requireConfirmedOwner, requireOwner, requireStaff } from "../auth/session.server";
 import { getContext } from "../context";
@@ -416,6 +417,19 @@ export const getPartnerGroupsFn = createServerFn({ method: "GET" }).handler(asyn
       status: p.status,
       terms: programTermsFromRow(p, []),
     })),
+  };
+});
+
+/** Who becomes a partner when they apply, and what they agree to. */
+export const getApplicationRulesFn = createServerFn({ method: "GET" }).handler(async () => {
+  const viewer = await requireStaff();
+  const { db } = getContext();
+  const [config, openRiskHints] = await Promise.all([readSettings(db), countOpenRiskFlags(db)]);
+  return {
+    approval: partnerApproval(config),
+    partnerTerms: config?.partnerTerms ?? null,
+    openRiskHints,
+    viewerRole: viewer.role,
   };
 });
 
@@ -909,7 +923,8 @@ export const approveEntryNowFn = createServerFn({ method: "POST" })
 export const getPayouts = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
   const ctx = getContext();
-  const [batches, payable, preview, providers] = await Promise.all([
+  const [config, batches, payable, preview, providers] = await Promise.all([
+    readSettings(ctx.db),
     listPayoutBatches(ctx.db),
     payableSummary(ctx.db),
     payoutPreview(ctx.db),
@@ -952,6 +967,10 @@ export const getPayouts = createServerFn({ method: "GET" }).handler(async () => 
   };
   return {
     viewerRole: viewer.role,
+    rules: {
+      payoutDay: config?.payoutDay ?? null,
+      payoutMinimums: config?.payoutMinimums ?? {},
+    },
     providers,
     batches: batches.map((batch) => ({
       ...batch,
@@ -1413,29 +1432,29 @@ export const getSettingsFn = createServerFn({ method: "GET" }).handler(async () 
 
 export const updateSettingsFn = createServerFn({ method: "POST" })
   .validator(
-    z.object({
-      businessName: productProfileSchema.shape.name,
-      websiteUrl: productProfileSchema.shape.websiteUrl,
-      logoUrl: z
-        .url()
-        .max(2048)
-        .refine(
-          (value) => value.startsWith("https://") || value.startsWith("http://"),
-          "must be http(s)",
-        )
-        .nullable(),
-      about: productProfileSchema.shape.about,
-      /** Left out, it stays as it is. */
-      contactEmail: z.email().max(254).nullable().optional(),
-      partnerTerms: z.string().trim().max(20_000).nullable(),
-      autoApprovePartners: z.boolean(),
-      /** Left out, it stays as it is (the setup wizard does not ask). */
-      requirePartnerProof: z.boolean().optional(),
-      payoutMinimums: z.record(z.string().regex(/^[a-z]{3}$/), z.number().int().min(0)),
-      payoutDay: z.number().int().min(1).max(28).nullable(),
-      /** Left out, it stays as it is. */
-      displayCurrency: z.enum(DISPLAY_CURRENCIES).nullable().optional(),
-    }),
+    // Each page saves its own; what is left out stays as it is.
+    z
+      .object({
+        businessName: productProfileSchema.shape.name,
+        websiteUrl: productProfileSchema.shape.websiteUrl,
+        logoUrl: z
+          .url()
+          .max(2048)
+          .refine(
+            (value) => value.startsWith("https://") || value.startsWith("http://"),
+            "must be http(s)",
+          )
+          .nullable(),
+        about: productProfileSchema.shape.about,
+        contactEmail: z.email().max(254).nullable(),
+        partnerTerms: z.string().trim().max(20_000).nullable(),
+        autoApprovePartners: z.boolean(),
+        requirePartnerProof: z.boolean(),
+        payoutMinimums: z.record(z.string().regex(/^[a-z]{3}$/), z.number().int().min(0)),
+        payoutDay: z.number().int().min(1).max(28).nullable(),
+        displayCurrency: z.enum(DISPLAY_CURRENCIES).nullable(),
+      })
+      .partial(),
   )
   .handler(async ({ data }) => {
     const user = await requireOwner();
@@ -1448,7 +1467,11 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
       throw new ServiceError("invalid_logo_url", "Logo URL must use https://", 400);
     }
     await ctx.db.update(settings).set(data);
-    if (!data.logoUrl || !isOwnBrandLogoUrl(data.logoUrl, ctx.env.APP_URL)) {
+    // The uploaded logo goes when another one, or none, takes its place.
+    if (
+      data.logoUrl !== undefined &&
+      (!data.logoUrl || !isOwnBrandLogoUrl(data.logoUrl, ctx.env.APP_URL))
+    ) {
       await ctx.db.delete(brandLogos).where(eq(brandLogos.id, 1));
     }
     // The first rates come now rather than with the next daily run.

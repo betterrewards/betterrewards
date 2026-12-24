@@ -5,10 +5,11 @@ import {
   payoutChannel,
   perPayoutProvider,
 } from "~/lib/payout-channels";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Check, Copy, Mail, RefreshCw, Send } from "lucide-react";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
+import { z } from "zod";
 import { en } from "~/i18n/messages";
 import {
   Card,
@@ -21,6 +22,7 @@ import {
 } from "~/components/kit";
 import { subNavClass, subNavItemClass } from "~/components/admin-sub-nav";
 import { PayoutChannelsPanel } from "~/components/payout-channels-panel";
+import { PayoutRulesCard } from "~/components/payout-rules-card";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -114,7 +116,10 @@ function summarizeTotals(rows: readonly { currency: string; amount: number }[]) 
 const isMethodKey = (method: string): method is keyof typeof en.portal.methods =>
   Object.hasOwn(en.portal.methods, method);
 
+const TABS = ["batches", "channels", "rules"] as const;
+
 export const Route = createFileRoute("/admin/payouts")({
+  validateSearch: z.object({ tab: z.enum(TABS).optional() }),
   loader: () => getPayouts(),
   component: PayoutsPage,
 });
@@ -130,7 +135,8 @@ function PayoutsPage() {
   const { preview, providers } = data;
   const isOwner = data.viewerRole === "owner";
 
-  const [tab, setTab] = useState<"batches" | "channels">("batches");
+  const { tab = "batches" } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   const [confirmSend, setConfirmSend] = useState<{
     batchId: string;
     provider: ApiPayoutProvider;
@@ -157,33 +163,31 @@ function PayoutsPage() {
     <>
       <PageHeader title={t("title")} />
       <div role="group" aria-label={t("title")} className={subNavClass}>
-        <button
-          type="button"
-          aria-pressed={tab === "batches"}
-          data-status={tab === "batches" ? "active" : undefined}
-          className={subNavItemClass}
-          onClick={() => setTab("batches")}
-        >
-          {t("tabBatches")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={tab === "channels"}
-          data-status={tab === "channels" ? "active" : undefined}
-          className={subNavItemClass}
-          onClick={() => setTab("channels")}
-        >
-          {t("tabChannels")}
-          {enabledChannelLabels.length > 0 ? (
-            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-              {enabledChannelLabels.join(" + ")}
-            </span>
-          ) : null}
-        </button>
+        {TABS.map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={tab === value}
+            data-status={tab === value ? "active" : undefined}
+            className={subNavItemClass}
+            onClick={() =>
+              void navigate({ search: value === "batches" ? {} : { tab: value }, replace: true })
+            }
+          >
+            {t(`tabs.${value}`)}
+            {value === "channels" && enabledChannelLabels.length > 0 ? (
+              <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                {enabledChannelLabels.join(" + ")}
+              </span>
+            ) : null}
+          </button>
+        ))}
       </div>
 
       {tab === "channels" ? (
         <PayoutChannelsPanel providers={providers} isOwner={isOwner} />
+      ) : tab === "rules" ? (
+        <PayoutRulesCard rules={data.rules} isOwner={isOwner} />
       ) : (
         <>
           <Card title={t("payable")} className="mb-4">

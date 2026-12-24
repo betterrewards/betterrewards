@@ -13,6 +13,7 @@ type SubNavItem = {
     | "/admin/partners"
     | "/admin/partners/groups"
     | "/admin/partners/risk"
+    | "/admin/partners/rules"
     | "/admin/programs"
     | "/admin/materials";
   label: string;
@@ -83,7 +84,7 @@ export function AdminSettingsTabs() {
   );
 }
 
-/** Shared tabs across the Partners pages: the list, the groups and the risk hints. */
+/** Shared tabs across the Partners pages: the list, the groups, the risk hints and who may join. */
 export function AdminPartnerTabs(props: { openRiskCount?: number }) {
   const t = useTranslations("nav");
   const openRiskCount = props.openRiskCount ?? 0;
@@ -99,6 +100,7 @@ export function AdminPartnerTabs(props: { openRiskCount?: number }) {
           badgeLabel:
             openRiskCount > 0 ? t("badges.riskHints", { count: openRiskCount }) : undefined,
         },
+        { to: "/admin/partners/rules", label: t("applicationRules") },
       ]}
     />
   );
