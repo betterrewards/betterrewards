@@ -3,7 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/index";
 import {
   auditEvents,
-  clicks,
+  clickDaily,
   commissionEntries,
   commissionEntryItems,
   partners,
@@ -155,9 +155,9 @@ export async function portalChecklist(
   input: { partnerIds: string[]; approved: boolean; hasPayee: boolean; programId: string },
 ): Promise<ChecklistStep[]> {
   const ids = input.partnerIds;
-  const [clickCount, earnings] = ids.length
+  const [clickDays, earnings] = ids.length
     ? await Promise.all([
-        db.$count(clicks, inArray(clicks.partnerId, ids)),
+        db.$count(clickDaily, inArray(clickDaily.partnerId, ids)),
         db.$count(
           commissionEntries,
           and(inArray(commissionEntries.partnerId, ids), eq(commissionEntries.kind, "earning")),
@@ -168,7 +168,7 @@ export async function portalChecklist(
   return [
     { key: "approved", done: input.approved, href: `/portal/programs${query}` },
     { key: "payout", done: input.hasPayee, href: `/portal/account?tab=payout` },
-    { key: "share", done: clickCount > 0, href: `/portal/links${query}` },
+    { key: "share", done: clickDays > 0, href: `/portal/links${query}` },
     { key: "commission", done: earnings > 0, href: `/portal/payouts${query}` },
   ];
 }

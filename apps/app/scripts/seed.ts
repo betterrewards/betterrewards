@@ -1,11 +1,11 @@
 // Demo data for local development: `DATABASE_URL=... SEED_OWNER_EMAIL=you@example.com pnpm seed`.
 // Everything here is fictional (example.com addresses, made-up Stripe ids). Run it on an empty,
 // migrated database; it refuses to run when partners already exist.
-import { createClickId, createEarning, createId } from "@betterrewards/core";
+import { type ClickEvent, createClickId, createEarning, createId } from "@betterrewards/core";
 import { eq } from "drizzle-orm";
+import { createPostgresAnalyticsStore } from "../src/server/analytics/postgres-store";
 import { closeDatabase, createDatabase } from "../src/server/db/index";
 import {
-  clicks,
   commissionEntries,
   partners,
   payouts,
@@ -106,28 +106,29 @@ async function main() {
       const dailyPattern = [
         1, 4, 2, 7, 3, 0, 5, 2, 8, 1, 3, 6, 1, 4, 7, 2, 5, 0, 3, 8, 1, 6, 2, 4, 7, 1, 5, 3, 2, 6,
       ];
-      const rows: (typeof clicks.$inferInsert)[] = [];
+      const events: ClickEvent[] = [];
       // 60 days: the recent 30 drive the chart, the older 30 give the dashboard a real delta.
       for (let day = 0; day < 60; day += 1) {
         const recent = day < 30;
         const base = dailyPattern[day % 30] ?? 0;
         const count = Math.round(base * (recent ? 1 : 0.7)) + (recent ? index * 2 : index);
         for (let k = 0; k < count; k += 1) {
-          const i = rows.length;
-          rows.push({
-            id: createClickId(),
+          const i = events.length;
+          events.push({
+            clickId: createClickId(),
             partnerId,
             code: code?.code ?? "demo",
             source: i % 4 === 0 ? ("short_link" as const) : ("snippet" as const),
             landingUrl: "https://saas.example.com/",
             referrer: referrers[i % 3] ?? null,
-            referrerHost: referrers[i % 3] ? new URL(referrers[i % 3] ?? "").hostname : null,
+            country: null,
             isBot: i % 9 === 0,
-            createdAt: new Date(now.getTime() - day * DAY - k * 43 * 60_000),
+            occurredAt: new Date(now.getTime() - day * DAY - k * 43 * 60_000),
           });
         }
       }
-      await db.insert(clicks).values(rows);
+      const analytics = createPostgresAnalyticsStore(db);
+      for (const event of events) await analytics.recordClick(event);
     }
 
     // Referred customers with earnings at different ages: some past the hold period.

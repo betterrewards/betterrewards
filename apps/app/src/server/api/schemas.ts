@@ -291,7 +291,10 @@ export const partnerAnalyticsSchema = z
       ),
     }),
     daily: z.array(z.object({ day: isoDay, clicks: z.number().int(), visits: z.number().int() })),
-    /** Visits per site they came from; null when the browser sent none. */
+    /**
+     * Visits per site they came from; null when the browser sent none. `(other)`, here and in
+     * `channels`, stands for the rest of a day with very many different ones.
+     */
     referrers: z.array(z.object({ host: z.string().nullable(), visits: z.number().int() })),
     /** Visits per `utm_source` or tag the partner put on the link. */
     channels: z.array(z.object({ channel: z.string(), visits: z.number().int() })),

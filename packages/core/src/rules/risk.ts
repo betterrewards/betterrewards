@@ -9,28 +9,16 @@ export type PaidSearchAdParameter = (typeof PAID_SEARCH_AD_PARAMETERS)[number];
 /** `utm_medium` values that mean paid search. Compared case-insensitively, whole value only. */
 export const PAID_SEARCH_UTM_MEDIUMS = ["cpc", "ppc", "paid_search"] as const;
 
+/** Every recognised parameter, in the order evidence lists them. */
+export const PAID_SEARCH_PARAMETERS: readonly string[] = [
+  ...PAID_SEARCH_AD_PARAMETERS,
+  "utm_medium",
+];
+
 /** Paid-search clicks in one UTC month that raise a hint. */
 export const PAID_SEARCH_MIN_CLICKS_IN_MONTH = 5;
 /** Blocked self-referrals in one UTC month that raise a hint. */
 export const SELF_REFERRAL_MIN_IN_MONTH = 1;
-
-/**
- * Postgres (ARE) patterns for the sweep's SQL count, one per recognised parameter plus the combined
- * prefilter. They must agree with {@link paidSearchParameters} on the same landing URLs; an
- * integration test checks both against one list of examples. A value is one or more characters
- * that are not `&`, `#` or whitespace, so `?gclid=` and `?gclid` never match,
- * and nothing after a `#` counts. Matched without case (`~*`).
- */
-export const PAID_SEARCH_SQL_PATTERNS = {
-  gclid: "^[^#]*[?&]gclid=[^&#[:space:]]+",
-  gbraid: "^[^#]*[?&]gbraid=[^&#[:space:]]+",
-  wbraid: "^[^#]*[?&]wbraid=[^&#[:space:]]+",
-  msclkid: "^[^#]*[?&]msclkid=[^&#[:space:]]+",
-  utm_medium: "^[^#]*[?&]utm_medium=(?:cpc|ppc|paid_search)(?:[&#]|$)",
-} as const;
-
-export const PAID_SEARCH_SQL_PATTERN =
-  "^[^#]*[?&](?:(?:gclid|gbraid|wbraid|msclkid)=[^&#[:space:]]+|utm_medium=(?:cpc|ppc|paid_search)(?:[&#]|$))";
 
 function queryParamsOf(landingUrl: string): URLSearchParams {
   try {
@@ -63,7 +51,7 @@ export function paidSearchParameters(landingUrl: string | null | undefined): str
         : (PAID_SEARCH_AD_PARAMETERS as readonly string[]).includes(name) && value.trim() !== "";
     if (paid) found.add(name);
   }
-  return [...PAID_SEARCH_AD_PARAMETERS, "utm_medium"].filter((name) => found.has(name));
+  return PAID_SEARCH_PARAMETERS.filter((name) => found.has(name));
 }
 
 export function isPaidSearchLandingUrl(landingUrl: string | null | undefined): boolean {

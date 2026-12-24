@@ -1,57 +1,81 @@
-import type {
-  AnalyticsRange,
-  AnalyticsStore,
-  ClickEvent,
-  DailyClicks,
-  ReferrerCount,
+import {
+  type AnalyticsRange,
+  type AnalyticsStore,
+  type ChannelCount,
+  type ClickEvent,
+  type DailyClicks,
+  landingPageWithoutQuery,
+  OTHER_CLICK_SOURCES,
+  paidSearchParameters,
+  type ReferrerCount,
 } from "@betterrewards/core";
 import { type SQL, sql } from "drizzle-orm";
 import type { Database } from "../db/index";
-import { clicks } from "../db/schema/index";
+import { clickDaily, clicks, clickSourcesDaily } from "../db/schema/index";
 
 /**
- * Default AnalyticsStore: the `clicks` table plus SQL rollups. Another backend (Tinybird,
- * ClickHouse) can implement the same interface; attribution never reads analytics.
+ * Different referrers, channels or ad parameters counted by name for one partner and day; further
+ * ones count as {@link OTHER_CLICK_SOURCES}. Anyone can send a made-up referrer, so without a
+ * limit they decide how large the table gets.
+ */
+export const MAX_CLICK_SOURCES_PER_DAY = 200;
+/** A host name has at most 253 characters, but a URL parses with more. */
+const MAX_SOURCE_LENGTH = 255;
+
+/** The UTC day a counter row stands for. */
+export const utcDay = (at: Date): string => at.toISOString().slice(0, 10);
+
+/**
+ * Default AnalyticsStore: a row in `clicks` for attribution, and counters per partner and day that
+ * all reports read. Another backend (Tinybird, ClickHouse) can implement the same interface;
+ * attribution never reads analytics.
  */
 export function createPostgresAnalyticsStore(db: Database): AnalyticsStore {
   return {
     async recordClick(event: ClickEvent) {
-      await db.insert(clicks).values({
-        id: event.clickId,
-        partnerId: event.partnerId,
-        code: event.code,
-        source: event.source,
-        landingUrl: event.landingUrl,
-        referrer: event.referrer,
-        referrerHost: event.referrer ? safeHost(event.referrer) : null,
-        channel: event.channel ?? null,
-        country: event.country,
-        isBot: event.isBot,
-        createdAt: event.occurredAt,
-      });
+      const referrerHost = event.referrer ? safeHost(event.referrer) : null;
+      const day = utcDay(event.occurredAt);
+      const isLink = event.source !== "code";
+      const click = isLink ? 1 : 0;
+      const visit = isLink && !event.isBot ? 1 : 0;
+      const sources = sourcesOf(event, referrerHost);
+      // One statement, so a click is recorded and counted or neither. The sources select from
+      // `counted`: the partner's row of the day is locked before any of theirs, which leaves
+      // simultaneous clicks nothing to deadlock on.
+      await db.execute(sql`
+        with recorded as (
+          insert into ${clicks}
+            (id, partner_id, code, source, landing_url, referrer, referrer_host, channel, country,
+             is_bot, created_at)
+          values (${event.clickId}, ${event.partnerId}, ${event.code}, ${event.source},
+            ${event.landingUrl}, ${event.referrer}, ${referrerHost}, ${event.channel ?? null},
+            ${event.country}, ${event.isBot}, ${event.occurredAt})
+        ), counted as (
+          insert into ${clickDaily} as d
+            (partner_id, day, clicks, visits, code_entries, last_click_at)
+          values (${event.partnerId}, ${day}, ${click}, ${visit}, ${1 - click}, ${event.occurredAt})
+          on conflict (partner_id, day, tenant_id) do update set
+            clicks = d.clicks + excluded.clicks,
+            visits = d.visits + excluded.visits,
+            code_entries = d.code_entries + excluded.code_entries,
+            last_click_at = greatest(d.last_click_at, excluded.last_click_at)
+          returning partner_id, day
+        )
+        ${sources.length > 0 ? countSources(sources, visit) : sql`select 1 from counted`}`);
     },
 
     async dailyClicks(range: AnalyticsRange): Promise<DailyClicks[]> {
-      // Whole UTC days from the day of `from` to the day of `to`. The clicks are filtered on
-      // created_at itself, so the (partner_id, created_at) and created_at indexes apply; the days
-      // are counted once, then laid over the calendar.
-      const firstDay = sql`date_trunc('day', ${range.from}::timestamptz at time zone 'UTC')`;
-      const lastDay = sql`date_trunc('day', ${range.to}::timestamptz at time zone 'UTC')`;
       const result = await db.execute<{ day: string; clicks: number; visits: number }>(sql`
         select to_char(d.day, 'YYYY-MM-DD') as day,
                coalesce(c.clicks, 0)::int as clicks,
                coalesce(c.visits, 0)::int as visits
-        from generate_series(${firstDay}, ${lastDay}, interval '1 day') as d(day)
+        from generate_series(${utcDay(range.from)}::timestamp, ${utcDay(range.to)}::timestamp,
+          interval '1 day') as d(day)
         left join (
-          select date_trunc('day', created_at at time zone 'UTC') as day,
-                 count(*) as clicks,
-                 count(*) filter (where not is_bot) as visits
-          from ${clicks}
-          where created_at >= (${firstDay}) at time zone 'UTC'
-            and created_at < (${lastDay} + interval '1 day') at time zone 'UTC'
-            and source <> 'code'
-            ${partnerFilter(range, sql`partner_id`)}
-          group by 1
+          select day, sum(clicks) as clicks, sum(visits) as visits
+          from ${clickDaily}
+          where ${inRange(range)}
+          group by day
         ) c on c.day = d.day
         order by d.day`);
       return result.rows;
@@ -59,26 +83,83 @@ export function createPostgresAnalyticsStore(db: Database): AnalyticsStore {
 
     async topReferrers(range: AnalyticsRange, limit: number): Promise<ReferrerCount[]> {
       const result = await db.execute<{ referrerHost: string | null; visits: number }>(sql`
-        select referrer_host as "referrerHost", count(*)::int as visits
-        from ${clicks}
-        where created_at >= ${range.from} and created_at <= ${range.to} and not is_bot
-          and source <> 'code'
-          ${partnerFilter(range, sql`partner_id`)}
-        group by referrer_host
-        order by visits desc
+        select nullif(value, '') as "referrerHost", sum(visits)::int as visits
+        from ${clickSourcesDaily}
+        where kind = 'referrer' and ${inRange(range)}
+        group by value
+        order by visits desc, value
+        limit ${limit}`);
+      return result.rows;
+    },
+
+    async topChannels(range: AnalyticsRange, limit: number): Promise<ChannelCount[]> {
+      const result = await db.execute<ChannelCount>(sql`
+        select value as channel, sum(clicks)::int as clicks, sum(visits)::int as visits
+        from ${clickSourcesDaily}
+        where kind = 'channel' and ${inRange(range)}
+        group by value
+        order by clicks desc, value
         limit ${limit}`);
       return result.rows;
     },
   };
 }
 
-function partnerFilter(range: AnalyticsRange, column: SQL): SQL {
+type Source = {
+  kind: (typeof clickSourcesDaily.$inferSelect)["kind"];
+  value: string;
+  landingPage: string | null;
+};
+
+/** What a click counts under. Bots count for channels only: nothing else shows them. */
+function sourcesOf(event: ClickEvent, referrerHost: string | null): Source[] {
+  if (event.source === "code") return [];
+  const sources: Source[] = [];
+  const add = (kind: Source["kind"], value: string, landingPage: string | null = null) =>
+    sources.push({ kind, value: value.slice(0, MAX_SOURCE_LENGTH), landingPage });
+  if (event.channel) add("channel", event.channel);
+  if (event.isBot) return sources;
+  add("referrer", referrerHost ?? "");
+  const adParameters = paidSearchParameters(event.landingUrl);
+  if (event.landingUrl && adParameters.length > 0) {
+    add("ad", adParameters.join(","), landingPageWithoutQuery(event.landingUrl));
+  }
+  return sources;
+}
+
+/** The insert into `click_sources_daily` that ends the statement of `recordClick`. */
+function countSources(sources: Source[], visit: number): SQL {
+  const rows = sources.map(
+    ({ kind, value, landingPage }) =>
+      sql`(${kind}::click_source_kind, ${value}::text, ${landingPage}::text)`,
+  );
+  const ofTheDay = sql`s.partner_id = c.partner_id and s.day = c.day and s.kind = v.kind`;
+  return sql`
+    insert into ${clickSourcesDaily} as t
+      (partner_id, day, kind, value, clicks, visits, landing_page)
+    select c.partner_id, c.day, v.kind,
+      case
+        when exists (select 1 from ${clickSourcesDaily} s where ${ofTheDay} and s.value = v.value)
+          or (select count(*) from ${clickSourcesDaily} s where ${ofTheDay})
+            < ${MAX_CLICK_SOURCES_PER_DAY}
+        then v.value
+        else ${OTHER_CLICK_SOURCES}
+      end,
+      1, ${visit}::int, v.landing_page
+    from counted c cross join (values ${sql.join(rows, sql`, `)}) as v(kind, value, landing_page)
+    on conflict (partner_id, day, kind, value, tenant_id) do update set
+      clicks = t.clicks + excluded.clicks,
+      visits = t.visits + excluded.visits`;
+}
+
+function inRange(range: AnalyticsRange): SQL {
+  const days = sql`day between ${utcDay(range.from)} and ${utcDay(range.to)}`;
   if (range.partnerIds) {
     return range.partnerIds.length > 0
-      ? sql`and ${column} in ${[...range.partnerIds]}`
-      : sql`and false`;
+      ? sql`${days} and partner_id in ${[...range.partnerIds]}`
+      : sql`false`;
   }
-  return range.partnerId ? sql`and ${column} = ${range.partnerId}` : sql``;
+  return range.partnerId ? sql`${days} and partner_id = ${range.partnerId}` : days;
 }
 
 function safeHost(url: string): string | null {

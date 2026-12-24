@@ -10,7 +10,6 @@ import {
   isNull,
   lt,
   max,
-  ne,
   sql,
   sum,
 } from "drizzle-orm";
@@ -25,12 +24,13 @@ import type {
   PayoutProvider,
   ProductProfile,
 } from "../../lib/provider-ids";
+import { utcDay } from "../analytics/postgres-store";
 import type { BillingConnectorEnv } from "../billing/connectors";
 import { billingConnectors, readBillingConnections } from "../billing/connectors";
 import { readBillingPlatformsMap } from "../billing/platforms";
 import type { Database } from "../db/index";
 import {
-  clicks,
+  clickDaily,
   commissionEntries,
   partners,
   payeeDetails,
@@ -251,7 +251,7 @@ export type DailyReport = {
 
 /** Counts for one UTC day. No row-level data. Money leaves out test payments. */
 export async function dailyReport(db: Database, day: Date): Promise<DailyReport> {
-  const periodStart = new Date(`${day.toISOString().slice(0, 10)}T00:00:00.000Z`);
+  const periodStart = new Date(`${utcDay(day)}T00:00:00.000Z`);
   const periodEnd = new Date(periodStart.getTime() + DAY_MS);
   const inPeriod = (column: AnyPgColumn) => and(gte(column, periodStart), lt(column, periodEnd));
   const real = eq(commissionEntries.test, false);
@@ -260,13 +260,13 @@ export async function dailyReport(db: Database, day: Date): Promise<DailyReport>
   const [[clickCount], [referralCount], active, earned, paid, revenueRows, reversalRows, voided] =
     await Promise.all([
       db
-        .select({ n: count() })
-        .from(clicks)
-        .where(and(inPeriod(clicks.createdAt), eq(clicks.isBot, false), ne(clicks.source, "code"))),
+        .select({ n: sql<number>`coalesce(sum(${clickDaily.visits}), 0)::int` })
+        .from(clickDaily)
+        .where(eq(clickDaily.day, utcDay(periodStart))),
       db.select({ n: count() }).from(referrals).where(inPeriod(referrals.createdAt)),
       db.execute<{ n: number }>(sql`
         select count(distinct partner_id)::int as n from (
-          select partner_id from ${clicks} where ${clicks.createdAt} >= ${periodStart} and ${clicks.createdAt} < ${periodEnd} and not ${clicks.isBot}
+          select partner_id from ${clickDaily} where ${clickDaily.day} = ${utcDay(periodStart)} and (${clickDaily.visits} > 0 or ${clickDaily.codeEntries} > 0)
           union select partner_id from ${referrals} where ${referrals.createdAt} >= ${periodStart} and ${referrals.createdAt} < ${periodEnd}
         ) p`),
       db
@@ -382,7 +382,7 @@ export async function dailyReport(db: Database, day: Date): Promise<DailyReport>
   const amount = (rows: typeof earned, currency: string) =>
     Math.max(0, Number(rows.find((row) => row.currency === currency)?.total ?? 0));
   return {
-    day: periodStart.toISOString().slice(0, 10),
+    day: utcDay(periodStart),
     clicks: clickCount?.n ?? 0,
     referrals: referralCount?.n ?? 0,
     activePartners: active.rows[0]?.n ?? 0,
@@ -617,19 +617,13 @@ export async function partnerAccountSummary(
       .limit(1),
     db
       .select({
-        partnerId: clicks.partnerId,
-        clicks30d: sql<number>`(count(*) filter (where ${clicks.createdAt} >= ${recentFrom} and ${clicks.createdAt} < ${recentUntil}))::int`,
-        clicksTotal: sql<number>`count(*)::int`,
+        partnerId: clickDaily.partnerId,
+        clicks30d: sql<number>`coalesce(sum(${clickDaily.visits}) filter (where ${clickDaily.day} between ${utcDay(recentFrom)} and ${utcDay(now)}), 0)::int`,
+        clicksTotal: sql<number>`sum(${clickDaily.visits})::int`,
       })
-      .from(clicks)
-      .where(
-        and(
-          inArray(clicks.partnerId, partnerIds),
-          eq(clicks.isBot, false),
-          ne(clicks.source, "code"),
-        ),
-      )
-      .groupBy(clicks.partnerId),
+      .from(clickDaily)
+      .where(inArray(clickDaily.partnerId, partnerIds))
+      .groupBy(clickDaily.partnerId),
     db
       .select({
         partnerId: referrals.partnerId,

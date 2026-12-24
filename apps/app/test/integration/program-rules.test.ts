@@ -1,11 +1,9 @@
-import { CLICK_ENV } from "../helpers/clicks";
-import { createClickId } from "@betterrewards/core";
+import { CLICK_ENV, clickAt } from "../helpers/clicks";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import {
   auditEvents,
-  clicks,
   commissionEntries,
   commissionEntryItems,
   partners,
@@ -123,15 +121,7 @@ describe("program lifecycle, codes and insights", () => {
 
   /** A checkout from a click, processed the way the worker does it. */
   async function payThroughClick(partnerId: string, code: string, key: string) {
-    const clickId = createClickId();
-    await db.insert(clicks).values({
-      id: clickId,
-      partnerId,
-      code,
-      source: "snippet",
-      isBot: false,
-      createdAt: new Date(now.getTime() - 1000),
-    });
+    const clickId = await clickAt(db, { partnerId, code, at: new Date(now.getTime() - 1000) });
     const eventId = `evt_${key}`;
     await db.insert(billingEvents).values({
       id: eventId,

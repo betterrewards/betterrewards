@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import { clicks } from "~/server/db/schema/index";
 import { adminOverview, portalOverview } from "~/server/services/queries";
+import { clickAt } from "../helpers/clicks";
 import { createTestDatabase } from "../helpers/test-db";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
@@ -13,23 +13,12 @@ describe("daily clicks of the overview and the portal", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let partnerA: string;
-  let sequence = 0;
 
-  async function click(
+  const click = (
     partnerId: string,
     at: string,
     options: { bot?: boolean; source?: "snippet" | "code" } = {},
-  ) {
-    sequence += 1;
-    await db.insert(clicks).values({
-      id: `clk_series_${sequence}`,
-      partnerId,
-      code: "series",
-      source: options.source ?? "snippet",
-      isBot: options.bot ?? false,
-      createdAt: new Date(at),
-    });
-  }
+  ) => clickAt(db, { partnerId, at, ...options });
 
   beforeAll(async () => {
     ({ db, drop } = await createTestDatabase());

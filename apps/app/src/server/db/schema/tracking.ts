@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  date,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
@@ -42,6 +44,68 @@ export const clicks = pgTable(
     tenantReference("clicks_partner_fk", table, table.partnerId, partners).onDelete("cascade"),
     index("clicks_partner_created_idx").on(table.partnerId, table.createdAt),
     index("clicks_created_idx").on(table.createdAt),
+  ],
+);
+
+/**
+ * Clicks per partner and UTC day, counted as each click is recorded
+ * (server/analytics/postgres-store.ts). Reports read these, never `clicks`.
+ */
+export const clickDaily = pgTable(
+  "click_daily",
+  {
+    tenantId: tenantId(),
+    partnerId: text("partner_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    /** Link clicks, bots included. */
+    clicks: integer("clicks").notNull().default(0),
+    /** Link clicks without bots. */
+    visits: integer("visits").notNull().default(0),
+    /** Codes entered by hand: attribution, not clicks. */
+    codeEntries: integer("code_entries").notNull().default(0),
+    /** The day's latest click or entered code. */
+    lastClickAt: timestamptz("last_click_at").notNull(),
+  },
+  (table) => [
+    ...tenantScoped("click_daily", table, table.day),
+    primaryKey({ columns: [table.partnerId, table.day, table.tenantId] }),
+    tenantReference("click_daily_partner_fk", table, table.partnerId, partners).onDelete("cascade"),
+    index("click_daily_day_idx").on(table.day),
+  ],
+);
+
+export const clickSourceKind = pgEnum("click_source_kind", ["referrer", "channel", "ad"]);
+
+/**
+ * Where a day's link clicks came from. `value` is the referring host (empty when the browser sent
+ * none), the partner's own channel tag, or the paid-search parameters of the landing page. Each
+ * kind keeps a limited number of values per partner and day; the rest count as `(other)`.
+ */
+export const clickSourcesDaily = pgTable(
+  "click_sources_daily",
+  {
+    tenantId: tenantId(),
+    partnerId: text("partner_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    kind: clickSourceKind("kind").notNull(),
+    value: text("value").notNull(),
+    /** Bots are counted for channels only. */
+    clicks: integer("clicks").notNull().default(0),
+    visits: integer("visits").notNull().default(0),
+    /** `ad` only: the first landing page seen, without its query. */
+    landingPage: text("landing_page"),
+  },
+  (table) => [
+    ...tenantScoped("click_sources_daily", table, table.day),
+    primaryKey({
+      columns: [table.partnerId, table.day, table.kind, table.value, table.tenantId],
+    }),
+    tenantReference("click_sources_daily_partner_fk", table, table.partnerId, partners).onDelete(
+      "cascade",
+    ),
+    index("click_sources_daily_ads_idx")
+      .on(table.day)
+      .where(sql`${table.kind} = 'ad'`),
   ],
 );
 

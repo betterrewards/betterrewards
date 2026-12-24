@@ -1,5 +1,4 @@
-import { CLICK_ENV } from "../helpers/clicks";
-import { createClickId } from "@betterrewards/core";
+import { CLICK_ENV, clickAt } from "../helpers/clicks";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
@@ -106,14 +105,10 @@ describe("partner and owner journeys", () => {
       .select()
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
-    const clickId = createClickId();
-    await db.insert(clicks).values({
-      id: clickId,
+    const clickId = await clickAt(db, {
       partnerId,
       code: code?.code ?? "",
-      source: "snippet",
-      isBot: false,
-      createdAt: new Date(now.getTime() - 1000),
+      at: new Date(now.getTime() - 1000),
     });
     const eventId = `evt_${key}`;
     await db.insert(billingEvents).values({

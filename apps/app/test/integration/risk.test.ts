@@ -6,7 +6,6 @@ import type { Database } from "~/server/db/index";
 import { lockKey } from "~/server/db/lock";
 import {
   auditEvents,
-  clicks,
   partners,
   riskFlags,
   users,
@@ -27,6 +26,7 @@ import {
   sweepRiskFlags,
 } from "~/server/services/risk";
 import { createWebhookEndpoint, deliverDueWebhooks } from "~/server/services/webhooks";
+import { clickAt } from "../helpers/clicks";
 import { NOW } from "../helpers/clock";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 import { createTestDatabase, resetTestDatabase } from "../helpers/test-db";
@@ -149,17 +149,14 @@ describe("risk hints", () => {
     partnerId: string,
     input: { count: number; landingUrl: string; at: Date; isBot?: boolean },
   ) {
-    await db.insert(clicks).values(
-      Array.from({ length: input.count }, (_, index) => ({
-        id: createId("clk"),
+    for (let index = 0; index < input.count; index += 1) {
+      await clickAt(db, {
         partnerId,
-        code: "riskclick",
-        source: "snippet" as const,
         landingUrl: input.landingUrl,
-        isBot: input.isBot ?? false,
-        createdAt: new Date(input.at.getTime() + index * 60_000),
-      })),
-    );
+        bot: input.isBot ?? false,
+        at: new Date(input.at.getTime() + index * 60_000),
+      });
+    }
   }
 
   async function addSelfBlocked(
@@ -301,7 +298,7 @@ describe("risk hints", () => {
     expect(await flagsOf(normal.partnerId)).toHaveLength(0);
   });
 
-  it("counts paid-search clicks in SQL agreeing with the core rule, bots excluded", async () => {
+  it("flags the paid-search clicks the core rule recognises, bots excluded", async () => {
     const { partner } = await scenario();
     const examples = [
       "https://saas.example.com/pricing?gclid=abc123",

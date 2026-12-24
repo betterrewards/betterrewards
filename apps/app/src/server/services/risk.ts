@@ -2,23 +2,22 @@ import {
   createId,
   disposableDomainMatch,
   emailDomain,
-  landingPageWithoutQuery,
   PAID_SEARCH_MIN_CLICKS_IN_MONTH,
-  PAID_SEARCH_SQL_PATTERN,
-  PAID_SEARCH_SQL_PATTERNS,
+  PAID_SEARCH_PARAMETERS,
   riskMonthWindow,
   SELF_REFERRAL_MIN_IN_MONTH,
 } from "@betterrewards/core";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import type { SecretList } from "../crypto";
+import { utcDay } from "../analytics/postgres-store";
 import type { Database, Executor } from "../db/index";
 import { lockKey } from "../db/lock";
 import {
   auditEvents,
-  clicks,
+  clickSourcesDaily,
   partners,
   programs,
   riskFlags,
@@ -512,57 +511,42 @@ export async function sweepRiskFlags(input: {
       }
     }
 
-    // Paid-search clicks this month and last, counted in SQL over the created-at index range.
+    // Paid-search clicks this month and last. What makes one is judged as it is recorded.
+    const month = sql<string>`to_char(${clickSourcesDaily.day}, 'YYYY-MM')`;
+    const paidClicks = sql<number>`sum(${clickSourcesDaily.visits})::int`;
     const paidRows = await tx
-      .execute<{
-        partner_id: string;
-        month: string;
-        clicks: number;
-        has_gclid: boolean;
-        has_gbraid: boolean;
-        has_wbraid: boolean;
-        has_msclkid: boolean;
-        has_utm_medium: boolean;
-        landing_page: string | null;
-      }>(sql`
-        select p.id as partner_id,
-          to_char(c.created_at at time zone 'UTC', 'YYYY-MM') as month,
-          count(*)::int as clicks,
-          coalesce(bool_or(c.landing_url ~* ${PAID_SEARCH_SQL_PATTERNS.gclid}), false) as has_gclid,
-          coalesce(bool_or(c.landing_url ~* ${PAID_SEARCH_SQL_PATTERNS.gbraid}), false) as has_gbraid,
-          coalesce(bool_or(c.landing_url ~* ${PAID_SEARCH_SQL_PATTERNS.wbraid}), false) as has_wbraid,
-          coalesce(bool_or(c.landing_url ~* ${PAID_SEARCH_SQL_PATTERNS.msclkid}), false) as has_msclkid,
-          coalesce(bool_or(c.landing_url ~* ${PAID_SEARCH_SQL_PATTERNS.utm_medium}), false) as has_utm_medium,
-          max(c.landing_url) as landing_page
-        from ${clicks} c
-        inner join ${partners} p on p.id = c.partner_id
-        where c.created_at >= ${window.previousStart}
-          and c.created_at < ${window.nextStart}
-          and c.is_bot = false
-          and c.landing_url is not null
-          and c.landing_url ~* ${PAID_SEARCH_SQL_PATTERN}
-          and p.left_at is null
-          and p.status <> 'rejected'
-        group by p.id, to_char(c.created_at at time zone 'UTC', 'YYYY-MM')
-        having count(*) >= ${PAID_SEARCH_MIN_CLICKS_IN_MONTH}`)
-      .then((result) => result.rows);
+      .select({
+        partnerId: clickSourcesDaily.partnerId,
+        month,
+        clicks: paidClicks,
+        parameters: sql<string>`string_agg(distinct ${clickSourcesDaily.value}, ',')`,
+        landingPage: sql<string | null>`max(${clickSourcesDaily.landingPage})`,
+      })
+      .from(clickSourcesDaily)
+      .innerJoin(partners, eq(partners.id, clickSourcesDaily.partnerId))
+      .where(
+        and(
+          eq(clickSourcesDaily.kind, "ad"),
+          gte(clickSourcesDaily.day, utcDay(window.previousStart)),
+          lt(clickSourcesDaily.day, utcDay(window.nextStart)),
+          isNull(partners.leftAt),
+          ne(partners.status, "rejected"),
+        ),
+      )
+      .groupBy(clickSourcesDaily.partnerId, month)
+      .having(gte(paidClicks, PAID_SEARCH_MIN_CLICKS_IN_MONTH));
     for (const row of paidRows) {
-      const parameters = [
-        row.has_gclid ? "gclid" : null,
-        row.has_gbraid ? "gbraid" : null,
-        row.has_wbraid ? "wbraid" : null,
-        row.has_msclkid ? "msclkid" : null,
-        row.has_utm_medium ? "utm_medium" : null,
-      ].filter((name): name is string => name !== null);
+      // One value per combination seen, such as `gclid` and `gclid,utm_medium`.
+      const seen = new Set(row.parameters.split(","));
       addFinding({
-        partnerId: row.partner_id,
+        partnerId: row.partnerId,
         kind: "paid_search",
         subject: row.month,
         evidence: {
           month: row.month,
           clicks: row.clicks,
-          parameters,
-          landingPage: row.landing_page ? landingPageWithoutQuery(row.landing_page) : null,
+          parameters: PAID_SEARCH_PARAMETERS.filter((name) => seen.has(name)),
+          landingPage: row.landingPage,
         },
       });
     }
