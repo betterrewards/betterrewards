@@ -1,3 +1,4 @@
+import { OTHER_CLICK_SOURCES } from "@betterrewards/core";
 import { useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import {
@@ -302,7 +303,11 @@ export function AnalyticsReport({
             <ul className="grid gap-2 text-sm">
               {report.referrers.map((row) => (
                 <li key={row.referrerHost ?? "direct"} className="flex justify-between gap-3">
-                  <span className="truncate">{row.referrerHost ?? t("direct")}</span>
+                  <span className="truncate">
+                    {row.referrerHost === OTHER_CLICK_SOURCES
+                      ? t("otherSources")
+                      : (row.referrerHost ?? t("direct"))}
+                  </span>
                   <span className="tabular-nums text-muted-foreground">{row.visits}</span>
                 </li>
               ))}
@@ -321,7 +326,11 @@ export function AnalyticsReport({
           <ul className="grid gap-2 text-sm">
             {report.channels.map((row) => (
               <li key={row.channel} className="flex justify-between gap-3">
-                <span className="truncate font-mono text-xs">{row.channel}</span>
+                {row.channel === OTHER_CLICK_SOURCES ? (
+                  <span className="truncate text-xs">{t("otherSources")}</span>
+                ) : (
+                  <span className="truncate font-mono text-xs">{row.channel}</span>
+                )}
                 <span className="tabular-nums text-muted-foreground">{row.clicks}</span>
               </li>
             ))}

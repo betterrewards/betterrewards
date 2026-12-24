@@ -2,11 +2,11 @@
 // Fictional company "Acme Analytics" with a month of verified sales, partners at every stage and
 // applications waiting. Run it on an empty, migrated database; it refuses when partners exist.
 // Owner: owner@acme.example.com. Partner with the busiest portal: pat@example.net.
-import { createClickId, createEarning, createId } from "@betterrewards/core";
+import { type ClickEvent, createClickId, createEarning, createId } from "@betterrewards/core";
 import { eq, inArray } from "drizzle-orm";
+import { createPostgresAnalyticsStore } from "../src/server/analytics/postgres-store";
 import { closeDatabase, createDatabase } from "../src/server/db/index";
 import {
-  clicks,
   commissionEntries,
   partners,
   payouts,
@@ -238,32 +238,31 @@ async function main() {
       .where(inArray(referralCodes.partnerId, partnerIds));
     const codeOf = (partnerId: string) =>
       codes.find((row) => row.partnerId === partnerId)?.code ?? "demo";
-    const clickRows: (typeof clicks.$inferInsert)[] = [];
+    const clickEvents: ClickEvent[] = [];
     for (const [index, partnerId] of partnerIds.entries()) {
       const perDay = active[index]?.clicks ?? 1;
       for (let day = 0; day < 60; day += 1) {
         const wave = 0.55 + 0.45 * Math.sin(day / 2.3) ** 2;
         const count = Math.round(perDay * wave * (day < 30 ? 1 : 0.75) * (0.6 + rand() * 0.8));
         for (let k = 0; k < count; k += 1) {
-          const i = clickRows.length;
+          const i = clickEvents.length;
           const referrer = referrers[i % referrers.length] ?? null;
-          clickRows.push({
-            id: createClickId(),
+          clickEvents.push({
+            clickId: createClickId(),
             partnerId,
             code: codeOf(partnerId),
             source: i % 5 === 0 ? "short_link" : "snippet",
             landingUrl: `${SITE}/pricing`,
             referrer,
-            referrerHost: referrer ? new URL(referrer).hostname : null,
+            country: null,
             isBot: i % 17 === 0,
-            createdAt: new Date(now.getTime() - day * DAY - k * 37 * 60_000 - 60_000),
+            occurredAt: new Date(now.getTime() - day * DAY - k * 37 * 60_000 - 60_000),
           });
         }
       }
     }
-    for (let i = 0; i < clickRows.length; i += 500) {
-      await db.insert(clicks).values(clickRows.slice(i, i + 500));
-    }
+    const analytics = createPostgresAnalyticsStore(db);
+    for (const event of clickEvents) await analytics.recordClick(event);
 
     // Sales: this month's drive the dashboard; last month's are past the hold and payable.
     const prices = [2_900, 4_900, 9_900, 4_900, 2_900];

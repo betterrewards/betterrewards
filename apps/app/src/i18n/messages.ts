@@ -268,6 +268,7 @@ export const en = {
     dailyClicks: "Daily clicks",
     topReferrers: "Top referrers",
     direct: "Direct / unknown",
+    otherSources: "Other",
     event: "Event",
     result: "Result",
     received: "Received",
@@ -1388,6 +1389,7 @@ export const en = {
     programs: "Programs",
     referrers: "Traffic sources",
     direct: "Direct / unknown",
+    otherSources: "Other",
     byProgram: "By program",
     channels: "Your channels",
     channelsEmpty:
@@ -2982,6 +2984,7 @@ export const zh: DeepStrings<Messages> = {
     dailyClicks: "每日点击",
     topReferrers: "主要来源",
     direct: "直接访问 / 未知",
+    otherSources: "其他",
     event: "事件",
     result: "处理结果",
     received: "接收时间",
@@ -4011,6 +4014,7 @@ export const zh: DeepStrings<Messages> = {
     programs: "推广计划",
     referrers: "流量来源",
     direct: "直接访问 / 未知",
+    otherSources: "其他",
     byProgram: "按计划",
     channels: "渠道",
     channelsEmpty:

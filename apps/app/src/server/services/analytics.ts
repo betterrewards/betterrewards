@@ -1,8 +1,8 @@
-import { and, desc, eq, gte, inArray, lt, ne, or, sql } from "drizzle-orm";
-import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
+import { and, between, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { createPostgresAnalyticsStore, utcDay } from "../analytics/postgres-store";
 import type { Database } from "../db/index";
 import {
-  clicks,
+  clickDaily,
   commissionEntries,
   partners,
   programs,
@@ -126,7 +126,6 @@ function memberships(db: Database, input: { partnerIds?: readonly string[]; prog
 type Member = Awaited<ReturnType<typeof memberships>>[number];
 
 type TimeColumn =
-  | typeof clicks.createdAt
   | typeof referrals.createdAt
   | typeof referredUsers.firstSeenAt
   | typeof referredUsers.signedUpAt;
@@ -144,19 +143,18 @@ async function memberCounters(db: Database, members: Member[], range: Range) {
   const [clickRows, userRows, customerRows, moneyRows] = await Promise.all([
     db
       .select({
-        partnerId: clicks.partnerId,
-        clicks: sql<number>`count(*)::int`,
-        visits: sql<number>`(count(*) filter (where not ${clicks.isBot}))::int`,
+        partnerId: clickDaily.partnerId,
+        clicks: sql<number>`sum(${clickDaily.clicks})::int`,
+        visits: sql<number>`sum(${clickDaily.visits})::int`,
       })
-      .from(clicks)
+      .from(clickDaily)
       .where(
         and(
-          inArray(clicks.partnerId, ids),
-          inRange(clicks.createdAt, range),
-          ne(clicks.source, "code"),
+          inArray(clickDaily.partnerId, ids),
+          between(clickDaily.day, utcDay(range.from), utcDay(range.now)),
         ),
       )
-      .groupBy(clicks.partnerId),
+      .groupBy(clickDaily.partnerId),
     db
       .select({
         partnerId: referredUsers.partnerId,
@@ -299,24 +297,7 @@ export async function analyticsReport(
     memberCounters(db, members, range),
     analytics.dailyClicks(clickRange),
     analytics.topReferrers(clickRange, 10),
-    db
-      .select({
-        channel: sql<string>`${clicks.channel}`,
-        clicks: sql<number>`count(*)::int`,
-        visits: sql<number>`(count(*) filter (where not ${clicks.isBot}))::int`,
-      })
-      .from(clicks)
-      .where(
-        and(
-          inArray(clicks.partnerId, ids),
-          inRange(clicks.createdAt, range),
-          ne(clicks.source, "code"),
-          sql`${clicks.channel} is not null`,
-        ),
-      )
-      .groupBy(clicks.channel)
-      .orderBy(sql`count(*) desc`)
-      .limit(20),
+    analytics.topChannels(clickRange, 20),
   ]);
 
   const totals = emptyCounters();

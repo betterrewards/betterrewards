@@ -1,8 +1,8 @@
-import { and, desc, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { SecretList } from "../crypto";
 import type { Database } from "../db/index";
 import {
-  clicks,
+  clickDaily,
   commissionEntries,
   partners,
   payouts,
@@ -151,8 +151,11 @@ export async function exportAccountData(db: Database, authSecret: SecretList, us
           .where(inArray(referralCodes.partnerId, ids))
       : [],
     ids.length
-      ? db.$count(clicks, and(inArray(clicks.partnerId, ids), ne(clicks.source, "code")))
-      : 0,
+      ? db
+          .select({ n: sql<number>`coalesce(sum(${clickDaily.clicks}), 0)::int` })
+          .from(clickDaily)
+          .where(inArray(clickDaily.partnerId, ids))
+      : [],
     getPayeeDetails(db, authSecret, userId),
     getPartnerProfile(db, userId),
   ]);
@@ -162,7 +165,7 @@ export async function exportAccountData(db: Database, authSecret: SecretList, us
     profile,
     memberships,
     referralCodes: codes,
-    clicks: clickCount,
+    clicks: clickCount[0]?.n ?? 0,
     commissions,
     payouts: payoutRows,
     payoutMethod: payee

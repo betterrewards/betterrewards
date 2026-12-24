@@ -314,11 +314,11 @@ email, the UTC month for the monthly two), with typed evidence parsed by zod whe
 - **One-time email domains** check the partner and account addresses against a vendored CC0 list
   (`services/data/disposable-domains.txt`, refreshed by `pnpm --filter @betterrewards/app
   refresh-disposable-domains`), loaded lazily inside the sweep only, never in a page bundle.
-- **Paid-search clicks** are counted in SQL by partner and UTC month over the last two months
-  (non-bot clicks whose recorded landing URL carries `gclid`/`gbraid`/`wbraid`/`msclkid` or a paid
-  `utm_medium`; `fbclid` is ignored). Short-link clicks copy only those parameters from the request
-  into the recorded landing URL — the redirect itself is unchanged and a custom short link on the
-  owner's own site may drop them. Evidence is the month, the count, the parameters seen and one
+- **Paid-search clicks** are counted as they are recorded and read by partner and UTC month over
+  the last two months (non-bot clicks whose recorded landing URL carries `gclid`, `gbraid`,
+  `wbraid`, `msclkid` or a paid `utm_medium`; `fbclid` is ignored). Short-link clicks copy only
+  those parameters from the request into the recorded landing URL — the redirect itself is
+  unchanged and a custom short link on the owner's own site may drop them. Evidence is the month, the count, the parameters seen and one
   landing page without its query string.
 - **Blocked self-referrals** count the ledger's `referral.self_blocked` audit records by month.
 
@@ -476,9 +476,16 @@ shared database, the stricter of the two setups.
 
 ## Analytics and privacy
 
-Clicks live in Postgres behind the `AnalyticsStore` interface. The default store answers daily
-clicks, non-bot visits and top referrers with SQL. Analytics never feed attribution. Clicks
-store no IP address, not even a hash, and no user agent. Provider secrets and partner payout/tax
+Clicks live in Postgres behind the `AnalyticsStore` interface. Recording one writes its row in
+`clicks`, for attribution, and adds it to two tables of counters in the same statement:
+
+- `click_daily`: link clicks, non-bot visits and entered codes per partner and UTC day.
+- `click_sources_daily`: the same day's clicks by referring host, channel tag and paid-search
+  parameters. Referrers and tags come from the browser, so a partner's day names at most 200 of
+  each kind; the rest count as `(other)`.
+
+Reports, the Admin API and the paid-search hints read the counters only, in whole UTC days, so they
+cost the same however many clicks there were. Analytics never feed attribution. Clicks store no IP address, not even a hash, and no user agent. Provider secrets and partner payout/tax
 details are encrypted at rest; processed Stripe event payloads are cleared.
 
 ## Key decisions

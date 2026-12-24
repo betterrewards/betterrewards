@@ -5,7 +5,7 @@ import { partnerShortLink } from "../../lib/links";
 import { currentAccount, requireOwner, requireUser } from "../auth/session.server";
 import { promotionCodeIssuer, readBillingViews, storeConnections } from "../billing/connectors";
 import { getContext } from "../context";
-import { clicks, programs, settings } from "../db/schema/index";
+import { clickDaily, programs, settings } from "../db/schema/index";
 import { partnerAgreement } from "../services/branding";
 import { liveTrackingDomain } from "../services/tracking-domain";
 import { installCheckCode } from "../services/install";
@@ -205,10 +205,10 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
     if (code) destination.searchParams.set("via", code);
     const activePromo = overview.promotionCodes.find((promo) => promo.active)?.code ?? null;
     const [lastClick] = await ctx.db
-      .select({ createdAt: clicks.createdAt })
-      .from(clicks)
-      .where(eq(clicks.partnerId, primary.partner.id))
-      .orderBy(desc(clicks.createdAt))
+      .select({ at: clickDaily.lastClickAt })
+      .from(clickDaily)
+      .where(eq(clickDaily.partnerId, primary.partner.id))
+      .orderBy(desc(clickDaily.day))
       .limit(1);
     share = {
       programId: primary.program.id,
@@ -226,7 +226,7 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
       promoCode: activePromo,
       promoNotes: primary.program.promoNotes,
       holdDays: effectiveByPartner.get(primary.partner.id)?.holdDays ?? primary.program.holdDays,
-      lastClickAt: lastClick?.createdAt ?? null,
+      lastClickAt: lastClick?.at ?? null,
     };
   }
 

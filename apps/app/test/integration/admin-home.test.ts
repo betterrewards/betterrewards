@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import { clicks, commissionEntries, referrals } from "~/server/db/schema/index";
+import { commissionEntries, referrals } from "~/server/db/schema/index";
 import { type Env, parseEnv } from "~/server/env";
 import { withRequestCache } from "~/server/request-cache";
 import { adminHome, adminMenu } from "~/server/services/admin-home";
 import { analyticsReport } from "~/server/services/analytics";
 import { getBranding } from "~/server/services/branding";
 import { getAdminOnboardingStatus } from "~/server/services/onboarding";
+import { clickAt } from "../helpers/clicks";
 import { createTestDatabase } from "../helpers/test-db";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 
@@ -69,13 +70,7 @@ describe("the admin home page load", () => {
     // Clicks and customers spread so the busiest list has a clear order and a cut at five.
     for (const [index, partnerId] of partnerIds.entries()) {
       for (let click = 0; click <= index; click++) {
-        await db.insert(clicks).values({
-          id: `clk_home_${index}_${click}`,
-          partnerId,
-          code: "home",
-          source: "snippet",
-          createdAt: new Date(NOW.getTime() - DAY),
-        });
+        await clickAt(db, { partnerId, at: new Date(NOW.getTime() - DAY) });
       }
     }
     const [first = "", second = ""] = partnerIds;

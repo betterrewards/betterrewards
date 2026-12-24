@@ -6,7 +6,6 @@ import {
   isPaidSearchLandingUrl,
   landingPageWithoutQuery,
   landingUrlWithAdParameters,
-  PAID_SEARCH_SQL_PATTERN,
   paidSearchParameters,
   payoutComparisonKey,
   previousRiskMonthKey,
@@ -15,7 +14,6 @@ import {
   riskMonthWindow,
 } from "../src/index";
 
-// The landing URLs both the core rule and the sweep's SQL prefilter are judged on.
 const PAID_SEARCH_EXAMPLES: { url: string; paid: boolean }[] = [
   { url: "https://saas.example.com/pricing?gclid=abc123", paid: true },
   { url: "https://saas.example.com/pricing?via=ada&gbraid=xyz", paid: true },
@@ -51,14 +49,9 @@ describe("paid search parameters", () => {
     ).toEqual(["gclid", "msclkid", "utm_medium"]);
   });
 
-  it("judges the shared examples the way the SQL prefilter does", () => {
+  it("tells paid landing pages from the rest", () => {
     for (const { url, paid } of PAID_SEARCH_EXAMPLES) {
       expect({ url, paid: isPaidSearchLandingUrl(url) }).toEqual({ url, paid });
-    }
-    // The SQL pattern is Postgres syntax; its JS twin (POSIX classes aside) agrees on these URLs.
-    const jsPattern = new RegExp(PAID_SEARCH_SQL_PATTERN.replace("[:space:]", "\\s"), "i");
-    for (const { url, paid } of PAID_SEARCH_EXAMPLES) {
-      expect({ url, paid: jsPattern.test(url) }).toEqual({ url, paid });
     }
   });
 
