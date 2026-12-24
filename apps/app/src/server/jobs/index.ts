@@ -23,7 +23,7 @@ import { bindPayeeDetails } from "../services/payees";
 import { deliverDueWebhooks, pruneFinishedWebhookDeliveries } from "../services/webhooks";
 import type { Mailer } from "../email/mailer";
 import type { CapabilitiesEnv } from "../services/instance-info";
-import { sendNotification } from "../services/notifications";
+import { PartlySentError, sendNotification } from "../services/notifications";
 import { queueProgramEndedEmails, sweepPrograms } from "../services/program-lifecycle";
 import { enqueueStoreOfferSync, syncProgramStoreOffers } from "../services/store-offers";
 import { deliverWebhooksSoon } from "../services/change-events";
@@ -250,25 +250,29 @@ export async function runRiskSweepJob(deps: JobDeps) {
   return result;
 }
 
-/** Sends one queued notification email. */
+/** Sends one queued notification email; those it did not reach get a job of their own. */
 export async function runNotificationJob(deps: JobDeps, data: unknown) {
   if (!deps.mailer || !deps.appUrl) {
     console.warn("[jobs] notification skipped: configure email (EMAIL_FROM) and APP_URL");
     return { sent: 0 };
   }
-  return {
-    sent: await sendNotification(
-      {
-        db: deps.db,
-        mailer: deps.mailer,
-        appUrl: deps.appUrl,
-        poweredBy: deps.poweredBy,
-        trackingDomain: deps.trackingDomain,
-        sellsInApp: () => sellsInApp(deps.db, resolveProviderEnv(deps.authSecret, deps.env)),
-      },
-      data,
-    ),
+  const notify = {
+    db: deps.db,
+    mailer: deps.mailer,
+    appUrl: deps.appUrl,
+    poweredBy: deps.poweredBy,
+    trackingDomain: deps.trackingDomain,
+    sellsInApp: () => sellsInApp(deps.db, resolveProviderEnv(deps.authSecret, deps.env)),
   };
+  try {
+    return { sent: await sendNotification(notify, data) };
+  } catch (error) {
+    if (!(error instanceof PartlySentError)) throw error;
+    // Retrying this job would send the others the same email again.
+    console.error("[jobs] notification", error.message, error.cause);
+    await deps.jobs.send(QUEUES.notification, { ...Object(data), only: error.missed });
+    return { missed: error.missed.length };
+  }
 }
 
 /** Which handler runs each queue's jobs. */
