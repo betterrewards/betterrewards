@@ -1,9 +1,9 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
-import { createdAt, timestamptz, updatedAt } from "./columns";
+import { boolean, index, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import { createdAt, minorUnits, timestamptz, updatedAt } from "./columns";
 import { BILLING_PROVIDER_IDS, oneOf } from "./providers";
 import { clicks } from "./tracking";
-import { tenantId, tenantPolicy, tenantScoped } from "./tenants";
+import { tenantId, tenantPolicy, tenantReference, tenantScoped } from "./tenants";
 
 /**
  * Owner-configured billing providers (Stripe, App Store, Google Play Billing, RevenueCat).
@@ -93,7 +93,7 @@ export const billingEvents = pgTable(
     refundedPaymentKey: text("refunded_payment_key"),
     refundReason: text("refund_reason"),
     /** A partial refund's own amount, without tax; null for a whole refund. */
-    refundAmountMinor: integer("refund_amount_minor"),
+    refundAmountMinor: minorUnits("refund_amount_minor"),
     /** True when the provider can later reverse this refund (e.g. Apple REFUND_REVERSED). */
     refundReversible: boolean("refund_reversible").notNull().default(false),
   },
@@ -135,14 +135,15 @@ export const mobileAttributionTokens = pgTable(
     accountKey: text("account_key")
       .notNull()
       .generatedAlwaysAs(sql`lower("external_account_id")`),
-    clickId: text("click_id")
-      .notNull()
-      .references(() => clicks.id, { onDelete: "cascade" }),
+    clickId: text("click_id").notNull(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [
     ...tenantScoped("mobile_attribution_tokens", table),
+    tenantReference("mobile_attribution_tokens_click_fk", table, table.clickId, clicks).onDelete(
+      "cascade",
+    ),
     primaryKey({
       name: "mobile_attribution_tokens_pk",
       columns: [table.platform, table.externalAccountId, table.tenantId],

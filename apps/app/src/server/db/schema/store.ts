@@ -9,12 +9,13 @@ import {
   pgTable,
   primaryKey,
   text,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import { createdAt, timestamptz, updatedAt } from "./columns";
+import { createdAt, minorUnits, timestamptz, updatedAt } from "./columns";
 import { programs } from "./programs";
 import { oneOf, STORE_PROVIDER_IDS } from "./providers";
-import { tenantId, tenantScoped } from "./tenants";
+import { tenantId, tenantPolicy, tenantReference, tenantScoped } from "./tenants";
 
 /**
  * Subscriptions imported from the App Store (App Store Connect API) and Google Play (one row per
@@ -36,7 +37,7 @@ export const storeProducts = pgTable(
     /** ISO 8601 billing period (P1W, P1M, P1Y…); null when the store reports none (e.g. prepaid). */
     billingPeriod: text("billing_period"),
     /** A price for display, in minor units of `referenceCurrency` (US when sold there). */
-    referencePriceMinor: integer("reference_price_minor"),
+    referencePriceMinor: minorUnits("reference_price_minor"),
     referenceCurrency: text("reference_currency"),
     /** App Store Connect resource id, needed to manage the subscription's offers. */
     externalRef: text("external_ref"),
@@ -45,7 +46,8 @@ export const storeProducts = pgTable(
     importedAt: timestamptz("imported_at").notNull().defaultNow(),
   },
   (table) => [
-    ...tenantScoped("store_products", table),
+    tenantPolicy(table),
+    unique("store_products_tenant_id_unique").on(table.tenantId, table.id),
     oneOf("store_products_provider", table.provider, STORE_PROVIDER_IDS),
     uniqueIndex("store_products_identity").on(
       table.provider,
@@ -64,22 +66,31 @@ export const programStoreProducts = pgTable(
   "program_store_products",
   {
     tenantId: tenantId(),
-    programId: text("program_id")
-      .notNull()
-      .references(() => programs.id, { onDelete: "cascade" }),
-    storeProductId: text("store_product_id")
-      .notNull()
-      .references(() => storeProducts.id, { onDelete: "cascade" }),
+    programId: text("program_id").notNull(),
+    storeProductId: text("store_product_id").notNull(),
     /**
      * App Store only: the subscription referred customers buy instead, whose introductory offer
      * carries the program's discount. Null = the product earns commissions without a discount.
      */
-    referralProductId: text("referral_product_id").references(() => storeProducts.id, {
-      onDelete: "set null",
-    }),
+    referralProductId: text("referral_product_id"),
   },
   (table) => [
     ...tenantScoped("program_store_products", table),
+    tenantReference(
+      "program_store_products_referral_product_fk",
+      table,
+      table.referralProductId,
+      storeProducts,
+    ).onDelete("set null"),
+    tenantReference(
+      "program_store_products_store_product_fk",
+      table,
+      table.storeProductId,
+      storeProducts,
+    ).onDelete("cascade"),
+    tenantReference("program_store_products_program_fk", table, table.programId, programs).onDelete(
+      "cascade",
+    ),
     primaryKey({ columns: [table.programId, table.storeProductId] }),
     index("program_store_products_referral_idx").on(table.referralProductId),
   ],
@@ -104,13 +115,9 @@ export const programStoreOffers = pgTable(
   {
     tenantId: tenantId(),
     id: text("id").primaryKey(),
-    programId: text("program_id")
-      .notNull()
-      .references(() => programs.id, { onDelete: "cascade" }),
+    programId: text("program_id").notNull(),
     /** The product the program discounts (the App Store referral product carries the offer). */
-    storeProductId: text("store_product_id")
-      .notNull()
-      .references(() => storeProducts.id, { onDelete: "cascade" }),
+    storeProductId: text("store_product_id").notNull(),
     provider: text("provider", { enum: STORE_PROVIDER_IDS }).notNull(),
     status: storeOfferStatus("status").notNull().default("pending"),
     /** The product the offer lives on: the App Store referral product, or the Play product. */
@@ -132,6 +139,15 @@ export const programStoreOffers = pgTable(
   },
   (table) => [
     ...tenantScoped("program_store_offers", table),
+    tenantReference(
+      "program_store_offers_store_product_fk",
+      table,
+      table.storeProductId,
+      storeProducts,
+    ).onDelete("cascade"),
+    tenantReference("program_store_offers_program_fk", table, table.programId, programs).onDelete(
+      "cascade",
+    ),
     oneOf("program_store_offers_provider", table.provider, STORE_PROVIDER_IDS),
     uniqueIndex("program_store_offers_product").on(table.programId, table.storeProductId),
     check(

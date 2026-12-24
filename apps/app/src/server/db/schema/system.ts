@@ -9,7 +9,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { createdAt, timestamptz, updatedAt } from "./columns";
-import { tenantId, tenantPolicy, tenantScoped } from "./tenants";
+import { tenantId, tenantPolicy, tenantReference, tenantScoped } from "./tenants";
 
 /** Who did what: owner/admin actions and notable system decisions. */
 export const auditEvents = pgTable(
@@ -18,7 +18,7 @@ export const auditEvents = pgTable(
     tenantId: tenantId(),
     id: text("id").primaryKey(),
     type: text("type").notNull(),
-    actorUserId: text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+    actorUserId: text("actor_user_id"),
     subjectType: text("subject_type"),
     subjectId: text("subject_id"),
     data: jsonb("data"),
@@ -26,6 +26,9 @@ export const auditEvents = pgTable(
   },
   (table) => [
     ...tenantScoped("audit_events", table, table.createdAt),
+    tenantReference("audit_events_actor_user_fk", table, table.actorUserId, users).onDelete(
+      "set null",
+    ),
     index("audit_events_created_idx").on(table.createdAt),
     index("audit_events_subject_idx").on(table.subjectType, table.subjectId),
   ],

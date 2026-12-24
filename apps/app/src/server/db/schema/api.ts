@@ -1,7 +1,7 @@
 import { index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { users } from "./auth";
 import { createdAt, timestamptz } from "./columns";
-import { tenantId, tenantScoped } from "./tenants";
+import { tenantId, tenantReference, tenantScoped } from "./tenants";
 
 /**
  * Admin API tokens the owner created under Settings → API (server/api). Only a SHA-256 hash of
@@ -17,9 +17,7 @@ export const apiTokens = pgTable(
     /** The token's first characters, so the owner can tell tokens apart. */
     prefix: text("prefix").notNull(),
     scopes: text("scopes").array().notNull(),
-    createdByUserId: text("created_by_user_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
+    createdByUserId: text("created_by_user_id"),
     createdAt: createdAt(),
     lastUsedAt: timestamptz("last_used_at"),
     expiresAt: timestamptz("expires_at"),
@@ -27,6 +25,9 @@ export const apiTokens = pgTable(
   },
   (table) => [
     ...tenantScoped("api_tokens", table),
+    tenantReference("api_tokens_created_by_user_fk", table, table.createdByUserId, users).onDelete(
+      "set null",
+    ),
     uniqueIndex("api_tokens_hash_unique").on(table.tokenHash),
     index("api_tokens_created_idx").on(table.createdAt),
   ],

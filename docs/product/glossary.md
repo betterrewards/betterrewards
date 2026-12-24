@@ -2,8 +2,24 @@
 
 The terms used in the code, the UI and the docs.
 
-**Owner**: the person who runs the instance for their SaaS business, set from the server with
-`create-owner <email>`. Can do everything, including team, settings and webhook endpoints.
+**Instance**: one running betterrewards for one business, with its own address, owner, programs
+and `AUTH_SECRET`.
+
+**Standalone**: an instance with a database of its own, the default. Every self-hosted instance
+is one unless its host sets `TENANT_ID`.
+
+**Shared database**: one database that serves many instances, as a host for many businesses runs
+it. Row-level security keeps them apart.
+
+**Tenant**: one business's data in a database. Each instance serves one tenant; a standalone
+instance's is `default`, the only one there.
+
+**Host**: whoever runs instances for other businesses. Domains, sign-up, plans and suspension are
+the host's, outside this app.
+
+**Owner**: the person in charge of the instance for their SaaS business, set from the server with
+`create-owner <email>`, or by signing in first with the address in `OWNER_EMAIL`. Can do
+everything, including team, settings and webhook endpoints.
 
 **Admin**: a team member the owner adds. Manages partners, programs, commissions and payouts.
 
@@ -49,16 +65,18 @@ name. Changing a group's terms, or moving a partner, affects later payments only
 
 **Referral code**: the code in a partner's links (`?via=<code>`, `go.example.com/<code>`).
 
-**Promotion code**: a Stripe promotion code tied to a partner, giving the customer the program's
-discount. A redeemed code attributes the checkout to its partner and beats a click.
+**Promotion code**: a discount code at the web payment provider (Stripe, Paddle, Polar, Creem or
+Dodo Payments), tied to a partner and giving the customer the program's discount. A redeemed code
+attributes the checkout to its partner and beats a click.
 
 **Click**: one tracked visit through a partner's link, with an id (`clk_…`) and a timestamp
 recorded by the instance. A *visit* is a click not flagged as a bot. Clicks are analytics; only
-the click id carried into Stripe or a store purchase attributes revenue.
+the click id carried into a checkout or a store purchase attributes revenue.
 
 **Attribution id**: the same `clk_…` id, also issued when someone types a partner code in an app
-(`POST /api/track/attribution`, source *code*); code entries are not counted as link clicks.
-On the web it lives in the `betterrewards_referral` cookie and Stripe metadata key.
+(`POST /api/track/attribution`, source *code*); code entries are not counted as link clicks. On the
+web it lives in the `betterrewards_referral` cookie and in the checkout metadata key of the same
+name.
 
 **Attribution window**: how long after a click a checkout can still be attributed to it
 (per program, default 90 days). The referral cookie is set to last this long too.
@@ -66,9 +84,10 @@ On the web it lives in the `betterrewards_referral` cookie and Stripe metadata k
 **Attribution model**: per program, which click counts when a visitor clicks links from several
 partners: the latest (default) or the first.
 
-**Referral**: an attributed customer (a Stripe customer, an App Store original transaction, a
-Google Play purchase or a RevenueCat app user), linked to one partner. Created on the customer's
-first attributed checkout or payment; every later payment of the customer resolves through it.
+**Referral**: an attributed customer (a customer at Stripe, Paddle, Polar, Creem or Dodo Payments,
+an App Store original transaction, a Google Play purchase or a RevenueCat app user), linked to one
+partner. Created on the customer's first attributed checkout or payment; every later payment of the
+customer resolves through it.
 
 **Commissionable revenue**: what the customer paid, without tax and with the store's fee still
 in, so a rate means the same on every platform. For Stripe, the eligible line totals of a
@@ -107,8 +126,9 @@ entries become paid and a signed `payout.confirmed` notification is sent.
 pays a batch in one click; payouts are *submitted*, then *paid* or *failed* when the provider
 confirms. Manual payouts are always available.
 
-**Billing provider**: where payments come from: Stripe (web), the App Store (StoreKit 2), Google
-Play Billing or RevenueCat. Each reports which platforms it covers (web, iOS, Android).
+**Billing provider**: where payments come from: Stripe, Paddle, Polar, Creem or Dodo Payments (web),
+the App Store (StoreKit 2), Google Play Billing or RevenueCat. Each reports which platforms it
+covers (web, iOS, Android).
 
 **Conversion report**: an app's `POST /api/track/conversion` with a StoreKit 2 `transactionId`
 or a Play `purchaseToken`. The instance verifies it with Apple or Google before booking anything.

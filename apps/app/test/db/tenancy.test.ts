@@ -10,6 +10,7 @@ import {
 import { lockKey } from "~/server/db/lock";
 import {
   billingEvents,
+  clicks,
   commissionEntries,
   commissionEntryEvents,
   partners,
@@ -145,6 +146,27 @@ describe("tenants of a shared database", () => {
     );
   });
 
+  it("has the tenant in every foreign key to a tenant's row", async () => {
+    // The tenant pairs with the tenant, and "set null" clears the reference, never the tenant.
+    const keys = await rowsOf<{ name: string; paired: boolean; clears: string[] | null }>(
+      owner,
+      sql`select k.conname as name,
+            exists (
+              select 1 from unnest(k.conkey, k.confkey) as pair (own, theirs)
+              where pair.own = a.attnum and pair.theirs = b.attnum
+            ) as paired,
+            (select array_agg(c.attname::text) from pg_attribute c
+              where c.attrelid = k.conrelid and k.confdeltype = 'n'
+                and c.attnum = any (coalesce(k.confdelsetcols, k.conkey))) as clears
+          from pg_constraint k
+          join pg_attribute a on a.attrelid = k.conrelid and a.attname = 'tenant_id'
+          join pg_attribute b on b.attrelid = k.confrelid and b.attname = 'tenant_id'
+          where k.contype = 'f' and k.connamespace = 'public'::regnamespace`,
+    );
+    expect(keys.length).toBeGreaterThan(40);
+    expect(keys.filter((key) => !key.paired || key.clears?.includes("tenant_id"))).toEqual([]);
+  });
+
   it("keeps the same outside ids of two tenants apart", async () => {
     const a = await fill(acme, "acme");
     const b = await fill(globex, "globex");
@@ -175,7 +197,7 @@ describe("tenants of a shared database", () => {
 
   it("neither reads, changes nor deletes another tenant's rows", async () => {
     await fill(acme, "acme");
-    const { programId } = await fill(globex, "globex");
+    const { programId, partnerId } = await fill(globex, "globex");
     const theirs = eq(programs.id, programId);
     expect(await acme.select().from(programs).where(theirs)).toEqual([]);
     expect(await acme.update(programs).set({ name: "Mine" }).where(theirs).returning()).toEqual([]);
@@ -197,6 +219,24 @@ describe("tenants of a shared database", () => {
           .values(earning({ referralId: "ref_acme", partnerId: own?.id ?? "", programId }, "in_2")),
       ),
     ).toBe("23503");
+    expect(
+      await errorCode(
+        acme.insert(clicks).values({ id: "clk_1", partnerId, code: "x", source: "snippet" }),
+      ),
+    ).toBe("23503");
+  });
+
+  it("clears a reference to a deleted row and keeps the tenant", async () => {
+    const { partnerId } = await fill(acme, "acme");
+    await acme.update(partners).set({ userId: "usr_acme" });
+    await acme.insert(clicks).values({ id: "clk_1", partnerId, code: "x", source: "snippet" });
+    await acme.update(referrals).set({ clickId: "clk_1" });
+    await acme.delete(users).where(eq(users.id, "usr_acme"));
+    await acme.delete(clicks);
+    expect(await acme.select().from(partners)).toMatchObject([{ userId: null, tenantId: "acme" }]);
+    expect(await acme.select().from(referrals)).toMatchObject([
+      { clickId: null, tenantId: "acme" },
+    ]);
   });
 
   it("may not manage tenants, truncate, or rewrite the ledger", async () => {

@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import {
-  type AnyPgColumn,
   boolean,
   index,
   pgEnum,
@@ -12,7 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { createdAt, timestamptz, updatedAt } from "./columns";
 import { partners, promotionCodes } from "./partners";
-import { tenantId, tenantScoped } from "./tenants";
+import { tenantId, tenantReference, tenantScoped } from "./tenants";
 
 export const clickSource = pgEnum("click_source", ["snippet", "short_link", "code"]);
 
@@ -24,10 +23,8 @@ export const clicks = pgTable(
   "clicks",
   {
     tenantId: tenantId(),
-    id: text("id").primaryKey(),
-    partnerId: text("partner_id")
-      .notNull()
-      .references(() => partners.id, { onDelete: "cascade" }),
+    id: text("id").notNull(),
+    partnerId: text("partner_id").notNull(),
     code: text("code").notNull(),
     source: clickSource("source").notNull(),
     landingUrl: text("landing_url"),
@@ -41,6 +38,8 @@ export const clicks = pgTable(
   },
   (table) => [
     ...tenantScoped("clicks", table, table.createdAt),
+    primaryKey({ columns: [table.id, table.tenantId] }),
+    tenantReference("clicks_partner_fk", table, table.partnerId, partners).onDelete("cascade"),
     index("clicks_partner_created_idx").on(table.partnerId, table.createdAt),
     index("clicks_created_idx").on(table.createdAt),
   ],
@@ -61,10 +60,8 @@ export const referrals = pgTable(
     partnerId: text("partner_id").notNull(),
     customerKey: text("customer_key").notNull(),
     source: referralSource("source").notNull(),
-    clickId: text("click_id").references(() => clicks.id, { onDelete: "set null" }),
-    promotionCodeId: text("promotion_code_id").references(() => promotionCodes.id, {
-      onDelete: "set null",
-    }),
+    clickId: text("click_id"),
+    promotionCodeId: text("promotion_code_id"),
     /** Latest known subscription status from customer.subscription.* events (display only). */
     subscriptionStatus: text("subscription_status"),
     /** Set by customer.subscription.deleted / EXPIRED: no further recurring earnings. */
@@ -74,7 +71,7 @@ export const referrals = pgTable(
     /** Next scheduled pull-based reconciliation timestamp (e.g. Google Play renewal check). */
     nextSyncAt: timestamptz("next_sync_at"),
     /** Root referral id along plan upgrade/downgrade chains (e.g. Google Play linkedPurchaseToken). */
-    rootReferralId: text("root_referral_id").references((): AnyPgColumn => referrals.id),
+    rootReferralId: text("root_referral_id"),
     /**
      * When an imported customer first paid on the old platform. The duration anchor (first
      * payment / fixed months) starts here when it is earlier than this instance's first
@@ -86,6 +83,14 @@ export const referrals = pgTable(
   },
   (table) => [
     ...tenantScoped("referrals", table, table.createdAt),
+    tenantReference("referrals_root_referral_fk", table, table.rootReferralId, table),
+    tenantReference(
+      "referrals_promotion_code_fk",
+      table,
+      table.promotionCodeId,
+      promotionCodes,
+    ).onDelete("set null"),
+    tenantReference("referrals_click_fk", table, table.clickId, clicks).onDelete("set null"),
     unique("referrals_tenant_id_unique").on(table.tenantId, table.id),
     unique("referrals_customer_key_unique").on(table.customerKey, table.tenantId),
     foreignKey({
@@ -111,19 +116,21 @@ export const referredUsers = pgTable(
   "referred_users",
   {
     tenantId: tenantId(),
-    partnerId: text("partner_id")
-      .notNull()
-      .references(() => partners.id, { onDelete: "cascade" }),
+    partnerId: text("partner_id").notNull(),
     /** The app's own user id, trimmed and lower case: how bindings match accounts. */
     accountKey: text("account_key").notNull(),
     /** The click that brought the user; it caps how many users one click counts. */
-    clickId: text("click_id").references(() => clicks.id, { onDelete: "set null" }),
+    clickId: text("click_id"),
     firstSeenAt: timestamptz("first_seen_at").notNull().defaultNow(),
     /** When the app said this user signed up (`signup: true`), if it did while referred. */
     signedUpAt: timestamptz("signed_up_at"),
   },
   (table) => [
     ...tenantScoped("referred_users", table),
+    tenantReference("referred_users_click_fk", table, table.clickId, clicks).onDelete("set null"),
+    tenantReference("referred_users_partner_fk", table, table.partnerId, partners).onDelete(
+      "cascade",
+    ),
     primaryKey({ columns: [table.partnerId, table.accountKey] }),
     index("referred_users_partner_seen_idx").on(table.partnerId, table.firstSeenAt),
     index("referred_users_partner_signed_up_idx")

@@ -3,7 +3,7 @@ import { check, index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-
 import { timestamptz } from "./columns";
 import { partners } from "./partners";
 import { users } from "./auth";
-import { tenantId, tenantScoped } from "./tenants";
+import { tenantId, tenantReference, tenantScoped } from "./tenants";
 
 /**
  * What a risk hint's evidence holds, one shape per kind (checked with zod when read). It never
@@ -38,9 +38,7 @@ export const riskFlags = pgTable(
   {
     tenantId: tenantId(),
     id: text("id").primaryKey(),
-    partnerId: text("partner_id")
-      .notNull()
-      .references(() => partners.id, { onDelete: "cascade" }),
+    partnerId: text("partner_id").notNull(),
     kind: text("kind", { enum: RISK_FLAG_KINDS }).notNull(),
     subject: text("subject").notNull(),
     status: text("status", { enum: RISK_FLAG_STATUSES }).notNull().default("open"),
@@ -48,12 +46,16 @@ export const riskFlags = pgTable(
     firstSeenAt: timestamptz("first_seen_at").notNull(),
     lastSeenAt: timestamptz("last_seen_at").notNull(),
     resolvedAt: timestamptz("resolved_at"),
-    resolvedBy: text("resolved_by").references(() => users.id, { onDelete: "set null" }),
+    resolvedBy: text("resolved_by"),
     /** The staff note left when a hint was dismissed. Never copied into audit records. */
     note: text("note"),
   },
   (table) => [
     ...tenantScoped("risk_flags", table),
+    tenantReference("risk_flags_resolved_by_fk", table, table.resolvedBy, users).onDelete(
+      "set null",
+    ),
+    tenantReference("risk_flags_partner_fk", table, table.partnerId, partners).onDelete("cascade"),
     uniqueIndex("risk_flags_partner_kind_subject_unique").on(
       table.partnerId,
       table.kind,
