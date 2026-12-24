@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { referralMetadata } from "@betterrewards/sdk";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -349,7 +350,7 @@ describe("product and partner onboarding flows", () => {
       jobs,
     });
     const outcome = await processStripeEvent(
-      { db, gateway, now: () => paidAt, installCheckClickId: testClick },
+      { db, gateway, now: () => paidAt, env: { AUTH_SECRET: SECRET } },
       sent.at(-1) ?? "",
     );
 
@@ -675,13 +676,16 @@ describe("product and partner onboarding flows", () => {
     // Buyer visits `https://acme.example.com/?via=alex20` -> snippet calls `/api/track/click`.
     const activeCode = await findActiveCode(db, "alex20");
     expect(activeCode).not.toBeNull();
-    const clickId = await recordClick(db, {
-      code: activeCode!,
-      source: "snippet",
-      landingUrl: "https://acme.example.com/?via=alex20",
-      referrer: "https://youtube.com/@alextech",
-      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130",
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: activeCode!,
+        source: "snippet",
+        landingUrl: "https://acme.example.com/?via=alex20",
+        referrer: "https://youtube.com/@alextech",
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130",
+      },
+    );
     expect(clickId).toMatch(/^clk_[0-9a-f]{32}$/);
 
     // Buyer signs up & pays $100.00 via Stripe with `betterrewards_referral`.
@@ -710,7 +714,7 @@ describe("product and partner onboarding flows", () => {
     });
     expect(ingestRes.status).toBe(200);
     const outcome = await processStripeEvent(
-      { db, gateway, now: () => paidAt },
+      { db, gateway, now: () => paidAt, env: CLICK_ENV },
       sent.at(-1)?.data.eventId ?? "",
     );
     expect(outcome).toMatchObject({ result: "earned", amount: 2_000, decision: "new_click" });
@@ -790,12 +794,15 @@ describe("product and partner onboarding flows", () => {
     // Referral link works immediately with zero admin intervention!
     const autoCode = await findActiveCode(db, "auto20");
     expect(autoCode).not.toBeNull();
-    const autoClick = await recordClick(db, {
-      code: autoCode!,
-      source: "snippet",
-      landingUrl: "https://acme.example.com/?via=auto20",
-      userAgent: "Mozilla/5.0 Chrome/130",
-    });
+    const autoClick = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: autoCode!,
+        source: "snippet",
+        landingUrl: "https://acme.example.com/?via=auto20",
+        userAgent: "Mozilla/5.0 Chrome/130",
+      },
+    );
     gateway.customerMetadata.set("cus_buyer_2", referralMetadata(autoClick));
     gateway.invoicePaymentIntents.set("in_buyer_2", "pi_buyer_2");
     const autoEvent = stripeEvent(
@@ -820,7 +827,7 @@ describe("product and partner onboarding flows", () => {
     });
     expect(autoIngest.status).toBe(200);
     const autoOutcome = await processStripeEvent(
-      { db, gateway, now: () => afterHold },
+      { db, gateway, now: () => afterHold, env: CLICK_ENV },
       sent.at(-1)?.data.eventId ?? "",
     );
     expect(autoOutcome).toMatchObject({ result: "earned", amount: 1_000, decision: "new_click" });

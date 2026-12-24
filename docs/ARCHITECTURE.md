@@ -68,8 +68,12 @@ path list.
 
 ## Attribution
 
-1. A click receives a server-issued id (`clk_` plus 128 random bits). The instance records its time,
-   so the attribution window is enforced server-side and cannot be extended by editing a URL.
+1. A click receives a server-issued id (`clk_` plus 128 bits). A link click's id holds the
+   partner's number and the time of the click, enciphered with a key from `AUTH_SECRET`
+   (`server/tracking/click-ids.ts`): a visitor can neither read, make up nor change it, so the
+   attribution window is enforced server-side and cannot be extended by editing a URL. An entered
+   code's id is random. The click is also recorded in `clicks`, and attribution goes by that row;
+   `findClick` is the one way it looks clicks up, and reports an id that says something else.
 2. The web snippet stores the id in a first-party cookie. The SaaS backend copies it into Stripe as
    Checkout, customer or PaymentIntent `metadata.betterrewards_referral`; the snippet sets
    `client_reference_id` on Payment Links and pricing tables. The instance accepts either.

@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { referralMetadata } from "@betterrewards/sdk";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -59,7 +60,7 @@ describe("acceptance: referral to paid payout", () => {
       return "job";
     },
   };
-  const deps = () => ({ db, gateway, now: () => clock });
+  const deps = () => ({ db, gateway, now: () => clock, env: CLICK_ENV });
 
   /** Webhook route logic, then the worker job for whatever it enqueued, as of `now`. */
   async function deliver(event: ReturnType<typeof stripeEvent>, now: Date) {
@@ -93,13 +94,16 @@ describe("acceptance: referral to paid payout", () => {
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
     const active = await findActiveCode(db, name.replaceAll(" ", ""));
-    const clickId = await recordClick(db, {
-      code: active!,
-      source: "snippet",
-      landingUrl: `https://saas.example.com/?via=${code?.code}`,
-      referrer: "https://video.example.org/watch",
-      userAgent: "Mozilla/5.0",
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: active!,
+        source: "snippet",
+        landingUrl: `https://saas.example.com/?via=${code?.code}`,
+        referrer: "https://video.example.org/watch",
+        userAgent: "Mozilla/5.0",
+      },
+    );
     const customer = `cus_${key}_1`;
     gateway.customerMetadata.set(customer, referralMetadata(clickId));
     return { partnerId, clickId, customer, code: code?.code ?? "" };

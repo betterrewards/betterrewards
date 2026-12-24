@@ -87,6 +87,8 @@ export const partners = pgTable(
   {
     tenantId: tenantId(),
     id: text("id").primaryKey(),
+    /** Stands for the partner in their click ids (tracking/click-ids.ts), where the id is too long. */
+    number: integer("number").generatedAlwaysAsIdentity(),
     /** Portal login. Null for partners the owner created without an account yet. */
     userId: text("user_id"),
     programId: text("program_id").notNull(),
@@ -127,6 +129,7 @@ export const partners = pgTable(
     ...tenantScoped("partners", table, table.createdAt),
     tenantReference("partners_user_fk", table, table.userId, users).onDelete("set null"),
     unique("partners_tenant_id_unique").on(table.tenantId, table.id),
+    unique("partners_tenant_number_unique").on(table.tenantId, table.number),
     foreignKey({
       columns: [table.tenantId, table.programId],
       foreignColumns: [programs.tenantId, programs.id],

@@ -20,6 +20,7 @@ import type { Database } from "../../../db/index";
 import { commissionEntries, referrals } from "../../../db/schema/index";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
 import type { JobSender } from "../../../queue";
+import { type ClickSecretsEnv } from "../../../tracking/click-ids";
 import {
   findAccountBinding,
   installCheckClickFor,
@@ -63,6 +64,7 @@ function createConfiguredGooglePlayClient(
 
 async function resolveClickIdForAndroidAccount(
   db: Database,
+  env: ClickSecretsEnv,
   obfuscatedAccountId: string | undefined,
   claim?: { attributionId?: string; externalAccountId?: string; purchasedAt: Date },
 ): Promise<{ clickId: string | null; boundAt?: Date }> {
@@ -82,6 +84,7 @@ async function resolveClickIdForAndroidAccount(
       claimedExternalAccountId: claim.externalAccountId,
       attributionId: claim.attributionId,
       purchasedAt: claim.purchasedAt,
+      env,
     });
     return { clickId };
   }
@@ -161,6 +164,7 @@ async function resolveExactPaidMoney(
 
 async function translateSubscriptionSnapshot(input: {
   db: Database;
+  env: ClickSecretsEnv;
   client: GooglePlayClient;
   eventId: string;
   eventType: string;
@@ -219,6 +223,7 @@ async function translateSubscriptionSnapshot(input: {
   );
   const attribution = await resolveClickIdForAndroidAccount(
     input.db,
+    input.env,
     sub.obfuscatedExternalAccountId,
     input.claim
       ? {
@@ -402,6 +407,7 @@ export async function reportGooglePlayConversion(input: {
         : now;
       const attribution = await resolveClickIdForAndroidAccount(
         input.db,
+        input.env,
         purchase.obfuscatedExternalAccountId,
         {
           attributionId: input.attributionId,
@@ -434,7 +440,7 @@ export async function reportGooglePlayConversion(input: {
     const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
       db: input.db,
       jobs: input.jobs,
-      authSecret: input.env.AUTH_SECRET,
+      env: input.env,
       event: canonical,
       now,
     });
@@ -477,6 +483,7 @@ export async function reportGooglePlayConversion(input: {
   try {
     canonical = await translateSubscriptionSnapshot({
       db: input.db,
+      env: input.env,
       client,
       eventId,
       eventType,
@@ -511,7 +518,7 @@ export async function reportGooglePlayConversion(input: {
   const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
     db: input.db,
     jobs: input.jobs,
-    authSecret: input.env.AUTH_SECRET,
+    env: input.env,
     event: canonical,
     now,
   });
@@ -619,7 +626,7 @@ export async function syncGooglePlayReconciliation(input: {
           const result = await recordAndApplyCanonicalEvent({
             db: input.db,
             jobs: input.jobs,
-            authSecret: input.env.AUTH_SECRET,
+            env: input.env,
             event: {
               kind: "transaction.refunded",
               provider: "google_play",
@@ -691,6 +698,7 @@ export async function syncGooglePlayReconciliation(input: {
 
       const canonical = await translateSubscriptionSnapshot({
         db: input.db,
+        env: input.env,
         client,
         eventId,
         eventType,
@@ -705,7 +713,7 @@ export async function syncGooglePlayReconciliation(input: {
       const result = await recordAndApplyCanonicalEvent({
         db: input.db,
         jobs: input.jobs,
-        authSecret: input.env.AUTH_SECRET,
+        env: input.env,
         event: canonical,
         now,
       });
@@ -771,7 +779,7 @@ export async function syncGooglePlayReconciliation(input: {
         const result = await recordAndApplyCanonicalEvent({
           db: input.db,
           jobs: input.jobs,
-          authSecret: input.env.AUTH_SECRET,
+          env: input.env,
           event: {
             kind: "transaction.refunded",
             provider: "google_play",
@@ -829,6 +837,7 @@ function eventTypeLabel(parsed: ParsedGooglePlayRtdn): string {
 
 async function translateGooglePlayRtdn(input: {
   db: Database;
+  env: ClickSecretsEnv;
   eventId: string;
   eventType: string;
   mode: "sandbox" | "live";
@@ -913,6 +922,7 @@ async function translateGooglePlayRtdn(input: {
     );
     const attribution = await resolveClickIdForAndroidAccount(
       input.db,
+      input.env,
       purchase.obfuscatedExternalAccountId,
     );
     const customerKey = googlePlayCustomerKey(otp.purchaseToken);
@@ -1002,6 +1012,7 @@ async function translateGooglePlayRtdn(input: {
 
     return translateSubscriptionSnapshot({
       db: input.db,
+      env: input.env,
       client: input.client,
       eventId: input.eventId,
       eventType: input.eventType,
@@ -1079,6 +1090,7 @@ export async function ingestGooglePlayWebhook(input: {
 
   const canonical = await translateGooglePlayRtdn({
     db: input.db,
+    env: input.env,
     eventId,
     eventType,
     mode: cfg.mode,
@@ -1091,7 +1103,7 @@ export async function ingestGooglePlayWebhook(input: {
   const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
     db: input.db,
     jobs: input.jobs,
-    authSecret: input.env.AUTH_SECRET,
+    env: input.env,
     event: canonical,
     now,
   });

@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { referralMetadata } from "@betterrewards/sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -76,7 +77,10 @@ describe("multi-currency payments keep their currency", () => {
       jobs,
     });
     expect(res.status).toBe(200);
-    return processStripeEvent({ db, gateway, now: () => now }, sent.at(-1)?.data.eventId ?? "");
+    return processStripeEvent(
+      { db, gateway, now: () => now, env: CLICK_ENV },
+      sent.at(-1)?.data.eventId ?? "",
+    );
   }
 
   let percentPartnerId: string;
@@ -129,12 +133,15 @@ describe("multi-currency payments keep their currency", () => {
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, percentPartnerId));
     const active1 = await findActiveCode(db, p1Code?.code ?? "");
-    const click1 = await recordClick(db, {
-      code: active1!,
-      source: "snippet",
-      landingUrl: "https://fx.example.com",
-      userAgent: "Mozilla/5.0 Chrome/130",
-    });
+    const click1 = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: active1!,
+        source: "snippet",
+        landingUrl: "https://fx.example.com",
+        userAgent: "Mozilla/5.0 Chrome/130",
+      },
+    );
     gateway.customerMetadata.set("cus_jpy", referralMetadata(click1));
     gateway.invoicePaymentIntents.set("in_jpy", "pi_jpy");
     const jpyOutcome = await deliver(
@@ -194,12 +201,15 @@ describe("multi-currency payments keep their currency", () => {
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, flatPartnerId));
     const active2 = await findActiveCode(db, p2Code?.code ?? "");
-    const click2 = await recordClick(db, {
-      code: active2!,
-      source: "snippet",
-      landingUrl: "https://fx.example.com/flat",
-      userAgent: "Mozilla/5.0 Chrome/130",
-    });
+    const click2 = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: active2!,
+        source: "snippet",
+        landingUrl: "https://fx.example.com/flat",
+        userAgent: "Mozilla/5.0 Chrome/130",
+      },
+    );
     gateway.customerMetadata.set("cus_eur", referralMetadata(click2));
     gateway.invoicePaymentIntents.set("in_eur", "pi_eur");
     const eurOutcome = await deliver(

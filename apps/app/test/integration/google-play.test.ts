@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { generateKeyPairSync } from "node:crypto";
 import {
   GOOGLE_PLAY_SUBSCRIPTION_NOTIFICATION,
@@ -140,12 +141,15 @@ describe("Google Play Billing end-to-end", () => {
     });
     const activeCode = await findActiveCode(db, code);
     expect(activeCode).not.toBeNull();
-    const clickId = await recordClick(db, {
-      code: activeCode!,
-      source: "snippet",
-      landingUrl: `https://murmur.app/?via=${code}`,
-      userAgent: "Murmur/1.0 Android",
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: activeCode!,
+        source: "snippet",
+        landingUrl: `https://murmur.app/?via=${code}`,
+        userAgent: "Murmur/1.0 Android",
+      },
+    );
     return { partnerId, clickId };
   }
 
@@ -867,6 +871,7 @@ describe("Google Play Billing end-to-end", () => {
   it("supports custom Android account binding, rejects invalid tokens, and ignores test purchases in live mode", async () => {
     const { clickId } = await seedPartnerAndClick("gpbob");
     await bindMobileAttributionToken(db, {
+      env: CLICK_ENV,
       platform: "android",
       externalAccountId: "app_user_9876",
       clickId,
@@ -956,6 +961,7 @@ describe("Google Play Billing end-to-end", () => {
     const userUuid = "6E3D2C1B-0A9F-4E8D-9C7B-6A5F4E3D2C1B";
     expect(
       await bindMobileAttributionToken(db, {
+        env: CLICK_ENV,
         platform: "ios",
         externalAccountId: userUuid,
         clickId,
@@ -1027,19 +1033,22 @@ describe("Google Play Billing end-to-end", () => {
       code: activeCode!,
       occurredAt: NOW,
     });
-    const refMeta = await referralForClick(db, attributionId);
+    const refMeta = await referralForClick({ db, env: CLICK_ENV }, attributionId);
     expect(refMeta?.partner.name).toBe("CodeOnlyPartner");
     expect(refMeta?.mobileOffers.googlePlayOfferId).toBe("partner-20-off");
 
     // 2. Also record 1 real link click (POST /api/track/click)
-    await recordClick(db, {
-      code: activeCode!,
-      source: "snippet",
-      landingUrl: "https://murmur.app/?via=codeonlypartner",
-      userAgent:
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
-      occurredAt: NOW,
-    });
+    await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: activeCode!,
+        source: "snippet",
+        landingUrl: "https://murmur.app/?via=codeonlypartner",
+        userAgent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+        occurredAt: NOW,
+      },
+    );
 
     // 3. Purchase attributed to the code attribution earns normally
     await saveGooglePlayConfig(db, BASE_ENV, {
@@ -1197,13 +1206,16 @@ describe("Google Play Billing end-to-end", () => {
       email: "fixedgp@example.com",
     });
     const activeCode = await findActiveCode(db, "fixedpartner");
-    const clickId = await recordClick(db, {
-      code: activeCode!,
-      source: "snippet",
-      landingUrl: "https://murmur.app/?via=fixedpartner",
-      userAgent: "Murmur/1.0 Android",
-      occurredAt: NOW,
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: activeCode!,
+        source: "snippet",
+        landingUrl: "https://murmur.app/?via=fixedpartner",
+        userAgent: "Murmur/1.0 Android",
+        occurredAt: NOW,
+      },
+    );
     expect(fixedPartnerId).toBeTruthy();
 
     const t0 = new Date("2026-01-01T00:00:00Z");

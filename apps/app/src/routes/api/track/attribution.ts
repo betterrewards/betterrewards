@@ -45,7 +45,7 @@ export const Route = createFileRoute("/api/track/attribution")({
 
         const params = new URL(request.url).searchParams;
         const attributionId = parseClickId(params.get("id") ?? params.get("click"));
-        const referral = attributionId ? await referralForClick(ctx.db, attributionId) : null;
+        const referral = attributionId ? await referralForClick(ctx, attributionId) : null;
         return json(referral, { headers: cors });
       },
       POST: async ({ request }) => {
@@ -85,7 +85,7 @@ export const Route = createFileRoute("/api/track/attribution")({
             await identifyAccount(ctx.db, {
               ...binding,
               clickId,
-              installCheckClickId: testClickId,
+              env: ctx.env,
               now: new Date(),
             });
           }
@@ -116,12 +116,12 @@ export const Route = createFileRoute("/api/track/attribution")({
           ? await identifyAccount(ctx.db, {
               ...binding,
               clickId: attributionId,
-              installCheckClickId: testClickId,
+              env: ctx.env,
               now: new Date(),
             })
           : null;
 
-        const referral = await referralForClick(ctx.db, attributionId);
+        const referral = await referralForClick(ctx, attributionId);
 
         return json(
           {

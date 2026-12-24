@@ -12,7 +12,6 @@ import {
   tooManyRequests,
 } from "~/server/http";
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
-import { installCheckClickId } from "~/server/services/install";
 
 const bodySchema = z.object({
   attributionId: z
@@ -59,7 +58,7 @@ export const Route = createFileRoute("/api/track/identify")({
           platform: parsed.data.platform,
           externalAccountId: parsed.data.userId,
           clickId: parsed.data.attributionId,
-          installCheckClickId: installCheckClickId(ctx.env.AUTH_SECRET),
+          env: ctx.env,
           now: new Date(),
           signup: parsed.data.signup,
         });

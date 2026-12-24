@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -123,12 +124,15 @@ describe("display currency", () => {
       .select()
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
-    clickId = await recordClick(db, {
-      code: (await findActiveCode(db, code?.code ?? ""))!,
-      source: "snippet",
-      landingUrl: "https://app.example.com/?via=global",
-      userAgent: "Mozilla/5.0",
-    });
+    clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: (await findActiveCode(db, code?.code ?? ""))!,
+        source: "snippet",
+        landingUrl: "https://app.example.com/?via=global",
+        userAgent: "Mozilla/5.0",
+      },
+    );
     // 30% of each: $10.00 twice, ¥1,500, A$9.99, and ₫100,000 (no ECB rate).
     for (const [currency, amount] of [
       ["usd", 1_000],
@@ -140,7 +144,7 @@ describe("display currency", () => {
       const applied = await recordAndApplyCanonicalEvent({
         db,
         jobs,
-        authSecret: "x".repeat(32),
+        env: { AUTH_SECRET: "x".repeat(32) },
         event: pay(currency, amount),
         now: NOW,
       });

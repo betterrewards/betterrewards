@@ -3,7 +3,6 @@ import type { Database } from "../../../db/index";
 import { billingEvents } from "../../../db/schema/index";
 import { type JobSender, QUEUES } from "../../../queue";
 import { deliverWebhooksSoon } from "../../../services/change-events";
-import { installCheckClickId } from "../../../services/install";
 import type { BillingJobDeps } from "../../connector";
 import { getStripe } from "./clients";
 import type { StripeCredentialEnv } from "./credentials";
@@ -34,7 +33,7 @@ export async function runStripeEventJob(deps: BillingJobDeps<StripeCredentialEnv
       db: deps.db,
       gateway,
       now: deps.now,
-      installCheckClickId: installCheckClickId(deps.env.AUTH_SECRET),
+      env: deps.env,
     },
     eventId,
   );

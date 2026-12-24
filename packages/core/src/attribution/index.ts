@@ -29,7 +29,10 @@ export type AttributionDecision =
 
 export const CLICK_ID_PREFIX = "clk";
 
-/** Server-issued, random, stored in Postgres: the click time is ours, so it cannot be relabeled. */
+/**
+ * A random id, for an entered code. A link click's says whose it is and when it happened
+ * (apps/app, server/tracking/click-ids.ts). The server issues both, so neither can be relabeled.
+ */
 export function createClickId(): string {
   return createId(CLICK_ID_PREFIX);
 }

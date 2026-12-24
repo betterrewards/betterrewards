@@ -312,7 +312,7 @@ export async function handleTrackingHost(
     return ended ? programEndedPage(ended) : notFoundPage();
   }
 
-  const clickId = await recordClick(ctx.db, {
+  const clickId = await recordClick(ctx, {
     code,
     source: "short_link",
     // Only the recorded landing page gains the request's recognised advertising parameters

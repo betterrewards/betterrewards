@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { createClickId } from "@betterrewards/core";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -43,7 +44,7 @@ import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import {
   closedProgramForCode,
   findActiveCode,
-  promotionCodeForClick,
+  promotionCodeForPartner,
 } from "~/server/tracking/clicks";
 import { programEndedPage } from "~/server/tracking/redirect";
 import { createTestDatabase } from "../helpers/test-db";
@@ -162,6 +163,7 @@ describe("program lifecycle, codes and insights", () => {
       {
         db,
         now: () => now,
+        env: CLICK_ENV,
         gateway: {
           listCheckoutLineItems: async () => [
             { amount: 8000, taxAmount: 0, productId: "prod_pro" },
@@ -258,8 +260,7 @@ describe("program lifecycle, codes and insights", () => {
     expect(await findActiveCode(db, partner.code, now)).toBeNull();
     expect(await closedProgramForCode(db, partner.code, now)).toBe("Closing");
     expect(stripe.active.get(promo?.externalId ?? "")).toBe(false);
-    const [click] = await db.select().from(clicks).where(eq(clicks.partnerId, partner.id));
-    expect(await promotionCodeForClick(db, click?.id ?? "", now)).toBeNull();
+    expect(await promotionCodeForPartner(db, partner.id, now)).toBeNull();
     expect(await payThroughClick(partner.id, partner.code, "after")).toMatchObject({
       result: "unattributed",
       reason: "program_closed",

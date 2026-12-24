@@ -14,9 +14,8 @@ import {
   verifyAppleNotificationV2,
   verifyAppleTransactionJws,
 } from "@betterrewards/app-store";
-import { eq } from "drizzle-orm";
 import type { Database } from "../../../db/index";
-import { clicks } from "../../../db/schema/index";
+import { type ClickSecretsEnv, findClick } from "../../../tracking/click-ids";
 import { BodyTooLargeError, errorResponse, json, readBodyText } from "../../../http";
 import type { JobSender } from "../../../queue";
 import {
@@ -48,6 +47,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 async function resolveAppleAttribution(
   db: Database,
+  env: ClickSecretsEnv,
   transaction: AppleDecodedTransaction,
   claim?: { attributionId?: string; externalAccountId?: string; purchasedAt: Date },
 ): Promise<{ clickId: string | null; boundAt?: Date }> {
@@ -66,11 +66,8 @@ async function resolveAppleAttribution(
         // Every StoreKit 2 UUID converts syntactically to a clk_... string, so verify a real click
         // exists before treating appAccountToken as a direct click UUID (otherwise an app's own
         // user UUID would shadow inline externalAccountId binding).
-        const [directClick] = await db
-          .select({ id: clicks.id })
-          .from(clicks)
-          .where(eq(clicks.id, derivedClickId));
-        if (directClick) clickId = directClick.id;
+        const directClick = await findClick({ db, env }, derivedClickId);
+        if (directClick) clickId = directClick.clickId;
       }
       // The owner's test device, bound to the install check's code.
       if (!clickId) clickId = (await installCheckClickFor(db, [normalized]))?.clickId ?? null;
@@ -84,6 +81,7 @@ async function resolveAppleAttribution(
       claimedExternalAccountId: claim.externalAccountId,
       attributionId: claim.attributionId,
       purchasedAt: claim.purchasedAt,
+      env,
     });
   }
 
@@ -144,6 +142,7 @@ function appleTransactionMoney(transaction: AppleDecodedTransaction): {
 
 async function translateAppleNotification(input: {
   db: Database;
+  env: ClickSecretsEnv;
   eventId: string;
   environment: string;
   verified: VerifiedAppleNotification;
@@ -198,7 +197,7 @@ async function translateAppleNotification(input: {
         reason: "family_shared",
       };
     }
-    const attribution = await resolveAppleAttribution(input.db, transaction);
+    const attribution = await resolveAppleAttribution(input.db, input.env, transaction);
     const { amountMinor, currency } = appleTransactionMoney(transaction);
     const customerKey = appleCustomerKey(transaction.originalTransactionId);
     return {
@@ -458,7 +457,7 @@ export async function reportAppleConversion(input: {
     };
   } else {
     const purchasedAt = transaction.purchaseDate ? new Date(transaction.purchaseDate) : now;
-    const attribution = await resolveAppleAttribution(input.db, transaction, {
+    const attribution = await resolveAppleAttribution(input.db, input.env, transaction, {
       attributionId: input.attributionId,
       externalAccountId: input.externalAccountId,
       purchasedAt,
@@ -490,7 +489,7 @@ export async function reportAppleConversion(input: {
   const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
     db: input.db,
     jobs: input.jobs,
-    authSecret: input.env.AUTH_SECRET,
+    env: input.env,
     event: canonical,
     now,
   });
@@ -584,6 +583,7 @@ export async function syncAppleNotificationHistory(input: {
         });
         const canonical = await translateAppleNotification({
           db: input.db,
+          env: input.env,
           eventId: `apple:${verified.notification.notificationUUID}`,
           environment: verified.environment ?? cfg.environment,
           verified,
@@ -592,7 +592,7 @@ export async function syncAppleNotificationHistory(input: {
         const result = await recordAndApplyCanonicalEvent({
           db: input.db,
           jobs: input.jobs,
-          authSecret: input.env.AUTH_SECRET,
+          env: input.env,
           event: canonical,
           now,
         });
@@ -689,6 +689,7 @@ export async function ingestAppleWebhook(input: {
 
   const canonical = await translateAppleNotification({
     db: input.db,
+    env: input.env,
     eventId: `apple:${verified.notification.notificationUUID}`,
     environment: verified.environment ?? cfg.environment,
     verified,
@@ -698,7 +699,7 @@ export async function ingestAppleWebhook(input: {
   const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
     db: input.db,
     jobs: input.jobs,
-    authSecret: input.env.AUTH_SECRET,
+    env: input.env,
     event: canonical,
     now,
   });

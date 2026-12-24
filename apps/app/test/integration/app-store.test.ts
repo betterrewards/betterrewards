@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { generateKeyPairSync } from "node:crypto";
 import {
   AppleAppStoreApiError,
@@ -169,13 +170,16 @@ describe("App Store end-to-end", () => {
     });
     const activeCode = await findActiveCode(db, code);
     expect(activeCode).not.toBeNull();
-    const clickId = await recordClick(db, {
-      code: activeCode!,
-      source: "snippet",
-      landingUrl: `https://murmur.app/?via=${code}`,
-      userAgent: "Murmur/1.0 iOS",
-      occurredAt: new Date(NOW.getTime() - 3_600_000),
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: activeCode!,
+        source: "snippet",
+        landingUrl: `https://murmur.app/?via=${code}`,
+        userAgent: "Murmur/1.0 iOS",
+        occurredAt: new Date(NOW.getTime() - 3_600_000),
+      },
+    );
     return { partnerId, clickId };
   }
 
@@ -400,6 +404,7 @@ describe("App Store end-to-end", () => {
     const customUserUuid = "99999999-8888-4777-8666-555555555555";
 
     const bound = await bindMobileAttributionToken(db, {
+      env: CLICK_ENV,
       platform: "ios",
       externalAccountId: customUserUuid.toUpperCase(),
       clickId,
@@ -482,6 +487,7 @@ describe("App Store end-to-end", () => {
     const userUuid = "5D2C1B0A-9F8E-4D7C-8B6A-5F4E3D2C1B0A";
     expect(
       await bindMobileAttributionToken(db, {
+        env: CLICK_ENV,
         platform: "android",
         externalAccountId: userUuid,
         clickId,
@@ -691,7 +697,7 @@ describe("App Store end-to-end", () => {
 
     const { clickId } = await seedPartnerAndClick("carol");
 
-    const referralInfo = await referralForClick(db, clickId);
+    const referralInfo = await referralForClick({ db, env: CLICK_ENV }, clickId);
     expect(referralInfo?.mobileOffers).toEqual({
       appStoreOfferId: "pro_yearly_referral",
       googlePlayOfferId: "partner-20-off",
@@ -1002,7 +1008,12 @@ describe("App Store end-to-end", () => {
     }
     // Binds the app's user id to a click as the SDK does when a code is entered, at that time.
     async function bindAt(externalAccountId: string, clickId: string, offsetDays: number) {
-      await bindMobileAttributionToken(db, { platform: "ios", externalAccountId, clickId });
+      await bindMobileAttributionToken(db, {
+        env: CLICK_ENV,
+        platform: "ios",
+        externalAccountId,
+        clickId,
+      });
       await db
         .update(clicks)
         .set({ createdAt: new Date(now.getTime() + offsetDays * 86_400_000) })
@@ -1144,7 +1155,7 @@ describe("App Store end-to-end", () => {
       platform: "ios",
       externalAccountId: ownerAccount,
       clickId: testClick,
-      installCheckClickId: testClick,
+      env: { AUTH_SECRET },
       now: NOW,
     });
 

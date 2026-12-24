@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
 import { programs, referralCodes, settings, users } from "~/server/db/schema/index";
@@ -250,11 +251,14 @@ describe("referral link settings", () => {
     const code = await findActiveCode(db, row?.code ?? "");
     expect(code).toMatchObject({ attributionWindowDays: 90, attributionModel: "first_click" });
 
-    const clickId = await recordClick(db, {
-      code: code!,
-      source: "snippet",
-      userAgent: "Mozilla/5.0",
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: code!,
+        source: "snippet",
+        userAgent: "Mozilla/5.0",
+      },
+    );
     const target = new URL(redirectTarget(code!, clickId));
     expect(Object.fromEntries(target.searchParams)).toEqual({
       via: row?.code,
@@ -263,7 +267,7 @@ describe("referral link settings", () => {
       br_first: "1",
     });
 
-    expect(await referralForClick(db, clickId)).toEqual({
+    expect(await referralForClick({ db, env: CLICK_ENV }, clickId)).toEqual({
       partner: { name: "Alice Reviews" },
       discount: null,
       promotionCode: null,
@@ -278,7 +282,7 @@ describe("referral link settings", () => {
       .update(programs)
       .set({ discountBps: 2000, couponDuration: "repeating", couponDurationMonths: 3 })
       .where(eq(programs.id, programId));
-    expect((await referralForClick(db, clickId))?.discount).toEqual({
+    expect((await referralForClick({ db, env: CLICK_ENV }, clickId))?.discount).toEqual({
       percentOff: 20,
       duration: "repeating",
       months: 3,
@@ -290,6 +294,6 @@ describe("referral link settings", () => {
     expect(new URL(redirectTarget(lastClick!, clickId)).searchParams.has("br_first")).toBe(false);
 
     await setPartnerStatus(db, null, partnerId, "suspended", "usr_o");
-    expect(await referralForClick(db, clickId)).toBeNull();
+    expect(await referralForClick({ db, env: CLICK_ENV }, clickId)).toBeNull();
   });
 });

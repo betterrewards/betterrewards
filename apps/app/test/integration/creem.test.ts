@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { CREEM_REQUIRED_EVENTS, computeCreemSignature } from "@betterrewards/creem";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -366,13 +367,16 @@ describe("Creem billing end-to-end", () => {
     if (!options.noClick) {
       const active = await findActiveCode(db, clickCode, options.clickAt ?? NOW);
       if (!active) throw new Error(`no active code ${clickCode}`);
-      clickId = await recordClick(db, {
-        code: active,
-        source: "snippet",
-        landingUrl: `https://saas.example.com/?via=${clickCode}`,
-        userAgent: "Mozilla/5.0",
-        occurredAt: options.clickAt ?? NOW,
-      });
+      clickId = await recordClick(
+        { db, env: CLICK_ENV },
+        {
+          code: active,
+          source: "snippet",
+          landingUrl: `https://saas.example.com/?via=${clickCode}`,
+          userAgent: "Mozilla/5.0",
+          occurredAt: options.clickAt ?? NOW,
+        },
+      );
     }
     return { programId, partnerId, clickId, code: clickCode };
   }
