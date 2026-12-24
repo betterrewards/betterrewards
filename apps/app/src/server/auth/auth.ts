@@ -82,7 +82,15 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
       usePlural: true,
       schema: { users, sessions, accounts, verifications, rateLimits: authRateLimits },
     }),
-    session: { expiresIn: 7 * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
+    session: {
+      expiresIn: 7 * 24 * 60 * 60,
+      updateAge: 24 * 60 * 60,
+      // See services/second-factor.ts.
+      additionalFields: {
+        secondFactorAt: { type: "date", required: false, input: false },
+        confirmedAt: { type: "date", required: false, input: false },
+      },
+    },
     emailAndPassword: { enabled: false },
     socialProviders:
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && !env.OIDC_ONLY
@@ -107,6 +115,12 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
         locale: { type: "string", required: false, input: false },
         // Read with the session too: the portal's onboarding check needs nothing else of the row.
         onboardingCompletedAt: { type: "date", required: false, input: false },
+        secondFactorEnabled: {
+          type: "boolean",
+          required: false,
+          defaultValue: false,
+          input: false,
+        },
       },
     },
     rateLimit: { enabled: true, storage: "database", window: 60, max: 30 },
@@ -131,6 +145,11 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
                   });
             }
             if (env.OWNER_EMAIL) await claimOwnerFromEnv(db, session.userId, env.OWNER_EMAIL);
+            // The OIDC provider signs a browser in without asking anything while it is signed in
+            // there, so that alone does not prove who sits at it.
+            return {
+              data: { confirmedAt: providerId === OIDC_PROVIDER_ID ? null : new Date() },
+            };
           },
         },
       },

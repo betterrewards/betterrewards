@@ -25,7 +25,8 @@ that share a host's database are kept apart by row-level security
   owner configures them in the admin UI and they are stored encrypted (AES-256-GCM, key derived from
   `AUTH_SECRET` with HKDF), as are partner payout details. A database dump alone does not reveal
   them; the UI only ever shows masked suffixes (last four characters), and only the owner can edit
-  provider credentials. To rotate `AUTH_SECRET`, set the old value as `PREVIOUS_AUTH_SECRET`: stored
+  provider credentials. Partner payout details are also bound to their account: copied into another
+  partner's row, they do not open. To rotate `AUTH_SECRET`, set the old value as `PREVIOUS_AUTH_SECRET`: stored
   secrets stay readable and are re-encrypted with the new secret when saved again.
 - Outbound webhook signing secrets are derived from `AUTH_SECRET` and the endpoint id (HMAC).
   They are not stored; rotating `AUTH_SECRET` rotates them, and also signs everyone out.
@@ -43,10 +44,25 @@ credentials or trigger API payouts, and every submission acquires a row lock wit
 idempotency key before calling the provider. Marking a payout paid (or receiving provider
 confirmation) sends a signed `payout.confirmed` notification to systems you control.
 
+Whoever gets into a partner's account changes their payout method first. So the partner is emailed
+whenever it changes, the payouts page marks everyone whose method is new since they were last paid,
+and an API payout to them is refused until the owner confirms that change. Downloading a payout file
+is recorded in the audit log.
+
 ### Authentication and authorization
 
 - Sign-in is by email magic link (single use, 10 minutes), Google or, if configured, an OIDC
   provider. There are no passwords.
+- Two-step verification: anyone can add an authenticator app (Settings, or the portal's account
+  page). Every sign-in, whichever way, then also takes a code from the app or a recovery code, and
+  until it is entered the session opens nothing. The secret is stored encrypted, codes work once,
+  and tries are limited. For someone who lost both, `reset-two-step <email>` turns it off from the
+  server shell.
+- Confirming it is still you: sending payouts, connecting or disconnecting a payment or payout
+  provider, making API tokens and webhook destinations, reading a signing secret, and adding or
+  removing admins take a sign-in or a code from the last 30 minutes. The code comes from the app,
+  or by email without one. A sign-in through the OIDC provider does not count, because the
+  provider may have asked nothing.
 - Roles: `owner` (set from the server shell with `create-owner`, or `OWNER_EMAIL`: the first
   sign-in with that address, while the instance has no owner), `admin` (added by the owner),
   `partner` (everyone else who signs in). Signing in proves control of the address; nobody else
@@ -91,6 +107,7 @@ forward) and refuse deletes and truncation. Every transition is logged in the ap
 
 - Serve over HTTPS (the bundled Caddy profile does this) and set `APP_URL` to the `https://` URL.
 - Generate `AUTH_SECRET` with `openssl rand -base64 32`.
+- Turn on two-step verification for the owner and every admin.
 - Keep Postgres private: compose publishes it on `127.0.0.1` only. The app port is published on
   `127.0.0.1` too (`APP_BIND`), so outside traffic goes through Caddy.
 - Behind your own proxy, set `TRUST_PROXY=true` and `TRUST_PROXY_HOPS` to the number of proxies

@@ -783,6 +783,102 @@ export function payoutMethodNeededEmail(input: {
   );
 }
 
+/** The code that confirms it is them before money or keys are touched. */
+export function confirmCodeEmail(input: {
+  to: string;
+  code: string;
+  expiresInMinutes: number;
+  locale?: Locale;
+}): EmailMessage {
+  const locale = input.locale ?? "en";
+  if (locale === "zh") {
+    const lead = `在打开的页面里输入这个验证码，${input.expiresInMinutes} 分钟内有效。`;
+    const warning =
+      "不是你本人操作？说明有人正在使用你登录过的浏览器。不要把验证码告诉任何人，并退出登录。";
+    return message(
+      locale,
+      input.to,
+      `验证码：${input.code}`,
+      [
+        preheader(lead),
+        title("确认是你本人"),
+        highlight({ label: "验证码", value: input.code }),
+        paragraph(lead),
+        finePrint(warning),
+      ],
+      [`验证码：${input.code}`, "", lead, "", warning],
+    );
+  }
+  const lead = `Enter this code on the page you have open. It expires in ${input.expiresInMinutes} minutes.`;
+  const warning =
+    "Wasn’t you? Someone is using a browser you are signed in on. Give this code to nobody, and sign out there.";
+  return message(
+    locale,
+    input.to,
+    `Your code: ${input.code}`,
+    [
+      preheader(lead),
+      title("Confirm it is you."),
+      highlight({ label: "Your code", value: input.code }),
+      paragraph(lead),
+      finePrint(warning),
+    ],
+    [`Your code: ${input.code}`, "", lead, "", warning],
+  );
+}
+
+/** To the partner, whenever their money goes somewhere new: the change may not be theirs. */
+export function payeeChangedEmail(input: {
+  to: string;
+  name: string;
+  businessName: string;
+  url: string;
+  locale?: Locale;
+}): EmailMessage {
+  const locale = input.locale ?? "en";
+  const company = input.businessName.trim();
+  if (locale === "zh") {
+    const hello = input.name ? `${input.name}，你好！` : "你好！";
+    const from = company ? `${company} 之后的打款` : "之后的打款";
+    const warning = "不是你改的？马上把收款方式改回来，并告诉我们。";
+    return message(
+      locale,
+      input.to,
+      "你的收款方式已更新",
+      [
+        preheader(`${from}会付到新的收款方式。`),
+        title("你的收款方式已更新"),
+        paragraph(`${hello}${from}会付到你刚保存的收款方式。`),
+        callout(warning, "danger"),
+        button("查看收款方式", input.url),
+      ],
+      [`${hello}${from}会付到你刚保存的收款方式。`, "", warning, "", `查看收款方式：${input.url}`],
+    );
+  }
+  const hello = input.name ? `Hi ${input.name}, your` : "Your";
+  const from = company ? `payouts from ${company}` : "payouts";
+  const warning = "Wasn’t you? Change the payout method back right away, and let us know.";
+  return message(
+    locale,
+    input.to,
+    "Your payout method was updated",
+    [
+      preheader(`Your next ${from} go to the new payout method.`),
+      title("Your payout method was updated."),
+      paragraph(`${hello} next ${from} go to the payout method that was just saved.`),
+      callout(warning, "danger"),
+      button("Check your payout method", input.url),
+    ],
+    [
+      `${hello} next ${from} go to the payout method that was just saved.`,
+      "",
+      warning,
+      "",
+      `Check your payout method: ${input.url}`,
+    ],
+  );
+}
+
 /** To the owner and admins when the scheduled batch is ready. */
 export function payoutBatchReadyEmail(input: {
   to: string;

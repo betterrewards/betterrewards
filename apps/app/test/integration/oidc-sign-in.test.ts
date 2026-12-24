@@ -8,7 +8,7 @@ import {
   OIDC_PROVIDER_ID,
 } from "~/server/auth/auth";
 import type { Database } from "~/server/db/index";
-import { accounts, partners, users } from "~/server/db/schema/index";
+import { accounts, partners, sessions, users } from "~/server/db/schema/index";
 import { parseEnv } from "~/server/env";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 import { type OidcUser, startOidcProvider, type TestOidcProvider } from "../helpers/oidc-provider";
@@ -214,6 +214,12 @@ describe("OIDC sign-in", () => {
       staffAuth,
     );
     expect(trusted.session).toBe(true);
+    // The provider may have asked nothing: money and keys still take a code.
+    const [session] = await db
+      .select({ confirmedAt: sessions.confirmedAt })
+      .from(sessions)
+      .where(eq(sessions.userId, "usr_owner"));
+    expect(session).toEqual({ confirmedAt: null });
   });
 
   it("is the only way in with OIDC_ONLY", async () => {

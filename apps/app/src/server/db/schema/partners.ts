@@ -159,7 +159,7 @@ export const partners = pgTable(
 /**
  * How a partner wants to be paid, entered by the partner in the portal and shown to the owner
  * in the payout CSV. One row per account (shared by all the account's programs). The details
- * are encrypted at rest with a key derived from AUTH_SECRET.
+ * are encrypted at rest with a key derived from AUTH_SECRET, and bound to the account.
  */
 export const payeeDetails = pgTable(
   "payee_details",
@@ -175,6 +175,11 @@ export const payeeDetails = pgTable(
     structuredEncrypted: text("structured_encrypted"),
     /** Encrypted JSON: { legalName, taxId }, for the owner's records and payout statements. */
     taxEncrypted: text("tax_encrypted"),
+    /**
+     * When the money was last pointed at another account than before; null while it is still the
+     * first one. Until a payout has gone there, sending one asks the owner to confirm it.
+     */
+    destinationChangedAt: timestamptz("destination_changed_at"),
     updatedAt: updatedAt(),
   },
   (table) => [

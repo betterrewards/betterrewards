@@ -21,6 +21,7 @@ export function buildRobotsTxt(appUrl: string): string {
     "Disallow: /portal",
     "Disallow: /api/",
     "Disallow: /login",
+    "Disallow: /confirm",
     "",
     `Sitemap: ${sitemapUrl}`,
     "",

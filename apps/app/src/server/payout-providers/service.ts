@@ -11,7 +11,7 @@ import { partners, payoutProviderEvents, payouts, programs, settings } from "../
 import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "../services/audit";
 import { notFound, ServiceError } from "../services/errors";
-import { payeeDetailsByUser } from "../services/payees";
+import { payeeDetailsByUser, unpaidDestinationChanges } from "../services/payees";
 import { markPayoutFailed, markPayoutPaid } from "../services/payouts";
 import { type PayoutProviderEnv, payoutProvider } from "./registry";
 import type {
@@ -81,6 +81,11 @@ export async function executeBatchViaProvider(
     batchId: string;
     provider: ApiPayoutProvider;
     payoutIds?: readonly string[];
+    /**
+     * Payouts the owner agreed to send to an account that is new since the partner was last paid,
+     * with the change they saw. Without it nothing is sent, so a later change is asked about too.
+     */
+    confirmedChanges?: readonly { payoutId: string; changedAt: Date }[];
     actorUserId: string;
     now?: Date;
   },
@@ -126,11 +131,24 @@ export async function executeBatchViaProvider(
     ),
   ]);
 
+  const changes = await unpaidDestinationChanges(deps.db, [...payees.keys()]);
+  const confirmed = new Map(
+    input.confirmedChanges?.map((change) => [change.payoutId, change.changedAt.getTime()]),
+  );
+  const unconfirmed: string[] = [];
+
   const candidates: ResolvedPayoutInstruction[] = [];
   for (const row of rows) {
     const payee = row.userId ? payees.get(row.userId) : undefined;
     if (!payee || !payee.details) continue;
     if (!channelPays(input.provider, payee.method)) continue;
+    if (
+      row.userId &&
+      changes.has(row.userId) &&
+      confirmed.get(row.payoutId) !== payee.destinationChangedAt?.getTime()
+    ) {
+      unconfirmed.push(row.partnerName);
+    }
     candidates.push({
       payoutId: row.payoutId,
       batchId: row.batchId,
@@ -154,6 +172,14 @@ export async function executeBatchViaProvider(
       "no_eligible_payouts",
       `No pending payouts in this batch match ${input.provider}`,
       400,
+    );
+  }
+
+  if (unconfirmed.length > 0) {
+    throw new ServiceError(
+      "payout_method_changed",
+      `${[...new Set(unconfirmed)].join(", ")} changed payout method since the last payout. Reload the page, check with them, and confirm.`,
+      409,
     );
   }
 

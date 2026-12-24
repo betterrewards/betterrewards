@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireOwner, requireStaff } from "../../../auth/session.server";
+import { requireConfirmedOwner, requireStaff } from "../../../auth/session.server";
 import { getContext } from "../../../context";
 import {
   billingSetupAction,
@@ -36,7 +36,7 @@ export const checkStripeFn = createServerFn({ method: "POST" }).handler(() =>
 export const saveStripeWebhookSecretFn = createServerFn({ method: "POST" })
   .validator(stripeWebhookSecretInput)
   .handler(async ({ data }) => {
-    const owner = await requireOwner();
+    const owner = await requireConfirmedOwner();
     const ctx = getContext();
     try {
       await saveStripeWebhookSecret(

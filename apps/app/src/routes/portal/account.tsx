@@ -5,6 +5,7 @@ import { z } from "zod";
 import { Card, PageHeader, PromptButton, StatusBadge, useAction } from "~/components/kit";
 import { PartnerProfileForm } from "~/components/partner-profile-form";
 import { PayeeCard } from "~/components/portal";
+import { TwoStepCard } from "~/components/two-step-card";
 import { Button } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { deleteAccountFn, getAccountFn, leaveProgramFn } from "~/server/fns/portal";
@@ -104,6 +105,7 @@ function AccountPage() {
 
       {activeTab === "security" ? (
         <div className="grid gap-4">
+          <TwoStepCard status={data.twoStep} />
           <Card title={t("programs")}>
             <p className="mb-4 text-sm text-muted-foreground">{t("leaveHint")}</p>
             <ul className="grid gap-2">

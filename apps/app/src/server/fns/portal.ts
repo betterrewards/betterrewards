@@ -29,7 +29,12 @@ import {
   savePartnerProfile,
 } from "../services/onboarding";
 import { applyToProgram } from "../services/partners";
-import { getPayeeDetails, payeeInputSchema, savePayeeDetails } from "../services/payees";
+import {
+  getPayeeDetails,
+  payeeInputSchema,
+  queuePayeeChangedEmail,
+  savePayeeDetails,
+} from "../services/payees";
 import { getAvailablePayeeMethods } from "../payout-providers/registry";
 import {
   pickDefaultEstimatePrice,
@@ -43,6 +48,7 @@ import {
   portalOverview,
 } from "../services/queries";
 import { QUEUES } from "../queue";
+import { secondFactorStatus } from "../services/second-factor";
 import { estimateInCurrency, payeeCurrency } from "../services/exchange-rates";
 import { liveDiscountProgramIds, shownDiscountBps } from "../services/discount-live";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
@@ -330,7 +336,14 @@ export const savePayeeFn = createServerFn({ method: "POST" })
       throw new HttpError(403, "Partners only");
     }
     const allowedMethods = await getAvailablePayeeMethods(ctx.db, ctx.env);
-    await savePayeeDetails(ctx.db, ctx.env.AUTH_SECRET, user.id, data, { allowedMethods });
+    const { destinationChanged } = await savePayeeDetails(
+      ctx.db,
+      ctx.env.AUTH_SECRET,
+      user.id,
+      data,
+      { allowedMethods, previousAuthSecret: ctx.env.PREVIOUS_AUTH_SECRET },
+    );
+    if (destinationChanged) await queuePayeeChangedEmail(ctx.jobs, user.id);
     return { ok: true } as const;
   });
 
@@ -538,13 +551,15 @@ export const getOpenProgramsFn = createServerFn({ method: "GET" }).handler(async
 export const getAccountFn = createServerFn({ method: "GET" }).handler(async () => {
   const user = await requireUser();
   const ctx = getContext();
-  const [memberships, profile, reviewRequired, payee, availablePayeeMethods] = await Promise.all([
-    partnersForUser(ctx.db, user.id),
-    getPartnerProfile(ctx.db, user.id),
-    isPartnerReviewRequired(ctx.db),
-    getPayeeDetails(ctx.db, [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET], user.id),
-    getAvailablePayeeMethods(ctx.db, ctx.env),
-  ]);
+  const [memberships, twoStep, profile, reviewRequired, payee, availablePayeeMethods] =
+    await Promise.all([
+      partnersForUser(ctx.db, user.id),
+      secondFactorStatus(ctx.db, user.id),
+      getPartnerProfile(ctx.db, user.id),
+      isPartnerReviewRequired(ctx.db),
+      getPayeeDetails(ctx.db, [ctx.env.AUTH_SECRET, ctx.env.PREVIOUS_AUTH_SECRET], user.id),
+      getAvailablePayeeMethods(ctx.db, ctx.env),
+    ]);
   // Money pending or payable in any program makes a missing payout method urgent.
   const owed =
     memberships.length > 0 &&
@@ -553,6 +568,7 @@ export const getAccountFn = createServerFn({ method: "GET" }).handler(async () =
     );
   return {
     email: user.email,
+    twoStep,
     name: memberships[0]?.partner.name ?? user.name,
     role: user.role,
     profile,

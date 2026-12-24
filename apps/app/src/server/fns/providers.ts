@@ -24,7 +24,7 @@ const payoutProviderInput = z.object({ provider: payoutProviderSchema });
 export const disconnectBillingProviderFn = createServerFn({ method: "POST" })
   .validator(billingProviderInput)
   .handler(async ({ data }) => {
-    const deps = await adminDeps("owner");
+    const deps = await adminDeps("confirmed_owner");
     const { admin } = billingConnector(data.provider);
     if (!admin.disconnect) {
       throw new ServiceError("unsupported", `${data.provider} keeps no connection to remove`, 404);
@@ -73,7 +73,7 @@ export const saveBillingPlatformsFn = createServerFn({ method: "POST" })
 export const disconnectPayoutProviderFn = createServerFn({ method: "POST" })
   .validator(payoutProviderInput)
   .handler(async ({ data }) => {
-    const deps = await adminDeps("owner");
+    const deps = await adminDeps("confirmed_owner");
     await disconnectPayoutProvider(deps, data.provider, deps.userId);
     await announceInstanceChange(deps.db, deps.jobs);
     return { ok: true } as const;

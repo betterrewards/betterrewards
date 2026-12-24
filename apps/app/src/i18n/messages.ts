@@ -93,6 +93,46 @@ export const en = {
     tooShort: "Please use at least {min} characters.",
     range: "Please enter a number from {min} to {max}.",
   },
+  confirmIdentity: {
+    title: "Confirm it is you",
+    lead: "You are about to change something that matters.",
+    appLead: "Enter the 6-digit code from your authenticator app, or a recovery code.",
+    emailLead: "We sent a 6-digit code to {email}. Enter it to continue.",
+    code: "Code",
+    confirm: "Confirm",
+    sendAgain: "Send again",
+    wrongCode: "That code is wrong, expired or already used. Try a new one.",
+    tooManyTries: "Too many tries. Wait 10 minutes, then try again.",
+    signInTitle: "Two-step verification",
+    signingInAs: "Signing in as {email}",
+    signIn: "Sign in",
+    otherAccount: "Use another account",
+    lostApp:
+      "Lost your phone? Use one of the recovery codes you saved. Without them, whoever runs this server can turn two-step verification off for you.",
+  },
+  twoStep: {
+    title: "Two-step verification",
+    offHint:
+      "Off. Anyone who can read your email can sign in as you. Turn it on to also ask for a code from an app on your phone.",
+    onHint: "On. Signing in and important changes ask for a code from your authenticator app.",
+    setUp: "Set up",
+    scan: "Scan this with an authenticator app, such as 1Password or Google Authenticator. Then enter the code it shows.",
+    qr: "QR code for your authenticator app",
+    typeSecret: "Or type this key into the app",
+    turnOn: "Turn on",
+    cancel: "Cancel",
+    codesTitle: "Save your recovery codes",
+    codesHint:
+      "Each one signs you in once if you lose your phone. They are not shown again. Your other browsers were signed out.",
+    copyCodes: "Copy recovery codes",
+    codesSaved: "I saved them",
+    codesLeft: "{count, plural, one {# recovery code left} other {# recovery codes left}}",
+    newCodes: "New recovery codes",
+    turnOff: "Turn off",
+    turnOffTitle: "Turn off two-step verification?",
+    turnOffHint: "From then on, access to your email is enough to sign in.",
+    turnedOff: "Two-step verification is off",
+  },
   login: {
     title: "Sign in.",
     subtitle:
@@ -812,6 +852,11 @@ export const en = {
   payouts: {
     title: "Payouts",
     riskHintLabel: "Risk hint",
+    payeeChangedLabel: "Payout method changed {date}",
+    confirmChangedTitle: "Payout method changed since the last payout",
+    confirmChangedDesc:
+      "Someone who got into a partner's account would change this first. Ask these partners in another way than email, then confirm:",
+    confirmChangedCheck: "I checked these payout methods with the partners",
     payable: "Ready to pay",
     readySummaryLabel: "Ready for next batch",
     heldSummaryLabel: "Held back",
@@ -1434,7 +1479,7 @@ export const en = {
         submit_uncertain: "Payout sent, result unknown",
         submitted: "Payout sent to the provider",
       },
-      payout_batch: { created: "Payout batch created" },
+      payout_batch: { created: "Payout batch created", exported: "Payout file downloaded" },
       payout_provider: {
         updated: "Payout channel connected or updated",
         disconnected: "Payout channel disconnected",
@@ -1447,6 +1492,12 @@ export const en = {
       referral: {
         reattributed: "Customer moved to another partner",
         self_blocked: "Self-referral blocked",
+      },
+      second_factor: {
+        enabled: "Two-step verification turned on",
+        disabled: "Two-step verification turned off",
+        recovery_code_used: "Recovery code used",
+        recovery_codes_renewed: "New recovery codes made",
       },
       settings: { updated: "Settings updated" },
       store: {
@@ -2767,6 +2818,45 @@ export const zh: DeepStrings<Messages> = {
     tooShort: "请至少输入 {min} 个字符。",
     range: "请输入 {min} 到 {max} 之间的数字。",
   },
+  confirmIdentity: {
+    title: "确认是你本人",
+    lead: "这是一项重要操作。",
+    appLead: "输入验证器应用里的 6 位验证码，或一个恢复码。",
+    emailLead: "我们已把 6 位验证码发到 {email}，输入后继续。",
+    code: "验证码",
+    confirm: "确认",
+    sendAgain: "重新发送",
+    wrongCode: "验证码不对、已过期或已用过，请换一个新的。",
+    tooManyTries: "尝试次数过多，请 10 分钟后再试。",
+    signInTitle: "两步验证",
+    signingInAs: "正在登录 {email}",
+    signIn: "登录",
+    otherAccount: "换个账号",
+    lostApp:
+      "手机丢了？用你保存的恢复码。恢复码也没有的话，可以让这台服务器的管理者为你关闭两步验证。",
+  },
+  twoStep: {
+    title: "两步验证",
+    offHint: "未开启。能看到你邮箱的人就能登录你的账号。开启后，登录还需要手机应用里的验证码。",
+    onHint: "已开启。登录和重要操作都需要验证器应用里的验证码。",
+    setUp: "设置",
+    scan: "用验证器应用（例如 1Password 或 Google Authenticator）扫描，然后输入应用显示的验证码。",
+    qr: "给验证器应用扫描的二维码",
+    typeSecret: "或者在应用里手动输入这个密钥",
+    turnOn: "开启",
+    cancel: "取消",
+    codesTitle: "保存好恢复码",
+    codesHint:
+      "手机丢失时，每个恢复码可以登录一次。它们不会再次显示。你在其他浏览器上的登录已退出。",
+    copyCodes: "复制恢复码",
+    codesSaved: "我已保存",
+    codesLeft: "还剩 {count} 个恢复码",
+    newCodes: "生成新的恢复码",
+    turnOff: "关闭",
+    turnOffTitle: "关闭两步验证？",
+    turnOffHint: "关闭后，只要能打开你的邮箱就能登录。",
+    turnedOff: "两步验证已关闭",
+  },
   login: {
     title: "登录",
     subtitle: "新用户和老用户都是同一步。第一次来？登录时会自动为你创建账户。",
@@ -3415,6 +3505,11 @@ export const zh: DeepStrings<Messages> = {
   payouts: {
     title: "打款",
     riskHintLabel: "有风险提示",
+    payeeChangedLabel: "收款方式于 {date} 更改",
+    confirmChangedTitle: "上次打款后收款方式有更改",
+    confirmChangedDesc:
+      "如果推广者的账号被盗，对方最先改的就是这里。请用邮件以外的方式核实后再确认：",
+    confirmChangedCheck: "我已向这些推广者核实收款方式",
     payable: "可打款",
     readySummaryLabel: "可立即创建批次",
     heldSummaryLabel: "暂无法打款",
@@ -4002,7 +4097,7 @@ export const zh: DeepStrings<Messages> = {
         submit_uncertain: "已提交打款，结果未知",
         submitted: "已提交打款",
       },
-      payout_batch: { created: "创建了打款批次" },
+      payout_batch: { created: "创建了打款批次", exported: "下载了打款文件" },
       payout_provider: {
         updated: "连接或更新了打款渠道",
         disconnected: "断开了打款渠道",
@@ -4015,6 +4110,12 @@ export const zh: DeepStrings<Messages> = {
       referral: {
         reattributed: "把客户转给了另一位推广者",
         self_blocked: "拦截了自我推荐",
+      },
+      second_factor: {
+        enabled: "开启了两步验证",
+        disabled: "关闭了两步验证",
+        recovery_code_used: "使用了恢复码",
+        recovery_codes_renewed: "生成了新的恢复码",
       },
       settings: { updated: "修改了设置" },
       store: {

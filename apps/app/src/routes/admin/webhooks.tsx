@@ -273,8 +273,10 @@ function WebhooksPage() {
                     size="sm"
                     variant="ghost"
                     onClick={() =>
-                      void revealWebhookSecretFn({ data: { id: endpoint.id } }).then((secret) =>
-                        setSecrets({ ...secrets, [endpoint.id]: secret }),
+                      void run(() => revealWebhookSecretFn({ data: { id: endpoint.id } })).then(
+                        (secret) => {
+                          if (secret) setSecrets({ ...secrets, [endpoint.id]: secret });
+                        },
                       )
                     }
                   >

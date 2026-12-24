@@ -19,6 +19,7 @@ import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
 import { safeNextPath } from "~/lib/safe-redirect";
 import { cn } from "~/lib/utils";
+import { getPendingSignIn } from "~/server/fns/identity";
 import { getLoginOptions, getViewer } from "~/server/fns/session";
 
 const noLinkSubscription = () => () => {};
@@ -41,7 +42,12 @@ export const Route = createFileRoute("/login")({
   }),
   beforeLoad: async ({ search }) => {
     const viewer = await getViewer();
-    if (!viewer) return;
+    if (!viewer) {
+      if (await getPendingSignIn()) {
+        throw redirect({ to: "/confirm", search: { next: search.next } });
+      }
+      return;
+    }
     // A link meant for another account must still allow switching.
     if (search.email && search.email.toLowerCase() !== viewer.email.toLowerCase()) return;
     throw redirect({ href: safeNextPath(search.next) });

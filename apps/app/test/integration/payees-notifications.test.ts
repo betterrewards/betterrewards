@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { sealSecret } from "~/server/crypto";
 import { sellsInApp } from "~/server/billing/connectors";
 import type { Database } from "~/server/db/index";
 import {
@@ -13,6 +14,7 @@ import {
 import type { EmailMessage } from "~/server/email/mailer";
 import { sendNotification } from "~/server/services/notifications";
 import {
+  bindPayeeDetails,
   decryptPayeeDetails,
   encryptPayeeDetails,
   getPayeeDetails,
@@ -25,13 +27,19 @@ import { createProgramForTest, createPartnerForTest } from "../helpers/factories
 
 const SECRET = "s".repeat(40);
 
+/** Sealed as before details were bound to their account. */
+const legacy = (secret: string, text: string) =>
+  sealSecret(secret, "betterrewards:payee-details", text);
+
 describe("payee details encryption", () => {
   it("round-trips and fails closed with another secret", () => {
-    const sealed = encryptPayeeDetails(SECRET, "IBAN DE00 0000 0000 0000 0000 00");
+    const sealed = encryptPayeeDetails(SECRET, "usr_pat", "IBAN DE00 0000 0000 0000 0000 00");
     expect(sealed).not.toContain("IBAN");
-    expect(decryptPayeeDetails(SECRET, sealed)).toBe("IBAN DE00 0000 0000 0000 0000 00");
-    expect(decryptPayeeDetails("t".repeat(40), sealed)).toBeNull();
-    expect(decryptPayeeDetails(SECRET, "garbage")).toBeNull();
+    expect(decryptPayeeDetails(SECRET, "usr_pat", sealed)).toBe("IBAN DE00 0000 0000 0000 0000 00");
+    // Copied into another account's row, it does not open.
+    expect(decryptPayeeDetails(SECRET, "usr_sam", sealed)).toBeNull();
+    expect(decryptPayeeDetails("t".repeat(40), "usr_pat", sealed)).toBeNull();
+    expect(decryptPayeeDetails(SECRET, "usr_pat", "garbage")).toBeNull();
   });
 });
 
@@ -99,6 +107,75 @@ describe("memberships, payee details and notifications", () => {
       "select data from audit_events where type = 'payee_details.updated'",
     );
     expect(JSON.stringify(audit.rows)).not.toContain("paypal.example.com");
+  });
+
+  it("binds details sealed before they were bound, and leaves the rest of the row alone", async () => {
+    const NEW_SECRET = "n".repeat(40);
+    const updatedAt = new Date("2026-01-02T03:04:05.000Z");
+    await db.insert(users).values([
+      { id: "usr_legacy", email: "legacy@example.com" },
+      { id: "usr_lost", email: "lost@example.com" },
+    ]);
+    const lost = legacy("z".repeat(40), "lost@paypal.example.com");
+    await db.insert(payeeDetails).values([
+      {
+        userId: "usr_legacy",
+        method: "paypal",
+        detailsEncrypted: legacy(SECRET, "legacy@paypal.example.com"),
+        taxEncrypted: legacy(SECRET, JSON.stringify({ taxId: "DE1" })),
+        updatedAt,
+      },
+      { userId: "usr_lost", method: "paypal", detailsEncrypted: lost },
+    ]);
+    const secrets = [NEW_SECRET, SECRET];
+    expect(await bindPayeeDetails(db, secrets)).toBe(1);
+    expect(await bindPayeeDetails(db, secrets)).toBe(0);
+    // Sealed with the current secret, so the previous one can go.
+    expect(await getPayeeDetails(db, NEW_SECRET, "usr_legacy")).toMatchObject({
+      details: "legacy@paypal.example.com",
+      taxId: "DE1",
+      destinationChangedAt: null,
+      updatedAt,
+    });
+    const [row] = await db.select().from(payeeDetails).where(eq(payeeDetails.userId, "usr_lost"));
+    expect(row?.detailsEncrypted).toBe(lost);
+  });
+
+  it("notes when the money goes to another account, not when the same one is saved again", async () => {
+    await db.insert(users).values({ id: "usr_kim", email: "kim@example.com", name: "Kim" });
+    const save = (details: string, now: string, legalName?: string) =>
+      savePayeeDetails(
+        db,
+        SECRET,
+        "usr_kim",
+        { method: "paypal", details, ...(legalName ? { legalName } : {}) },
+        { now: new Date(now) },
+      );
+    const changedAt = async () =>
+      (await getPayeeDetails(db, SECRET, "usr_kim"))?.destinationChangedAt?.toISOString() ?? null;
+
+    expect(await save("kim@paypal.example.com", "2026-01-01T00:00:00Z")).toEqual({
+      destinationChanged: true,
+    });
+    expect(await changedAt()).toBeNull();
+    expect(await save("kim@paypal.example.com", "2026-01-02T00:00:00Z", "Kim Ltd")).toEqual({
+      destinationChanged: false,
+    });
+    expect(await changedAt()).toBeNull();
+    expect(await save("thief@paypal.example.com", "2026-01-03T00:00:00Z")).toEqual({
+      destinationChanged: true,
+    });
+    expect(await changedAt()).toBe("2026-01-03T00:00:00.000Z");
+
+    const deps = { db, mailer, appUrl: "https://rewards.example.com" };
+    expect(await sendNotification(deps, { type: "payee_changed", userId: "usr_kim" })).toBe(1);
+    expect(sent.at(-1)).toMatchObject({
+      to: "kim@example.com",
+      subject: "Your payout method was updated",
+    });
+    expect(sent.at(-1)?.text).toContain("https://rewards.example.com/portal/account");
+    // The account itself does not travel by email.
+    expect(sent.at(-1)?.text).not.toContain("paypal.example.com");
   });
 
   it("emails staff about applications and partners about approval and payouts", async () => {

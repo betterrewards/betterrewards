@@ -27,6 +27,7 @@ import {
   partnerApprovedEmail,
   partnerInvitedEmail,
   partnerRejectedEmail,
+  payeeChangedEmail,
   payoutBatchReadyEmail,
   payoutFailedEmail,
   payoutMethodNeededEmail,
@@ -75,6 +76,7 @@ export const notificationSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("payout_batch_ready"), batchId: z.string() }),
   z.object({ type: z.literal("payout_paid"), payoutId: z.string() }),
+  z.object({ type: z.literal("payee_changed"), userId: z.string() }),
 ]);
 
 export type Notification = z.infer<typeof notificationSchema>;
@@ -618,6 +620,23 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           programName: row.programName,
           reference: row.payout.reference,
           url: url(`/portal/payouts?program=${row.partner.programId}`),
+        }),
+      );
+      return 1;
+    }
+    case "payee_changed": {
+      const [user] = await deps.db
+        .select({ email: users.email, name: users.name, locale: users.locale })
+        .from(users)
+        .where(eq(users.id, notification.userId));
+      if (!user) return 0;
+      await mailer.send(
+        payeeChangedEmail({
+          to: user.email,
+          name: user.name,
+          businessName: brand.name,
+          url: url("/portal/account"),
+          locale: asLocale(user.locale) ?? (await instanceLocale(deps.db)),
         }),
       );
       return 1;

@@ -36,7 +36,7 @@ is not in this repository; see [Tenancy](#tenancy) for where the line is.
 ## Processes and dependency
 
 One Docker image serves every process: the TanStack Start app, the pg-boss worker, and the
-`migrate` and `create-owner` commands. Postgres is the only datastore and
+`migrate`, `create-owner` and `reset-two-step` commands. Postgres is the only datastore and
 queue dependency; queue state lives in the `pgboss` schema and migration state in
 `drizzle.__drizzle_migrations`. Email and billing/payout providers are optional integrations.
 

@@ -386,6 +386,13 @@
       "when": 1799454522061,
       "tag": "0054_money_64_bit_and_tenant_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1799540922061,
+      "tag": "0055_two_step_and_payee_changes",
+      "breakpoints": true
     }
   ]
 }

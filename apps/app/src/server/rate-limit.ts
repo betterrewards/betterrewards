@@ -26,6 +26,10 @@ export const RATE_LIMITS = {
   adminApi: { name: "admin-api", limit: 600, windowSeconds: 60 },
   /** Per client IP, failed Admin API sign-ins: turns away a client trying tokens. */
   adminApiAuth: { name: "admin-api-auth", limit: 120, windowSeconds: 60 },
+  /** Per account: tries at a code from the app, a recovery code or one sent by email. */
+  confirmCode: { name: "confirm-code", limit: 5, windowSeconds: 600 },
+  /** Per account: codes sent by email. */
+  confirmEmail: { name: "confirm-email", limit: 5, windowSeconds: 3600 },
   /** Per recipient (hashed address): stops anyone flooding an inbox with sign-in links. */
   magicLinkEmail: { name: "magic-link-email", limit: 5, windowSeconds: 3600 },
 } satisfies Record<string, RateLimitRule>;

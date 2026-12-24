@@ -1,29 +1,14 @@
 import { Check, Copy, Download, ImageDown, Mail, Share2 } from "lucide-react";
-import qrcode from "qrcode-generator";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslations } from "use-intl";
 import { Card, CopyField, Field, useHydrated } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { buildPartnerLink } from "~/lib/links";
+import { qrModules, qrPath } from "~/lib/qr";
 
 // The link stamping itself lives in lib/links, shared with program-material links.
 export { buildPartnerLink } from "~/lib/links";
-
-/** The QR modules of `value` (dark cells), with a 2-module quiet zone. */
-function qrModules(value: string) {
-  const qr = qrcode(0, "M");
-  qr.addData(value);
-  qr.make();
-  const count = qr.getModuleCount();
-  const dark: [number, number][] = [];
-  for (let row = 0; row < count; row++) {
-    for (let col = 0; col < count; col++) {
-      if (qr.isDark(row, col)) dark.push([col + 2, row + 2]);
-    }
-  }
-  return { dark, size: count + 4 };
-}
 
 function downloadCanvas(canvas: HTMLCanvasElement, name: string) {
   canvas.toBlob((blob) => {
@@ -309,19 +294,7 @@ function QrCode({
   label: string;
   downloadLabel: string;
 }) {
-  const { path, size } = useMemo(() => {
-    const qr = qrcode(0, "M");
-    qr.addData(value);
-    qr.make();
-    const count = qr.getModuleCount();
-    let d = "";
-    for (let row = 0; row < count; row++) {
-      for (let col = 0; col < count; col++) {
-        if (qr.isDark(row, col)) d += `M${col + 2} ${row + 2}h1v1h-1z`;
-      }
-    }
-    return { path: d, size: count + 4 };
-  }, [value]);
+  const { path, size } = useMemo(() => qrPath(value), [value]);
 
   function downloadSvg() {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="512" height="512"><rect width="100%" height="100%" fill="#ffffff"/><path d="${path}" fill="#0a0a0b"/></svg>`;

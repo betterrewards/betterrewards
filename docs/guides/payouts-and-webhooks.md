@@ -42,8 +42,10 @@ Always available, whatever else you connect:
    Partners enter
    their payout method (PayPal, Wise, bank transfer, Alipay or other) once in the portal; it is
    stored
-   encrypted with a key derived from `AUTH_SECRET` (changing the secret means partners enter it
-   again) and shown on the partner page. Cells that a spreadsheet would run as formulas are
+   encrypted with a key derived from `AUTH_SECRET` (keep the old one as `PREVIOUS_AUTH_SECRET` when
+   you change it, or partners enter it again). The partner page shows bank account numbers masked;
+   the CSV has them in full, and each download is in the audit log. Partners are emailed when their
+   payout method changes. Cells that a spreadsheet would run as formulas are
    prefixed with `'`.
 2. Pay each partner in your bank, PayPal, Wise or anything else. For partners who chose PayPal,
    **PayPal file (USD)** (one per currency) downloads PayPal's bulk payout format: no header row,
@@ -81,7 +83,10 @@ method is offered and you pay by hand.
 
 1. Create the batch as usual (or let the payout day prepare it).
 2. The owner clicks **Pay via PayPal** or **Pay via Wise**. A confirmation shows Sandbox or Live,
-   the number of payouts and the total per currency.
+   the number of payouts and the total per currency. It lists partners whose payout method is new
+   since they were last paid (the page marks them too): check with them in another way than email,
+   then confirm. A method that changes after you looked is asked about again. If you signed in a
+   while ago, a code is asked for first ([Security](../../SECURITY.md#authentication-and-authorization)).
 3. Each payout is locked and moves to **Submitted** with a deterministic idempotency key, so a
    double click or a retry never pays twice. Network errors keep it Submitted for reconciliation.
 4. When PayPal or Wise confirms, through the webhook or the payout sync (`PAYOUT_SYNC_CRON`, every 6 hours

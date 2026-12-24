@@ -137,7 +137,10 @@ function PayoutsPage() {
     mode: "sandbox" | "live";
     count: number;
     totals: { currency: string; amount: number }[];
+    /** Payouts to an account that is new since the partner was last paid. */
+    changed: { payoutId: string; partnerName: string; details: string | null; changedAt: Date }[];
   } | null>(null);
+  const [changesChecked, setChangesChecked] = useState(false);
 
   const enabledProviders = perPayoutProvider((provider) => providers[provider].enabled);
   const enabledChannelLabels = API_PAYOUT_PROVIDERS.filter(
@@ -308,6 +311,13 @@ function PayoutsPage() {
                               {t("riskHintLabel")}
                             </Link>
                           ) : null}
+                          {"payeeChangedAt" in row && row.payeeChangedAt ? (
+                            <div className="text-xs font-medium text-warning-foreground">
+                              {t("payeeChangedLabel", {
+                                date: formatDate(row.payeeChangedAt, locale, timeZone),
+                              })}
+                            </div>
+                          ) : null}
                         </TableCell>
                         <TableCell>{row.programName}</TableCell>
                         <TableCell className="text-right">
@@ -435,15 +445,28 @@ function PayoutsPage() {
                                   size="sm"
                                   variant="outline"
                                   loading={pending}
-                                  onClick={() =>
+                                  onClick={() => {
+                                    setChangesChecked(false);
                                     setConfirmSend({
                                       batchId: batch.id,
                                       provider,
                                       mode,
                                       count: items.length,
                                       totals: summarizeTotals(items),
-                                    })
-                                  }
+                                      changed: items.flatMap((item) =>
+                                        item.payeeChangedAt
+                                          ? [
+                                              {
+                                                payoutId: item.id,
+                                                partnerName: item.partnerName,
+                                                details: item.payoutDetails,
+                                                changedAt: item.payeeChangedAt,
+                                              },
+                                            ]
+                                          : [],
+                                      ),
+                                    });
+                                  }}
                                 >
                                   <Send className="mr-1.5 size-3.5" aria-hidden />
                                   {t("payViaProvider", { provider: label, count: items.length })}
@@ -528,6 +551,13 @@ function PayoutsPage() {
                                 >
                                   {t("riskHintLabel")}
                                 </Link>
+                              ) : null}
+                              {payout.payeeChangedAt && payout.status === "pending" ? (
+                                <div className="text-xs font-medium text-warning-foreground">
+                                  {t("payeeChangedLabel", {
+                                    date: formatDate(payout.payeeChangedAt, locale, timeZone),
+                                  })}
+                                </div>
                               ) : null}
                               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                                 <span className="text-muted-foreground">
@@ -720,6 +750,32 @@ function PayoutsPage() {
               </div>
             </div>
           ) : null}
+          {confirmSend && confirmSend.changed.length > 0 ? (
+            <div className="grid gap-2 rounded-lg border border-warning-foreground/40 p-3 text-sm">
+              <div className="font-medium text-warning-foreground">{t("confirmChangedTitle")}</div>
+              <p className="text-muted-foreground">{t("confirmChangedDesc")}</p>
+              <ul className="grid gap-1">
+                {confirmSend.changed.map((change) => (
+                  <li key={change.payoutId}>
+                    <span className="font-medium">{change.partnerName}</span>{" "}
+                    <span className="text-muted-foreground">
+                      {[change.details, formatDate(change.changedAt, locale, timeZone)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={changesChecked}
+                  onChange={(event) => setChangesChecked(event.target.checked)}
+                />
+                {t("confirmChangedCheck")}
+              </label>
+            </div>
+          ) : null}
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmSend(null)}>
               {tc("cancel")}
@@ -727,7 +783,7 @@ function PayoutsPage() {
             <Button
               variant={confirmSend?.mode === "live" ? "destructive" : "default"}
               loading={pending}
-              disabled={!confirmSend}
+              disabled={!confirmSend || (confirmSend.changed.length > 0 && !changesChecked)}
               onClick={() => {
                 if (!confirmSend) return;
                 const target = confirmSend;
@@ -735,7 +791,14 @@ function PayoutsPage() {
                 void run(
                   () =>
                     executeBatchPayoutsFn({
-                      data: { batchId: target.batchId, provider: target.provider },
+                      data: {
+                        batchId: target.batchId,
+                        provider: target.provider,
+                        confirmedChanges: target.changed.map(({ payoutId, changedAt }) => ({
+                          payoutId,
+                          changedAt,
+                        })),
+                      },
                     }),
                   t("apiPayoutsSubmittedToast"),
                 );

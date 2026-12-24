@@ -21,6 +21,7 @@ import {
   type QueueName,
   withBoss,
 } from "@betterrewards/app/queue";
+import { resetSecondFactor } from "@betterrewards/app/second-factor";
 import { DEFAULT_TENANT, tenantIdSchema } from "@betterrewards/app/tenant";
 import type { PgBoss } from "pg-boss";
 import { parseWorkerEnv, workerMailer, type WorkerEnv } from "./env";
@@ -30,6 +31,8 @@ import { parseWorkerEnv, workerMailer, type WorkerEnv } from "./env";
 //                                                               for a shared database, let
 //                                                               APP_DATABASE_ROLE use it
 //   node worker/index.mjs create-owner <email> [--replace]      set the instance owner, then exit
+//   node worker/index.mjs reset-two-step <email>                turn off someone's two-step
+//                                                               verification, then exit
 //   node worker/index.mjs tick                                  run one scheduled tick, then exit
 //   node worker/index.mjs                                       run background jobs
 // The build copies the SQL migrations next to the bundle (dist/migrations).
@@ -74,6 +77,19 @@ async function setOwner(target: DatabaseTarget, args: string[]): Promise<void> {
     const demoted = result.demoted.length ? ` (now admin: ${result.demoted.join(", ")})` : "";
     console.info(`[create-owner] ${result.email} is the owner (${result.outcome})${demoted}`);
     console.info("[create-owner] sign in with this email at APP_URL");
+  } finally {
+    await closeDatabase(db);
+  }
+}
+
+/** For someone who lost their authenticator app and recovery codes; they sign in by email again. */
+async function resetTwoStep(target: DatabaseTarget, args: string[]): Promise<void> {
+  const [email] = args;
+  if (!email) throw new UsageError("Usage: reset-two-step <email>");
+  const db = createDatabase(target, { max: 1 });
+  try {
+    const result = await resetSecondFactor(db, email);
+    console.info(`[reset-two-step] two-step verification is off for ${result.email}`);
   } finally {
     await closeDatabase(db);
   }
@@ -203,13 +219,14 @@ async function work(env: WorkerEnv): Promise<void> {
 
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
-  if (command === "migrate" || command === "create-owner") {
+  if (command === "migrate" || command === "create-owner" || command === "reset-two-step") {
     const url = process.env.DATABASE_URL;
     if (!url) throw new UsageError("DATABASE_URL is required");
     if (command === "migrate") await migrate(url, process.env.APP_DATABASE_ROLE);
     else {
       const tenant = tenantIdSchema.parse(process.env.TENANT_ID);
-      await setOwner({ DATABASE_URL: url, TENANT_ID: tenant }, args);
+      const target = { DATABASE_URL: url, TENANT_ID: tenant };
+      await (command === "create-owner" ? setOwner : resetTwoStep)(target, args);
     }
     return;
   }
@@ -218,7 +235,9 @@ async function main(): Promise<void> {
     return;
   }
   if (command) {
-    throw new UsageError(`Unknown command "${command}" (expected migrate, create-owner or tick)`);
+    throw new UsageError(
+      `Unknown command "${command}" (expected migrate, create-owner, reset-two-step or tick)`,
+    );
   }
   await work(parseWorkerEnv(process.env));
 }

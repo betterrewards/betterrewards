@@ -58,6 +58,7 @@ describe("the Admin API for a partner console", () => {
   let token = "";
   let readToken = "";
   let people = 0;
+  const queued: { name: string; data: unknown }[] = [];
 
   const READ: ApiScope = "read:partners";
   const WRITE: ApiScope = "write:partner-accounts";
@@ -73,7 +74,7 @@ describe("the Admin API for a partner console", () => {
         EMAIL_FROM: "Rewards <rewards@example.com>",
       }),
       db,
-      jobs: { send: async () => null },
+      jobs: { send: async (name, data) => (queued.push({ name, data }), null) },
     };
     await seedUser(db);
     await db.update(settings).set({ payoutDay: 15, payoutMinimums: { usd: 5000 } });
@@ -341,6 +342,20 @@ describe("the Admin API for a partner console", () => {
       .from(auditEvents)
       .where(eq(auditEvents.subjectId, account?.id ?? ""));
     expect(event?.data).toMatchObject({ method: "bank_transfer", apiToken: expect.any(String) });
+
+    // The partner hears of it: whoever holds the token may not have asked them.
+    const told = { name: "notification", data: { type: "payee_changed", userId: account?.id } };
+    expect(queued).toContainEqual(told);
+    queued.length = 0;
+    await call(partnerId, WRITE, api.savePartnerPayee, { method: "PUT", body: bank });
+    expect(queued).not.toContainEqual(told);
+
+    // An address is a payout account too: shown so it can be recognized, not copied.
+    const paypal = await call(partnerId, WRITE, api.savePartnerPayee, {
+      method: "PUT",
+      body: { method: "paypal", details: "robin.money@example.com" },
+    });
+    expect((await body(paypal, payeeSchema)).payee?.summary).toBe("r••@example.com");
 
     const wrong = await call(partnerId, WRITE, api.savePartnerPayee, {
       method: "PUT",
