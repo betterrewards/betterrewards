@@ -75,8 +75,9 @@ export const getPortal = createServerFn({ method: "GET" })
     const membership = memberships.find((row) => row.program.id === data.program) ?? memberships[0];
     if (!membership) throw new HttpError(404, "No partner profile for this account");
     const { program } = membership;
-    // A partner never learns their group exists: the id is not sent to the portal either.
-    const { groupId: _groupId, ...partner } = membership.partner;
+    // A partner never learns their group exists, nor their number (it tells how many partners
+    // there are): neither is sent to the portal.
+    const { groupId: _groupId, number: _number, ...partner } = membership.partner;
     const effective = (await effectiveTerms(ctx.db, [partner.id])).get(partner.id);
     const now = new Date();
     // A partner not yet approved (or turned down) sees the program and their checklist only.

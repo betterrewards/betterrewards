@@ -32,7 +32,6 @@ import type { RevenueCatEnv } from "../../src/server/billing/providers/revenueca
 import { ingestRevenueCatWebhook } from "../../src/server/billing/providers/revenuecat/process";
 import type { Database } from "../../src/server/db/index";
 import type { JobSender } from "../../src/server/queue";
-import { installCheckClickId } from "../../src/server/services/install";
 import { approveDue } from "../../src/server/services/ledger";
 import { ownerOf } from "../helpers/test-db";
 import { createStripeGateway } from "../../src/server/billing/providers/stripe/gateway";
@@ -268,8 +267,9 @@ async function insertRecordedRows(
     columns.map((name) => sql.identifier(name)),
     sql`, `,
   );
+  // Recorded values as they were, a partner's own number included.
   await tx.execute(
-    sql`insert into ${sql.identifier(table)} (${list}) select ${list} from json_populate_recordset(null::${sql.identifier(table)}, ${JSON.stringify(records)}::json)`,
+    sql`insert into ${sql.identifier(table)} (${list}) overriding system value select ${list} from json_populate_recordset(null::${sql.identifier(table)}, ${JSON.stringify(records)}::json)`,
   );
 }
 
@@ -740,7 +740,7 @@ export async function replay(
             db,
             gateway,
             now: () => now,
-            installCheckClickId: installCheckClickId(REPLAY_AUTH_SECRET),
+            env: { AUTH_SECRET: REPLAY_AUTH_SECRET },
           },
           id,
         );

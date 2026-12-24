@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -116,7 +117,13 @@ describe("canonical pipeline extensions for web providers", () => {
   });
 
   async function apply(event: CanonicalBillingEvent) {
-    return recordAndApplyCanonicalEvent({ db, jobs, authSecret: AUTH_SECRET, event, now: NOW });
+    return recordAndApplyCanonicalEvent({
+      db,
+      jobs,
+      env: { AUTH_SECRET: AUTH_SECRET },
+      event,
+      now: NOW,
+    });
   }
 
   async function scenario(programOverrides: Parameters<typeof createProgramForTest>[1] = {}) {
@@ -135,12 +142,15 @@ describe("canonical pipeline extensions for web providers", () => {
       .select()
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
-    const clickId = await recordClick(db, {
-      code: (await findActiveCode(db, code?.code ?? ""))!,
-      source: "snippet",
-      landingUrl: `https://saas.example.com/?via=${code?.code ?? ""}`,
-      userAgent: "Mozilla/5.0",
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: (await findActiveCode(db, code?.code ?? ""))!,
+        source: "snippet",
+        landingUrl: `https://saas.example.com/?via=${code?.code ?? ""}`,
+        userAgent: "Mozilla/5.0",
+      },
+    );
     const suffix = `canon_${n}`;
     return {
       partnerId,

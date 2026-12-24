@@ -15,7 +15,8 @@ function deriveKey(secret: string, purpose: string): Buffer {
   return Buffer.from(hkdfSync("sha256", secret, HKDF_SALT, purpose, 32));
 }
 
-function secretCandidates(secrets: SecretList): string[] {
+/** The secrets to try, the current one first. */
+export function secretCandidates(secrets: SecretList): string[] {
   const list = typeof secrets === "string" ? [secrets] : secrets;
   return list.filter((value): value is string => typeof value === "string" && value.length > 0);
 }
@@ -81,6 +82,24 @@ export function unsealSecret(
     }
   }
   return null;
+}
+
+const BLOCK = "aes-256-ecb";
+
+/**
+ * Enciphers one 16-byte block with a key of its own purpose: the result looks random, is as long
+ * as the input and always the same for it. Only for blocks that never repeat and carry their own
+ * check ({@link openBlock} cannot tell a forged block from a real one).
+ */
+export function sealBlock(secret: string, purpose: string, block: Uint8Array): Buffer {
+  const cipher = createCipheriv(BLOCK, deriveKey(secret, purpose), null).setAutoPadding(false);
+  return Buffer.concat([cipher.update(block), cipher.final()]);
+}
+
+/** What `sealBlock` was given, if `secret` sealed the block; noise otherwise. */
+export function openBlock(secret: string, purpose: string, sealed: Uint8Array): Buffer {
+  const decipher = createDecipheriv(BLOCK, deriveKey(secret, purpose), null).setAutoPadding(false);
+  return Buffer.concat([decipher.update(sealed), decipher.final()]);
 }
 
 /** Constant-time string comparison that also avoids leaking string length via timing. */

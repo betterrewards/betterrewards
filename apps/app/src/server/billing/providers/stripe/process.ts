@@ -16,9 +16,10 @@ import {
   voidReversals,
 } from "../../ledger";
 import type { Database, Transaction as Tx } from "../../../db/index";
-import { billingEvents, clicks, promotionCodes, referrals } from "../../../db/schema/index";
-import { recordAttributionCheck } from "../../../services/install";
+import { billingEvents, promotionCodes, referrals } from "../../../db/schema/index";
+import { installCheckClickId, recordAttributionCheck } from "../../../services/install";
 import { loadPartnerTerms } from "../../../services/terms";
+import { type ClickSecretsEnv, findClick } from "../../../tracking/click-ids";
 import type { StripeGateway } from "./gateway";
 import { promotionCodeIdsFromDiscounts } from "./gateway";
 import {
@@ -39,8 +40,8 @@ export type ProcessDeps = {
   /** Null when STRIPE_API_KEY is not configured; events needing API reads then fail and retry. */
   gateway: StripeGateway | null;
   now: () => Date;
-  /** The install check's test click id: a payment carrying it proves checkout passes clicks. */
-  installCheckClickId?: string | null;
+  /** Opens click ids, and names the install check's: a payment with it proves checkout passes clicks. */
+  env: ClickSecretsEnv;
 };
 
 type Outcome = LedgerOutcome;
@@ -170,7 +171,7 @@ async function resolveReferral(
     customerKey: string;
     signals: () => Promise<Signals>;
     occurredAt: Date;
-    installCheckClickId?: string | null;
+    env: ClickSecretsEnv;
   },
 ): Promise<{ referral: ReferralRow | null; decision: string }> {
   const [existing] = await tx
@@ -182,7 +183,7 @@ async function resolveReferral(
 
   const signals = await input.signals();
   // The owner's own test purchase: proves the integration, credits nobody.
-  if (input.installCheckClickId && signals.clickId === input.installCheckClickId) {
+  if (signals.clickId && signals.clickId === installCheckClickId(input.env.AUTH_SECRET)) {
     await recordAttributionCheck(tx, input.occurredAt);
     return { referral: null, decision: "install_check" };
   }
@@ -197,16 +198,13 @@ async function resolveReferral(
           ),
         )
     : [];
-  const [click] = signals.clickId
-    ? await tx
-        .select({ clickId: clicks.id, partnerId: clicks.partnerId, createdAt: clicks.createdAt })
-        .from(clicks)
-        .where(eq(clicks.id, signals.clickId))
-    : [];
+  const click = signals.clickId
+    ? await findClick({ db: tx, env: input.env }, signals.clickId)
+    : null;
 
   const next = await decideNewReferral(tx, {
     provider: "stripe",
-    click: click ?? null,
+    click,
     promotionCodePartnerId: promo?.partnerId ?? null,
     customerEmail: signals.customerEmail,
     occurredAt: input.occurredAt,
@@ -308,7 +306,7 @@ async function handleCheckout(
       customerKey,
       signals,
       occurredAt,
-      installCheckClickId: deps.installCheckClickId,
+      env: deps.env,
     });
     if (!referral) return { result: "unattributed", reason: decision };
     if (!isPaidOneTime || !lineItems || !paymentIntentId || !session.currency) {
@@ -373,7 +371,7 @@ async function handleInvoicePaid(
       customerKey: customerId,
       signals,
       occurredAt,
-      installCheckClickId: deps.installCheckClickId,
+      env: deps.env,
     });
     if (!referral) return { result: "unattributed", reason: decision };
     const earning = await recordEarning(deps, tx, {
@@ -442,7 +440,7 @@ async function handlePaymentIntentSucceeded(
       customerKey,
       signals,
       occurredAt,
-      installCheckClickId: deps.installCheckClickId,
+      env: deps.env,
     });
     if (!referral) return { result: "unattributed", reason: decision };
     const earning = await recordEarning(deps, tx, {

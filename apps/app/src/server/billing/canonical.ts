@@ -1,11 +1,12 @@
 import type { BillingProvider } from "../../lib/provider-ids";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database, Transaction as Tx } from "../db/index";
-import { billingEvents, clicks, referrals } from "../db/schema/index";
+import { billingEvents, referrals } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
 import { recordAudit } from "../services/audit";
 import { deliverWebhooksSoon } from "../services/change-events";
 import { installCheckClickId, recordAttributionCheck } from "../services/install";
+import { type ClickSecretsEnv, findClick } from "../tracking/click-ids";
 import { loadPartnerTerms, storeProductEligible } from "../services/terms";
 import {
   applyReversal,
@@ -268,7 +269,7 @@ type ReferralInput = {
   attribution?: CanonicalAttributionSignal;
   occurredAt: Date;
   purchasedAt?: Date;
-  installCheckId: string | null;
+  env: ClickSecretsEnv;
 };
 
 /** Store keys rotate (plan changes, linked tokens), so a store referral starts its own lineage. */
@@ -293,12 +294,7 @@ async function resolveOrCreateReferral(
   const clickId = input.attribution?.clickId ?? null;
   const promoPartnerId = input.attribution?.promotionCodePartnerId ?? null;
   const customerEmail = input.attribution?.customerEmail;
-  const [click] = clickId
-    ? await tx
-        .select({ clickId: clicks.id, partnerId: clicks.partnerId, createdAt: clicks.createdAt })
-        .from(clicks)
-        .where(eq(clicks.id, clickId))
-    : [];
+  const click = clickId ? await findClick({ db: tx, env: input.env }, clickId) : null;
   // A user id bound to a click after the purchase cannot claim it: a code entered once
   // subscribed must not take over the subscription's renewals.
   const boundAt = input.attribution?.boundAt ?? null;
@@ -405,7 +401,7 @@ async function resolveOrCreateReferral(
     }
   }
 
-  if (clickId && input.installCheckId && clickId === input.installCheckId) {
+  if (clickId && clickId === installCheckClickId(input.env.AUTH_SECRET)) {
     await recordAttributionCheck(tx, input.occurredAt);
     return { referral: null, decision: "install_check" };
   }
@@ -434,7 +430,7 @@ async function resolveOrCreateReferral(
 export async function applyCanonicalBillingEvent(input: {
   db: Database;
   jobs: JobSender;
-  authSecret: string;
+  env: ClickSecretsEnv;
   event: CanonicalBillingEvent;
   now: Date;
 }): Promise<CanonicalOutcome> {
@@ -609,7 +605,7 @@ export async function applyCanonicalBillingEvent(input: {
       attribution: event.attribution,
       occurredAt: event.occurredAt,
       purchasedAt: event.purchasedAt,
-      installCheckId: installCheckClickId(input.authSecret),
+      env: input.env,
     });
     if (!referral) return { result: "unattributed", reason: decision };
 
@@ -748,7 +744,7 @@ export async function applyCanonicalBillingEvent(input: {
 export async function recordAndApplyCanonicalEvent(input: {
   db: Database;
   jobs: JobSender;
-  authSecret: string;
+  env: ClickSecretsEnv;
   event: CanonicalBillingEvent;
   now: Date;
 }): Promise<{ duplicate: boolean; outcome: CanonicalOutcome }> {

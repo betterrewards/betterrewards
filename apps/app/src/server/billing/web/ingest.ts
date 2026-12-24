@@ -89,7 +89,7 @@ export async function ingestWebBillingWebhook(input: {
       const result = await recordAndApplyCanonicalEvent({
         db: input.db,
         jobs: input.jobs,
-        authSecret: input.env.AUTH_SECRET,
+        env: input.env,
         event,
         now,
       });

@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { listBillingEvents } from "~/server/billing/events";
@@ -90,12 +91,15 @@ describe("RevenueCat billing end-to-end", () => {
     });
     const activeCode = await findActiveCode(db, code);
     expect(activeCode).not.toBeNull();
-    const clickId = await recordClick(db, {
-      code: activeCode!,
-      source: "snippet",
-      landingUrl: `https://murmur.app/?via=${code}`,
-      userAgent: "Murmur/1.0 iOS",
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: activeCode!,
+        source: "snippet",
+        landingUrl: `https://murmur.app/?via=${code}`,
+        userAgent: "Murmur/1.0 iOS",
+      },
+    );
     return { partnerId, clickId };
   }
 
@@ -895,13 +899,16 @@ describe("RevenueCat billing end-to-end", () => {
       email: "fprefund@example.com",
     });
     const fpCode = await findActiveCode(db, "fprefund");
-    const fpClickId = await recordClick(db, {
-      code: fpCode!,
-      source: "snippet",
-      landingUrl: "https://murmur.app/?via=fprefund",
-      userAgent: "Murmur/1.0",
-      occurredAt: NOW,
-    });
+    const fpClickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: fpCode!,
+        source: "snippet",
+        landingUrl: "https://murmur.app/?via=fprefund",
+        userAgent: "Murmur/1.0",
+        occurredAt: NOW,
+      },
+    );
     expect(fpPartnerId).toBeTruthy();
 
     const sendFp = async (event: Record<string, unknown>) => {
@@ -990,7 +997,7 @@ describe("RevenueCat billing end-to-end", () => {
       platform: "android",
       externalAccountId: "owner-test-device",
       clickId: testClick,
-      installCheckClickId: testClick,
+      env: { AUTH_SECRET },
       now: NOW,
     });
 

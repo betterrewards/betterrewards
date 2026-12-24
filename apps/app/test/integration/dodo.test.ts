@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { billingConnector } from "~/server/billing/connectors";
@@ -156,13 +157,16 @@ describe("Dodo Payments billing end-to-end", () => {
     const code = codeRow?.code ?? "";
     const active = await findActiveCode(db, code);
     if (!active) throw new Error("partner has no active referral code");
-    const clickId = await recordClick(db, {
-      code: active,
-      source: "snippet",
-      landingUrl: `https://saas.example.com/?via=${code}`,
-      userAgent: "Mozilla/5.0",
-      occurredAt: options.clickAt ?? new Date(DODO_BASE.getTime() - 3_600_000),
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: active,
+        source: "snippet",
+        landingUrl: `https://saas.example.com/?via=${code}`,
+        userAgent: "Mozilla/5.0",
+        occurredAt: options.clickAt ?? new Date(DODO_BASE.getTime() - 3_600_000),
+      },
+    );
     return { partnerId, code, clickId, email };
   }
 

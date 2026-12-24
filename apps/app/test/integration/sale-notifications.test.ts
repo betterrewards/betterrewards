@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -142,7 +143,13 @@ describe("sale notifications", () => {
   });
 
   async function apply(event: CanonicalBillingEvent) {
-    return recordAndApplyCanonicalEvent({ db, jobs, authSecret: AUTH_SECRET, event, now: NOW });
+    return recordAndApplyCanonicalEvent({
+      db,
+      jobs,
+      env: { AUTH_SECRET: AUTH_SECRET },
+      event,
+      now: NOW,
+    });
   }
 
   async function scenario(
@@ -166,12 +173,15 @@ describe("sale notifications", () => {
       .select()
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
-    const clickId = await recordClick(db, {
-      code: (await findActiveCode(db, code?.code ?? ""))!,
-      source: "snippet",
-      landingUrl: `https://saas.example.com/?via=${code?.code ?? ""}`,
-      userAgent: "Mozilla/5.0",
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: (await findActiveCode(db, code?.code ?? ""))!,
+        source: "snippet",
+        landingUrl: `https://saas.example.com/?via=${code?.code ?? ""}`,
+        userAgent: "Mozilla/5.0",
+      },
+    );
     return {
       partnerId,
       programId,

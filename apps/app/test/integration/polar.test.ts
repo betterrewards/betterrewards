@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { createHmac } from "node:crypto";
 import { CLICK_METADATA_KEY } from "@betterrewards/core";
 import {
@@ -165,12 +166,15 @@ async function addPartner(programId: string, name: string, email: string) {
     .where(eq(referralCodes.partnerId, partnerId));
   const activeCode = await findActiveCode(db, code?.code ?? "");
   if (!activeCode) throw new Error("partner has no active referral code");
-  const clickId = await recordClick(db, {
-    code: activeCode,
-    source: "snippet",
-    landingUrl: `https://saas.example.com/?via=${code?.code ?? ""}`,
-    userAgent: "Mozilla/5.0",
-  });
+  const clickId = await recordClick(
+    { db, env: CLICK_ENV },
+    {
+      code: activeCode,
+      source: "snippet",
+      landingUrl: `https://saas.example.com/?via=${code?.code ?? ""}`,
+      userAgent: "Mozilla/5.0",
+    },
+  );
   return { partnerId, code: code?.code ?? "", clickId };
 }
 

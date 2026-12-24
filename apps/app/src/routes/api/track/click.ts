@@ -69,7 +69,7 @@ export const Route = createFileRoute("/api/track/click")({
               platform: parsed.data.platform ?? "web",
               externalAccountId: parsed.data.userId,
               clickId: testClickId,
-              installCheckClickId: testClickId,
+              env: ctx.env,
               now: new Date(),
             });
           }
@@ -81,7 +81,7 @@ export const Route = createFileRoute("/api/track/click")({
         const code = await findActiveCode(ctx.db, parsed.data.code);
         if (!code) return errorResponse(404, "unknown_code", "Unknown code", { headers: cors });
 
-        const clickId = await recordClick(ctx.db, {
+        const clickId = await recordClick(ctx, {
           code,
           source: "snippet",
           landingUrl: parsed.data.url,
@@ -93,7 +93,7 @@ export const Route = createFileRoute("/api/track/click")({
               platform: parsed.data.platform ?? "web",
               externalAccountId: parsed.data.userId,
               clickId,
-              installCheckClickId: installCheckClickId(ctx.env.AUTH_SECRET),
+              env: ctx.env,
               now: new Date(),
             })
           : null;

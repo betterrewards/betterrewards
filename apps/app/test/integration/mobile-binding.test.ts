@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -63,13 +64,16 @@ describe("binding an app account to a click", () => {
   async function linkClick(code: string, occurredAt: Date): Promise<string> {
     const active = await findActiveCode(db, code);
     expect(active).not.toBeNull();
-    return recordClick(db, {
-      code: active!,
-      source: "short_link",
-      landingUrl: `https://go.example.com/${code}`,
-      userAgent: "App/1.0 Android",
-      occurredAt,
-    });
+    return recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: active!,
+        source: "short_link",
+        landingUrl: `https://go.example.com/${code}`,
+        userAgent: "App/1.0 Android",
+        occurredAt,
+      },
+    );
   }
 
   async function enteredCode(code: string, occurredAt: Date): Promise<string> {
@@ -83,6 +87,7 @@ describe("binding an app account to a click", () => {
 
   const bind = (clickId: string, now = NOW) =>
     bindMobileAttributionToken(db, {
+      env: CLICK_ENV,
       platform: "android",
       externalAccountId: ACCOUNT,
       clickId,
@@ -146,6 +151,7 @@ describe("binding an app account to a click", () => {
     const click = await linkClick("ada", new Date(NOW.getTime() - HOUR));
     const userUuid = "7F4E3D2C-1B0A-4F9E-8D7C-6B5A4F3E2D1C";
     await bindMobileAttributionToken(db, {
+      env: CLICK_ENV,
       platform: "android",
       externalAccountId: userUuid,
       clickId: click,
@@ -165,7 +171,13 @@ describe("binding an app account to a click", () => {
     const later = await linkClick("ken", new Date(NOW.getTime() - DAY));
     const userUuid = "8A5F4E3D-2C1B-4A0F-9E8D-7C6B5A4F3E2D";
     const bindOn = (platform: "ios" | "android", clickId: string) =>
-      bindMobileAttributionToken(db, { platform, externalAccountId: userUuid, clickId, now: NOW });
+      bindMobileAttributionToken(db, {
+        env: CLICK_ENV,
+        platform,
+        externalAccountId: userUuid,
+        clickId,
+        now: NOW,
+      });
 
     // First click on the iPhone holds; a later link opened on Android does not take over.
     expect(await bindOn("ios", first)).toEqual({ ok: true, bound: true });
@@ -186,12 +198,14 @@ describe("binding an app account to a click", () => {
       const [first, second] = round % 2 === 0 ? [older, newer] : [newer, older];
       await Promise.all([
         bindMobileAttributionToken(db, {
+          env: CLICK_ENV,
           platform: "ios",
           externalAccountId: ACCOUNT,
           clickId: first,
           now: NOW,
         }),
         bindMobileAttributionToken(db, {
+          env: CLICK_ENV,
           platform: "android",
           externalAccountId: ACCOUNT,
           clickId: second,
@@ -207,6 +221,7 @@ describe("binding an app account to a click", () => {
     const newer = await linkClick("grace", new Date(NOW.getTime() - HOUR));
     await bind(newer);
     const attributed = await verifyAndBindConversionAttribution(db, {
+      env: CLICK_ENV,
       platform: "ios",
       verifiedExternalAccountId: ACCOUNT,
       claimedExternalAccountId: ACCOUNT,
@@ -223,7 +238,7 @@ describe("binding an app account to a click", () => {
       platform: "web",
       externalAccountId: input.account ?? ACCOUNT,
       clickId,
-      installCheckClickId: installCheckClickId("test-secret"),
+      env: CLICK_ENV,
       now: NOW,
       signup: input.signup,
     });
@@ -294,7 +309,7 @@ describe("binding an app account to a click", () => {
   });
 
   it("counts no one for the install check", async () => {
-    expect(await identify(installCheckClickId("test-secret"), { signup: true })).toEqual({
+    expect(await identify(installCheckClickId(CLICK_ENV.AUTH_SECRET), { signup: true })).toEqual({
       ok: true,
       bound: true,
     });

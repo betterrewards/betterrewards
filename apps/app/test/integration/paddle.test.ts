@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import type { ProgramInput } from "~/server/services/programs";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -228,13 +229,16 @@ describe("Paddle billing end-to-end", () => {
     if (!codeRow) throw new Error("partner has no referral code");
     const active = await findActiveCode(db, codeRow.code, options.clickAt ?? NOW);
     if (!active) throw new Error("referral code is not active");
-    const clickId = await recordClick(db, {
-      code: active,
-      source: "snippet",
-      landingUrl: `https://saas.example.com/?via=${codeRow.code}`,
-      userAgent: "Mozilla/5.0",
-      occurredAt: options.clickAt ?? at(NOW, -60_000),
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: active,
+        source: "snippet",
+        landingUrl: `https://saas.example.com/?via=${codeRow.code}`,
+        userAgent: "Mozilla/5.0",
+        occurredAt: options.clickAt ?? at(NOW, -60_000),
+      },
+    );
     return { programId, partnerId, code: codeRow.code, clickId };
   }
 
@@ -799,13 +803,16 @@ describe("Paddle billing end-to-end", () => {
     const clickAt = at(NOW, 6 * DAY);
     const activeB = await findActiveCode(db, codeB?.code ?? "", clickAt);
     if (!activeB) throw new Error("second partner code is not active");
-    const clickB = await recordClick(db, {
-      code: activeB,
-      source: "snippet",
-      landingUrl: "https://saas.example.com/?via=second",
-      userAgent: "Mozilla/5.0",
-      occurredAt: clickAt,
-    });
+    const clickB = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: activeB,
+        source: "snippet",
+        landingUrl: "https://saas.example.com/?via=second",
+        userAgent: "Mozilla/5.0",
+        occurredAt: clickAt,
+      },
+    );
     const newPaymentAt = at(NOW, 7 * DAY);
     await sendOk(
       paymentEvent({

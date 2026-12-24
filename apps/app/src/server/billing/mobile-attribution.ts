@@ -2,8 +2,14 @@ import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { constantTimeEqual } from "../crypto";
 import type { Database, Executor, Transaction } from "../db/index";
 import { lockKey } from "../db/lock";
+import { installCheckClickId } from "../services/install";
 import {
-  clicks,
+  type ClickContext,
+  type ClickSecretsEnv,
+  findClick,
+  type RecordedClick,
+} from "../tracking/click-ids";
+import {
   mobileAttributionTokens,
   partners,
   programs,
@@ -69,13 +75,13 @@ export async function identifyAccount(
     platform: AccountPlatform;
     externalAccountId: string;
     clickId: string;
-    installCheckClickId: string;
+    env: ClickSecretsEnv;
     now: Date;
     /** The app says the user just signed up. */
     signup?: boolean;
   },
 ): Promise<BindResult> {
-  if (constantTimeEqual(input.clickId, input.installCheckClickId)) {
+  if (constantTimeEqual(input.clickId, installCheckClickId(input.env.AUTH_SECRET))) {
     const binding = {
       platform: input.platform,
       externalAccountId: normalizeExternalAccountId(input.platform, input.externalAccountId),
@@ -118,30 +124,23 @@ export type BindResult = { ok: true; bound: boolean } | { ok: false; reason: "un
 
 const DAY_MS = 86_400_000;
 
-type BindingClick = {
-  id: string;
-  partnerId: string;
-  source: "snippet" | "short_link" | "code";
-  createdAt: Date;
+type BindingClick = RecordedClick & {
   attributionModel: "last_click" | "first_click";
   attributionWindowDays: number;
 };
 
-async function bindingClick(db: Executor, clickId: string): Promise<BindingClick | null> {
-  const [row] = await db
+async function bindingClick(ctx: ClickContext, clickId: string): Promise<BindingClick | null> {
+  const click = await findClick(ctx, clickId);
+  if (!click) return null;
+  const [rules] = await ctx.db
     .select({
-      id: clicks.id,
-      partnerId: clicks.partnerId,
-      source: clicks.source,
-      createdAt: clicks.createdAt,
       attributionModel: programs.attributionModel,
       attributionWindowDays: programs.attributionWindowDays,
     })
-    .from(clicks)
-    .innerJoin(partners, eq(partners.id, clicks.partnerId))
+    .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
-    .where(eq(clicks.id, clickId));
-  return row ?? null;
+    .where(eq(partners.id, click.partnerId));
+  return rules ? { ...click, ...rules } : null;
 }
 
 /**
@@ -153,7 +152,7 @@ async function bindingClick(db: Executor, clickId: string): Promise<BindingClick
  *   code, which always replaces a link.
  */
 function keepsBoundClick(current: BindingClick, next: BindingClick, now: Date): boolean {
-  if (current.id === next.id) return false;
+  if (current.clickId === next.clickId) return false;
   if (next.createdAt.getTime() < current.createdAt.getTime()) return true;
   if (next.source === "code" || current.attributionModel !== "first_click") return false;
   return current.createdAt.getTime() + current.attributionWindowDays * DAY_MS > now.getTime();
@@ -192,14 +191,14 @@ async function countReferredUser(
   const [{ users } = { users: 0 }] = await tx
     .select({ users: count() })
     .from(referredUsers)
-    .where(eq(referredUsers.clickId, click.id));
+    .where(eq(referredUsers.clickId, click.clickId));
   if (users >= MAX_USERS_PER_CLICK) return;
   await tx
     .insert(referredUsers)
     .values({
       partnerId: click.partnerId,
       accountKey: key,
-      clickId: click.id,
+      clickId: click.clickId,
       firstSeenAt: sql`clock_timestamp()`,
       signedUpAt: signup ? sql`clock_timestamp()` : null,
     })
@@ -219,11 +218,12 @@ export async function bindMobileAttributionToken(
     platform: AccountPlatform;
     externalAccountId: string;
     clickId: string;
+    env: ClickSecretsEnv;
     now?: Date;
     signup?: boolean;
   },
 ): Promise<BindResult> {
-  const click = await bindingClick(db, input.clickId);
+  const click = await bindingClick({ db, env: input.env }, input.clickId);
   if (!click) return { ok: false, reason: "unknown_click" };
 
   const normalizedId = normalizeExternalAccountId(input.platform, input.externalAccountId);
@@ -231,7 +231,9 @@ export async function bindMobileAttributionToken(
     await lockAccount(tx, normalizedId);
     // The click purchases on either platform resolve to, so the rules hold across platforms.
     const existing = await findAccountBinding(tx, [normalizedId]);
-    const current = existing ? await bindingClick(tx, existing.clickId) : null;
+    const current = existing
+      ? await bindingClick({ db: tx, env: input.env }, existing.clickId)
+      : null;
     if (current && keepsBoundClick(current, click, input.now ?? new Date())) {
       await countReferredUser(tx, current, normalizedId, input.signup ?? false);
       return { ok: true, bound: false };
@@ -244,7 +246,7 @@ export async function bindMobileAttributionToken(
       .values({
         platform: input.platform,
         externalAccountId: normalizedId,
-        clickId: click.id,
+        clickId: click.clickId,
         createdAt: boundAt,
         updatedAt: boundAt,
       })
@@ -254,7 +256,7 @@ export async function bindMobileAttributionToken(
           mobileAttributionTokens.externalAccountId,
           mobileAttributionTokens.tenantId,
         ],
-        set: { clickId: click.id, updatedAt: boundAt },
+        set: { clickId: click.clickId, updatedAt: boundAt },
       });
     await countReferredUser(tx, click, normalizedId, input.signup ?? false);
     return { ok: true, bound: true };
@@ -282,6 +284,7 @@ export async function verifyAndBindConversionAttribution(
     claimedExternalAccountId: string | undefined;
     attributionId: string | undefined;
     purchasedAt: Date;
+    env: ClickSecretsEnv;
   },
 ): Promise<string | null> {
   const verified = input.verifiedExternalAccountId?.trim();
@@ -293,10 +296,7 @@ export async function verifyAndBindConversionAttribution(
   const normClaimed = input.platform === "ios" ? claimed.toLowerCase() : claimed;
   if (!constantTimeEqual(normVerified, normClaimed)) return null;
 
-  const [click] = await db
-    .select({ id: clicks.id, createdAt: clicks.createdAt })
-    .from(clicks)
-    .where(eq(clicks.id, attributionId));
+  const click = await findClick({ db, env: input.env }, attributionId);
   if (!click) return null;
   if (click.createdAt.getTime() > input.purchasedAt.getTime() + 5_000) return null;
 
@@ -310,7 +310,7 @@ export async function verifyAndBindConversionAttribution(
       .values({
         platform: input.platform,
         externalAccountId: normVerified,
-        clickId: click.id,
+        clickId: click.clickId,
         createdAt: sql`clock_timestamp()`,
         updatedAt: sql`clock_timestamp()`,
       })
@@ -322,5 +322,5 @@ export async function verifyAndBindConversionAttribution(
         ],
       });
   });
-  return click.id;
+  return click.clickId;
 }

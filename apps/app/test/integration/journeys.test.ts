@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { createClickId } from "@betterrewards/core";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -40,7 +41,7 @@ import { listEntries, portalOverview } from "~/server/services/queries";
 import { expectedPayoutDate } from "@betterrewards/core";
 import { payoutStatement, statementHtml } from "~/server/services/statement";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
-import { channelFromUrl, recordClick } from "~/server/tracking/clicks";
+import { channelFromUrl, findActiveCode, recordClick } from "~/server/tracking/clicks";
 import { createTestDatabase } from "../helpers/test-db";
 import { formatConversion } from "~/lib/format";
 import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
@@ -146,6 +147,7 @@ describe("partner and owner journeys", () => {
       {
         db,
         now: () => now,
+        env: CLICK_ENV,
         gateway: {
           listCheckoutLineItems: async () => [{ amount: 10_000, taxAmount: 0, productId: null }],
         } as never,
@@ -531,22 +533,16 @@ describe("partner and owner journeys", () => {
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
     for (const _ of [1, 2]) {
-      await recordClick(db, {
-        code: {
-          code: code?.code ?? "",
-          partnerId,
-          programId,
-          partnerName: "Rate",
-          destinationUrl: baseProgram.destinationUrl,
-          attributionWindowDays: 90,
-          attributionModel: "last_click",
-          appLinks: true,
+      await recordClick(
+        { db, env: CLICK_ENV },
+        {
+          code: (await findActiveCode(db, code?.code ?? ""))!,
+          source: "snippet",
+          landingUrl: "https://www.saas.example.com/pricing",
+          userAgent:
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
         },
-        source: "snippet",
-        landingUrl: "https://www.saas.example.com/pricing",
-        userAgent:
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-      });
+      );
     }
     // One customer through the link, two from a code or added by hand: they never visited.
     await db.insert(referrals).values([
@@ -576,22 +572,16 @@ describe("partner and owner journeys", () => {
       .select()
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
-    await recordClick(db, {
-      code: {
-        code: code?.code ?? "",
-        partnerId,
-        programId,
-        partnerName: "Channel",
-        destinationUrl: baseProgram.destinationUrl,
-        attributionWindowDays: 90,
-        attributionModel: "last_click",
-        appLinks: true,
+    await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: (await findActiveCode(db, code?.code ?? ""))!,
+        source: "snippet",
+        landingUrl: "https://www.saas.example.com/pricing?via=x&br_ch=newsletter",
+        userAgent:
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
       },
-      source: "snippet",
-      landingUrl: "https://www.saas.example.com/pricing?via=x&br_ch=newsletter",
-      userAgent:
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-    });
+    );
     const report = await analyticsReport(db, {
       days: 7,
       now: new Date(Date.now() + 1000),

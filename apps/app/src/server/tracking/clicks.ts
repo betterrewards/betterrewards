@@ -4,8 +4,8 @@ import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { isbot } from "isbot";
 import type { Database } from "../db/index";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
+import { type ClickContext, findClick, sealClickId } from "./click-ids";
 import {
-  clicks,
   partners,
   programStoreOffers,
   programs,
@@ -56,6 +56,8 @@ function safeUrl(value: string | null | undefined, maxLength = 2048): string | n
 export type ActiveCode = {
   code: string;
   partnerId: string;
+  /** Stands for the partner in the ids of their clicks. */
+  partnerNumber: number;
   programId: string;
   /** The partner's display name (public, shown on the app link page). */
   partnerName: string;
@@ -82,6 +84,7 @@ export async function findActiveCode(
     .select({
       code: referralCodes.code,
       partnerId: referralCodes.partnerId,
+      partnerNumber: partners.number,
       programId: programs.id,
       partnerName: partners.name,
       destinationUrl: programs.destinationUrl,
@@ -127,7 +130,7 @@ export async function closedProgramForCode(
 
 /** Records a link click through the AnalyticsStore (counted in conversion funnel metrics). */
 export async function recordClick(
-  db: Database,
+  ctx: ClickContext<Database>,
   input: {
     code: ActiveCode;
     source: "snippet" | "short_link";
@@ -140,8 +143,9 @@ export async function recordClick(
     occurredAt?: Date;
   },
 ): Promise<string> {
-  const id = createClickId();
-  await createPostgresAnalyticsStore(db).recordClick({
+  const occurredAt = input.occurredAt ?? new Date();
+  const id = sealClickId(ctx.env, { partnerNumber: input.code.partnerNumber, occurredAt });
+  await createPostgresAnalyticsStore(ctx.db).recordClick({
     clickId: id,
     partnerId: input.code.partnerId,
     code: input.code.code,
@@ -151,7 +155,7 @@ export async function recordClick(
     channel: input.channel ?? channelFromUrl(input.landingUrl),
     country: input.country && /^[A-Z]{2}$/.test(input.country) ? input.country : null,
     isBot: isLikelyBot(input.userAgent),
-    occurredAt: input.occurredAt ?? new Date(),
+    occurredAt,
   });
   return id;
 }
@@ -159,7 +163,8 @@ export async function recordClick(
 /**
  * Exchanges a partner / coupon code for a server-timestamped attribution id (`source: "code"`).
  * Stored in `clicks` so attribution windows, mobile account bindings, and offer signing work
- * identically, while excluded from link click / visit conversion funnel analytics.
+ * identically, while excluded from link click / visit conversion funnel analytics. Its id is
+ * random: only the recorded row tells it from a link click, which a code takes precedence over.
  */
 export async function recordCodeAttribution(
   db: Database,
@@ -185,16 +190,15 @@ export async function recordCodeAttribution(
   return id;
 }
 
-/** The partner's active Stripe promotion code for a click, for pre-applying it at checkout. */
-export async function promotionCodeForClick(
+/** The partner's active Stripe promotion code, for pre-applying it at checkout. */
+export async function promotionCodeForPartner(
   db: Database,
-  clickId: string,
+  partnerId: string,
   now = new Date(),
 ): Promise<{ code: string; id: string } | null> {
   const [row] = await db
     .select({ code: promotionCodes.code, id: promotionCodes.externalId })
-    .from(clicks)
-    .innerJoin(partners, eq(partners.id, clicks.partnerId))
+    .from(partners)
     .innerJoin(
       promotionCodes,
       and(
@@ -204,7 +208,7 @@ export async function promotionCodeForClick(
       ),
     )
     .innerJoin(programs, eq(programs.id, partners.programId))
-    .where(and(eq(clicks.id, clickId), eq(partners.status, "approved"), programOpenAt(now)))
+    .where(and(eq(partners.id, partnerId), eq(partners.status, "approved"), programOpenAt(now)))
     .limit(1);
   return row ?? null;
 }
@@ -272,10 +276,13 @@ export async function liveStoreOffers(
  * only while the partner is approved and the program open.
  */
 export async function referralForClick(
-  db: Database,
+  ctx: ClickContext<Database>,
   clickId: string,
   now = new Date(),
 ): Promise<ClickReferral | null> {
+  const { db } = ctx;
+  const click = await findClick(ctx, clickId);
+  if (!click) return null;
   const [row] = await db
     .select({
       programId: programs.id,
@@ -286,10 +293,11 @@ export async function referralForClick(
       appStoreOfferId: programs.appStoreOfferId,
       googlePlayOfferId: programs.googlePlayOfferId,
     })
-    .from(clicks)
-    .innerJoin(partners, eq(partners.id, clicks.partnerId))
+    .from(partners)
     .innerJoin(programs, eq(programs.id, partners.programId))
-    .where(and(eq(clicks.id, clickId), eq(partners.status, "approved"), programOpenAt(now)))
+    .where(
+      and(eq(partners.id, click.partnerId), eq(partners.status, "approved"), programOpenAt(now)),
+    )
     .limit(1);
   if (!row) return null;
   const live = await liveStoreOffers(db, row.programId);
@@ -303,7 +311,7 @@ export async function referralForClick(
             months: row.couponDurationMonths,
           }
         : null,
-    promotionCode: await promotionCodeForClick(db, clickId, now),
+    promotionCode: await promotionCodeForPartner(db, click.partnerId, now),
     mobileOffers: {
       appStoreOfferId: row.appStoreOfferId ?? single(live.appStore)?.referralProductId ?? null,
       googlePlayOfferId: row.googlePlayOfferId ?? single(live.googlePlay)?.offerId ?? null,

@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { referralMetadata } from "@betterrewards/sdk";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -52,7 +53,7 @@ describe("one-time checkout fallback and PaymentIntent support", () => {
     const queued = sent.slice(before);
     expect(queued).toHaveLength(1);
     return processStripeEvent(
-      { db, gateway, now: () => now, installCheckClickId: installCheckClickId(AUTH_SECRET) },
+      { db, gateway, now: () => now, env: { AUTH_SECRET } },
       queued[0]?.data.eventId ?? "",
     );
   }
@@ -70,11 +71,14 @@ describe("one-time checkout fallback and PaymentIntent support", () => {
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
     const active = await findActiveCode(db, code?.code ?? "");
-    clickId = await recordClick(db, {
-      code: active!,
-      source: "snippet",
-      userAgent: "Mozilla/5.0",
-    });
+    clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: active!,
+        source: "snippet",
+        userAgent: "Mozilla/5.0",
+      },
+    );
   });
 
   afterAll(async () => {

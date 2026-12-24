@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { referralMetadata } from "@betterrewards/sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -39,7 +40,13 @@ describe("one store payment through two integrations", () => {
   const jobs: JobSender = { send: async () => "job" };
 
   const apply = (event: CanonicalBillingEvent) =>
-    recordAndApplyCanonicalEvent({ db, jobs, authSecret: "x".repeat(32), event, now: NOW });
+    recordAndApplyCanonicalEvent({
+      db,
+      jobs,
+      env: { AUTH_SECRET: "x".repeat(32) },
+      event,
+      now: NOW,
+    });
 
   const paid = (
     provider: BillingProviderName,
@@ -100,12 +107,15 @@ describe("one store payment through two integrations", () => {
       .select()
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
-    clickId = await recordClick(db, {
-      code: (await findActiveCode(db, code?.code ?? ""))!,
-      source: "snippet",
-      landingUrl: "https://app.example.com/?via=twinpaths",
-      userAgent: "Mozilla/5.0",
-    });
+    clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: (await findActiveCode(db, code?.code ?? ""))!,
+        source: "snippet",
+        landingUrl: "https://app.example.com/?via=twinpaths",
+        userAgent: "Mozilla/5.0",
+      },
+    );
   });
 
   afterAll(async () => {
@@ -188,7 +198,7 @@ describe("one store payment through two integrations", () => {
         jobs: stripeJobs,
       });
       expect(res.status).toBe(200);
-      return processStripeEvent({ db, gateway, now: () => NOW }, sent.at(-1)!);
+      return processStripeEvent({ db, gateway, now: () => NOW, env: CLICK_ENV }, sent.at(-1)!);
     };
 
     // 1. Stripe earns pi_twin_1 -> RevenueCat rc:pi_twin_1 skips

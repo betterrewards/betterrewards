@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import { referralMetadata } from "@betterrewards/sdk";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -71,7 +72,10 @@ describe("Stripe disputes and failed refunds", () => {
     });
     expect(response.status).toBe(200);
     const [queued] = sent.slice(before);
-    return processStripeEvent({ db, gateway, now: () => clock }, queued?.data.eventId ?? "");
+    return processStripeEvent(
+      { db, gateway, now: () => clock, env: CLICK_ENV },
+      queued?.data.eventId ?? "",
+    );
   }
 
   /** A referred customer's $50.00 payment: a pending $10.00 commission. */
@@ -133,12 +137,15 @@ describe("Stripe disputes and failed refunds", () => {
       .select()
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
-    clickId = await recordClick(db, {
-      code: (await findActiveCode(db, code?.code ?? ""))!,
-      source: "snippet",
-      landingUrl: "https://saas.example.com/?via=deespute",
-      userAgent: "Mozilla/5.0",
-    });
+    clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: (await findActiveCode(db, code?.code ?? ""))!,
+        source: "snippet",
+        landingUrl: "https://saas.example.com/?via=deespute",
+        userAgent: "Mozilla/5.0",
+      },
+    );
   });
 
   afterAll(async () => {
@@ -239,7 +246,9 @@ describe("Stripe disputes and failed refunds", () => {
       ),
     );
     // The queue retries the closing.
-    expect(await processStripeEvent({ db, gateway, now: () => clock }, closed.id)).toMatchObject({
+    expect(
+      await processStripeEvent({ db, gateway, now: () => clock, env: CLICK_ENV }, closed.id),
+    ).toMatchObject({
       result: "restored",
     });
     expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([

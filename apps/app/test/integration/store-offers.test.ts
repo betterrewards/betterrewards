@@ -1,3 +1,4 @@
+import { CLICK_ENV } from "../helpers/clicks";
 import type {
   AppStoreConnectClient,
   AppStoreIntroductoryOffer,
@@ -598,12 +599,15 @@ describe("store catalog and referral offers", () => {
       .select()
       .from(referralCodes)
       .where(eq(referralCodes.partnerId, partnerId));
-    const clickId = await recordClick(db, {
-      code: (await findActiveCode(db, code?.code ?? ""))!,
-      source: "snippet",
-      landingUrl: "https://app.example.com/?via=ada",
-      userAgent: "Mozilla/5.0",
-    });
+    const clickId = await recordClick(
+      { db, env: CLICK_ENV },
+      {
+        code: (await findActiveCode(db, code?.code ?? ""))!,
+        source: "snippet",
+        landingUrl: "https://app.example.com/?via=ada",
+        userAgent: "Mozilla/5.0",
+      },
+    );
     const jobs: JobSender = { send: async () => "job" };
     const paid = (productId: string, n: number): CanonicalBillingEvent => ({
       kind: "transaction.succeeded",
@@ -623,7 +627,13 @@ describe("store catalog and referral offers", () => {
       attribution: { clickId },
     });
     const apply = (event: CanonicalBillingEvent) =>
-      recordAndApplyCanonicalEvent({ db, jobs, authSecret: "x".repeat(32), event, now: NOW });
+      recordAndApplyCanonicalEvent({
+        db,
+        jobs,
+        env: { AUTH_SECRET: "x".repeat(32) },
+        event,
+        now: NOW,
+      });
     expect(await apply(paid("pro_yearly", 1))).toMatchObject({
       outcome: { result: "skipped", reason: "product_not_eligible" },
     });

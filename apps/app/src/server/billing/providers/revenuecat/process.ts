@@ -366,7 +366,7 @@ export async function ingestRevenueCatWebhook(input: {
   const { duplicate, outcome } = await recordAndApplyCanonicalEvent({
     db: input.db,
     jobs: input.jobs,
-    authSecret: input.env.AUTH_SECRET,
+    env: input.env,
     event: canonical,
     now,
   });
