@@ -119,7 +119,7 @@ export async function runTick(
         } catch (error) {
           result.failed += 1;
           console.error(`[jobs] ${queue} job ${job.id} failed`, error);
-          // pg-boss retries it with backoff (JOB_RETRY), from the next tick on.
+          // pg-boss retries it with backoff (JOB_RETRY), from the next tick on (or a sooner one: wake.ts).
           await boss.fail(queue, job.id, { message: errorMessage(error) });
         }
       }

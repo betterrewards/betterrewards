@@ -145,16 +145,26 @@ export async function runStoreInfoSyncJob(deps: JobDeps) {
   return { listed: Boolean(listing), error: error?.code ?? null };
 }
 
-/** Delivers due outbound webhooks (e.g. `payout.confirmed` after a payout is marked paid). */
+/**
+ * Delivers due outbound webhooks (e.g. `payout.confirmed` after a payout is marked paid), and
+ * queues itself again for when those that failed are due.
+ */
 export async function runWebhookDeliveryJob(deps: JobDeps) {
-  return deliverDueWebhooks(deps.db, {
+  const retries = new Set<number>();
+  const result = await deliverDueWebhooks(deps.db, {
     authSecret: deps.authSecret,
     previousAuthSecret: deps.previousAuthSecret,
     appUrl: deps.appUrl,
     now: deps.now,
     fetch: deps.fetch,
     allowPrivate: deps.allowPrivateWebhooks ?? false,
+    // Whole seconds, and one more: queues go by the database's clock, deliveries by ours.
+    onRetry: (at) => retries.add(Math.ceil(at.getTime() / 1000) + 1),
   });
+  for (const at of retries) {
+    await deps.jobs.send(QUEUES.webhookDelivery, {}, { startAfter: new Date(at * 1000) });
+  }
+  return result;
 }
 
 /**

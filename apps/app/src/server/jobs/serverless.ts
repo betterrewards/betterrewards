@@ -3,12 +3,14 @@ import { getContext } from "../context";
 import { ensureDatabaseReady } from "../db/setup";
 import { type JobSender, type QueueName, withBoss } from "../queue";
 import { outsideRequestCache } from "../request-cache";
+import { wakeBinding } from "../runtime";
 import { platformFetch } from "../url-safety";
 import { cronMatches, parseCron } from "./cron";
 import { tickSchedules } from "./cron-endpoint";
 import { createJobHandlers, type JobDeps } from "./index";
 import type { JobSchedule } from "./schedules";
 import { claimTickWindow, runTick, TICK_QUEUE_ORDER, type TickResult } from "./tick";
+import { wakeForNextJob } from "./wake";
 
 // Background work on serverless deployments (Cloudflare Workers, Vercel) and Docker/Node
 // deployments with `JOBS_MODE=inline`, which have no long-running worker: requests work off the
@@ -31,8 +33,8 @@ export async function workQueues(options: {
   const ctx = getContext();
   // A request may start this (after its response, or a cron call); jobs read what they write, so
   // never through the request's cache (request-cache.ts).
-  return outsideRequestCache(() =>
-    withBoss(ctx.env, async (boss) => {
+  return outsideRequestCache(async () => {
+    const result = await withBoss(ctx.env, async (boss) => {
       const jobs: JobSender = {
         send: (name, data, sendOptions) => boss.send(name, data, sendOptions ?? {}),
       };
@@ -58,8 +60,16 @@ export async function workQueues(options: {
         supervise: options.supervise,
         deadline: Date.now() + options.budgetMs,
       });
-    }),
-  );
+    });
+    const wake = wakeBinding();
+    if (wake) {
+      // The jobs are done; the cron tick covers a wake that could not be asked for.
+      await wakeForNextJob(ctx.db, ctx.env, wake).catch((error) =>
+        console.error("[jobs] could not ask for the next tick", error),
+      );
+    }
+    return result;
+  });
 }
 
 /** The cron tick: queue what fell due since the previous tick, then work every queue. */

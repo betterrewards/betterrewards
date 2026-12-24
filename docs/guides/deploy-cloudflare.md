@@ -16,7 +16,8 @@ use the same Postgres schema, so you can move between them with `pg_dump` and `p
 Jobs use the same pg-boss queues, handlers, schedules (`*_CRON`) and retries in both. All default
 schedules align to the 6-hour UTC grid (`00:00, 06:00, 12:00, 18:00`) to match the 6-hourly trigger
 and let Neon scale to zero between ticks; request-triggered jobs (Stripe events, notifications,
-initial outbound webhook deliveries) still run immediately after the response.
+initial outbound webhook deliveries) still run immediately after the response. If one of them fails,
+it is retried at the next tick, up to 6 hours later; Docker's worker retries on time.
 
 ## One click
 

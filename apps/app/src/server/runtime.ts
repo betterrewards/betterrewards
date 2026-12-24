@@ -57,11 +57,19 @@ export type DomainsBinding = {
   disconnect(domain: string): Promise<void>;
 };
 
+/**
+ * Runs the instance's scheduled tick once more at `time`, besides its cron. Whoever hosts
+ * instances for others passes it as the WAKE binding, so that a job that failed is retried when
+ * its backoff ends (jobs/wake.ts). Without it, the next cron tick retries it.
+ */
+export type WakeBinding = { at(time: Date): Promise<void> };
+
 /** Bindings of the Worker: plain vars and secrets, Hyperdrive and the optional email binding. */
 export type CloudflareBindings = {
   HYPERDRIVE?: { connectionString: string };
   EMAIL?: EmailBinding;
   DOMAINS?: DomainsBinding;
+  WAKE?: WakeBinding;
   [name: string]: unknown;
 };
 
@@ -86,6 +94,11 @@ export function currentScope(): RequestScope | undefined {
 /** The host's side of the short-link domain; null where the owner runs the server. */
 export function domainsBinding(): DomainsBinding | null {
   return currentScope()?.bindings.DOMAINS ?? null;
+}
+
+/** The host's side of retries on time; null where only the cron ticks. */
+export function wakeBinding(): WakeBinding | null {
+  return currentScope()?.bindings.WAKE ?? null;
 }
 
 /** Vercel sets VERCEL=1 in its builds and functions. */
