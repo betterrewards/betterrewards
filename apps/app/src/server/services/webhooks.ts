@@ -423,6 +423,8 @@ export async function deliverDueWebhooks(
     lookup?: DnsLookup;
     /** ALLOW_PRIVATE_WEBHOOK_URLS: send to http and private addresses too. */
     allowPrivate?: boolean;
+    /** Told when each delivery that failed is due again. */
+    onRetry?: (at: Date) => void;
   },
 ): Promise<DeliveryResult> {
   const result: DeliveryResult = { delivered: 0, retried: 0, failed: 0 };
@@ -471,6 +473,7 @@ export async function deliverDueWebhooks(
       continue;
     }
     const delay = nextDeliveryDelaySeconds(attempts);
+    const nextAttemptAt = new Date(input.now().getTime() + (delay ?? 0) * 1000);
     await db
       .update(webhookDeliveries)
       .set({
@@ -478,12 +481,15 @@ export async function deliverDueWebhooks(
         attempts,
         lastStatusCode: outcome.status,
         lastError: outcome.error,
-        nextAttemptAt:
-          delay === null ? input.now() : new Date(input.now().getTime() + delay * 1000),
+        nextAttemptAt,
       })
       .where(eq(webhookDeliveries.id, claimed.delivery.id));
-    if (delay === null) result.failed++;
-    else result.retried++;
+    if (delay === null) {
+      result.failed++;
+    } else {
+      result.retried++;
+      input.onRetry?.(nextAttemptAt);
+    }
   }
   return result;
 }

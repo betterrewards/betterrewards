@@ -1,9 +1,21 @@
 import type { PgBoss } from "pg-boss";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { claimTickWindow } from "~/server/jobs/serverless";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { closeScopedContext } from "~/server/context";
+import { parseEnv } from "~/server/env";
+import { claimTickWindow, workQueues } from "~/server/jobs/serverless";
+import { runInScope } from "~/server/runtime";
 import { type JobHandlers, runTick } from "~/server/jobs/tick";
-import { createBoss, ensureQueues, QUEUES, type QueueName, withBoss } from "~/server/queue";
+import { wakeForNextJob } from "~/server/jobs/wake";
+import {
+  createBoss,
+  ensureQueues,
+  JOB_RETRY,
+  QUEUES,
+  type QueueName,
+  withBoss,
+} from "~/server/queue";
 import type { Database, DatabaseTarget } from "~/server/db/index";
+import { jobTicks } from "~/server/db/schema/index";
 import { createTestDatabase } from "../helpers/test-db";
 
 // The Cloudflare cron tick against real pg-boss tables: the same queues the Docker worker uses.
@@ -41,9 +53,13 @@ describe("job tick (Cloudflare background work)", () => {
   afterAll(async () => {
     await drop();
   });
+  beforeEach(async () => {
+    ran.length = 0;
+    await withBoss(target, (boss) => boss.deleteAllJobs());
+    await db.delete(jobTicks);
+  });
 
   it("queues due schedules once per minute and works them off", async () => {
-    ran.length = 0;
     const now = new Date("2026-11-26T06:00:00Z");
     const schedules = [
       { queue: QUEUES.payoutSchedule, cron: "0 6 * * *" },
@@ -69,7 +85,6 @@ describe("job tick (Cloudflare background work)", () => {
   });
 
   it("works jobs a request queued, payments first, and hands failures to pg-boss retries", async () => {
-    ran.length = 0;
     await withBoss(target, async (boss) => {
       await boss.send(QUEUES.notification, { type: "partner_approved", partnerId: "ptr_1" });
       await boss.send(QUEUES.stripeEvent, { eventId: "evt_1" });
@@ -97,8 +112,84 @@ describe("job tick (Cloudflare background work)", () => {
     expect(failed?.state).toBe("retry");
   });
 
+  it("asks for a tick when the earliest waiting job is due, once", async () => {
+    const asked: Date[] = [];
+    const wake = { at: async (time: Date) => void asked.push(time) };
+    const now = new Date();
+    const later = (seconds: number) => new Date(now.getTime() + seconds * 1000);
+    const send = (startAfter?: Date) =>
+      withBoss(target, (boss) =>
+        boss.send(QUEUES.notification, {}, startAfter ? { startAfter } : {}),
+      );
+
+    expect(await wakeForNextJob(db, target, wake, now)).toBeNull();
+
+    await send(later(600));
+    expect(await wakeForNextJob(db, target, wake, now)).toEqual(later(600));
+    // Asked for already, also by a job due after it.
+    await send(later(900));
+    expect(await wakeForNextJob(db, target, wake, now)).toBeNull();
+    // One due before it needs a tick of its own.
+    await send(later(60));
+    expect(await wakeForNextJob(db, target, wake, now)).toEqual(later(60));
+    // A job that is due already waits a little: a tick may be working it right now.
+    await send();
+    expect(await wakeForNextJob(db, target, wake, now)).toEqual(later(15));
+    expect(asked).toEqual([later(600), later(60), later(15)]);
+
+    // Once that tick runs, the next one is asked for.
+    await withBoss(target, (boss) => boss.deleteAllJobs());
+    await send(later(24 * 3600));
+    const failing = { at: () => Promise.reject(new Error("queue down")) };
+    await expect(wakeForNextJob(db, target, failing, later(20))).rejects.toThrow("queue down");
+    expect(await wakeForNextJob(db, target, wake, later(20))).toEqual(later(20 + 6 * 3600));
+  });
+
+  it("asks for the retry of a job that failed after a request", async () => {
+    const env = parseEnv({
+      ...target,
+      NODE_ENV: "test",
+      APP_URL: "https://rewards.example.com",
+      AUTH_SECRET: "a-test-secret-of-at-least-32-characters",
+      OWNER_EMAIL: "owner@example.com",
+      EMAIL_FROM: "Rewards <rewards@example.com>",
+      EMAIL_TRANSPORT: "cloudflare",
+    });
+    // No programId: the handler throws.
+    await withBoss(target, (boss) => boss.send(QUEUES.storeOfferSync, {}));
+    const asked: Date[] = [];
+    const bindings = {
+      EMAIL: { send: async () => undefined },
+      WAKE: { at: async (time: Date) => void asked.push(time) },
+    };
+    const before = Date.now();
+    const result = await runInScope({ env, bindings }, async () => {
+      try {
+        return await workQueues({
+          now: new Date(),
+          budgetMs: 10_000,
+          queues: [QUEUES.storeOfferSync],
+        });
+      } finally {
+        await closeScopedContext();
+      }
+    });
+    expect(result).toMatchObject({ failed: 1 });
+    expect(asked).toHaveLength(1);
+    const wait = (asked[0]?.getTime() ?? 0) - before;
+    expect(wait).toBeGreaterThanOrEqual(15_000);
+    expect(wait).toBeLessThan(45_000);
+  });
+
+  it("gives queues made by an earlier version today's retries", async () => {
+    await withBoss(target, async (boss) => {
+      await boss.updateQueue(QUEUES.notification, { retryLimit: 8 });
+      await ensureQueues(boss);
+      expect(await boss.getQueue(QUEUES.notification)).toMatchObject(JOB_RETRY);
+    });
+  });
+
   it("stops fetching once the time budget is spent", async () => {
-    ran.length = 0;
     await withBoss(target, async (boss) => {
       for (let i = 0; i < 3; i++) await boss.send(QUEUES.notification, { n: i });
     });
@@ -122,7 +213,6 @@ describe("job tick (Cloudflare background work)", () => {
   });
 
   it("hands each tick the window since the previous one, so jittered ticks miss nothing", async () => {
-    ran.length = 0;
     const tick1 = new Date("2026-11-27T05:52:00Z");
     const tick2 = new Date("2026-11-27T06:09:00Z"); // Vercel Hobby: late, irregular
     expect(await claimTickWindow(db, tick1)).toBeNull(); // the first tick ever
@@ -150,7 +240,6 @@ describe("job tick (Cloudflare background work)", () => {
   it("queues the every-minute jobs of consecutive minutes even when both ticks run in one clock minute", async () => {
     // Cloudflare fires a little before the minute and the work lands just after it, so the
     // ticks for 06:01 and 06:02 can both send within the same wall-clock minute.
-    ran.length = 0;
     const every = [{ queue: QUEUES.webhookDelivery, cron: "* * * * *" }];
     const tick = (since: string, now: string) =>
       withBoss(target, (boss) =>

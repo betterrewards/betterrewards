@@ -414,7 +414,10 @@ Guide: [guides/admin-api.md](guides/admin-api.md).
 
 Jobs are pg-boss queues in Postgres. Docker's worker registers handlers and UTC schedules.
 Serverless deployments use the same handlers, queues and retry policy through short-lived ticks.
-Any deployment can process work queued by another. Queue names, handlers and cron defaults are
+Any deployment can process work queued by another. A job that fails is retried from 15 seconds,
+doubling up to an hour, for just over a day. Docker's worker retries on time. A serverless instance
+retries at its next tick, or on time where its host passes the `WAKE` binding (`jobs/wake.ts`; see
+[Tenancy](#tenancy)). Queue names, handlers and cron defaults are
 declared in `server/queue.ts`, `server/jobs/index.ts` and `server/jobs/schedules.ts`; read those
 files for the current list.
 
@@ -467,6 +470,7 @@ this contract:
 | `pg_dump --enable-row-security` as the app's role, with `PGOPTIONS='-c app.tenant_id=<id>'` | One tenant's export. Restored into an empty database and after `select adopt_tenant('<id>')`, it is a standalone instance. |
 | `DATABASE_URL`, `TENANT_ID` | Per instance: the shared database as the app's role, and the tenant. |
 | `DOMAINS` (Workers binding, optional) | Per instance: `connect`, `status` and `disconnect` for the short-link domain its owner saves (`DomainsBinding` in `server/runtime.ts`). The host routes the domain to the instance, gets its certificate and says which CNAME to show, with an optional link that adds it at the owner's DNS provider. Without it the console says domains cannot be connected. |
+| `WAKE` (Workers binding, optional) | Per instance: `at(time)` runs its scheduled tick once more at that time (`WakeBinding` in `server/runtime.ts`). The app asks for it when a job waits for a retry, at most 6 hours ahead. Without it the retry waits for the next cron tick. |
 
 A new table gets `tenantId()` and `tenantScoped()`, and refers to others with `tenantReference()`;
 `test/db/tenancy.test.ts` fails without them. Amounts of money are `minorUnits()`, 64 bits.

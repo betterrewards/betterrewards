@@ -42,8 +42,16 @@ export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 export const PG_BOSS_SCHEMA = "pgboss";
 
-/** Retries for job handlers (not for outbound webhooks, which keep their own schedule). */
-export const JOB_RETRY = { retryLimit: 8, retryDelay: 15, retryBackoff: true, retryDelayMax: 3600 };
+/**
+ * Retries for job handlers (not for outbound webhooks, which keep their own schedule): from 15
+ * seconds, doubling up to an hour, for just over a day. A daily email limit has reset by then.
+ */
+export const JOB_RETRY = {
+  retryLimit: 32,
+  retryDelay: 15,
+  retryBackoff: true,
+  retryDelayMax: 3600,
+};
 
 /** A tenant's own queue: jobs carry no tenant, so a queue must hold only one's. */
 export const queueName = (target: DatabaseTarget, name: string) =>
@@ -136,9 +144,14 @@ export async function withBoss<T>(
 }
 
 export async function ensureQueues(boss: PgBoss): Promise<void> {
-  const existing = new Set((await boss.getQueues()).map((queue) => queue.name));
+  const existing = new Map((await boss.getQueues()).map((queue) => [queue.name, queue]));
   for (const name of Object.values(QUEUES)) {
-    if (existing.has(name)) continue;
+    const queue = existing.get(name);
+    if (queue) {
+      // Made by an earlier version, with other retries.
+      if (queue.retryLimit !== JOB_RETRY.retryLimit) await boss.updateQueue(name, JOB_RETRY);
+      continue;
+    }
     try {
       await boss.createQueue(name, JOB_RETRY);
     } catch (error) {
@@ -150,7 +163,11 @@ export async function ensureQueues(boss: PgBoss): Promise<void> {
 
 /** Minimal sending interface used by request handlers (a fake in tests). */
 export type JobSender = {
-  send(name: QueueName, data: object, options?: { singletonKey?: string }): Promise<unknown>;
+  send(
+    name: QueueName,
+    data: object,
+    options?: { singletonKey?: string; /** Not before then. */ startAfter?: Date },
+  ): Promise<unknown>;
   /** Many jobs in one statement; see `sendJobs`. */
   sendMany?(name: QueueName, jobs: readonly QueuedJob[]): Promise<unknown>;
 };

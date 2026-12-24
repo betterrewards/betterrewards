@@ -35,7 +35,7 @@ describe("worker jobs", () => {
   let db: Database;
   let drop: () => Promise<void>;
   let clock = new Date("2026-05-01T00:00:00.000Z");
-  const sent: { name: string; data: object }[] = [];
+  const sent: { name: string; data: object; startAfter?: Date }[] = [];
   const requests: { url: string; headers: Headers; body: string }[] = [];
   let responseStatus = 500;
   let partnerId = "";
@@ -49,8 +49,8 @@ describe("worker jobs", () => {
     mailer: null,
     appUrl: null,
     jobs: {
-      send: async (name, data) => {
-        sent.push({ name, data });
+      send: async (name, data, options) => {
+        sent.push({ name, data, ...(options?.startAfter && { startAfter: options.startAfter }) });
         return "job";
       },
     },
@@ -172,9 +172,15 @@ describe("worker jobs", () => {
     expect(entries.every((entry) => entry.state === "paid")).toBe(true);
 
     responseStatus = 500;
+    const sentBefore = sent.length;
     expect(await runWebhookDeliveryJob(deps())).toEqual({ delivered: 0, retried: 1, failed: 0 });
-    // Not due again until the backoff elapses.
+    // Not due again until the backoff elapses, and then by a job of its own.
     expect(await runWebhookDeliveryJob(deps())).toEqual({ delivered: 0, retried: 0, failed: 0 });
+    const again = sent.slice(sentBefore);
+    expect(again.map((job) => job.name)).toEqual(["webhook-delivery"]);
+    const wait = (again[0]?.startAfter?.getTime() ?? 0) - clock.getTime();
+    expect(wait).toBeGreaterThan(30_000);
+    expect(wait).toBeLessThanOrEqual(32_000);
 
     const request = requests[requestOffset];
     expect(request?.url).toBe("https://hooks.example.com/rewards");

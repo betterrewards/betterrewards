@@ -21,7 +21,8 @@ import {
 } from "~/server/db/schema/index";
 import { ensureDatabaseReady, installQueues, resetDatabaseReady } from "~/server/db/setup";
 import { claimTickWindow, type JobHandlers, runTick } from "~/server/jobs/tick";
-import { createBoss, QUEUES, withBoss } from "~/server/queue";
+import { wakeForNextJob } from "~/server/jobs/wake";
+import { createBoss, ensureQueues, JOB_RETRY, QUEUES, withBoss } from "~/server/queue";
 import { getJobsHealth } from "~/server/services/jobs-health";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
 import { createTestDatabase, tenantTarget, TEST_APP_ROLE } from "../helpers/test-db";
@@ -374,6 +375,23 @@ describe("tenants of a shared database", () => {
       completed: 2,
       failed: 0,
     });
+    // Nor does one's waiting job wake the other, and its queues take new retries under the policies.
+    await withBoss(targets.acme, async (boss) => {
+      await boss.updateQueue(QUEUES.approveDue, { retryLimit: 8 });
+      await ensureQueues(boss);
+      expect((await boss.getQueues()).every((q) => q.retryLimit === JOB_RETRY.retryLimit)).toBe(
+        true,
+      );
+      await boss.send(QUEUES.approveDue, {}, { startAfter: 600 });
+    });
+    const woken: string[] = [];
+    for (const [db, target] of [
+      [acme, targets.acme],
+      [globex, targets.globex],
+    ] as const) {
+      await wakeForNextJob(db, target, { at: async () => void woken.push(target.TENANT_ID) });
+    }
+    expect(woken).toEqual(["acme"]);
     // One tenant's tick does not count as the other's.
     expect(await tick(globex, targets.globex)).toMatchObject({ scheduled: [QUEUES.approveDue] });
     expect(ran).toEqual([{ of: "acme" }, {}, {}]);
