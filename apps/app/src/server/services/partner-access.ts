@@ -5,7 +5,7 @@ import { partners, payouts, programs, users } from "../db/schema/index";
 import { DELETED_EMAIL_DOMAIN } from "./account";
 import { balances } from "./ledger";
 import { notFound, ServiceError } from "./errors";
-import { payableByCurrency, upcomingPayout } from "./payout-timeline";
+import { partnerPayoutError, payableByCurrency, upcomingPayout } from "./payout-timeline";
 import { readSettings } from "./settings";
 
 // What a partner console outside this app needs of one membership, for the Admin API
@@ -79,7 +79,7 @@ export async function membershipPayouts(db: Database, partnerId: string, now = n
         amount: payouts.amount,
         status: payouts.status,
         reference: payouts.reference,
-        error: payouts.error,
+        error: partnerPayoutError,
         paidAt: payouts.paidAt,
         createdAt: payouts.createdAt,
       })

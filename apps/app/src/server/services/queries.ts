@@ -34,6 +34,7 @@ import {
 } from "./exchange-rates";
 import { analyticsFrom, topPartners, withReportTotal } from "./analytics";
 import { balances, notFullyReversed } from "./ledger";
+import { partnerPayoutError } from "./payout-timeline";
 import { readSettings } from "./settings";
 import { overrideFromRow, programTermsFromRow } from "./terms";
 
@@ -739,7 +740,7 @@ export async function portalOverview(
         amount: payouts.amount,
         status: payouts.status,
         reference: payouts.reference,
-        error: payouts.error,
+        error: partnerPayoutError,
         paidAt: payouts.paidAt,
         createdAt: payouts.createdAt,
       })
