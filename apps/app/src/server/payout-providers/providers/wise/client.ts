@@ -47,6 +47,16 @@ export const WISE_WEBHOOK_PUBLIC_KEYS = {
   ].join("\n"),
 } as const;
 
+/**
+ * Wise creates transfers for any business, but takes payment for them over the API only for
+ * businesses in some countries. Everyone else pays the created transfer in Wise.
+ * https://docs.wise.com/guides/product/send-money/use-cases/payouts-smbs
+ */
+export const WISE_PAY_BY_HAND =
+  "Not paid yet: the transfer is created in Wise, but Wise did not accept payment for it through the API. Log in to Wise and pay it there; this payout then updates on its own. Wise accepts API payments only from business accounts in the US, Canada, Australia, New Zealand, Singapore and Malaysia.";
+const WISE_ADD_SCA_KEY =
+  "If yours is one of them, generate an RSA SCA key in Payout channels and upload its public key to Wise.";
+
 const WISE_UUID_NAMESPACE = Buffer.from("6ba7b8109dad11d180b400c04fd430c8", "hex");
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -408,7 +418,7 @@ export function createWisePayoutClient(
     // on the initial un-signed funding call. Sign the OTT with our RSA private key and retry once.
     const ott = first.headers.get("x-2fa-approval");
     if (!ott) {
-      return { ok: first.ok, status: first.status, data: asRecord(first.data) };
+      return { ok: false, status: 403, data: { errorMessage: WISE_PAY_BY_HAND } };
     }
 
     if (!config.scaPrivateKeyPem) {
@@ -416,8 +426,7 @@ export function createWisePayoutClient(
         ok: false,
         status: 403,
         data: {
-          errorMessage:
-            "Wise requested SCA (2FA) signature. Generate an RSA SCA key in Payout Channels settings and upload its public key in Wise.",
+          errorMessage: `${WISE_PAY_BY_HAND} ${WISE_ADD_SCA_KEY}`,
         },
       };
     }
@@ -431,6 +440,9 @@ export function createWisePayoutClient(
         "X-Signature": signature,
       },
     });
+    if (second.status === 403) {
+      return { ok: false, status: 403, data: { errorMessage: WISE_PAY_BY_HAND } };
+    }
     return { ok: second.ok, status: second.status, data: asRecord(second.data) };
   }
 

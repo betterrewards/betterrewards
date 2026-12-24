@@ -68,7 +68,13 @@ environment variables take precedence when set.
 | Channel | Partners can choose | Setup |
 |---|---|---|
 | PayPal Payouts API | PayPal (email or 13-character Payer ID) | Client ID and Secret of a PayPal Business app, Sandbox or Live, **Test connection**. Optional Webhook ID with `https://<APP_URL>/api/webhooks/payouts/paypal` registered in the PayPal Developer Dashboard |
-| Wise API | Local bank transfer (USD ACH, EUR IBAN, GBP, AUD, CAD, CNY business SWIFT, other SWIFT; no Wise account needed), Wise email, Alipay (CNY) | API token, Sandbox or Live, business profile id (**Test connection** lists them), and an RSA SCA key pair generated in betterrewards whose public key you upload to Wise. Optional `https://<APP_URL>/api/webhooks/payouts/wise` for `transfers#state-change` |
+| Wise API | Local bank transfer (USD ACH, EUR IBAN, GBP, AUD, CAD, CNY business SWIFT, other SWIFT; no Wise account needed), Wise email, Alipay (CNY) | API token, Sandbox or Live, business profile id (**Test connection** lists them), and, where Wise accepts API payments (see below), an RSA SCA key pair generated in betterrewards whose public key you upload to Wise. Optional `https://<APP_URL>/api/webhooks/payouts/wise` for `transfers#state-change` |
+
+Wise [accepts API payments](https://docs.wise.com/guides/product/send-money/use-cases/payouts-smbs)
+only from business accounts in the US, Canada, Australia, New Zealand, Singapore and Malaysia. With
+an account anywhere else, **Pay via Wise** still creates every transfer, and the payouts stay
+**Submitted** with a note. Log in to Wise and pay the transfers there; the payouts then become
+**Paid** as in step 4. You do not need an SCA key for this.
 
 Partners only see the methods the enabled channels can pay. With no channel enabled, every
 method is offered and you pay by hand.
@@ -87,7 +93,8 @@ method is offered and you pay by hand.
 Environment overrides: `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID`,
 `PAYPAL_MODE`, `WISE_API_TOKEN`, `WISE_PROFILE_ID`, `WISE_SCA_PRIVATE_KEY`,
 `WISE_SOURCE_CURRENCY`, `WISE_MODE` (see `.env.example`). PayPal Live payouts need Payouts access
-approved on your PayPal Business account; Wise Live transfers need a funded balance.
+approved on your PayPal Business account; Wise Live transfers paid through the API need a funded
+balance.
 
 ## `payout.confirmed` webhook
 

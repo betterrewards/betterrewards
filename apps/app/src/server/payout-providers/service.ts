@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   API_PAYOUT_PROVIDERS,
   type ApiPayoutProvider,
@@ -366,7 +366,13 @@ async function applyTerminalTransition(
     .update(payouts)
     .set({
       ...(transition.providerPayoutId ? { providerPayoutId: transition.providerPayoutId } : {}),
-      ...(transition.providerStatus ? { providerStatus: transition.providerStatus } : {}),
+      ...(transition.providerStatus
+        ? {
+            providerStatus: transition.providerStatus,
+            // The provider moved on, so what went wrong while submitting no longer holds.
+            error: sql`case when ${payouts.providerStatus} is distinct from ${transition.providerStatus} then null else ${payouts.error} end`,
+          }
+        : {}),
       lastSyncedAt: now,
     })
     .where(eq(payouts.id, payoutId));

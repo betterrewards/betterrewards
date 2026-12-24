@@ -890,7 +890,7 @@ export const en = {
     wiseSourceCurrencyHint: "Leave blank to pay from the matching currency balance.",
     wiseScaKeyLabel: "RSA SCA public key",
     wiseScaKeyHint:
-      "Wise requires Strong Customer Authentication (RSA signature) to fund API transfers. Generate a key pair here and upload the public key in Wise Business Settings.",
+      "Wise accepts API payments only from business accounts in the US, Canada, Australia, New Zealand, Singapore and Malaysia. If yours is one, generate a key pair here and upload the public key to Wise. Elsewhere you can skip this: we create the transfers, you log in to Wise to pay them, and the payouts update on their own.",
     generateScaKey: "Generate RSA SCA key pair",
     rotateScaKey: "Rotate RSA SCA key pair",
     scaKeyConfigured: "SCA private key configured",
@@ -3489,7 +3489,7 @@ export const zh: DeepStrings<Messages> = {
     wiseSourceCurrencyHint: "留空则优先使用与佣金相同的 Wise 余额币种。",
     wiseScaKeyLabel: "RSA SCA 公钥",
     wiseScaKeyHint:
-      "Wise 自动扣款需要强客户认证（RSA 签名）。点击下方生成密钥对，将公钥贴到 Wise 企业后台即可，私钥会加密保存在本地数据库。",
+      "Wise 只允许美国、加拿大、澳大利亚、新西兰、新加坡和马来西亚的企业账户通过 API 付款。如果你的账户在这些地区，在这里生成密钥对，再把公钥上传到 Wise。其他地区可以跳过：我们会建好转账，你登录 Wise 完成付款，打款状态会自动更新。",
     generateScaKey: "生成 RSA SCA 密钥对",
     rotateScaKey: "重新生成 RSA SCA 密钥对",
     scaKeyConfigured: "已配置 SCA 私钥",

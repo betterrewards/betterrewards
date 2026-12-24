@@ -1,7 +1,12 @@
 import { expectedPayoutDate } from "@betterrewards/core";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/index";
-import { commissionEntries } from "../db/schema/index";
+import { commissionEntries, payouts } from "../db/schema/index";
+
+/** What a partner sees of a payout's error: while it is submitted, the note is for the owner. */
+export const partnerPayoutError = sql<
+  string | null
+>`case when ${payouts.status} = 'submitted' then null else ${payouts.error} end`;
 
 /**
  * When a partner's money still in hold will actually be paid: the commissions clearing first,
@@ -24,10 +29,10 @@ export type UpcomingPayout = {
 /** What can go into the next payout, per currency: approved, less what a payout already holds. */
 export function payableByCurrency(
   balances: readonly { currency: string; approved: number }[],
-  payouts: readonly { currency: string; amount: number; status: string }[],
+  existing: readonly { currency: string; amount: number; status: string }[],
 ): Record<string, number> {
   const processing = new Map<string, number>();
-  for (const payout of payouts) {
+  for (const payout of existing) {
     if (payout.status !== "pending" && payout.status !== "submitted") continue;
     processing.set(payout.currency, (processing.get(payout.currency) ?? 0) + payout.amount);
   }

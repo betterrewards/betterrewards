@@ -22,6 +22,7 @@ import { clearPayPalTokenCache } from "~/server/payout-providers/providers/paypa
 import {
   createWisePayoutClient,
   payoutIdToWiseUuid,
+  WISE_PAY_BY_HAND,
 } from "~/server/payout-providers/providers/wise/client";
 import {
   disconnectPayoutProvider,
@@ -35,6 +36,7 @@ import {
   testPayoutProviderConnection,
 } from "~/server/payout-providers/service";
 import type { JobSender } from "~/server/queue";
+import { membershipPayouts } from "~/server/services/partner-access";
 import { getPayeeDetails, savePayeeDetails } from "~/server/services/payees";
 import { createPayoutBatch, payoutPreview } from "~/server/services/payouts";
 import { createTestDatabase, ownerOf } from "../helpers/test-db";
@@ -786,6 +788,53 @@ describe("PayPal & Wise API payouts and dynamic partner channels", () => {
     );
     expect(bankSubmitted?.providerPayoutId).toBeTruthy();
     expect(alipaySubmitted?.providerPayoutId).toBeTruthy();
+  });
+
+  it("tells the owner to pay in Wise when Wise refuses API payment, until the transfer moves on", async () => {
+    const s = await seedWiseBatch();
+    let transferStatus = "incoming_payment_waiting";
+    const refusing: typeof fetch = async (input, init) => {
+      const url = requestUrl(input);
+      if (url.includes("/payments")) {
+        return Response.json(
+          { error: "forbidden" },
+          {
+            status: 403,
+            headers: { "x-2fa-approval": "ott", "x-2fa-approval-result": "REJECTED" },
+          },
+        );
+      }
+      if (url.includes("/v1/transfers/")) {
+        return Response.json({ id: Number(url.split("/").pop()), status: transferStatus });
+      }
+      return s.mockWiseFetch(input, init);
+    };
+    const deps = { db, env: BASE_ENV, jobs, fetch: refusing, now: () => NOW };
+    const exec = await executeBatchViaProvider(deps, {
+      batchId: s.batchId,
+      provider: "wise",
+      actorUserId: "usr_owner",
+    });
+    expect(exec).toMatchObject({ submitted: 0, rejected: 0, uncertain: 3 });
+
+    const payout = async () =>
+      (await db.select().from(payouts).where(eq(payouts.id, s.bankPayout.id)))[0]!;
+    const partnerSees = async () =>
+      (await membershipPayouts(db, s.bankPartner.partnerId, NOW)).payouts[0]!;
+    expect(await payout()).toMatchObject({ status: "submitted", error: WISE_PAY_BY_HAND });
+    // The note is for the owner, not the partner.
+    expect(await partnerSees()).toMatchObject({ status: "submitted", error: null });
+
+    await syncSubmittedPayouts(deps);
+    expect((await payout()).error).toBe(WISE_PAY_BY_HAND);
+
+    // The owner paid in Wise.
+    transferStatus = "processing";
+    await syncSubmittedPayouts(deps);
+    expect(await payout()).toMatchObject({ status: "submitted", error: null });
+    transferStatus = "outgoing_payment_sent";
+    await syncSubmittedPayouts(deps);
+    expect(await payout()).toMatchObject({ status: "paid", error: null });
   });
 
   it("rejects a Wise webhook with an invalid signature", async () => {
