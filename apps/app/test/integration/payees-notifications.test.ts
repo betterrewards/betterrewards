@@ -12,6 +12,7 @@ import {
   users,
 } from "~/server/db/schema/index";
 import type { EmailMessage } from "~/server/email/mailer";
+import { type JobDeps, runNotificationJob } from "~/server/jobs/index";
 import { sendNotification } from "~/server/services/notifications";
 import {
   bindPayeeDetails,
@@ -191,6 +192,35 @@ describe("memberships, payee details and notifications", () => {
     if (!pro) throw new Error("membership");
     const deps = { db, mailer, appUrl: "https://rewards.example.com" };
     expect(await sellsInApp(db, null)).toBe(false);
+
+    // A second member of staff whose mail server is down: only they are tried again.
+    await db
+      .insert(users)
+      .values({ id: "usr_admin2", email: "admin2@example.com", name: "Al", role: "admin" });
+    let down = true;
+    const queued: object[] = [];
+    const reached: string[] = [];
+    const jobDeps = {
+      ...deps,
+      authSecret: SECRET,
+      jobs: { send: async (_name: string, data: object) => void queued.push(data) },
+      mailer: {
+        send: async ({ to }: { to: string }) => {
+          if (down && to === "admin2@example.com") throw new Error("mail server down");
+          reached.push(to);
+        },
+      },
+    } as unknown as JobDeps;
+    const applied = { type: "partner_applied", partnerId: pro.partner.id };
+    expect(await runNotificationJob(jobDeps, applied)).toEqual({ missed: 1 });
+    expect(queued).toEqual([{ ...applied, only: ["admin2@example.com"] }]);
+    // Reaching nobody fails the job, which pg-boss then retries.
+    await expect(runNotificationJob(jobDeps, queued[0])).rejects.toThrow("mail server down");
+    down = false;
+    expect(await runNotificationJob(jobDeps, queued[0])).toEqual({ sent: 1 });
+    expect(reached).toEqual(["owner@example.com", "admin2@example.com"]);
+    await db.delete(users).where(eq(users.id, "usr_admin2"));
+
     expect(
       await sendNotification(deps, { type: "partner_applied", partnerId: pro.partner.id }),
     ).toBe(1);

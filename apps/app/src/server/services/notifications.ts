@@ -81,6 +81,41 @@ export const notificationSchema = z.discriminatedUnion("type", [
 
 export type Notification = z.infer<typeof notificationSchema>;
 
+/** Set when a notification for several people is queued again for those it did not reach. */
+const retrySchema = z.object({ only: z.array(z.string()).optional() });
+
+/** Some of the recipients have the email: only the others may be sent it again. */
+export class PartlySentError extends Error {
+  constructor(
+    readonly missed: string[],
+    options: ErrorOptions,
+  ) {
+    super(`The email did not reach ${missed.length} of its recipients`, options);
+    this.name = "PartlySentError";
+  }
+}
+
+/** One recipient failing does not keep the email from the next. Returns how many were sent. */
+async function sendToEach<R extends { email: string }>(
+  recipients: readonly R[],
+  send: (recipient: R) => Promise<unknown>,
+): Promise<number> {
+  const missed: string[] = [];
+  let failure: unknown;
+  for (const recipient of recipients) {
+    try {
+      await send(recipient);
+    } catch (error) {
+      missed.push(recipient.email);
+      failure = error;
+    }
+  }
+  if (missed.length === 0) return recipients.length;
+  // It reached nobody: the whole notification can simply be tried again.
+  if (missed.length === recipients.length) throw failure;
+  throw new PartlySentError(missed, { cause: failure });
+}
+
 /** Sent to the owner and admins; every other notification goes to a partner. */
 const STAFF_NOTIFICATIONS: ReadonlySet<Notification["type"]> = new Set([
   "partner_applied",
@@ -267,6 +302,9 @@ async function startingKit(
 /** Returns how many emails were sent. */
 export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<number> {
   const notification = notificationSchema.parse(raw);
+  const { only } = retrySchema.parse(raw);
+  const staff = async () =>
+    (await staffRecipients(deps.db)).filter(({ email }) => !only || only.includes(email));
   const url = (path: string) => new URL(path, deps.appUrl).toString();
   // Every email carries the company's name and logo and comes from the company.
   const { contactEmail, ...brand } = await getBranding(deps.db);
@@ -285,9 +323,8 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
     case "partner_applied": {
       const row = await membership(deps.db, notification.partnerId);
       if (!row || row.partner.status !== "pending") return 0;
-      const recipients = await staffRecipients(deps.db);
-      for (const { email: to, locale } of recipients) {
-        await mailer.send(
+      return sendToEach(await staff(), ({ email: to, locale }) =>
+        mailer.send(
           partnerAppliedEmail({
             to,
             partnerName: row.partner.name,
@@ -295,9 +332,8 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
             url: url(`/admin/partners/${row.partner.id}`),
             locale,
           }),
-        );
-      }
-      return recipients.length;
+        ),
+      );
     }
     case "partner_approved": {
       const row = await membership(deps.db, notification.partnerId);
@@ -570,9 +606,8 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
       for (const row of rows) {
         totalsByCurrency.set(row.currency, (totalsByCurrency.get(row.currency) ?? 0) + row.amount);
       }
-      const recipients = await staffRecipients(deps.db);
-      for (const { email: to, locale } of recipients) {
-        await mailer.send(
+      return sendToEach(await staff(), ({ email: to, locale }) =>
+        mailer.send(
           payoutBatchReadyEmail({
             to,
             payouts: rows.length,
@@ -582,9 +617,8 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
             url: url("/admin/payouts"),
             locale,
           }),
-        );
-      }
-      return recipients.length;
+        ),
+      );
     }
     case "program_ended": {
       const row = await membership(deps.db, notification.partnerId);
