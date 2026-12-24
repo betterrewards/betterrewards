@@ -53,6 +53,7 @@ import { Route as AdminPartnersIdRouteImport } from './routes/admin/partners/$id
 import { Route as AdminPartnersGroupsRouteImport } from './routes/admin/partners/groups'
 import { Route as AdminPartnersImportRouteImport } from './routes/admin/partners/import'
 import { Route as AdminPartnersRiskRouteImport } from './routes/admin/partners/risk'
+import { Route as AdminPartnersRulesRouteImport } from './routes/admin/partners/rules'
 import { Route as ApiAdminLogoRouteImport } from './routes/api/admin/logo'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBrandLogoRouteImport } from './routes/api/brand/logo'
@@ -312,6 +313,11 @@ const AdminPartnersRiskRoute = AdminPartnersRiskRouteImport.update({
   path: '/partners/risk',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminPartnersRulesRoute = AdminPartnersRulesRouteImport.update({
+  id: '/partners/rules',
+  path: '/partners/rules',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const ApiAdminLogoRoute = ApiAdminLogoRouteImport.update({
   id: '/api/admin/logo',
   path: '/api/admin/logo',
@@ -564,6 +570,7 @@ export interface FileRoutesByFullPath {
   '/admin/partners/groups': typeof AdminPartnersGroupsRoute
   '/admin/partners/import': typeof AdminPartnersImportRoute
   '/admin/partners/risk': typeof AdminPartnersRiskRoute
+  '/admin/partners/rules': typeof AdminPartnersRulesRoute
   '/api/admin/logo': typeof ApiAdminLogoRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
@@ -646,6 +653,7 @@ export interface FileRoutesByTo {
   '/admin/partners/groups': typeof AdminPartnersGroupsRoute
   '/admin/partners/import': typeof AdminPartnersImportRoute
   '/admin/partners/risk': typeof AdminPartnersRiskRoute
+  '/admin/partners/rules': typeof AdminPartnersRulesRoute
   '/api/admin/logo': typeof ApiAdminLogoRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
@@ -731,6 +739,7 @@ export interface FileRoutesById {
   '/admin/partners/groups': typeof AdminPartnersGroupsRoute
   '/admin/partners/import': typeof AdminPartnersImportRoute
   '/admin/partners/risk': typeof AdminPartnersRiskRoute
+  '/admin/partners/rules': typeof AdminPartnersRulesRoute
   '/api/admin/logo': typeof ApiAdminLogoRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
@@ -817,6 +826,7 @@ export interface FileRouteTypes {
     | '/admin/partners/groups'
     | '/admin/partners/import'
     | '/admin/partners/risk'
+    | '/admin/partners/rules'
     | '/api/admin/logo'
     | '/api/auth/$'
     | '/api/brand/logo'
@@ -899,6 +909,7 @@ export interface FileRouteTypes {
     | '/admin/partners/groups'
     | '/admin/partners/import'
     | '/admin/partners/risk'
+    | '/admin/partners/rules'
     | '/api/admin/logo'
     | '/api/auth/$'
     | '/api/brand/logo'
@@ -983,6 +994,7 @@ export interface FileRouteTypes {
     | '/admin/partners/groups'
     | '/admin/partners/import'
     | '/admin/partners/risk'
+    | '/admin/partners/rules'
     | '/api/admin/logo'
     | '/api/auth/$'
     | '/api/brand/logo'
@@ -1386,6 +1398,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPartnersRiskRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/partners/rules': {
+      id: '/admin/partners/rules'
+      path: '/partners/rules'
+      fullPath: '/admin/partners/rules'
+      preLoaderRoute: typeof AdminPartnersRulesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/api/admin/logo': {
       id: '/api/admin/logo'
       path: '/api/admin/logo'
@@ -1681,6 +1700,7 @@ interface AdminRouteRouteChildren {
   AdminPartnersGroupsRoute: typeof AdminPartnersGroupsRoute
   AdminPartnersImportRoute: typeof AdminPartnersImportRoute
   AdminPartnersRiskRoute: typeof AdminPartnersRiskRoute
+  AdminPartnersRulesRoute: typeof AdminPartnersRulesRoute
   AdminPartnersIndexRoute: typeof AdminPartnersIndexRoute
 }
 
@@ -1710,6 +1730,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminPartnersGroupsRoute: AdminPartnersGroupsRoute,
   AdminPartnersImportRoute: AdminPartnersImportRoute,
   AdminPartnersRiskRoute: AdminPartnersRiskRoute,
+  AdminPartnersRulesRoute: AdminPartnersRulesRoute,
   AdminPartnersIndexRoute: AdminPartnersIndexRoute,
 }
 

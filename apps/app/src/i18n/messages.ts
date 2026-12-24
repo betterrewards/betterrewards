@@ -205,6 +205,7 @@ export const en = {
     partners: "Partners",
     partnerGroups: "Groups",
     riskHints: "Risk hints",
+    applicationRules: "Application rules",
     programs: "Programs",
     materials: "Materials",
     analytics: "Analytics",
@@ -348,6 +349,23 @@ export const en = {
   },
   partners: {
     title: "Partners",
+    rulesHint:
+      "The same for all your programs, and for people you invite: they apply like anyone else.",
+    approvalTitle: "When someone applies",
+    approvals: {
+      auto: {
+        label: "Approve them automatically",
+        hint: "They get their link right away. Nobody asks for their channels.",
+      },
+      review: {
+        label: "I review each application",
+        hint: "They give a name and one channel. Proof is optional, which gets more creators through the form.",
+      },
+      review_with_proof: {
+        label: "I review each application, with proof",
+        hint: "They also add a screenshot, media kit or stats link.",
+      },
+    },
     add: "Add partner",
     payee: "Payout method",
     payeeMissing: "Not provided yet (the partner adds it in the portal).",
@@ -904,8 +922,7 @@ export const en = {
     reference: "Payment reference",
     failureReason: "Failure reason",
     empty: "No payout batches yet. Once a commission is ready, create a batch here to pay it.",
-    tabBatches: "Batches",
-    tabChannels: "Payout channels",
+    tabs: { batches: "Batches", channels: "Payout channels", rules: "Payout rules" },
     channelsOverviewTitle: "Automated payout channels",
     channelsOverviewHint:
       "Connect PayPal Payouts API and/or Wise Business API to send payouts with one click. Manual CSV payouts always remain available. Partners automatically see only the payout methods supported by your enabled channels.",
@@ -1076,17 +1093,17 @@ export const en = {
     businessName: "Product name",
     sectionBrand: "Brand",
     sectionBrandHint: "Partners see this on your join page, portal and emails.",
-    sectionApproval: "Partner approval",
-    sectionPayouts: "Payout rules",
-    sectionPayoutsHint: "Partners see the minimum and next payout date in their portal.",
+    elsewhere: "Other rules",
+    elsewhereJoin: "Whether you review applications, and your partner agreement.",
+    elsewherePayouts: "The payout day and the minimum payout.",
+    payoutRules: "Payout rules",
+    payoutRulesHint: "Partners see both in their portal.",
+    sectionReports: "Reports",
     displayCurrency: "Display currency",
     displayCurrencyHint:
       "Reports and totals are shown in this currency, at the European Central Bank's daily rates. Each commission keeps the currency it was paid in, and payouts are made in it through PayPal or Wise.",
     displayCurrencyNone: "Not chosen: totals are shown per currency",
     autoApprove: "Approve new partners automatically",
-    requireProof: "Ask applicants for proof",
-    requireProofHint:
-      "A screenshot, media kit or stats link on top of their channel. Off: a name and one channel are enough, which gets more creators through the form.",
     payoutMinimums: "Minimum payout",
     payoutMinimumsHint:
       "A partner is paid once their confirmed balance in that currency reaches the amount.",
@@ -1124,7 +1141,6 @@ export const en = {
     payoutDayOption: "Day {day} of each month",
     team: "Team",
     teamHint: "Admins sign in with their email. Adding or removing one takes effect right away.",
-    saveScope: "Saves the settings in this card.",
     saveSettings: "Save settings",
     addAdmin: "Add admin",
     remove: "Remove",
@@ -2492,7 +2508,7 @@ export const en = {
       previewAutoApprove: "Auto-approve partners",
       previewManualApprove: "Manual review",
       previewDefaultsNote:
-        "Payout day and minimums start from defaults — adjust them on the program step or in Settings.",
+        "Payout day and minimums start from defaults. Change them on the program step, or later under Payouts.",
       previewProgramTitle: "Program card preview",
       steps: {
         brand: "Brand",
@@ -2505,9 +2521,7 @@ export const en = {
         description:
           "Partners see these details on your public directory and join pages. Product name and website are required.",
         autoApproveHint:
-          "On: partners get their link right after applying and don't upload proof. Off: you review each application, and applicants share their channels and proof.",
-        advanced: "Payout schedule & partner terms",
-        advancedHint: "The defaults work. You can change them later in Settings.",
+          "On: partners get their link right after applying. Off: you review each application, with the applicant's channel. You can change this later under Partners.",
         httpsOnly: "Use an address that starts with https://",
       },
       billing: {
@@ -2923,6 +2937,7 @@ export const zh: DeepStrings<Messages> = {
     partners: "推广者",
     partnerGroups: "分组",
     riskHints: "风险提示",
+    applicationRules: "申请规则",
     programs: "推广计划",
     materials: "素材",
     analytics: "数据分析",
@@ -3060,6 +3075,22 @@ export const zh: DeepStrings<Messages> = {
   },
   partners: {
     title: "推广者",
+    rulesHint: "对所有推广计划生效。你邀请的人也要按这里的规则申请。",
+    approvalTitle: "有人申请时",
+    approvals: {
+      auto: {
+        label: "自动通过",
+        hint: "申请后立即拿到链接，不会要求填写推广渠道。",
+      },
+      review: {
+        label: "由我逐一审核",
+        hint: "申请人填写名字和一个渠道，证明材料选填，能让更多创作者完成申请。",
+      },
+      review_with_proof: {
+        label: "由我逐一审核，并要求证明材料",
+        hint: "申请人还要提供后台截图、Media Kit 或数据链接。",
+      },
+    },
     add: "添加推广者",
     payee: "收款方式",
     payeeMissing: "尚未填写（推广者在门户中填写）。",
@@ -3558,8 +3589,7 @@ export const zh: DeepStrings<Messages> = {
     reference: "付款流水号",
     failureReason: "失败原因",
     empty: "还没有打款批次。有佣金可打款时，在这里创建批次付款。",
-    tabBatches: "打款批次",
-    tabChannels: "打款通道",
+    tabs: { batches: "打款批次", channels: "打款通道", rules: "打款规则" },
     channelsOverviewTitle: "自动打款通道",
     channelsOverviewHint:
       "接入 PayPal Payouts API 和/或 Wise Business API 实现一键打款，同时始终保留手动 CSV 打款。推广者端会自动只展示你已启用通道支持的收款方式。",
@@ -3720,17 +3750,17 @@ export const zh: DeepStrings<Messages> = {
     businessName: "产品名称",
     sectionBrand: "品牌信息",
     sectionBrandHint: "推广者在加入页、门户和邮件中会看到这些信息。",
-    sectionApproval: "推广者审核",
-    sectionPayouts: "打款规则",
-    sectionPayoutsHint: "推广者会在其门户中看到最低金额和下次打款日期。",
+    elsewhere: "其他规则",
+    elsewhereJoin: "是否审核申请，以及推广协议。",
+    elsewherePayouts: "打款日和最低打款金额。",
+    payoutRules: "打款规则",
+    payoutRulesHint: "推广者会在门户中看到这两项。",
+    sectionReports: "报表",
     displayCurrency: "显示货币",
     displayCurrencyHint:
       "报表和合计按欧洲央行的每日汇率换算成这个货币显示。每笔佣金保留付款时的原始货币，打款时也按原始货币通过 PayPal 或 Wise 支付。",
     displayCurrencyNone: "未选择：合计按各币种分别显示",
     autoApprove: "自动通过新的推广者申请",
-    requireProof: "要求申请人提供证明材料",
-    requireProofHint:
-      "除了推广渠道，还要上传后台截图、Media Kit 或数据链接。关闭时只需名字和一个渠道，能让更多创作者完成申请。",
     payoutMinimums: "最低打款金额",
     payoutMinimumsHint: "推广者在某个币种下已确认的余额达到这个金额后才会打款。",
     payoutMinimumsNone: "不设门槛：已确认的余额都会打款。",
@@ -3767,7 +3797,6 @@ export const zh: DeepStrings<Messages> = {
     payoutDayOption: "每月 {day} 日",
     team: "团队",
     teamHint: "管理员用自己的邮箱登录。添加或移除立即生效。",
-    saveScope: "保存此卡片中的设置。",
     saveSettings: "保存设置",
     addAdmin: "添加管理员",
     remove: "移除",
@@ -5051,7 +5080,7 @@ export const zh: DeepStrings<Messages> = {
       previewAboutFallback: "用几句话告诉推广者为什么值得推荐你的产品。",
       previewAutoApprove: "自动通过申请",
       previewManualApprove: "人工审核申请",
-      previewDefaultsNote: "打款日和最低金额从默认值开始——可在计划步骤或设置中调整。",
+      previewDefaultsNote: "打款日和最低金额先用默认值，可以在计划步骤里改，之后在「打款」页面改。",
       previewProgramTitle: "计划卡片预览",
       steps: {
         brand: "品牌信息",
@@ -5063,9 +5092,7 @@ export const zh: DeepStrings<Messages> = {
         title: "配置你的品牌信息",
         description: "这些信息会展示在公开的推广目录页和加入页上。产品名称与官网地址为必填项。",
         autoApproveHint:
-          "开启：推广者申请后立即拿到链接，不需要上传证明材料。关闭：你逐一审核申请，申请人需要提交推广渠道和证明材料。",
-        advanced: "打款周期与推广条款",
-        advancedHint: "默认值就能用，之后可以在设置里修改。",
+          "开启：推广者申请后立即拿到链接。关闭：你逐一审核申请，申请人需要填写推广渠道。之后可以在「推广者」页面修改。",
         httpsOnly: "请填写以 https:// 开头的地址",
       },
       billing: {

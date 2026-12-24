@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { DISPLAY_CURRENCIES } from "@betterrewards/core";
 import { useTranslations } from "use-intl";
@@ -13,7 +13,6 @@ import {
   PageHeader,
   useAction,
 } from "~/components/kit";
-import { PayoutMinimumsField } from "~/components/payout-minimums-field";
 import { TwoStepCard } from "~/components/two-step-card";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -34,18 +33,11 @@ function SettingsPage() {
   const { run, pending } = useAction();
   const isOwner = data.viewerRole === "owner";
   const [businessName, setBusinessName] = useState(data.settings?.businessName ?? "");
-  const [autoApprove, setAutoApprove] = useState(data.settings?.autoApprovePartners ?? false);
-  const [requireProof, setRequireProof] = useState(data.settings?.requirePartnerProof ?? false);
-  const [minimums, setMinimums] = useState<Record<string, number>>(
-    data.settings?.payoutMinimums ?? {},
-  );
   const [adminEmail, setAdminEmail] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState(data.settings?.websiteUrl ?? "");
   const [logoUrl, setLogoUrl] = useState(data.settings?.logoUrl ?? "");
   const [about, setAbout] = useState(data.settings?.about ?? "");
   const [contactEmail, setContactEmail] = useState(data.settings?.contactEmail ?? "");
-  const [partnerTerms, setPartnerTerms] = useState(data.settings?.partnerTerms ?? "");
-  const [payoutDay, setPayoutDay] = useState(String(data.settings?.payoutDay ?? ""));
   const [displayCurrency, setDisplayCurrency] = useState(data.settings?.displayCurrency ?? "");
 
   return (
@@ -85,11 +77,6 @@ function SettingsPage() {
                       logoUrl: logoUrl.trim() || null,
                       about: about.trim() || null,
                       contactEmail: contactEmail.trim() || null,
-                      partnerTerms: partnerTerms.trim() || null,
-                      autoApprovePartners: autoApprove,
-                      requirePartnerProof: requireProof,
-                      payoutMinimums: minimums,
-                      payoutDay: payoutDay ? Number(payoutDay) : null,
                       displayCurrency:
                         DISPLAY_CURRENCIES.find((code) => code === displayCurrency) ?? null,
                     },
@@ -161,17 +148,7 @@ function SettingsPage() {
                 onChange={(e) => setContactEmail(e.target.value)}
               />
             </Field>
-            <h3 className="border-t pt-4 text-sm font-semibold">{t("sectionApproval")}</h3>
-            <Field label={t("partnerTerms")} hint={t("partnerTermsHint")} htmlFor="settings-terms">
-              <Textarea
-                id="settings-terms"
-                rows={5}
-                maxLength={20000}
-                disabled={!isOwner}
-                value={partnerTerms}
-                onChange={(e) => setPartnerTerms(e.target.value)}
-              />
-            </Field>
+            <h3 className="border-t pt-4 text-sm font-semibold">{t("sectionReports")}</h3>
             <Field
               label={t("displayCurrency")}
               hint={t("displayCurrencyHint")}
@@ -192,58 +169,7 @@ function SettingsPage() {
                 ))}
               </select>
             </Field>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                disabled={!isOwner}
-                checked={autoApprove}
-                onChange={(e) => setAutoApprove(e.target.checked)}
-              />
-              {t("autoApprove")}
-            </label>
-            {autoApprove ? null : (
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-1"
-                  disabled={!isOwner}
-                  checked={requireProof}
-                  onChange={(e) => setRequireProof(e.target.checked)}
-                />
-                <span>
-                  {t("requireProof")}
-                  <span className="block text-xs text-muted-foreground">
-                    {t("requireProofHint")}
-                  </span>
-                </span>
-              </label>
-            )}
-            <div className="border-t pt-4">
-              <h3 className="text-sm font-semibold">{t("sectionPayouts")}</h3>
-              <p className="mt-0.5 text-xs text-muted-foreground">{t("sectionPayoutsHint")}</p>
-            </div>
-            <Field label={t("payoutMinimums")} hint={t("payoutMinimumsHint")}>
-              <PayoutMinimumsField value={minimums} onChange={setMinimums} disabled={!isOwner} />
-            </Field>
-            <Field label={t("payoutDay")} hint={t("payoutDayHint")} htmlFor="settings-payout-day">
-              <select
-                id="settings-payout-day"
-                className={nativeSelectClass}
-                disabled={!isOwner}
-                value={payoutDay}
-                onChange={(e) => setPayoutDay(e.target.value)}
-              >
-                <option value="">{t("payoutDayManual")}</option>
-                {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
-                  <option key={day} value={day}>
-                    {t("payoutDayOption", { day })}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {/* Stays in view while scrolling the long form, and says what it covers. */}
-            <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center justify-between gap-3 rounded-b-[20px] border-t bg-card px-5 py-3">
-              <span className="text-xs text-muted-foreground">{t("saveScope")}</span>
+            <div className="flex justify-end">
               <Button type="submit" loading={pending} disabled={!isOwner}>
                 {t("saveSettings")}
               </Button>
@@ -299,6 +225,26 @@ function SettingsPage() {
                 </Button>
               </form>
             ) : null}
+          </Card>
+          <Card title={t("elsewhere")}>
+            <ul className="grid gap-2 text-sm">
+              <li>
+                <Link to="/admin/partners/rules" className="underline underline-offset-4">
+                  {tn("applicationRules")}
+                </Link>
+                <span className="block text-xs text-muted-foreground">{t("elsewhereJoin")}</span>
+              </li>
+              <li>
+                <Link
+                  to="/admin/payouts"
+                  search={{ tab: "rules" }}
+                  className="underline underline-offset-4"
+                >
+                  {t("payoutRules")}
+                </Link>
+                <span className="block text-xs text-muted-foreground">{t("elsewherePayouts")}</span>
+              </li>
+            </ul>
           </Card>
         </div>
       </div>
