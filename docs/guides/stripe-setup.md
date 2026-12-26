@@ -113,6 +113,22 @@ products (for example only the Pro plan). Without a selection, every product ear
 Attribution needs the click id on the Checkout Session or the customer. See
 [tracking-and-domains.md](tracking-and-domains.md#pass-the-click-id-to-stripe).
 
+## Stripe Managed Payments
+
+[Managed Payments](https://docs.stripe.com/payments/managed-payments) makes Stripe the merchant of
+record for Checkout and Payment Links. Setup is the same: same key, same events, same metadata.
+Checked in test mode in December 2026 with one-time payments, subscriptions, a renewal, refunds, a
+Payment Link, a promotion code and a dispute.
+
+- Stripe also creates an invoice for a one-time payment, so `invoice.paid` arrives next to
+  `checkout.session.completed`. The payment earns once.
+- Customers can pay in their own currency. Commissions are in the currency of the price.
+- Stripe may refund a customer without asking you, up to 60 days after the payment. A hold period
+  of 60 days covers that.
+- If the customer paid in another currency, Stripe can report a dispute a few percent below the
+  payment (our $59.50 test payment was disputed for $57.21). The commission is reversed by that
+  share, so a small rest stays. Void it if you lose the dispute.
+
 ## Local testing with the Stripe CLI
 
 ```sh
