@@ -6,7 +6,7 @@ import {
   type PartnerStatus,
   validateCommissionRule,
 } from "@betterrewards/core";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { pgErrorCode, UNIQUE_VIOLATION } from "../db/errors";
 import type { Database, Executor, Transaction } from "../db/index";
 import {
@@ -582,6 +582,55 @@ export async function addReferralCode(
   return code;
 }
 
+/**
+ * Records a code that exists in the payment provider as this partner's. False when it already is
+ * another partner's; recording it for the same partner again changes nothing.
+ */
+export async function recordMappedPromotionCode(
+  tx: Transaction,
+  input: {
+    partnerId: string;
+    programId: string;
+    promo: { id: string; code: string; couponId: string };
+    actorUserId: string;
+  },
+): Promise<boolean> {
+  const { partnerId, programId, promo, actorUserId } = input;
+  const inserted = await tx
+    .insert(promotionCodes)
+    .values({
+      id: createId("prc"),
+      partnerId,
+      programId,
+      code: promo.code,
+      externalId: promo.id,
+      couponId: promo.couponId,
+      origin: "mapped",
+    })
+    .onConflictDoNothing()
+    .returning({ id: promotionCodes.id });
+  if (inserted.length === 0) {
+    const known = await tx
+      .select({ partnerId: promotionCodes.partnerId })
+      .from(promotionCodes)
+      .where(
+        or(
+          eq(promotionCodes.externalId, promo.id),
+          eq(sql`lower(${promotionCodes.code})`, promo.code.toLowerCase()),
+        ),
+      );
+    return known.every((row) => row.partnerId === partnerId);
+  }
+  await recordAudit(tx, {
+    type: "partner.promotion_code_mapped",
+    actorUserId,
+    subjectType: "partner",
+    subjectId: partnerId,
+    data: { externalId: promo.id },
+  });
+  return true;
+}
+
 /** Maps a promotion code the owner made in the payment provider to a partner (read access). */
 export async function mapPromotionCode(
   db: Database,
@@ -604,23 +653,10 @@ export async function mapPromotionCode(
       "unknown_promotion_code",
       "Promotion code not found in the payment provider",
     );
-  await db
-    .insert(promotionCodes)
-    .values({
-      id: createId("prc"),
-      partnerId,
-      programId: partner.programId,
-      code: promo.code,
-      externalId: promo.id,
-      couponId: promo.couponId,
-      origin: "mapped",
-    })
-    .onConflictDoNothing();
-  await recordAudit(db, {
-    type: "partner.promotion_code_mapped",
-    actorUserId,
-    subjectType: "partner",
-    subjectId: partnerId,
-    data: { externalId },
-  });
+  const mapped = await db.transaction((tx) =>
+    recordMappedPromotionCode(tx, { partnerId, programId: partner.programId, promo, actorUserId }),
+  );
+  if (!mapped) {
+    throw new ServiceError("duplicate", "This promotion code already belongs to another partner");
+  }
 }

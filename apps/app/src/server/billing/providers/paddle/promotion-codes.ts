@@ -90,6 +90,20 @@ export function createPaddlePromotionCodes(client: PaddleClient): PromotionCodeI
       return { id: discount.id, code: discount.code, couponId };
     },
 
+    async findPromotionCodes(codes) {
+      const found = new Map<string, { id: string; code: string; couponId: string | null }>();
+      for (const code of codes) {
+        const discount = await client.findActiveDiscountByCode(code);
+        if (!discount?.code) continue;
+        found.set(code.toLowerCase(), {
+          id: discount.id,
+          code: discount.code,
+          couponId: couponTemplateFromDiscount(discount),
+        });
+      }
+      return found;
+    },
+
     async promotionCodeActive(id) {
       const discount = await client.getDiscount(id);
       if (!discount) return null;

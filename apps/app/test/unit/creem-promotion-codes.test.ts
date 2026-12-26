@@ -153,6 +153,9 @@ describe("Creem promotion codes", () => {
     );
     expect(await issuer.isPromotionCodeTaken("PARTNER10")).toBe(true);
     expect(await issuer.isPromotionCodeTaken("OTHER")).toBe(false);
+    const found = await issuer.findPromotionCodes(["partner10", "PARTNER10", "OTHER"]);
+    expect([...found.keys()]).toEqual(["partner10"]);
+    expect(found.get("partner10")).toMatchObject({ id: "dis_1", code: "PARTNER10" });
 
     const mapped = await issuer.retrievePromotionCode("dis_1");
     expect(mapped).toMatchObject({ id: "dis_1", code: "PARTNER10" });

@@ -222,20 +222,38 @@ database trigger enforces this, refuses deletes/truncation and records transitio
 
 ## Importing partners and customers
 
-`services/import.ts` brings partners and customer ownership over from another tool. It never
-writes commissions. The browser parses a file only to show its headings and guess the column
-mapping (core's `parseCsv`/`guessColumnIndex`); the server re-parses the raw CSV text,
-re-validates the mapping and the limits (2,000 rows, 1 MB), and plans every row with one pure
-`planImportRows` against a bulk-read snapshot — preview and import share it, so a row is
-whole or a row error, good rows import anyway, and codes and emails claimed earlier in the
-file are tracked. The import takes a per-program advisory lock, re-reads the state and
-re-plans inside its transaction, then writes in batches (no query per row): partners,
-overrides and referral codes with conflict read-back, one batched `partner.updated` delivery
-per changed partner (`enqueueWebhookEvents`; `partner.applied` is never sent for imports),
-and one audit record with counts only. A conflict that slips past the plan rolls the whole
-import back, and rerunning it is always safe: an existing partner keeps status, name, group,
-terms and external id and only gains missing codes, and a customer already with the same
-partner is unchanged (with another partner it is an error, never a reassignment).
+Bringing partners and customer ownership over from another tool; it never writes commissions.
+Every import runs on the same standard rows (`services/import-rows.ts`: a line, the source's
+cells, trimmed text per field), whatever they were read from. A CSV is one source: the
+published format — headings, aliases, samples — is `lib/import-format.ts`, documented in the
+guide, and only ever gains columns. Another platform's API would be one more source of the same
+rows, not a second import.
+
+`services/import-plan.ts` decides, without a database: rows and a bulk-read snapshot in, one
+action or one error per row out. Preview and import share it, so good rows import while bad
+ones are reported. Partners are decided first and customers against the outcome: a customer may
+belong to a partner the same import creates, and one whose partner's row was skipped is an
+error that names that row, never a match on whoever holds the code here. Codes and emails
+claimed earlier in the file are tracked, and a generated code avoids every code the file lists.
+
+`services/import.ts` reads the snapshot and writes the plan. The browser parses a file only to
+show its headings and match the columns; the server re-parses the raw text and re-validates the
+mapping and the limits (2,000 rows, 1 MB per file). The import takes a per-program advisory
+lock, re-reads the state and re-plans inside its transaction, then writes in batches (no query
+per row): groups the program lacks (only those new partners are in, with the terms the preview
+asked for), partners, overrides and referral codes with conflict read-back, one batched
+`partner.updated` delivery per changed partner (`enqueueWebhookEvents`; `partner.applied` is
+never sent for imports), customers, and one audit record per file with counts only. A conflict
+that slips past the plan rolls the whole import back, and rerunning it is always safe: an
+existing partner keeps status, name, group, terms and external id and only gains missing codes,
+and a customer already with the same partner is unchanged (with another partner it is an error,
+never a reassignment).
+
+Discount codes partners already share are linked after the commit (`services/discount-links.ts`),
+a portion per request driven by the page: each is looked up by its text through
+`PromotionCodeIssuer.findPromotionCodes` and recorded as `mapped`; nothing is created in the
+provider. Codes that could not be linked are listed, and importing the file again asks only for
+those. A partner who brings a code is left out of the promotion-code jobs below.
 
 Customer ids become `customer_key`s through one table (`CUSTOMER_KEY_PROVIDERS`) that reuses
 each web provider plugin's own key function — only for providers connected on the instance —

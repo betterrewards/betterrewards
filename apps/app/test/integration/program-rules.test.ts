@@ -88,6 +88,7 @@ function fakeAccount() {
       return takenInStripe.has(code.toUpperCase());
     },
     retrievePromotionCode: async () => null,
+    findPromotionCodes: async () => new Map(),
     promotionCodeActive: async (id) => {
       if (access.noRead) throw new Error("permission denied");
       return active.get(id) ?? null;

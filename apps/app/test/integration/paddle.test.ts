@@ -1388,6 +1388,9 @@ describe("Paddle billing end-to-end", () => {
       { name: `Mapped Partner ${sequence}`, email: `mapped-${sequence}@example.com` },
       { promotions: issuer },
     );
+    expect([...(await issuer.findPromotionCodes(["mapped15", "NOTTAKEN"]))]).toMatchObject([
+      ["mapped15", { id: "dsc_mapped_1", code: "MAPPED15" }],
+    ]);
     await mapPromotionCode(db, issuer, mappedPartner, "dsc_mapped_1", "usr_owner");
     const [mappedRow] = await db
       .select()

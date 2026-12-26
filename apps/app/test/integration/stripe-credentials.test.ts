@@ -73,6 +73,7 @@ function fakeAccount(options: {
     setPromotionCodeActive: unused,
     isPromotionCodeTaken: unused,
     retrievePromotionCode: unused,
+    findPromotionCodes: unused,
     promotionCodeActive: unused,
   };
   return { account, calls };

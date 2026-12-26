@@ -219,8 +219,20 @@ export async function runPromotionCodeJob(deps: JobDeps, data: unknown) {
   const promotions = await promotionCodes(deps);
   if (!promotions) return { skipped: true, reason: "no_promotion_code_issuer" };
   let codes = 0;
+  const failures: unknown[] = [];
   for (const partnerId of partnerIds) {
-    if (await ensurePromotionCode(deps.db, promotions, partnerId, deps.now())) codes++;
+    // One partner whose code the provider refuses must not keep the others from theirs.
+    try {
+      if (await ensurePromotionCode(deps.db, promotions, partnerId, deps.now())) codes++;
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(
+      failures,
+      `${failures.length} of ${partnerIds.length} promotion codes could not be created: ${String(failures[0])}`,
+    );
   }
   return { codes };
 }

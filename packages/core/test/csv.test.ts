@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guessColumnIndex, importErrorsToCsv, parseCsv } from "../src/index";
+import { guessColumns, importErrorsToCsv, parseCsv } from "../src/index";
 
 describe("parseCsv", () => {
   it("parses a plain comma file with CRLF and a trailing newline", () => {
@@ -75,17 +75,40 @@ describe("parseCsv", () => {
   });
 });
 
-describe("guessColumnIndex", () => {
+describe("guessColumns", () => {
   const headers = ["Full Name", "E-mail Address", "REF_CODE", "customer id"];
 
-  it("matches a header to a field by its aliases, ignoring case and punctuation", () => {
-    expect(guessColumnIndex(headers, ["email", "e-mail", "email address"])).toBe(1);
-    expect(guessColumnIndex(headers, ["name", "full name"])).toBe(0);
-    expect(guessColumnIndex(headers, ["code", "referral code"])).toBe(2);
+  it("matches headings to fields by their aliases, ignoring case and punctuation", () => {
+    const found = guessColumns(headers, [
+      { field: "email", aliases: ["email", "e-mail"] },
+      { field: "name", aliases: ["name", "full name"] },
+      { field: "codes", aliases: ["code", "referral code"] },
+    ]);
+    expect(Object.fromEntries(found)).toEqual({ email: 1, name: 0, codes: 2 });
   });
 
-  it("does not guess when nothing looks like the field", () => {
-    expect(guessColumnIndex(headers, ["commission", "rate"])).toBe(-1);
+  it("gives every field its word-for-word heading before any partial match", () => {
+    const wanted = [
+      { field: "codes", aliases: ["codes", "code"] },
+      { field: "discountCodes", aliases: ["discount_codes"] },
+    ];
+    expect(Object.fromEntries(guessColumns(["discount_codes", "codes"], wanted))).toEqual({
+      codes: 1,
+      discountCodes: 0,
+    });
+    // Alone, the discount column is not mistaken for the referral codes either.
+    expect(Object.fromEntries(guessColumns(["discount_codes"], wanted))).toEqual({
+      discountCodes: 0,
+    });
+  });
+
+  it("does not guess when nothing looks like the field, or only a near miss of an exact one", () => {
+    expect(guessColumns(headers, [{ field: "rate", aliases: ["commission", "rate"] }]).size).toBe(
+      0,
+    );
+    const commission = { field: "commission", aliases: ["commission"], exactOnly: true };
+    expect(guessColumns(["unpaid_commission"], [commission]).size).toBe(0);
+    expect(guessColumns(["Commission %"], [commission]).get("commission")).toBe(0);
   });
 });
 
