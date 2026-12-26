@@ -59,6 +59,23 @@ const RETRY_UNMATCHED_MS = 24 * 60 * 60 * 1000;
  */
 const RETRY_UNREFERRED_MS = 15 * 60 * 1000;
 
+/**
+ * From this share of what is left of the payment, a dispute of a payment made in another currency
+ * is a dispute of all of it. Stripe reports the dispute without the 2 to 4% conversion fee in the
+ * customer's price, and at the exchange rate of the day of the dispute.
+ */
+const FULL_DISPUTE_SHARE = 0.9;
+
+/** What the customer has back of the charge with this dispute: its refunds and the disputed part. */
+function amountReversedByDispute(
+  charge: { amount: number; amountRefunded: number; paidInOtherCurrency?: boolean },
+  disputed: number,
+): number {
+  const left = charge.amount - charge.amountRefunded;
+  const whole = charge.paidInOtherCurrency ? left * FULL_DISPUTE_SHARE : left;
+  return disputed >= whole ? charge.amount : charge.amountRefunded + disputed;
+}
+
 function requireGateway(deps: ProcessDeps): StripeGateway {
   if (!deps.gateway) throw new NotConfiguredError("STRIPE_API_KEY is not configured");
   return deps.gateway;
@@ -141,7 +158,7 @@ async function dispatch(deps: ProcessDeps, event: Stripe.Event): Promise<Outcome
         customerId: charge.customerId,
         paymentIntentId: stripeIdOf(dispute.payment_intent) ?? charge.paymentIntentId,
         chargeAmount: charge.amount,
-        reversedAmount: Math.min(charge.amount, charge.amountRefunded + dispute.amount),
+        reversedAmount: amountReversedByDispute(charge, dispute.amount),
         reason: "dispute",
       });
     }

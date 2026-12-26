@@ -177,6 +177,7 @@ export class FakeStripeGateway implements StripeGateway {
       amountRefunded: number;
       paymentIntentId: string | null;
       customerId: string | null;
+      paidInOtherCurrency?: boolean;
     }
   >();
 

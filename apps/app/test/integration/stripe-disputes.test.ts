@@ -205,6 +205,46 @@ describe("Stripe disputes and failed refunds", () => {
     ]);
   });
 
+  const foreignPayment = async () => {
+    const pay = await payment();
+    gateway.charges.get(pay.charge)!.paidInOtherCurrency = true;
+    return pay;
+  };
+
+  describe("of a payment made in another currency", () => {
+    // Stripe leaves its conversion fee out of the dispute: $50.00 is disputed for $48.08.
+    it("a dispute just below the payment reverses the whole commission, and a win restores it", async () => {
+      const pay = await foreignPayment();
+      expect(await open("dp_fx", pay, 4_808)).toMatchObject({ result: "reversed", amount: -1_000 });
+      await deliver(close("dp_fx", pay, "won", 4_808));
+      expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
+        "earning 1000 pending",
+        "reversal -1000 void dispute_won",
+      ]);
+    });
+
+    it("after a partial refund, a dispute of the rest reverses the rest", async () => {
+      const pay = await foreignPayment();
+      await refundCharge(pay, 1_000);
+      await open("dp_fx_rest", pay, 3_846);
+      expect(await ledgerOfForPayment(pay.paymentIntent)).toEqual([
+        "earning 1000 pending",
+        "reversal -200 pending",
+        "reversal -800 pending",
+      ]);
+    });
+
+    it("a partial dispute reverses only its share", async () => {
+      const pay = await foreignPayment();
+      expect(await open("dp_fx_part", pay, 4_400)).toMatchObject({ amount: -880 });
+    });
+
+    it("in the charge's own currency, a dispute just below the payment is a partial one", async () => {
+      const pay = await payment();
+      expect(await open("dp_same", pay, 4_800)).toMatchObject({ amount: -960 });
+    });
+  });
+
   it("a refund during the dispute still counts once the dispute is won", async () => {
     const pay = await payment();
     await open("dp_refund", pay);
