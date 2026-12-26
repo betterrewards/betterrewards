@@ -7,9 +7,9 @@
   </picture>
 </a>
 
-### The partner program you own.
+### Open-source affiliate software for SaaS and mobile apps.
 
-Self-hosted referral tracking and partner commissions for your SaaS and mobile app,<br>
+Run your own affiliate, referral or partner program: self-hosted, MIT licensed,<br>
 reading payments from **your own** Stripe, Paddle, Polar, Creem, Dodo Payments, App Store,<br>
 Google Play or RevenueCat.
 
@@ -25,10 +25,10 @@ Google Play or RevenueCat.
 
 </div>
 
-## Why betterrewards
+## Why BetterRewards
 
 - **Your billing, your money.** Commissions are computed from payments in your own Stripe,
-  Paddle, Polar, Creem or Dodo Payments account, App Store, Google Play or RevenueCat. Money never flows through betterrewards: you pay
+  Paddle, Polar, Creem or Dodo Payments account, App Store, Google Play or RevenueCat. Money never flows through BetterRewards: you pay
   partners from your own accounts, by hand or in one click through PayPal or Wise. No platform
   fee, no revenue share.
 - **Your brand.** It runs on your domain with your name and logo on the public program directory,
@@ -185,6 +185,17 @@ that wrap it in a Worker of their own, with the Admin API's `openapi.json`
 ([scripts/worker/build.mjs](scripts/worker/build.mjs)). Nothing is published: a host builds it
 from the commit it chooses.
 
+## Does it fit your product?
+
+How a sale finds its partner, what refunds do, and where the limits are:
+[in-app purchases](https://betterrewards.network/affiliate-software/in-app-purchases) ·
+[RevenueCat](https://betterrewards.network/affiliate-software/revenuecat) ·
+[Expo](https://betterrewards.network/affiliate-software/expo) ·
+[Paddle](https://betterrewards.network/affiliate-software/paddle) ·
+[Polar](https://betterrewards.network/affiliate-software/polar) ·
+[Dodo Payments](https://betterrewards.network/affiliate-software/dodo-payments) ·
+[compared with Rewardful](https://betterrewards.network/affiliate-software/rewardful-alternative)
+
 ## Guides
 
 | | |
@@ -197,6 +208,7 @@ from the commit it chooses.
 | [Payouts and webhooks](docs/guides/payouts-and-webhooks.md) | PayPal and Wise API payouts, CSV payouts and `payout.confirmed` |
 | [Web integration](https://betterrewards.network/docs/install-tracking) | the snippet and Stripe Checkout for Next.js, TanStack Start, React Router, Nuxt, SvelteKit, Astro, Express and Hono |
 | [Mobile apps](https://betterrewards.network/docs/integrate-expo) | Expo, App Store, Google Play and RevenueCat |
+| [Sample apps](https://github.com/betterrewards/betterrewards-samples) | Next.js and Expo apps with a program built in, one for each payment provider |
 | [Deploy on Vercel](docs/guides/deploy-vercel.md) | the button, or by hand; what Hobby and Pro change |
 | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) | the button, or by hand; Hyperdrive and Email Service |
 | [Admin API](docs/guides/admin-api.md) | tokens, the `/api/v1` endpoints, change webhooks, partner applications, OIDC sign-in |
