@@ -15,7 +15,7 @@ import {
   type GooglePlaySubscriptionProduct,
 } from "@betterrewards/google-play";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type CanonicalBillingEvent,
   recordAndApplyCanonicalEvent,
@@ -237,14 +237,13 @@ const TERMS = programInput({
 describe("store catalog and referral offers", () => {
   let db: Database;
   let drop: () => Promise<void>;
-  const apple = fakeAppStore();
-  const play = fakePlay();
+  let apple = fakeAppStore();
+  let play = fakePlay();
   // A sync reads Play's catalog once, so each run gets fresh store APIs, as the job does.
   const storeApis = (): StoreApis => ({
     app_store: appleStoreApi({ client: apple.client, bundleId: "com.example.app" }),
     google_play: googlePlayStoreApi(play.client),
   });
-  const clients = storeApis();
   const sync = (programId: string, over: StoreApis = {}) =>
     syncProgramStoreOffers({ db, apis: { ...storeApis(), ...over }, now: () => NOW }, programId);
 
@@ -266,7 +265,13 @@ describe("store catalog and referral offers", () => {
     ({ db, drop } = await createTestDatabase());
     await seedUser(db, { id: "usr_o" });
     // Catalog first: dependent tests look products up by name, in any order.
-    await importStoreCatalog(db, clients, "usr_o");
+    await importStoreCatalog(db, storeApis(), "usr_o");
+  });
+
+  // The tests run in any order: none may see the offers another one made.
+  beforeEach(() => {
+    apple = fakeAppStore();
+    play = fakePlay();
   });
 
   afterAll(async () => {
@@ -274,7 +279,7 @@ describe("store catalog and referral offers", () => {
   });
 
   it("imports App Store subscriptions and Play base plans with their billing periods", async () => {
-    const result = await importStoreCatalog(db, clients, "usr_o");
+    const result = await importStoreCatalog(db, storeApis(), "usr_o");
     expect(result).toEqual({ imported: { app_store: 5, google_play: 3 }, errors: [] });
     const rows = await db.select().from(storeProducts);
     const row = (provider: string, productId: string, basePlanId = "") =>
