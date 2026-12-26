@@ -14,6 +14,8 @@ export const DODO_LIVE_BASE_URL = "https://live.dodopayments.com";
 
 const PAGE_SIZE = 100;
 const MAX_PAGES = 100;
+/** Dodo refuses a longer `code` filter; its codes are far shorter. */
+const MAX_CODE_FILTER_LENGTH = 50;
 
 export class DodoApiError extends Error {
   readonly status: number;
@@ -359,6 +361,19 @@ export function createDodoClient(input: CreateDodoClientInput) {
         allow404: true,
         allow422: true,
       });
+    },
+
+    /**
+     * The discount with this exact text, whether usable now or not. Looked up through the list,
+     * whose filter also matches parts of a code: Dodo lets a code hold a "?", and then refuses the
+     * `/discounts/code/{code}` request for it.
+     */
+    async findDiscountByText(code: string): Promise<DodoDiscount | null> {
+      if (code.length > MAX_CODE_FILTER_LENGTH) return null;
+      const discounts = await paginate<DodoDiscount>("/discounts", { code });
+      return (
+        discounts.find((discount) => discount.code.toLowerCase() === code.toLowerCase()) ?? null
+      );
     },
 
     /** An active discount for `code` right now (unknown, expired or exhausted = null). */

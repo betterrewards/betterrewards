@@ -4,6 +4,8 @@ import {
   verifyDodoApiKey,
   type DodoClient,
 } from "../../apps/app/src/server/billing/providers/dodo/client";
+import { createDodoPromotionCodeIssuer } from "../../apps/app/src/server/billing/providers/dodo/promotion-codes";
+import { checkCodeLookup } from "./code-lookup";
 
 // Real Dodo Payments test-mode regression test (https://test.dodopayments.com). Skips when no
 // test key is configured. Docs: https://docs.dodopayments.com/api-reference/introduction
@@ -62,6 +64,29 @@ describe.skipIf(!apiKey)("dodo payments sandbox", () => {
       expect(new Date(String(disabled.expires_at)).getTime()).toBe(0);
     } finally {
       if (discountId) await client.deleteDiscount(discountId).catch(() => {});
+    }
+  });
+
+  it("finds a discount code by its text, also one Dodo's own lookup refuses", async () => {
+    const issuer = createDodoPromotionCodeIssuer(client);
+    await checkCodeLookup(issuer, ({ id }) => client.deleteDiscount(id));
+
+    const code = `B?${RUN}`.slice(0, 16);
+    const created = await client.createDiscount({
+      type: "percentage",
+      amount: 1000,
+      code,
+      name: "betterrewards lookup check",
+      subscription_cycles: 3,
+    });
+    try {
+      const found = await issuer.findPromotionCodes([code]);
+      const promo = found.get(code.toLowerCase());
+      expect(promo?.id).toBe(created.discount_id);
+      // The list gives what the discount does, as reading it alone would.
+      expect(promo).toEqual(await issuer.retrievePromotionCode(created.discount_id));
+    } finally {
+      await client.deleteDiscount(created.discount_id);
     }
   });
 

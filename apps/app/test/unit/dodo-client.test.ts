@@ -292,6 +292,18 @@ describe("Dodo Payments client", () => {
         discounts.set("dsc_created", created);
         return json(created);
       }
+      if (call.method === "GET" && call.url.pathname === "/discounts") {
+        if ((call.url.searchParams.get("code") ?? "").length > 50) {
+          return json({ message: "code: must be no more than 50 characters" }, 400);
+        }
+        // The list's filter matches any part of a code, whatever its case.
+        const part = (call.url.searchParams.get("code") ?? "").toUpperCase();
+        return json({
+          items: [{ ...discounts.get("dsc_created"), discount_id: "dsc_longer", code: "KIM20B" }]
+            .concat([...discounts.values()] as never[])
+            .filter((discount) => discount.code.includes(part)),
+        });
+      }
       if (call.method === "GET" && call.url.pathname.startsWith("/discounts/code/")) {
         const code = decodeURIComponent(call.url.pathname.slice("/discounts/code/".length));
         const found = [...discounts.values()].find((discount) => discount.code === code);
@@ -345,7 +357,7 @@ describe("Dodo Payments client", () => {
     });
     await expect(issuer.isPromotionCodeTaken("kim20")).resolves.toBe(true);
     await expect(issuer.isPromotionCodeTaken("unknown")).resolves.toBe(false);
-    const found = await issuer.findPromotionCodes(["Kim20", "unknown"]);
+    const found = await issuer.findPromotionCodes(["Kim20", "KIM2", "unknown", "X".repeat(51)]);
     expect([...found]).toMatchObject([["kim20", { id: "dsc_created", code: "KIM20" }]]);
     expect(decodeCouponTemplate(found.get("kim20")?.couponId ?? "")).toEqual(template);
     await expect(issuer.retrievePromotionCode("dsc_created")).resolves.toMatchObject({

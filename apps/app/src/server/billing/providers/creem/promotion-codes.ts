@@ -115,11 +115,7 @@ export function createCreemPromotionCodes(client: CreemClient): PromotionCodeIss
     async findPromotionCodes(codes) {
       const found = new Map<string, { id: string; code: string; couponId: string | null }>();
       for (const code of codes) {
-        // Whether Creem's lookup ignores case is not documented: codes are usually in capitals.
-        const capitals = code.toUpperCase();
-        const discount =
-          (await client.findActiveDiscountByCode(code)) ??
-          (capitals === code ? null : await client.findActiveDiscountByCode(capitals));
+        const discount = await client.findActiveDiscountByCode(code);
         if (!discount) continue;
         found.set(code.toLowerCase(), {
           id: discount.id,

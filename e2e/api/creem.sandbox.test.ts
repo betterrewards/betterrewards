@@ -3,6 +3,8 @@ import {
   createCreemClient,
   creemModeFromKey,
 } from "../../apps/app/src/server/billing/providers/creem/client";
+import { createCreemPromotionCodes } from "../../apps/app/src/server/billing/providers/creem/promotion-codes";
+import { checkCodeLookup } from "./code-lookup";
 
 // Real Creem sandbox API regression test (https://test-api.creem.io/v1).
 // Verifies the key, lists the catalog, creates and disables a uniquely named discount and
@@ -60,6 +62,15 @@ describe.skipIf(!apiKey)("creem sandbox API", () => {
     } finally {
       await client.deleteDiscount(discount.id).catch(() => undefined);
     }
+  });
+
+  it("finds a discount code by its text", async ({ skip }) => {
+    expect.hasAssertions();
+    skip(!productId, "the sandbox store has no product to attach the discount to");
+    await checkCodeLookup(createCreemPromotionCodes(client), ({ id }) =>
+      // Turned off is deleted already.
+      client.deleteDiscount(id).catch(() => undefined),
+    );
   });
 
   it("creates, reads and deletes a webhook endpoint, then cleans up", async () => {

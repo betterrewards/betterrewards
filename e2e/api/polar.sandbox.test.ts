@@ -1,5 +1,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { createPolarClient } from "../../apps/app/src/server/billing/providers/polar/client";
+import { createPolarPromotionCodes } from "../../apps/app/src/server/billing/providers/polar/promotion-codes";
+import { checkCodeLookup } from "./code-lookup";
 
 // Polar sandbox API check (https://sandbox-api.polar.sh/v1): verifies the access token, reads the
 // catalog, and creates/disables/deletes a uniquely named discount and webhook endpoint.
@@ -54,6 +56,11 @@ run("polar sandbox API", () => {
     await client.deleteDiscount(created.id);
     discountId = null;
     expect(await client.getDiscount(created.id)).toBeNull();
+  });
+
+  it("finds a discount code by its text", async () => {
+    expect.hasAssertions();
+    await checkCodeLookup(createPolarPromotionCodes(client), ({ id }) => client.deleteDiscount(id));
   });
 
   it("creates and deletes a webhook endpoint", async () => {
