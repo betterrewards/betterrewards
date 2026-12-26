@@ -154,7 +154,7 @@ export function createDodoPromotionCodeIssuer(
     async findPromotionCodes(codes) {
       const found = new Map<string, { id: string; code: string; couponId: string | null }>();
       for (const code of codes) {
-        const discount = await client.getDiscountByCode(code.toUpperCase());
+        const discount = await client.findDiscountByText(code);
         if (!discount || !activeNow(discount, now())) continue;
         found.set(code.toLowerCase(), {
           id: discount.discount_id,

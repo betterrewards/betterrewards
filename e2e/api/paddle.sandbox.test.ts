@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createPaddleClient } from "../../apps/app/src/server/billing/providers/paddle/client";
+import { createPaddlePromotionCodes } from "../../apps/app/src/server/billing/providers/paddle/promotion-codes";
+import { checkCodeLookup } from "./code-lookup";
 
 // Paddle Billing sandbox API checks (https://sandbox-api.paddle.com). Needs a sandbox API key
 // with product, discount and notification-setting access in PADDLE_SANDBOX_API_KEY; without it
@@ -40,6 +42,13 @@ describe.skipIf(!apiKey)("paddle sandbox API client", () => {
     } finally {
       await client.updateDiscount(discount.id, { status: "archived" }).catch(() => undefined);
     }
+  });
+
+  it("finds a discount code by its text", async () => {
+    expect.hasAssertions();
+    await checkCodeLookup(createPaddlePromotionCodes(client), ({ id }) =>
+      client.updateDiscount(id, { status: "archived" }),
+    );
   });
 
   it("creates and deletes a webhook notification destination", async () => {

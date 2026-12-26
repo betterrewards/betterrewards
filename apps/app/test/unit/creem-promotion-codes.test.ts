@@ -134,7 +134,8 @@ describe("Creem promotion codes", () => {
   it("checks taken codes and maps existing percentage discounts back to a template", async () => {
     const issuer = createCreemPromotionCodes(
       fakeClient({
-        findActiveDiscountByCode: async (code) => (code === "PARTNER10" ? activeDiscount() : null),
+        findActiveDiscountByCode: async (code) =>
+          code.toUpperCase() === "PARTNER10" ? activeDiscount() : null,
         getDiscount: async (id) =>
           id === "dis_1"
             ? activeDiscount()
