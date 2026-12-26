@@ -153,6 +153,10 @@ describe("Polar promotion codes", () => {
         products: [{ id: "prod_x" }],
       }),
     );
+    const found = await issuer.findPromotionCodes(["ext15", "MISSING"]);
+    expect(found).toEqual(
+      new Map([["ext15", await issuer.retrievePromotionCode("disc_existing")]]),
+    );
     const promo = await issuer.retrievePromotionCode("disc_existing");
     expect(promo).toMatchObject({ id: "disc_existing", code: "EXT15" });
     expect(decodeCouponTemplate(promo?.couponId ?? "")).toEqual({

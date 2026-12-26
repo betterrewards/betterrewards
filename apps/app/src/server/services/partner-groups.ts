@@ -1,7 +1,7 @@
 import { createId, resolveCommissionRule } from "@betterrewards/core";
 import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { pgErrorCode, UNIQUE_VIOLATION } from "../db/errors";
-import type { Database } from "../db/index";
+import type { Database, Transaction } from "../db/index";
 import { auditEvents, partnerGroups, partners, programs } from "../db/schema/index";
 import { recordAudit } from "./audit";
 import { notFound, ServiceError } from "./errors";
@@ -72,40 +72,46 @@ export async function listPartnerGroups(db: Database, programId?: string) {
   });
 }
 
-export async function createPartnerGroup(
-  db: Database,
+/** Adds a group inside the caller's transaction (an import creates its groups with its rows). */
+export async function insertPartnerGroup(
+  tx: Transaction,
   input: PartnerGroupInput & { programId: string },
   actorUserId: string,
 ): Promise<string> {
   assertValidTermsInput(input);
-  const name = cleanName(input.name);
-  const [program] = await db
-    .select({ id: programs.id })
-    .from(programs)
-    .where(eq(programs.id, input.programId));
-  if (!program) throw notFound("Program");
   const id = createId("grp");
   try {
-    await db.transaction(async (tx) => {
-      await tx.insert(partnerGroups).values({
-        id,
-        programId: input.programId,
-        name,
-        ...termsColumns(input),
-      });
-      await recordAudit(tx, {
-        type: "partner_group.created",
-        actorUserId,
-        subjectType: "partner_group",
-        subjectId: id,
-        data: { programId: input.programId },
-      });
+    await tx.insert(partnerGroups).values({
+      id,
+      programId: input.programId,
+      name: cleanName(input.name),
+      ...termsColumns(input),
     });
   } catch (error) {
     if (pgErrorCode(error) === UNIQUE_VIOLATION) throw duplicateName();
     throw error;
   }
+  await recordAudit(tx, {
+    type: "partner_group.created",
+    actorUserId,
+    subjectType: "partner_group",
+    subjectId: id,
+    data: { programId: input.programId },
+  });
   return id;
+}
+
+export async function createPartnerGroup(
+  db: Database,
+  input: PartnerGroupInput & { programId: string },
+  actorUserId: string,
+): Promise<string> {
+  const [program] = await db
+    .select({ id: programs.id })
+    .from(programs)
+    .where(eq(programs.id, input.programId));
+  if (!program) throw notFound("Program");
+  return db.transaction((tx) => insertPartnerGroup(tx, input, actorUserId));
 }
 
 export async function updatePartnerGroup(

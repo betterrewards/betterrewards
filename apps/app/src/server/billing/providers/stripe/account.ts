@@ -186,6 +186,24 @@ export function createStripeAccount(stripe: Stripe, webhookUrl: string): StripeA
       return found.data.length > 0;
     },
 
+    async findPromotionCodes(codes) {
+      const found = new Map<string, { id: string; code: string; couponId: string | null }>();
+      for (const code of codes) {
+        const active = await stripe.promotionCodes.list({ code, active: true, limit: 100 });
+        // One text can be active several times when each is limited to a customer: the one
+        // anybody can use is the partner's.
+        const promo = active.data.find((candidate) => !candidate.customer);
+        if (!promo) continue;
+        const coupon = promo.promotion.coupon;
+        found.set(code.toLowerCase(), {
+          id: promo.id,
+          code: promo.code,
+          couponId: typeof coupon === "string" ? coupon : (coupon?.id ?? null),
+        });
+      }
+      return found;
+    },
+
     async createPromotionCode(input) {
       const promo = await stripe.promotionCodes.create({
         promotion: { type: "coupon", coupon: input.couponId },

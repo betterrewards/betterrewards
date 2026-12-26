@@ -3,6 +3,13 @@ import type { PromotionCodeIssuer } from "../../promotion-codes";
 import { ServiceError } from "../../../services/errors";
 import type { CreemClient, CreemDiscountRecord } from "./client";
 
+/** The discount's percentage; null for a fixed amount, which our templates cannot hold. */
+function percentOffOf(discount: CreemDiscountRecord): number | null {
+  if (discount.type !== "percentage") return null;
+  const percentOff = discount.percentage ?? discount.amount;
+  return typeof percentOff === "number" && percentOff > 0 ? percentOff : null;
+}
+
 /**
  * One Creem discount per partner code. The program coupon is stored as an encoded
  * `web/coupons.ts` template (`couponId`); creating a partner code decodes it into a Creem
@@ -16,8 +23,8 @@ function templateFromDiscount(discount: CreemDiscountRecord) {
       400,
     );
   }
-  const percentOff = discount.percentage ?? discount.amount;
-  if (typeof percentOff !== "number" || percentOff <= 0) {
+  const percentOff = percentOffOf(discount);
+  if (percentOff === null) {
     throw new ServiceError("unsupported_discount", "Creem discount has no percentage", 400);
   }
   return encodeCouponTemplate({
@@ -103,6 +110,24 @@ export function createCreemPromotionCodes(client: CreemClient): PromotionCodeIss
         code: discount.code,
         couponId: templateFromDiscount(discount),
       };
+    },
+
+    async findPromotionCodes(codes) {
+      const found = new Map<string, { id: string; code: string; couponId: string | null }>();
+      for (const code of codes) {
+        // Whether Creem's lookup ignores case is not documented: codes are usually in capitals.
+        const capitals = code.toUpperCase();
+        const discount =
+          (await client.findActiveDiscountByCode(code)) ??
+          (capitals === code ? null : await client.findActiveDiscountByCode(capitals));
+        if (!discount) continue;
+        found.set(code.toLowerCase(), {
+          id: discount.id,
+          code: discount.code,
+          couponId: percentOffOf(discount) === null ? null : templateFromDiscount(discount),
+        });
+      }
+      return found;
     },
 
     async promotionCodeActive(id) {

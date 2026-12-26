@@ -345,6 +345,9 @@ describe("Dodo Payments client", () => {
     });
     await expect(issuer.isPromotionCodeTaken("kim20")).resolves.toBe(true);
     await expect(issuer.isPromotionCodeTaken("unknown")).resolves.toBe(false);
+    const found = await issuer.findPromotionCodes(["Kim20", "unknown"]);
+    expect([...found]).toMatchObject([["kim20", { id: "dsc_created", code: "KIM20" }]]);
+    expect(decodeCouponTemplate(found.get("kim20")?.couponId ?? "")).toEqual(template);
     await expect(issuer.retrievePromotionCode("dsc_created")).resolves.toMatchObject({
       id: "dsc_created",
       code: "KIM20",
@@ -354,6 +357,7 @@ describe("Dodo Payments client", () => {
     await expect(issuer.promotionCodeActive("dsc_created")).resolves.toBe(true);
     await issuer.setPromotionCodeActive("dsc_created", false);
     await expect(issuer.promotionCodeActive("dsc_created")).resolves.toBe(false);
+    expect((await issuer.findPromotionCodes(["KIM20"])).size).toBe(0);
     expect(discounts.get("dsc_created")?.expires_at).toBe("1970-01-01T00:00:00.000Z");
     await issuer.setPromotionCodeActive("dsc_created", false);
     await issuer.setPromotionCodeActive("dsc_created", true);

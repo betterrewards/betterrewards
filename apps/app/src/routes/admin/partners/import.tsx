@@ -1,15 +1,18 @@
-import { guessColumnIndex, importErrorsToCsv, parseCsv } from "@betterrewards/core";
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { importErrorsToCsv, type CommissionRule } from "@betterrewards/core";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCallback, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import { AdminPartnerTabs } from "~/components/admin-sub-nav";
+import { CommissionTermsFields, type TermsDraft } from "~/components/commission-terms-fields";
+import { DiscountLinks, useDiscountLinks } from "~/components/import-discount-links";
+import { ImportFileCard, isImportFileReady, type ImportFile } from "~/components/import-file-card";
 import { Card, Field, nativeSelectClass, PageHeader, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { Textarea } from "~/components/ui/textarea";
-import { getImportDataFn, importCsvFn, previewImportFn } from "~/server/fns/admin";
-import type { ImportCounts, ImportKind, ImportRowError } from "~/server/services/import";
-import type { PlannedAction } from "~/server/services/import";
+import { downloadCsv } from "~/lib/download";
+import type { ImportKind } from "~/lib/import-format";
+import { getImportDataFn, previewImportFn, runImportFn } from "~/server/fns/admin";
+import type { ImportRowError } from "~/server/services/import-rows";
 
 export const Route = createFileRoute("/admin/partners/import")({
   loader: () => getImportDataFn(),
@@ -17,71 +20,13 @@ export const Route = createFileRoute("/admin/partners/import")({
 });
 
 type Preview = Awaited<ReturnType<typeof previewImportFn>>;
-
-const PARTNER_FIELDS = [
-  { field: "name", aliases: ["name", "full name", "partner name", "contact"] },
-  { field: "email", aliases: ["email", "e-mail", "email address", "partner email"] },
-  { field: "codes", aliases: ["code", "codes", "referral code", "referral codes", "promo code"] },
-  { field: "externalId", aliases: ["external id", "externalid", "partner id"] },
-  { field: "group", aliases: ["group", "group name", "team"] },
-  {
-    field: "commission",
-    aliases: ["commission", "commission %", "commission percent", "rate", "percent"],
-  },
-] as const;
-
-const CUSTOMER_FIELDS = [
-  {
-    field: "customerId",
-    aliases: ["customer id", "customerid", "customer", "stripe customer id", "customer_id"],
-  },
-  { field: "partnerEmail", aliases: ["partner email", "email", "partner e-mail"] },
-  { field: "partnerCode", aliases: ["partner code", "referral code", "code", "via"] },
-  {
-    field: "firstPaymentDate",
-    aliases: ["first payment date", "first payment", "first paid", "since"],
-  },
-] as const;
+type FileOutcome = NonNullable<Preview["partners"]>;
+type RowAction = FileOutcome["rows"][number]["action"];
 
 /** Problems listed on the page; the downloaded file has them all. */
 const SHOWN_ERRORS = 20;
 
-type FieldDef = (typeof PARTNER_FIELDS)[number] | (typeof CUSTOMER_FIELDS)[number];
-
-const SAMPLE_CUSTOMER_IDS: Record<string, string> = {
-  stripe: "cus_example123",
-  paddle: "ctm_example123",
-  polar: "00000000-0000-4000-8000-000000000001",
-  creem: "cust_example123",
-  dodo: "cus_example123",
-};
-
-function sampleCsv(kind: ImportKind, providerId: string): string {
-  if (kind === "partners") {
-    return [
-      "name,email,codes,external id,group,commission %",
-      "Ada Example,ada@example.com,ada-creator|ada-videos,ext-100,Core Creators,25",
-      "Grace Example,grace@example.com,,,,",
-      "",
-    ].join("\r\n");
-  }
-  const customerId = SAMPLE_CUSTOMER_IDS[providerId] ?? "cus_example123";
-  return [
-    "customer id,partner email,partner code,first payment date",
-    `${customerId},ada@example.com,,2024-03-15`,
-    `${customerId.replace("123", "456")},,ada-creator,`,
-    "",
-  ].join("\r\n");
-}
-
-function downloadText(filename: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
+const NO_TERMS: TermsDraft = { rate: null, duration: null, holdDays: null };
 
 function ImportPage() {
   const t = useTranslations("partners");
@@ -90,107 +35,457 @@ function ImportPage() {
   const { run, pending } = useAction();
 
   const activePrograms = data.programs.filter((program) => program.status === "active");
-  const [kind, setKind] = useState<ImportKind>("partners");
   const [programId, setProgramId] = useState(activePrograms[0]?.id ?? data.programs[0]?.id ?? "");
-  const [providerId, setProviderId] = useState(data.customerProviders[0]?.id ?? "");
-  const [csvText, setCsvText] = useState("");
-  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [providerId, setProviderId] = useState(data.customerProviders[0]?.id ?? "stripe");
+  const [partnersFile, setPartnersFile] = useState<ImportFile | null>(null);
+  const [customersFile, setCustomersFile] = useState<ImportFile | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [result, setResult] = useState<Preview | null>(null);
+  /** Terms of the groups the import creates, by name; null while a field is invalid. */
+  const [groupTerms, setGroupTerms] = useState<Record<string, TermsDraft | null>>({});
   const [sendEmails, setSendEmails] = useState(false);
   const [legacyParam, setLegacyParam] = useState("");
+  const discounts = useDiscountLinks();
 
-  // The browser parses only to show the headings and guess the mapping; the server re-parses
-  // the raw text and re-validates the mapping before anything is planned or written.
-  const parsed = useMemo(() => parseCsv(csvText), [csvText]);
-  const headersKey = parsed.headers.join("\n");
-  useEffect(() => {
-    if (parsed.headers.length === 0) return;
-    const fields: readonly FieldDef[] = kind === "partners" ? PARTNER_FIELDS : CUSTOMER_FIELDS;
-    const guessed: Record<string, string> = {};
-    // One column answers one field, so a guess never offers a mapping the server refuses.
-    const free = [...parsed.headers];
-    for (const def of fields) {
-      const index = guessColumnIndex(free, def.aliases);
-      guessed[def.field] = index >= 0 ? (free[index] ?? "") : "";
-      if (index >= 0) free[index] = "";
-    }
-    setMapping(guessed);
-    // Only a new file or a new kind re-guesses; edits to the mapping itself must survive.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [headersKey, kind]);
+  const program = data.programs.find((row) => row.id === programId);
+  const canImportCustomers = data.customerProviders.length > 0;
 
-  const fields: readonly FieldDef[] = kind === "partners" ? PARTNER_FIELDS : CUSTOMER_FIELDS;
   // Counts changes to the input: a preview that answers an older input is dropped.
   const inputVersion = useRef(0);
-  const clearOutcome = () => {
-    inputVersion.current += 1;
-    setPreview(null);
-    setResult(null);
-  };
-  const changeKind = (value: ImportKind) => {
-    setKind(value);
-    clearOutcome();
-  };
-  const changeProgram = (value: string) => {
-    setProgramId(value);
-    clearOutcome();
-  };
-  const changeProvider = (value: string) => {
-    setProviderId(value);
-    clearOutcome();
-  };
-  const changeCsv = (value: string) => {
-    setCsvText(value);
-    clearOutcome();
-  };
-  const changeMapping = (field: string, header: string) => {
-    setMapping((prev) => ({ ...prev, [field]: header }));
-    clearOutcome();
-  };
+  /** Every change to what would be imported goes through here: the preview no longer holds. */
+  const changing =
+    <T,>(change: (value: T) => void) =>
+    (value: T) => {
+      inputVersion.current += 1;
+      setPreview(null);
+      change(value);
+    };
 
-  const mappingPayload = useMemo(() => {
-    const payload: Record<string, string | null> = {};
-    for (const def of fields) {
-      const header = mapping[def.field] ?? "";
-      payload[def.field] = header || null;
-    }
-    return payload;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapping, kind]);
+  const setGroupDraft = useCallback((name: string, draft: TermsDraft | null) => {
+    setGroupTerms((previous) => ({ ...previous, [name]: draft }));
+  }, []);
 
   const canPreview =
-    csvText.trim() !== "" &&
     programId !== "" &&
-    parsed.headers.length > 0 &&
-    (kind === "partners" || providerId !== "");
+    (partnersFile !== null || customersFile !== null) &&
+    (partnersFile === null || isImportFileReady("partners", partnersFile)) &&
+    (customersFile === null || isImportFileReady("customers", customersFile));
 
-  const fieldLabel = (field: string): string => {
-    switch (field) {
-      case "name":
-        return tc("name");
-      case "email":
-        return tc("email");
-      case "codes":
-        return t("importFieldCodes");
-      case "externalId":
-        return t("externalId");
-      case "group":
-        return t("group");
-      case "commission":
-        return t("importFieldCommission");
-      case "customerId":
-        return t("importFieldCustomerId");
-      case "partnerEmail":
-        return t("importFieldPartnerEmail");
-      case "partnerCode":
-        return t("importFieldPartnerCode");
-      case "firstPaymentDate":
-        return t("importFieldFirstPaymentDate");
+  const input = {
+    programId,
+    partners: partnersFile && { csvText: partnersFile.csvText, mapping: partnersFile.mapping },
+    customers: customersFile && {
+      csvText: customersFile.csvText,
+      mapping: customersFile.mapping,
+      provider: providerId,
+    },
+  };
+
+  const showPreview = () => {
+    const version = inputVersion.current;
+    void run(() => previewImportFn({ data: input })).then((value) => {
+      if (value && version === inputVersion.current) setPreview(value);
+    });
+  };
+
+  const missingGroups = preview?.missingGroups ?? [];
+  const newGroups = missingGroups.flatMap(({ name }) => {
+    const draft = name in groupTerms ? groupTerms[name] : NO_TERMS;
+    return draft ? [{ name, ...draft }] : [];
+  });
+
+  const doImport = () => {
+    void run(() =>
+      runImportFn({
+        data: {
+          ...input,
+          newGroups,
+          sendApprovalEmails: partnersFile !== null && sendEmails,
+          legacyParam: legacyParam.trim() || null,
+        },
+      }),
+    ).then((value) => {
+      if (!value) return;
+      setResult(value);
+      setPreview(null);
+      if (data.linksDiscountCodes) void discounts.start(programId, value.discountCodes);
+    });
+  };
+
+  const startOver = () => {
+    setResult(null);
+    setPartnersFile(null);
+    setCustomersFile(null);
+    setGroupTerms({});
+  };
+
+  const partnerChanges =
+    (preview?.partners?.counts.created ?? 0) + (preview?.partners?.counts.codesAdded ?? 0);
+  const customerChanges = preview?.customers?.counts.created ?? 0;
+  const discountChanges = data.linksDiscountCodes
+    ? (preview?.partners?.counts.discountCodes ?? 0)
+    : 0;
+  const nothingToDo = partnerChanges + customerChanges + discountChanges === 0;
+  const importLabel =
+    partnerChanges > 0 && customerChanges > 0
+      ? t("importBothButton", { partners: partnerChanges, customers: customerChanges })
+      : customerChanges > 0
+        ? t("importCustomersButton", { count: customerChanges })
+        : partnerChanges > 0 || discountChanges === 0
+          ? t("importPartnersButton", { count: partnerChanges })
+          : t("importDiscountsButton", { count: discountChanges });
+
+  const headersOf = (kind: ImportKind) =>
+    (kind === "partners" ? partnersFile : customersFile)?.headers ?? [];
+
+  const providerSelect = canImportCustomers ? (
+    <Field label={t("importProvider")} htmlFor="import-provider" required>
+      <select
+        id="import-provider"
+        className={nativeSelectClass}
+        value={providerId}
+        onChange={(e) =>
+          changing((id: string) => {
+            const chosen = data.customerProviders.find((provider) => provider.id === id);
+            if (chosen) setProviderId(chosen.id);
+          })(e.target.value)
+        }
+      >
+        {data.customerProviders.map((provider) => (
+          <option key={provider.id} value={provider.id}>
+            {provider.label}
+          </option>
+        ))}
+      </select>
+    </Field>
+  ) : null;
+
+  return (
+    <>
+      <PageHeader title={t("importTitle")} />
+      <AdminPartnerTabs openRiskCount={data.openRiskHints} />
+
+      <div className="grid grid-cols-1 gap-4">
+        {result ? (
+          <Card title={t("importDone")}>
+            <div className="grid gap-6">
+              <Outcome plan={result} headersOf={headersOf} done />
+              {!data.linksDiscountCodes ? <NoDiscountProvider plan={result} /> : null}
+              {discounts.progress ? (
+                <DiscountLinks
+                  progress={discounts.progress}
+                  onResume={() => void discounts.resume()}
+                />
+              ) : null}
+              <div className="border-t pt-4 text-sm">
+                <h3 className="font-medium">{t("importNextTitle")}</h3>
+                <ol className="mt-2 grid list-decimal gap-2 pl-5 text-muted-foreground">
+                  <li>
+                    {t("importNextInstall")}{" "}
+                    <Link to="/admin/install" className="underline underline-offset-2">
+                      {t("importNextInstallLink")}
+                    </Link>
+                  </li>
+                  <li>{t("importNextAgain")}</li>
+                  <li>{t("importNextDisconnect")}</li>
+                  <li>{t("importNextSettle")}</li>
+                </ol>
+              </div>
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={startOver}
+                  disabled={discounts.progress?.running ?? false}
+                >
+                  {t("importStartOver")}
+                </Button>
+              </div>
+            </div>
+          </Card>
+        ) : (
+          <>
+            <p className="max-w-2xl text-sm text-muted-foreground">{t("importIntro")}</p>
+            {data.programs.length > 1 ? (
+              <Card>
+                <Field label={tc("program")} htmlFor="import-program" required>
+                  <select
+                    id="import-program"
+                    className={nativeSelectClass}
+                    value={programId}
+                    onChange={(e) => changing(setProgramId)(e.target.value)}
+                  >
+                    {data.programs.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </Card>
+            ) : null}
+
+            <ImportFileCard
+              kind="partners"
+              file={partnersFile}
+              onChange={changing(setPartnersFile)}
+            />
+            {canImportCustomers ? (
+              <ImportFileCard
+                kind="customers"
+                file={customersFile}
+                onChange={changing(setCustomersFile)}
+                providerId={providerId}
+              >
+                {providerSelect}
+              </ImportFileCard>
+            ) : (
+              <Card title={t("importCustomersFile")}>
+                <p className="text-sm text-muted-foreground">{t("importProviderNone")}</p>
+              </Card>
+            )}
+
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant={preview ? "outline" : "default"}
+                onClick={showPreview}
+                loading={pending}
+                disabled={!canPreview}
+              >
+                {t("importPreviewButton")}
+              </Button>
+            </div>
+          </>
+        )}
+
+        {preview && !result ? (
+          <Card title={t("importPreviewTitle")}>
+            <div className="grid grid-cols-1 gap-6">
+              <p className="text-sm text-muted-foreground">{t("importPreviewHint")}</p>
+              <Outcome plan={preview} headersOf={headersOf} />
+              {!data.linksDiscountCodes ? <NoDiscountProvider plan={preview} /> : null}
+
+              {program && missingGroups.length > 0 ? (
+                <div className="grid gap-3 border-t pt-4">
+                  <div>
+                    <h3 className="text-sm font-medium">{t("importGroupsTitle")}</h3>
+                    <p className="text-sm text-muted-foreground">{t("importGroupsHint")}</p>
+                  </div>
+                  {missingGroups.map((group) => (
+                    <NewGroupTerms
+                      key={group.name}
+                      name={group.name}
+                      partners={group.partners}
+                      inherited={program.terms}
+                      draft={groupTerms[group.name] ?? NO_TERMS}
+                      onDraft={setGroupDraft}
+                    />
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="grid gap-3 border-t pt-4">
+                {preview.partners ? (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={sendEmails}
+                      onChange={(e) => setSendEmails(e.target.checked)}
+                    />
+                    <span>
+                      {t("importSendEmails")}
+                      {preview.partners.counts.created > 0 ? (
+                        <span className="block text-xs text-muted-foreground">
+                          {t("importSendEmailsHint", { count: preview.partners.counts.created })}
+                        </span>
+                      ) : null}
+                    </span>
+                  </label>
+                ) : null}
+                {data.viewerRole === "owner" ? (
+                  <Field
+                    label={t("importLegacyParam")}
+                    htmlFor="import-legacy"
+                    hint={t("importLegacyHint")}
+                  >
+                    <Input
+                      id="import-legacy"
+                      value={legacyParam}
+                      onChange={(e) => setLegacyParam(e.target.value)}
+                      placeholder="ref"
+                    />
+                  </Field>
+                ) : null}
+                {nothingToDo ? (
+                  <p className="text-sm text-muted-foreground">{t("importNothingToDo")}</p>
+                ) : null}
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    type="button"
+                    onClick={doImport}
+                    loading={pending}
+                    disabled={nothingToDo || newGroups.length < missingGroups.length}
+                  >
+                    {importLabel}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </Card>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/** A group the file names and the program lacks: its terms are chosen before it is created. */
+function NewGroupTerms(props: {
+  name: string;
+  partners: number;
+  inherited: CommissionRule;
+  draft: TermsDraft;
+  onDraft: (name: string, draft: TermsDraft | null) => void;
+}) {
+  const t = useTranslations("partners");
+  const { name, draft, onDraft } = props;
+  const change = useCallback((next: TermsDraft | null) => onDraft(name, next), [name, onDraft]);
+  return (
+    <fieldset className="rounded-md border p-3">
+      <legend className="px-1 text-sm font-medium">
+        {t("importGroupName", { name, count: props.partners })}
+      </legend>
+      <CommissionTermsFields
+        initial={{
+          ...(draft.rate ? { rate: draft.rate } : {}),
+          ...(draft.duration ? { duration: draft.duration } : {}),
+          ...(draft.holdDays !== null ? { holdDays: draft.holdDays } : {}),
+        }}
+        inherited={props.inherited}
+        onDraft={change}
+      />
+    </fieldset>
+  );
+}
+
+function NoDiscountProvider(props: { plan: Preview }) {
+  const t = useTranslations("partners");
+  const count = props.plan.partners?.counts.discountCodes ?? 0;
+  return count > 0 ? (
+    <p className="rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm">
+      {t("importDiscountsNoProvider", { count })}
+    </p>
+  ) : null;
+}
+
+/** What a preview or a finished import says about each file: counts, first rows, problems. */
+function Outcome(props: {
+  plan: Preview;
+  headersOf: (kind: ImportKind) => string[];
+  done?: boolean;
+}) {
+  const t = useTranslations("partners");
+  const { plan, done = false } = props;
+  return (["partners", "customers"] as const).map((kind) => {
+    const file = plan[kind];
+    if (!file) return null;
+    return (
+      <section key={kind} className="grid gap-3" aria-labelledby={`import-outcome-${kind}`}>
+        <h3 id={`import-outcome-${kind}`} className="text-sm font-medium">
+          {kind === "partners" ? t("importPartnersFile") : t("importCustomersFile")}
+        </h3>
+        <FileCounts kind={kind} counts={file.counts} done={done} />
+        {!done && file.rows.length > 0 ? <FirstRows rows={file.rows} /> : null}
+        {file.errors.length > 0 ? (
+          <FileErrors kind={kind} errors={file.errors} headers={props.headersOf(kind)} />
+        ) : null}
+      </section>
+    );
+  });
+}
+
+function FileCounts(props: { kind: ImportKind; counts: FileOutcome["counts"]; done: boolean }) {
+  const t = useTranslations("partners");
+  const { kind, counts, done } = props;
+  return (
+    <div className="grid gap-1 text-sm">
+      {kind === "partners" && counts.created > 0 ? (
+        <p>
+          {t(done ? "importDoneCountPartners" : "importCountPartners", { count: counts.created })}
+        </p>
+      ) : null}
+      {kind === "customers" && counts.created > 0 ? (
+        <p>
+          {t(done ? "importDoneCountCustomers" : "importCountCustomers", {
+            count: counts.created,
+          })}
+        </p>
+      ) : null}
+      {counts.codesAdded > 0 ? (
+        <p>
+          {t(done ? "importDoneCountCodesAdded" : "importCountCodesAdded", {
+            count: counts.codesAdded,
+          })}
+        </p>
+      ) : null}
+      {!done && counts.discountCodes > 0 ? (
+        <p>{t("importCountDiscountCodes", { count: counts.discountCodes })}</p>
+      ) : null}
+      {counts.unchanged > 0 ? (
+        <p>
+          {t(done ? "importDoneCountUnchanged" : "importCountUnchanged", {
+            count: counts.unchanged,
+          })}
+        </p>
+      ) : null}
+      {counts.errors > 0 ? (
+        <p>{t(done ? "importDoneCountErrors" : "importCountErrors", { count: counts.errors })}</p>
+      ) : null}
+      {counts.noFirstPaymentDate > 0 ? (
+        <div className="mt-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2">
+          <p className="font-medium">
+            {t("importCountNoDate", { count: counts.noFirstPaymentDate })}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t("importNoDateHint")}</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FirstRows(props: { rows: FileOutcome["rows"] }) {
+  const t = useTranslations("partners");
+  const actionText = (action: RowAction): string => {
+    switch (action) {
+      case "create_partner":
+        return t("importResultCreatePartner");
+      case "create_customer":
+        return t("importResultCreateCustomer");
+      case "add_codes":
+        return t("importResultAddCodes");
       default:
-        return field;
+        return t("importResultUnchanged");
     }
   };
+  return (
+    <ul className="grid gap-1 text-sm">
+      {props.rows.map((row) => (
+        <li key={row.line} className="flex flex-wrap gap-x-2">
+          <span className="font-medium">
+            {t("importLine")} {row.line}:
+          </span>
+          <span className="min-w-0 break-all">{row.label}</span>
+          <span className="text-muted-foreground">{actionText(row.action)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FileErrors(props: { kind: ImportKind; errors: ImportRowError[]; headers: string[] }) {
+  const t = useTranslations("partners");
+  const { kind, errors, headers } = props;
 
   const errorText = (error: ImportRowError): string => {
     const value = error.detail ?? "";
@@ -202,27 +497,33 @@ function ImportPage() {
       case "missing_name":
         return t("importErrMissingName");
       case "invalid_code":
-        return value ? t("importErrInvalidCodeValue", { value }) : t("importErrInvalidCode");
+        return t("importErrInvalidCode", { value });
       case "code_taken":
-        return value ? t("importErrCodeTakenValue", { value }) : t("importErrCodeTaken");
+        return t("importErrCodeTaken", { value });
       case "duplicate_in_file":
-        return t("importErrDuplicate");
+        return value ? t("importErrDuplicateCode", { value }) : t("importErrDuplicate");
       case "unknown_group":
-        return value ? t("importErrUnknownGroupValue", { value }) : t("importErrUnknownGroup");
+        return t("importErrUnknownGroup", { value });
+      case "invalid_group":
+        return t("importErrInvalidGroup");
       case "invalid_commission":
         return t("importErrInvalidCommission");
       case "duplicate_external_id":
-        return value
-          ? t("importErrDuplicateExternalIdValue", { value })
-          : t("importErrDuplicateExternalId");
+        return t("importErrDuplicateExternalId", { value });
       case "invalid_external_id":
         return t("importErrInvalidExternalId");
+      case "already_partner":
+        return t("importErrAlreadyPartner");
       case "missing_customer_id":
         return t("importErrMissingCustomerId");
       case "invalid_customer_id":
         return t("importErrInvalidCustomerId");
       case "partner_not_found":
-        return t("importErrPartnerNotFound");
+        return value
+          ? t("importErrPartnerNotFoundValue", { value })
+          : t("importErrPartnerNotFound");
+      case "partner_skipped":
+        return t("importErrPartnerSkipped", { line: value });
       case "partner_wrong_program":
         return t("importErrPartnerWrongProgram");
       case "partner_mismatch":
@@ -248,396 +549,41 @@ function ImportPage() {
     }
   };
 
-  const actionText = (action: PlannedAction): string => {
-    switch (action.type) {
-      case "create_partner":
-        return t("importResultCreatePartner");
-      case "create_customer":
-        return t("importResultCreateCustomer");
-      case "add_codes":
-        return t("importResultAddCodes");
-      case "unchanged_partner":
-      case "unchanged_customer":
-        return t("importResultUnchanged");
-      default:
-        return t("importResultUnchanged");
-    }
-  };
-
-  const showPreview = () => {
-    const version = inputVersion.current;
-    void run(() =>
-      previewImportFn({
-        data: {
-          kind,
-          programId,
-          provider: kind === "customers" ? providerId : null,
-          csvText,
-          mapping: mappingPayload,
-        },
-      }),
-    ).then((value) => {
-      if (value && version === inputVersion.current) {
-        setPreview(value);
-        setResult(null);
-      }
-    });
-  };
-
-  const doImport = () => {
-    void run(() =>
-      importCsvFn({
-        data: {
-          kind,
-          programId,
-          provider: kind === "customers" ? providerId : null,
-          csvText,
-          mapping: mappingPayload,
-          sendApprovalEmails: kind === "partners" && sendEmails,
-          legacyParam: legacyParam.trim() || null,
-        },
-      }),
-    ).then((value) => {
-      if (value) {
-        setResult(value);
-        setPreview(null);
-      }
-    });
-  };
-
-  const outcome: Preview | null = result ?? preview;
-  const counts: ImportCounts | null = outcome?.counts ?? null;
-  const changes =
-    counts === null ? 0 : kind === "partners" ? counts.created + counts.codesAdded : counts.created;
-
-  const countsBlock = (done: boolean) =>
-    counts ? (
-      <div className="grid gap-1 text-sm">
-        {kind === "partners" && counts.created > 0 ? (
-          <p>
-            {t(done ? "importDoneCountPartners" : "importCountPartners", { count: counts.created })}
-          </p>
-        ) : null}
-        {kind === "customers" && counts.created > 0 ? (
-          <p>
-            {t(done ? "importDoneCountCustomers" : "importCountCustomers", {
-              count: counts.created,
-            })}
-          </p>
-        ) : null}
-        {kind === "partners" && counts.codesAdded > 0 ? (
-          <p>
-            {t(done ? "importDoneCountCodesAdded" : "importCountCodesAdded", {
-              count: counts.codesAdded,
-            })}
-          </p>
-        ) : null}
-        {counts.unchanged > 0 ? (
-          <p>
-            {t(done ? "importDoneCountUnchanged" : "importCountUnchanged", {
-              count: counts.unchanged,
-            })}
-          </p>
-        ) : null}
-        {counts.errors > 0 ? (
-          <p>{t(done ? "importDoneCountErrors" : "importCountErrors", { count: counts.errors })}</p>
-        ) : null}
-        {kind === "customers" && counts.noFirstPaymentDate > 0 ? (
-          <div className="mt-2 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2">
-            <p className="font-medium">
-              {t("importCountNoDate", { count: counts.noFirstPaymentDate })}
-            </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{t("importNoDateHint")}</p>
-          </div>
-        ) : null}
-      </div>
-    ) : null;
-
-  const errorsBlock =
-    outcome && outcome.errors.length > 0 ? (
-      <div className="grid gap-3">
-        <ul className="grid gap-1 text-sm">
-          {outcome.errors.slice(0, SHOWN_ERRORS).map((error) => (
-            <li key={`${error.line}-${error.code}`}>
-              <span className="font-medium">
-                {t("importLine")} {error.line}:
-              </span>{" "}
-              {errorText(error)}
-            </li>
-          ))}
-        </ul>
-        {outcome.errors.length > SHOWN_ERRORS ? (
-          <p className="text-xs text-muted-foreground">
-            {t("importMoreErrors", { shown: SHOWN_ERRORS, count: outcome.errors.length })}
-          </p>
-        ) : null}
-        <div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              downloadText(
-                "import-errors.csv",
-                importErrorsToCsv(
-                  outcome.headers,
-                  outcome.errors.map((e) => ({
-                    line: e.line,
-                    message: errorText(e),
-                    cells: e.cells,
-                  })),
-                ),
-              )
-            }
-          >
-            {t("importDownloadErrors")}
-          </Button>
-        </div>
-      </div>
-    ) : null;
-
   return (
-    <>
-      <PageHeader title={t("importTitle")} />
-      <AdminPartnerTabs openRiskCount={data.openRiskHints} />
-      <p className="mb-4 max-w-2xl text-sm text-muted-foreground">{t("importIntro")}</p>
-
-      <div className="grid grid-cols-1 gap-4">
-        <Card>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t("importKind")} htmlFor="import-kind" required>
-              <select
-                id="import-kind"
-                className={nativeSelectClass}
-                value={kind}
-                onChange={(e) =>
-                  changeKind(e.target.value === "customers" ? "customers" : "partners")
-                }
-              >
-                <option value="partners">{t("importKindPartners")}</option>
-                <option value="customers">{t("importKindCustomers")}</option>
-              </select>
-            </Field>
-            <Field label={tc("program")} htmlFor="import-program" required>
-              <select
-                id="import-program"
-                className={nativeSelectClass}
-                value={programId}
-                onChange={(e) => changeProgram(e.target.value)}
-              >
-                {data.programs.map((program) => (
-                  <option key={program.id} value={program.id}>
-                    {program.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {kind === "customers" ? (
-              data.customerProviders.length > 0 ? (
-                <Field label={t("importProvider")} htmlFor="import-provider" required>
-                  <select
-                    id="import-provider"
-                    className={nativeSelectClass}
-                    value={providerId}
-                    onChange={(e) => changeProvider(e.target.value)}
-                  >
-                    {data.customerProviders.map((provider) => (
-                      <option key={provider.id} value={provider.id}>
-                        {provider.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              ) : (
-                <p className="text-sm text-muted-foreground sm:col-span-2">
-                  {t("importProviderNone")}
-                </p>
-              )
-            ) : null}
-          </div>
-        </Card>
-
-        <Card>
-          <div className="grid gap-3">
-            <Field label={t("importFile")} htmlFor="import-file" hint={t("importFileHint")}>
-              <Input
-                id="import-file"
-                type="file"
-                accept=".csv,text/csv,text/plain"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  void file.text().then((text) => changeCsv(text));
-                }}
-              />
-            </Field>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  downloadText(
-                    kind === "partners" ? "partners-sample.csv" : "customers-sample.csv",
-                    sampleCsv(kind, providerId),
-                  )
-                }
-              >
-                {t("importSample")}
-              </Button>
-            </div>
-            <Field label={t("importPaste")} htmlFor="import-paste">
-              <Textarea
-                id="import-paste"
-                rows={6}
-                value={csvText}
-                onChange={(e) => changeCsv(e.target.value)}
-                className="font-mono text-xs"
-              />
-            </Field>
-          </div>
-        </Card>
-
-        {parsed.headers.length > 0 ? (
-          <Card title={t("importColumns")}>
-            <p className="mb-3 text-sm text-muted-foreground">{t("importColumnsHint")}</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {fields.map((def) => (
-                <Field
-                  key={def.field}
-                  label={fieldLabel(def.field)}
-                  htmlFor={`import-col-${def.field}`}
-                >
-                  <select
-                    id={`import-col-${def.field}`}
-                    className={nativeSelectClass}
-                    value={mapping[def.field] ?? ""}
-                    onChange={(e) => changeMapping(def.field, e.target.value)}
-                  >
-                    <option value="">{t("importNotMapped")}</option>
-                    {parsed.headers.map((header) => (
-                      <option key={header} value={header}>
-                        {header}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              ))}
-            </div>
-            <div className="mt-4 flex justify-end">
-              <Button
-                type="button"
-                variant={preview ? "outline" : "default"}
-                onClick={showPreview}
-                loading={pending}
-                disabled={!canPreview}
-              >
-                {t("importPreviewButton")}
-              </Button>
-            </div>
-          </Card>
-        ) : null}
-
-        {preview && !result ? (
-          <Card title={t("importPreviewTitle")}>
-            <div className="grid grid-cols-1 gap-4">
-              <p className="text-sm text-muted-foreground">{t("importPreviewHint")}</p>
-              {countsBlock(false)}
-              {/* The first rows that will be handled; every problem is listed below them. */}
-              {preview.rows.some((row) => row.action) ? (
-                <ul className="grid gap-1 text-sm">
-                  {preview.rows
-                    .flatMap((row) => (row.action ? [row] : []))
-                    .slice(0, 10)
-                    .map((row) => (
-                      <li key={row.line} className="flex flex-wrap gap-x-2">
-                        <span className="font-medium">
-                          {t("importLine")} {row.line}:
-                        </span>
-                        <span className="min-w-0 break-all">{row.label}</span>
-                        <span className="text-muted-foreground">
-                          {row.action ? actionText(row.action) : null}
-                        </span>
-                      </li>
-                    ))}
-                </ul>
-              ) : null}
-              {errorsBlock}
-              <div className="grid gap-3 border-t pt-4">
-                {kind === "partners" ? (
-                  <label className="flex items-start gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5"
-                      checked={sendEmails}
-                      onChange={(e) => setSendEmails(e.target.checked)}
-                    />
-                    <span>
-                      {t("importSendEmails")}
-                      {preview.counts.created > 0 ? (
-                        <span className="block text-xs text-muted-foreground">
-                          {t("importSendEmailsHint", { count: preview.counts.created })}
-                        </span>
-                      ) : null}
-                    </span>
-                  </label>
-                ) : null}
-                {data.viewerRole === "owner" ? (
-                  <Field
-                    label={t("importLegacyParam")}
-                    htmlFor="import-legacy"
-                    hint={t("importLegacyHint")}
-                  >
-                    <Input
-                      id="import-legacy"
-                      value={legacyParam}
-                      onChange={(e) => setLegacyParam(e.target.value)}
-                      placeholder="ref"
-                    />
-                  </Field>
-                ) : null}
-                {changes === 0 ? (
-                  <p className="text-sm text-muted-foreground">{t("importNothingToDo")}</p>
-                ) : null}
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button
-                    type="button"
-                    onClick={doImport}
-                    loading={pending}
-                    disabled={changes === 0}
-                  >
-                    {kind === "partners"
-                      ? t("importPartnersButton", { count: changes })
-                      : t("importCustomersButton", { count: changes })}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </Card>
-        ) : null}
-
-        {result ? (
-          <Card title={t("importDone")}>
-            <div className="grid gap-4">
-              {countsBlock(true)}
-              {errorsBlock}
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setResult(null);
-                    setCsvText("");
-                    setMapping({});
-                  }}
-                >
-                  {t("importStartOver")}
-                </Button>
-              </div>
-            </div>
-          </Card>
-        ) : null}
+    <div className="grid gap-3">
+      <ul className="grid gap-1 text-sm">
+        {errors.slice(0, SHOWN_ERRORS).map((error) => (
+          <li key={`${error.line}-${error.code}`}>
+            <span className="font-medium">
+              {t("importLine")} {error.line}:
+            </span>{" "}
+            {errorText(error)}
+          </li>
+        ))}
+      </ul>
+      {errors.length > SHOWN_ERRORS ? (
+        <p className="text-xs text-muted-foreground">
+          {t("importMoreErrors", { shown: SHOWN_ERRORS, count: errors.length })}
+        </p>
+      ) : null}
+      <div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            downloadCsv(
+              `${kind}-errors.csv`,
+              importErrorsToCsv(
+                headers,
+                errors.map((error) => ({ ...error, message: errorText(error) })),
+              ),
+            )
+          }
+        >
+          {t("importDownloadErrors")}
+        </Button>
       </div>
-    </>
+    </div>
   );
 }

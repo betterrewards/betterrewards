@@ -105,6 +105,22 @@ export function createPolarPromotionCodes(client: PolarClient): PromotionCodeIss
       return (await client.findActiveDiscountByCode(code)) !== null;
     },
 
+    async findPromotionCodes(codes) {
+      // Polar cannot look a code up by its text: one listing answers all of them.
+      const wanted = new Set(codes.map((code) => code.toLowerCase()));
+      const now = new Date();
+      return new Map(
+        (await client.listDiscounts()).flatMap((discount) => {
+          const key = discount.code?.toLowerCase();
+          if (!discount.code || !key || !wanted.has(key) || !isPolarDiscountActive(discount, now)) {
+            return [];
+          }
+          const couponId = couponTemplateOf(discount) ?? discount.id;
+          return [[key, { id: discount.id, code: discount.code, couponId }] as const];
+        }),
+      );
+    },
+
     async promotionCodeActive(id) {
       const discount = await client.getDiscount(id);
       if (!discount) return null;

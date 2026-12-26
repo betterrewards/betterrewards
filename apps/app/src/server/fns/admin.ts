@@ -86,12 +86,15 @@ import {
   movePartnersToGroup,
   updatePartnerGroup,
 } from "../services/partner-groups";
+import { previewImport, runImport, type ImportInput } from "../services/import";
 import {
   IMPORT_CUSTOMER_PROVIDERS,
-  importCsv,
-  previewImport,
   type ImportCustomerProvider,
-} from "../services/import";
+  type ImportPlan,
+} from "../services/import-plan";
+import { readCustomersCsv, readPartnersCsv } from "../services/import-rows";
+import { linkDiscountCodes } from "../services/discount-links";
+import { DISCOUNT_LINKS_PER_REQUEST } from "../../lib/import-format";
 import { legacyParamError } from "../../lib/links";
 import { programTermsFromRow } from "../services/terms";
 import {
@@ -569,21 +572,50 @@ export const createPromotionCodeFn = createServerFn({ method: "POST" })
 
 // --- Importing partners and customers ----------------------------------------------------------
 
-const importInputSchema = z.object({
-  kind: z.enum(["partners", "customers"]),
-  programId: z.string().min(1).max(64),
-  provider: z.string().max(32).nullable().optional(),
-  // The service refuses more than 1 MB with a clear message; this only stops absurd bodies.
+// The service refuses more than 1 MB with a clear message; this only stops absurd bodies.
+const importFileSchema = z.object({
   csvText: z.string().max(10_000_000),
   mapping: z.record(z.string().max(40), z.string().max(200).nullable()),
 });
 
-function importProvider(value: string | null | undefined): ImportCustomerProvider | null {
-  for (const provider of IMPORT_CUSTOMER_PROVIDERS) {
-    if (provider === value) return provider;
-  }
-  return null;
+const importInputSchema = z.object({
+  programId: z.string().min(1).max(64),
+  partners: importFileSchema.nullable(),
+  customers: importFileSchema.extend({ provider: z.enum(IMPORT_CUSTOMER_PROVIDERS) }).nullable(),
+});
+
+/** Reads the uploaded files into the standard rows the import runs on. */
+async function importInput(
+  ctx: ReturnType<typeof getContext>,
+  data: z.infer<typeof importInputSchema>,
+): Promise<ImportInput> {
+  return {
+    programId: data.programId,
+    partners: data.partners && readPartnersCsv(data.partners),
+    customers: data.customers && {
+      table: readCustomersCsv(data.customers),
+      provider: data.customers.provider,
+    },
+    connectedProviders: await connectedCustomerProviders(ctx),
+  };
 }
+
+/** Handled rows shown on the page; every problem goes along, for the page and its download. */
+const IMPORT_SHOWN_ROWS = 10;
+
+const importFileView = (file: NonNullable<ImportPlan["partners"] | ImportPlan["customers"]>) => ({
+  counts: file.counts,
+  errors: file.errors,
+  rows: file.rows
+    .slice(0, IMPORT_SHOWN_ROWS)
+    .map(({ line, label, action }) => ({ line, label, action: action.type })),
+});
+
+const importPlanView = (plan: ImportPlan) => ({
+  partners: plan.partners && importFileView(plan.partners),
+  customers: plan.customers && importFileView(plan.customers),
+  missingGroups: plan.missingGroups,
+});
 
 /** The customer-importable providers connected on this instance (saved and switched on). */
 async function connectedCustomerProviders(
@@ -599,9 +631,10 @@ async function connectedCustomerProviders(
 export const getImportDataFn = createServerFn({ method: "GET" }).handler(async () => {
   const viewer = await requireStaff();
   const ctx = getContext();
-  const [programRows, providers, openRiskHints] = await Promise.all([
+  const [programRows, providers, promotions, openRiskHints] = await Promise.all([
     listPrograms(ctx.db),
     connectedCustomerProviders(ctx),
+    promotionCodeIssuer(ctx),
     countOpenRiskFlags(ctx.db),
   ]);
   return {
@@ -611,7 +644,11 @@ export const getImportDataFn = createServerFn({ method: "GET" }).handler(async (
       id: program.id,
       name: program.name,
       status: program.status,
+      /** What a group created by the import inherits. */
+      terms: programTermsFromRow(program, []),
     })),
+    /** Whether discount codes can be linked: a connected provider keeps them. */
+    linksDiscountCodes: promotions !== null,
     customerProviders: providers.map((provider) => ({
       id: provider,
       label: billingProviderInfo(provider).label,
@@ -619,31 +656,22 @@ export const getImportDataFn = createServerFn({ method: "GET" }).handler(async (
   };
 });
 
-/** The preview step: the server parses and plans the file; the browser's guesses are not trusted. */
+/** The preview step: the server parses and plans the files; the browser's guesses are not trusted. */
 export const previewImportFn = createServerFn({ method: "POST" })
   .validator(importInputSchema)
   .handler(async ({ data }) => {
     await requireStaff();
     const ctx = getContext();
-    const preview = await previewImport(ctx.db, {
-      kind: data.kind,
-      programId: data.programId,
-      provider: importProvider(data.provider),
-      csvText: data.csvText,
-      mapping: data.mapping,
-      connectedProviders: await connectedCustomerProviders(ctx),
-    });
-    return {
-      counts: preview.counts,
-      rows: preview.rows,
-      errors: preview.errors,
-      headers: preview.headers,
-    };
+    return importPlanView(await previewImport(ctx.db, await importInput(ctx, data)));
   });
 
-export const importCsvFn = createServerFn({ method: "POST" })
+export const runImportFn = createServerFn({ method: "POST" })
   .validator(
     importInputSchema.extend({
+      /** Groups to create for the partners in them, as asked for by the preview. */
+      newGroups: z
+        .array(z.object({ name: z.string().trim().min(1).max(80), ...groupTermsSchema }))
+        .max(200),
       sendApprovalEmails: z.boolean().default(false),
       legacyParam: z.string().trim().max(32).nullable().optional(),
     }),
@@ -671,35 +699,46 @@ export const importCsvFn = createServerFn({ method: "POST" })
         );
       }
     }
-    const result = await importCsv(
+    const result = await runImport(
       ctx.db,
       {
         jobs: ctx.jobs,
         promotions: await promotionCodeIssuer(ctx),
         actorUserId: user.id,
         sendApprovalEmails: data.sendApprovalEmails,
+        newGroups: data.newGroups,
       },
-      {
-        kind: data.kind,
-        programId: data.programId,
-        provider: importProvider(data.provider),
-        csvText: data.csvText,
-        mapping: data.mapping,
-        connectedProviders: await connectedCustomerProviders(ctx),
-      },
+      await importInput(ctx, data),
     );
     if (legacyParam) {
       await addLegacyParams(ctx.db, { params: [legacyParam], actorUserId: user.id });
     }
-    if (result.kind === "partners" && result.changedPartnerIds.length > 0) {
-      await deliverWebhooksSoon(ctx.db, ctx.jobs);
-    }
-    return {
-      counts: result.counts,
-      rows: result.rows,
-      errors: result.errors,
-      headers: result.headers,
-    };
+    if (result.changedPartnerIds.length > 0) await deliverWebhooksSoon(ctx.db, ctx.jobs);
+    return { ...importPlanView(result), discountCodes: result.discountCodes };
+  });
+
+/** Links one portion of the discount codes an import brought to their partners. */
+export const linkDiscountCodesFn = createServerFn({ method: "POST" })
+  .validator(
+    z.object({
+      programId: z.string().min(1).max(64),
+      links: z
+        .array(
+          z.object({
+            partnerId: z.string().min(1).max(64),
+            code: z.string().trim().min(1).max(128),
+          }),
+        )
+        .max(DISCOUNT_LINKS_PER_REQUEST),
+    }),
+  )
+  .handler(async ({ data }) => {
+    const user = await requireStaff();
+    const ctx = getContext();
+    return linkDiscountCodes(ctx.db, await promotionCodeIssuer(ctx), {
+      ...data,
+      actorUserId: user.id,
+    });
   });
 
 // --- Programs ----------------------------------------------------------------------------------

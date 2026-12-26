@@ -151,6 +151,20 @@ export function createDodoPromotionCodeIssuer(
       return { id: discount.discount_id, code: discount.code, couponId };
     },
 
+    async findPromotionCodes(codes) {
+      const found = new Map<string, { id: string; code: string; couponId: string | null }>();
+      for (const code of codes) {
+        const discount = await client.getDiscountByCode(code.toUpperCase());
+        if (!discount || !activeNow(discount, now())) continue;
+        found.set(code.toLowerCase(), {
+          id: discount.discount_id,
+          code: discount.code,
+          couponId: discountToCouponTemplate(discount),
+        });
+      }
+      return found;
+    },
+
     async promotionCodeActive(id) {
       const discount = await client.getDiscount(id);
       if (!discount) return null;

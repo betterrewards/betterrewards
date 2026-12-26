@@ -155,18 +155,47 @@ const normalizeHeader = (value: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 
-/** The index of the first header matching any alias (word-for-word first, then containing). */
-export function guessColumnIndex(headers: readonly string[], aliases: readonly string[]): number {
-  const wanted = aliases.map(normalizeHeader).filter(Boolean);
+/** A field to look for in a file's headings, and the headings it goes by. */
+export type ColumnWanted = {
+  field: string;
+  aliases: readonly string[];
+  /** Only a word-for-word heading counts: a near miss would be worse than no match. */
+  exactOnly?: boolean;
+};
+
+/**
+ * Which column holds each field (absent when none looks like it). Every field gets its
+ * word-for-word match before any field may claim a heading that merely contains one of its
+ * aliases, so "discount_codes" is never taken as the "codes" column. A column answers one field.
+ */
+export function guessColumns(
+  headers: readonly string[],
+  wanted: readonly ColumnWanted[],
+): Map<string, number> {
   const normalized = headers.map(normalizeHeader);
-  for (const alias of wanted) {
-    const exact = normalized.indexOf(alias);
-    if (exact >= 0) return exact;
+  const found = new Map<string, number>();
+  const used = new Set<number>();
+  const claim = (field: string, matches: (header: string) => boolean): boolean => {
+    const index = normalized.findIndex(
+      (header, at) => header !== "" && !used.has(at) && matches(header),
+    );
+    if (index < 0) return false;
+    found.set(field, index);
+    used.add(index);
+    return true;
+  };
+  for (const { field, aliases } of wanted) {
+    // In the order the aliases are listed: the first is the heading we publish.
+    aliases.map(normalizeHeader).some((alias) => claim(field, (header) => header === alias));
   }
-  return normalized.findIndex(
-    (header) =>
-      header !== "" && wanted.some((alias) => header.includes(alias) || alias.includes(header)),
-  );
+  for (const { field, aliases, exactOnly } of wanted) {
+    if (found.has(field) || exactOnly) continue;
+    const names = aliases.map(normalizeHeader).filter(Boolean);
+    claim(field, (header) =>
+      names.some((alias) => header.includes(alias) || alias.includes(header)),
+    );
+  }
+  return found;
 }
 
 /** One row of the import error file: the source line, what is wrong, and the row as sent. */

@@ -1,3 +1,4 @@
+import { importErrorsToCsv } from "@betterrewards/core";
 import { eq } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -20,13 +21,10 @@ import {
 import type { JobDeps } from "~/server/jobs/index";
 import { QUEUES, type JobSender } from "~/server/queue";
 import type { EmailMessage } from "~/server/email/mailer";
-import {
-  CUSTOMER_KEY_PROVIDERS,
-  importCsv,
-  importErrorCsv,
-  previewImport,
-  type ImportInput,
-} from "~/server/services/import";
+import { previewImport, runImport, type ImportDeps } from "~/server/services/import";
+import { CUSTOMER_KEY_PROVIDERS } from "~/server/services/import-plan";
+import { readCustomersCsv, readPartnersCsv } from "~/server/services/import-rows";
+import { linkDiscountCodes } from "~/server/services/discount-links";
 import { createPartnerGroup } from "~/server/services/partner-groups";
 import { sendNotification } from "~/server/services/notifications";
 import { loadPartnerTerms } from "~/server/services/terms";
@@ -49,6 +47,7 @@ const PARTNER_MAPPING = {
   group: "group",
   commission: "commission %",
 };
+const partnersTable = (csvText: string) => readPartnersCsv({ csvText, mapping: PARTNER_MAPPING });
 const CUSTOMER_HEADERS = "customer id,partner email,partner code,first payment date";
 const CUSTOMER_MAPPING = {
   customerId: "customer id",
@@ -56,6 +55,8 @@ const CUSTOMER_MAPPING = {
   partnerCode: "partner code",
   firstPaymentDate: "first payment date",
 };
+const customersTable = (csvText: string) =>
+  readCustomersCsv({ csvText, mapping: CUSTOMER_MAPPING });
 
 describe("importing partners and customers", () => {
   let db: Database;
@@ -68,6 +69,8 @@ describe("importing partners and customers", () => {
       return "job";
     },
   };
+  /** Active discount codes in the fake payment provider, by lower-cased text. */
+  const providerCodes = new Map<string, { id: string; code: string; couponId: string | null }>();
   const promoCalls: { couponId: string; code: string }[] = [];
   const fakeIssuer: PromotionCodeIssuer = {
     async createCoupon() {
@@ -84,9 +87,26 @@ describe("importing partners and customers", () => {
     async retrievePromotionCode() {
       return null;
     },
+    async findPromotionCodes(codes) {
+      return new Map(
+        codes.flatMap((code) => {
+          const found = providerCodes.get(code.toLowerCase());
+          return found ? [[code.toLowerCase(), found] as const] : [];
+        }),
+      );
+    },
     async promotionCodeActive() {
       return true;
     },
+  };
+
+  const jobDeps: Omit<JobDeps, "db"> = {
+    jobs,
+    authSecret: "x".repeat(32),
+    fetch: globalThis.fetch,
+    now: () => NOW,
+    mailer: null,
+    appUrl: null,
   };
 
   beforeAll(async () => {
@@ -98,6 +118,7 @@ describe("importing partners and customers", () => {
     await seedUser(db);
     sentJobs.length = 0;
     promoCalls.length = 0;
+    providerCodes.clear();
   });
 
   afterAll(async () => {
@@ -114,44 +135,53 @@ describe("importing partners and customers", () => {
     });
   }
 
-  function importPartnersCsv(
-    programId: string,
-    csvText: string,
-    extra: Partial<Parameters<typeof importCsv>[2]> = {},
-  ) {
-    return importCsv(
+  /** A program whose customers get a discount, so partners get codes from the fake issuer. */
+  function discountProgram() {
+    return createProgramForTest(
       db,
-      { jobs, promotions: null, actorUserId: ACTOR, ...extra },
       {
-        kind: "partners",
-        programId,
-        csvText,
-        mapping: PARTNER_MAPPING,
-        connectedProviders: ["stripe"],
-        now: NOW,
+        name: `Import Discount ${++seq}`,
+        destinationUrl: "https://saas.example.com/",
+        webProductIds: [],
+        discount: { bps: 1000, duration: "once", months: null },
       },
+      { promotions: fakeIssuer },
     );
   }
 
-  function importCustomersCsv(
+  /** One file's outcome with what the import did, as the tests below look at it. */
+  async function importPartnersCsv(
     programId: string,
     csvText: string,
-    extra: Partial<ImportInput> = {},
+    deps: Partial<ImportDeps> = {},
   ) {
-    return importCsv(
+    const result = await runImport(
+      db,
+      { jobs, promotions: null, actorUserId: ACTOR, ...deps },
+      {
+        programId,
+        partners: partnersTable(csvText),
+        customers: null,
+        connectedProviders: ["stripe"],
+        now: NOW,
+      },
+    );
+    return { ...result, ...result.partners! };
+  }
+
+  async function importCustomersCsv(programId: string, csvText: string) {
+    const result = await runImport(
       db,
       { jobs, promotions: null, actorUserId: ACTOR },
       {
-        kind: "customers",
         programId,
-        provider: "stripe",
-        csvText,
-        mapping: CUSTOMER_MAPPING,
+        partners: null,
+        customers: { table: customersTable(csvText), provider: "stripe" },
         connectedProviders: ["stripe"],
         now: NOW,
-        ...extra,
       },
     );
+    return { ...result, ...result.customers! };
   }
 
   async function partnerByEmail(email: string) {
@@ -516,17 +546,10 @@ describe("importing partners and customers", () => {
         batches.push({ name, keys: list.map((job) => job.singletonKey) });
       },
     };
-    const result = await importCsv(
-      db,
-      { jobs: bulk, promotions: null, actorUserId: ACTOR, sendApprovalEmails: true },
-      {
-        kind: "partners",
-        programId,
-        csvText: [PARTNER_HEADERS, "A,a@example.com,,,,", "B,b@example.com,,,,"].join("\n"),
-        mapping: PARTNER_MAPPING,
-        connectedProviders: [],
-        now: NOW,
-      },
+    const result = await importPartnersCsv(
+      programId,
+      [PARTNER_HEADERS, "A,a@example.com,,,,", "B,b@example.com,,,,"].join("\n"),
+      { jobs: bulk, sendApprovalEmails: true },
     );
     expect(result.createdPartnerIds).toHaveLength(2);
     expect(batches).toEqual([
@@ -538,27 +561,11 @@ describe("importing partners and customers", () => {
   });
 
   it("the promotion-code job creates the code through the issuer; the import only queues it", async () => {
-    const programId = await createProgramForTest(
-      db,
-      {
-        name: `Import Discount ${++seq}`,
-        destinationUrl: "https://saas.example.com/",
-        webProductIds: [],
-        discount: { bps: 1000, duration: "once", months: null },
-      },
+    const programId = await discountProgram();
+    const result = await importPartnersCsv(
+      programId,
+      [PARTNER_HEADERS, "Ada Example,ada@example.com,ada,,,25"].join("\n"),
       { promotions: fakeIssuer },
-    );
-    const result = await importCsv(
-      db,
-      { jobs, promotions: fakeIssuer, actorUserId: ACTOR },
-      {
-        kind: "partners",
-        programId,
-        csvText: [PARTNER_HEADERS, "Ada Example,ada@example.com,ada,,,25"].join("\n"),
-        mapping: PARTNER_MAPPING,
-        connectedProviders: ["stripe"],
-        now: NOW,
-      },
     );
     // Nothing was created in the provider during the request; one chunked job was queued.
     expect(promoCalls).toHaveLength(0);
@@ -566,16 +573,7 @@ describe("importing partners and customers", () => {
     expect(queued).toHaveLength(1);
     expect(queued[0]?.data).toEqual({ partnerIds: result.createdPartnerIds });
 
-    const deps: JobDeps = {
-      db,
-      jobs,
-      authSecret: "x".repeat(32),
-      fetch: globalThis.fetch,
-      now: () => NOW,
-      mailer: null,
-      appUrl: null,
-      promotionCodes: fakeIssuer,
-    };
+    const deps: JobDeps = { ...jobDeps, db, promotionCodes: fakeIssuer };
     expect(await runPromotionCodeJob(deps, queued[0]?.data)).toEqual({ codes: 1 });
     expect(promoCalls).toEqual([
       {
@@ -588,57 +586,239 @@ describe("importing partners and customers", () => {
     expect(codes).toMatchObject([{ code: "ADA", partnerId: result.createdPartnerIds[0] }]);
   });
 
-  it("refuses oversized files, too many rows and unconnected providers on the server", async () => {
+  it("one partner's refused promotion code does not keep the others from theirs", async () => {
+    const issuer: PromotionCodeIssuer = {
+      ...fakeIssuer,
+      async createPromotionCode(input) {
+        if (input.code === "ADA") throw new Error("code exists");
+        return fakeIssuer.createPromotionCode(input);
+      },
+    };
+    const programId = await discountProgram();
+    const { createdPartnerIds: partnerIds } = await importPartnersCsv(
+      programId,
+      [PARTNER_HEADERS, "Ada,ada@example.com,ada,,,", "Grace,grace@example.com,grace,,,"].join(
+        "\n",
+      ),
+    );
+    await expect(
+      runPromotionCodeJob({ ...jobDeps, db, promotionCodes: issuer }, { partnerIds }),
+    ).rejects.toThrow("1 of 2 promotion codes could not be created: Error: code exists");
+    expect(await db.select().from(promotionCodes)).toMatchObject([{ code: "GRACE" }]);
+  });
+
+  it("imports partners and their customers together, and creates the groups asked for", async () => {
     const programId = await program();
+    const input = {
+      programId,
+      partners: partnersTable(
+        [
+          PARTNER_HEADERS,
+          "Ada Example,ada@example.com,ada,,Core Creators,",
+          "Grace Example,grace@example.com,grace,,core creators,10 USD",
+          "Bad Row,not-an-email,bad-link,,,",
+        ].join("\n"),
+      ),
+      customers: {
+        table: customersTable(
+          [
+            CUSTOMER_HEADERS,
+            "cus_1,ada@example.com,,2024-03-15",
+            "cus_2,,GRACE,",
+            "cus_3,,bad-link,",
+          ].join("\n"),
+        ),
+        provider: "stripe" as const,
+      },
+      connectedProviders: ["stripe"],
+      now: NOW,
+    };
+    const preview = await previewImport(db, input);
+    expect(preview.partners?.counts).toMatchObject({ created: 2, errors: 1 });
+    expect(preview.customers?.counts).toMatchObject({ created: 2, errors: 1 });
+    expect(preview.missingGroups).toEqual([{ name: "Core Creators", partners: 2 }]);
+    expect(await db.$count(partners)).toBe(0);
+    expect(await db.$count(partnerGroups)).toBe(0);
+
+    const result = await runImport(
+      db,
+      {
+        jobs,
+        promotions: null,
+        actorUserId: ACTOR,
+        newGroups: [
+          {
+            name: "core creators",
+            rate: { type: "percent", bps: 3000 },
+            duration: null,
+            holdDays: null,
+          },
+          // Not named by the file, so not created.
+          { name: "Unused", rate: null, duration: null, holdDays: null },
+        ],
+      },
+      input,
+    );
+    expect(result.partners?.counts).toMatchObject({ created: 2, errors: 1 });
+    expect(result.customers?.errors).toMatchObject([
+      { line: 4, code: "partner_skipped", detail: "4" },
+    ]);
+
+    const groups = await db.select().from(partnerGroups);
+    expect(groups).toMatchObject([{ name: "Core Creators", rateType: "percent", rateBps: 3000 }]);
+    const ada = await partnerByEmail("ada@example.com");
+    const grace = await partnerByEmail("grace@example.com");
+    expect([ada?.groupId, grace?.groupId]).toEqual([groups[0]?.id, groups[0]?.id]);
+    expect((await loadPartnerTerms(db, grace!.id))?.override?.rate).toEqual({
+      type: "flat",
+      amount: 1000,
+      currency: "usd",
+    });
+    const placed = await db.select().from(referrals);
+    expect(
+      Object.fromEntries(placed.map(({ customerKey, partnerId }) => [customerKey, partnerId])),
+    ).toEqual({ cus_1: ada?.id, cus_2: grace?.id });
+    const audits = await db.select().from(auditEvents);
+    expect(audits.map(({ type }) => type)).toEqual(
+      expect.arrayContaining(["partner_group.created", "partners.imported", "customers.imported"]),
+    );
+  });
+
+  it("a group nobody gave terms for fails its rows instead of being created", async () => {
+    const programId = await program();
+    const result = await importPartnersCsv(
+      programId,
+      [PARTNER_HEADERS, "Ada,ada@example.com,,,VIPs,", "Grace,grace@example.com,,,,"].join("\n"),
+    );
+    expect(result.errors).toMatchObject([{ line: 2, code: "unknown_group", detail: "VIPs" }]);
+    expect(result.counts.created).toBe(1);
+    expect(await db.$count(partnerGroups)).toBe(0);
+  });
+
+  it("links the discount codes partners bring, and a rerun asks only for the missing ones", async () => {
+    const programId = await discountProgram();
+    providerCodes.set("ada10", { id: "promo_ada", code: "ADA10", couponId: "cpn_old" });
+    providerCodes.set("fixed", { id: "promo_fixed", code: "FIXED", couponId: null });
+    const headers = `${PARTNER_HEADERS},discount_codes`;
+    const partnersFile = readPartnersCsv({
+      csvText: [
+        headers,
+        "Ada,ada@example.com,ada,,,,ada10",
+        "Grace,grace@example.com,grace,,,,GONE20|FIXED",
+        "Lin,lin@example.com,lin,,,,",
+      ].join("\n"),
+      mapping: { ...PARTNER_MAPPING, discountCodes: "discount_codes" },
+    });
+    const run = () =>
+      runImport(
+        db,
+        { jobs, promotions: fakeIssuer, actorUserId: ACTOR },
+        {
+          programId,
+          partners: partnersFile,
+          customers: null,
+          connectedProviders: [],
+          now: NOW,
+        },
+      );
+    const result = await run();
+    const ada = await partnerByEmail("ada@example.com");
+    const grace = await partnerByEmail("grace@example.com");
+    const lin = await partnerByEmail("lin@example.com");
+    expect(result.discountCodes).toEqual([
+      { partnerId: ada?.id, code: "ada10" },
+      { partnerId: grace?.id, code: "GONE20" },
+      { partnerId: grace?.id, code: "FIXED" },
+    ]);
+    // Only the partner who brought no code gets one made.
+    expect(sentJobs.filter(({ name }) => name === QUEUES.promotionCode)).toMatchObject([
+      { data: { partnerIds: [lin?.id] } },
+    ]);
+
+    const link = (links: { partnerId: string; code: string }[]) =>
+      linkDiscountCodes(db, fakeIssuer, { programId, links, actorUserId: ACTOR });
+    expect((await link(result.discountCodes)).map(({ status }) => status)).toEqual([
+      "linked",
+      "not_found",
+      "unsupported",
+    ]);
+    expect(await db.select().from(promotionCodes)).toMatchObject([
+      {
+        partnerId: ada?.id,
+        programId,
+        code: "ADA10",
+        externalId: "promo_ada",
+        couponId: "cpn_old",
+        origin: "mapped",
+      },
+    ]);
+    expect(promoCalls).toEqual([]);
+
+    // Asking again changes nothing, and nobody else can take the code.
+    expect((await link([{ partnerId: ada!.id, code: "ADA10" }]))[0]?.status).toBe("linked");
+    expect((await link([{ partnerId: grace!.id, code: "Ada10" }]))[0]?.status).toBe("taken");
+    expect((await run()).discountCodes.map(({ code }) => code)).toEqual(["GONE20", "FIXED"]);
+
+    const elsewhere = await program();
+    await expect(
+      linkDiscountCodes(db, fakeIssuer, {
+        programId: elsewhere,
+        links: [{ partnerId: ada!.id, code: "ADA10" }],
+        actorUserId: ACTOR,
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("refuses files it cannot read whole", () => {
+    expect(() => partnersTable(`${PARTNER_HEADERS}\n${"x".repeat(1_100_000)}`)).toThrow(
+      expect.objectContaining({ code: "file_too_large" }),
+    );
+    // A GBK or Latin-1 file read as UTF-8: refused instead of storing broken names.
+    expect(() => partnersTable(`${PARTNER_HEADERS}\n\uFFFD\uFFFD,a@example.com,,,,`)).toThrow(
+      expect.objectContaining({ code: "invalid_encoding" }),
+    );
+    expect(() => partnersTable("name,name\nAda,Ada")).toThrow(
+      expect.objectContaining({ code: "duplicate_headers" }),
+    );
+    const mappings: Record<string, string>[] = [
+      { name: "name" },
+      { email: "nope" },
+      { email: "email", name: "email" },
+      { email: "email", customerId: "name" },
+    ];
+    for (const mapping of mappings) {
+      expect(() => readPartnersCsv({ csvText: "name,email\n", mapping })).toThrow(
+        expect.objectContaining({ code: "invalid_mapping" }),
+      );
+    }
+  });
+
+  it("refuses too many rows, an unconnected provider and no file at all", async () => {
+    const programId = await program();
+    const nothing = {
+      programId,
+      partners: null,
+      customers: null,
+      connectedProviders: [],
+      now: NOW,
+    };
     const manyRows = [
       PARTNER_HEADERS,
       ...Array.from({ length: 2001 }, (_, i) => `P${i},p${i}@example.com,,,,`),
     ].join("\n");
     await expect(
-      previewImport(db, {
-        kind: "partners",
-        programId,
-        csvText: manyRows,
-        mapping: PARTNER_MAPPING,
-        connectedProviders: [],
-        now: NOW,
-      }),
+      previewImport(db, { ...nothing, partners: partnersTable(manyRows) }),
     ).rejects.toMatchObject({ code: "too_many_rows" });
-
     await expect(
       previewImport(db, {
-        kind: "partners",
-        programId,
-        csvText: `${PARTNER_HEADERS}\n${"x".repeat(1_100_000)}`,
-        mapping: PARTNER_MAPPING,
-        connectedProviders: [],
-        now: NOW,
-      }),
-    ).rejects.toMatchObject({ code: "file_too_large" });
-
-    // A GBK or Latin-1 file read as UTF-8: refused instead of storing broken names.
-    await expect(
-      previewImport(db, {
-        kind: "partners",
-        programId,
-        csvText: `${PARTNER_HEADERS}\n\uFFFD\uFFFD,a@example.com,,,,`,
-        mapping: PARTNER_MAPPING,
-        connectedProviders: [],
-        now: NOW,
-      }),
-    ).rejects.toMatchObject({ code: "invalid_encoding" });
-
-    await expect(
-      previewImport(db, {
-        kind: "customers",
-        programId,
-        provider: "stripe",
-        csvText: [CUSTOMER_HEADERS, "cus_1,a@example.com,,"].join("\n"),
-        mapping: CUSTOMER_MAPPING,
-        connectedProviders: [],
-        now: NOW,
+        ...nothing,
+        customers: {
+          table: customersTable([CUSTOMER_HEADERS, "cus_1,a@example.com,,"].join("\n")),
+          provider: "stripe",
+        },
       }),
     ).rejects.toMatchObject({ code: "provider_not_connected" });
+    await expect(previewImport(db, nothing)).rejects.toMatchObject({ code: "empty_import" });
   });
 
   it("the error file neutralizes a spreadsheet formula from the uploaded row", async () => {
@@ -648,7 +828,7 @@ describe("importing partners and customers", () => {
       [PARTNER_HEADERS, '=HYPERLINK("http://evil"),not-an-email,,,,'].join("\n"),
     );
     expect(result.errors).toHaveLength(1);
-    const csv = importErrorCsv(result.headers, result.errors);
+    const csv = importErrorsToCsv(PARTNER_HEADERS.split(","), result.errors);
     expect(csv).toContain("'=HYPERLINK");
     expect(csv).not.toContain("\n=HYPERLINK");
     expect(csv.split("\r\n")[0]).toBe("line,error,name,email,codes,external id,group,commission %");

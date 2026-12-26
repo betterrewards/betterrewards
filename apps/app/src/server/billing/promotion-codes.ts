@@ -31,6 +31,13 @@ export interface PromotionCodeIssuer {
   /** Whether an active promotion code with this text exists (case-insensitive). */
   isPromotionCodeTaken(code: string): Promise<boolean>;
   retrievePromotionCode(id: string): Promise<{ id: string; code: string; couponId: string } | null>;
+  /**
+   * The active codes with these texts (case-insensitive), by lower-cased text; a text without
+   * one is absent. `couponId` is null when the code gives a discount we cannot record.
+   */
+  findPromotionCodes(
+    codes: readonly string[],
+  ): Promise<Map<string, { id: string; code: string; couponId: string | null }>>;
   /** Whether the code is on; null if it no longer exists. Needs read access only. */
   promotionCodeActive(id: string): Promise<boolean | null>;
 }
