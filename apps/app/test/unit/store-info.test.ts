@@ -23,9 +23,9 @@ describe("the program's discount on the app link page", () => {
     expect(describeDiscount(one, "en")).toBe("50% off your first month");
     expect(describeDiscount(one, "zh")).toBe("首月 5 折");
 
-    const forever = { percentOff: 12.5, duration: "forever" as const, months: null };
-    expect(describeDiscount(forever, "en")).toBe("12.5% off every payment");
-    expect(describeDiscount(forever, "zh")).toBe("永久 8.8 折");
+    const uneven = { percentOff: 12.5, duration: "once" as const, months: null };
+    expect(describeDiscount(uneven, "en")).toBe("12.5% off your first payment");
+    expect(describeDiscount(uneven, "zh")).toBe("首期 8.8 折");
   });
 });
 

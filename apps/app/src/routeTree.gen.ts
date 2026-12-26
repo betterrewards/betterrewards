@@ -43,7 +43,6 @@ import { Route as JoinSlugRouteImport } from './routes/join/$slug'
 import { Route as PortalIndexRouteImport } from './routes/portal/index'
 import { Route as PortalAccountRouteImport } from './routes/portal/account'
 import { Route as PortalAnalyticsRouteImport } from './routes/portal/analytics'
-import { Route as PortalCommissionsRouteImport } from './routes/portal/commissions'
 import { Route as PortalLinksRouteImport } from './routes/portal/links'
 import { Route as PortalPayoutsRouteImport } from './routes/portal/payouts'
 import { Route as PortalProgramsRouteImport } from './routes/portal/programs'
@@ -261,11 +260,6 @@ const PortalAccountRoute = PortalAccountRouteImport.update({
 const PortalAnalyticsRoute = PortalAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
-  getParentRoute: () => PortalRouteRoute,
-} as any)
-const PortalCommissionsRoute = PortalCommissionsRouteImport.update({
-  id: '/commissions',
-  path: '/commissions',
   getParentRoute: () => PortalRouteRoute,
 } as any)
 const PortalLinksRoute = PortalLinksRouteImport.update({
@@ -559,7 +553,6 @@ export interface FileRoutesByFullPath {
   '/join/$slug': typeof JoinSlugRoute
   '/portal/account': typeof PortalAccountRoute
   '/portal/analytics': typeof PortalAnalyticsRoute
-  '/portal/commissions': typeof PortalCommissionsRoute
   '/portal/links': typeof PortalLinksRoute
   '/portal/payouts': typeof PortalPayoutsRoute
   '/portal/programs': typeof PortalProgramsRoute
@@ -642,7 +635,6 @@ export interface FileRoutesByTo {
   '/join/$slug': typeof JoinSlugRoute
   '/portal/account': typeof PortalAccountRoute
   '/portal/analytics': typeof PortalAnalyticsRoute
-  '/portal/commissions': typeof PortalCommissionsRoute
   '/portal/links': typeof PortalLinksRoute
   '/portal/payouts': typeof PortalPayoutsRoute
   '/portal/programs': typeof PortalProgramsRoute
@@ -728,7 +720,6 @@ export interface FileRoutesById {
   '/join/$slug': typeof JoinSlugRoute
   '/portal/account': typeof PortalAccountRoute
   '/portal/analytics': typeof PortalAnalyticsRoute
-  '/portal/commissions': typeof PortalCommissionsRoute
   '/portal/links': typeof PortalLinksRoute
   '/portal/payouts': typeof PortalPayoutsRoute
   '/portal/programs': typeof PortalProgramsRoute
@@ -815,7 +806,6 @@ export interface FileRouteTypes {
     | '/join/$slug'
     | '/portal/account'
     | '/portal/analytics'
-    | '/portal/commissions'
     | '/portal/links'
     | '/portal/payouts'
     | '/portal/programs'
@@ -898,7 +888,6 @@ export interface FileRouteTypes {
     | '/join/$slug'
     | '/portal/account'
     | '/portal/analytics'
-    | '/portal/commissions'
     | '/portal/links'
     | '/portal/payouts'
     | '/portal/programs'
@@ -983,7 +972,6 @@ export interface FileRouteTypes {
     | '/join/$slug'
     | '/portal/account'
     | '/portal/analytics'
-    | '/portal/commissions'
     | '/portal/links'
     | '/portal/payouts'
     | '/portal/programs'
@@ -1326,13 +1314,6 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/portal/analytics'
       preLoaderRoute: typeof PortalAnalyticsRouteImport
-      parentRoute: typeof PortalRouteRoute
-    }
-    '/portal/commissions': {
-      id: '/portal/commissions'
-      path: '/commissions'
-      fullPath: '/portal/commissions'
-      preLoaderRoute: typeof PortalCommissionsRouteImport
       parentRoute: typeof PortalRouteRoute
     }
     '/portal/links': {
@@ -1741,7 +1722,6 @@ const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
 interface PortalRouteRouteChildren {
   PortalAccountRoute: typeof PortalAccountRoute
   PortalAnalyticsRoute: typeof PortalAnalyticsRoute
-  PortalCommissionsRoute: typeof PortalCommissionsRoute
   PortalLinksRoute: typeof PortalLinksRoute
   PortalPayoutsRoute: typeof PortalPayoutsRoute
   PortalProgramsRoute: typeof PortalProgramsRoute
@@ -1751,7 +1731,6 @@ interface PortalRouteRouteChildren {
 const PortalRouteRouteChildren: PortalRouteRouteChildren = {
   PortalAccountRoute: PortalAccountRoute,
   PortalAnalyticsRoute: PortalAnalyticsRoute,
-  PortalCommissionsRoute: PortalCommissionsRoute,
   PortalLinksRoute: PortalLinksRoute,
   PortalPayoutsRoute: PortalPayoutsRoute,
   PortalProgramsRoute: PortalProgramsRoute,

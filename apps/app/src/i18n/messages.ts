@@ -670,8 +670,6 @@ export const en = {
     discountMonths: "Months discounted",
     discountMonthsHint:
       "1 = the first payment only. At most 12: yearly plans get their first year, monthly plans the first N months.",
-    discountLegacyForever:
-      "This program gives the discount on every payment, which the App Store and Google Play cannot offer. Saving it with a discount sets it to at most 12 months.",
     products: "Products",
     productsHint:
       "What the program pays on and discounts. Nothing picked in a store: every product there earns commissions, and nothing is discounted there.",
@@ -748,7 +746,6 @@ export const en = {
       P1Y: "Yearly",
     },
     unsupported: {
-      discount_forever: "A discount without end cannot be given in the stores",
       unsupported_period: "No billing period this discount can follow",
       too_many_periods: "Too many billing periods for the store",
     },
@@ -3360,8 +3357,6 @@ export const zh: DeepStrings<Messages> = {
       "现在还没有能发放折扣的支付渠道。先在下一步连接支付渠道，再到“推广计划”里开启折扣。",
     discountMonths: "打折月数",
     discountMonthsHint: "填 1 表示只打首期。最多 12 个月：年付按首年打折，月付按前 N 个月打折。",
-    discountLegacyForever:
-      "这个计划对每一次付款都打折，App Store 和 Google Play 不支持这种折扣。带折扣保存时，折扣会改为最多 12 个月。",
     products: "商品",
     productsHint:
       "这个计划对哪些商品计佣和打折。某个商店一个都不选时：该商店的所有商品都计佣，但都不打折。",
@@ -3428,7 +3423,6 @@ export const zh: DeepStrings<Messages> = {
       P1Y: "年付",
     },
     unsupported: {
-      discount_forever: "商店不支持没有结束时间的折扣",
       unsupported_period: "没有可对应这个折扣的计费周期",
       too_many_periods: "折扣覆盖的计费周期超过了商店上限",
     },

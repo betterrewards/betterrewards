@@ -135,7 +135,7 @@ describe("App Store listing and program discounts", () => {
     await updateProgram(
       db,
       programId,
-      { ...TERMS, discount: { bps: 3000, duration: "forever", months: null } },
+      { ...TERMS, discount: { bps: 3000, duration: "repeating", months: 3 } },
       "usr_o",
     );
     expect(await read()).toMatchObject({ discountBps: 1000, couponDuration: "once" });

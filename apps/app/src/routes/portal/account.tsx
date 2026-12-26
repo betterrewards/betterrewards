@@ -1,5 +1,4 @@
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
-import { useEffect } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 import { Card, PageHeader, PromptButton, StatusBadge, useAction } from "~/components/kit";
@@ -30,13 +29,6 @@ function AccountPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const { run, pending } = useAction();
   const deleteWord = t("deleteWord");
-
-  // Support legacy `#payout-method` hash links (e.g. from older emails) by switching to the payout tab.
-  useEffect(() => {
-    if (typeof window !== "undefined" && window.location.hash === "#payout-method" && !search.tab) {
-      void navigate({ search: { tab: "payout" }, replace: true });
-    }
-  }, [navigate, search.tab]);
 
   const activeTab: AccountTab = search.tab ?? "profile";
   const approved = data.memberships.some((row) => row.status === "approved");
@@ -93,14 +85,12 @@ function AccountPage() {
       ) : null}
 
       {activeTab === "payout" ? (
-        <div id="payout-method" className="scroll-mt-20">
-          <PayeeCard
-            payee={data.payee}
-            availableMethods={data.availablePayeeMethods}
-            owed={data.owed}
-            className="mt-0"
-          />
-        </div>
+        <PayeeCard
+          payee={data.payee}
+          availableMethods={data.availablePayeeMethods}
+          owed={data.owed}
+          className="mt-0"
+        />
       ) : null}
 
       {activeTab === "security" ? (

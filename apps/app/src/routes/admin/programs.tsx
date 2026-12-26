@@ -238,9 +238,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
     discountMonths:
       p?.couponDuration === "repeating" && p.couponDurationMonths
         ? String(Math.min(p.couponDurationMonths, 12))
-        : p?.couponDuration === "forever"
-          ? "12"
-          : "1",
+        : "1",
     appStoreOfferId: p?.appStoreOfferId ?? "",
     googlePlayOfferId: p?.googlePlayOfferId ?? "",
     appLinks: p?.appLinks ?? true,
@@ -503,9 +501,6 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
                     : `${t("discountWithoutStripe")} ${t("discountAppHint")}`}
                 </p>
               </div>
-              {p?.couponDuration === "forever" ? (
-                <p className="text-xs text-muted-foreground">{t("discountLegacyForever")}</p>
-              ) : null}
               {form.discount ? (
                 <DiscountFields
                   form={discountForm}

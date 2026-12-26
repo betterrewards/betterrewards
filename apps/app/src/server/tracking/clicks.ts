@@ -217,7 +217,7 @@ export type ClickReferral = {
   partner: { name: string };
   discount: {
     percentOff: number;
-    duration: "once" | "forever" | "repeating";
+    duration: "once" | "repeating";
     months: number | null;
   } | null;
   promotionCode: { code: string; id: string } | null;

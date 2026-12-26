@@ -118,7 +118,7 @@ export type StoreApis = Partial<Record<StoreProvider, StoreApi>>;
 
 /**
  * Why an offer is not live, for the admin: the UI words each code in the owner's language and
- * shows the store's own message under it. Plan reasons (`discount_forever`…) mean "not possible".
+ * shows the store's own message under it. Plan reasons (`too_many_periods`…) mean "not possible".
  */
 export type StoreErrorCode =
   | "not_connected"

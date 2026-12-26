@@ -25,10 +25,6 @@ yearly prices. The App Store and Google Play get the same terms per product, in 
 own billing period. A yearly plan cannot be discounted "for 3 months" in either store; it gets
 its first year.
 
-A discount without an end (`forever`) cannot be given in the App Store or Google Play. Programs
-created before the one-year limit keep theirs on Stripe; their store products show
-**Not possible**.
-
 ## 2. Import the catalog
 
 | Store | What is imported | What it needs |

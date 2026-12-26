@@ -25,7 +25,6 @@ describe("one discount, applied per billing period", () => {
   it("reads the discount's length and turns months into Stripe coupon terms", () => {
     expect(discountMonths(months(1))).toBe(1);
     expect(discountMonths(months(3))).toBe(3);
-    expect(discountMonths({ duration: "forever", months: null })).toBeNull();
     expect(couponTermsForMonths(1)).toEqual({ duration: "once", months: null });
     expect(couponTermsForMonths(3)).toEqual({ duration: "repeating", months: 3 });
   });
@@ -68,10 +67,6 @@ describe("one discount, applied per billing period", () => {
       ok: true,
       periods: 52,
       duration: "P1W",
-    });
-    expect(googlePlayOfferPlan({ duration: "forever", months: null }, "P1M")).toEqual({
-      ok: false,
-      reason: "discount_forever",
     });
     expect(googlePlayOfferPlan(months(3), null)).toEqual({
       ok: false,

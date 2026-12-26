@@ -38,7 +38,7 @@ test("a purchase through a partner's link earns a commission the partner and own
   expect(await ledgerTextForClick(db, clickId)).toEqual(["earning 5000 pending"]);
 
   const partner = await signedIn(PARTNER.email);
-  await partner.goto("/portal/commissions");
+  await partner.goto("/portal/payouts");
   await expect(partner.getByText("$50.00").first()).toBeVisible();
 
   const owner = await signedIn("owner@acme.example.com");

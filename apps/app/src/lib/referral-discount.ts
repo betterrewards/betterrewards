@@ -14,26 +14,21 @@
 export type ReferralDiscount = {
   /** e.g. 20 for 20% off. */
   percentOff: number;
-  duration: "once" | "forever" | "repeating";
+  duration: "once" | "repeating";
   /** For "repeating": how many months. */
   months: number | null;
 };
 
-/** New programs give a discount for at most a year; commissions may run longer. */
+/** A discount lasts at most a year; commissions may run longer. */
 export const MAX_DISCOUNT_MONTHS = 12;
 /** Google Play rejects a discounted phase that repeats more often than this. */
 export const GOOGLE_PLAY_MAX_RECURRENCE = 52;
 /** App Store Pay As You Go introductory offers last at most 12 periods and at most a year. */
 export const APP_STORE_MAX_PERIODS = 12;
 
-/**
- * How many months a discount lasts: 1 for "once", N for "repeating", null for "forever" (only
- * programs created before the one-year limit have it).
- */
+/** How many months a discount lasts: 1 for "once", N for "repeating". */
 export function discountMonths(discount: Pick<ReferralDiscount, "duration" | "months">) {
-  if (discount.duration === "forever") return null;
-  if (discount.duration === "once") return 1;
-  return discount.months ?? 1;
+  return discount.duration === "once" ? 1 : (discount.months ?? 1);
 }
 
 /** Stripe coupon terms for a discount of `months` months. */
@@ -84,10 +79,7 @@ export function discountedPeriods(months: number, period: string | null | undefi
 
 export type StoreOfferPlan<Duration extends string = string> =
   | { ok: true; periods: number; duration: Duration }
-  | {
-      ok: false;
-      reason: "discount_forever" | "unsupported_period" | "too_many_periods";
-    };
+  | { ok: false; reason: "unsupported_period" | "too_many_periods" };
 
 /** App Store introductory offer durations that match a subscription period. */
 export type AppleOfferDuration =
@@ -104,7 +96,6 @@ export function googlePlayOfferPlan(
   billingPeriod: string | null,
 ): StoreOfferPlan {
   const months = discountMonths(discount);
-  if (months === null) return { ok: false, reason: "discount_forever" };
   const periods = discountedPeriods(months, billingPeriod);
   if (!periods || !billingPeriod) return { ok: false, reason: "unsupported_period" };
   if (periods > GOOGLE_PLAY_MAX_RECURRENCE) return { ok: false, reason: "too_many_periods" };
@@ -132,7 +123,6 @@ export function appStoreOfferPlan(
   billingPeriod: string | null,
 ): StoreOfferPlan<AppleOfferDuration> {
   const months = discountMonths(discount);
-  if (months === null) return { ok: false, reason: "discount_forever" };
   const duration = billingPeriod ? APPLE_DURATIONS[billingPeriod] : undefined;
   const periods = discountedPeriods(months, billingPeriod);
   if (!duration || !periods) return { ok: false, reason: "unsupported_period" };
@@ -153,20 +143,17 @@ const percentText = (value: number) =>
   `${Number.isInteger(value) ? value : value.toFixed(1).replace(/\.0$/, "")}%`;
 
 /**
- * "20% off your first payment" / "首期 8 折", "20% off your first 3 months" / "前 3 个月 8 折",
- * "20% off every payment" / "永久 8 折".
+ * "20% off your first payment" / "首期 8 折", "20% off your first 3 months" / "前 3 个月 8 折".
  */
 export function describeDiscount(discount: ReferralDiscount, locale: "en" | "zh"): string {
   const { percentOff, duration } = discount;
   const months = discount.months ?? 1;
   if (locale === "zh") {
     const off = zhe(percentOff);
-    if (duration === "forever") return `永久 ${off}`;
     if (duration === "repeating") return months === 1 ? `首月 ${off}` : `前 ${months} 个月 ${off}`;
     return `首期 ${off}`;
   }
   const off = `${percentText(percentOff)} off`;
-  if (duration === "forever") return `${off} every payment`;
   if (duration === "repeating") {
     return months === 1 ? `${off} your first month` : `${off} your first ${months} months`;
   }

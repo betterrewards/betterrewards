@@ -229,9 +229,6 @@ importers:
       '@betterrewards/app':
         specifier: workspace:*
         version: link:../app
-      '@betterrewards/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       pg:
         specifier: 8.23.1
         version: 8.23.1

@@ -56,7 +56,6 @@ function programDiscount(program: typeof programs.$inferSelect): ReferralDiscoun
 }
 
 const PLAN_MESSAGES: Record<Extract<StoreOfferPlan, { ok: false }>["reason"], string> = {
-  discount_forever: "A discount without end cannot be given in the stores",
   unsupported_period: "The store reports no billing period this discount can follow",
   too_many_periods: "The store cannot discount this many billing periods",
 };

@@ -43,7 +43,6 @@ const PORTAL_PAGES = [
   "/portal",
   "/portal/programs",
   "/portal/links",
-  "/portal/commissions",
   "/portal/payouts",
   "/portal/analytics",
   "/portal/account",

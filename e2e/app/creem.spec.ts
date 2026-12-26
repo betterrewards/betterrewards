@@ -240,7 +240,7 @@ test("a one-time purchase, renewal and refund show on the admin and partner page
   await expect(owner.getByRole("row", { name: /Pat Partner/ }).first()).toContainText("$2.50");
 
   const partner = await signedIn(PARTNER.email);
-  await partner.goto("/portal/commissions");
+  await partner.goto("/portal/payouts");
   await expect(partner.getByText("$2.50").first()).toBeVisible();
 });
 

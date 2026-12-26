@@ -24,12 +24,7 @@ import { appleStoreApi } from "~/server/billing/providers/app-store/store";
 import { googlePlayStoreApi } from "~/server/billing/providers/google-play/store";
 import type { StoreApis } from "~/server/billing/store";
 import type { Database } from "~/server/db/index";
-import {
-  programs,
-  programStoreOffers,
-  referralCodes,
-  storeProducts,
-} from "~/server/db/schema/index";
+import { referralCodes, storeProducts } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { setProgramArchived } from "~/server/services/program-lifecycle";
 import { updateProgram } from "~/server/services/programs";
@@ -540,30 +535,13 @@ describe("store catalog and referral offers", () => {
     expect((await reasons())[1]).toEqual(["google_play", "failed", "permission"]);
     // The offer made for the earlier terms came down before the new one was refused.
     expect(play.offers.get("pro/monthly/br-limits-2000-3")?.state).toBe("INACTIVE");
-    await updateProgram(
-      db,
-      programId,
-      { ...TERMS, discount: { bps: 2000, duration: "repeating", months: 3 } },
-      "usr_o",
-    );
 
-    // A discount on every payment (from before the one-year limit) has no store equivalent.
-    await db
-      .update(programs)
-      .set({ couponDuration: "forever", couponDurationMonths: null })
-      .where(eq(programs.id, programId));
-    const forever = await sync(programId);
-    expect(forever.map((r) => r.status)).toEqual(["unsupported", "unsupported"]);
-    expect(play.offers.get("pro/monthly/br-limits-2000-3")?.state).toBe("INACTIVE");
-    const rows = await db
-      .select()
-      .from(programStoreOffers)
-      .where(eq(programStoreOffers.programId, programId));
-    expect(rows.every((row) => row.status === "unsupported")).toBe(true);
-    expect(await reasons()).toEqual([
-      ["app_store", "unsupported", "discount_forever"],
-      ["google_play", "unsupported", "discount_forever"],
-    ]);
+    // A base plan without a billing period has nothing to repeat the discount over.
+    const monthly = eq(storeProducts.id, await id("google_play pro:monthly"));
+    await db.update(storeProducts).set({ billingPeriod: null }).where(monthly);
+    await sync(programId);
+    expect((await reasons())[1]).toEqual(["google_play", "unsupported", "unsupported_period"]);
+    await db.update(storeProducts).set({ billingPeriod: "P1M" }).where(monthly);
   });
 
   it("earns only on the products a program picked, and their referral products", async () => {
