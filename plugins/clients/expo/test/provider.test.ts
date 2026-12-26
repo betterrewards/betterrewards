@@ -18,7 +18,7 @@ const REF_1: Referral = {
 
 const REF_2: Referral = {
   partner: { name: "Grace" },
-  discount: { percentOff: 30, duration: "forever", months: null },
+  discount: { percentOff: 30, duration: "repeating", months: 3 },
   promotionCode: null,
 };
 

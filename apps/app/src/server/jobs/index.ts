@@ -19,7 +19,6 @@ import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import { ensurePromotionCode } from "../services/partners";
 import { syncSubmittedPayouts } from "../payout-providers/service";
 import { createPayoutBatch, queueMissingMethodEmails } from "../services/payouts";
-import { bindPayeeDetails } from "../services/payees";
 import { deliverDueWebhooks, pruneFinishedWebhookDeliveries } from "../services/webhooks";
 import type { Mailer } from "../email/mailer";
 import type { CapabilitiesEnv } from "../services/instance-info";
@@ -179,7 +178,6 @@ export async function runMaintenanceJob(deps: JobDeps) {
   await pruneRateLimits(deps.db, deps.now());
   await pruneExpiredSessions(deps.db, deps.now());
   const prunedWebhookDeliveries = await pruneFinishedWebhookDeliveries(deps.db, deps.now());
-  await bindPayeeDetails(deps.db, [deps.authSecret, deps.previousAuthSecret]);
   return { requeued, prunedWebhookDeliveries };
 }
 

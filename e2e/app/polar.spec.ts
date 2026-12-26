@@ -172,7 +172,7 @@ test("a referred Polar purchase and renewal show in admin and partner pages; a r
   await expect(ownerRows.first()).toContainText("$50.00");
 
   const partner = await signedIn(PARTNER.email);
-  await partner.goto("/portal/commissions");
+  await partner.goto("/portal/payouts");
   await expect(partner.getByText("$50.00").first()).toBeVisible();
 
   const refundBody = polarEnvelope("refund.created", {

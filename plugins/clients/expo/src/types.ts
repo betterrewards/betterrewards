@@ -33,7 +33,7 @@ export type Referral = {
   partner: { name: string };
   discount: {
     percentOff: number;
-    duration: "once" | "forever" | "repeating";
+    duration: "once" | "repeating";
     months: number | null;
   } | null;
   promotionCode: PromotionCode | null;

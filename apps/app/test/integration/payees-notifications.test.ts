@@ -15,7 +15,6 @@ import type { EmailMessage } from "~/server/email/mailer";
 import { type JobDeps, runNotificationJob } from "~/server/jobs/index";
 import { sendNotification } from "~/server/services/notifications";
 import {
-  bindPayeeDetails,
   decryptPayeeDetails,
   encryptPayeeDetails,
   getPayeeDetails,
@@ -28,10 +27,6 @@ import { createProgramForTest, createPartnerForTest } from "../helpers/factories
 
 const SECRET = "s".repeat(40);
 
-/** Sealed as before details were bound to their account. */
-const legacy = (secret: string, text: string) =>
-  sealSecret(secret, "betterrewards:payee-details", text);
-
 describe("payee details encryption", () => {
   it("round-trips and fails closed with another secret", () => {
     const sealed = encryptPayeeDetails(SECRET, "usr_pat", "IBAN DE00 0000 0000 0000 0000 00");
@@ -41,6 +36,9 @@ describe("payee details encryption", () => {
     expect(decryptPayeeDetails(SECRET, "usr_sam", sealed)).toBeNull();
     expect(decryptPayeeDetails("t".repeat(40), "usr_pat", sealed)).toBeNull();
     expect(decryptPayeeDetails(SECRET, "usr_pat", "garbage")).toBeNull();
+    // Not bound to an account at all: it opens for nobody.
+    const unbound = sealSecret(SECRET, "betterrewards:payee-details", "IBAN DE00");
+    expect(decryptPayeeDetails(SECRET, "usr_pat", unbound)).toBeNull();
   });
 });
 
@@ -108,38 +106,6 @@ describe("memberships, payee details and notifications", () => {
       "select data from audit_events where type = 'payee_details.updated'",
     );
     expect(JSON.stringify(audit.rows)).not.toContain("paypal.example.com");
-  });
-
-  it("binds details sealed before they were bound, and leaves the rest of the row alone", async () => {
-    const NEW_SECRET = "n".repeat(40);
-    const updatedAt = new Date("2026-01-02T03:04:05.000Z");
-    await db.insert(users).values([
-      { id: "usr_legacy", email: "legacy@example.com" },
-      { id: "usr_lost", email: "lost@example.com" },
-    ]);
-    const lost = legacy("z".repeat(40), "lost@paypal.example.com");
-    await db.insert(payeeDetails).values([
-      {
-        userId: "usr_legacy",
-        method: "paypal",
-        detailsEncrypted: legacy(SECRET, "legacy@paypal.example.com"),
-        taxEncrypted: legacy(SECRET, JSON.stringify({ taxId: "DE1" })),
-        updatedAt,
-      },
-      { userId: "usr_lost", method: "paypal", detailsEncrypted: lost },
-    ]);
-    const secrets = [NEW_SECRET, SECRET];
-    expect(await bindPayeeDetails(db, secrets)).toBe(1);
-    expect(await bindPayeeDetails(db, secrets)).toBe(0);
-    // Sealed with the current secret, so the previous one can go.
-    expect(await getPayeeDetails(db, NEW_SECRET, "usr_legacy")).toMatchObject({
-      details: "legacy@paypal.example.com",
-      taxId: "DE1",
-      destinationChangedAt: null,
-      updatedAt,
-    });
-    const [row] = await db.select().from(payeeDetails).where(eq(payeeDetails.userId, "usr_lost"));
-    expect(row?.detailsEncrypted).toBe(lost);
   });
 
   it("notes when the money goes to another account, not when the same one is saved again", async () => {

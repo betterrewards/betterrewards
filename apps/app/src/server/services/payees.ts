@@ -4,14 +4,14 @@ import {
   payoutComparisonKey,
   type PayoutComparisonKey,
 } from "@betterrewards/core";
-import { and, asc, eq, gt, inArray, isNotNull, like, not, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, notExists, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   formatStructuredPayeeSummary,
   type StructuredPayee,
   structuredPayeeSchema,
 } from "../../lib/payee-structured";
-import { isOwnedSecret, type SecretList, sealSecret, unsealSecret } from "../crypto";
+import { type SecretList, sealSecret, unsealSecret } from "../crypto";
 import type { Database, Executor } from "../db/index";
 import { partners, payeeDetails, payouts } from "../db/schema/index";
 import { type JobSender, QUEUES } from "../queue";
@@ -270,62 +270,6 @@ export async function forEachPayeeComparison(
     after = rows.at(-1)?.userId;
     if (!after || rows.length < portionSize) return;
   }
-}
-
-/**
- * Binds details that were sealed before they were bound to their account. Runs with the daily
- * maintenance and does nothing once every row is. Returns how many rows it changed.
- */
-export async function bindPayeeDetails(db: Database, authSecret: SecretList): Promise<number> {
-  const [current] = typeof authSecret === "string" ? [authSecret] : authSecret;
-  if (!current) return 0;
-  const unbound = await db
-    .select({ userId: payeeDetails.userId })
-    .from(payeeDetails)
-    .where(
-      or(
-        not(like(payeeDetails.detailsEncrypted, "o1.%")),
-        not(like(payeeDetails.structuredEncrypted, "o1.%")),
-        not(like(payeeDetails.taxEncrypted, "o1.%")),
-      ),
-    );
-  let bound = 0;
-  for (const { userId } of unbound) {
-    const changed = await db.transaction(async (tx) => {
-      // The partner may be saving new ones right now.
-      const [row] = await tx
-        .select()
-        .from(payeeDetails)
-        .where(eq(payeeDetails.userId, userId))
-        .for("update");
-      if (!row) return false;
-      const bind = (value: string | null) => {
-        if (value === null || isOwnedSecret(value)) return value;
-        const plaintext = decryptPayeeDetails(authSecret, userId, value);
-        // Not readable with these secrets: left as it is.
-        return plaintext === null ? value : encryptPayeeDetails(current, userId, plaintext);
-      };
-      const values = {
-        detailsEncrypted: bind(row.detailsEncrypted) ?? row.detailsEncrypted,
-        structuredEncrypted: bind(row.structuredEncrypted),
-        taxEncrypted: bind(row.taxEncrypted),
-      };
-      if (
-        values.detailsEncrypted === row.detailsEncrypted &&
-        values.structuredEncrypted === row.structuredEncrypted &&
-        values.taxEncrypted === row.taxEncrypted
-      ) {
-        return false;
-      }
-      await tx
-        .update(payeeDetails)
-        .set({ ...values, updatedAt: row.updatedAt })
-        .where(eq(payeeDetails.userId, userId));
-      return true;
-    });
-    if (changed) bound++;
-  }
-  return bound;
 }
 
 /**

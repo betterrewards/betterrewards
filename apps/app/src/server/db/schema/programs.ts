@@ -166,7 +166,7 @@ export const durationKind = pgEnum("commission_duration_kind", [
   "lifetime",
 ]);
 /** Mirrors Stripe Coupon `duration`; "repeating" requires coupon_duration_months. */
-export const couponDuration = pgEnum("coupon_duration", ["once", "forever", "repeating"]);
+export const couponDuration = pgEnum("coupon_duration", ["once", "repeating"]);
 /** Which click the browser keeps when a visitor clicks several partner links. */
 export const attributionModel = pgEnum("attribution_model", ["last_click", "first_click"]);
 

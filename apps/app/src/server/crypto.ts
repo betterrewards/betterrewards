@@ -24,9 +24,6 @@ export function secretCandidates(secrets: SecretList): string[] {
 /** Marks a value sealed with an owner: `o1.<iv>.<ciphertext and tag>`. */
 const OWNED = "o1";
 
-/** Whether a sealed value is bound to its owner (`sealSecret` with `owner`). */
-export const isOwnedSecret = (value: string): boolean => value.startsWith(`${OWNED}.`);
-
 /**
  * AES-256-GCM authenticated encryption with HKDF-SHA256 domain separation. With an `owner` (the id
  * of the row's account), the value opens only for that owner: copied into someone else's row, it
@@ -53,7 +50,7 @@ export function sealSecret(
 /**
  * Decrypts a value sealed by `sealSecret`. Accepts one secret or `[current, previous]` so
  * rotating `AUTH_SECRET` keeps stored secrets readable while `PREVIOUS_AUTH_SECRET` is set. A
- * value sealed with an owner needs the same `owner`.
+ * value opens only as it was sealed: with the same `owner`, or without one.
  */
 export function unsealSecret(
   secrets: SecretList,
@@ -61,8 +58,8 @@ export function unsealSecret(
   value: string,
   owner?: string,
 ): string | null {
-  const owned = isOwnedSecret(value);
-  if (owned && owner === undefined) return null;
+  const owned = value.startsWith(`${OWNED}.`);
+  if (owned !== (owner !== undefined)) return null;
   const [ivPart, bodyPart] = (owned ? value.slice(OWNED.length + 1) : value).split(".");
   if (!ivPart || !bodyPart) return null;
   const iv = Buffer.from(ivPart, "base64url");
@@ -75,7 +72,7 @@ export function unsealSecret(
     try {
       const decipher = createDecipheriv("aes-256-gcm", deriveKey(candidate, purpose), iv);
       decipher.setAuthTag(authTag);
-      if (owned && owner !== undefined) decipher.setAAD(Buffer.from(owner, "utf8"));
+      if (owner !== undefined) decipher.setAAD(Buffer.from(owner, "utf8"));
       return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
     } catch {
       // Try next candidate secret (e.g. PREVIOUS_AUTH_SECRET during rotation).

@@ -39,19 +39,16 @@ const durationSchema = z.discriminatedUnion("kind", [
 /**
  * The customer discount: a percentage for the first payment ("once") or the first `months`
  * months ("repeating"), at most a year. Each store applies it per billing period: a yearly plan
- * gets its first year. Programs from before the limit may still have "forever".
+ * gets its first year.
  */
 const discountSchema = z
   .object({
     bps: z.number().int().min(1).max(10_000),
-    duration: z.enum(["once", "forever", "repeating"]),
+    duration: z.enum(["once", "repeating"]),
     months: z.number().int().min(1).max(MAX_DISCOUNT_MONTHS).nullable(),
   })
   .refine((d) => (d.duration === "repeating") === (d.months !== null), {
     message: "months is required for a repeating discount (and only then)",
-  })
-  .refine((d) => d.duration !== "forever", {
-    message: `A customer discount lasts at most ${MAX_DISCOUNT_MONTHS} months`,
   });
 
 /**
@@ -143,10 +140,10 @@ function assertValidRule(rate: CommissionRate, duration: CommissionDuration, hol
   }
 }
 
-/** The discount rules for any caller, not only the validated API: at most a year, with an end. */
+/** The discount limit for any caller, not only the validated API: at most a year. */
 function assertValidDiscount(discount: ProgramInput["discount"] | undefined) {
   if (!discount) return;
-  if (discount.duration === "forever" || (discount.months ?? 1) > MAX_DISCOUNT_MONTHS) {
+  if ((discount.months ?? 1) > MAX_DISCOUNT_MONTHS) {
     throw new ServiceError(
       "invalid_discount",
       `A customer discount lasts at most ${MAX_DISCOUNT_MONTHS} months`,

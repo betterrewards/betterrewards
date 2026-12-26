@@ -152,7 +152,7 @@ test("a Dodo purchase, renewal and refund reflect in the admin and partner ledge
   await owner.goto("/admin/commissions");
   await expect(owner.getByRole("row", { name: /Dana Dodo/ }).first()).toContainText("$50.00");
   const partner = await signedIn(PARTNER.email);
-  await partner.goto("/portal/commissions");
+  await partner.goto("/portal/payouts");
   await expect(partner.getByText("$50.00").first()).toBeVisible();
 
   await deliver(
