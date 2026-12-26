@@ -125,9 +125,9 @@ Payment Link, a promotion code and a dispute.
 - Customers can pay in their own currency. Commissions are in the currency of the price.
 - Stripe may refund a customer without asking you, up to 60 days after the payment. A hold period
   of 60 days covers that.
-- If the customer paid in another currency, Stripe can report a dispute a few percent below the
-  payment (our $59.50 test payment was disputed for $57.21). The commission is reversed by that
-  share, so a small rest stays. Void it if you lose the dispute.
+- If the customer paid in another currency, Stripe reports a dispute a few percent below the
+  payment (our $59.50 test payment was disputed for $57.21), because it leaves out the conversion
+  fee. A dispute of at least 90% of such a payment reverses the whole commission.
 
 ## Local testing with the Stripe CLI
 

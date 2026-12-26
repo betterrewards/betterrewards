@@ -23,6 +23,8 @@ export interface StripeGateway {
     amountRefunded: number;
     paymentIntentId: string | null;
     customerId: string | null;
+    /** The customer paid in another currency than the charge's (Adaptive Pricing). */
+    paidInOtherCurrency?: boolean;
   }>;
   /** Whether a Checkout Session owns this PaymentIntent (handled via checkout.session.completed). */
   hasCheckoutSessionForPaymentIntent?(paymentIntentId: string): Promise<boolean>;
@@ -149,6 +151,9 @@ export function createStripeGateway(stripe: Stripe): StripeGateway {
           standing === null ? charge.amount_refunded : Math.min(standing, charge.amount_refunded),
         paymentIntentId: idOf(charge.payment_intent),
         customerId: idOf(charge.customer),
+        paidInOtherCurrency:
+          charge.presentment_details != null &&
+          charge.presentment_details.presentment_currency !== charge.currency,
       };
     },
 
