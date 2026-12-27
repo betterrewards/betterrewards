@@ -1,4 +1,9 @@
-import { convertMinorUnits, createId, DISPLAY_CURRENCIES } from "@betterrewards/core";
+import {
+  convertMinorUnits,
+  createId,
+  DISPLAY_CURRENCIES,
+  type ImportSourceData,
+} from "@betterrewards/core";
 import { payoutProviderSchema, productProfileSchema } from "../../lib/provider-ids";
 import { createServerFn } from "@tanstack/react-start";
 import { and, eq } from "drizzle-orm";
@@ -31,8 +36,10 @@ import {
   addLegacyParams,
   checkShortLink,
   getLinkSettings,
+  missingLegacyParams,
   saveOutboundDomains,
   saveShortLinkTemplate,
+  withLegacyParams,
 } from "../services/link-settings";
 import { brandLogos, settings, users, webhookEndpoints } from "../db/schema/index";
 import { API_SCOPES, apiScopeSchema } from "../api/scopes";
@@ -93,9 +100,14 @@ import {
   type ImportPlan,
 } from "../services/import-plan";
 import { readCustomersCsv, readPartnersCsv } from "../services/import-rows";
+import {
+  IMPORT_SOURCE_MAX_ROWS,
+  IMPORT_SOURCES,
+  readImportSource,
+} from "../services/import-sources";
 import { linkDiscountCodes } from "../services/discount-links";
 import { DISCOUNT_LINKS_PER_REQUEST } from "../../lib/import-format";
-import { legacyParamError } from "../../lib/links";
+import { MAX_LEGACY_PARAMS } from "../../lib/links";
 import { programTermsFromRow } from "../services/terms";
 import {
   createPayoutBatch,
@@ -578,43 +590,82 @@ const importFileSchema = z.object({
   mapping: z.record(z.string().max(40), z.string().max(200).nullable()),
 });
 
+const customerProviderSchema = z.enum(IMPORT_CUSTOMER_PROVIDERS);
+
 const importInputSchema = z.object({
   programId: z.string().min(1).max(64),
-  partners: importFileSchema.nullable(),
-  customers: importFileSchema.extend({ provider: z.enum(IMPORT_CUSTOMER_PROVIDERS) }).nullable(),
+  source: z.discriminatedUnion("type", [
+    z.object({
+      type: z.literal("csv"),
+      partners: importFileSchema.nullable(),
+      customers: importFileSchema.extend({ provider: customerProviderSchema }).nullable(),
+    }),
+    z.object({
+      type: z.literal("platform"),
+      platform: z.string().min(1).max(40),
+      // Goes into a header: printable characters without spaces.
+      apiKey: z
+        .string()
+        .trim()
+        .regex(/^[\x21-\x7e]{1,300}$/),
+      /** The payment provider of the platform's customers; null leaves them out. */
+      provider: customerProviderSchema.nullable(),
+    }),
+  ]),
 });
 
-/** Reads the uploaded files into the standard rows the import runs on. */
-async function importInput(
-  ctx: ReturnType<typeof getContext>,
-  data: z.infer<typeof importInputSchema>,
-): Promise<ImportInput> {
+type ReadImport = Pick<ImportInput, "partners" | "customers" | "maxRows"> &
+  Pick<ImportSourceData, "linkParams"> & { leftOut: ImportSourceData["leftOut"] | null };
+
+/** Reads the uploaded files, or the platform, into the standard rows the import runs on. */
+async function readImport({
+  source,
+}: Pick<z.infer<typeof importInputSchema>, "source">): Promise<ReadImport> {
+  if (source.type === "csv") {
+    return {
+      partners: source.partners && readPartnersCsv(source.partners),
+      customers: source.customers && {
+        table: readCustomersCsv(source.customers),
+        provider: source.customers.provider,
+      },
+      linkParams: [],
+      leftOut: null,
+    };
+  }
+  const { partners, customers, linkParams, leftOut } = await readImportSource(source.platform, {
+    apiKey: source.apiKey,
+    fetch: globalThis.fetch,
+  });
   return {
-    programId: data.programId,
-    partners: data.partners && readPartnersCsv(data.partners),
-    customers: data.customers && {
-      table: readCustomersCsv(data.customers),
-      provider: data.customers.provider,
-    },
-    connectedProviders: await connectedCustomerProviders(ctx),
+    partners,
+    customers: source.provider && { table: customers, provider: source.provider },
+    maxRows: IMPORT_SOURCE_MAX_ROWS,
+    linkParams,
+    leftOut,
   };
 }
 
 /** Handled rows shown on the page; every problem goes along, for the page and its download. */
 const IMPORT_SHOWN_ROWS = 10;
 
-const importFileView = (file: NonNullable<ImportPlan["partners"] | ImportPlan["customers"]>) => ({
+const importFileView = (
+  file: NonNullable<ImportPlan["partners"] | ImportPlan["customers"]>,
+  table: { headers: string[] } | null | undefined,
+) => ({
   counts: file.counts,
   errors: file.errors,
+  /** The headings of the skipped rows' cells, for the download. */
+  headers: table?.headers ?? [],
   rows: file.rows
     .slice(0, IMPORT_SHOWN_ROWS)
     .map(({ line, label, action }) => ({ line, label, action: action.type })),
 });
 
-const importPlanView = (plan: ImportPlan) => ({
-  partners: plan.partners && importFileView(plan.partners),
-  customers: plan.customers && importFileView(plan.customers),
+const importPlanView = (plan: ImportPlan, read: ReadImport) => ({
+  partners: plan.partners && importFileView(plan.partners, read.partners),
+  customers: plan.customers && importFileView(plan.customers, read.customers?.table),
   missingGroups: plan.missingGroups,
+  leftOut: read.leftOut,
 });
 
 /** The customer-importable providers connected on this instance (saved and switched on). */
@@ -653,16 +704,33 @@ export const getImportDataFn = createServerFn({ method: "GET" }).handler(async (
       id: provider,
       label: billingProviderInfo(provider).label,
     })),
+    /** Platforms the import can read from directly, besides CSV files. */
+    platforms: IMPORT_SOURCES.map(({ id: platform, name, apiKey }) => ({
+      id: platform,
+      name,
+      apiKey,
+    })),
   };
 });
 
-/** The preview step: the server parses and plans the files; the browser's guesses are not trusted. */
+/** The preview step: the server reads and plans everything; the browser's guesses are not trusted. */
 export const previewImportFn = createServerFn({ method: "POST" })
   .validator(importInputSchema)
   .handler(async ({ data }) => {
-    await requireStaff();
+    const user = await requireStaff();
     const ctx = getContext();
-    return importPlanView(await previewImport(ctx.db, await importInput(ctx, data)));
+    const read = await readImport(data);
+    const [plan, { legacyParams }] = await Promise.all([
+      connectedCustomerProviders(ctx).then((connectedProviders) =>
+        previewImport(ctx.db, { ...read, programId: data.programId, connectedProviders }),
+      ),
+      getLinkSettings(ctx.db),
+    ]);
+    return {
+      ...importPlanView(plan, read),
+      /** Parameters of the platform's links not accepted here yet; only the owner can add them. */
+      legacyParams: user.role === "owner" ? missingLegacyParams(legacyParams, read.linkParams) : [],
+    };
   });
 
 export const runImportFn = createServerFn({ method: "POST" })
@@ -673,32 +741,21 @@ export const runImportFn = createServerFn({ method: "POST" })
         .array(z.object({ name: z.string().trim().min(1).max(80), ...groupTermsSchema }))
         .max(200),
       sendApprovalEmails: z.boolean().default(false),
-      legacyParam: z.string().trim().max(32).nullable().optional(),
+      legacyParams: z.array(z.string().trim().min(1).max(32)).max(MAX_LEGACY_PARAMS).default([]),
     }),
   )
   .handler(async ({ data }) => {
     const user = await requireStaff();
     const ctx = getContext();
-    const legacyParam = data.legacyParam?.trim().toLowerCase() || null;
-    if (legacyParam) {
+    if (data.legacyParams.length > 0) {
       // Adding a legacy link parameter is an owner setting (as on the install page).
       if (user.role !== "owner") {
         throw new ServiceError("owner_only", "Only the owner can add a legacy link parameter", 403);
       }
-      const { legacyParams } = await getLinkSettings(ctx.db);
-      const paramError = legacyParamError(legacyParam, legacyParams);
-      if (paramError && paramError !== "duplicate") {
-        throw new ServiceError(
-          `param_${paramError}`,
-          paramError === "too_many"
-            ? "At most 5 extra parameters"
-            : paramError === "reserved"
-              ? `"${legacyParam}" is reserved`
-              : `"${legacyParam}": use lowercase letters, digits, - and _`,
-          400,
-        );
-      }
+      // Refused before anything is imported, not after.
+      withLegacyParams((await getLinkSettings(ctx.db)).legacyParams, data.legacyParams);
     }
+    const read = await readImport(data);
     const result = await runImport(
       ctx.db,
       {
@@ -708,13 +765,17 @@ export const runImportFn = createServerFn({ method: "POST" })
         sendApprovalEmails: data.sendApprovalEmails,
         newGroups: data.newGroups,
       },
-      await importInput(ctx, data),
+      {
+        ...read,
+        programId: data.programId,
+        connectedProviders: await connectedCustomerProviders(ctx),
+      },
     );
-    if (legacyParam) {
-      await addLegacyParams(ctx.db, { params: [legacyParam], actorUserId: user.id });
+    if (data.legacyParams.length > 0) {
+      await addLegacyParams(ctx.db, { params: data.legacyParams, actorUserId: user.id });
     }
     if (result.changedPartnerIds.length > 0) await deliverWebhooksSoon(ctx.db, ctx.jobs);
-    return { ...importPlanView(result), discountCodes: result.discountCodes };
+    return { ...importPlanView(result, read), discountCodes: result.discountCodes };
   });
 
 /** Links one portion of the discount codes an import brought to their partners. */

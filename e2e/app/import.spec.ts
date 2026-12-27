@@ -106,3 +106,29 @@ test("the owner imports partners and their customers together", async ({
   await expect(owner.getByRole("row", { name: /Ada Example/ })).toContainText("2");
   await expect(owner.getByRole("row", { name: /Grace Example/ })).toContainText("grace-links");
 });
+
+test("the owner chooses a platform to import from instead of files", async ({
+  db,
+  ownerId,
+  signedIn,
+}) => {
+  await seedFinishedSetup(db);
+  await seedProgram(db, ownerId);
+  const owner = await signedIn("owner@acme.example.com");
+
+  // What the platform answers is covered without a browser (import-sources.test.ts): no key is
+  // sent from here.
+  await owner.goto("/admin/partners/import");
+  await owner.getByLabel("Import from").selectOption("Affonso");
+  await expect(owner.getByLabel("Or paste the CSV contents")).toHaveCount(0);
+  await expect(owner.getByText(/read:affiliates, read:referrals, read:program/)).toBeVisible();
+  const preview = owner.getByRole("button", { name: "Preview the import" });
+  await expect(preview).toBeDisabled();
+  await owner.getByLabel("Affonso API key").fill("sk_live_example");
+  await expect(preview).toBeEnabled();
+
+  // Going back to files forgets the key.
+  await owner.getByLabel("Import from").selectOption("CSV files");
+  await owner.getByLabel("Import from").selectOption("Affonso");
+  await expect(owner.getByLabel("Affonso API key")).toHaveValue("");
+});

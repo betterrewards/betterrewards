@@ -3,6 +3,7 @@ packages:
   - packages/*
   - plugins/clients/*
   - plugins/billing/*
+  - plugins/imports/*
 minimumReleaseAgeExclude:
   - "@oxlint-tsgolint/darwin-arm64@7.0.2008"
   - "@oxlint-tsgolint/darwin-x64@7.0.2008"

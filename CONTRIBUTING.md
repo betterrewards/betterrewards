@@ -38,6 +38,7 @@ serverless builds locally: `cd apps/app && BR_TARGET=vercel pnpm build` and
 | Persistence and orchestration | `apps/app/src/server/services` |
 | A billing provider (settings, event processing, connector, its setup server functions) | `apps/app/src/server/billing/providers/<provider>/` (`connector.ts`, `env.ts`, `config.ts`, `schema.ts`, `fns.ts`), its entry in `src/lib/billing-providers.ts`, listed in `billing/connectors.ts` and `billing/env.ts`; ledger writes go through `billing/ledger.ts` |
 | A payout channel | `apps/app/src/server/payout-providers/providers/<channel>/` (`provider.ts`, `env.ts`, `config.ts`, `schema.ts`, `fns.ts`), its entry in `src/lib/payout-channels.ts`, listed in `payout-providers/registry.ts` and `payout-providers/env.ts` |
+| Importing from another affiliate platform | `plugins/imports/<platform>/` (`client.ts` for its API, `rows.ts` for turning its data into standard rows), listed in `apps/app/src/server/services/import-sources.ts`; the import itself never changes for a platform |
 | Client SDKs & provider normalizers | `plugins/clients/` (`web`, `expo`) and `plugins/billing/` (`stripe`, `paddle`, `polar`, `creem`, `dodo`, `app-store`, `google-play`, `revenuecat`) |
 | UI data access | a server function in `apps/app/src/server/fns`, which checks the role and calls a service |
 | HTTP endpoint | a route in `apps/app/src/routes/api` (or top-level public routes), kept thin: validate, call a service, return |

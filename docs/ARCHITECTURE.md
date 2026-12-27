@@ -55,7 +55,7 @@ event processing and a `connector.ts`; see [Billing providers](#billing-provider
 the long-running process and CLI. `packages/core` is pure business logic with no Node, database or
 framework imports. `plugins/clients/` contains the browser and Expo SDKs; `plugins/billing/`
 contains provider-specific verification and normalization (`standard-webhooks` is the signature
-scheme Polar and Dodo Payments share). Each plugin is an independent workspace package, and heavy
+scheme Polar and Dodo Payments share); `plugins/imports/` reads other affiliate platforms. Each plugin is an independent workspace package, and heavy
 Expo/React Native dependencies stay out of the server deployment.
 
 ## Request paths
@@ -223,11 +223,19 @@ database trigger enforces this, refuses deletes/truncation and records transitio
 ## Importing partners and customers
 
 Bringing partners and customer ownership over from another tool; it never writes commissions.
-Every import runs on the same standard rows (`services/import-rows.ts`: a line, the source's
-cells, trimmed text per field), whatever they were read from. A CSV is one source: the
-published format — headings, aliases, samples — is `lib/import-format.ts`, documented in the
-guide, and only ever gains columns. Another platform's API would be one more source of the same
-rows, not a second import.
+Every import runs on the same standard rows (core's `imports/rows.ts`: a line, the source's
+cells, trimmed text per field), whatever they were read from. A CSV is one source
+(`services/import-rows.ts`): the published format — headings, aliases, samples — is
+`lib/import-format.ts`, documented in the guide, and only ever gains columns.
+
+Another platform's API is one more source of the same rows, not a second import. Each platform is
+a package in `plugins/imports/<platform>` that implements core's `ImportSource` (`client.ts` reads
+the API, `rows.ts` turns its data into rows without network) and is listed once in
+`services/import-sources.ts`. It reports what it left out, and writes what has no equivalent here
+into the cell as words, so the plan refuses that row instead of importing something else. Its
+tables use the CSV headings, so skipped rows can be corrected and uploaded as a file. The owner's
+key travels with each request, preview and import alike, and is never stored; the platform is read
+again for the import. A platform may hold 10,000 rows per table, because it cannot be split.
 
 `services/import-plan.ts` decides, without a database: rows and a bulk-read snapshot in, one
 action or one error per row out. Preview and import share it, so good rows import while bad
@@ -252,7 +260,7 @@ never a reassignment).
 Discount codes partners already share are linked after the commit (`services/discount-links.ts`),
 a portion per request driven by the page: each is looked up by its text through
 `PromotionCodeIssuer.findPromotionCodes` and recorded as `mapped`; nothing is created in the
-provider. Codes that could not be linked are listed, and importing the file again asks only for
+provider. Codes that could not be linked are listed, and running the import again asks only for
 those. A partner who brings a code is left out of the promotion-code jobs below.
 
 Customer ids become `customer_key`s through one table (`CUSTOMER_KEY_PROVIDERS`) that reuses

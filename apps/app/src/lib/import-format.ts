@@ -1,4 +1,8 @@
-import { guessColumns } from "@betterrewards/core";
+import {
+  guessColumns,
+  type CustomerImportField,
+  type PartnerImportField,
+} from "@betterrewards/core";
 
 // The import file format, as published in docs/guides/import-partners.md. People and scripts
 // write files against it, so columns are only ever added: `column` is the published heading
@@ -9,20 +13,6 @@ import { guessColumns } from "@betterrewards/core";
 export const DISCOUNT_LINKS_PER_REQUEST = 25;
 
 export type ImportKind = "partners" | "customers";
-
-export type PartnerImportField =
-  | "name"
-  | "email"
-  | "codes"
-  | "externalId"
-  | "group"
-  | "commission"
-  | "discountCodes";
-export type CustomerImportField =
-  | "customerId"
-  | "partnerEmail"
-  | "partnerCode"
-  | "firstPaymentDate";
 
 export type ImportColumn<F extends string = string> = {
   field: F;

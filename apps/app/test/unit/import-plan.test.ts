@@ -9,7 +9,7 @@ import {
   type PlanImportInput,
   type StatePartner,
 } from "~/server/services/import-plan";
-import type { ImportTable } from "~/server/services/import-rows";
+import type { ImportTable } from "@betterrewards/core";
 import { NOW } from "../helpers/clock";
 
 // The pure import planner: standard rows + a bulk-read snapshot -> actions, errors, counts.
@@ -460,6 +460,26 @@ describe("planImport: partners", () => {
       "missing_name",
       "invalid_commission",
     ]);
+  });
+
+  it("names the row a problem is about", () => {
+    const plan = planPartners([["Lin", "lin@example.com", "", "", "", "15 fixed"]], state());
+    expect(plan.errors).toMatchObject([
+      { code: "invalid_commission", label: "Lin", detail: "15 fixed" },
+    ]);
+  });
+
+  it("does not stop at terms that an existing partner would not get anyway", () => {
+    const existing = partner();
+    const plan = planPartners(
+      [["Ada", existing.email, "ada-new", "", "", "15 fixed"]],
+      state({
+        partnersByEmail: new Map([[existing.email, existing]]),
+        partnersById: new Map([[existing.id, existing]]),
+      }),
+    );
+    expect(plan.errors).toEqual([]);
+    expect(plan.actions).toMatchObject([{ type: "add_codes", codes: ["ada-new"] }]);
   });
 
   it("keeps a 0% commission on the created partner", () => {

@@ -3,6 +3,10 @@ import {
   parseMajorUnits,
   validateCommissionRate,
   type CommissionRate,
+  type CustomerTable,
+  type ImportRow,
+  type ImportRowError,
+  type PartnerTable,
 } from "@betterrewards/core";
 import { creemCustomerKey } from "@betterrewards/creem";
 import { dodoCustomerKey } from "@betterrewards/dodo";
@@ -11,10 +15,9 @@ import { polarCustomerKey } from "@betterrewards/polar";
 import { z } from "zod";
 import type { partners, programs } from "../db/schema/index";
 import { normalizeCode } from "../tracking/clicks";
-import type { CustomerTable, ImportRow, ImportRowError, PartnerTable } from "./import-rows";
 import { slugify } from "./programs";
 
-// Deciding an import, without a database: standard rows (`import-rows.ts`) and a snapshot of
+// Deciding an import, without a database: standard rows (core's `imports/rows.ts`) and a snapshot of
 // the current state in, one action or one error per row out. The preview and the import both
 // run this, so what was previewed is what is written unless the state changed in between.
 
@@ -286,7 +289,8 @@ function planFile<F extends string, A extends object>(
     const decided = decide(row);
     if (isProblem(decided)) {
       const { problem: code, ...reason } = decided;
-      errors.push({ line: row.line, code, ...reason, cells: row.cells });
+      const label = labelOf(row.values);
+      errors.push({ line: row.line, code, ...reason, ...(label && { label }), cells: row.cells });
     } else {
       rows.push({ line: row.line, label: labelOf(row.values), action: decided });
     }
@@ -387,14 +391,6 @@ export function planImport(input: PlanImportInput): ImportPlan {
         discountCodes.set(key, code);
       }
     }
-    const rate = parseCommission(values.commission ?? "");
-    if (rate === undefined) {
-      return problem(
-        "invalid_commission",
-        "Commission must be a percentage from 0 to 100, or an amount with its currency (10 USD)",
-        values.commission,
-      );
-    }
     const externalId = values.externalId ?? null;
     if (externalId && externalId.length > MAX_EXTERNAL_ID_LENGTH) {
       return problem("invalid_external_id", "External id is too long");
@@ -429,6 +425,15 @@ export function planImport(input: PlanImportInput): ImportPlan {
     const name = values.name ?? "";
     if (!name) return problem("missing_name", "Enter the partner's name");
     if (name.length > MAX_NAME_LENGTH) return problem("name_too_long", "The name is too long");
+    // Terms are read for new partners only: an existing one keeps theirs whatever the row says.
+    const rate = parseCommission(values.commission ?? "");
+    if (rate === undefined) {
+      return problem(
+        "invalid_commission",
+        "Commission must be a percentage from 0 to 100, or an amount with its currency (10 USD)",
+        values.commission,
+      );
+    }
     if (externalId && (seenExternalIds.has(externalId) || state.externalIdOwner.has(externalId))) {
       return problem(
         "duplicate_external_id",
@@ -617,7 +622,7 @@ export function planImport(input: PlanImportInput): ImportPlan {
   const customersPlan = input.customers
     ? planFile(
         input.customers.table,
-        (values) => values.customerId ?? "",
+        (values) => values.customerId ?? values.partnerEmail ?? values.partnerCode ?? "",
         planCustomer(input.customers.provider),
         (actions: CustomerAction[]) => ({
           created: actions.filter(({ type }) => type === "create_customer").length,

@@ -53,14 +53,10 @@ export async function getLinkSettings(db: Pick<Database, "select">): Promise<Lin
   };
 }
 
-/** Adds legacy parameters. Existing ones are never removed: old links keep working. */
-export async function addLegacyParams(
-  db: Database,
-  input: { params: string[]; actorUserId: string },
-): Promise<string[]> {
-  const { legacyParams } = await getLinkSettings(db);
-  const next = [...legacyParams];
-  for (const raw of input.params) {
+/** The parameters accepted once these are added, or an error that says which one cannot be. */
+export function withLegacyParams(existing: readonly string[], added: readonly string[]): string[] {
+  const next = [...existing];
+  for (const raw of added) {
     const name = raw.trim().toLowerCase();
     if (!name || next.includes(name)) continue;
     const error = legacyParamError(name, next);
@@ -77,6 +73,29 @@ export async function addLegacyParams(
     }
     next.push(name);
   }
+  return next;
+}
+
+/** Of the parameters another tool used, the ones that can and still have to be added. */
+export function missingLegacyParams(
+  existing: readonly string[],
+  candidates: readonly string[],
+): string[] {
+  const next = [...existing];
+  for (const raw of candidates) {
+    const name = raw.trim().toLowerCase();
+    if (legacyParamError(name, next) === null) next.push(name);
+  }
+  return next.slice(existing.length);
+}
+
+/** Adds legacy parameters. Existing ones are never removed: old links keep working. */
+export async function addLegacyParams(
+  db: Database,
+  input: { params: readonly string[]; actorUserId: string },
+): Promise<string[]> {
+  const { legacyParams } = await getLinkSettings(db);
+  const next = withLegacyParams(legacyParams, input.params);
   if (next.length === legacyParams.length) return legacyParams;
   await upsert(db, { legacyReferralParams: next });
   await recordAudit(db, {

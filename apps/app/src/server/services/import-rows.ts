@@ -1,48 +1,23 @@
-import { parseCsv } from "@betterrewards/core";
+import {
+  parseCsv,
+  type CustomerTable,
+  type ImportTable,
+  type PartnerTable,
+} from "@betterrewards/core";
 import {
   CUSTOMER_COLUMNS,
   hasRequiredColumns,
   PARTNER_COLUMNS,
-  type CustomerImportField,
   type ImportColumn,
-  type PartnerImportField,
 } from "../../lib/import-format";
 import { ServiceError } from "./errors";
 
-// The rows every import runs on, whatever they were read from. A source (the CSV reader here;
-// another platform's API would be one more) only turns what it reads into these tables: it
-// decides nothing about partners or customers, and the plan never learns where a row came from.
+// Reads uploaded CSV files into the standard rows every import runs on (`imports/rows.ts` in
+// core), and holds the limits that go for every source. Other platforms are read by their own
+// package, listed in `import-sources.ts`.
 
 export const IMPORT_MAX_ROWS = 2000;
 export const IMPORT_MAX_BYTES = 1_000_000;
-
-export type ImportRowError = {
-  line: number;
-  code: string;
-  message: string;
-  /** A value worth showing next to the reason (a group name, a bad code, another line). */
-  detail?: string;
-  cells: string[];
-};
-
-export type ImportRow<F extends string> = {
-  /** Where the row is in its source: the line, for a file. */
-  line: number;
-  /** The row as the source has it, in the order of the table's headers, for the error file. */
-  cells: string[];
-  /** Trimmed text per field; a field that is empty or not in the source is absent. */
-  values: Partial<Record<F, string>>;
-};
-
-export type ImportTable<F extends string> = {
-  headers: string[];
-  rows: ImportRow<F>[];
-  /** Rows the source could not read at all. */
-  errors: ImportRowError[];
-};
-
-export type PartnerTable = ImportTable<PartnerImportField>;
-export type CustomerTable = ImportTable<CustomerImportField>;
 
 /** An uploaded file and which heading holds each field. */
 export type ImportCsvFile = { csvText: string; mapping: Record<string, string | null> };

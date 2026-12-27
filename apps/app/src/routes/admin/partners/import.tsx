@@ -1,4 +1,4 @@
-import { importErrorsToCsv, type CommissionRule } from "@betterrewards/core";
+import { importErrorsToCsv, type CommissionRule, type ImportRowError } from "@betterrewards/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
@@ -6,25 +6,28 @@ import { AdminPartnerTabs } from "~/components/admin-sub-nav";
 import { CommissionTermsFields, type TermsDraft } from "~/components/commission-terms-fields";
 import { DiscountLinks, useDiscountLinks } from "~/components/import-discount-links";
 import { ImportFileCard, isImportFileReady, type ImportFile } from "~/components/import-file-card";
+import { ImportPlatformCard } from "~/components/import-platform-card";
 import { Card, Field, nativeSelectClass, PageHeader, useAction } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { downloadCsv } from "~/lib/download";
 import type { ImportKind } from "~/lib/import-format";
 import { getImportDataFn, previewImportFn, runImportFn } from "~/server/fns/admin";
-import type { ImportRowError } from "~/server/services/import-rows";
 
 export const Route = createFileRoute("/admin/partners/import")({
   loader: () => getImportDataFn(),
   component: ImportPage,
 });
 
-type Preview = Awaited<ReturnType<typeof previewImportFn>>;
+type Preview = Omit<Awaited<ReturnType<typeof previewImportFn>>, "legacyParams">;
 type FileOutcome = NonNullable<Preview["partners"]>;
 type RowAction = FileOutcome["rows"][number]["action"];
 
 /** Problems listed on the page; the downloaded file has them all. */
 const SHOWN_ERRORS = 20;
+
+/** The import source that is files, next to the platforms' ids. */
+const CSV = "csv";
 
 const NO_TERMS: TermsDraft = { rate: null, duration: null, holdDays: null };
 
@@ -37,6 +40,9 @@ function ImportPage() {
   const activePrograms = data.programs.filter((program) => program.status === "active");
   const [programId, setProgramId] = useState(activePrograms[0]?.id ?? data.programs[0]?.id ?? "");
   const [providerId, setProviderId] = useState(data.customerProviders[0]?.id ?? "stripe");
+  /** Where to import from: files, or a platform by its id. */
+  const [sourceId, setSourceId] = useState(CSV);
+  const [apiKey, setApiKey] = useState("");
   const [partnersFile, setPartnersFile] = useState<ImportFile | null>(null);
   const [customersFile, setCustomersFile] = useState<ImportFile | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -44,10 +50,11 @@ function ImportPage() {
   /** Terms of the groups the import creates, by name; null while a field is invalid. */
   const [groupTerms, setGroupTerms] = useState<Record<string, TermsDraft | null>>({});
   const [sendEmails, setSendEmails] = useState(false);
-  const [legacyParam, setLegacyParam] = useState("");
+  const [legacyParams, setLegacyParams] = useState("");
   const discounts = useDiscountLinks();
 
   const program = data.programs.find((row) => row.id === programId);
+  const platform = data.platforms.find(({ id }) => id === sourceId);
   const canImportCustomers = data.customerProviders.length > 0;
 
   // Counts changes to the input: a preview that answers an older input is dropped.
@@ -67,24 +74,42 @@ function ImportPage() {
 
   const canPreview =
     programId !== "" &&
-    (partnersFile !== null || customersFile !== null) &&
-    (partnersFile === null || isImportFileReady("partners", partnersFile)) &&
-    (customersFile === null || isImportFileReady("customers", customersFile));
+    (platform
+      ? apiKey.trim() !== ""
+      : (partnersFile !== null || customersFile !== null) &&
+        (partnersFile === null || isImportFileReady("partners", partnersFile)) &&
+        (customersFile === null || isImportFileReady("customers", customersFile)));
 
   const input = {
     programId,
-    partners: partnersFile && { csvText: partnersFile.csvText, mapping: partnersFile.mapping },
-    customers: customersFile && {
-      csvText: customersFile.csvText,
-      mapping: customersFile.mapping,
-      provider: providerId,
-    },
+    source: platform
+      ? {
+          type: "platform" as const,
+          platform: platform.id,
+          apiKey,
+          provider: canImportCustomers ? providerId : null,
+        }
+      : {
+          type: "csv" as const,
+          partners: partnersFile && {
+            csvText: partnersFile.csvText,
+            mapping: partnersFile.mapping,
+          },
+          customers: customersFile && {
+            csvText: customersFile.csvText,
+            mapping: customersFile.mapping,
+            provider: providerId,
+          },
+        },
   };
 
   const showPreview = () => {
     const version = inputVersion.current;
     void run(() => previewImportFn({ data: input })).then((value) => {
-      if (value && version === inputVersion.current) setPreview(value);
+      if (!value || version !== inputVersion.current) return;
+      setPreview(value);
+      // The platform knows its own link parameters; what someone typed here stays.
+      setLegacyParams((typed) => typed || value.legacyParams.join(", "));
     });
   };
 
@@ -100,14 +125,15 @@ function ImportPage() {
         data: {
           ...input,
           newGroups,
-          sendApprovalEmails: partnersFile !== null && sendEmails,
-          legacyParam: legacyParam.trim() || null,
+          sendApprovalEmails: preview?.partners != null && sendEmails,
+          legacyParams: legacyParams.split(/[\s,]+/).filter(Boolean),
         },
       }),
     ).then((value) => {
       if (!value) return;
       setResult(value);
       setPreview(null);
+      setApiKey("");
       if (data.linksDiscountCodes) void discounts.start(programId, value.discountCodes);
     });
   };
@@ -134,9 +160,6 @@ function ImportPage() {
         : partnerChanges > 0 || discountChanges === 0
           ? t("importPartnersButton", { count: partnerChanges })
           : t("importDiscountsButton", { count: discountChanges });
-
-  const headersOf = (kind: ImportKind) =>
-    (kind === "partners" ? partnersFile : customersFile)?.headers ?? [];
 
   const providerSelect = canImportCustomers ? (
     <Field label={t("importProvider")} htmlFor="import-provider" required>
@@ -169,7 +192,7 @@ function ImportPage() {
         {result ? (
           <Card title={t("importDone")}>
             <div className="grid gap-6">
-              <Outcome plan={result} headersOf={headersOf} done />
+              <Outcome plan={result} platform={platform?.name ?? null} done />
               {!data.linksDiscountCodes ? <NoDiscountProvider plan={result} /> : null}
               {discounts.progress ? (
                 <DiscountLinks
@@ -206,43 +229,77 @@ function ImportPage() {
         ) : (
           <>
             <p className="max-w-2xl text-sm text-muted-foreground">{t("importIntro")}</p>
-            {data.programs.length > 1 ? (
-              <Card>
-                <Field label={tc("program")} htmlFor="import-program" required>
+            <Card>
+              <div className="grid gap-3">
+                <Field label={t("importSource")} htmlFor="import-source" required>
                   <select
-                    id="import-program"
+                    id="import-source"
                     className={nativeSelectClass}
-                    value={programId}
-                    onChange={(e) => changing(setProgramId)(e.target.value)}
+                    value={sourceId}
+                    onChange={(e) => {
+                      changing(setSourceId)(e.target.value);
+                      setApiKey("");
+                    }}
                   >
-                    {data.programs.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.name}
+                    <option value={CSV}>{t("importSourceCsv")}</option>
+                    {data.platforms.map(({ id, name }) => (
+                      <option key={id} value={id}>
+                        {name}
                       </option>
                     ))}
                   </select>
                 </Field>
-              </Card>
-            ) : null}
+                {data.programs.length > 1 ? (
+                  <Field label={tc("program")} htmlFor="import-program" required>
+                    <select
+                      id="import-program"
+                      className={nativeSelectClass}
+                      value={programId}
+                      onChange={(e) => changing(setProgramId)(e.target.value)}
+                    >
+                      {data.programs.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                ) : null}
+              </div>
+            </Card>
 
-            <ImportFileCard
-              kind="partners"
-              file={partnersFile}
-              onChange={changing(setPartnersFile)}
-            />
-            {canImportCustomers ? (
-              <ImportFileCard
-                kind="customers"
-                file={customersFile}
-                onChange={changing(setCustomersFile)}
-                providerId={providerId}
+            {platform ? (
+              <ImportPlatformCard
+                platform={platform}
+                apiKey={apiKey}
+                onApiKey={changing(setApiKey)}
               >
-                {providerSelect}
-              </ImportFileCard>
+                {providerSelect ?? (
+                  <p className="text-sm text-muted-foreground">{t("importProviderNone")}</p>
+                )}
+              </ImportPlatformCard>
             ) : (
-              <Card title={t("importCustomersFile")}>
-                <p className="text-sm text-muted-foreground">{t("importProviderNone")}</p>
-              </Card>
+              <>
+                <ImportFileCard
+                  kind="partners"
+                  file={partnersFile}
+                  onChange={changing(setPartnersFile)}
+                />
+                {canImportCustomers ? (
+                  <ImportFileCard
+                    kind="customers"
+                    file={customersFile}
+                    onChange={changing(setCustomersFile)}
+                    providerId={providerId}
+                  >
+                    {providerSelect}
+                  </ImportFileCard>
+                ) : (
+                  <Card title={t("importCustomersFile")}>
+                    <p className="text-sm text-muted-foreground">{t("importProviderNone")}</p>
+                  </Card>
+                )}
+              </>
             )}
 
             <div className="flex justify-end">
@@ -263,7 +320,7 @@ function ImportPage() {
           <Card title={t("importPreviewTitle")}>
             <div className="grid grid-cols-1 gap-6">
               <p className="text-sm text-muted-foreground">{t("importPreviewHint")}</p>
-              <Outcome plan={preview} headersOf={headersOf} />
+              <Outcome plan={preview} platform={platform?.name ?? null} />
               {!data.linksDiscountCodes ? <NoDiscountProvider plan={preview} /> : null}
 
               {program && missingGroups.length > 0 ? (
@@ -312,8 +369,8 @@ function ImportPage() {
                   >
                     <Input
                       id="import-legacy"
-                      value={legacyParam}
-                      onChange={(e) => setLegacyParam(e.target.value)}
+                      value={legacyParams}
+                      onChange={(e) => setLegacyParams(e.target.value)}
                       placeholder="ref"
                     />
                   </Field>
@@ -382,23 +439,40 @@ function NoDiscountProvider(props: { plan: Preview }) {
 /** What a preview or a finished import says about each file: counts, first rows, problems. */
 function Outcome(props: {
   plan: Preview;
-  headersOf: (kind: ImportKind) => string[];
+  /** The platform the rows came from; null when they are lines of a file. */
+  platform: string | null;
   done?: boolean;
 }) {
   const t = useTranslations("partners");
-  const { plan, done = false } = props;
+  const { plan, platform, done = false } = props;
   return (["partners", "customers"] as const).map((kind) => {
     const file = plan[kind];
     if (!file) return null;
+    const leftOut = plan.leftOut?.[kind] ?? 0;
     return (
       <section key={kind} className="grid gap-3" aria-labelledby={`import-outcome-${kind}`}>
         <h3 id={`import-outcome-${kind}`} className="text-sm font-medium">
           {kind === "partners" ? t("importPartnersFile") : t("importCustomersFile")}
         </h3>
         <FileCounts kind={kind} counts={file.counts} done={done} />
-        {!done && file.rows.length > 0 ? <FirstRows rows={file.rows} /> : null}
+        {platform && leftOut > 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {t(kind === "partners" ? "importLeftOutPartners" : "importLeftOutCustomers", {
+              count: leftOut,
+              name: platform,
+            })}
+          </p>
+        ) : null}
+        {!done && file.rows.length > 0 ? (
+          <FirstRows rows={file.rows} showLines={platform === null} />
+        ) : null}
         {file.errors.length > 0 ? (
-          <FileErrors kind={kind} errors={file.errors} headers={props.headersOf(kind)} />
+          <FileErrors
+            kind={kind}
+            errors={file.errors}
+            headers={file.headers}
+            fromPlatform={platform !== null}
+          />
         ) : null}
       </section>
     );
@@ -454,7 +528,7 @@ function FileCounts(props: { kind: ImportKind; counts: FileOutcome["counts"]; do
   );
 }
 
-function FirstRows(props: { rows: FileOutcome["rows"] }) {
+function FirstRows(props: { rows: FileOutcome["rows"]; showLines: boolean }) {
   const t = useTranslations("partners");
   const actionText = (action: RowAction): string => {
     switch (action) {
@@ -472,9 +546,11 @@ function FirstRows(props: { rows: FileOutcome["rows"] }) {
     <ul className="grid gap-1 text-sm">
       {props.rows.map((row) => (
         <li key={row.line} className="flex flex-wrap gap-x-2">
-          <span className="font-medium">
-            {t("importLine")} {row.line}:
-          </span>
+          {props.showLines ? (
+            <span className="font-medium">
+              {t("importLine")} {row.line}:
+            </span>
+          ) : null}
           <span className="min-w-0 break-all">{row.label}</span>
           <span className="text-muted-foreground">{actionText(row.action)}</span>
         </li>
@@ -483,9 +559,15 @@ function FirstRows(props: { rows: FileOutcome["rows"] }) {
   );
 }
 
-function FileErrors(props: { kind: ImportKind; errors: ImportRowError[]; headers: string[] }) {
+function FileErrors(props: {
+  kind: ImportKind;
+  errors: ImportRowError[];
+  headers: string[];
+  /** Rows without a line anyone can look up: they are named by what they are about. */
+  fromPlatform: boolean;
+}) {
   const t = useTranslations("partners");
-  const { kind, errors, headers } = props;
+  const { kind, errors, headers, fromPlatform } = props;
 
   const errorText = (error: ImportRowError): string => {
     const value = error.detail ?? "";
@@ -507,7 +589,9 @@ function FileErrors(props: { kind: ImportKind; errors: ImportRowError[]; headers
       case "invalid_group":
         return t("importErrInvalidGroup");
       case "invalid_commission":
-        return t("importErrInvalidCommission");
+        return fromPlatform
+          ? t("importErrPlatformCommission", { value })
+          : t("importErrInvalidCommission");
       case "duplicate_external_id":
         return t("importErrDuplicateExternalId", { value });
       case "invalid_external_id":
@@ -515,7 +599,7 @@ function FileErrors(props: { kind: ImportKind; errors: ImportRowError[]; headers
       case "already_partner":
         return t("importErrAlreadyPartner");
       case "missing_customer_id":
-        return t("importErrMissingCustomerId");
+        return fromPlatform ? t("importErrPlatformCustomerId") : t("importErrMissingCustomerId");
       case "invalid_customer_id":
         return t("importErrInvalidCustomerId");
       case "partner_not_found":
@@ -523,7 +607,9 @@ function FileErrors(props: { kind: ImportKind; errors: ImportRowError[]; headers
           ? t("importErrPartnerNotFoundValue", { value })
           : t("importErrPartnerNotFound");
       case "partner_skipped":
-        return t("importErrPartnerSkipped", { line: value });
+        return fromPlatform
+          ? t("importErrPlatformPartnerSkipped")
+          : t("importErrPartnerSkipped", { line: value });
       case "partner_wrong_program":
         return t("importErrPartnerWrongProgram");
       case "partner_mismatch":
@@ -554,8 +640,8 @@ function FileErrors(props: { kind: ImportKind; errors: ImportRowError[]; headers
       <ul className="grid gap-1 text-sm">
         {errors.slice(0, SHOWN_ERRORS).map((error) => (
           <li key={`${error.line}-${error.code}`}>
-            <span className="font-medium">
-              {t("importLine")} {error.line}:
+            <span className="font-medium break-all">
+              {fromPlatform && error.label ? error.label : `${t("importLine")} ${error.line}`}:
             </span>{" "}
             {errorText(error)}
           </li>
