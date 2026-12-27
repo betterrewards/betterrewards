@@ -6,7 +6,11 @@ partner. Importing never creates commissions: the ledger only ever records payme
 provider verified. Commissions the old tool still owes are not imported — pay those in the old
 tool.
 
-Open **Partners → Import** and choose one or both files for a program:
+Open **Partners → Import** and choose where to import from: [Affonso](#from-affonso) is read
+directly, any other tool through CSV files. The preview, the import and what happens to each row
+are the same for both.
+
+For files, choose one or both for a program:
 
 - [`partners.csv`](#partnerscsv): who your partners are, with their links, terms and discount codes.
 - [`customers.csv`](#customerscsv): which partner each existing customer belongs to.
@@ -90,12 +94,44 @@ customer is not paid as new again. Without a date the customer counts as new —
 tells you how many rows have no date. The date is also when the customer appears in reports,
 rather than the day of the import.
 
+## From Affonso
+
+Choose **Affonso** under **Import from** and enter an API key, created in
+[Affonso under Connect → API](https://affonso.io/app/affiliate-program/connect/api) with
+`read:affiliates`, `read:referrals` and `read:program`. The key is used for the preview and the
+import and is never stored or logged; delete it in Affonso when you are done. Nothing is changed
+in Affonso. Up to 10,000 partners and 10,000 customers are imported at once.
+
+| In Affonso | Here |
+|---|---|
+| Approved affiliates | partners. Pending and rejected ones are left out, and counted |
+| Tracking ID | the referral code |
+| Group | the group of the same name; Affonso's default group is no group here |
+| Commission override | the partner's own commission, when it is one percentage of every sale |
+| Coupons | discount codes, linked after the import like those of a file |
+| Referrals with a customer id | customers, dated by when Affonso says they converted |
+| Referral parameters | offered as legacy link parameters |
+
+What to check:
+
+- **Program terms are not copied.** Set the program's commission, duration and hold period to
+  what you had, and those of each group in the preview.
+- **Other overrides** (a fixed amount, which Affonso gives without its currency, or terms for some
+  products only) make that partner a skipped row. Download the skipped rows, write the commission
+  as `25%` or `10 USD`, and import that file as CSV. Then import from Affonso again for the
+  partner's customers. A length or hold period in an override is not carried over.
+- **Customer ids** must be those of the payment provider (`cus_…` for Stripe). If your site sent
+  Affonso ids of your own, the preview reports every customer; use `customers.csv` instead.
+- **Trials** count as customers without a first payment date. Referrals that neither paid nor have
+  a customer id, and rejected ones, are left out, and counted.
+
 ## Preview, import, errors
 
 **Preview** shows how many partners and customers will be created, how many rows are already
-imported, the groups to create, and every row with a problem, by line number. Nothing is
+imported, the groups to create, and every row with a problem, by line number (or by name, when
+there is no file). Nothing is
 written until you press the import button, which names the numbers it will import. The server
-re-reads the files for the import itself, and importing the same files twice changes nothing
+re-reads the files, or the other tool, for the import itself, and importing twice changes nothing
 the second time.
 
 Rows with problems are skipped; the rest import normally. After the import you can download
@@ -106,16 +142,16 @@ Two options are on the import itself:
 
 - **Approval email** (off by default): emails the newly imported partners that they are
   approved. The preview says how many people that is.
-- **Legacy link parameter** (owner only): the old tool's parameter name, such as `ref` in
-  `?ref=…`, so links shared before keep working.
+- **Legacy link parameters** (owner only): the old tool's parameter name, such as `ref` in
+  `?ref=…`, so links shared before keep working. Several are separated by commas.
 
 Every import writes one audit record per file with the counts (created, unchanged, codes added,
-errors). The files themselves are not stored.
+errors). The files themselves are not stored, nor is the key of another tool.
 
 ## Finishing the switch
 
 1. Replace the old tool's script on your site with ours, and pass our metadata at checkout.
-2. Once ours is live, export and import once more. Only what is new since the first import is
+2. Once ours is live, import once more, from new files if you use files. Only what is new since the first import is
    added.
 3. Disconnect the old tool from your payment provider, so no payment earns a commission twice.
 4. Pay what the old tool still owes your partners, in that tool.

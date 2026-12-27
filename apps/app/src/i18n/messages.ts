@@ -477,7 +477,18 @@ export const en = {
     import: "Import",
     importTitle: "Import partners and customers",
     importIntro:
-      "Bring your partners, their links and the customers they already brought from your old tool. Choose one file or both: customers may belong to partners in the same import. Old commissions are not imported: settle anything the old tool still owes there, in that tool.",
+      "Bring your partners, their links and the customers they already brought from your old tool. Read them straight from the tool, or upload CSV files. Old commissions are not imported: settle anything the old tool still owes there, in that tool.",
+    importSource: "Import from",
+    importSourceCsv: "CSV files",
+    importPlatformHint:
+      "We read your approved partners, their link codes, groups and discount codes, and the customers they brought, straight from {name}. Nothing is changed there.",
+    importPlatformKey: "{name} API key",
+    importPlatformKeyHint: "Used for this import only and never saved. It needs: {permissions}.",
+    importPlatformKeyLink: "Create a key in {name}",
+    importLeftOutPartners:
+      "{count, plural, one {# more was} other {# more were}} left out: not approved in {name}.",
+    importLeftOutCustomers:
+      "{count, plural, one {# more referral was} other {# more referrals were}} left out: not a paying customer yet, or rejected in {name}.",
     importPartnersFile: "Partners",
     importPartnersFileHint:
       "One row per partner: who they are, and the codes and terms they already have. They need no account yet; it is linked when they first sign in with this email.",
@@ -548,9 +559,9 @@ export const en = {
     importSendEmails: "Email the newly imported partners that they are approved",
     importSendEmailsHint:
       "{count, plural, one {# person will get the email} other {# people will get the email}}",
-    importLegacyParam: "Legacy link parameter",
+    importLegacyParam: "Legacy link parameters",
     importLegacyHint:
-      "The old tool's link parameter (for example ref in ?ref=), so links shared before keep working.",
+      "The old tool's link parameter (for example ref in ?ref=), so links shared before keep working. Separate several with commas.",
     importPartnersButton: "Import {count, plural, one {# partner} other {# partners}}",
     importCustomersButton: "Import {count, plural, one {# customer} other {# customers}}",
     importBothButton:
@@ -562,21 +573,21 @@ export const en = {
     importDiscountsLinked:
       "{linked} of {count, plural, one {# discount code} other {# discount codes}} linked",
     importDiscountsStopped:
-      "The payment provider stopped answering. {count, plural, one {# code is} other {# codes are}} not linked yet; importing the same file again later also picks them up.",
+      "The payment provider stopped answering. {count, plural, one {# code is} other {# codes are}} not linked yet; running the same import again later also picks them up.",
     importDiscountsResume: "Continue",
     importDiscountsFailedHint:
-      "Fix these in the payment provider and import the same file again, or add them on the partner's page.",
+      "Fix these in the payment provider and run the same import again, or add them on the partner's page.",
     importDiscountNotFound: "no active code with this name in the payment provider",
     importDiscountUnsupported: "this kind of discount cannot be linked",
     importDiscountTaken: "already belongs to another partner",
     importDiscountsNoProvider:
-      "{count, plural, one {# discount code} other {# discount codes}} cannot be linked: no connected payment provider keeps discount codes. Connect one under Integrations, then import the same file again.",
+      "{count, plural, one {# discount code} other {# discount codes}} cannot be linked: no connected payment provider keeps discount codes. Connect one under Integrations, then run the same import again.",
     importNextTitle: "To finish the switch",
     importNextInstall:
       "Replace the old tool's script on your site with ours, and pass our metadata at checkout.",
     importNextInstallLink: "Open the install guide",
     importNextAgain:
-      "Once ours is live, export and import once more: only partners and customers who joined in the meantime are added.",
+      "Once ours is live, run the import once more, from new files if you use files: only partners and customers who joined in the meantime are added.",
     importNextDisconnect:
       "Disconnect the old tool from your payment provider, so no payment earns a commission twice.",
     importNextSettle: "Pay what the old tool still owes your partners, in that tool.",
@@ -604,6 +615,11 @@ export const en = {
     importErrPartnerNotFoundValue: "No partner “{value}” in this program",
     importErrPartnerSkipped:
       "The partner is on line {line} of the partners file, which has a problem",
+    importErrPlatformCommission:
+      "Their own commission, “{value}”, cannot be carried over as it is. Download the skipped rows, write it as a percentage or like 10 USD, and import that file as CSV",
+    importErrPlatformCustomerId:
+      "One of their customers has no payment provider customer id there, so later payments could not be recognised",
+    importErrPlatformPartnerSkipped: "Their partner was skipped because of a problem listed above",
     importErrPartnerWrongProgram: "This code belongs to a partner in another program",
     importErrPartnerMismatch: "The email and the code name different partners",
     importErrPartnerLeft: "This partner left the program",
@@ -3234,7 +3250,16 @@ export const zh: DeepStrings<Messages> = {
     import: "导入",
     importTitle: "导入推广者和客户归属",
     importIntro:
-      "把旧工具里的推广者、他们的链接，以及已经带来的客户导入进来。可以只选一个文件，也可以两个一起：客户可以属于同一次导入中的推广者。旧佣金不会导入：旧工具还欠的钱，请在旧工具里结清。",
+      "把旧工具里的推广者、他们的链接，以及已经带来的客户导入进来。可以直接从旧工具读取，也可以上传 CSV 文件。旧佣金不会导入：旧工具还欠的钱，请在旧工具里结清。",
+    importSource: "从哪里导入",
+    importSourceCsv: "CSV 文件",
+    importPlatformHint:
+      "直接从 {name} 读取已通过的推广者、他们的推广码、分组和优惠码，以及他们带来的客户。不会改动那边的任何内容。",
+    importPlatformKey: "{name} API 密钥",
+    importPlatformKeyHint: "只用于这次导入，不会保存。需要的权限：{permissions}。",
+    importPlatformKeyLink: "在 {name} 创建密钥",
+    importLeftOutPartners: "另有 {count} 位在 {name} 未通过审核，未包含在内。",
+    importLeftOutCustomers: "另有 {count} 条推荐在 {name} 尚未付款或已被拒绝，未包含在内。",
     importPartnersFile: "推广者",
     importPartnersFileHint:
       "每行一位推广者：他们是谁，以及已有的推广码和佣金条款。他们不需要先有账号，用这个邮箱首次登录时会自动关联。",
@@ -3290,7 +3315,8 @@ export const zh: DeepStrings<Messages> = {
     importSendEmails: "给新导入的推广者发通过邮件",
     importSendEmailsHint: "{count} 人会收到这封邮件",
     importLegacyParam: "旧链接参数",
-    importLegacyHint: "旧工具的链接参数（例如 ?ref= 里的 ref），这样以前发出的旧链接继续有效。",
+    importLegacyHint:
+      "旧工具的链接参数（例如 ?ref= 里的 ref），这样以前发出的旧链接继续有效。多个用逗号分隔。",
     importPartnersButton: "导入 {count} 位推广者",
     importCustomersButton: "导入 {count} 位客户",
     importBothButton: "导入 {partners} 位推广者和 {customers} 位客户",
@@ -3300,18 +3326,19 @@ export const zh: DeepStrings<Messages> = {
     importDiscountsRunning: "正在关联优惠码：{done} / {count}。请不要关闭此页面。",
     importDiscountsLinked: "{count} 个优惠码中已关联 {linked} 个",
     importDiscountsStopped:
-      "支付渠道没有响应，还有 {count} 个优惠码未关联；以后重新导入同一个文件也会补上。",
+      "支付渠道没有响应，还有 {count} 个优惠码未关联；以后重新运行同样的导入也会补上。",
     importDiscountsResume: "继续",
-    importDiscountsFailedHint: "请在支付渠道中修正后重新导入同一个文件，或在推广者页面上手动添加。",
+    importDiscountsFailedHint: "请在支付渠道中修正后重新运行同样的导入，或在推广者页面上手动添加。",
     importDiscountNotFound: "支付渠道中没有这个有效的优惠码",
     importDiscountUnsupported: "这种折扣无法关联",
     importDiscountTaken: "已属于另一位推广者",
     importDiscountsNoProvider:
-      "{count} 个优惠码无法关联：已连接的支付渠道都不支持优惠码。请先在“集成”里连接一个，再重新导入同一个文件。",
+      "{count} 个优惠码无法关联：已连接的支付渠道都不支持优惠码。请先在“集成”里连接一个，再重新运行同样的导入。",
     importNextTitle: "完成切换还需要",
     importNextInstall: "把网站上旧工具的脚本换成我们的，并在结账时传入我们的元数据。",
     importNextInstallLink: "打开安装指南",
-    importNextAgain: "新脚本上线后，再导出并导入一次：只会补上这段时间新增的推广者和客户。",
+    importNextAgain:
+      "新脚本上线后，再导入一次（用文件的话请重新导出）：只会补上这段时间新增的推广者和客户。",
     importNextDisconnect: "断开旧工具与支付渠道的连接，避免同一笔付款算两次佣金。",
     importNextSettle: "在旧工具里付清还欠推广者的佣金。",
     importMoreErrors: "只显示前 {shown} 个问题，共 {count} 个。下载的文件里有全部。",
@@ -3335,6 +3362,10 @@ export const zh: DeepStrings<Messages> = {
     importErrPartnerNotFound: "该推广计划中没有这个推广者",
     importErrPartnerNotFoundValue: "该推广计划中没有推广者“{value}”",
     importErrPartnerSkipped: "该推广者在推广者文件的第 {line} 行，而那一行有问题",
+    importErrPlatformCommission:
+      "单独设置的佣金“{value}”无法直接带过来。请下载跳过的行，把佣金改成百分比或 10 USD 这样的金额，再作为 CSV 导入",
+    importErrPlatformCustomerId: "他们的一位客户在那边没有支付渠道的客户编号，以后的付款无法识别",
+    importErrPlatformPartnerSkipped: "他们的推广者因上面列出的问题被跳过",
     importErrPartnerWrongProgram: "这个推广码属于另一个推广计划的推广者",
     importErrPartnerMismatch: "邮箱和推广码指向不同的推广者",
     importErrPartnerLeft: "这个推广者已经离开该推广计划",

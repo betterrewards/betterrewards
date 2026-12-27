@@ -1,4 +1,9 @@
-import { createId, isProgramOpen } from "@betterrewards/core";
+import {
+  createId,
+  isProgramOpen,
+  type CustomerTable,
+  type PartnerTable,
+} from "@betterrewards/core";
 import { eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
 import type { Database, Executor, Transaction } from "../db/index";
@@ -29,7 +34,7 @@ import {
   type PartnerAction,
   type StatePartner,
 } from "./import-plan";
-import { IMPORT_MAX_ROWS, type CustomerTable, type PartnerTable } from "./import-rows";
+import { IMPORT_MAX_ROWS } from "./import-rows";
 import { insertPartnerGroup, type PartnerGroupInput } from "./partner-groups";
 import { rateColumns } from "./terms";
 import { enqueueWebhookEvents } from "./webhooks";
@@ -53,6 +58,8 @@ export type ImportInput = {
   customers: { table: CustomerTable; provider: ImportCustomerProvider } | null;
   /** Providers connected on this instance (customers can only be imported for those). */
   connectedProviders: readonly string[];
+  /** Rows allowed per table; a file's limit unless the source has its own. */
+  maxRows?: number;
   now?: Date;
 };
 
@@ -60,16 +67,13 @@ function validateImport(input: ImportInput): void {
   if (!input.partners && !input.customers) {
     throw new ServiceError("empty_import", "Choose a file to import", 400);
   }
+  const maxRows = input.maxRows ?? IMPORT_MAX_ROWS;
   for (const [name, table] of [
     ["partners", input.partners],
     ["customers", input.customers?.table],
   ] as const) {
-    if (table && table.rows.length + table.errors.length > IMPORT_MAX_ROWS) {
-      throw new ServiceError(
-        "too_many_rows",
-        `At most ${IMPORT_MAX_ROWS} ${name} in one import`,
-        400,
-      );
+    if (table && table.rows.length + table.errors.length > maxRows) {
+      throw new ServiceError("too_many_rows", `At most ${maxRows} ${name} in one import`, 400);
     }
   }
   if (input.customers && !input.connectedProviders.includes(input.customers.provider)) {

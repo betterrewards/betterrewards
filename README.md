@@ -212,7 +212,7 @@ How a sale finds its partner, what refunds do, and where the limits are:
 | [Deploy on Vercel](docs/guides/deploy-vercel.md) | the button, or by hand; what Hobby and Pro change |
 | [Deploy on Cloudflare](docs/guides/deploy-cloudflare.md) | the button, or by hand; Hyperdrive and Email Service |
 | [Admin API](docs/guides/admin-api.md) | tokens, the `/api/v1` endpoints, change webhooks, partner applications, OIDC sign-in |
-| [Importing partners](docs/guides/import-partners.md) | bringing partners, their codes and their existing customers over from another tool |
+| [Importing partners](docs/guides/import-partners.md) | bringing partners, their codes and their existing customers over from another tool, from Affonso directly or by CSV |
 | [Risk hints](docs/guides/risk-hints.md) | what is checked before you approve or pay someone, and what is stored |
 | [Architecture](docs/ARCHITECTURE.md) | how the pieces fit, and [the decisions behind them](docs/decisions/README.md) |
 
@@ -249,6 +249,7 @@ How each test layer works, and the sandbox runs against every provider, is in
 | `packages/sdk` | Shared attribution constants: cookie and parameter names, the click id format |
 | `plugins/clients` | The browser snippet (`/v1/br.js`, about 3 KB gzipped) and the Expo SDK |
 | `plugins/billing` | One package per provider. App Store, Google Play and RevenueCat: verifying purchases and normalizing events; Paddle, Polar, Creem and Dodo Payments: webhook signatures, payload types and the checkout referral fields; Standard Webhooks verification; Stripe: the reference for the customer's side (not published) |
+| `plugins/imports` | One package per affiliate platform partners and customers can be imported from: Affonso |
 | `e2e/` | Playwright suites against the Docker image: the merge-gate app suite, and sandbox runs for each billing provider and payout rail |
 | `docs/` | Architecture, guides, product docs, decisions |
 

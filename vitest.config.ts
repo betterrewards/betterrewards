@@ -56,6 +56,7 @@ export default defineConfig({
         "packages/core/**": { lines: 95, branches: 90, statements: 95, functions: 95 },
         "packages/sdk/**": { lines: 90 },
         "plugins/billing/**": { lines: 85, branches: 70 },
+        "plugins/imports/**": { lines: 90, branches: 80 },
         "plugins/clients/**": { lines: 80, branches: 70 },
         "apps/app/src/server/services/**": { lines: 80 },
         "apps/app/src/server/billing/**": { lines: 72, branches: 62 },

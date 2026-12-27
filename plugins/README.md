@@ -3,10 +3,11 @@
 Official plugins for connecting client apps and billing providers to a self-hosted
 [betterrewards](../README.md) instance.
 
-Plugins are split into two layers:
+Plugins are split into three layers:
 
 - **`plugins/clients/`** — Frontend / client SDKs that capture referral links, install referrers, and referral codes on user devices.
 - **`plugins/billing/`** — Backend billing & payment attribution plugins that attach click IDs to purchases and normalize store/processor webhooks into commissions and reversals.
+- **`plugins/imports/`** — Other affiliate platforms an instance can import partners and customers from.
 
 ## Client Plugins (`plugins/clients/`)
 
@@ -28,6 +29,12 @@ Plugins are split into two layers:
 | [App Store](billing/app-store/README.md) | `@betterrewards/app-store` | StoreKit 2 `appAccountToken`, App Store Server API (Get Transaction Info, 12-hourly Get Notification History) | Production |
 | [Google Play](billing/google-play/README.md) | `@betterrewards/google-play` | Play Billing `obfuscatedAccountId`, Play Developer API v3, 12-hourly reconciliation, optional RTDN Pub/Sub | Production |
 | [RevenueCat](billing/revenuecat/README.md) | `@betterrewards/revenuecat` | One webhook for App Store, Google Play, Test Store and Web Billing; `betterrewards_referral` subscriber attribute | Production |
+
+## Import Plugins (`plugins/imports/`)
+
+| Plugin | Package | Platform | Status |
+|---|---|---|---|
+| [Affonso](imports/affonso/README.md) | `@betterrewards/import-affonso` | Affonso REST API: affiliates, groups, promo codes, referrals and link parameters | Beta: checked against its documentation, not yet against a live account |
 
 ## Conventions
 
