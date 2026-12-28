@@ -16,8 +16,9 @@ Google Play or RevenueCat.
 [![CI](https://img.shields.io/github/actions/workflow/status/betterrewards/betterrewards/ci.yml?branch=main&style=flat&label=CI&labelColor=17183b&color=1c2bb5)](https://github.com/betterrewards/betterrewards/actions/workflows/ci.yml)
 [![Stripe end-to-end](https://img.shields.io/github/actions/workflow/status/betterrewards/betterrewards/e2e-stripe.yml?branch=main&style=flat&label=Stripe%20end-to-end&labelColor=17183b&color=1c2bb5)](https://github.com/betterrewards/betterrewards/actions/workflows/e2e-stripe.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-1c2bb5?style=flat&labelColor=17183b)](LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-join%20the%20community-1c2bb5?style=flat&labelColor=17183b&logo=discord&logoColor=white)](https://discord.gg/9G6wgVFAWC)
 
-[Website](https://betterrewards.network) · [Docs](https://betterrewards.network/docs) · [Deploy](#deploy) · [Quickstart](#quickstart) · [Architecture](docs/ARCHITECTURE.md)
+[Website](https://betterrewards.network) · [Docs](https://betterrewards.network/docs) · [Discord](https://discord.gg/9G6wgVFAWC) · [Deploy](#deploy) · [Quickstart](#quickstart) · [Architecture](docs/ARCHITECTURE.md)
 
 <br>
 
@@ -252,6 +253,10 @@ How each test layer works, and the sandbox runs against every provider, is in
 | `plugins/imports` | One package per affiliate platform partners and customers can be imported from: Affonso |
 | `e2e/` | Playwright suites against the Docker image: the merge-gate app suite, and sandbox runs for each billing provider and payout rail |
 | `docs/` | Architecture, guides, product docs, decisions |
+
+## Community
+
+Questions, ideas and setups to share: join us on [Discord](https://discord.gg/9G6wgVFAWC).
 
 ## Contributing and security
 
