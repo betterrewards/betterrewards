@@ -788,7 +788,7 @@ export function Field(props: {
           {props.error}
         </p>
       ) : props.hint ? (
-        <p className="text-xs text-muted-foreground">{props.hint}</p>
+        <p className="text-xs wrap-anywhere text-muted-foreground">{props.hint}</p>
       ) : null}
     </div>
   );

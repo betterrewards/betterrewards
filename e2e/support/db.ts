@@ -431,6 +431,16 @@ export const installVerified = async (db: Database) =>
 export const businessNameSetting = async (db: Database) =>
   (await settingsRow(db))?.businessName ?? null;
 
+/** What partners see of the product besides its name and website. */
+export async function brandProfile(db: Database) {
+  const row = await settingsRow(db);
+  return {
+    about: row?.about ?? null,
+    contactEmail: row?.contactEmail ?? null,
+    logoUrl: row?.logoUrl ?? null,
+  };
+}
+
 /** Payout day and minimums (failure diagnostics). */
 export async function payoutSettings(db: Database) {
   const row = await settingsRow(db);

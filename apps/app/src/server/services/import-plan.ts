@@ -14,8 +14,8 @@ import { paddleCustomerKey } from "@betterrewards/paddle";
 import { polarCustomerKey } from "@betterrewards/polar";
 import { z } from "zod";
 import type { partners, programs } from "../db/schema/index";
+import { slugify } from "../../lib/links";
 import { normalizeCode } from "../tracking/clicks";
-import { slugify } from "./programs";
 
 // Deciding an import, without a database: standard rows (core's `imports/rows.ts`) and a snapshot of
 // the current state in, one action or one error per row out. The preview and the import both

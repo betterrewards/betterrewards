@@ -20,13 +20,13 @@ import {
   type PartnerSourceAttribute,
 } from "../db/schema/index";
 import type { PromotionCodeIssuer } from "../billing/promotion-codes";
+import { slugify } from "../../lib/links";
 import { normalizeCode } from "../tracking/clicks";
 import { recordAudit } from "./audit";
 import { emitChange, partnerChanged } from "./change-events";
 import { partnerAgreement } from "./branding";
 import { isCodeAvailable } from "./codes";
 import { notFound, ServiceError } from "./errors";
-import { slugify } from "./programs";
 import { durationColumns, rateColumns } from "./terms";
 import { enqueueWebhookEvent } from "./webhooks";
 

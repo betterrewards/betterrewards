@@ -47,6 +47,7 @@ import { createApiToken, listApiTokens, revokeApiToken } from "../api/tokens";
 import { QUEUES } from "../queue";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 import {
+  approvedPartnerIds,
   programCodeIssues,
   queueProgramEndedEmails,
   setProgramArchived,
@@ -93,7 +94,12 @@ import {
   movePartnersToGroup,
   updatePartnerGroup,
 } from "../services/partner-groups";
-import { previewImport, runImport, type ImportInput } from "../services/import";
+import {
+  enqueuePromotionCodeJobs,
+  previewImport,
+  runImport,
+  type ImportInput,
+} from "../services/import";
 import {
   IMPORT_CUSTOMER_PROVIDERS,
   type ImportCustomerProvider,
@@ -137,6 +143,7 @@ import {
 import { MATERIAL_BODY_MAX, MATERIAL_TITLE_MAX, MATERIAL_URL_MAX } from "../../lib/materials";
 import {
   createProgram,
+  ensureProgramCoupon,
   listPrograms,
   programInputSchema,
   updateProgram,
@@ -876,8 +883,16 @@ export const updateProgramFn = createServerFn({ method: "POST" })
     const ctx = getContext();
     const { id: programId, ...input } = data;
     await updateProgram(ctx.db, programId, input, user.id);
-    await announceProgramChange(ctx.db, ctx.jobs, programId);
-    await enqueueStoreOfferSync(ctx.db, ctx.jobs, programId);
+    try {
+      if (await ensureProgramCoupon(ctx.db, await promotionCodeIssuer(ctx), programId)) {
+        const approved = await approvedPartnerIds(ctx.db, programId);
+        await enqueuePromotionCodeJobs(ctx.jobs, approved);
+      }
+    } finally {
+      // The edit is saved even when the provider refuses the coupon (a key without write access).
+      await announceProgramChange(ctx.db, ctx.jobs, programId);
+      await enqueueStoreOfferSync(ctx.db, ctx.jobs, programId);
+    }
   });
 
 /** The App Store listing sync's dependencies for the current request. */

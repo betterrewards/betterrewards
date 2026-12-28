@@ -70,7 +70,6 @@ test("the wizard's program step offers Paddle's products and its codes", async (
   const products = owner.getByRole("group", { name: "Products" });
   await expect(products.getByText("Paddle", { exact: true })).toBeVisible();
   await expect(products.locator("option", { hasText: "Paddle Pro" })).toHaveCount(1);
-  // Paddle creates the codes: no warning that nothing can give the discount.
-  await expect(owner.getByText("Customer discount")).toBeVisible();
-  await expect(owner.getByText(/Nothing connected can give this discount yet/)).toHaveCount(0);
+  // Paddle creates the codes, so the discount can be switched on here.
+  await expect(owner.getByRole("checkbox", { name: "Customer discount" })).toBeEnabled();
 });

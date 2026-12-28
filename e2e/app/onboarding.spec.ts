@@ -1,6 +1,7 @@
 import { expect, test } from "../fixtures";
 import {
   auditEventCount,
+  brandProfile,
   businessNameSetting,
   clickCountForPartnerEmail,
   enabledProviders,
@@ -38,14 +39,50 @@ test.describe("owner setup wizard", () => {
 
     const save = owner.getByRole("button", { name: "Save & continue" });
     await save.click();
-    await expect(owner).not.toHaveURL(/step=program/);
+    await expect(owner).not.toHaveURL(/step=connect/);
 
     await field(owner, "Product name").fill(BRAND.name);
     await field(owner, "Website").fill(BRAND.website);
-    await field(owner, "About your product").fill("Privacy-first analytics for product teams.");
     await save.click();
-    await expect(owner).toHaveURL(/step=program/);
+    await expect(owner).toHaveURL(/step=connect/);
     expect(await businessNameSetting(db)).toBe(BRAND.name);
+  });
+
+  test("payments come first and can wait; the profile is asked for at launch", async ({
+    db,
+    signedIn,
+  }) => {
+    // The name and website were filled in when the instance was set up.
+    await seedBrand(db);
+    const owner = await signedIn(OWNER);
+    await owner.goto("/admin");
+    await expect(owner.getByRole("heading", { name: "Connect where customers pay" })).toBeVisible();
+    await owner.getByRole("button", { name: "Connect later" }).click();
+
+    // Nothing connected: no products or discount to set, only the way back.
+    await expect(owner).toHaveURL(/step=program/);
+    await expect(owner.getByText("Customer discount")).toHaveCount(0);
+    await expect(owner.getByRole("button", { name: "Connect payments" }).last()).toBeVisible();
+    await owner.getByRole("button", { name: "Create program & continue" }).click();
+    await expect(owner).toHaveURL(/step=install/);
+    await owner.getByRole("button", { name: "Skip for now" }).click();
+
+    await expect(owner).toHaveURL(/step=launch/);
+    const missing = owner.getByText(/Add a logo and a description before you share your link/);
+    await expect(missing).toBeVisible();
+    await field(owner, "About your product").fill("Privacy-first analytics for product teams.");
+    await owner.getByRole("button", { name: "Or paste an image URL" }).click();
+    await owner.locator("#ob-logo").fill("https://www.saas.example.com/logo.png");
+    await expect(missing).toHaveCount(0);
+
+    // Finishing saves what is on the page.
+    await owner.getByRole("button", { name: "Finish later, go to the dashboard" }).click();
+    await expect(owner).toHaveURL(/\/admin\/?$/);
+    expect(await brandProfile(db)).toEqual({
+      about: "Privacy-first analytics for product teams.",
+      contactEmail: OWNER,
+      logoUrl: "https://www.saas.example.com/logo.png",
+    });
   });
 
   test("billing: every provider tab is offered under Both, and RevenueCat generates its secret", async ({
@@ -56,7 +93,7 @@ test.describe("owner setup wizard", () => {
     await seedBrand(db);
     await seedProgram(db, ownerId);
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=sales");
+    await owner.goto("/admin/onboarding?step=connect");
     const tab = (name: string) =>
       owner.locator("button[aria-pressed]").filter({ hasText: name }).first();
     // The form picker narrows the cards to matching providers; Both shows them all.
@@ -88,7 +125,7 @@ test.describe("owner setup wizard", () => {
     await seedBrand(db);
     await seedProgram(db, ownerId);
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=sales");
+    await owner.goto("/admin/onboarding?step=connect");
     const tab = (name: string) =>
       owner.locator("button[aria-pressed]").filter({ hasText: name }).first();
     await owner.getByRole("button", { name: "Both" }).click();
@@ -135,7 +172,7 @@ test.describe("owner setup wizard", () => {
     await field(owner, "Landing page URL").fill(BRAND.website);
     await field(owner, "Percent").fill("25");
     await owner.getByRole("button", { name: "Create program & continue" }).click();
-    await expect(owner).toHaveURL(/step=sales/);
+    await expect(owner).toHaveURL(/step=install/);
     expect(await firstProgramSlug(db)).toBeTruthy();
   });
 
@@ -147,7 +184,7 @@ test.describe("owner setup wizard", () => {
     await seedBrand(db);
     await seedProgram(db, ownerId);
     const owner = await signedIn(OWNER);
-    await owner.goto("/admin/onboarding?step=sales");
+    await owner.goto("/admin/onboarding?step=install");
     await owner.getByRole("button", { name: "Mobile (iOS & Android)", exact: true }).click();
     await expect(owner.getByText("1. Install the SDK and add the plugin")).toBeVisible();
     await owner.getByRole("button", { name: "Web", exact: true }).click();
@@ -161,7 +198,7 @@ test.describe("owner setup wizard", () => {
     await owner.setContent(`<script async src="/v1/br.js"></script><h1>Install test</h1>`);
     await expect.poll(() => installVerified(db)).toBe(true);
 
-    await owner.goto("/admin/onboarding?step=sales");
+    await owner.goto("/admin/onboarding?step=install");
     await owner.getByRole("button", { name: "Web", exact: true }).click();
     await expect(owner.getByTestId("install-status")).toContainText(
       /Working: the snippet reported/i,
