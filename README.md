@@ -50,11 +50,11 @@ the referral travels with the store purchase itself.
 
 | Area | Supported |
 |---|---|
-| **Web billing** | [Stripe](docs/guides/stripe-setup.md), [Paddle](https://betterrewards.network/affiliate-software/paddle), [Polar](https://betterrewards.network/affiliate-software/polar), Creem, [Dodo Payments](https://betterrewards.network/affiliate-software/dodo-payments) |
-| **Mobile apps** | [App Store and Google Play](https://betterrewards.network/affiliate-software/in-app-purchases), [RevenueCat](https://betterrewards.network/affiliate-software/revenuecat), [Expo](https://betterrewards.network/affiliate-software/expo) |
-| **Payouts** | PayPal, Wise, or by hand with a CSV |
-| **Moving from** | Affonso, [Rewardful](https://betterrewards.network/affiliate-software/rewardful-alternative) and Tolt directly, [any other tool by CSV](docs/guides/import-partners.md) |
-| **Your systems** | Admin API, signed webhooks, Slack, Discord |
+| **Web billing** | [Stripe](https://betterrewards.network/docs/connect-stripe), [Paddle](https://betterrewards.network/docs/connect-paddle), [Polar](https://betterrewards.network/docs/connect-polar), [Creem](https://betterrewards.network/docs/connect-creem), [Dodo Payments](https://betterrewards.network/docs/connect-dodo) |
+| **Mobile apps** | [App Store](https://betterrewards.network/docs/connect-app-store), [Google Play](https://betterrewards.network/docs/connect-google-play), [RevenueCat](https://betterrewards.network/docs/connect-revenuecat), [Expo](https://betterrewards.network/docs/integrate-expo) |
+| **Payouts** | [PayPal](https://betterrewards.network/docs/paying-partners#pay-with-one-click), [Wise](https://betterrewards.network/docs/paying-partners#pay-with-one-click), or [by hand with a CSV](https://betterrewards.network/docs/paying-partners#pay-by-hand) |
+| **Moving from** | [Affonso](https://betterrewards.network/docs/switching#2-import-partners-and-customers), [Rewardful](https://betterrewards.network/docs/switching#2-import-partners-and-customers) and [Tolt](https://betterrewards.network/docs/switching#2-import-partners-and-customers) directly, or [any other tool by CSV](https://betterrewards.network/docs/import-files) |
+| **Your systems** | [Admin API](https://betterrewards.network/docs/admin-api), [signed webhooks](https://betterrewards.network/docs/webhooks#your-own-server), [Slack and Discord](https://betterrewards.network/docs/webhooks#slack-and-discord) |
 
 ## What you get
 
