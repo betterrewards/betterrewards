@@ -19,6 +19,30 @@ pnpm dev
 `docker compose --profile dev-mail up -d mailpit` gives you a local inbox for sign-in emails
 (`SMTP_HOST=localhost`, `SMTP_PORT=1025`, inbox at http://localhost:8025).
 
+More commands:
+
+```sh
+pnpm demo                          # the fuller demo in the README's screenshots (owner@acme.example.com)
+pnpm create-owner you@example.com  # make yourself the owner
+pnpm dev:all                       # app and worker together: `pnpm dev` alone leaves emails,
+                                   # automatic approvals and payout batches queued
+pnpm test:e2e                      # the browser suite on a fresh Docker stack
+```
+
+## The repository
+
+| Path | Contents |
+|---|---|
+| `apps/app` | TanStack Start: admin UI, partner portal, API, webhooks and tracking routes; built for Node (Docker), Vercel (`BR_TARGET=vercel`) or as a Cloudflare Worker (`BR_TARGET=cloudflare`) |
+| `apps/worker` | background jobs and `migrate` (same Docker image, `node worker/index.mjs`) |
+| `packages/core` | commission rules, ledger, attribution, payouts: pure TypeScript, no framework imports |
+| `packages/sdk` | shared attribution constants: cookie and parameter names, the click id format |
+| `plugins/clients` | the browser snippet (`/v1/br.js`) and the Expo SDK |
+| `plugins/billing` | one package per billing provider: verification and normalizing its events |
+| `plugins/imports` | one package per affiliate platform to import from |
+| `e2e` | Playwright suites against the Docker image, and sandbox runs for each billing provider and payout rail |
+| `docs` | architecture, guides, product docs, decisions |
+
 ## Before opening a pull request
 
 ```sh
