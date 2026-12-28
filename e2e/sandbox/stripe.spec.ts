@@ -343,7 +343,7 @@ test.describe.serial("stripe end-to-end money path", () => {
         onboardingCompletedAt: new Date(),
       })
       .onConflictDoUpdate({
-        target: users.email,
+        target: [users.email, users.tenantId],
         set: { name: "Erin Example", role: "partner", onboardingCompletedAt: new Date() },
       });
     await db

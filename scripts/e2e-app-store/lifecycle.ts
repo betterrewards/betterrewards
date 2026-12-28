@@ -292,7 +292,7 @@ try {
       .insert(billingProviderConfigs)
       .values({ provider: "app_store", enabled: false, mode: "sandbox", config: { lastSyncedAt } })
       .onConflictDoUpdate({
-        target: billingProviderConfigs.provider,
+        target: [billingProviderConfigs.tenantId, billingProviderConfigs.provider],
         set: { config: sql`${billingProviderConfigs.config} || excluded.config` },
       });
     const first = verifyAppleTransactionJws(
