@@ -6,8 +6,9 @@ partner. Importing never creates commissions: the ledger only ever records payme
 provider verified. Commissions the old tool still owes are not imported — pay those in the old
 tool.
 
-Open **Partners → Import** and choose where to import from: [Affonso](#from-affonso) is read
-directly, any other tool through CSV files. The preview, the import and what happens to each row
+Open **Partners → Import** and choose where to import from: [Affonso](#from-affonso),
+[Rewardful](#from-rewardful) and [Tolt](#from-tolt) are read directly, any other tool through CSV
+files. The preview, the import and what happens to each row
 are the same for both.
 
 For files, choose one or both for a program:
@@ -94,13 +95,30 @@ customer is not paid as new again. Without a date the customer counts as new —
 tells you how many rows have no date. The date is also when the customer appears in reports,
 rather than the day of the import.
 
-## From Affonso
+## From another platform
 
-Choose **Affonso** under **Import from** and enter an API key, created in
-[Affonso under Connect → API](https://affonso.io/app/affiliate-program/connect/api) with
-`read:affiliates`, `read:referrals` and `read:program`. The key is used for the preview and the
-import and is never stored or logged; delete it in Affonso when you are done. Nothing is changed
-in Affonso. Up to 10,000 partners and 10,000 customers are imported at once.
+Choose the platform under **Import from** and enter its API key. The key is used for the preview
+and the import and is never stored or logged. Nothing is changed in the platform. Up to 10,000
+partners and 10,000 customers are imported at once.
+
+Whichever platform it is:
+
+- **Program terms are not copied.** Set the program's commission, duration and hold period to
+  what you had, and those of each group in the preview.
+- **Terms of one partner** that cannot be carried over make that partner a skipped row. Download the
+  skipped rows, write the commission as `25%` or `10 USD`, and import that file as CSV. Then import
+  from the platform again for the partner's customers.
+- **Customer ids** must be those of the payment provider (`cus_…` for Stripe). If your site sent the
+  platform ids of your own, the preview reports every customer; use `customers.csv` instead.
+- **Trials** count as customers without a first payment date. Who neither paid nor has a customer id
+  is left out, and counted.
+- **The parameter in the links** (`via` in `?via=ada`) is offered as a legacy link parameter, so
+  links shared before keep working.
+
+### From Affonso
+
+Create the key in [Affonso under Connect → API](https://affonso.io/app/affiliate-program/connect/api)
+with `read:affiliates`, `read:referrals` and `read:program`, and delete it when you are done.
 
 | In Affonso | Here |
 |---|---|
@@ -109,21 +127,51 @@ in Affonso. Up to 10,000 partners and 10,000 customers are imported at once.
 | Group | the group of the same name; Affonso's default group is no group here |
 | Commission override | the partner's own commission, when it is one percentage of every sale |
 | Coupons | discount codes, linked after the import like those of a file |
-| Referrals with a customer id | customers, dated by when Affonso says they converted |
-| Referral parameters | offered as legacy link parameters |
+| Referrals with a customer id | customers, dated by when Affonso says they converted. Rejected ones are left out, and counted |
 
-What to check:
+An override that is a fixed amount, which Affonso gives without its currency, or that is for some
+products only, makes the partner a skipped row. A length or hold period in an override is not
+carried over.
 
-- **Program terms are not copied.** Set the program's commission, duration and hold period to
-  what you had, and those of each group in the preview.
-- **Other overrides** (a fixed amount, which Affonso gives without its currency, or terms for some
-  products only) make that partner a skipped row. Download the skipped rows, write the commission
-  as `25%` or `10 USD`, and import that file as CSV. Then import from Affonso again for the
-  partner's customers. A length or hold period in an override is not carried over.
-- **Customer ids** must be those of the payment provider (`cus_…` for Stripe). If your site sent
-  Affonso ids of your own, the preview reports every customer; use `customers.csv` instead.
-- **Trials** count as customers without a first payment date. Referrals that neither paid nor have
-  a customer id, and rejected ones, are left out, and counted.
+### From Rewardful
+
+The key is the API Secret on Rewardful's
+[Company Settings](https://app.getrewardful.com/company/edit) page. It gives full access to your
+account and cannot be limited; Rewardful's support can replace it when you are done.
+
+| In Rewardful | Here |
+|---|---|
+| Active affiliates | partners. Disabled and suspicious ones are left out, and counted |
+| Links | referral codes, all of them |
+| Campaign | the group of the same name; the default campaign is no group here |
+| Coupons that are not archived | discount codes, linked after the import like those of a file |
+| Leads and conversions | customers, dated by when they first paid. Deactivated referrals are left out, and counted |
+
+- **Links with the code after a `#`** (`example.com/#via=ada`, a setting of the campaign) do not
+  work here. Their partners and codes are imported, but they have to share their new link.
+- **Other link parameters** your site accepts through `data-rewardful-params` are not in the API:
+  add them as legacy link parameters yourself.
+- Rewardful limits how fast it can be read: with 10,000 customers, the preview and the import each
+  take about a minute.
+
+### From Tolt
+
+Create the key in [Tolt](https://app.tolt.com) under **Settings → Integrations → Tolt API**. It gives
+full access to your account and cannot be limited; revoke it when you are done.
+
+| In Tolt | Here |
+|---|---|
+| Active partners | partners, with your `external_id`. Pending, rejected and suspended ones are left out, and counted |
+| Links | referral codes, all of them |
+| Group | the group of the same name; Tolt's default group is no group here |
+| Partner or link override in a flow | a skipped row: Tolt does not say what the override is, only whose |
+| Promotion codes of a partner | discount codes, linked after the import like those of a file |
+| Customers | customers by their customer id, dated by when they first paid |
+
+- **One program.** A key reads every program of the account. If more than one has active partners,
+  nothing is imported; use CSV files, one program at a time.
+- **Links of a Tolt campaign** are not in the list the API gives: add those codes to the partner
+  yourself.
 
 ## Preview, import, errors
 

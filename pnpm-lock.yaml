@@ -87,6 +87,12 @@ importers:
       '@betterrewards/import-affonso':
         specifier: workspace:*
         version: link:../../plugins/imports/affonso
+      '@betterrewards/import-rewardful':
+        specifier: workspace:*
+        version: link:../../plugins/imports/rewardful
+      '@betterrewards/import-tolt':
+        specifier: workspace:*
+        version: link:../../plugins/imports/tolt
       '@betterrewards/paddle':
         specifier: workspace:*
         version: link:../../plugins/billing/paddle
@@ -332,6 +338,18 @@ importers:
         version: 8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
   plugins/imports/affonso:
+    dependencies:
+      '@betterrewards/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+
+  plugins/imports/rewardful:
+    dependencies:
+      '@betterrewards/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
+
+  plugins/imports/tolt:
     dependencies:
       '@betterrewards/core':
         specifier: workspace:*

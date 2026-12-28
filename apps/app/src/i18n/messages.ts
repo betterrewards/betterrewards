@@ -484,11 +484,13 @@ export const en = {
       "We read your approved partners, their link codes, groups and discount codes, and the customers they brought, straight from {name}. Nothing is changed there.",
     importPlatformKey: "{name} API key",
     importPlatformKeyHint: "Used for this import only and never saved. It needs: {permissions}.",
-    importPlatformKeyLink: "Create a key in {name}",
+    importPlatformKeyHintFull:
+      "Used for this import only and never saved. {name} keys give full access to your account; we only read.",
+    importPlatformKeyLink: "Get the key in {name}",
     importLeftOutPartners:
-      "{count, plural, one {# more was} other {# more were}} left out: not approved in {name}.",
+      "{count, plural, one {# more was} other {# more were}} left out: not approved or not active in {name}.",
     importLeftOutCustomers:
-      "{count, plural, one {# more referral was} other {# more referrals were}} left out: not a paying customer yet, or rejected in {name}.",
+      "{count, plural, one {# more referral was} other {# more referrals were}} left out: not a paying customer yet, or turned off in {name}.",
     importPartnersFile: "Partners",
     importPartnersFileHint:
       "One row per partner: who they are, and the codes and terms they already have. They need no account yet; it is linked when they first sign in with this email.",
@@ -3257,9 +3259,11 @@ export const zh: DeepStrings<Messages> = {
       "直接从 {name} 读取已通过的推广者、他们的推广码、分组和优惠码，以及他们带来的客户。不会改动那边的任何内容。",
     importPlatformKey: "{name} API 密钥",
     importPlatformKeyHint: "只用于这次导入，不会保存。需要的权限：{permissions}。",
-    importPlatformKeyLink: "在 {name} 创建密钥",
-    importLeftOutPartners: "另有 {count} 位在 {name} 未通过审核，未包含在内。",
-    importLeftOutCustomers: "另有 {count} 条推荐在 {name} 尚未付款或已被拒绝，未包含在内。",
+    importPlatformKeyHintFull:
+      "只用于这次导入，不会保存。{name} 的密钥拥有账号的全部权限，我们只读取数据。",
+    importPlatformKeyLink: "去 {name} 获取密钥",
+    importLeftOutPartners: "另有 {count} 位在 {name} 未通过审核或已停用，未包含在内。",
+    importLeftOutCustomers: "另有 {count} 条推荐在 {name} 尚未付款或已被停用，未包含在内。",
     importPartnersFile: "推广者",
     importPartnersFileHint:
       "每行一位推广者：他们是谁，以及已有的推广码和佣金条款。他们不需要先有账号，用这个邮箱首次登录时会自动关联。",

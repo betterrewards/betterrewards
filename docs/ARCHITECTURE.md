@@ -231,7 +231,8 @@ cells, trimmed text per field), whatever they were read from. A CSV is one sourc
 Another platform's API is one more source of the same rows, not a second import. Each platform is
 a package in `plugins/imports/<platform>` that implements core's `ImportSource` (`client.ts` reads
 the API, `rows.ts` turns its data into rows without network) and is listed once in
-`services/import-sources.ts`. It reports what it left out, and writes what has no equivalent here
+`services/import-sources.ts`. What reading any of them takes — every page or an error, waiting at a
+rate limit, trying again after an outage — is core's `imports/api.ts`. It reports what it left out, and writes what has no equivalent here
 into the cell as words, so the plan refuses that row instead of importing something else. Its
 tables use the CSV headings, so skipped rows can be corrected and uploaded as a file. The owner's
 key travels with each request, preview and import alike, and is never stored; the platform is read

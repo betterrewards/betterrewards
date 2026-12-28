@@ -45,3 +45,41 @@ export type ImportTable<F extends string> = {
 
 export type PartnerTable = ImportTable<PartnerImportField>;
 export type CustomerTable = ImportTable<CustomerImportField>;
+
+/**
+ * A table from what a platform's API gave: fields a row does not have are left out, and rows
+ * count from 1. The headings are the ones of the CSV format, so skipped rows can be corrected
+ * and uploaded.
+ */
+export function importTable<F extends string>(
+  columns: readonly (readonly [field: F, heading: string])[],
+  items: readonly Partial<Record<F, string>>[],
+): ImportTable<F> {
+  return {
+    headers: columns.map(([, heading]) => heading),
+    rows: items.map((item, index): ImportRow<F> => {
+      const values: Partial<Record<F, string>> = {};
+      for (const [field] of columns) if (item[field]) values[field] = item[field];
+      return { line: index + 1, cells: columns.map(([field]) => item[field] ?? ""), values };
+    }),
+    errors: [],
+  };
+}
+
+/** A field of a platform's answer as cell text; whatever is not text is an empty cell. */
+export const importText = (value: unknown): string =>
+  typeof value === "string" ? value.trim() : "";
+
+/** Every owner's codes as one cell, when a platform lists codes and says whose each one is. */
+export function importCodeCells(
+  codes: readonly (readonly [owner: string | null, code: unknown])[],
+): Map<string | null, string> {
+  const cells = new Map<string | null, string>();
+  for (const [owner, value] of codes) {
+    const code = importText(value);
+    if (!code) continue;
+    const before = cells.get(owner);
+    cells.set(owner, before ? `${before}|${code}` : code);
+  }
+  return cells;
+}

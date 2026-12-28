@@ -29,7 +29,10 @@ export type ImportSource = {
   id: string;
   /** The platform's own name, as the page shows it. */
   name: string;
-  /** Where the owner creates the key, and what it has to be allowed to do. */
+  /**
+   * Where the owner gets the key, and what it has to be allowed to do. Empty when the platform's
+   * keys cannot be limited: the page then says that the key gives full access.
+   */
   apiKey: { url: string; permissions: readonly string[] };
   /** Reads everything. Fails with an {@link ImportSourceError}, never with half of the data. */
   read(access: ImportSourceAccess): Promise<ImportSourceData>;
@@ -39,6 +42,7 @@ export type ImportSourceErrorCode =
   | "invalid_key"
   | "missing_permission"
   | "rate_limited"
+  | "several_programs"
   | "too_large"
   | "unavailable";
 
