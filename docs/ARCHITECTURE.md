@@ -499,6 +499,10 @@ this contract:
 | `DOMAINS` (Workers binding, optional) | Per instance: `connect`, `status` and `disconnect` for the short-link domain its owner saves (`DomainsBinding` in `server/runtime.ts`). The host routes the domain to the instance, gets its certificate and says which CNAME to show, with an optional link that adds it at the owner's DNS provider. Without it the console says domains cannot be connected. |
 | `WAKE` (Workers binding, optional) | Per instance: `at(time)` runs its scheduled tick once more at that time (`WakeBinding` in `server/runtime.ts`). The app asks for it when a job waits for a retry, at most 6 hours ahead. Without it the retry waits for the next cron tick. |
 
+A host that wraps the app in a Worker of its own builds it with `node scripts/worker/build.mjs`
+([source](../scripts/worker/build.mjs)), which also writes the Admin API's `openapi.json`. Nothing is
+published: the host builds it from the commit it chooses.
+
 A new table gets `tenantId()` and `tenantScoped()`, and refers to others with `tenantReference()`;
 `test/db/tenancy.test.ts` fails without them. Amounts of money are `minorUnits()`, 64 bits.
 Row-level security keeps Postgres from using an index on an expression such as `lower(email)`, so a
