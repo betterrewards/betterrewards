@@ -1,27 +1,9 @@
-import type { ImportRow, ImportSourceData, ImportTable } from "@betterrewards/core";
+import { importTable, importText as text, type ImportSourceData } from "@betterrewards/core";
 import type { AffonsoCommission, AffonsoData, AffonsoReferral } from "./client";
 
 // Affonso's data as standard rows. Pure: no network, and no decision about a row beyond whether
 // there is anything to bring over. What cannot be carried over as it is stays in its cell as
 // written here, so the import reports that row instead of quietly importing something else.
-
-const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
-
-/** The headings are the ones of the CSV format: skipped rows can be corrected and uploaded. */
-function table<F extends string>(
-  columns: readonly (readonly [field: F, heading: string])[],
-  items: readonly Partial<Record<F, string>>[],
-): ImportTable<F> {
-  return {
-    headers: columns.map(([, heading]) => heading),
-    rows: items.map((item, index): ImportRow<F> => {
-      const values: Partial<Record<F, string>> = {};
-      for (const [field] of columns) if (item[field]) values[field] = item[field];
-      return { line: index + 1, cells: columns.map(([field]) => item[field] ?? ""), values };
-    }),
-    errors: [],
-  };
-}
 
 /**
  * A commission of their own. Only a percentage of every sale has the same meaning on both sides:
@@ -64,7 +46,7 @@ export function toStandardRows(data: AffonsoData): ImportSourceData {
   );
 
   return {
-    partners: table(
+    partners: importTable(
       [
         ["name", "name"],
         ["email", "email"],
@@ -85,7 +67,7 @@ export function toStandardRows(data: AffonsoData): ImportSourceData {
           .join("|"),
       })),
     ),
-    customers: table(
+    customers: importTable(
       [
         ["customerId", "customer_id"],
         ["partnerEmail", "partner_email"],

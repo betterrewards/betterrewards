@@ -79,6 +79,64 @@ const affonsoWith =
     return Response.json({ success: true, ...answers[pathname] });
   };
 
+const page = (data: object[]) => ({ data, pagination: { next_page: null } });
+const rewardfulAnswers: Record<string, object> = {
+  "/v1/affiliates": page([
+    {
+      id: "a1",
+      first_name: "Ada",
+      last_name: "Example",
+      email: "ada@example.com",
+      state: "active",
+      campaign: { id: "c1" },
+      links: [{ url: "https://example.com/?via=ada", token: "ada" }],
+    },
+  ]),
+  "/v1/campaigns": page([{ id: "c1", name: "VIP", default: false }]),
+  "/v1/affiliate_coupons": page([{ id: "p1", affiliate_id: "a1", token: "ADA25" }]),
+  "/v1/referrals": page([
+    {
+      id: "r1",
+      customer: { id: "cus_1" },
+      stripe_customer_id: "cus_1",
+      affiliate: { email: "ada@example.com" },
+      became_conversion_at: "2024-01-20T15:30:00.000Z",
+    },
+  ]),
+};
+
+const cursorPage = (data: object[]) => ({ data, has_more: false, next_cursor: null });
+const toltPartner = { status: "active", program_id: "prg_1", last_name: "Example" };
+const toltAnswers: Record<string, object> = {
+  "/v2/partners": cursorPage([
+    {
+      ...toltPartner,
+      id: "part_1",
+      first_name: "Ada",
+      email: "ada@example.com",
+      group_id: "grp_vip",
+    },
+    { ...toltPartner, id: "part_2", first_name: "Lin", email: "lin@example.com" },
+  ]),
+  "/v2/links": cursorPage([{ id: "lnk_1", value: "ada", param: "via", partner_id: "part_1" }]),
+  "/v2/promotion-codes": cursorPage([
+    { id: "promo_1", code: "ADA25", active: true, partner_id: "part_1" },
+  ]),
+  "/v2/groups": cursorPage([{ id: "grp_vip", name: "VIP", is_default: false }]),
+  "/v2/flows": cursorPage([
+    { id: "flw_1", active: true, partner_overrides: [{ partner_id: "part_2", value: 40 }] },
+  ]),
+  "/v2/customers": cursorPage([
+    {
+      id: "cus_ToltsOwnId",
+      customer_id: "cus_1",
+      status: "active",
+      partner_id: "part_1",
+      active_at: "2024-01-20T15:30:00.000Z",
+    },
+  ]),
+};
+
 describe("importing from a platform", () => {
   let db: Database;
   let drop: () => Promise<void>;
@@ -96,11 +154,12 @@ describe("importing from a platform", () => {
     await drop();
   });
 
-  async function inputFor(customers: object[]): Promise<ImportInput> {
-    const read = await readImportSource("affonso", {
-      apiKey: "sk_live_test",
-      fetch: affonsoWith(customers),
-    });
+  async function inputFor(
+    customers: object[],
+    platform = "affonso",
+    fetch = affonsoWith(customers),
+  ): Promise<ImportInput> {
+    const read = await readImportSource(platform, { apiKey: "sk_live_test", fetch });
     return {
       programId,
       partners: read.partners,
@@ -169,6 +228,36 @@ describe("importing from a platform", () => {
     const again = await runImport(db, deps, input);
     expect(again.partners?.counts).toMatchObject({ created: 0, codesAdded: 0, unchanged: 2 });
     expect(again.customers?.counts).toMatchObject({ created: 0, unchanged: 2 });
+  });
+
+  it.each([
+    ["rewardful", rewardfulAnswers, []],
+    ["tolt", toltAnswers, [["invalid_commission", "Lin Example", "override in Tolt"]]],
+  ])("does the same for %s", async (platform, answers, problems) => {
+    const input = await inputFor([], platform, async (request) => {
+      const { pathname } = new URL(request instanceof Request ? request.url : request);
+      return Response.json(answers[pathname], { status: answers[pathname] ? 200 : 404 });
+    });
+    const preview = await previewImport(db, input);
+    expect(preview.missingGroups).toEqual([{ name: "VIP", partners: 1 }]);
+
+    const result = await runImport(db, deps, input);
+    expect(result.partners?.errors.map(({ code, label, detail }) => [code, label, detail])).toEqual(
+      problems,
+    );
+    expect(result.customers?.errors).toEqual([]);
+    expect(result.discountCodes.map(({ code }) => code)).toEqual(["ADA25"]);
+    expect(
+      await db
+        .select({
+          email: partners.email,
+          code: referralCodes.code,
+          customer: referrals.customerKey,
+        })
+        .from(partners)
+        .innerJoin(referralCodes, eq(referralCodes.partnerId, partners.id))
+        .innerJoin(referrals, eq(referrals.partnerId, partners.id)),
+    ).toEqual([{ email: "ada@example.com", code: "ada", customer: "cus_1" }]);
   });
 
   it("takes as many customers as a platform may have, and no more", async () => {

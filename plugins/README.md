@@ -35,6 +35,8 @@ Plugins are split into three layers:
 | Plugin | Package | Platform | Status |
 |---|---|---|---|
 | [Affonso](imports/affonso/README.md) | `@betterrewards/import-affonso` | Affonso REST API: affiliates, groups, promo codes, referrals and link parameters | Beta: checked against its documentation, not yet against a live account |
+| [Rewardful](imports/rewardful/README.md) | `@betterrewards/import-rewardful` | Rewardful REST API: affiliates, links, campaigns, coupons and referrals | Beta: checked against its documentation, not yet against a live account |
+| [Tolt](imports/tolt/README.md) | `@betterrewards/import-tolt` | Tolt REST API v2: partners, links, groups, promotion codes, flow overrides and customers | Beta: checked against its documentation, not yet against a live account |
 
 ## Conventions
 

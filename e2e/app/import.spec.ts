@@ -127,6 +127,15 @@ test("the owner chooses a platform to import from instead of files", async ({
   await owner.getByLabel("Affonso API key").fill("sk_live_example");
   await expect(preview).toBeEnabled();
 
+  // A platform whose keys cannot be limited says so instead of naming permissions.
+  for (const name of ["Rewardful", "Tolt"]) {
+    await owner.getByLabel("Import from").selectOption(name);
+    await expect(owner.getByLabel(`${name} API key`)).toHaveValue("");
+    await expect(owner.getByText(`${name} keys give full access`)).toBeVisible();
+  }
+  await owner.getByLabel("Import from").selectOption("Affonso");
+  await owner.getByLabel("Affonso API key").fill("sk_live_example");
+
   // Going back to files forgets the key.
   await owner.getByLabel("Import from").selectOption("CSV files");
   await owner.getByLabel("Import from").selectOption("Affonso");

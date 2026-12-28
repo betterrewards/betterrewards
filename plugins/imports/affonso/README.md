@@ -7,5 +7,5 @@ standard rows, the same rows a CSV file gives.
 | File | What it holds |
 |---|---|
 | `src/index.ts` | the `ImportSource` the app lists |
-| `src/client.ts` | the API: key, pages, rate limits, errors, and the shape of its answers |
+| `src/client.ts` | the API: its paths, pages, refusals and the shape of its answers |
 | `src/rows.ts` | Affonso's data to standard rows, without network |

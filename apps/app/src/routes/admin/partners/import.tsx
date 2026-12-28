@@ -239,6 +239,8 @@ function ImportPage() {
                     onChange={(e) => {
                       changing(setSourceId)(e.target.value);
                       setApiKey("");
+                      // What the last platform filled in says nothing about this one.
+                      setLegacyParams("");
                     }}
                   >
                     <option value={CSV}>{t("importSourceCsv")}</option>

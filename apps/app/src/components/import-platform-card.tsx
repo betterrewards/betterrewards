@@ -20,7 +20,11 @@ export function ImportPlatformCard(props: {
           label={t("importPlatformKey", { name })}
           htmlFor="import-platform-key"
           required
-          hint={t("importPlatformKeyHint", { permissions: apiKey.permissions.join(", ") })}
+          hint={
+            apiKey.permissions.length > 0
+              ? t("importPlatformKeyHint", { permissions: apiKey.permissions.join(", ") })
+              : t("importPlatformKeyHintFull", { name })
+          }
         >
           <Input
             id="import-platform-key"

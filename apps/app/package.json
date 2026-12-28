@@ -36,6 +36,8 @@
     "@betterrewards/dodo": "workspace:*",
     "@betterrewards/google-play": "workspace:*",
     "@betterrewards/import-affonso": "workspace:*",
+    "@betterrewards/import-rewardful": "workspace:*",
+    "@betterrewards/import-tolt": "workspace:*",
     "@betterrewards/paddle": "workspace:*",
     "@betterrewards/polar": "workspace:*",
     "@betterrewards/revenuecat": "workspace:*",
