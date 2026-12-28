@@ -28,15 +28,21 @@ import {
 } from "~/server/services/insights";
 import { programTerms } from "~/server/services/instance-info";
 import { sendNotification } from "~/server/services/notifications";
-import { applyToProgram, setPartnerStatus } from "~/server/services/partners";
+import { applyToProgram, ensurePromotionCode, setPartnerStatus } from "~/server/services/partners";
 import {
+  approvedPartnerIds,
   programCodeIssues,
   isProgramDiscoverable,
   queueProgramEndedEmails,
   setProgramArchived,
   sweepPrograms,
 } from "~/server/services/program-lifecycle";
-import { createProgram, programInputSchema, updateProgram } from "~/server/services/programs";
+import {
+  createProgram,
+  ensureProgramCoupon,
+  programInputSchema,
+  updateProgram,
+} from "~/server/services/programs";
 import type { StripeAccount } from "~/server/billing/providers/stripe/account";
 import { processStripeEvent } from "~/server/billing/providers/stripe/process";
 import {
@@ -200,6 +206,36 @@ describe("program lifecycle, codes and insights", () => {
       { ...update, name: "Scoped 2", webProductIds: ["prod_pro"] },
       "usr_owner",
     );
+  });
+
+  it("a discount added after Stripe was connected gets its coupon and partner codes", async () => {
+    // The setup wizard's order: the program first, the payment provider after.
+    const id = await createProgramForTest(db, { ...input, name: "Early", discount: null });
+    const { id: partnerId } = await approvedPartner(id, "early@example.com");
+    expect(await ensurePromotionCode(db, stripe.account, partnerId, now)).toBeNull();
+    const before = stripe.coupons.length;
+    expect(await ensureProgramCoupon(db, stripe.account, id)).toBe(false);
+
+    await updateProgram(
+      db,
+      id,
+      {
+        ...input,
+        name: "Early",
+        discount: { bps: 2000, duration: "repeating", months: 3 },
+        webProductIds: ["prod_pro"],
+      },
+      "usr_owner",
+    );
+    expect(await ensureProgramCoupon(db, null, id)).toBe(false);
+    expect(await ensureProgramCoupon(db, stripe.account, id)).toBe(true);
+    expect(stripe.coupons.at(-1)?.appliesToProducts).toEqual(["prod_pro"]);
+    expect(await approvedPartnerIds(db, id)).toEqual([partnerId]);
+    expect(await ensurePromotionCode(db, stripe.account, partnerId, now)).not.toBeNull();
+
+    // Saving again keeps the one coupon.
+    expect(await ensureProgramCoupon(db, stripe.account, id)).toBe(false);
+    expect(stripe.coupons).toHaveLength(before + 1);
   });
 
   it("takes any web provider's product ids from the imported catalog", async () => {

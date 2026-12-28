@@ -651,7 +651,7 @@ export const en = {
     endsOn: "End date",
     slug: "Join link",
     slugHint:
-      "Lowercase letters, digits and dashes. It cannot change later, because links get shared.",
+      "Partners apply on this page: {url}. Leave it empty to use the program name. It cannot change after you create the program.",
     promoNotes: "Notes for partners",
     promoNotesHint:
       "Talking points, rules and claims to avoid. Partners see this on their links page, above their materials.",
@@ -727,7 +727,7 @@ export const en = {
     discountWithoutStripe:
       "No web payment provider that creates codes is connected, so it is not applied on the web; it is shown on the app link page, and can still be changed later.",
     discountNoSource:
-      "Nothing connected can give a discount yet. Connect your payment provider in the next step, then turn the discount on under Programs.",
+      "What you connected only reports purchases, so it cannot give a discount. A web payment provider, the App Store or Google Play can.",
     discountMonths: "Months discounted",
     discountMonthsHint:
       "1 = the first payment only. At most 12: yearly plans get their first year, monthly plans the first N months.",
@@ -2570,22 +2570,23 @@ export const en = {
       previewProgramTitle: "Program card preview",
       steps: {
         brand: "Brand",
+        connect: "Connect payments",
         program: "First program",
-        sales: "Make sales count",
+        install: "Add tracking",
         launch: "Launch",
       },
       brand: {
         title: "Set up your brand",
         description:
-          "Partners see these details on your public directory and join pages. Product name and website are required.",
+          "Your product's name and website. The logo and a description come in the last step.",
         autoApproveHint:
           "On: partners get their link right after applying. Off: you review each application, with the applicant's channel. You can change this later under Partners.",
         httpsOnly: "Use an address that starts with https://",
       },
       billing: {
-        title: "1. Connect where customers pay",
+        title: "Connect where customers pay",
         description:
-          "betterrewards reads your verified payments from here. You can also do this later under Integrations.",
+          "betterrewards reads your verified payments from here. Your products come along, so you can pick which ones pay a commission and offer a discount in the next step.",
         connectedCount: "{count} connected",
         noneConnected: "None connected",
         formLabel: "How do customers pay you?",
@@ -2630,8 +2631,9 @@ export const en = {
             subtitle: "Android Play Billing v3",
           },
         },
-        skipWarning:
-          "Nothing is connected yet, so no commission is recorded. You can finish this later under Integrations.",
+        connectLater: "Connect later",
+        skipNote:
+          "You can go on without it. No commission is recorded until payments are connected.",
       },
       stripe: {
         title: "Connect Stripe",
@@ -2654,8 +2656,10 @@ export const en = {
         templatesTitle: "Start from a template",
         createAndContinue: "Create program & continue",
         saveAndContinue: "Save changes & continue",
-        editHint:
-          "You can still adjust the terms here. Customer discounts are managed on the Programs page (the link slug is fixed once created).",
+        editHint: "You can still adjust the terms here. The join link is fixed once created.",
+        connectFirst:
+          "Which products pay a commission, and a discount for customers: you can set both once payments are connected.",
+        connectCta: "Connect payments",
         templateSelected: "Selected",
         templates: {
           saasRecurring: { title: "SaaS Recurring", hint: "20% · 12 months · 30d hold" },
@@ -2664,7 +2668,7 @@ export const en = {
         },
       },
       install: {
-        title: "2. Install & verify tracking",
+        title: "Install & verify tracking",
         skipWarning:
           "Tracking is not verified yet. Partners can share links, but no sale is credited to them until both checks above pass.",
         advancedLinks: "Optional: parameters for old links and custom short links",
@@ -2698,6 +2702,11 @@ export const en = {
           "One click per batch and partners see only the methods your channels can pay. Connect now or any time in Integrations.",
       },
       launch: {
+        profileTitle: "How partners see you",
+        profileDescription:
+          "Your logo, description and contact address are on your join page and in every email to partners.",
+        profileMissing:
+          "Add a logo and a description before you share your link. Partner directories ask for both.",
         title: "Recruit your first partners",
         liveTitle: "You're live",
         testTitle: "It works, in test mode",
@@ -3397,7 +3406,7 @@ export const zh: DeepStrings<Messages> = {
     destinationUrl: "落地页 URL",
     endsOn: "结束日期",
     slug: "加入链接",
-    slugHint: "小写字母、数字和连字符。分享出去后不能修改。",
+    slugHint: "推广者在这个页面申请加入：{url}。留空则用计划名称生成。创建后不能修改。",
     promoNotes: "推广说明",
     promoNotesHint: "卖点、规则、禁止的宣传说法。推广者会在链接页看到，显示在素材上方。",
     endsOnHint: "可选。这天之后计划不再接收新客户，已有客户继续产生佣金。",
@@ -3464,7 +3473,7 @@ export const zh: DeepStrings<Messages> = {
     discountWithoutStripe:
       "还没有连接能创建推广码的网页支付通道，网页上不会应用这个折扣，只显示在 App 推荐页上，之后也可以修改。",
     discountNoSource:
-      "现在还没有能发放折扣的支付渠道。先在下一步连接支付渠道，再到“推广计划”里开启折扣。",
+      "你连接的渠道只负责上报购买，不能发放折扣。网页支付渠道、App Store 或 Google Play 可以。",
     discountMonths: "打折月数",
     discountMonthsHint: "填 1 表示只打首期。最多 12 个月：年付按首年打折，月付按前 N 个月打折。",
     products: "商品",
@@ -5188,20 +5197,22 @@ export const zh: DeepStrings<Messages> = {
       previewProgramTitle: "计划卡片预览",
       steps: {
         brand: "品牌信息",
+        connect: "连接收款",
         program: "首个计划",
-        sales: "让销售被记录",
+        install: "安装追踪",
         launch: "上线招募",
       },
       brand: {
         title: "配置你的品牌信息",
-        description: "这些信息会展示在公开的推广目录页和加入页上。产品名称与官网地址为必填项。",
+        description: "填写产品名称和官网地址。Logo 和简介在最后一步再填。",
         autoApproveHint:
           "开启：推广者申请后立即拿到链接。关闭：你逐一审核申请，申请人需要填写推广渠道。之后可以在「推广者」页面修改。",
         httpsOnly: "请填写以 https:// 开头的地址",
       },
       billing: {
-        title: "1. 连接收款通道",
-        description: "betterrewards 从这里读取已验证的付款。也可以之后在后台“集成”页再连接。",
+        title: "连接收款通道",
+        description:
+          "betterrewards 从这里读取已验证的付款，并导入你的商品。下一步就能选择哪些商品计佣，也能给客户设置折扣。",
         connectedCount: "已连接 {count} 个",
         noneConnected: "尚未连接",
         formLabel: "你的客户通过什么方式付款？",
@@ -5246,7 +5257,8 @@ export const zh: DeepStrings<Messages> = {
             subtitle: "Android Play 内购",
           },
         },
-        skipWarning: "还没有连接任何收款通道，因此不会记录佣金。可以之后在后台“集成”页完成。",
+        connectLater: "稍后再连接",
+        skipNote: "可以先继续后面的步骤。连接收款通道之前，不会记录佣金。",
       },
       stripe: {
         title: "连接 Stripe",
@@ -5267,7 +5279,9 @@ export const zh: DeepStrings<Messages> = {
         templatesTitle: "从模板快速填充",
         createAndContinue: "创建计划并继续",
         saveAndContinue: "保存修改并继续",
-        editHint: "条款还可以调整。客户折扣请到“推广计划”页面修改（链接后缀创建后不可更改）。",
+        editHint: "条款还可以调整。加入链接创建后不可更改。",
+        connectFirst: "哪些商品计佣，以及给客户的折扣：连接收款通道后就可以设置。",
+        connectCta: "去连接",
         templateSelected: "已选择",
         templates: {
           saasRecurring: { title: "SaaS 订阅标准", hint: "20% · 12 个月 · 30 天冻结" },
@@ -5276,7 +5290,7 @@ export const zh: DeepStrings<Messages> = {
         },
       },
       install: {
-        title: "2. 安装并验证追踪代码",
+        title: "安装并验证追踪代码",
         skipWarning:
           "追踪还没有验证。推广者可以分享链接，但上面两项检查都通过之前，成交不会算给他们。",
         advancedLinks: "可选：兼容旧链接的参数、自定义短链",
@@ -5310,6 +5324,9 @@ export const zh: DeepStrings<Messages> = {
           "每批一键完成，且推广者只会看到你支持的收款方式。现在连接或随时在「集成」中配置都可以。",
       },
       launch: {
+        profileTitle: "推广者看到的你",
+        profileDescription: "Logo、简介和联系邮箱会出现在加入页，以及发给推广者的每封邮件里。",
+        profileMissing: "分享链接之前，请补上 Logo 和简介。推广者目录要求两项都有。",
         title: "开始招募推广者",
         liveTitle: "已上线",
         testTitle: "已跑通，但还在测试模式",

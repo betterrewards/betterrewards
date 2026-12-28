@@ -11,6 +11,24 @@ export function withHttps(raw: string): string {
   return value === "" || /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
 }
 
+/** A name as the end of an address: "Café Pro" becomes "cafe-pro". */
+export function slugify(value: string): string {
+  return (
+    value
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "program"
+  );
+}
+
+/** Where partners join a program: what the owner typed, or what its name turns into. */
+export function joinPageUrl(appUrl: string, slug: string, name: string): string {
+  return `${appUrl}/join/${slug.trim().toLowerCase() || slugify(name)}`;
+}
+
 export const REFERRAL_PARAM = "via";
 export const MAX_LEGACY_PARAMS = 5;
 export const CODE_PLACEHOLDER = "{code}";

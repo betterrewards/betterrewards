@@ -11,7 +11,7 @@ import {
   Smartphone,
   Sparkles,
 } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { z } from "zod";
 import { AppStoreConnect } from "~/components/app-store-connect";
@@ -46,7 +46,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { DOCS } from "~/lib/docs";
-import { withHttps } from "~/lib/links";
+import { joinPageUrl, slugify, withHttps } from "~/lib/links";
 import { describeDiscount } from "~/lib/referral-discount";
 import { formatDateTime, formatMoney, useDisplayTimeZone } from "~/lib/format";
 import { isDisplayableLogoUrl } from "~/lib/logo";
@@ -77,11 +77,12 @@ import { getViewer } from "~/server/fns/session";
 export const Route = createFileRoute("/admin_/onboarding")({
   validateSearch: z.object({
     step: z
-      .enum([...ADMIN_ONBOARDING_STEPS, "stripe", "billing", "install", "payouts"])
+      .enum([...ADMIN_ONBOARDING_STEPS, "stripe", "billing", "sales", "payouts"])
       .optional()
+      // Names of earlier steps, still in links people saved.
       .transform((value): AdminOnboardingStep | undefined =>
-        value === "stripe" || value === "billing" || value === "install"
-          ? "sales"
+        value === "stripe" || value === "billing" || value === "sales"
+          ? "connect"
           : value === "payouts"
             ? "launch"
             : value,
@@ -123,25 +124,27 @@ type StepStatus = {
   mobileEventsDone: boolean;
 };
 
+/** Clicks reach the site, and payments carry them. */
+function isTrackingDone(status: StepStatus): boolean {
+  return (
+    status.attributionDone &&
+    (isAppOnlyBilling(status.billingProviders) ? status.mobileEventsDone : status.installDone)
+  );
+}
+
 /** Resumes at the first unfinished step, in the order the stepper shows. */
 function defaultStep(status: StepStatus): AdminOnboardingStep {
   if (!status.brandDone) return "brand";
+  if (!status.billingDone) return "connect";
   if (!status.programDone) return "program";
-  const appOnly = isAppOnlyBilling(status.billingProviders);
-  const trackingDone = appOnly
-    ? status.mobileEventsDone && status.attributionDone
-    : status.installDone && status.attributionDone;
-  if (!status.billingDone || !trackingDone) return "sales";
-  return "launch";
+  return isTrackingDone(status) ? "launch" : "install";
 }
 
 function clampStep(requested: AdminOnboardingStep | undefined, status: StepStatus) {
   const step = requested ?? defaultStep(status);
-  // Key steps (brand & program) cannot be bypassed.
-  if (!status.brandDone && step !== "brand") return "brand";
-  if (!status.programDone && (step === "sales" || step === "launch")) {
-    return "program";
-  }
+  // The brand and a program cannot be bypassed; connecting payments can wait.
+  if (!status.brandDone) return "brand";
+  if (!status.programDone && (step === "install" || step === "launch")) return "program";
   return step;
 }
 
@@ -220,17 +223,15 @@ function AdminOnboardingPage() {
   const search = Route.useSearch();
   const { run, pending } = useAction();
 
-  // Whoever runs the instance may have filled in the name and website when it was set up. The
-  // owner still starts at Brand: it is also where the logo and the partner approval are set.
-  const brandUnseen =
-    data.status.needsOnboarding && !data.status.programDone && !data.settings?.logoUrl;
-  const currentStep = clampStep(search.step ?? (brandUnseen ? "brand" : undefined), data.status);
+  const currentStep = clampStep(search.step, data.status);
   const primaryProgram = data.activePrograms[0] ?? null;
 
-  // Step 1: Brand. Payout rules start from defaults and sit behind "advanced".
+  // The name and website come first (whoever runs the instance may have filled them in); the logo,
+  // description and contact address wait until partners are about to see them, at launch.
   const [businessName, setBusinessName] = useState(data.settings?.businessName ?? "");
   const [websiteUrl, setWebsiteUrl] = useState(data.settings?.websiteUrl ?? "");
   const [logoUrl, setLogoUrl] = useState(data.settings?.logoUrl ?? "");
+  const profileForm = useRef<HTMLFormElement>(null);
   // Offered, not decided for them: the owner sees the address partners will see.
   const [contactEmail, setContactEmail] = useState(data.settings?.contactEmail ?? data.ownerEmail);
   const [about, setAbout] = useState(data.settings?.about ?? "");
@@ -242,7 +243,7 @@ function AdminOnboardingPage() {
     Object.keys(savedMinimums).length > 0 ? savedMinimums : { usd: 2500 },
   );
 
-  // Step 3: First program, prefilled from the existing one so its terms stay editable.
+  // The first program, prefilled from the existing one so its terms stay editable.
   const firstTemplate = PROGRAM_TEMPLATES[0];
   const defaultProgramName = (brand: string) =>
     brand.trim() ? tp("defaultNameBrand", { brand: brand.trim() }) : tp("defaultName");
@@ -272,9 +273,14 @@ function AdminOnboardingPage() {
           holdDays: String(primaryProgram.holdDays),
           windowDays: String(primaryProgram.attributionWindowDays),
           attributionModel: primaryProgram.attributionModel,
-          discount: false,
-          discountPercent: "10",
-          discountMonths: "1",
+          discount: Boolean(primaryProgram.discountBps),
+          discountPercent: primaryProgram.discountBps
+            ? String(primaryProgram.discountBps / 100)
+            : "10",
+          discountMonths:
+            primaryProgram.couponDuration === "repeating" && primaryProgram.couponDurationMonths
+              ? String(Math.min(primaryProgram.couponDurationMonths, 12))
+              : "1",
           eligible: primaryProgram.webProductIds,
           storeProducts: primaryProgram.storeProducts,
         }
@@ -307,13 +313,13 @@ function AdminOnboardingPage() {
   const setField = <K extends keyof ProgramForm>(key: K, value: ProgramForm[K]) =>
     setProgramForm((prev) => ({ ...prev, [key]: value }));
 
-  // Step 2: Selected optional billing provider tab
+  // The payment provider whose form is open.
   const bp = data.status.billingProviders;
   const [billingProvider, setBillingProvider] = useState<BillingProvider>(() =>
     primaryBillingProvider(bp),
   );
 
-  // Step 2 product form: which providers are primary. Defaults follow what is already
+  // How customers pay: which providers are primary. Defaults follow what is already
   // connected (Stripe → web), so returning owners land on the right shape.
   const [billingForm, setBillingForm] = useState<"web" | "mobile" | "both">(() =>
     billingTracking(billingProvider) === "web" ? "web" : "mobile",
@@ -326,7 +332,7 @@ function AdminOnboardingPage() {
     }
   };
 
-  // Step 4: Selected tracking platform tab (Web vs Mobile)
+  // The tracking guide shown (web or mobile).
   // Follows what is connected until the owner picks a tab (billing is often connected after
   // this component first renders).
   const [pickedInstallPlatform, setInstallPlatform] = useState<"web" | "mobile" | null>(null);
@@ -336,12 +342,11 @@ function AdminOnboardingPage() {
       ? "mobile"
       : "web");
 
-  // Step 5: Invite state
   const [inviteText, setInviteText] = useState("");
   const [inviteResult, setInviteResult] = useState<string | null>(null);
 
   const goTo = (step: AdminOnboardingStep) => {
-    // The brand is named in step 1, after the program form's state was made: name the first
+    // The brand is named in the first step, after the program form's state was made: name the first
     // program after it ("Lumen Partner Program", join link /join/lumen) and land partners on the
     // site the owner entered, unless the owner already typed something else.
     if (step === "program" && !primaryProgram) {
@@ -369,12 +374,16 @@ function AdminOnboardingPage() {
   const enabledPayoutChannels = API_PAYOUT_PROVIDERS.filter(
     (provider) => data.payoutProviders[provider].enabled,
   ).map((provider) => `${payoutChannel(provider).label} API`);
-  const trackingStepDone = mobileOnlyBilling
-    ? data.status.mobileEventsDone && data.status.attributionDone
-    : data.status.installDone && data.status.attributionDone;
+  const trackingDone = isTrackingDone(data.status);
 
   const steps: OnboardingStepItem[] = [
     { key: "brand", label: t("steps.brand"), done: data.status.brandDone, required: true },
+    {
+      key: "connect",
+      label: t("steps.connect"),
+      done: data.status.billingDone,
+      locked: !data.status.brandDone,
+    },
     {
       key: "program",
       label: t("steps.program"),
@@ -383,9 +392,9 @@ function AdminOnboardingPage() {
       locked: !data.status.brandDone,
     },
     {
-      key: "sales",
-      label: t("steps.sales"),
-      done: data.status.billingDone && trackingStepDone,
+      key: "install",
+      label: t("steps.install"),
+      done: trackingDone,
       locked: !data.status.brandDone || !data.status.programDone,
     },
     {
@@ -481,16 +490,33 @@ function AdminOnboardingPage() {
   const savePolicySettings = () =>
     updateSettingsFn({
       data: {
-        businessName: businessName.trim(),
-        websiteUrl: withHttps(websiteUrl),
-        logoUrl: logoUrl.trim() || null,
-        about: about.trim() || null,
         partnerTerms: partnerTerms.trim() || null,
         autoApprovePartners: autoApprove,
         payoutMinimums: minimums,
         payoutDay: payoutDay ? Number(payoutDay) : null,
       },
     });
+
+  /** What partners see of the product. The browser checks the fields first. */
+  const profileValid = () => profileForm.current?.reportValidity() ?? true;
+  const saveProfile = () =>
+    updateSettingsFn({
+      data: {
+        logoUrl: logoUrl.trim() || null,
+        about: about.trim() || null,
+        contactEmail: contactEmail.trim() || null,
+      },
+    });
+
+  const programDiscount = () => {
+    if (!programForm.discount) return null;
+    const terms = discountTerms(discountForm);
+    return {
+      bps: Math.round(terms.percentOff * 100),
+      duration: terms.duration,
+      months: terms.months,
+    };
+  };
 
   const programTerms = () => ({
     name: programForm.name,
@@ -526,7 +552,7 @@ function AdminOnboardingPage() {
         ? t("launch.readiness.billing", { providers: connectedBillingNames.join(" · ") })
         : t("launch.readiness.billingMissing"),
       done: data.status.billingDone,
-      step: "sales",
+      step: "connect",
     },
     ...(data.status.billingDone
       ? [
@@ -534,7 +560,7 @@ function AdminOnboardingPage() {
             key: "live",
             label: t("launch.readiness.live"),
             done: data.status.billingLive,
-            step: "sales" as const,
+            step: "connect" as const,
           },
         ]
       : []),
@@ -544,13 +570,13 @@ function AdminOnboardingPage() {
             key: "mobileEvents",
             label: t("launch.readiness.mobileEvents"),
             done: data.status.mobileEventsDone,
-            step: "sales" as const,
+            step: "install" as const,
           },
           {
             key: "mobileAttribution",
             label: t("launch.readiness.mobileAttribution"),
             done: data.status.attributionDone,
-            step: "sales" as const,
+            step: "install" as const,
           },
         ]
       : [
@@ -558,18 +584,21 @@ function AdminOnboardingPage() {
             key: "install",
             label: t("launch.readiness.install"),
             done: data.status.installDone,
-            step: "sales" as const,
+            step: "install" as const,
           },
           {
             key: "attribution",
             label: t("launch.readiness.attribution"),
             done: data.status.attributionDone,
-            step: "sales" as const,
+            step: "install" as const,
           },
         ]),
   ];
 
-  /** Something connected can give customers a discount. */
+  /** Products and discounts come from the payment provider: nothing to set before one is there. */
+  const paymentsConnected = Object.values(data.status.billingConnected).some(Boolean);
+
+  /** Something connected can give customers a discount (RevenueCat only reports purchases). */
   const discountSource =
     data.promotionCodesAvailable || data.stores.app_store || data.stores.google_play;
 
@@ -609,7 +638,7 @@ function AdminOnboardingPage() {
         if (next) goTo(next);
       }}
       aside={
-        currentStep === "brand"
+        currentStep === "brand" || currentStep === "launch"
           ? brandPreview
           : currentStep === "program"
             ? programPreview
@@ -629,20 +658,13 @@ function AdminOnboardingPage() {
                     data: {
                       businessName: businessName.trim(),
                       websiteUrl: withHttps(websiteUrl),
-                      logoUrl: logoUrl.trim() || null,
-                      about: about.trim() || null,
-                      contactEmail: contactEmail.trim() || null,
-                      partnerTerms: partnerTerms.trim() || null,
-                      autoApprovePartners: autoApprove,
-                      payoutMinimums: minimums,
-                      payoutDay: payoutDay ? Number(payoutDay) : null,
                     },
                   }),
                 tc("saved"),
               ).then((result) => {
                 if (result?.ok) {
                   setWebsiteUrl(withHttps(websiteUrl));
-                  goTo("program");
+                  goTo("connect");
                 }
               });
             }}
@@ -674,38 +696,6 @@ function AdminOnboardingPage() {
                 />
               </Field>
             </div>
-            <Field
-              label={ts("logo")}
-              hint={ts(hosting.customFavicon ? "logoHint" : "logoHintDefaultIcon")}
-              htmlFor="ob-logo"
-            >
-              <BrandLogoField
-                id="ob-logo"
-                value={logoUrl}
-                onChange={setLogoUrl}
-                fallbackName={businessName.trim() || t("previewNameFallback")}
-                httpsTitle={t("brand.httpsOnly")}
-              />
-            </Field>
-            <Field label={ts("about")} hint={ts("aboutHint")} htmlFor="ob-about">
-              <Textarea
-                id="ob-about"
-                rows={3}
-                maxLength={2000}
-                value={about}
-                onChange={(event) => setAbout(event.target.value)}
-              />
-            </Field>
-            <Field label={ts("contactEmail")} hint={ts("contactEmailHint")} htmlFor="ob-contact">
-              <Input
-                id="ob-contact"
-                type="email"
-                maxLength={254}
-                placeholder="partners@example.com"
-                value={contactEmail}
-                onChange={(event) => setContactEmail(event.target.value)}
-              />
-            </Field>
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <span className="text-xs text-muted-foreground">{t("requiredNotice")}</span>
               <Button type="submit" loading={pending}>
@@ -717,7 +707,7 @@ function AdminOnboardingPage() {
         </Card>
       ) : null}
 
-      {currentStep === "sales" ? (
+      {currentStep === "connect" ? (
         <Card
           title={t("billing.title")}
           actions={
@@ -921,6 +911,25 @@ function AdminOnboardingPage() {
           ) : (
             <GooglePlayConnect config={data.billing.google_play} canEdit compact />
           )}
+
+          <div className="mt-4 border-t pt-4">
+            {data.status.billingDone ? null : (
+              <p className="m-0 mb-4 text-xs text-muted-foreground">{t("billing.skipNote")}</p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Button type="button" variant="outline" onClick={() => goTo("brand")}>
+                {t("back")}
+              </Button>
+              <Button
+                type="button"
+                variant={data.status.billingDone ? "default" : "outline"}
+                onClick={() => goTo("program")}
+              >
+                {data.status.billingDone ? t("continue") : t("billing.connectLater")}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </div>
         </Card>
       ) : null}
 
@@ -948,12 +957,14 @@ function AdminOnboardingPage() {
                     data: {
                       id: primaryProgram.id,
                       ...programTerms(),
+                      // A coupon in the payment provider cannot change its terms.
+                      ...(primaryProgram.couponId ? {} : { discount: programDiscount() }),
                       endsAt: primaryProgram.endsAt,
                     },
                   });
                   return true;
                 }, tc("saved")).then((saved) => {
-                  if (saved) goTo("sales");
+                  if (saved) goTo("install");
                 });
                 return;
               }
@@ -964,20 +975,11 @@ function AdminOnboardingPage() {
                     ...programTerms(),
                     ...(programForm.slug.trim() ? { slug: programForm.slug.trim() } : {}),
                     endsAt: null,
-                    discount: programForm.discount
-                      ? (() => {
-                          const terms = discountTerms(discountForm);
-                          return {
-                            bps: Math.round(terms.percentOff * 100),
-                            duration: terms.duration,
-                            months: terms.months,
-                          };
-                        })()
-                      : null,
+                    discount: programDiscount(),
                   },
                 });
               }, tc("createdToast")).then((createdId) => {
-                if (createdId) goTo("sales");
+                if (createdId) goTo("install");
               });
             }}
           >
@@ -1032,12 +1034,14 @@ function AdminOnboardingPage() {
               {primaryProgram ? null : (
                 <Field
                   label={tp("slug")}
-                  hint={`${tp("slugHint")} /join/${programForm.slug.trim() || "…"}`}
+                  hint={tp("slugHint", {
+                    url: joinPageUrl(data.appUrl, programForm.slug, programForm.name),
+                  })}
                 >
                   <Input
                     maxLength={63}
                     pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*"
-                    placeholder="partner-program"
+                    placeholder={slugify(programForm.name)}
                     value={programForm.slug}
                     onChange={(event) => setField("slug", event.target.value)}
                   />
@@ -1134,69 +1138,84 @@ function AdminOnboardingPage() {
                 <div className="hidden sm:block" aria-hidden />
               )}
 
-              <div className="sm:col-span-2">
-                <ProgramProductsField
-                  webCatalog={data.webCatalog}
-                  storeCatalog={data.storeCatalog}
-                  stores={data.stores}
-                  storeNotes={
-                    data.status.billingConnected.app_store ||
-                    data.status.billingConnected.google_play
-                  }
-                  eligible={programForm.eligible}
-                  onEligible={(eligible) => setField("eligible", eligible)}
-                  webLocked={Boolean(primaryProgram?.couponId)}
-                  selection={programForm.storeProducts}
-                  onSelection={(rows) => setField("storeProducts", rows)}
-                />
-              </div>
-
-              {primaryProgram ? null : (
-                <div className="grid gap-3 rounded-xl border bg-secondary/50 p-4 sm:col-span-2">
-                  <div className="grid gap-1">
-                    <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={programForm.discount}
-                        disabled={!discountSource && !programForm.discount}
-                        onChange={(event) => setField("discount", event.target.checked)}
-                      />
-                      {tp("discount")}
-                    </label>
-                    <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
-                    {data.promotionCodesAvailable ? null : discountSource ? (
-                      <p className="text-xs text-muted-foreground">{tp("discountWithoutStripe")}</p>
-                    ) : (
-                      // Nothing connected can give a discount (RevenueCat only reports purchases):
-                      // say so, rather than promise one partners would then advertise.
-                      <p className="rounded-md border border-warning/40 bg-warning-soft p-2 text-xs">
-                        {tp("discountNoSource")}
-                      </p>
-                    )}
+              {paymentsConnected ? (
+                <>
+                  <div className="sm:col-span-2">
+                    <ProgramProductsField
+                      webCatalog={data.webCatalog}
+                      storeCatalog={data.storeCatalog}
+                      stores={data.stores}
+                      storeNotes={
+                        data.status.billingConnected.app_store ||
+                        data.status.billingConnected.google_play
+                      }
+                      eligible={programForm.eligible}
+                      onEligible={(eligible) => setField("eligible", eligible)}
+                      webLocked={Boolean(primaryProgram?.couponId)}
+                      selection={programForm.storeProducts}
+                      onSelection={(rows) => setField("storeProducts", rows)}
+                    />
                   </div>
-                  {programForm.discount ? (
-                    <>
-                      <DiscountFields
-                        form={discountForm}
-                        periods={programPeriods}
-                        onChange={(next) =>
-                          setProgramForm((prev) => ({
-                            ...prev,
-                            discountPercent: next.percent,
-                            discountMonths: next.months,
-                          }))
-                        }
-                      />
-                      <p className="text-xs text-muted-foreground">{tp("productsLockHint")}</p>
-                      <DiscountPreview
-                        form={discountForm}
-                        webCatalog={data.webCatalog}
-                        eligible={programForm.eligible}
-                        storeCatalog={data.storeCatalog}
-                        selection={programForm.storeProducts}
-                      />
-                    </>
-                  ) : null}
+
+                  {primaryProgram?.couponId ? null : (
+                    <div className="grid gap-3 rounded-xl border bg-secondary/50 p-4 sm:col-span-2">
+                      {discountSource ? (
+                        <div className="grid gap-1">
+                          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                            <input
+                              type="checkbox"
+                              checked={programForm.discount}
+                              onChange={(event) => setField("discount", event.target.checked)}
+                            />
+                            {tp("discount")}
+                          </label>
+                          <p className="text-xs text-muted-foreground">{tp("discountHint")}</p>
+                          {data.promotionCodesAvailable ? null : (
+                            <p className="text-xs text-muted-foreground">
+                              {tp("discountWithoutStripe")}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="grid gap-1">
+                          <span className="text-sm font-semibold">{tp("discount")}</span>
+                          <p className="text-xs text-muted-foreground">{tp("discountNoSource")}</p>
+                        </div>
+                      )}
+                      {programForm.discount ? (
+                        <>
+                          <DiscountFields
+                            form={discountForm}
+                            periods={programPeriods}
+                            onChange={(next) =>
+                              setProgramForm((prev) => ({
+                                ...prev,
+                                discountPercent: next.percent,
+                                discountMonths: next.months,
+                              }))
+                            }
+                          />
+                          <p className="text-xs text-muted-foreground">{tp("productsLockHint")}</p>
+                          <DiscountPreview
+                            form={discountForm}
+                            webCatalog={data.webCatalog}
+                            eligible={programForm.eligible}
+                            storeCatalog={data.storeCatalog}
+                            selection={programForm.storeProducts}
+                          />
+                        </>
+                      ) : null}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-secondary/50 p-4 sm:col-span-2">
+                  <p className="m-0 min-w-0 flex-1 basis-64 text-xs text-muted-foreground">
+                    {t("program.connectFirst")}
+                  </p>
+                  <Button type="button" size="sm" variant="outline" onClick={() => goTo("connect")}>
+                    {t("program.connectCta")}
+                  </Button>
                 </div>
               )}
 
@@ -1309,7 +1328,7 @@ function AdminOnboardingPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-              <Button type="button" variant="outline" onClick={() => goTo("brand")}>
+              <Button type="button" variant="outline" onClick={() => goTo("connect")}>
                 {t("back")}
               </Button>
               <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
@@ -1324,10 +1343,10 @@ function AdminOnboardingPage() {
         </Card>
       ) : null}
 
-      {currentStep === "sales" ? (
+      {currentStep === "install" ? (
         <Card
           title={t("install.title")}
-          actions={<StatusBadge state={trackingStepDone ? "verified" : "pending"} />}
+          actions={<StatusBadge state={trackingDone ? "verified" : "pending"} />}
         >
           <p className="mb-4 text-sm text-muted-foreground">{t("install.description")}</p>
           <div className="mb-4 flex flex-wrap gap-2">
@@ -1497,19 +1516,19 @@ const result = await applyCode(code, { userId });`}
         </Card>
       ) : null}
 
-      {currentStep === "sales" ? (
-        <Card>
-          {!data.status.billingDone || !trackingStepDone ? (
+      {currentStep === "install" ? (
+        <Card className="mt-4">
+          {!trackingDone ? (
             <p className="m-0 mb-4 flex items-start gap-2 rounded-lg border border-warning/40 bg-warning-soft p-3 text-xs">
               <AlertTriangle className="mt-0.5 size-4 flex-none" aria-hidden />
-              {data.status.billingDone ? t("install.skipWarning") : t("billing.skipWarning")}
+              {t("install.skipWarning")}
             </p>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button type="button" variant="outline" onClick={() => goTo("program")}>
               {t("back")}
             </Button>
-            {data.status.billingDone && trackingStepDone ? (
+            {trackingDone ? (
               <Button type="button" onClick={() => goTo("launch")}>
                 {t("continue")}
                 <ArrowRight className="size-4" aria-hidden />
@@ -1521,6 +1540,61 @@ const result = await applyCode(code, { userId });`}
               </Button>
             )}
           </div>
+        </Card>
+      ) : null}
+
+      {currentStep === "launch" ? (
+        <Card title={t("launch.profileTitle")} className="mb-4">
+          <p className="mb-4 text-sm text-muted-foreground">{t("launch.profileDescription")}</p>
+          <form
+            ref={profileForm}
+            className="grid grid-cols-[minmax(0,1fr)] gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run(saveProfile, tc("saved"));
+            }}
+          >
+            <Field
+              label={ts("logo")}
+              hint={ts(hosting.customFavicon ? "logoHint" : "logoHintDefaultIcon")}
+              htmlFor="ob-logo"
+            >
+              <BrandLogoField
+                id="ob-logo"
+                value={logoUrl}
+                onChange={setLogoUrl}
+                fallbackName={businessName.trim() || t("previewNameFallback")}
+                httpsTitle={t("brand.httpsOnly")}
+              />
+            </Field>
+            <Field label={ts("about")} hint={ts("aboutHint")} htmlFor="ob-about">
+              <Textarea
+                id="ob-about"
+                rows={3}
+                maxLength={2000}
+                value={about}
+                onChange={(event) => setAbout(event.target.value)}
+              />
+            </Field>
+            <Field label={ts("contactEmail")} hint={ts("contactEmailHint")} htmlFor="ob-contact">
+              <Input
+                id="ob-contact"
+                type="email"
+                maxLength={254}
+                placeholder="partners@example.com"
+                value={contactEmail}
+                onChange={(event) => setContactEmail(event.target.value)}
+              />
+            </Field>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">
+                {logoUrl.trim() && about.trim() ? null : t("launch.profileMissing")}
+              </span>
+              <Button type="submit" variant="outline" loading={pending}>
+                {tc("save")}
+              </Button>
+            </div>
+          </form>
         </Card>
       ) : null}
 
@@ -1609,11 +1683,14 @@ const result = await applyCode(code, { userId });`}
                 className="grid gap-3 border-t pt-4"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void run(() =>
-                    invitePartnersFn({
+                  if (!profileValid()) return;
+                  void run(async () => {
+                    // The invitation carries the logo and the contact address.
+                    await saveProfile();
+                    return invitePartnersFn({
                       data: { programId: primaryProgram.id, text: inviteText },
-                    }),
-                  ).then((result) => {
+                    });
+                  }).then((result) => {
                     if (!result) return;
                     setInviteResult(
                       tpt("inviteResult", {
@@ -1659,18 +1736,22 @@ const result = await applyCode(code, { userId });`}
             ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-              <Button type="button" variant="outline" onClick={() => goTo("sales")}>
+              <Button type="button" variant="outline" onClick={() => goTo("install")}>
                 {t("back")}
               </Button>
               <Button
                 type="button"
                 variant={data.status.launchReady ? "default" : "outline"}
                 loading={pending}
-                onClick={() =>
-                  void run(() => completeAdminOnboardingFn()).then((result) => {
+                onClick={() => {
+                  if (!profileValid()) return;
+                  void run(async () => {
+                    await saveProfile();
+                    return completeAdminOnboardingFn();
+                  }).then((result) => {
                     if (result?.ok) void router.navigate({ to: "/admin" });
-                  })
-                }
+                  });
+                }}
               >
                 {data.status.launchReady ? t("launch.finish") : t("launch.finishAnyway")}
                 <ArrowRight className="size-4" aria-hidden />

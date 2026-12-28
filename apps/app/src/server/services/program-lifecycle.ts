@@ -51,6 +51,14 @@ export function isProgramDiscoverable(
   return program.listed && isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
 }
 
+export async function approvedPartnerIds(db: Database, programId: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: partners.id })
+    .from(partners)
+    .where(and(eq(partners.programId, programId), eq(partners.status, "approved")));
+  return rows.map((row) => row.id);
+}
+
 export async function setProgramArchived(
   db: Database,
   promotions: PromotionCodeIssuer | null,
@@ -85,16 +93,12 @@ export async function setProgramArchived(
     await deactivateCodes(db, promotions, programId);
     return { changed: true };
   }
-  const approved = await db
-    .select({ id: partners.id })
-    .from(partners)
-    .where(and(eq(partners.programId, programId), eq(partners.status, "approved")));
-  for (const partner of approved) {
-    await reopenPartnerCodes(db, promotions, partner.id, now);
+  for (const partnerId of await approvedPartnerIds(db, programId)) {
+    await reopenPartnerCodes(db, promotions, partnerId, now);
     try {
-      await ensurePromotionCode(db, promotions, partner.id, now);
+      await ensurePromotionCode(db, promotions, partnerId, now);
     } catch (error) {
-      console.error(`[programs] could not create a promotion code for ${partner.id}`, error);
+      console.error(`[programs] could not create a promotion code for ${partnerId}`, error);
     }
   }
   return { changed: true };
@@ -102,18 +106,15 @@ export async function setProgramArchived(
 
 /** Queues one "program ended" email per approved partner. */
 export async function queueProgramEndedEmails(db: Database, jobs: JobSender, programId: string) {
-  const rows = await db
-    .select({ id: partners.id })
-    .from(partners)
-    .where(and(eq(partners.programId, programId), eq(partners.status, "approved")));
-  for (const row of rows) {
+  const approved = await approvedPartnerIds(db, programId);
+  for (const partnerId of approved) {
     await jobs.send(
       QUEUES.notification,
-      { type: "program_ended", partnerId: row.id },
-      { singletonKey: `program-ended:${row.id}` },
+      { type: "program_ended", partnerId },
+      { singletonKey: `program-ended:${partnerId}` },
     );
   }
-  return rows.length;
+  return approved.length;
 }
 
 /**

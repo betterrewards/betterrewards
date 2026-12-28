@@ -5,8 +5,9 @@ import {
   createId,
   validateCommissionRule,
 } from "@betterrewards/core";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
+import { slugify } from "../../lib/links";
 import { MAX_DISCOUNT_MONTHS } from "../../lib/referral-discount";
 import type { Database, Executor } from "../db/index";
 import {
@@ -104,18 +105,6 @@ export const programInputSchema = z.object({
 });
 
 export type ProgramInput = z.infer<typeof programInputSchema>;
-
-export function slugify(value: string): string {
-  return (
-    value
-      .normalize("NFKD")
-      .replace(/[̀-ͯ]/g, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 48) || "program"
-  );
-}
 
 /** The join-link slug: the owner's choice if free, otherwise readable with a short suffix. */
 async function resolveSlug(db: Database, wanted: string | undefined, name: string, id: string) {
@@ -258,7 +247,8 @@ export async function getProgramBySlug(db: Database, slug: string) {
  * Creates a program. With Stripe, a customer discount becomes a Stripe Coupon, created here with
  * the owner's key (Coupons: Write); Stripe coupons cannot be edited, so those terms are fixed
  * afterwards. Without Stripe, the discount is only shown on the app link page (the owner gives
- * the same offer in App Store Connect and Google Play) and stays editable.
+ * the same offer in App Store Connect and Google Play) and stays editable; `ensureProgramCoupon`
+ * makes the coupon when the program is saved after Stripe is connected.
  */
 export async function createProgram(
   db: Database,
@@ -329,6 +319,39 @@ export async function createProgram(
     });
   });
   return id;
+}
+
+/**
+ * Gives a saved discount its coupon when the program was made before a provider that creates codes
+ * was connected (the setup wizard asks for the program first). Returns true when it made one: the
+ * program's approved partners then need their promotion codes.
+ */
+export async function ensureProgramCoupon(
+  db: Database,
+  promotions: PromotionCodeIssuer | null,
+  programId: string,
+): Promise<boolean> {
+  if (!promotions) return false;
+  const [program] = await db.select().from(programs).where(eq(programs.id, programId));
+  if (!program?.discountBps || !program.couponDuration || program.couponId) return false;
+  const products = await db
+    .select({ id: programWebProducts.productId })
+    .from(programWebProducts)
+    .where(eq(programWebProducts.programId, programId));
+  const couponId = await promotions.createCoupon({
+    name: program.name,
+    percentOff: program.discountBps / 100,
+    duration: program.couponDuration,
+    durationInMonths: program.couponDurationMonths,
+    appliesToProducts: products.map((product) => product.id),
+  });
+  // Two saves at once: the first coupon stays, the other is never used.
+  const saved = await db
+    .update(programs)
+    .set({ couponId })
+    .where(and(eq(programs.id, programId), isNull(programs.couponId)))
+    .returning({ id: programs.id });
+  return saved.length > 0;
 }
 
 /** A new or changed end date must be in the future; an unchanged past one may stay. */

@@ -27,6 +27,7 @@ import {
   StoreOfferStatus,
 } from "~/components/program-products";
 import { endOfLocalDay, formatDate, formatMoney, toLocalDateInput } from "~/lib/format";
+import { joinPageUrl, slugify } from "~/lib/links";
 import { describeDiscount } from "~/lib/referral-discount";
 import {
   archiveProgramFn,
@@ -204,13 +205,6 @@ function ProgramsPage() {
   );
 }
 
-const slugPreview = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 48) || "my-program";
-
 function ProgramForm(props: { program: Program | null; data: Data; onDone: () => void }) {
   const t = useTranslations("programs");
   const tc = useTranslations("common");
@@ -362,11 +356,14 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
           </Field>
         </div>
         {p ? null : (
-          <Field label={t("slug")} hint={t("slugHint")}>
+          <Field
+            label={t("slug")}
+            hint={t("slugHint", { url: joinPageUrl(props.data.appUrl, form.slug, form.name) })}
+          >
             <Input
               maxLength={63}
               pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*"
-              placeholder={slugPreview(form.name)}
+              placeholder={slugify(form.name)}
               value={form.slug}
               onChange={(e) => set({ slug: e.target.value })}
             />
