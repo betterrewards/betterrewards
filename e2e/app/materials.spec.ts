@@ -110,7 +110,7 @@ test("the owner adds materials and a partner posts them with their own link", as
   const materialsBox = await materialsHeading.boundingBox();
   expect(notesBox && materialsBox && notesBox.y < materialsBox.y).toBe(true);
   await expect(
-    partner.getByText(`Try it today: https://www.saas.example.com/?via=${code} (code ${code})`),
+    partner.getByText(`Try it today: https://www.saas.example.com?via=${code} (code ${code})`),
   ).toBeVisible();
   await expect(partner.getByRole("button", { name: "Copy text" })).toBeVisible();
   const builtLink = partner.locator("code", { hasText: `plan=pro&via=${code}` });
