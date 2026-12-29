@@ -11,6 +11,7 @@ export type OidcUser = {
   email: string;
   email_verified: boolean;
   name?: string;
+  picture?: string;
 };
 
 type Grant = {

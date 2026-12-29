@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { ChevronsUpDown, LogOut, Monitor, Moon, Sun } from "lucide-react";
 import { DropdownMenu as Menu } from "radix-ui";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { useTheme } from "~/components/theme";
 import {
@@ -22,17 +22,30 @@ const THEMES = [
   { value: "system", label: "themeSystem", icon: Monitor },
 ] as const;
 
-/** The first letter of a name, on a tile. */
-function AccountMark(props: { label: string; className?: string }) {
+/** The person's photo; without one, or while it does not load, the first letter of the name on a tile. */
+function AccountMark(props: { label: string; image?: string | null }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const image = props.image && props.image !== failed ? props.image : null;
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "flex size-9 flex-none items-center justify-center rounded-lg bg-secondary type-section text-foreground",
-        props.className,
-      )}
+      className="relative flex size-9 flex-none items-center justify-center overflow-hidden rounded-lg bg-secondary type-section text-foreground"
     >
       {props.label.charAt(0).toUpperCase()}
+      {image ? (
+        // Google serves its photos only to requests without a referrer.
+        <img
+          // It can fail before the page is hydrated, when nobody hears the error event.
+          ref={(element) => {
+            if (element?.complete && element.naturalWidth === 0) setFailed(image);
+          }}
+          onError={() => setFailed(image)}
+          src={image}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 size-full object-cover"
+        />
+      ) : null}
     </span>
   );
 }
@@ -85,6 +98,7 @@ export function AccountMenu(props: {
   label: string;
   detail: string;
   name?: string | null;
+  image?: string | null;
   email: string;
   compact?: boolean;
   className?: string;
@@ -107,7 +121,7 @@ export function AccountMenu(props: {
             props.className,
           )}
         >
-          <AccountMark label={props.label} />
+          <AccountMark label={props.label} image={props.image} />
         </DropdownMenuTrigger>
       ) : (
         <DropdownMenuTrigger
@@ -117,7 +131,7 @@ export function AccountMenu(props: {
             props.className,
           )}
         >
-          <AccountMark label={props.label} />
+          <AccountMark label={props.label} image={props.image} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold">{props.label}</span>
             <span className="block truncate text-xs text-muted-foreground">{props.detail}</span>
@@ -133,7 +147,7 @@ export function AccountMenu(props: {
         className="w-72 rounded-xl"
       >
         <div className="flex items-center gap-3 p-2">
-          <AccountMark label={name || props.email} />
+          <AccountMark label={name || props.email} image={props.image} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold" title={name || props.email}>
               {name || props.email}

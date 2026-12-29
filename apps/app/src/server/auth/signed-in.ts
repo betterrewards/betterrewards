@@ -33,6 +33,7 @@ export function signedInFrom(found: Session): SignedIn | null {
       id: user.id,
       email: user.email,
       name: user.name,
+      image: user.image ?? null,
       role: isRole(role) ? role : "partner",
     },
     sessionId: session.id,

@@ -51,6 +51,7 @@ export function AppShell(props: {
   nav: NavGroup[];
   email: string;
   name?: string | null;
+  image?: string | null;
   role: string;
   /** What the account may do here, and the page about it. */
   account: { detail: string; label: string; to: string; icon: LucideIcon };
@@ -69,6 +70,7 @@ export function AppShell(props: {
     label: props.name?.trim() || props.email,
     detail: props.account.detail,
     name: props.name,
+    image: props.image,
     email: props.email,
     children: (
       <>

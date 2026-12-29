@@ -19,19 +19,28 @@ const owner: SessionUser = {
   id: "usr_owner",
   email: "owner@example.com",
   name: "Owner",
+  image: null,
   role: "owner",
 };
-const admin: SessionUser = { id: "usr_admin", email: "admin@example.com", name: "", role: "admin" };
+const admin: SessionUser = {
+  id: "usr_admin",
+  email: "admin@example.com",
+  name: "",
+  image: null,
+  role: "admin",
+};
 const newcomer: SessionUser = {
   id: "usr_newcomer",
   email: "newcomer@example.com",
   name: "",
+  image: null,
   role: "partner",
 };
 const member: SessionUser = {
   id: "usr_member",
   email: "member@example.com",
   name: "Member",
+  image: null,
   role: "partner",
 };
 
