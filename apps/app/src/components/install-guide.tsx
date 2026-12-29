@@ -8,7 +8,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { billingProviderInfo } from "~/lib/billing-providers";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
-import { snippetTag } from "~/lib/links";
+import { formatCleanUrl, snippetTag } from "~/lib/links";
 
 export type InstallGuideData = {
   appUrl: string;
@@ -67,7 +67,7 @@ function testLink(page: string, code: string): string | null {
     const url = new URL(page);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     url.searchParams.set("via", code);
-    return url.toString();
+    return formatCleanUrl(url);
   } catch {
     return null;
   }

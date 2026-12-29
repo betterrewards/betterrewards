@@ -57,7 +57,7 @@ export function sampleReferralLink(destinationUrl: string | null | undefined): s
   if (!destinationUrl) return null;
   try {
     const parsed = new URL(destinationUrl);
-    return `${parsed.host}/?via=yourname`;
+    return `${parsed.host}?via=yourname`;
   } catch {
     return null;
   }

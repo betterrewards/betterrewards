@@ -145,11 +145,28 @@ export function isHostnameOnSite(hostname: string, siteHostname: string): boolea
   return host === site || host.endsWith(`.${site}`);
 }
 
+/**
+ * Formats a shareable URL without the redundant `/` on bare root URLs with a query or hash
+ * (`https://acme.com?via=alice` instead of `https://acme.com/?via=alice`). Explicit paths like
+ * `/pricing?via=alice` stay untouched.
+ */
+export function formatCleanUrl(url: URL): string {
+  if (url.pathname === "/" && (url.search || url.hash)) {
+    return `${url.origin}${url.search}${url.hash}`;
+  }
+  return url.toString();
+}
+
 /** Sets `via=<code>` on a copy of `target` (the one place a partner link is stamped). */
 function withVia(target: URL, code: string): string {
   const copy = new URL(target.toString());
   copy.searchParams.set(REFERRAL_PARAM, code);
-  return copy.toString();
+  return formatCleanUrl(copy);
+}
+
+/** Builds a partner's `?via=<code>` referral link for a program destination URL. */
+export function partnerViaLink(destinationUrl: string, code: string): string {
+  return withVia(new URL(destinationUrl), code);
 }
 
 /** Builds a link to any page of the product, optionally tagged with the partner's channel. */
@@ -172,7 +189,7 @@ export function buildPartnerLink(
     if (!/^[a-z0-9_-]{1,40}$/.test(tag)) return { error: "channel" };
     url.searchParams.set("br_ch", tag);
   }
-  return { url: url.toString() };
+  return { url: formatCleanUrl(url) };
 }
 
 /**

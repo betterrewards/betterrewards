@@ -19,7 +19,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { formatDate } from "~/lib/format";
-import { buildPartnerMaterialLink } from "~/lib/links";
+import { buildPartnerMaterialLink, partnerViaLink } from "~/lib/links";
 import { LOGO_ACCEPT } from "~/lib/logo";
 import {
   fillMaterialText,
@@ -53,9 +53,7 @@ const EXAMPLE_CODE = "example";
 /** The link an example partner would copy: the program's landing page with their code. */
 function exampleLink(destinationUrl: string): string {
   try {
-    const url = new URL(destinationUrl);
-    url.searchParams.set("via", EXAMPLE_CODE);
-    return url.toString();
+    return partnerViaLink(destinationUrl, EXAMPLE_CODE);
   } catch {
     return destinationUrl;
   }

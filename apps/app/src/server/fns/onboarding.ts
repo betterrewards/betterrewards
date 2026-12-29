@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { asc, desc, eq } from "drizzle-orm";
 import { readyBillingProvidersFor } from "../../lib/billing-providers";
-import { partnerShortLink } from "../../lib/links";
+import { partnerShortLink, partnerViaLink } from "../../lib/links";
 import { currentAccount, requireOwner, requireUser } from "../auth/session.server";
 import { promotionCodeIssuer, readBillingViews, storeConnections } from "../billing/connectors";
 import { getContext } from "../context";
@@ -201,8 +201,6 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
   if (primary && primary.partner.status === "approved") {
     const overview = await portalOverview(ctx.db, primary.partner.id, now);
     const code = overview.codes[0] ?? null;
-    const destination = new URL(primary.program.destinationUrl);
-    if (code) destination.searchParams.set("via", code);
     const activePromo = overview.promotionCodes.find((promo) => promo.active)?.code ?? null;
     const [lastClick] = await ctx.db
       .select({ at: clickDaily.lastClickAt })
@@ -213,7 +211,7 @@ export const getPartnerOnboardingFn = createServerFn({ method: "GET" }).handler(
     share = {
       programId: primary.program.id,
       programName: primary.program.name,
-      via: code ? destination.toString() : null,
+      via: code ? partnerViaLink(primary.program.destinationUrl, code) : null,
       short: code
         ? partnerShortLink(
             {
