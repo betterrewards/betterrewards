@@ -34,7 +34,7 @@ import {
   payoutPaidEmail,
   programEndedEmail,
 } from "../email/templates";
-import { partnerShortLink } from "../../lib/links";
+import { partnerShortLink, partnerViaLink } from "../../lib/links";
 import { getBranding } from "./branding";
 import { programDiscountLive } from "./discount-live";
 import { durationColumns, effectiveTerms, rateColumns } from "./terms";
@@ -279,9 +279,7 @@ async function startingKit(
   let referralLink: string | null = null;
   let shortLink: string | null = null;
   if (code) {
-    const link = new URL(destinationUrl);
-    link.searchParams.set("via", code.code);
-    referralLink = link.toString();
+    referralLink = partnerViaLink(destinationUrl, code.code);
     shortLink = partnerShortLink(
       {
         template: config?.shortLinkTemplate ?? null,

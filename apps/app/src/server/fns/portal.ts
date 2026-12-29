@@ -3,7 +3,7 @@ import { isProgramOpen, nextPayoutDate } from "@betterrewards/core";
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { readLocale } from "../../i18n/locale.server";
-import { partnerShortLink } from "../../lib/links";
+import { partnerShortLink, partnerViaLink } from "../../lib/links";
 import { payableByCurrency, upcomingPayout } from "../services/payout-timeline";
 import { liveTrackingDomain } from "../services/tracking-domain";
 import { balances } from "../services/ledger";
@@ -178,8 +178,6 @@ export const getPortal = createServerFn({ method: "GET" })
         )
       : null;
     const code = overview.codes[0] ?? null;
-    const destination = new URL(program.destinationUrl);
-    if (code) destination.searchParams.set("via", code);
     // Earning members who have not left the program see its materials (the image
     // route re-checks the same membership on every request).
     const materials =
@@ -215,7 +213,7 @@ export const getPortal = createServerFn({ method: "GET" })
       links:
         code && programOpen
           ? {
-              via: destination.toString(),
+              via: partnerViaLink(program.destinationUrl, code),
               short: partnerShortLink(
                 {
                   template: config?.shortLinkTemplate ?? null,

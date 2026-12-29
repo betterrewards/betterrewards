@@ -21,7 +21,7 @@ import { EntriesTable } from "~/components/entries-table";
 import { RiskFlagEvidence, RiskStatusBadge, riskKindKey } from "~/components/risk-hints";
 import { CommissionTermsFields, type TermsDraft } from "~/components/commission-terms-fields";
 import { formatCommissionRate, formatDate, useDisplayTimeZone } from "~/lib/format";
-import { partnerShortLink } from "~/lib/links";
+import { partnerShortLink, partnerViaLink } from "~/lib/links";
 import {
   addReferralCodeFn,
   createPromotionCodeFn,
@@ -54,19 +54,15 @@ function PartnerPage() {
 
   const links = data.codes
     .filter((code) => !code.disabledAt)
-    .flatMap((code) => {
-      const via = new URL(program.destinationUrl);
-      via.searchParams.set("via", code.code);
-      return [
-        via.toString(),
-        ...[
-          partnerShortLink(
-            { template: data.shortLinkTemplate, trackingDomain: data.trackingDomain },
-            code.code,
-          ),
-        ].filter((link): link is string => link !== null),
-      ];
-    });
+    .flatMap((code) => [
+      partnerViaLink(program.destinationUrl, code.code),
+      ...[
+        partnerShortLink(
+          { template: data.shortLinkTemplate, trackingDomain: data.trackingDomain },
+          code.code,
+        ),
+      ].filter((link): link is string => link !== null),
+    ]);
 
   return (
     <>

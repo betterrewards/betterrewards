@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 import { LinkBuilder, ShareKit } from "~/components/link-builder";
 import { renderWithIntl } from "./render";
 
-const BASE = "https://www.saas.example.com/?via=alice";
+const BASE = "https://www.saas.example.com?via=alice";
 
 describe("LinkBuilder", () => {
   it("builds the partner's link to another page, tagged with a channel", async () => {
     const { user } = renderWithIntl(<LinkBuilder baseLink={BASE} />);
     const built = screen.getByTestId("built-link");
-    expect(built).toHaveTextContent("https://www.saas.example.com/?via=alice");
+    expect(built).toHaveTextContent("https://www.saas.example.com?via=alice");
 
     await user.type(screen.getByRole("textbox", { name: "Page" }), "/pricing");
     await user.type(screen.getByRole("textbox", { name: /Channel tag/ }), "YouTube");

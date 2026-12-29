@@ -160,9 +160,15 @@ describe("partner link building (shared with the link builder)", () => {
     expect(buildPartnerLink("https://acme.example.com/landing?via=ada", "", "")).toEqual({
       url: "https://acme.example.com/landing?via=ada",
     });
+    expect(buildPartnerLink("https://acme.example.com/?via=ada", "", "YouTube")).toEqual({
+      url: "https://acme.example.com?via=ada&br_ch=youtube",
+    });
   });
 
   it("stamps a stored material link with the partner's via, keeping query and hash", () => {
+    expect(buildPartnerMaterialLink("https://acme.example.com", "ada")).toBe(
+      "https://acme.example.com?via=ada",
+    );
     expect(buildPartnerMaterialLink("https://acme.example.com/pricing?plan=pro#top", "ada")).toBe(
       "https://acme.example.com/pricing?plan=pro&via=ada#top",
     );

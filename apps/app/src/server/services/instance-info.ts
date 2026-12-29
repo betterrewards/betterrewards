@@ -15,7 +15,7 @@ import {
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { alias } from "drizzle-orm/pg-core";
-import { partnerShortLink } from "../../lib/links";
+import { partnerShortLink, partnerViaLink } from "../../lib/links";
 import { API_PAYOUT_PROVIDERS, payeeMethodsFor } from "../../lib/payout-channels";
 import type {
   BillingMode,
@@ -725,9 +725,7 @@ export async function partnerAccountSummary(
     let referralUrl: string | null = null;
     let shortUrl: string | null = null;
     if (activeCode && linkable) {
-      const destination = new URL(program.destinationUrl);
-      destination.searchParams.set("via", activeCode);
-      referralUrl = destination.toString();
+      referralUrl = partnerViaLink(program.destinationUrl, activeCode);
       shortUrl = partnerShortLink({ template: shortLinkTemplate, trackingDomain }, activeCode);
     }
     const partnerBalances = await balances(db, partner.id);

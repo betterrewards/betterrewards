@@ -441,7 +441,7 @@ describe("partner and owner journeys", () => {
     await user("usr_welcome", "welcome@example.com");
     const partnerId = await partnerFor("welcome@example.com", "usr_welcome");
     await sendNotification(mail(), { type: "partner_approved", partnerId });
-    expect(sent.at(-1)?.text).toContain("https://www.saas.example.com/?via=welcome");
+    expect(sent.at(-1)?.text).toContain("https://www.saas.example.com?via=welcome");
   });
 
   it("lets a partner leave and come back, but not be reinstated by the owner", async () => {
