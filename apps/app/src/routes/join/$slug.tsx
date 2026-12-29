@@ -120,6 +120,7 @@ function JoinPage() {
   };
 
   const headline = formatHeadlineCommission(programSummary, locale);
+  const durationClause = durationText(program.durationKind, program.durationMonths);
   const commissionSentence =
     program.durationKind === "first_payment"
       ? program.rateType === "percent"
@@ -133,7 +134,7 @@ function JoinPage() {
             : t("earnFlat", {
                 amount: formatMoney(program.rateAmount ?? 0, program.rateCurrency ?? "usd", locale),
               })
-        } ${durationText(program.durationKind, program.durationMonths)}`;
+        }${durationClause.startsWith("（") ? "" : " "}${durationClause}`;
   const isStaffPreview = viewer?.role === "owner" || viewer?.role === "admin";
   const minimumsText = formatMinimums(payoutMinimums);
   const methodsText = formatPayoutMethods(payoutMethods);
@@ -203,8 +204,8 @@ function JoinPage() {
               })}
             </h1>
 
-            <div className="mt-5 flex flex-wrap items-baseline gap-3 rounded-xl border bg-background/70 px-4 py-3.5">
-              <span className="type-heading text-foreground">{headline}</span>
+            <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border bg-background/70 px-4 py-3.5">
+              <span className="type-heading leading-none text-foreground">{headline}</span>
               <div className="min-w-0">
                 <p className="text-sm font-semibold">
                   {durationShort(program.durationKind, program.durationMonths)}
