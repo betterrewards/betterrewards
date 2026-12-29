@@ -1,6 +1,6 @@
 import { formatMinorUnits, parseMajorUnits } from "@betterrewards/core";
 import type { BillingProvider } from "../lib/provider-ids";
-import { createFileRoute, redirect, useNavigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowRight,
@@ -64,6 +64,8 @@ import {
   readyBillingProviders,
 } from "~/lib/billing-providers";
 import { API_PAYOUT_PROVIDERS, payoutChannel } from "~/lib/payout-channels";
+import { ABOUT_MAX, TAGLINE_MAX } from "~/lib/product-page";
+import { richTextSummary } from "~/lib/rich-text";
 import { checkStripeFn, importCatalogFn } from "~/server/billing/providers/stripe/fns";
 import {
   createProgramFn,
@@ -211,6 +213,7 @@ function AdminOnboardingPage() {
   const ts = useTranslations("settings");
   const hosting = useHostingEnv();
   const tp = useTranslations("programs");
+  const tpp = useTranslations("productPage");
   const tst = useTranslations("stripe");
   const tsc = useTranslations("stripeConnect");
   const tpt = useTranslations("partners");
@@ -234,6 +237,7 @@ function AdminOnboardingPage() {
   const profileForm = useRef<HTMLFormElement>(null);
   // Offered, not decided for them: the owner sees the address partners will see.
   const [contactEmail, setContactEmail] = useState(data.settings?.contactEmail ?? data.ownerEmail);
+  const [tagline, setTagline] = useState(data.settings?.tagline ?? "");
   const [about, setAbout] = useState(data.settings?.about ?? "");
   const [partnerTerms, setPartnerTerms] = useState(data.settings?.partnerTerms ?? "");
   const [autoApprove, setAutoApprove] = useState(data.settings?.autoApprovePartners ?? false);
@@ -428,7 +432,7 @@ function AdminOnboardingPage() {
           </div>
         </div>
         <p className="mt-3 text-xs whitespace-pre-wrap text-muted-foreground">
-          {about.trim() || t("previewAboutFallback")}
+          {tagline.trim() || richTextSummary(about) || t("previewAboutFallback")}
         </p>
         <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-3 text-xs text-muted-foreground">
           <span className="rounded-sm border px-2 py-0.5">
@@ -503,6 +507,7 @@ function AdminOnboardingPage() {
     updateSettingsFn({
       data: {
         logoUrl: logoUrl.trim() || null,
+        tagline: tagline.trim() || null,
         about: about.trim() || null,
         contactEmail: contactEmail.trim() || null,
       },
@@ -1567,11 +1572,24 @@ const result = await applyCode(code, { userId });`}
                 httpsTitle={t("brand.httpsOnly")}
               />
             </Field>
+            <Field
+              label={tpp("tagline")}
+              hint={tpp("taglineHint", { max: TAGLINE_MAX })}
+              htmlFor="ob-tagline"
+            >
+              <Input
+                id="ob-tagline"
+                maxLength={TAGLINE_MAX}
+                placeholder={tpp("taglinePlaceholder")}
+                value={tagline}
+                onChange={(event) => setTagline(event.target.value)}
+              />
+            </Field>
             <Field label={ts("about")} hint={ts("aboutHint")} htmlFor="ob-about">
               <Textarea
                 id="ob-about"
-                rows={3}
-                maxLength={2000}
+                rows={4}
+                maxLength={ABOUT_MAX}
                 value={about}
                 onChange={(event) => setAbout(event.target.value)}
               />
@@ -1586,6 +1604,15 @@ const result = await applyCode(code, { userId });`}
                 onChange={(event) => setContactEmail(event.target.value)}
               />
             </Field>
+            <p className="text-xs text-muted-foreground">
+              {t.rich("launch.productPage", {
+                link: (chunks) => (
+                  <Link to="/admin/product-page" className="underline underline-offset-4">
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </p>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground">
                 {logoUrl.trim() && about.trim() ? null : t("launch.profileMissing")}

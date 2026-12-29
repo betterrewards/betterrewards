@@ -16,7 +16,7 @@ const head = (loaderData: Directory | undefined) =>
 describe("the public directory's head", () => {
   it("names the company when the directory loaded", async () => {
     const directory = {
-      company: { name: "Podwise", about: null, logoUrl: null },
+      company: { name: "Podwise", tagline: null, about: null, logoUrl: null },
       programs: [],
     } as unknown as Directory;
     const { meta } = await head(directory);

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "~/server/db/index";
-import { commissionEntries, referrals } from "~/server/db/schema/index";
+import { commissionEntries, referrals, settings } from "~/server/db/schema/index";
 import { type Env, parseEnv } from "~/server/env";
 import { withRequestCache } from "~/server/request-cache";
 import { adminHome, adminMenu } from "~/server/services/admin-home";
@@ -127,6 +127,13 @@ describe("the admin home page load", () => {
       .slice(0, 5);
     expect(home.topPartners).toEqual(expected);
     expect(home.topPartners).toHaveLength(5);
+  });
+
+  it("says what the product page still lacks", async () => {
+    const missing = async () => (await adminHome(db, env, NOW)).productPageMissing;
+    expect(await missing()).toEqual({ images: true, tagline: true });
+    await db.update(settings).set({ tagline: "Reports that write themselves" });
+    expect(await missing()).toEqual({ images: true, tagline: false });
   });
 
   it("splits revenue into the current and the previous period at their edges", async () => {

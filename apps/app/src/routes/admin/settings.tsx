@@ -16,7 +16,6 @@ import {
 import { TwoStepCard } from "~/components/two-step-card";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { Textarea } from "~/components/ui/textarea";
 import { addAdminFn, getSettingsFn, removeAdminFn, updateSettingsFn } from "~/server/fns/admin";
 
 export const Route = createFileRoute("/admin/settings")({
@@ -36,7 +35,6 @@ function SettingsPage() {
   const [adminEmail, setAdminEmail] = useState("");
   const [websiteUrl, setWebsiteUrl] = useState(data.settings?.websiteUrl ?? "");
   const [logoUrl, setLogoUrl] = useState(data.settings?.logoUrl ?? "");
-  const [about, setAbout] = useState(data.settings?.about ?? "");
   const [contactEmail, setContactEmail] = useState(data.settings?.contactEmail ?? "");
   const [displayCurrency, setDisplayCurrency] = useState(data.settings?.displayCurrency ?? "");
 
@@ -75,7 +73,6 @@ function SettingsPage() {
                       businessName,
                       websiteUrl: websiteUrl.trim() || null,
                       logoUrl: logoUrl.trim() || null,
-                      about: about.trim() || null,
                       contactEmail: contactEmail.trim() || null,
                       displayCurrency:
                         DISPLAY_CURRENCIES.find((code) => code === displayCurrency) ?? null,
@@ -123,16 +120,15 @@ function SettingsPage() {
                 disabled={!isOwner}
               />
             </Field>
-            <Field label={t("about")} hint={t("aboutHint")} htmlFor="settings-about">
-              <Textarea
-                id="settings-about"
-                rows={3}
-                maxLength={2000}
-                disabled={!isOwner}
-                value={about}
-                onChange={(e) => setAbout(e.target.value)}
-              />
-            </Field>
+            <p className="text-xs text-muted-foreground">
+              {t.rich("productPageNote", {
+                link: (chunks) => (
+                  <Link to="/admin/product-page" className="underline underline-offset-4">
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </p>
             <Field
               label={t("contactEmail")}
               hint={t("contactEmailHint")}

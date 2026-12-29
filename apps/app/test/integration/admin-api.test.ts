@@ -30,7 +30,9 @@ import {
 import { encryptChatWebhookUrl } from "~/server/services/webhooks";
 import { parseEnv } from "~/server/env";
 import { setPartnerStatus } from "~/server/services/partners";
+import { addProductImage, removeProductImage } from "~/server/services/product-images";
 import { createPartnerForTest, createProgramForTest, seedUser } from "../helpers/factories";
+import { pngOf } from "../helpers/images";
 import { createTestDatabase } from "../helpers/test-db";
 
 // The Admin API end to end below the router: token checks, scopes, the snake_case wire format
@@ -212,7 +214,10 @@ describe("the Admin API", () => {
       name: "Acme",
       website_url: "https://acme.example",
       logo_url: null,
+      tagline: null,
       about: null,
+      audiences: [],
+      images: [],
     });
     expect(instance.partner_agreement).toBeNull();
     expect(instance.last_admin_active_at).toBeNull();
@@ -226,6 +231,36 @@ describe("the Admin API", () => {
       rate: { type: "percent", bps: 2000 },
       join_url: expect.stringMatching(/^https:\/\/rewards\.example\.com\/join\//),
     });
+  });
+
+  it("gives the product page's texts and pictures", async () => {
+    const image = await addProductImage(db, {
+      mimeType: "image/png",
+      bytes: pngOf(1270, 760),
+      actorUserId: "usr_owner",
+    });
+    await db
+      .update(settings)
+      .set({ tagline: "Rockets for everyone", about: "## Fast", audiences: ["Pilots"] });
+    const { product } = await body(
+      await call("read:instance", endpoints.getInstance),
+      instanceSchema,
+    );
+    expect(product).toMatchObject({
+      tagline: "Rockets for everyone",
+      about: "## Fast",
+      audiences: ["Pilots"],
+      images: [
+        {
+          url: expect.stringContaining(`https://rewards.example.com/api/brand/images/${image}?v=`),
+          caption: null,
+          width: 1270,
+          height: 760,
+        },
+      ],
+    });
+    await removeProductImage(db, image, "usr_owner");
+    await db.update(settings).set({ tagline: null, about: null, audiences: [] });
   });
 
   it("takes applications once per source reference and shows them to the owner", async () => {

@@ -24,7 +24,21 @@ export const productSchema = z
     name: z.string(),
     website_url: z.string().nullable(),
     logo_url: z.string().nullable(),
+    /** One line under the name. */
+    tagline: z.string().nullable(),
+    /** Limited Markdown: `##` headings, `-` and `1.` lists, `**bold**` and `[words](https://…)`. */
     about: z.string().nullable(),
+    /** Who the product is for, as short labels. */
+    audiences: z.array(z.string()),
+    /** Pictures for the product's page, in order; the first is the cover. */
+    images: z.array(
+      z.object({
+        url: z.string(),
+        caption: z.string().nullable(),
+        width: z.number().int(),
+        height: z.number().int(),
+      }),
+    ),
   })
   .meta({ id: "Product" });
 

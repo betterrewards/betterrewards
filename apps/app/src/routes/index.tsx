@@ -16,6 +16,7 @@ import {
   usePublicFormatters,
 } from "~/components/public-program";
 import { Button } from "~/components/ui/button";
+import { richTextSummary } from "~/lib/rich-text";
 import { getPublicDirectoryFn } from "~/server/fns/portal";
 import { getViewer } from "~/server/fns/session";
 
@@ -36,8 +37,9 @@ export const Route = createFileRoute("/")({
     if (!loaderData) return {};
     const { company } = loaderData;
     const title = company.name ? `${company.name} · Partner programs` : "Partner programs";
-    const description = company.about
-      ? company.about.slice(0, 200)
+    const about = company.tagline || richTextSummary(company.about);
+    const description = about
+      ? about
       : company.name
         ? `Join the ${company.name} partner program and earn commission on every referral.`
         : "Join our partner programs and earn commission on every referral.";
@@ -143,7 +145,7 @@ function LandingPage() {
                 {company.name ? t("title", { name: company.name }) : t("titleNoName")}
               </h1>
               <p className="mt-4 max-w-2xl text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                {company.about || t("subtitle")}
+                {richTextSummary(company.about, 400) || company.tagline || t("subtitle")}
               </p>
             </div>
 

@@ -54,6 +54,7 @@ import { liveDiscountProgramIds, shownDiscountBps } from "../services/discount-l
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
 import { isProgramDiscoverable } from "../services/program-lifecycle";
 import { listOfferedMaterials } from "../services/materials";
+import { listProductImages } from "../services/product-images";
 import { effectiveProgramColumns, effectiveTerms } from "../services/terms";
 
 // Partner portal and the public join page.
@@ -388,13 +389,15 @@ export const getJoinPage = createServerFn({ method: "GET" })
     }
     const user = await currentUser();
     const existing = user ? await partnerForUserInProgram(ctx.db, user.id, program.id) : null;
-    const [[config], agreement, capabilities, priceContext, liveDiscounts] = await Promise.all([
-      ctx.db.select().from(settings),
-      partnerAgreement(ctx.db),
-      readPublicInstanceCapabilities(ctx.db, ctx.env),
-      readPublicPriceContext(ctx.db),
-      liveDiscountProgramIds(ctx.db, [program]),
-    ]);
+    const [[config], agreement, capabilities, priceContext, liveDiscounts, images] =
+      await Promise.all([
+        ctx.db.select().from(settings),
+        partnerAgreement(ctx.db),
+        readPublicInstanceCapabilities(ctx.db, ctx.env),
+        readPublicPriceContext(ctx.db),
+        liveDiscountProgramIds(ctx.db, [program]),
+        listProductImages(ctx.db, ctx.env.APP_URL),
+      ]);
     const defaultEstimatePrice = pickDefaultEstimatePrice(
       priceContext.prices,
       priceContext.eligibleByProgram.get(program.id) ?? [],
@@ -414,10 +417,13 @@ export const getJoinPage = createServerFn({ method: "GET" })
       rejectionReason: existing?.partner.statusReason ?? null,
       company: {
         name: config?.businessName ?? "",
+        tagline: config?.tagline ?? null,
         about: config?.about ?? null,
+        audiences: config?.audiences ?? [],
         websiteUrl: config?.websiteUrl ?? null,
         logoUrl: config?.logoUrl ?? null,
       },
+      images,
       payoutMinimums: config?.payoutMinimums ?? {},
       payoutDay: config?.payoutDay ?? null,
       autoApprove: capabilities.autoApprove,
@@ -517,6 +523,7 @@ export const getPublicDirectoryFn = createServerFn({ method: "GET" }).handler(as
   return {
     company: {
       name: config?.businessName ?? "",
+      tagline: config?.tagline ?? null,
       about: config?.about ?? null,
       websiteUrl: config?.websiteUrl ?? null,
       logoUrl: config?.logoUrl ?? null,

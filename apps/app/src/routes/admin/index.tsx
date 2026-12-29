@@ -5,7 +5,7 @@ import {
   primaryBillingProvider,
   readyBillingProviders,
 } from "~/lib/billing-providers";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, Check, Circle, ExternalLink, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
 import { SetupChecklist } from "~/components/checklist";
@@ -44,6 +44,8 @@ export const Route = createFileRoute("/admin/")({
   component: Overview,
 });
 
+const adminRoute = getRouteApi("/admin");
+
 function initials(name: string): string {
   return name
     .split(/\s+/)
@@ -57,6 +59,7 @@ function Overview() {
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const data = Route.useLoaderData();
+  const { viewer } = adminRoute.useLoaderData();
   const { run, pending } = useAction();
 
   // Totals are in the report currency; amounts it cannot convert follow them.
@@ -131,6 +134,7 @@ function Overview() {
           <SetupChecklist steps={data.checklist} scope="admin" />
         </>
       )}
+      {viewer.role === "owner" ? <ProductPageReminder missing={data.productPageMissing} /> : null}
       {data.jobsHealth && (data.jobsHealth.backlogged > 0 || data.jobsHealth.failed > 0) ? (
         <div
           role="alert"
@@ -458,6 +462,31 @@ function ApplicationEvidence({
         </li>
       ) : null}
     </ul>
+  );
+}
+
+/** Until the product page has a picture and a tagline: without them it gives partners little to go by. */
+function ProductPageReminder({ missing }: { missing: { images: boolean; tagline: boolean } }) {
+  const t = useTranslations("overview");
+  if (!missing.images && !missing.tagline) return null;
+  return (
+    <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4 text-card-foreground">
+      <div className="min-w-0">
+        <h2 className="text-sm font-semibold">
+          {t(
+            missing.images && missing.tagline
+              ? "productPageBoth"
+              : missing.images
+                ? "productPageImages"
+                : "productPageTagline",
+          )}
+        </h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("productPageHint")}</p>
+      </div>
+      <Button asChild size="sm" variant="outline">
+        <Link to="/admin/product-page">{t("productPageCta")}</Link>
+      </Button>
+    </section>
   );
 }
 

@@ -39,7 +39,14 @@ export const settings = pgTable(
     /** Where partners reach the business: the reply-to of the emails they get. */
     contactEmail: text("contact_email"),
     logoUrl: text("logo_url"),
+    /** One line under the name, and the description below it: limited Markdown (lib/rich-text). */
+    tagline: text("tagline"),
     about: text("about"),
+    /** Who the product is for, as short labels. */
+    audiences: text("audiences")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     /** Partner agreement. When set, applicants must accept it. */
     partnerTerms: text("partner_terms"),
     /** Day of the month (1 to 28) a payout batch is prepared; null = whenever the owner runs one. */
@@ -155,6 +162,50 @@ export const brandLogos = pgTable(
     primaryKey({ columns: [table.tenantId, table.id] }),
     check("brand_logos_singleton", sql`${table.id} = 1`),
     check("brand_logos_size_positive", sql`${table.sizeBytes} > 0`),
+  ],
+);
+
+/**
+ * Pictures of the product for its public page, in the owner's order; the first is the cover. The
+ * bytes live in `product_image_files`, as the logo's do apart from `settings`.
+ */
+export const productImages = pgTable(
+  "product_images",
+  {
+    tenantId: tenantId(),
+    id: text("id").primaryKey(),
+    position: integer("position").notNull(),
+    caption: text("caption"),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    hash: text("hash").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    tenantPolicy(table),
+    unique("product_images_tenant_id_unique").on(table.tenantId, table.id),
+    check(
+      "product_images_positive",
+      sql`${table.sizeBytes} > 0 and ${table.width} > 0 and ${table.height} > 0`,
+    ),
+  ],
+);
+
+export const productImageFiles = pgTable(
+  "product_image_files",
+  {
+    tenantId: tenantId(),
+    imageId: text("image_id").primaryKey(),
+    data: bytea("data").notNull(),
+  },
+  (table) => [
+    ...tenantScoped("product_image_files", table),
+    tenantReference("product_image_files_image_fk", table, table.imageId, productImages).onDelete(
+      "cascade",
+    ),
   ],
 );
 

@@ -1560,7 +1560,9 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
             "must be http(s)",
           )
           .nullable(),
+        tagline: productProfileSchema.shape.tagline,
         about: productProfileSchema.shape.about,
+        audiences: productProfileSchema.shape.audiences,
         contactEmail: z.email().max(254).nullable(),
         partnerTerms: z.string().trim().max(20_000).nullable(),
         autoApprovePartners: z.boolean(),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ABOUT_MAX, AUDIENCE_MAX, AUDIENCES_MAX, TAGLINE_MAX } from "./product-page";
 
 // The ids of the billing providers and payout channels an instance can connect, and the
 // platforms a billing provider covers. Client-safe: the setup pages, the Admin API and the
@@ -36,6 +37,11 @@ export const productProfileSchema = z.object({
     .refine((url) => url.startsWith("https://"), "must be https")
     .nullable(),
   logoUrl: z.string().max(2048).nullable(),
-  about: z.string().trim().max(2000).nullable(),
+  /** One line under the name. */
+  tagline: z.string().trim().max(TAGLINE_MAX).nullable(),
+  /** Limited Markdown (lib/rich-text). */
+  about: z.string().trim().max(ABOUT_MAX).nullable(),
+  /** Who it is for, as short labels. */
+  audiences: z.array(z.string().trim().min(1).max(AUDIENCE_MAX)).max(AUDIENCES_MAX),
 });
 export type ProductProfile = z.infer<typeof productProfileSchema>;

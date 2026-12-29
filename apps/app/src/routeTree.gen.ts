@@ -32,6 +32,7 @@ import { Route as AdminMaterialsRouteImport } from './routes/admin/materials'
 import { Route as AdminPaddleRouteImport } from './routes/admin/paddle'
 import { Route as AdminPayoutsRouteImport } from './routes/admin/payouts'
 import { Route as AdminPolarRouteImport } from './routes/admin/polar'
+import { Route as AdminProductPageRouteImport } from './routes/admin/product-page'
 import { Route as AdminProgramsRouteImport } from './routes/admin/programs'
 import { Route as AdminRevenuecatRouteImport } from './routes/admin/revenuecat'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
@@ -54,6 +55,7 @@ import { Route as AdminPartnersImportRouteImport } from './routes/admin/partners
 import { Route as AdminPartnersRiskRouteImport } from './routes/admin/partners/risk'
 import { Route as AdminPartnersRulesRouteImport } from './routes/admin/partners/rules'
 import { Route as ApiAdminLogoRouteImport } from './routes/api/admin/logo'
+import { Route as ApiAdminProductImagesRouteImport } from './routes/api/admin/product-images'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiBrandLogoRouteImport } from './routes/api/brand/logo'
 import { Route as ApiCronTickRouteImport } from './routes/api/cron/tick'
@@ -72,6 +74,7 @@ import { Route as ApiV1OpenapiDotjsonRouteImport } from './routes/api/v1/openapi
 import { Route as ApiV1ProgramsRouteImport } from './routes/api/v1/programs'
 import { Route as ApiAdminCommissionsCsvRouteImport } from './routes/api/admin/commissions/csv'
 import { Route as ApiAdminConversionsCsvRouteImport } from './routes/api/admin/conversions/csv'
+import { Route as ApiBrandImagesIdRouteImport } from './routes/api/brand/images/$id'
 import { Route as ApiPayoutsPayoutIdStatementRouteImport } from './routes/api/payouts/$payoutId/statement'
 import { Route as ApiV1PartnersIndexRouteImport } from './routes/api/v1/partners/index'
 import { Route as ApiV1ReportsDailyRouteImport } from './routes/api/v1/reports/daily'
@@ -207,6 +210,11 @@ const AdminPolarRoute = AdminPolarRouteImport.update({
   path: '/polar',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminProductPageRoute = AdminProductPageRouteImport.update({
+  id: '/product-page',
+  path: '/product-page',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminProgramsRoute = AdminProgramsRouteImport.update({
   id: '/programs',
   path: '/programs',
@@ -317,6 +325,11 @@ const ApiAdminLogoRoute = ApiAdminLogoRouteImport.update({
   path: '/api/admin/logo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminProductImagesRoute = ApiAdminProductImagesRouteImport.update({
+  id: '/api/admin/product-images',
+  path: '/api/admin/product-images',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -405,6 +418,11 @@ const ApiAdminCommissionsCsvRoute = ApiAdminCommissionsCsvRouteImport.update({
 const ApiAdminConversionsCsvRoute = ApiAdminConversionsCsvRouteImport.update({
   id: '/api/admin/conversions/csv',
   path: '/api/admin/conversions/csv',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiBrandImagesIdRoute = ApiBrandImagesIdRouteImport.update({
+  id: '/api/brand/images/$id',
+  path: '/api/brand/images/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPayoutsPayoutIdStatementRoute =
@@ -543,6 +561,7 @@ export interface FileRoutesByFullPath {
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/polar': typeof AdminPolarRoute
+  '/admin/product-page': typeof AdminProductPageRoute
   '/admin/programs': typeof AdminProgramsRoute
   '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -565,6 +584,7 @@ export interface FileRoutesByFullPath {
   '/admin/partners/risk': typeof AdminPartnersRiskRoute
   '/admin/partners/rules': typeof AdminPartnersRulesRoute
   '/api/admin/logo': typeof ApiAdminLogoRoute
+  '/api/admin/product-images': typeof ApiAdminProductImagesRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
@@ -584,6 +604,7 @@ export interface FileRoutesByFullPath {
   '/api/materials/': typeof ApiMaterialsIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
+  '/api/brand/images/$id': typeof ApiBrandImagesIdRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
   '/api/v1/reports/daily': typeof ApiV1ReportsDailyRoute
   '/api/v1/webhook-endpoints/$endpointId': typeof ApiV1WebhookEndpointsEndpointIdRoute
@@ -625,6 +646,7 @@ export interface FileRoutesByTo {
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/polar': typeof AdminPolarRoute
+  '/admin/product-page': typeof AdminProductPageRoute
   '/admin/programs': typeof AdminProgramsRoute
   '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -647,6 +669,7 @@ export interface FileRoutesByTo {
   '/admin/partners/risk': typeof AdminPartnersRiskRoute
   '/admin/partners/rules': typeof AdminPartnersRulesRoute
   '/api/admin/logo': typeof ApiAdminLogoRoute
+  '/api/admin/product-images': typeof ApiAdminProductImagesRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
@@ -666,6 +689,7 @@ export interface FileRoutesByTo {
   '/api/materials': typeof ApiMaterialsIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
+  '/api/brand/images/$id': typeof ApiBrandImagesIdRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
   '/api/v1/reports/daily': typeof ApiV1ReportsDailyRoute
   '/api/v1/webhook-endpoints/$endpointId': typeof ApiV1WebhookEndpointsEndpointIdRoute
@@ -710,6 +734,7 @@ export interface FileRoutesById {
   '/admin/paddle': typeof AdminPaddleRoute
   '/admin/payouts': typeof AdminPayoutsRoute
   '/admin/polar': typeof AdminPolarRoute
+  '/admin/product-page': typeof AdminProductPageRoute
   '/admin/programs': typeof AdminProgramsRoute
   '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -732,6 +757,7 @@ export interface FileRoutesById {
   '/admin/partners/risk': typeof AdminPartnersRiskRoute
   '/admin/partners/rules': typeof AdminPartnersRulesRoute
   '/api/admin/logo': typeof ApiAdminLogoRoute
+  '/api/admin/product-images': typeof ApiAdminProductImagesRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/brand/logo': typeof ApiBrandLogoRoute
   '/api/cron/tick': typeof ApiCronTickRoute
@@ -751,6 +777,7 @@ export interface FileRoutesById {
   '/api/materials/': typeof ApiMaterialsIndexRoute
   '/api/admin/commissions/csv': typeof ApiAdminCommissionsCsvRoute
   '/api/admin/conversions/csv': typeof ApiAdminConversionsCsvRoute
+  '/api/brand/images/$id': typeof ApiBrandImagesIdRoute
   '/api/payouts/$payoutId/statement': typeof ApiPayoutsPayoutIdStatementRoute
   '/api/v1/reports/daily': typeof ApiV1ReportsDailyRoute
   '/api/v1/webhook-endpoints/$endpointId': typeof ApiV1WebhookEndpointsEndpointIdRoute
@@ -796,6 +823,7 @@ export interface FileRouteTypes {
     | '/admin/paddle'
     | '/admin/payouts'
     | '/admin/polar'
+    | '/admin/product-page'
     | '/admin/programs'
     | '/admin/revenuecat'
     | '/admin/settings'
@@ -818,6 +846,7 @@ export interface FileRouteTypes {
     | '/admin/partners/risk'
     | '/admin/partners/rules'
     | '/api/admin/logo'
+    | '/api/admin/product-images'
     | '/api/auth/$'
     | '/api/brand/logo'
     | '/api/cron/tick'
@@ -837,6 +866,7 @@ export interface FileRouteTypes {
     | '/api/materials/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
+    | '/api/brand/images/$id'
     | '/api/payouts/$payoutId/statement'
     | '/api/v1/reports/daily'
     | '/api/v1/webhook-endpoints/$endpointId'
@@ -878,6 +908,7 @@ export interface FileRouteTypes {
     | '/admin/paddle'
     | '/admin/payouts'
     | '/admin/polar'
+    | '/admin/product-page'
     | '/admin/programs'
     | '/admin/revenuecat'
     | '/admin/settings'
@@ -900,6 +931,7 @@ export interface FileRouteTypes {
     | '/admin/partners/risk'
     | '/admin/partners/rules'
     | '/api/admin/logo'
+    | '/api/admin/product-images'
     | '/api/auth/$'
     | '/api/brand/logo'
     | '/api/cron/tick'
@@ -919,6 +951,7 @@ export interface FileRouteTypes {
     | '/api/materials'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
+    | '/api/brand/images/$id'
     | '/api/payouts/$payoutId/statement'
     | '/api/v1/reports/daily'
     | '/api/v1/webhook-endpoints/$endpointId'
@@ -962,6 +995,7 @@ export interface FileRouteTypes {
     | '/admin/paddle'
     | '/admin/payouts'
     | '/admin/polar'
+    | '/admin/product-page'
     | '/admin/programs'
     | '/admin/revenuecat'
     | '/admin/settings'
@@ -984,6 +1018,7 @@ export interface FileRouteTypes {
     | '/admin/partners/risk'
     | '/admin/partners/rules'
     | '/api/admin/logo'
+    | '/api/admin/product-images'
     | '/api/auth/$'
     | '/api/brand/logo'
     | '/api/cron/tick'
@@ -1003,6 +1038,7 @@ export interface FileRouteTypes {
     | '/api/materials/'
     | '/api/admin/commissions/csv'
     | '/api/admin/conversions/csv'
+    | '/api/brand/images/$id'
     | '/api/payouts/$payoutId/statement'
     | '/api/v1/reports/daily'
     | '/api/v1/webhook-endpoints/$endpointId'
@@ -1037,6 +1073,7 @@ export interface RootRouteChildren {
   JoinSlugRoute: typeof JoinSlugRoute
   PortalOnboardingRoute: typeof PortalOnboardingRoute
   ApiAdminLogoRoute: typeof ApiAdminLogoRoute
+  ApiAdminProductImagesRoute: typeof ApiAdminProductImagesRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiBrandLogoRoute: typeof ApiBrandLogoRoute
   ApiCronTickRoute: typeof ApiCronTickRoute
@@ -1055,6 +1092,7 @@ export interface RootRouteChildren {
   ApiMaterialsIndexRoute: typeof ApiMaterialsIndexRoute
   ApiAdminCommissionsCsvRoute: typeof ApiAdminCommissionsCsvRoute
   ApiAdminConversionsCsvRoute: typeof ApiAdminConversionsCsvRoute
+  ApiBrandImagesIdRoute: typeof ApiBrandImagesIdRoute
   ApiPayoutsPayoutIdStatementRoute: typeof ApiPayoutsPayoutIdStatementRoute
   ApiV1ReportsDailyRoute: typeof ApiV1ReportsDailyRoute
   ApiV1WebhookEndpointsEndpointIdRoute: typeof ApiV1WebhookEndpointsEndpointIdRoute
@@ -1239,6 +1277,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPolarRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/product-page': {
+      id: '/admin/product-page'
+      path: '/product-page'
+      fullPath: '/admin/product-page'
+      preLoaderRoute: typeof AdminProductPageRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/programs': {
       id: '/admin/programs'
       path: '/programs'
@@ -1393,6 +1438,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminLogoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/product-images': {
+      id: '/api/admin/product-images'
+      path: '/api/admin/product-images'
+      fullPath: '/api/admin/product-images'
+      preLoaderRoute: typeof ApiAdminProductImagesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -1517,6 +1569,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/conversions/csv'
       fullPath: '/api/admin/conversions/csv'
       preLoaderRoute: typeof ApiAdminConversionsCsvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/brand/images/$id': {
+      id: '/api/brand/images/$id'
+      path: '/api/brand/images/$id'
+      fullPath: '/api/brand/images/$id'
+      preLoaderRoute: typeof ApiBrandImagesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/payouts/$payoutId/statement': {
@@ -1671,6 +1730,7 @@ interface AdminRouteRouteChildren {
   AdminPaddleRoute: typeof AdminPaddleRoute
   AdminPayoutsRoute: typeof AdminPayoutsRoute
   AdminPolarRoute: typeof AdminPolarRoute
+  AdminProductPageRoute: typeof AdminProductPageRoute
   AdminProgramsRoute: typeof AdminProgramsRoute
   AdminRevenuecatRoute: typeof AdminRevenuecatRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
@@ -1701,6 +1761,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminPaddleRoute: AdminPaddleRoute,
   AdminPayoutsRoute: AdminPayoutsRoute,
   AdminPolarRoute: AdminPolarRoute,
+  AdminProductPageRoute: AdminProductPageRoute,
   AdminProgramsRoute: AdminProgramsRoute,
   AdminRevenuecatRoute: AdminRevenuecatRoute,
   AdminSettingsRoute: AdminSettingsRoute,
@@ -1754,6 +1815,7 @@ const rootRouteChildren: RootRouteChildren = {
   JoinSlugRoute: JoinSlugRoute,
   PortalOnboardingRoute: PortalOnboardingRoute,
   ApiAdminLogoRoute: ApiAdminLogoRoute,
+  ApiAdminProductImagesRoute: ApiAdminProductImagesRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiBrandLogoRoute: ApiBrandLogoRoute,
   ApiCronTickRoute: ApiCronTickRoute,
@@ -1772,6 +1834,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMaterialsIndexRoute: ApiMaterialsIndexRoute,
   ApiAdminCommissionsCsvRoute: ApiAdminCommissionsCsvRoute,
   ApiAdminConversionsCsvRoute: ApiAdminConversionsCsvRoute,
+  ApiBrandImagesIdRoute: ApiBrandImagesIdRoute,
   ApiPayoutsPayoutIdStatementRoute: ApiPayoutsPayoutIdStatementRoute,
   ApiV1ReportsDailyRoute: ApiV1ReportsDailyRoute,
   ApiV1WebhookEndpointsEndpointIdRoute: ApiV1WebhookEndpointsEndpointIdRoute,

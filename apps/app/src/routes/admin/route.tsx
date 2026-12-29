@@ -6,6 +6,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import {
+  AppWindow,
   Banknote,
   BarChart3,
   LayoutDashboard,
@@ -122,6 +123,7 @@ function AdminLayout() {
           label: t("groups.manage"),
           items: [
             { to: "/admin", label: t("overview"), icon: LayoutDashboard, exact: true },
+            { to: "/admin/product-page", label: t("productPage"), icon: AppWindow },
             {
               to: "/admin/programs",
               label: t("programs"),
