@@ -43,13 +43,33 @@ describe("pickDefaultEstimatePrice", () => {
     });
   });
 
+  it("picks the upper median for even-sized catalogs and the middle tier for odd ones", () => {
+    const twoTiers: PriceCandidate[] = [
+      makePrice({ productId: "prod_std", unitAmount: 990, recurringInterval: "month" }),
+      makePrice({ productId: "prod_pro", unitAmount: 1_990, recurringInterval: "month" }),
+    ];
+    expect(pickDefaultEstimatePrice(twoTiers)).toEqual({
+      amountMajor: 20,
+      currency: "usd",
+    });
+
+    const threeTiers: PriceCandidate[] = [
+      ...twoTiers,
+      makePrice({ productId: "prod_ent", unitAmount: 29_900, recurringInterval: "month" }),
+    ];
+    expect(pickDefaultEstimatePrice(threeTiers)).toEqual({
+      amountMajor: 20,
+      currency: "usd",
+    });
+  });
+
   it("handles non-USD currencies and zero-decimal currencies cleanly", () => {
     const prices: PriceCandidate[] = [
       makePrice({ currency: "jpy", unitAmount: 3_000, recurringInterval: "month" }),
       makePrice({ currency: "jpy", unitAmount: 5_000, recurringInterval: "month" }),
     ];
     expect(pickDefaultEstimatePrice(prices)).toEqual({
-      amountMajor: 3000,
+      amountMajor: 5000,
       currency: "jpy",
     });
   });
