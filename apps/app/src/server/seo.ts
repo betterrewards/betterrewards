@@ -11,12 +11,13 @@ export type SitemapProgramEntry = {
   updatedAt?: Date | null;
 };
 
-/** Public crawler policy: allow the directory and join pages; keep signed-in and API routes out. */
+/** Public crawler policy: allow public pages and brand assets; keep signed-in and other API routes out. */
 export function buildRobotsTxt(appUrl: string): string {
   const sitemapUrl = new URL("/sitemap.xml", appUrl).toString();
   return [
     "User-agent: *",
     "Allow: /",
+    "Allow: /api/brand/",
     "Disallow: /admin",
     "Disallow: /portal",
     "Disallow: /api/",
