@@ -184,7 +184,7 @@ export function InstallGuide({
   // Follows the suggestion until the owner picks a tab here.
   const [pickedProvider, setCheckoutProvider] = useState<CheckoutProvider | null>(null);
   const checkoutProvider = pickedProvider ?? suggested ?? checkoutProviders[0] ?? "stripe";
-  const [checkoutPath, setCheckoutPath] = useState<"noCode" | "code">("noCode");
+  const [checkoutPath, setCheckoutPath] = useState<"code" | "noCode">("code");
   const [snippetSince, setSnippetSince] = useState<number | null>(null);
   const [paymentSince, setPaymentSince] = useState<number | null>(null);
 
@@ -289,7 +289,7 @@ export function InstallGuide({
             </div>
           ) : null}
           <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("step2")}>
-            {(["noCode", "code"] as const).map((key) => (
+            {(["code", "noCode"] as const).map((key) => (
               <Button
                 key={key}
                 type="button"

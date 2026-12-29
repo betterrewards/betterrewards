@@ -45,6 +45,7 @@ function PortalLayout() {
     <AppShell
       email={viewer.email}
       name={viewer.name}
+      image={viewer.image}
       role={t("roles.partner")}
       account={{
         detail: t("roles.partnerAccount"),

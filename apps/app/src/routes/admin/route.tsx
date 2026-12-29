@@ -98,6 +98,7 @@ function AdminLayout() {
       paletteSearcher={paletteSearcher}
       email={viewer.email}
       name={viewer.name}
+      image={viewer.image}
       role={viewer.role === "owner" ? t("roles.owner") : t("roles.admin")}
       account={{
         detail: viewer.role === "owner" ? t("roles.ownerAccount") : t("roles.adminAccount"),

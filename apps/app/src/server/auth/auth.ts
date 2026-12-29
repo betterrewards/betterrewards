@@ -22,6 +22,7 @@ import type { Mailer } from "../email/mailer";
 import { magicLinkEmail } from "../email/templates";
 import type { Env } from "../env";
 import { consumeRateLimit, RATE_LIMITS } from "../rate-limit";
+import { copyProviderProfile } from "./provider-profile";
 import { getBranding } from "../services/branding";
 import { claimOwnerFromEnv } from "../services/owner";
 
@@ -129,6 +130,10 @@ export function createAuth(input: { db: Database; env: Env; mailer: Mailer }) {
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     },
     databaseHooks: {
+      account: {
+        create: { after: (account) => copyProviderProfile(db, account) },
+        update: { after: (account) => copyProviderProfile(db, account) },
+      },
       session: {
         create: {
           // One-click deploys: OWNER_EMAIL's first sign-in makes them the owner (if none yet).
@@ -255,7 +260,14 @@ function requestLocale(): "en" | "zh" {
 
 export type Role = "owner" | "admin" | "partner";
 
-export type SessionUser = { id: string; email: string; name: string; role: Role };
+export type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  /** Their photo at the provider they sign in with. */
+  image: string | null;
+  role: Role;
+};
 
 export async function findUserRole(db: Database, userId: string): Promise<Role | null> {
   const [row] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId));

@@ -175,6 +175,40 @@ describe("OIDC sign-in", () => {
     expect(await db.$count(users, eq(users.email, "robin@example.com"))).toBe(1);
   });
 
+  it("copies the provider's photo, and its name to an account without one", async () => {
+    await seedUser(db, {
+      id: "usr_plain",
+      email: "plain@example.com",
+      name: "",
+      role: "partner",
+      emailVerified: true,
+    });
+    const as = { sub: "sub-plain", email: "plain@example.com", email_verified: true };
+    const profile = async () => {
+      const [user] = await db.select().from(users).where(eq(users.id, "usr_plain"));
+      return { name: user?.name, image: user?.image };
+    };
+    // Linking to an account that exists copies nothing in better-auth itself.
+    await signIn({ ...as, name: "Pat Plain", picture: "https://photos.example.com/1.jpg" });
+    expect(await profile()).toEqual({
+      name: "Pat Plain",
+      image: "https://photos.example.com/1.jpg",
+    });
+    // A new photo follows; the name may be the person's own by now, and stays.
+    await signIn({ ...as, name: "Somebody", picture: "https://photos.example.com/2.jpg" });
+    expect(await profile()).toEqual({
+      name: "Pat Plain",
+      image: "https://photos.example.com/2.jpg",
+    });
+    // Nothing usable changes nothing, and does not get in the way of signing in.
+    const odd = await signIn({ ...as, name: "", picture: "javascript:alert(1)" });
+    expect(odd.session).toBe(true);
+    expect(await profile()).toEqual({
+      name: "Pat Plain",
+      image: "https://photos.example.com/2.jpg",
+    });
+  });
+
   it("links an existing partner only by an email both sides verified", async () => {
     // The instance never verified this address: someone else may have created the account.
     const unproven = await signIn({
