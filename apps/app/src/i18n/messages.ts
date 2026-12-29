@@ -2000,6 +2000,10 @@ export const en = {
   },
   linkSettings: {
     title: "Referral links",
+    webTitle: "Web link rules",
+    overriddenBy: "Overridden by {domain} — partners get https://{domain}/alice instead.",
+    activeAsShort:
+      "Active — partners use this short link unless a verified short-link domain is set.",
     paramsTitle: "Parameters for old links",
     paramsHint:
       "New links always use ?via=. If partners already shared links with another parameter (for example ?ref=alice from your previous system), add it here so those links keep working.",
@@ -2058,6 +2062,9 @@ export const en = {
     unverified: "Not verified yet",
     installed: "Installed",
     notInstalled: "Not installed",
+    needsSetup: "Needs setup",
+    notSetUp: "Not set up",
+    active: "Active",
     connect: "Connect",
     open: "Open",
     setUp: "Set up",
@@ -2074,11 +2081,29 @@ export const en = {
       google_play: "Android purchases reported by Google directly, without RevenueCat.",
     },
     install: "The snippet, short links and app links that record each click.",
+    webTrackingTitle: "Web tracking",
+    webTracking: "The script, checkout attribution, and link rules on your site.",
+    mobileTrackingTitle: "Mobile app links",
+    mobileTracking: "Universal Links, App Links, and store pages for iOS and Android.",
+    shortLinksTitle: "Short links",
+    shortLinks: "Branded partner links on your own domain or path.",
+    shortLinksActive: "Partner links on {domain}.",
   },
   install: {
     title: "Tracking & links",
-    subtitle:
-      "Four steps so that clicks and payments reach the right partner, then how partner links look.",
+    subtitle: "Set up web tracking, mobile app links, and the short links partners share.",
+    activeLinkLabel: "Active partner link",
+    activeLinkSource: {
+      domain: "Short-link domain",
+      custom: "Custom short link",
+      default: "Default ?via= link",
+    },
+    tabsLabel: "Tracking sections",
+    tabs: {
+      web: "Web",
+      mobile: "Mobile",
+      links: "Short links",
+    },
     step1: "1. Add the snippet to your site",
     step1Hint:
       "On every page visitors can land on. It is about 3 KB and does nothing without a partner link.",
@@ -2181,7 +2206,12 @@ export const en = {
     title: "Mobile app links",
     intro:
       "Set up your iOS and Android app so partner short links ({example}) work on phones. They open the app when it is installed. Otherwise phones get a page with your app, the partner's offer and code, and the store button: iPhones copy the code on the way to the App Store, and Android phones carry the referral through Google Play.",
-    noDomain: "Phone links run on the short-link domain. Add one above first.",
+    noDomain: "Phone links run on your short-link domain. Add one under Short links first.",
+    openShortLinks: "Set up short-link domain",
+    domainLive: "Running on {domain} (verified).",
+    domainPending:
+      "{domain} is saved but not verified yet — finish DNS verification so phone links go live.",
+    manageShortLinks: "Manage short-link domain",
     ios: "iOS",
     teamId: "Team ID",
     teamIdHint: "Apple Developer → Membership details. 10 letters and digits.",
@@ -2214,7 +2244,7 @@ export const en = {
     needs: "Needs: {fields}",
     filesTitle: "Files served on {domain}",
     filesHint:
-      "iOS and Android download these when the app is installed, so a fix only reaches phones that install or update the app afterwards.",
+      "Served automatically by BetterRewards once you save your iOS or Android details above. iOS and Android download these when the app is installed, so a fix only reaches phones that install or update the app afterwards.",
     open: "Open",
     appTitle: "In your app",
     expoHint:
@@ -4723,6 +4753,9 @@ export const zh: DeepStrings<Messages> = {
   },
   linkSettings: {
     title: "推广链接",
+    webTitle: "网页链接规则",
+    overriddenBy: "当前已被 {domain} 覆盖——推广者会拿到 https://{domain}/alice。",
+    activeAsShort: "生效中——未启用短链域名时，推广者会使用这条短链。",
     paramsTitle: "兼容旧链接的参数",
     paramsHint:
       "新生成的链接一律用 ?via=。如果推广者已经用别的参数分享过链接（比如原系统的 ?ref=alice），把参数名加在这里，旧链接就能继续追踪。",
@@ -4777,6 +4810,9 @@ export const zh: DeepStrings<Messages> = {
     unverified: "尚未验证",
     installed: "已安装",
     notInstalled: "未安装",
+    needsSetup: "待配置",
+    notSetUp: "未配置",
+    active: "已生效",
     connect: "连接",
     open: "打开",
     setUp: "去设置",
@@ -4791,10 +4827,29 @@ export const zh: DeepStrings<Messages> = {
       google_play: "由 Google 直接上报的 Android 购买，不经过 RevenueCat。",
     },
     install: "记录每次点击的代码片段、短链接和 App 链接。",
+    webTrackingTitle: "网页追踪",
+    webTracking: "你网站上的追踪脚本、结账归因和链接规则。",
+    mobileTrackingTitle: "移动端 App 链接",
+    mobileTracking: "面向 iOS 和 Android 的 Universal Links、App Links 和商店落地页。",
+    shortLinksTitle: "短链接",
+    shortLinks: "使用你自己的域名或路径生成推广短链。",
+    shortLinksActive: "推广短链使用 {domain}。",
   },
   install: {
     title: "追踪与链接",
-    subtitle: "四步，让点击和付款准确归到对应的推广者；下面再设置推广链接的样式。",
+    subtitle: "配置网页追踪、移动端 App 链接，以及推广者分享的短链样式。",
+    activeLinkLabel: "当前推广者链接",
+    activeLinkSource: {
+      domain: "短链域名生效中",
+      custom: "自定义短链生效中",
+      default: "默认 ?via= 链接",
+    },
+    tabsLabel: "追踪设置分区",
+    tabs: {
+      web: "网页",
+      mobile: "移动端",
+      links: "短链接",
+    },
     step1: "1. 把代码片段加到你的网站",
     step1Hint: "放在访客可能落地的每个页面。只有约 3 KB，没有推广链接时不做任何事。",
     localhostHint:
@@ -4892,7 +4947,11 @@ export const zh: DeepStrings<Messages> = {
     title: "移动 App 链接",
     intro:
       "配置你的 iOS 和 Android App，让推广短链（{example}）在手机上也能用：已安装 App 时直接打开 App；没安装时，手机会看到一个页面，上面有你的 App、推广者的优惠和推荐码，以及应用商店按钮：iPhone 前往 App Store 时会先复制推荐码，Android 经 Google Play 安装后自动带上推荐信息。",
-    noDomain: "手机链接依赖短链域名，请先在上面添加。",
+    noDomain: "手机链接依赖短链域名，请先在「短链接」里添加一个。",
+    openShortLinks: "去配置短链域名",
+    domainLive: "当前运行在 {domain}（已验证）。",
+    domainPending: "{domain} 已保存但尚未验证——完成 DNS 验证后手机链接即可生效。",
+    manageShortLinks: "管理短链域名",
     ios: "iOS",
     teamId: "Team ID",
     teamIdHint: "Apple Developer → Membership details，10 位字母和数字。",
@@ -4925,7 +4984,7 @@ export const zh: DeepStrings<Messages> = {
     needs: "还需要：{fields}",
     filesTitle: "{domain} 上提供的文件",
     filesHint:
-      "iOS 和 Android 在安装 App 时下载这些文件，所以修改后只对之后安装或更新 App 的手机生效。",
+      "在上方保存 iOS 或 Android 信息后，BetterRewards 会自动在这两个地址提供文件（无需你手动托管）。iOS 和 Android 在安装 App 时下载这些文件，所以修改后只对之后安装或更新 App 的手机生效。",
     open: "打开",
     appTitle: "在你的 App 里",
     expoHint: "Expo：把短链域名加到插件配置里，然后重新构建（Expo Go 无法测试链接）。",

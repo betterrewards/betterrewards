@@ -27,6 +27,7 @@ export type AppLinkSettingsData = {
   /** The bundle ID / package name of the store connections, offered when the field is empty. */
   suggested: { iosBundleId: string | null; androidPackageName: string | null };
   trackingDomain: string | null;
+  trackingDomainVerified?: boolean;
   appUrl: string;
   canEdit: boolean;
 };
@@ -170,7 +171,13 @@ function FromTheStores(props: { data: AppLinkSettingsData }) {
  * The owner's iOS / Android app for links on the short-link domain: what the Universal Links /
  * App Links files need, where phones without the app are sent, and what to add in the app.
  */
-export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
+export function AppLinkSettingsPanel({
+  data,
+  onOpenShortLinks,
+}: {
+  data: AppLinkSettingsData;
+  onOpenShortLinks?: () => void;
+}) {
   const t = useTranslations("appLinks");
   const { run, pending } = useAction();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(data));
@@ -184,9 +191,16 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
   const example = `https://${domain ?? "go.example.com"}/alice`;
   if (!domain) {
     return (
-      <div className="grid gap-2 text-sm">
+      <div className="grid gap-3 text-sm">
         <p className="text-muted-foreground">{t("intro", { example })}</p>
-        <p className="rounded-md border border-dashed p-3 text-xs">{t("noDomain")}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed p-3 text-xs">
+          <span>{t("noDomain")}</span>
+          {onOpenShortLinks ? (
+            <Button type="button" size="sm" variant="outline" onClick={onOpenShortLinks}>
+              {t("openShortLinks")}
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -215,6 +229,19 @@ export function AppLinkSettingsPanel({ data }: { data: AppLinkSettingsData }) {
   return (
     <div className="grid min-w-0 gap-4">
       <p className="text-sm text-muted-foreground">{t("intro", { example })}</p>
+
+      {onOpenShortLinks ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs">
+          <span>
+            {data.trackingDomainVerified
+              ? t("domainLive", { domain })
+              : t("domainPending", { domain })}
+          </span>
+          <Button type="button" size="sm" variant="ghost" onClick={onOpenShortLinks}>
+            {t("manageShortLinks")}
+          </Button>
+        </div>
+      ) : null}
 
       <form
         className="grid gap-4"

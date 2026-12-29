@@ -67,13 +67,16 @@ describe("referral link helpers", () => {
     }
   });
 
-  it("builds partner links: custom template first, then TRACKING_DOMAIN", () => {
+  it("builds partner links: verified tracking domain first, then custom template", () => {
     expect(shortLinkFor("https://acme.com/r/{code}", "alice")).toBe("https://acme.com/r/alice");
     expect(
       partnerShortLink(
         { template: "https://acme.com/r/{code}", trackingDomain: "go.acme.com" },
         "a1",
       ),
+    ).toBe("https://go.acme.com/a1");
+    expect(
+      partnerShortLink({ template: "https://acme.com/r/{code}", trackingDomain: null }, "a1"),
     ).toBe("https://acme.com/r/a1");
     expect(partnerShortLink({ template: null, trackingDomain: "go.acme.com" }, "a1")).toBe(
       "https://go.acme.com/a1",

@@ -63,6 +63,7 @@ import { importStoreCatalog, listStoreProducts } from "../services/store-catalog
 import { enqueueStoreOfferSync, listStoreOffers } from "../services/store-offers";
 import { installCheckCode } from "../services/install";
 import {
+  liveTrackingDomain,
   readLiveTrackingDomain,
   saveTrackingDomain,
   trackingDomainData,
@@ -113,7 +114,9 @@ import {
 } from "../services/import-sources";
 import { linkDiscountCodes } from "../services/discount-links";
 import { DISCOUNT_LINKS_PER_REQUEST } from "../../lib/import-format";
-import { MAX_LEGACY_PARAMS } from "../../lib/links";
+import { MAX_LEGACY_PARAMS, parseShortLinkTemplate } from "../../lib/links";
+import { androidReady, appleAppSiteAssociation, assetLinks, iosReady } from "../../lib/app-links";
+import { APP_BILLING_PROVIDERS } from "../../lib/billing-providers";
 import { programTermsFromRow } from "../services/terms";
 import {
   createPayoutBatch,
@@ -1254,17 +1257,48 @@ export const syncPayoutStatusFn = createServerFn({ method: "POST" })
   });
 
 /** What the install page needs: the snippet's origin, a test code and the last check. */
-/** The Integrations page: which payment providers are connected and whether clicks are tracked. */
+/** The Integrations page: which payment providers are connected and whether tracking is set up. */
 export const getIntegrationsFn = createServerFn({ method: "GET" }).handler(async () => {
   await requireStaff();
   const ctx = getContext();
-  const status = await getAdminOnboardingStatus(ctx.db, ctx.env);
+  const [status, config] = await Promise.all([
+    getAdminOnboardingStatus(ctx.db, ctx.env),
+    readSettings(ctx.db),
+  ]);
+  const liveDomain = liveTrackingDomain(ctx.env, config);
+  const savedDomain = config?.trackingDomain ?? (ctx.env.TRACKING_DOMAIN || null);
+  const appSettings = appLinkSettingsOf(config);
+  const hasAppConfig = Boolean(
+    iosReady(appSettings) ||
+    androidReady(appSettings) ||
+    appleAppSiteAssociation(appSettings) ||
+    assetLinks(appSettings),
+  );
+  const customTemplate = config?.shortLinkTemplate
+    ? parseShortLinkTemplate(config.shortLinkTemplate)
+    : null;
+  const shortLinks = liveDomain
+    ? { activeDomain: liveDomain, activeSource: "domain" as const, pending: false }
+    : customTemplate
+      ? {
+          activeDomain: customTemplate.host,
+          activeSource: "custom" as const,
+          pending: !config?.shortLinkVerifiedAt,
+        }
+      : savedDomain
+        ? { activeDomain: savedDomain, activeSource: null, pending: true }
+        : { activeDomain: null, activeSource: null, pending: false };
   return {
     /** Connected and proven, per provider. */
     ready: status.billingProviders,
     /** Saved and switched on, proven or not, per provider. */
     connected: status.billingConnected,
     installDone: status.installDone,
+    mobileLinks: {
+      ready: Boolean(liveDomain && hasAppConfig),
+      started: Boolean(hasAppConfig || savedDomain),
+    },
+    shortLinks,
   };
 });
 
@@ -1280,8 +1314,23 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
   ]);
   const domains = domainsBinding();
   const domain = await trackingDomainData(ctx.env, config, domains);
+  const liveDomain = liveTrackingDomain(ctx.env, config);
+  const appSettings = appLinkSettingsOf(config);
+  const hasAppConfig = Boolean(
+    iosReady(appSettings) ||
+    androidReady(appSettings) ||
+    appleAppSiteAssociation(appSettings) ||
+    assetLinks(appSettings),
+  );
+  const hasAppBilling = APP_BILLING_PROVIDERS.some(
+    (provider) => status.billingProviders[provider] || status.billingConnected[provider],
+  );
   return {
     appUrl: ctx.env.APP_URL,
+    liveTrackingDomain: liveDomain,
+    installDone: status.installDone,
+    mobileLinksReady: Boolean(liveDomain && hasAppConfig),
+    hasAppBilling,
     trackingDomain: {
       ...domain,
       appUrl: ctx.env.APP_URL,
@@ -1290,9 +1339,10 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
       available: Boolean(domain.fromEnvironment || domains || !ctx.env.HOSTING_MANAGE_URL),
     },
     appLinks: {
-      settings: appLinkSettingsOf(config),
+      settings: appSettings,
       suggested: { iosBundleId: storeApps.ios, androidPackageName: storeApps.android },
       trackingDomain: domain.domain,
+      trackingDomainVerified: Boolean(liveDomain),
       appUrl: ctx.env.APP_URL,
       canEdit: viewer.role === "owner",
       appStore: config?.appStoreListing ?? null,

@@ -1,5 +1,5 @@
 import type { BillingProvider } from "../lib/provider-ids";
-import { Link2 } from "lucide-react";
+import { Globe, Link2, Smartphone } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 
@@ -140,6 +140,24 @@ export function TrackingIcon(props: { className?: string }) {
   return (
     <span className={cn(TILE, "bg-secondary text-foreground", props.className)} aria-hidden>
       <Link2 className="size-1/2" />
+    </span>
+  );
+}
+
+/** Tile for Web tracking on the Integrations page. */
+export function WebTrackingIcon(props: { className?: string }) {
+  return (
+    <span className={cn(TILE, "bg-secondary text-foreground", props.className)} aria-hidden>
+      <Globe className="size-1/2" />
+    </span>
+  );
+}
+
+/** Tile for Mobile app links on the Integrations page. */
+export function MobileLinksIcon(props: { className?: string }) {
+  return (
+    <span className={cn(TILE, "bg-secondary text-foreground", props.className)} aria-hidden>
+      <Smartphone className="size-1/2" />
     </span>
   );
 }

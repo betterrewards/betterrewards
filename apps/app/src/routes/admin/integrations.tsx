@@ -4,7 +4,12 @@ import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { PageHeader } from "~/components/kit";
-import { ProviderIcon, TrackingIcon } from "~/components/provider-icon";
+import {
+  MobileLinksIcon,
+  ProviderIcon,
+  TrackingIcon,
+  WebTrackingIcon,
+} from "~/components/provider-icon";
 import {
   APP_BILLING_PROVIDERS,
   BILLING_PROVIDER_PREFERENCE,
@@ -24,10 +29,12 @@ export const Route = createFileRoute("/admin/integrations")({
 });
 
 type Status = { label: string; tone: Tone } | null;
+type InstallTab = "web" | "mobile" | "links";
 
 type Item = {
   key: string;
   to: BillingProviderInfo["adminPath"] | "/admin/install";
+  search?: { tab?: InstallTab };
   icon: ReactNode;
   name: string;
   description: string;
@@ -37,8 +44,7 @@ type Item = {
 
 function IntegrationsPage() {
   const t = useTranslations("integrations");
-  const tn = useTranslations("nav");
-  const { ready, connected, installDone } = Route.useLoaderData();
+  const { ready, connected, installDone, mobileLinks, shortLinks } = Route.useLoaderData();
 
   const inUse = (provider: BillingProvider) => ready[provider] || connected[provider];
   const providerItem = (provider: BillingProvider): Item => {
@@ -63,21 +69,67 @@ function IntegrationsPage() {
   const app = BILLING_PROVIDER_PREFERENCE.filter((provider) =>
     APP_BILLING_PROVIDERS.includes(provider),
   );
-  const tracking: Item = {
-    key: "install",
+  const webInUse = installDone || web.some(inUse);
+  const appInUse = app.some(inUse);
+  const mobileInUse = mobileLinks.ready || mobileLinks.started || appInUse;
+  const shortLinksInUse = Boolean(shortLinks.activeSource || shortLinks.pending);
+
+  const webTracking: Item = {
+    key: "install-web",
     to: "/admin/install",
-    icon: <TrackingIcon className="size-8" />,
-    name: tn("install"),
-    description: t("install"),
+    search: { tab: "web" },
+    icon: <WebTrackingIcon className="size-8" />,
+    name: t("webTrackingTitle"),
+    description: t("webTracking"),
     status: installDone
       ? { label: t("installed"), tone: "good" }
       : { label: t("notInstalled"), tone: "neutral" },
     action: installDone ? t("open") : t("setUp"),
   };
+  const mobileTracking: Item = {
+    key: "install-mobile",
+    to: "/admin/install",
+    search: { tab: "mobile" },
+    icon: <MobileLinksIcon className="size-8" />,
+    name: t("mobileTrackingTitle"),
+    description: t("mobileTracking"),
+    status: mobileLinks.ready
+      ? { label: t("ready"), tone: "good" }
+      : mobileInUse
+        ? { label: t("needsSetup"), tone: "pending" }
+        : { label: t("notSetUp"), tone: "neutral" },
+    action: mobileLinks.ready ? t("open") : t("setUp"),
+  };
+  const shortLinksItem: Item = {
+    key: "install-links",
+    to: "/admin/install",
+    search: { tab: "links" },
+    icon: <TrackingIcon className="size-8" />,
+    name: t("shortLinksTitle"),
+    description: shortLinks.activeDomain
+      ? t("shortLinksActive", { domain: shortLinks.activeDomain })
+      : t("shortLinks"),
+    status:
+      shortLinks.activeSource && !shortLinks.pending
+        ? { label: t("active"), tone: "good" }
+        : shortLinks.pending
+          ? { label: t("unverified"), tone: "pending" }
+          : { label: t("notSetUp"), tone: "neutral" },
+    action: shortLinksInUse ? t("open") : t("setUp"),
+  };
+
   const usedProviders = BILLING_PROVIDER_PREFERENCE.filter(inUse).map(providerItem);
-  // The tracking setup counts as in use once a click was recorded, or beside a web provider.
-  const trackingInUse = installDone || web.some(inUse);
-  const used = trackingInUse ? [...usedProviders, tracking] : usedProviders;
+  const usedTracking = [
+    ...(webInUse ? [webTracking] : []),
+    ...(mobileInUse ? [mobileTracking] : []),
+    ...(shortLinksInUse ? [shortLinksItem] : []),
+  ];
+  const unusedTracking = [
+    ...(webInUse ? [] : [webTracking]),
+    ...(mobileInUse ? [] : [mobileTracking]),
+    ...(shortLinksInUse ? [] : [shortLinksItem]),
+  ];
+  const used = [...usedProviders, ...usedTracking];
 
   return (
     <>
@@ -93,7 +145,7 @@ function IntegrationsPage() {
         hint={t("appHint")}
         items={app.filter((provider) => !inUse(provider)).map(providerItem)}
       />
-      {trackingInUse ? null : <Group title={t("tracking")} items={[tracking]} />}
+      <Group title={t("tracking")} items={unusedTracking} />
     </>
   );
 }
@@ -121,6 +173,7 @@ function IntegrationCard({ item }: { item: Item }) {
   return (
     <Link
       to={item.to}
+      search={item.search}
       className="group flex h-full flex-col gap-3 rounded-xl border bg-card p-5 text-card-foreground transition-colors outline-none hover:border-primary/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <div className="flex items-center gap-2">

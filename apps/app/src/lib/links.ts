@@ -122,13 +122,16 @@ export function normalizeTrackingDomain(raw: string): string | null {
     : null;
 }
 
-/** The partner-facing short link: the owner's custom template first, then the short-link domain. */
+/**
+ * The partner-facing short link: the verified short-link domain first (supports both web and
+ * mobile app links on the owner's own domain), then the custom redirect template.
+ */
 export function partnerShortLink(
   options: { template: string | null; trackingDomain: string | null | undefined },
   code: string,
 ): string | null {
-  if (options.template) return shortLinkFor(options.template, code);
-  return options.trackingDomain ? `https://${options.trackingDomain}/${code}` : null;
+  if (options.trackingDomain) return `https://${options.trackingDomain}/${code}`;
+  return options.template ? shortLinkFor(options.template, code) : null;
 }
 
 /**
