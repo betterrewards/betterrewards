@@ -414,6 +414,13 @@
       "when": 1799800122061,
       "tag": "0058_discounts_have_an_end",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1799886522061,
+      "tag": "0059_product_page",
+      "breakpoints": true
     }
   ]
 }

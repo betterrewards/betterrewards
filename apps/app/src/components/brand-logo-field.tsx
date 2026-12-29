@@ -14,7 +14,7 @@ import {
   LOGO_CLIENT_MAX_RAW_BYTES,
   LOGO_MAX_BYTES,
 } from "~/lib/logo";
-import { compressLogoFile } from "~/lib/logo-compress";
+import { compressImageFile } from "~/lib/image-compress";
 
 export function BrandLogoField({
   id,
@@ -58,7 +58,7 @@ export function BrandLogoField({
     }
     setUploading(true);
     try {
-      const optimized = await compressLogoFile(file);
+      const optimized = await compressImageFile(file);
       if (optimized.size > LOGO_MAX_BYTES) {
         toast.error(t("logoTooLarge"));
         return;

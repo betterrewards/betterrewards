@@ -65,7 +65,9 @@ export function productProfileFromSettings(
         businessName?: string | null;
         websiteUrl?: string | null;
         logoUrl?: string | null;
+        tagline?: string | null;
         about?: string | null;
+        audiences?: string[];
       }
     | undefined,
   appUrl: string,
@@ -74,7 +76,9 @@ export function productProfileFromSettings(
     name: row?.businessName?.trim() || new URL(appUrl).hostname,
     websiteUrl: row?.websiteUrl?.trim() || null,
     logoUrl: row?.logoUrl?.trim() || null,
+    tagline: row?.tagline?.trim() || null,
     about: row?.about?.trim() || null,
+    audiences: row?.audiences ?? [],
   };
 }
 

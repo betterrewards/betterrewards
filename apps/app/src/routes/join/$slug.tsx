@@ -7,6 +7,7 @@ import { ApplyForm } from "~/components/apply-form";
 import { BrandLogo } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
 import { PoweredByFooter } from "~/components/powered-by";
+import { AudienceLabels, ProductGallery } from "~/components/product-gallery";
 import {
   DynamicProgramFaq,
   formatHeadlineCommission,
@@ -16,6 +17,7 @@ import {
   type PublicProgramItem,
   usePublicFormatters,
 } from "~/components/public-program";
+import { RichText } from "~/components/rich-text";
 import { Button } from "~/components/ui/button";
 import { formatMoney } from "~/lib/format";
 import { getJoinPage } from "~/server/fns/portal";
@@ -27,7 +29,10 @@ export const Route = createFileRoute("/join/$slug")({
   loader: ({ params }) => getJoinPage({ data: { slug: params.slug } }),
   head: ({ loaderData }) => {
     if (!loaderData) return {};
-    const { program, company } = loaderData;
+    const { program, company, images } = loaderData;
+    // The cover is made to be looked at; a logo on its own suits only a small card.
+    const cover = images[0];
+    const picture = cover?.url ?? company.logoUrl;
     const baseTitle = hasProgramWord(program.name)
       ? program.name
       : `${program.name} partner program`;
@@ -49,8 +54,8 @@ export const Route = createFileRoute("/join/$slug")({
         { property: "og:type", content: "website" },
         { property: "og:title", content: title },
         { property: "og:description", content: `${rate}. ${description}`.slice(0, 200) },
-        ...(company.logoUrl ? [{ property: "og:image", content: company.logoUrl }] : []),
-        { name: "twitter:card", content: "summary" },
+        ...(picture ? [{ property: "og:image", content: picture }] : []),
+        { name: "twitter:card", content: cover ? "summary_large_image" : "summary" },
       ],
     };
   },
@@ -90,6 +95,7 @@ function JoinPage() {
     onlyOidc,
     terms,
     portalHost,
+    images,
   } = Route.useLoaderData();
   const { slug } = Route.useParams();
   const [reapplying, setReapplying] = useState(false);
@@ -219,10 +225,17 @@ function JoinPage() {
                 {program.description}
               </p>
             ) : null}
-            {company.about ? (
-              <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
-                {company.about}
-              </p>
+            {company.tagline || company.about || images.length > 0 ? (
+              <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-4 border-t pt-5">
+                {company.tagline ? (
+                  <p className="type-section text-foreground">{company.tagline}</p>
+                ) : null}
+                <ProductGallery images={images} label={company.name || program.name} />
+                {company.about ? (
+                  <RichText source={company.about} className="text-muted-foreground" />
+                ) : null}
+                <AudienceLabels labels={company.audiences} />
+              </div>
             ) : null}
           </section>
 

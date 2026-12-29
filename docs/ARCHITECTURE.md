@@ -276,6 +276,17 @@ promotion codes for changed partners of discount programs are queued in portions
 one job at a time, and pg-boss retries failures), and approval emails are an opt-in per
 partner. Guide: [guides/import-partners.md](guides/import-partners.md).
 
+## The product page
+
+What an owner tells about the product (**Product page** in the console): a tagline, a description, who it
+is for (`settings`) and up to six pictures (`services/product-images.ts`: `product_images`, with
+the bytes in `product_image_files`). The join page shows them, and `GET /api/v1/instance` gives
+them to partner directories. The description is a small part of Markdown that `lib/rich-text.ts`
+reads into data and `components/rich-text.tsx` renders as elements, so nothing typed becomes HTML.
+Pictures are public, at an address that carries the file's hash (`server/public-image.ts`, as the
+logo), so browsers and caches keep them for good. The browser makes them at most 1600 pixels long
+before the upload; the server reads the type and the size from the file itself.
+
 ## Partner materials
 
 `services/materials.ts` holds what a program's partners can post as-is: copy text, a

@@ -20,6 +20,7 @@ import {
   programTerms,
   readLastAdminActiveAt,
 } from "../services/instance-info";
+import { listProductImages } from "../services/product-images";
 import { readSettings } from "../services/settings";
 import {
   createWebhookEndpoint,
@@ -51,16 +52,20 @@ function decodeCursor(value: string): { updatedAt: Date; id: string } {
 }
 
 export async function getInstance({ ctx }: ApiRequest) {
-  const [settings, capabilities, agreement, lastAdminActiveAt] = await Promise.all([
+  const [settings, capabilities, agreement, lastAdminActiveAt, images] = await Promise.all([
     readSettings(ctx.db),
     instanceCapabilities(ctx.db, ctx.env),
     partnerAgreement(ctx.db),
     readLastAdminActiveAt(ctx.db),
+    listProductImages(ctx.db, ctx.env.APP_URL),
   ]);
   return apiJson({
     apiVersion: "1",
     appUrl: ctx.env.APP_URL,
-    product: productProfileFromSettings(settings ?? undefined, ctx.env.APP_URL),
+    product: {
+      ...productProfileFromSettings(settings ?? undefined, ctx.env.APP_URL),
+      images: images.map(({ url, caption, width, height }) => ({ url, caption, width, height })),
+    },
     capabilities,
     partnerAgreement: agreement,
     lastAdminActiveAt: lastAdminActiveAt?.toISOString() ?? null,

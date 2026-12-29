@@ -89,14 +89,18 @@ export function AppShell(props: {
   const promoVisibility =
     itemCount > 9
       ? "[@media(min-width:768px)_and_(min-height:1140px)]:flex"
-      : "[@media(min-width:768px)_and_(min-height:880px)]:flex";
+      : itemCount > 8
+        ? "[@media(min-width:768px)_and_(min-height:940px)]:flex"
+        : "[@media(min-width:768px)_and_(min-height:880px)]:flex";
   // The attribution badge too: on a short screen it would sit half under the fold.
   const badgeVisibility =
     itemCount > 9
       ? "[@media(min-width:768px)_and_(min-height:860px)]:flex"
-      : itemCount > 6
-        ? "[@media(min-width:768px)_and_(min-height:760px)]:flex"
-        : "[@media(min-width:768px)_and_(min-height:680px)]:flex";
+      : itemCount > 8
+        ? "[@media(min-width:768px)_and_(min-height:780px)]:flex"
+        : itemCount > 6
+          ? "[@media(min-width:768px)_and_(min-height:760px)]:flex"
+          : "[@media(min-width:768px)_and_(min-height:680px)]:flex";
 
   return (
     <div className="min-h-screen bg-sidebar md:flex">

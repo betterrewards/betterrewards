@@ -60,7 +60,7 @@ function loadImage(file: File): Promise<{
 }
 
 function renamedFile(originalName: string, blob: Blob, mimeType: LogoAllowedMime): File {
-  const stem = originalName.replace(/\.[^.]+$/, "") || "logo";
+  const stem = originalName.replace(/\.[^.]+$/, "") || "image";
   return new File([blob], `${stem}.${EXTENSION_BY_MIME[mimeType]}`, {
     type: mimeType,
     lastModified: Date.now(),
@@ -68,11 +68,14 @@ function renamedFile(originalName: string, blob: Blob, mimeType: LogoAllowedMime
 }
 
 /**
- * Downscales large logos to at most 512px on the longest edge and picks the smallest
- * crisp encoding (preserving transparency and preferring email-safe PNG/JPEG when compact).
- * Falls back to the original file if canvas encoding is unavailable.
+ * Downscales a picture (by default a logo, 512px) to `maxDimension` on the longest edge and picks
+ * the smallest crisp encoding (preserving transparency and preferring email-safe PNG/JPEG when
+ * compact). Falls back to the original file if canvas encoding is unavailable.
  */
-export async function compressLogoFile(file: File): Promise<File> {
+export async function compressImageFile(
+  file: File,
+  maxDimension = LOGO_MAX_DIMENSION,
+): Promise<File> {
   if (typeof document === "undefined") return file;
 
   let loaded: Awaited<ReturnType<typeof loadImage>>;
@@ -86,7 +89,7 @@ export async function compressLogoFile(file: File): Promise<File> {
     const { width, height, resized } = computeLogoDimensions(
       loaded.width,
       loaded.height,
-      LOGO_MAX_DIMENSION,
+      maxDimension,
     );
     if (width <= 0 || height <= 0) return file;
 

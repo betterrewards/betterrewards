@@ -15,6 +15,7 @@ export const RATE_LIMITS = {
   join: { name: "join", limit: 10, windowSeconds: 600 },
   codeCheck: { name: "code-check", limit: 60, windowSeconds: 60 },
   proofUpload: { name: "proof-upload", limit: 20, windowSeconds: 600 },
+  productImageUpload: { name: "product-image-upload", limit: 40, windowSeconds: 600 },
   logoUpload: { name: "logo-upload", limit: 20, windowSeconds: 600 },
   materialUpload: { name: "material-upload", limit: 20, windowSeconds: 600 },
   accountExport: { name: "account-export", limit: 10, windowSeconds: 3600 },
