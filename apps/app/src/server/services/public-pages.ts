@@ -29,7 +29,8 @@ export const FALLBACK_ESTIMATE_PRICE: EstimatePriceDefault = {
 /**
  * Picks a realistic default payment amount for the public earnings estimator from imported
  * Stripe catalog prices. Prefers active monthly prices (matching SaaS billing cycles) scoped to
- * the program's eligible products; falls back to $50 USD when no catalog prices exist.
+ * the program's eligible products, choosing the upper median so two-tier catalogs default to the
+ * higher tier rather than the entry plan; falls back to $50 USD when no catalog prices exist.
  */
 export function pickDefaultEstimatePrice(
   prices: readonly PriceCandidate[],
@@ -75,7 +76,7 @@ export function pickDefaultEstimatePrice(
   if (chosenAmounts.length === 0) return FALLBACK_ESTIMATE_PRICE;
 
   const sorted = chosenAmounts.toSorted((a, b) => a - b);
-  const mid = sorted[Math.floor((sorted.length - 1) / 2)];
+  const mid = sorted[Math.floor(sorted.length / 2)];
   if (mid === undefined) return FALLBACK_ESTIMATE_PRICE;
   const factor = 10 ** currencyExponent(chosenCurrency);
   const major = Math.max(1, Math.round(mid / factor));

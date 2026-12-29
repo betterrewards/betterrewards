@@ -128,7 +128,7 @@ export function usePublicFormatters() {
   };
 }
 
-const CUSTOMER_PRESETS = [10, 25, 50, 100] as const;
+const CUSTOMER_PRESETS = [25, 50, 100, 200] as const;
 
 /**
  * Interactive earnings calculator used on both `/` (multi-program switcher) and `/join/$slug`.
@@ -146,7 +146,7 @@ export function ProgramEarningsCalculator(props: {
 
   const [selectedId, setSelectedId] = useState(props.programs[0]?.id ?? "");
   const activeProgram = props.programs.find((item) => item.id === selectedId) ?? props.programs[0];
-  const [customers, setCustomers] = useState(25);
+  const [customers, setCustomers] = useState(50);
   const [priceByProgram, setPriceByProgram] = useState<Record<string, number>>(() =>
     Object.fromEntries(
       props.programs.map((item) => [item.id, item.defaultEstimatePrice.amountMajor]),
@@ -161,7 +161,7 @@ export function ProgramEarningsCalculator(props: {
       : activeProgram.defaultEstimatePrice.currency;
   const exponent = currencyExponent(currency);
   const price = priceByProgram[activeProgram.id] ?? activeProgram.defaultEstimatePrice.amountMajor;
-  const estimatedMinor =
+  const perCycleMinor =
     activeProgram.rateType === "percent"
       ? Math.round(
           customers * Math.max(0, price) * 10 ** exponent * ((activeProgram.rateBps ?? 0) / 10_000),
@@ -174,8 +174,11 @@ export function ProgramEarningsCalculator(props: {
       : activeProgram.durationKind === "fixed_months"
         ? Math.min(12, Math.max(1, activeProgram.durationMonths ?? 1))
         : null;
-  const projectionMinor =
-    recurringMonths && recurringMonths > 1 ? estimatedMinor * recurringMonths : null;
+  const hasRecurringTotal = recurringMonths !== null && recurringMonths > 1;
+  const cappedToFirstYear =
+    activeProgram.durationKind === "lifetime" ||
+    (activeProgram.durationKind === "fixed_months" && (activeProgram.durationMonths ?? 1) > 12);
+  const headlineMinor = hasRecurringTotal ? perCycleMinor * recurringMonths : perCycleMinor;
 
   return (
     <div
@@ -262,7 +265,9 @@ export function ProgramEarningsCalculator(props: {
           {activeProgram.rateType === "percent" ? (
             <label className="grid gap-1.5 text-xs">
               <span className="font-medium text-muted-foreground">
-                {t("estimatorPriceCurrency", { currency: currency.toUpperCase() })}
+                {t(hasRecurringTotal ? "estimatorMonthlyPriceCurrency" : "estimatorPriceCurrency", {
+                  currency: currency.toUpperCase(),
+                })}
               </span>
               <Input
                 type="number"
@@ -289,19 +294,20 @@ export function ProgramEarningsCalculator(props: {
           </p>
           <div className="mt-3 flex flex-wrap items-baseline gap-2">
             <span className="type-heading text-foreground">
-              {formatMoney(estimatedMinor, currency, locale)}
+              {formatMoney(headlineMinor, currency, locale)}
             </span>
             <span className="text-xs text-muted-foreground">
-              {activeProgram.durationKind === "first_payment"
-                ? tj("estimatorPerPayment")
-                : tj("estimatorPerMonth")}
+              {hasRecurringTotal
+                ? cappedToFirstYear
+                  ? t("estimatorFirstYear", { months: recurringMonths })
+                  : t("estimatorOverMonths", { months: recurringMonths })
+                : tj("estimatorPerPayment")}
             </span>
           </div>
-          {projectionMinor && recurringMonths ? (
+          {hasRecurringTotal ? (
             <p className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-card px-3 py-1 text-xs text-foreground ring-1 ring-border">
-              {t("estimatorProjection", {
-                total: formatMoney(projectionMinor, currency, locale),
-                months: recurringMonths,
+              {t("estimatorMonthlyBreakdown", {
+                amount: formatMoney(perCycleMinor, currency, locale),
               })}
             </p>
           ) : null}
