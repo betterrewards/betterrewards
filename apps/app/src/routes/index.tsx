@@ -51,8 +51,15 @@ export const Route = createFileRoute("/")({
         { property: "og:type", content: "website" },
         { property: "og:title", content: title },
         { property: "og:description", content: description },
-        ...(company.logoUrl ? [{ property: "og:image", content: company.logoUrl }] : []),
+        ...(company.logoUrl
+          ? [
+              { property: "og:image", content: company.logoUrl },
+              { name: "twitter:image", content: company.logoUrl },
+            ]
+          : []),
         { name: "twitter:card", content: "summary" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
       ],
     };
   },

@@ -41,10 +41,10 @@ export const Route = createFileRoute("/join/$slug")({
       program.rateType === "percent"
         ? `Earn ${(program.rateBps ?? 0) / 100}% commission`
         : `Earn ${formatMinorUnits(program.rateAmount ?? 0, program.rateCurrency ?? "usd")} ${(program.rateCurrency ?? "usd").toUpperCase()} per payment`;
-    const description = (program.description ?? `${rate} as a ${program.name} partner.`).slice(
-      0,
-      200,
-    );
+    const summary = program.description?.trim() || company.tagline?.trim() || null;
+    const description = (
+      summary ? `${rate}. ${summary}` : `${rate} as a ${program.name} partner.`
+    ).slice(0, 200);
     return {
       meta: [
         { title },
@@ -53,9 +53,22 @@ export const Route = createFileRoute("/join/$slug")({
         { name: "description", content: description },
         { property: "og:type", content: "website" },
         { property: "og:title", content: title },
-        { property: "og:description", content: `${rate}. ${description}`.slice(0, 200) },
-        ...(picture ? [{ property: "og:image", content: picture }] : []),
+        { property: "og:description", content: description },
+        ...(picture
+          ? [
+              { property: "og:image", content: picture },
+              ...(cover
+                ? [
+                    { property: "og:image:width", content: String(cover.width) },
+                    { property: "og:image:height", content: String(cover.height) },
+                  ]
+                : []),
+              { name: "twitter:image", content: picture },
+            ]
+          : []),
         { name: "twitter:card", content: cover ? "summary_large_image" : "summary" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
       ],
     };
   },

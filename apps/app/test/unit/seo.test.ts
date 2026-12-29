@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { buildRobotsTxt, buildSitemapXml } from "../../src/server/seo";
 
 describe("SEO helpers", () => {
-  it("builds robots.txt allowing public pages and pointing to sitemap.xml", () => {
+  it("builds robots.txt allowing public pages and brand assets, and pointing to sitemap.xml", () => {
     const body = buildRobotsTxt("https://partners.example.com/nested/ignored");
-    expect(body).toContain("User-agent: *\nAllow: /\n");
+    expect(body).toContain("User-agent: *\nAllow: /\nAllow: /api/brand/\n");
     expect(body).toContain("Disallow: /admin\n");
     expect(body).toContain("Disallow: /portal\n");
     expect(body).toContain("Disallow: /api/\n");
