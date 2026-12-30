@@ -1,14 +1,18 @@
 import { getNativeModule, type BetterRewardsNativeModule } from "./native.js";
+import { partnerOfferFor } from "./offers.js";
 import {
   clearStoredAttribution,
   hasHandledInstallReferrer,
   isClickId,
+  isReportedPurchase,
   markInstallReferrerHandled,
+  PENDING_REPORT_DAYS,
   readPendingReports,
   readPendingSignup,
   readStoredAccount,
   readStoredAttribution,
   resolveStorage,
+  rememberReportedPurchase,
   type PendingReport,
   writePendingReports,
   writePendingSignup,
@@ -26,9 +30,11 @@ import type {
   ConversionReportResult,
   LinkingLike,
   MobilePlatform,
+  PartnerOffer,
   PurchaseAttribution,
   PurchaseAttributionParams,
   Referral,
+  StorePurchase,
 } from "./types.js";
 
 const VIA_PARAM = "via";
@@ -40,6 +46,8 @@ const MAX_COOKIE_DAYS = 365;
 const DEFAULT_TIMEOUT_MS = 4_000;
 /** The native module gives up after 10s; this covers a native side that never answers at all. */
 const INSTALL_REFERRER_TIMEOUT_MS = 12_000;
+/** A user whose account is this new has just signed up (`setUser` with `createdAt`). */
+const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -184,6 +192,20 @@ export type BetterRewardsClient = {
    */
   applyCopiedLink(options?: { userId?: string }): Promise<ApplyCopiedLinkResult | null>;
   /**
+   * Keeps the SDK in step with the app's session; `<BetterRewardsProvider userId>` calls it. Call
+   * it with the user's id after sign-in and on each launch with a session, and with null after
+   * sign-out. Each user is bound to the referral on the phone, like `identify`. The referral
+   * stays after a sign-out, for the same user to come back to, and is dropped when a different
+   * user signs in, so it never counts for someone else.
+   *
+   * With `createdAt` (when the account was created), a user who signed up within the last hour
+   * also counts as a sign-up.
+   */
+  setUser(
+    userId: string | null,
+    options?: { createdAt?: string | number | Date | null },
+  ): Promise<IdentifyResult>;
+  /**
    * Tells the instance who the user is: remembers the app's own user id (the value it passes to
    * StoreKit `appAccountToken`, Play `obfuscatedAccountId` or RevenueCat's `logIn`) and binds it
    * to the stored attribution, and to any later one; the user then counts for the partner in
@@ -236,6 +258,28 @@ export type BetterRewardsClient = {
    * call it when they start.
    */
   retryPendingReports(): Promise<void>;
+  /**
+   * Reports purchases as `expo-iap` or `react-native-iap` returns them. Call it with a purchase
+   * once it is paid, and on start with every purchase the store has for the user
+   * (`getAvailablePurchases`), so one the app was closed on, or could not have verified, is
+   * reported after all. One the instance has accepted is not sent again, nor one older than 30
+   * days. Reports go out after the user is bound, one after another.
+   *
+   * Leave out products that earn no commissions. For consumables and other one-time products on
+   * Android, pass `purchaseKind: "one_time"`.
+   */
+  reportPurchases(
+    purchases: readonly StorePurchase[],
+    options?: { purchaseKind?: "subscription" | "one_time" },
+  ): Promise<ConversionReportResult[]>;
+  /**
+   * What to sell a referred customer in place of a product, from a referral already fetched: for
+   * a paywall that loads its prices before it draws them. Null = the regular product.
+   */
+  offerFor(
+    referral: Referral | null,
+    product: { productId: string; basePlanId?: string },
+  ): PartnerOffer | null;
   /**
    * Returns the referral and offer for a native purchase on iOS or Android. When `platform` is
    * omitted, uses the platform reported by the native Expo module or client options.
@@ -368,8 +412,12 @@ export function createBetterRewardsClient(
   async function ensureIdentified(): Promise<IdentifyResult> {
     const account = await readStoredAccount(storage);
     if (!account) return { ok: true, bound: false };
-    const stored = await readStoredAttribution(storage, now());
+    let stored = await readStoredAttribution(storage, now());
     if (!stored) return { ok: true, bound: false };
+    if (stored.account !== account) {
+      stored = { ...stored, account };
+      await writeStoredAttribution(storage, stored);
+    }
     const signup = (await readPendingSignup(storage)) === account;
     if (stored.boundAccount === account && !signup) return { ok: true, bound: true };
     const result = await sendIdentify(stored.clickId, account, signup);
@@ -384,6 +432,34 @@ export function createBetterRewardsClient(
     return result;
   }
 
+  let turn: Promise<unknown> = Promise.resolve();
+  /**
+   * Runs what changes the user or the referral one at a time: each reads and writes storage
+   * several times, so a sign-out and the next sign-in at once would undo each other. A task
+   * must not wait for another one.
+   */
+  function inTurn<T>(task: () => Promise<T>): Promise<T> {
+    const run = turn.then(task);
+    turn = run.catch(() => null);
+    return run;
+  }
+
+  /** `identify` and `setUser`: `account` is the user from now on. */
+  async function identifyAs(account: string, signup: boolean): Promise<IdentifyResult> {
+    await writeStoredAccount(storage, account);
+    // A sign-up counts for the partner who referred it: only with a referral already stored.
+    if (signup && (await readStoredAttribution(storage, now()))) {
+      await writePendingSignup(storage, account);
+    }
+    return ensureIdentified();
+  }
+
+  async function forgetAttribution(): Promise<void> {
+    const existing = await readStoredAttribution(storage, now());
+    await clearStoredAttribution(storage);
+    if (existing) emit(null);
+  }
+
   let reportsTurn: Promise<void> = Promise.resolve();
   /** Changes the stored reports one change at a time, so two at once do not lose one. */
   function updateReports(change: (reports: PendingReport[]) => PendingReport[]): Promise<void> {
@@ -393,10 +469,14 @@ export function createBetterRewardsClient(
     return reportsTurn;
   }
 
+  /** `reportPurchases` calls, one after another: a listener may fire twice for one purchase. */
+  let purchasesTurn: Promise<unknown> = Promise.resolve();
+
   /** Sends one report and forgets it once the instance has answered, whatever the answer. */
   async function sendReport({ id, payload }: PendingReport) {
     const { status, data } = await postJson("/api/track/conversion", payload);
     const answered = status !== 0 && status !== 429 && status < 500;
+    if (isRecord(data) && data.ok === true) await rememberReportedPurchase(storage, id);
     if (answered) await updateReports((reports) => reports.filter((report) => report.id !== id));
     return { answered, status, data };
   }
@@ -417,7 +497,10 @@ export function createBetterRewardsClient(
     storeOptions: { force?: boolean; boundAccount?: string | null } = {},
   ): Promise<string> {
     const existing = await readStoredAttribution(storage, now());
-    if (!storeOptions.force && attribution === "first_click" && existing) {
+    const account = await readStoredAccount(storage);
+    // A first click holds for its own user, not for whoever uses the phone after a sign-out.
+    const held = existing && (!existing.account || existing.account === account);
+    if (!storeOptions.force && attribution === "first_click" && held) {
       await ensureIdentified();
       return existing.clickId;
     }
@@ -428,6 +511,7 @@ export function createBetterRewardsClient(
       clickId,
       expiresAt: now() + clampDays(days) * 86_400_000,
       attribution,
+      ...(account ? { account } : {}),
       ...(boundAccount ? { boundAccount } : {}),
     });
     // Keep a signed-in user's binding on the click their next purchase should credit.
@@ -542,19 +626,20 @@ export function createBetterRewardsClient(
   }
 
   const client: BetterRewardsClient = {
-    async captureUrl(url: string) {
-      try {
-        const parsed = new URL(url);
-        const outcome = await captureSearchParams(parsed.searchParams, url);
-        if (outcome.hasAttributionParam) return outcome.clickId;
-        // The phone opened the app on a short link itself, so the instance never saw this
-        // click: record it now.
-        const code = shortLinkCode(parsed, linkHosts);
-        return code ? (await reportLinkClick(code, url)).clickId : outcome.clickId;
-      } catch {
-        return (await readStoredAttribution(storage, now()))?.clickId ?? null;
-      }
-    },
+    captureUrl: (url: string) =>
+      inTurn(async () => {
+        try {
+          const parsed = new URL(url);
+          const outcome = await captureSearchParams(parsed.searchParams, url);
+          if (outcome.hasAttributionParam) return outcome.clickId;
+          // The phone opened the app on a short link itself, so the instance never saw this
+          // click: record it now.
+          const code = shortLinkCode(parsed, linkHosts);
+          return code ? (await reportLinkClick(code, url)).clickId : outcome.clickId;
+        } catch {
+          return (await readStoredAttribution(storage, now()))?.clickId ?? null;
+        }
+      }),
 
     async captureInstallReferrer(rawReferrer?: string | null) {
       const isAutoRead = rawReferrer === undefined;
@@ -569,7 +654,7 @@ export function createBetterRewardsClient(
       }
 
       const params = new URLSearchParams(referrerString.replace(/^\?/, ""));
-      const outcome = await captureSearchParams(params);
+      const outcome = await inTurn(() => captureSearchParams(params));
       // Mark handled once consumed (or when the referrer has no referral param, e.g. organic install).
       // If a referral code was present but the network call failed, leave unhandled so the next launch retries.
       if (isAutoRead && (!outcome.hasAttributionParam || outcome.captured)) {
@@ -578,48 +663,61 @@ export function createBetterRewardsClient(
       return outcome.clickId;
     },
 
-    async applyCode(code: string, applyOptions?: { userId?: string }) {
-      return exchangeCodeAttribution(code, applyOptions);
-    },
+    applyCode: (code: string, applyOptions?: { userId?: string }) =>
+      inTurn(() => exchangeCodeAttribution(code, applyOptions)),
 
-    async applyCopiedLink(applyOptions?: { userId?: string }) {
-      if (linkHosts.size === 0 || (await client.getClickId())) return null;
-      try {
-        const copied = await nativeModule.takeCopiedLinkAsync?.();
-        const code = copied ? shortLinkCode(new URL(copied.trim()), linkHosts) : null;
-        return code ? { ...(await exchangeCodeAttribution(code, applyOptions)), code } : null;
-      } catch {
-        // Not a web address after all, or the pasteboard could not be read.
-        return null;
-      }
+    applyCopiedLink: (applyOptions?: { userId?: string }) =>
+      inTurn(async () => {
+        if (linkHosts.size === 0 || (await client.getClickId())) return null;
+        try {
+          const copied = await nativeModule.takeCopiedLinkAsync?.();
+          const code = copied ? shortLinkCode(new URL(copied.trim()), linkHosts) : null;
+          return code ? { ...(await exchangeCodeAttribution(code, applyOptions)), code } : null;
+        } catch {
+          // Not a web address after all, or the pasteboard could not be read.
+          return null;
+        }
+      }),
+
+    async setUser(userId, userOptions) {
+      const account = userId?.trim() || null;
+      if (account && account.length > 128) return { ok: false, reason: "invalid_account" };
+      return inTurn(async (): Promise<IdentifyResult> => {
+        if (!account) {
+          if (await readStoredAccount(storage)) await writeStoredAccount(storage, null);
+          return { ok: true, bound: false };
+        }
+        const stored = await readStoredAttribution(storage, now());
+        const owner = stored?.account ?? stored?.boundAccount;
+        if (owner && owner !== account) await forgetAttribution();
+        const createdAt = new Date(userOptions?.createdAt ?? Number.NaN).getTime();
+        return identifyAs(account, now() - createdAt < SIGNUP_WINDOW_MS);
+      });
     },
 
     async identify(userId: string | null, identifyOptions?: { signup?: boolean }) {
       const account = userId?.trim() || null;
       if (userId !== null && !account) return { ok: false, reason: "invalid_account" };
       if (account && account.length > 128) return { ok: false, reason: "invalid_account" };
-      await writeStoredAccount(storage, account);
-      // A sign-up counts for the partner who referred it: only with a referral already stored.
-      const referred = account ? await readStoredAttribution(storage, now()) : null;
-      await writePendingSignup(
-        storage,
-        account && identifyOptions?.signup && referred ? account : null,
-      );
-      if (!account) return { ok: true, bound: false };
-      return ensureIdentified();
+      return inTurn(async (): Promise<IdentifyResult> => {
+        await writePendingSignup(storage, null);
+        if (account) return identifyAs(account, identifyOptions?.signup ?? false);
+        await writeStoredAccount(storage, null);
+        return { ok: true, bound: false };
+      });
     },
 
-    async retryPendingIdentify() {
-      await ensureIdentified();
-    },
+    retryPendingIdentify: () =>
+      inTurn(async () => {
+        await ensureIdentified();
+      }),
 
-    async clearAttribution() {
-      const existing = await readStoredAttribution(storage, now());
-      await clearStoredAttribution(storage);
-      await writeStoredAccount(storage, null);
-      await writePendingSignup(storage, null);
-      if (existing) emit(null);
-    },
+    clearAttribution: () =>
+      inTurn(async () => {
+        await writeStoredAccount(storage, null);
+        await writePendingSignup(storage, null);
+        await forgetAttribution();
+      }),
 
     async getClickId() {
       return (await readStoredAttribution(storage, now()))?.clickId ?? null;
@@ -705,38 +803,71 @@ export function createBetterRewardsClient(
       }
     },
 
+    reportPurchases(purchases, reportOptions) {
+      const run = purchasesTurn.then(async () => {
+        // The binding first: the instance looks the purchase's user up.
+        await turn;
+        const results: ConversionReportResult[] = [];
+        const oldest = now() - PENDING_REPORT_DAYS * 86_400_000;
+        for (const purchase of purchases) {
+          if (purchase.purchaseState === "pending") continue;
+          if ((purchase.transactionDate ?? Infinity) < oldest) continue;
+          const id = defaultPlatform === "ios" ? purchase.transactionId : purchase.purchaseToken;
+          if (!id || (await isReportedPurchase(storage, id))) continue;
+          results.push(
+            await client.reportConversion(
+              defaultPlatform === "ios"
+                ? { platform: "ios", transactionId: id }
+                : {
+                    platform: "android",
+                    purchaseToken: id,
+                    productId: purchase.productId,
+                    purchaseKind: reportOptions?.purchaseKind,
+                    // The id Play has for this purchase, which the instance compares.
+                    userId: purchase.obfuscatedAccountIdAndroid ?? undefined,
+                  },
+            ),
+          );
+        }
+        return results;
+      });
+      purchasesTurn = run.catch(() => null);
+      return run;
+    },
+
+    offerFor: (referral, product) =>
+      defaultPlatform ? partnerOfferFor(referral, defaultPlatform, product) : null,
+
     async getPurchaseAttribution(params) {
       const platform = params?.platform ?? defaultPlatform;
       if (!platform) return null;
       const clickId = await client.getClickId();
       const referral = clickId ? await client.getReferral() : null;
 
-      const offers = referral?.mobileOffers;
-      const productId = params?.productId?.trim();
+      const productId = params?.productId?.trim() ?? "";
+      const basePlanId = params?.basePlanId?.trim() || null;
+      const offer = partnerOfferFor(referral, platform, {
+        productId,
+        basePlanId: basePlanId ?? undefined,
+      });
       if (platform === "ios") {
-        const forProduct = productId
-          ? offers?.appStore?.find((offer) => offer.productId === productId)?.referralProductId
-          : undefined;
+        const other = params?.offerId ?? offer?.productId ?? null;
         return {
           platform: "ios",
           clickId,
           referral,
-          offerId: params?.offerId ?? forProduct ?? offers?.appStoreOfferId ?? null,
+          productId: other ?? (productId || null),
+          basePlanId: null,
+          offerId: other,
         };
       }
-
-      const basePlanId = params?.basePlanId?.trim();
-      const forPlan = productId
-        ? (offers?.googlePlay?.find(
-            (offer) =>
-              offer.productId === productId && (!basePlanId || offer.basePlanId === basePlanId),
-          )?.offerId ?? undefined)
-        : undefined;
       return {
         platform: "android",
         clickId,
         referral,
-        offerId: params?.offerId ?? forPlan ?? offers?.googlePlayOfferId ?? null,
+        productId: offer?.productId || productId || null,
+        basePlanId: offer?.basePlanId ?? basePlanId,
+        offerId: params?.offerId ?? offer?.offerId ?? null,
       };
     },
 

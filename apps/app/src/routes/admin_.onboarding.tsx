@@ -1409,12 +1409,12 @@ function AdminOnboardingPage() {
                 <CodeBlock
                   code={`// app/_layout.tsx
 import { Linking } from "react-native";
-import * as SecureStore from "expo-secure-store";
 ${bp.revenuecat ? 'import Purchases from "react-native-purchases";\n' : ""}import { BetterRewardsProvider } from "@betterrewards/expo";
 
 export default function RootLayout() {
+  // userId = the id your app gives the store${bp.revenuecat ? " (RevenueCat appUserID)" : "\n  // (appAccountToken / obfuscatedAccountId)"}
   return (
-    <BetterRewardsProvider linking={Linking} storage={SecureStore}${bp.revenuecat ? " revenueCat={Purchases}" : ""}>
+    <BetterRewardsProvider linking={Linking} userId={user?.id}${bp.revenuecat ? " revenueCat={Purchases}" : ""}>
       <Stack />
     </BetterRewardsProvider>
   );
@@ -1429,11 +1429,18 @@ export default function RootLayout() {
                 </p>
                 <CodeBlock
                   code={`// components/Paywall.tsx: a "partner code" box on your paywall
-import { useBetterRewards } from "@betterrewards/expo";
+import { usePartnerCode } from "@betterrewards/expo";
 
-const { applyCode } = useBetterRewards();
-// userId = the id your app gives the store${bp.revenuecat ? " (RevenueCat appUserID)" : " (appAccountToken / obfuscatedAccountId)"}
-const result = await applyCode(code, { userId });`}
+const { code, setCode, apply, error, partner } = usePartnerCode();
+// <TextInput value={code} onChangeText={setCode} />
+// <Button title="Apply" onPress={() => apply()} />${
+                    bp.revenuecat
+                      ? ""
+                      : `
+
+// After each purchase, and on start with getAvailablePurchases():
+await reportPurchases(purchases); // from useBetterRewards()`
+                  }`}
                 />
               </div>
 

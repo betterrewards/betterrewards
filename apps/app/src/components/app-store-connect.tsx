@@ -26,12 +26,12 @@ import {
 } from "~/server/billing/providers/app-store/fns";
 import { disconnectBillingProviderFn } from "~/server/fns/providers";
 
-const STOREKIT_SNIPPET = `// 1. Before purchase (@betterrewards/expo):
-const appAccountToken = await br.getAppleAppAccountToken();
-// Pass UUID(uuidString: appAccountToken)! to Product.PurchaseOption.appAccountToken(...)
-
-// 2. Right after purchase / Transaction.updates:
-await br.reportConversion({ transactionId: String(transaction.id) });
+const STOREKIT_SNIPPET = `// @betterrewards/expo, with expo-iap or react-native-iap.
+// 1. Who the user is, in your root layout:
+<BetterRewardsProvider linking={Linking} userId={user?.id}>
+// 2. Buy with the same id: appAccountToken: user.id (a UUID)
+// 3. After each purchase, and on start with getAvailablePurchases():
+await reportPurchases(purchases); // from useBetterRewards()
 // Server verifies via Apple Get Transaction Info API (zero client trust).`;
 
 export function AppStoreConnect({

@@ -50,13 +50,17 @@ under every period it has an active price for, and choosing it in one period cov
 - **Stripe**: the products whose line items earn commissions. With a discount, the coupon
   applies only to them, and they are fixed once the coupon exists.
 - **App Store** and **Google Play**: the subscriptions or base plans whose purchases earn
-  commissions. Each one also says whether the instance gives it the discount: an App Store
-  product through its **Referral product**, a Google Play base plan through **Create the discount
-  offer in Google Play** (on by default).
+  commissions. Under each one, **Referred customers** says what they get:
+
+| Referred customers | App Store | Google Play |
+|---|---|---|
+| Pay the regular price | commissions only | commissions only |
+| Get an offer the instance creates | on a **referral product** at the same price | on the base plan itself |
+| Buy a product that already costs less | another subscription | another base plan |
 
 A store with nothing chosen works as before: every product there earns, and the instance
 discounts nothing there (you can still enter an offer you set up yourself under **Mobile
-offers**). RevenueCat purchases are not filtered by product.
+offers**). A product referred customers buy instead earns commissions too. RevenueCat purchases are not filtered by product.
 
 The form previews what customers pay for every chosen product: the regular price, the
 discounted price and for how long. App Store prices are rounded to Apple's price points; the
@@ -80,10 +84,10 @@ points>-<periods>` (for example `br-launch-2000-3`):
   customers do;
 - tagged `betterrewards`, then activated.
 
-Turn **Create the discount offer in Google Play** off for a base plan that should only earn
-commissions: one that already sells at a lower price (the offer would discount it again), or one
-you discount with an offer of your own (enter that one under **Mobile offers**). If the instance
-had made an offer for it, the sync deactivates it.
+A base plan gets the offer unless **Referred customers** says otherwise. Choose **Pay the regular
+price** for one that should only earn commissions: one that already sells at a lower price (the
+offer would discount it again), or one you discount with an offer of your own (enter that one
+under **Mobile offers**). If the instance had made an offer for it, the sync deactivates it.
 
 It needs the service account's **Manage store presence** permission on the app in Play Console
 (see [Connect Google Play](connect-google-play.md)). Writes name Google's latest regions version,
@@ -113,6 +117,27 @@ Things to know about introductory offers:
 
 An App Store product without a referral product earns commissions without a discount.
 
+### Either store: a product that already costs less
+
+Instead of an offer, referred customers can buy a separate product you price yourself (for
+example `pro_monthly.partner` at 20% off). Choose **Buy a product that already costs less** and
+pick it; the instance creates nothing in the store and the app sells it to referred customers.
+
+| | An offer the instance creates | A product that already costs less |
+|---|---|---|
+| Discounted for | the program's first N months | every renewal, for as long as they stay |
+| Free trial | App Store: none, the offer takes its place. Google Play: referred customers get the offer instead of the trial | keep yours: put the same trial on the product |
+| App Store customers who had a trial or offer in the group | pay the regular price | get the lower price |
+| Work for you | App Store: one product to create. Google Play: none | one product per plan and store to create |
+
+- Give it the same billing period and put it in the same App Store subscription group.
+- Pick it only once the store has approved it: from then on the app sells it. Have the app sell
+  the regular product when the store does not return this one.
+- The program still needs its customer discount: the percentage and months are what the app link
+  page and the web checkout show. Set it to what the product really saves.
+- To stop, change **Referred customers** back. Do not remove the product from sale in App Store
+  Connect while people subscribe to it: that ends their renewals.
+
 ## 5. Keeping the stores in step
 
 The sync runs in the background after a program is created, edited, archived or restored, and
@@ -140,23 +165,33 @@ per product:
 "mobileOffers": {
   "appStoreOfferId": "pro_monthly_ref",
   "googlePlayOfferId": "br-launch-2000-3",
-  "apple": [{ "productId": "pro_monthly", "referralProductId": "pro_monthly_ref" }],
+  "appStore": [{ "productId": "pro_monthly", "referralProductId": "pro_monthly_ref" }],
   "googlePlay": [
     { "productId": "pro", "basePlanId": "monthly", "offerId": "br-launch-2000-3" }
+  ],
+  "googlePlayProducts": [
+    {
+      "productId": "pro",
+      "basePlanId": "yearly",
+      "referralProductId": "pro_partner",
+      "referralBasePlanId": "yearly"
+    }
   ]
 }
 ```
 
 `appStoreOfferId` and `googlePlayOfferId` are the single offer when there is one (or what you
-entered under **Mobile offers**). With the Expo SDK, pass the product the paywall is about to
-sell:
+entered under **Mobile offers**). `appStore` and `googlePlayProducts` name the product to sell
+instead, `googlePlay` the offer to sell the base plan with. With the Expo SDK (0.5.0 or later),
+ask for the product the paywall shows:
 
 ```ts
-const { offerId } = (await getPurchaseAttribution({ productId: "pro", basePlanId: "monthly" })) ?? {};
-// iOS: offerId is the referral product to sell instead. Android: the offer's id, whose
-// offerToken you pass to BillingFlowParams.
+const offer = offerFor({ productId: "pro", basePlanId: "monthly" }); // from useBetterRewards()
+// null: sell the regular product. Otherwise sell offer.productId, and on Android
+// offer.basePlanId with the offerToken of offer.offerId, when it is set.
 ```
 
 The app link page shows the discount only for a store that gives it: once an offer is live
-there, or when you entered your own under **Mobile offers**. A live offer is worded per billing
+there, when referred customers buy a product that already costs less, or when you entered your own
+offer under **Mobile offers**. A live offer is worded per billing
 period ("20% off: first 3 months monthly, first year yearly").

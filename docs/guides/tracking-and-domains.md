@@ -246,6 +246,8 @@ only where this phone's store gives it:
 - the instance made the store offer for products the program picked, and it is live. It is worded
   per billing period: "20% off: first 3 months monthly, first year yearly" / "8 折：月付前 3 个月，
   年付首年" (see [Products and store offers](products-and-store-offers.md));
+- or referred customers buy a product that already costs less, picked under the program's
+  products; it is worded the same way;
 - or you set up the offer yourself and entered it under **Mobile offers**: "20% off your first 3
   months" / "前 3 个月 8 折".
 

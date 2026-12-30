@@ -69,13 +69,14 @@ export const programStoreProducts = pgTable(
     programId: text("program_id").notNull(),
     storeProductId: text("store_product_id").notNull(),
     /**
-     * App Store only: the subscription referred customers buy instead, whose introductory offer
-     * carries the program's discount. Null = the product earns commissions without a discount.
+     * The product referred customers buy instead. App Store with `createOffer`: a product at the
+     * same price, whose introductory offer carries the program's discount. Either store without
+     * it: a product the owner already sells at a lower price. Null = none.
      */
     referralProductId: text("referral_product_id"),
     /**
-     * Whether the instance makes the program's discount an offer in the store. False = the product
-     * earns commissions without one, e.g. because the owner discounts it themselves.
+     * Whether the instance makes the program's discount an offer in the store. False = it makes
+     * none: referred customers buy the cheaper `referralProductId`, or pay the regular price.
      */
     createOffer: boolean("create_offer").notNull().default(true),
   },

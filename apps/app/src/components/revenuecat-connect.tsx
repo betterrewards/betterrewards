@@ -20,7 +20,6 @@ const expoSnippet = (
   instanceUrl: string,
 ) => `// Expo / React Native (@betterrewards/expo + react-native-purchases)
 import { Linking } from "react-native";
-import * as SecureStore from "expo-secure-store";
 import Purchases from "react-native-purchases";
 import { BetterRewardsProvider } from "@betterrewards/expo";
 
@@ -29,8 +28,8 @@ export default function App() {
     <BetterRewardsProvider
       instanceUrl="${instanceUrl}"
       linking={Linking}
-      storage={SecureStore}
       revenueCat={Purchases}
+      userId={user?.id} // your RevenueCat appUserID; leave out without accounts
     >
       <RootNavigator />
     </BetterRewardsProvider>

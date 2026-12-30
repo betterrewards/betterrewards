@@ -16,6 +16,7 @@ import type {
   BetterRewardsExpoOptions,
   IdentifyResult,
   LinkingLike,
+  PartnerOffer,
   PurchaseAttribution,
   PurchaseAttributionParams,
   Referral,
@@ -32,24 +33,36 @@ export type BetterRewardsContextValue = {
   ready: boolean;
   /**
    * Apply a partner code entered on the paywall, or the partner's link pasted there, binding the
-   * app's user id when given or known.
+   * app's user id when given or known. `usePartnerCode` does this for a code field.
    */
   applyCode: (code: string, options?: { userId?: string }) => Promise<ApplyCodeResult>;
   /**
    * iPhone only: apply the partner's link the user copied before installing. Call it when the
    * paywall opens; it asks at most once per install, and only when a web address was copied.
+   * `usePartnerCode` calls it.
    */
   applyCopiedLink: (options?: { userId?: string }) => Promise<ApplyCopiedLinkResult | null>;
   /**
    * Tell the instance who the user is (the id the app gives StoreKit `appAccountToken`, Play
    * `obfuscatedAccountId` or RevenueCat), after sign-in and on launch with a session; pass
-   * `{ signup: true }` right after a sign-up. `null` forgets the user.
+   * `{ signup: true }` right after a sign-up. `null` forgets the user. Not needed with the
+   * provider's `userId`.
    */
   identify: (userId: string | null, options?: { signup?: boolean }) => Promise<IdentifyResult>;
   /** Clear the stored attribution and user id (e.g. on sign-out or QA reset). */
   clearAttribution: () => Promise<void>;
   /** Report an iOS StoreKit 2 transactionId or Android Play Billing purchaseToken for server-verified attribution. */
   reportConversion: BetterRewardsClient["reportConversion"];
+  /**
+   * Report purchases as `expo-iap` or `react-native-iap` returns them: a new one once it is paid,
+   * and on start all of `getAvailablePurchases`. Each is sent until the instance accepts it once.
+   */
+  reportPurchases: BetterRewardsClient["reportPurchases"];
+  /**
+   * What to sell the referred user in place of a product, for a paywall that loads its prices
+   * first; use it once `ready`. Null = the regular product.
+   */
+  offerFor: (product: { productId: string; basePlanId?: string }) => PartnerOffer | null;
   /** Fetch StoreKit 2 or Google Play Billing attribution + discount offer parameters in one call. */
   getPurchaseAttribution: (
     params?: PurchaseAttributionParams,
@@ -67,6 +80,15 @@ export type BetterRewardsProviderProps = {
   instanceUrl?: string;
   /** Optional pre-configured client (takes precedence over `instanceUrl` and other client options). */
   client?: BetterRewardsClient;
+  /**
+   * The signed-in user's id, the one the app gives StoreKit `appAccountToken`, Play
+   * `obfuscatedAccountId` or RevenueCat: `userId={user?.id}`. The SDK binds the user, and keeps a
+   * referral from counting for the next user of the phone. Undefined = not known (yet), null =
+   * signed out. Leave it out for guest ids that change at sign-up.
+   */
+  userId?: string | null;
+  /** When the user's account was created: one made within the last hour counts as a sign-up. */
+  userCreatedAt?: string | number | Date | null;
   /** Pass `Linking` from `react-native` or `expo-linking` to capture Universal Links and App Links automatically. */
   linking?: LinkingLike;
   /**
@@ -108,8 +130,19 @@ export type ProviderSessionCallbacks = {
   onReady(): void;
 };
 
+/** A promise resolved from outside. */
+function deferred() {
+  let settle: (() => void) | undefined;
+  const promise = new Promise<void>((done) => {
+    settle = done;
+  });
+  return { promise, resolve: () => settle?.() };
+}
+
 /** Waits between attempts to set the RevenueCat attribute after a failure; then it waits for a sync. */
 const REVENUECAT_RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000, 60_000];
+/** Waits between attempts to load the referral's partner and offers after one got nothing. */
+const REFERRAL_RETRY_DELAYS_MS = [3_000, 10_000, 30_000];
 
 /**
  * Pure controller backing `<BetterRewardsProvider>`: allocates no subscriptions until `start()`
@@ -124,6 +157,14 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
   let inFlightSync: { clickId: string | null; promise: Promise<void> } | null = null;
   let revenueCatRetry: ReturnType<typeof setTimeout> | null = null;
   let revenueCatFailures = 0;
+  let referralRetry: ReturnType<typeof setTimeout> | null = null;
+  let referralFailures = 0;
+  // What the app calls before the provider has started (effects of children run first) waits:
+  // the copied link for the links that opened the app, the user also for reports still to be sent.
+  const captured = deferred();
+  const started = deferred();
+  let user: string | null = null;
+  let userTurn: Promise<unknown> = started.promise;
 
   function cancelRevenueCatRetry(): void {
     if (revenueCatRetry) clearTimeout(revenueCatRetry);
@@ -158,6 +199,19 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
       );
   }
 
+  /** Offline when the app started, the paywall would keep the regular price until a restart. */
+  function retryReferral(failed: boolean): void {
+    if (referralRetry) clearTimeout(referralRetry);
+    referralRetry = null;
+    const delay = failed ? REFERRAL_RETRY_DELAYS_MS[referralFailures++] : undefined;
+    if (!failed) referralFailures = 0;
+    if (delay === undefined) return;
+    referralRetry = setTimeout(() => {
+      referralRetry = null;
+      if (active) void sync().catch(() => null);
+    }, delay);
+  }
+
   async function sync(knownClickId?: string | null): Promise<void> {
     const nextClickId = knownClickId !== undefined ? knownClickId : await client.getClickId();
     if (!active || !callbacks) return;
@@ -179,6 +233,7 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
       const nextReferral = await client.getReferral();
       if (!active || syncSeq !== seq) return;
       targetCallbacks.onReferral(nextReferral);
+      retryReferral(nextReferral === null);
     })();
 
     inFlightSync = { clickId: nextClickId, promise: run };
@@ -194,17 +249,43 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
   return {
     sync,
     async applyCode(code: string, options?: { userId?: string }) {
-      const result = await client.applyCode(code, options);
+      const result = await client.applyCode(code, { userId: options?.userId ?? user ?? undefined });
       await sync(result.attributionId);
       return result;
     },
     async applyCopiedLink(options?: { userId?: string }) {
-      const result = await client.applyCopiedLink(options);
+      await captured.promise;
+      const result = await client.applyCopiedLink({
+        userId: options?.userId ?? user ?? undefined,
+      });
       if (result) await sync(result.attributionId);
       return result;
     },
     identify(userId: string | null, options?: { signup?: boolean }) {
       return client.identify(userId, options);
+    },
+    /**
+     * The provider's `userId` as it renders. Undefined at first means the session is still
+     * loading, and changes nothing; after a user, it means they signed out.
+     */
+    async userChanged(
+      userId: string | null | undefined,
+      options?: { createdAt?: string | number | null },
+    ) {
+      if (userId === undefined && user === null) return;
+      user = userId?.trim() || null;
+      const next = user;
+      const before = userTurn;
+      const run = (async () => {
+        await before;
+        await client.setUser(next, options).catch(() => null);
+      })();
+      userTurn = run;
+      await run;
+    },
+    async reportPurchases(...args: Parameters<BetterRewardsClient["reportPurchases"]>) {
+      await userTurn;
+      return client.reportPurchases(...args);
     },
     async clearAttribution() {
       await client.clearAttribution();
@@ -240,14 +321,16 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
         if (startOptions.captureInstallReferrer && active) {
           await client.captureInstallReferrer().catch(() => null);
         }
-        if (!active) return;
+        captured.resolve();
+        // The paywall waits for this: what is left over from last time comes after it.
+        await sync();
+        if (active) nextCallbacks.onReady();
         // What failed last time (offline, timeout) is retried on each start. Reports first: each
         // carries the referral it was made with, which a binding made only now, after the purchase,
         // could no longer claim.
-        await client.retryPendingReports().catch(() => null);
-        await client.retryPendingIdentify().catch(() => null);
-        await sync();
-        if (active) nextCallbacks.onReady();
+        if (active) await client.retryPendingReports().catch(() => null);
+        started.resolve();
+        if (active) await client.retryPendingIdentify().catch(() => null);
       })();
 
       return {
@@ -256,6 +339,7 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
           active = false;
           callbacks = null;
           cancelRevenueCatRetry();
+          retryReferral(false);
           unsubscribe();
           if (typeof subscription === "function") {
             subscription();
@@ -295,6 +379,10 @@ export function createProviderSession(
       controller.applyCopiedLink(applyOptions),
     identify: (userId: string | null, identifyOptions?: { signup?: boolean }) =>
       controller.identify(userId, identifyOptions),
+    userChanged: (userId: string | null | undefined, userOptions?: { createdAt?: string }) =>
+      controller.userChanged(userId, userOptions),
+    reportPurchases: (...args: Parameters<BetterRewardsClient["reportPurchases"]>) =>
+      controller.reportPurchases(...args),
     clearAttribution: () => controller.clearAttribution(),
     stop: () => handle.stop(),
   };
@@ -315,6 +403,8 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     now,
     linking,
     revenueCat,
+    userId,
+    userCreatedAt,
     children,
   } = props;
 
@@ -372,6 +462,12 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     };
   }, [controller, linking, captureInstallReferrer]);
 
+  // A Date is a new object on every render; its time is not.
+  const createdAt = userCreatedAt instanceof Date ? userCreatedAt.getTime() : userCreatedAt;
+  useEffect(() => {
+    void controller.userChanged(userId, { createdAt });
+  }, [controller, userId, createdAt]);
+
   const applyCode = useCallback(
     (code: string, options?: { userId?: string }) => controller.applyCode(code, options),
     [controller],
@@ -383,7 +479,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
   );
 
   const identify = useCallback(
-    (userId: string | null, options?: { signup?: boolean }) => controller.identify(userId, options),
+    (id: string | null, options?: { signup?: boolean }) => controller.identify(id, options),
     [controller],
   );
 
@@ -392,6 +488,16 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
   const reportConversion = useCallback<BetterRewardsClient["reportConversion"]>(
     (input) => client.reportConversion(input),
     [client],
+  );
+
+  const reportPurchases = useCallback<BetterRewardsClient["reportPurchases"]>(
+    (purchases, options) => controller.reportPurchases(purchases, options),
+    [controller],
+  );
+
+  const offerFor = useCallback<BetterRewardsContextValue["offerFor"]>(
+    (product) => client.offerFor(referral, product),
+    [client, referral],
   );
 
   const getPurchaseAttribution = useCallback<BetterRewardsContextValue["getPurchaseAttribution"]>(
@@ -416,6 +522,8 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       identify,
       clearAttribution,
       reportConversion,
+      reportPurchases,
+      offerFor,
       getPurchaseAttribution,
       refresh,
     }),
@@ -429,6 +537,8 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       identify,
       clearAttribution,
       reportConversion,
+      reportPurchases,
+      offerFor,
       getPurchaseAttribution,
       refresh,
     ],
