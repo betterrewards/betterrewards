@@ -955,6 +955,60 @@ describe("Google Play Billing end-to-end", () => {
     });
   });
 
+  it("does not let a click made after the purchase claim it when it is reported after a renewal", async () => {
+    await saveGooglePlayConfig(db, BASE_ENV, {
+      enabled: true,
+      mode: "sandbox",
+      packageName: PACKAGE_NAME,
+      serviceAccountJson,
+      webhookToken: WEBHOOK_TOKEN,
+      actorUserId: "usr_owner",
+    });
+    const { clickId } = await seedPartnerAndClick("gplate");
+    const clickedAt = Date.now();
+    const report = (token: string, startTime: Date) =>
+      reportGooglePlayConversion({
+        purchaseToken: token,
+        attributionId: clickId,
+        externalAccountId: `user_${token}`,
+        db,
+        env: BASE_ENV,
+        jobs,
+        now: () => new Date(clickedAt + 40 * 86_400_000),
+        client: {
+          packageName: PACKAGE_NAME,
+          async verifyCredentials() {
+            return { authenticated: true, packageName: PACKAGE_NAME };
+          },
+          async getProductPurchase() {
+            throw new Error("not a one-time purchase");
+          },
+          async getOrder(orderId) {
+            return { orderId, total: usd("10"), lineItems: [] };
+          },
+          async getSubscriptionV2() {
+            return {
+              latestOrderId: `GPA.${token}..0`,
+              subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+              obfuscatedExternalAccountId: `user_${token}`,
+              isTestPurchase: true,
+              startTime: startTime.toISOString(),
+              lineItems: [{ productId: "murmur_pro_monthly" }],
+            };
+          },
+        },
+      });
+
+    expect(await report("before", new Date(clickedAt - 86_400_000))).toMatchObject({
+      ok: true,
+      outcome: { result: "unattributed" },
+    });
+    expect(await report("after", new Date(clickedAt + 86_400_000))).toMatchObject({
+      ok: true,
+      outcome: { result: "earned", amount: 200 },
+    });
+  });
+
   it("credits an Android purchase by a user who entered the code in the iPhone app", async () => {
     const { clickId } = await seedPartnerAndClick("gpiris");
     // The app uses one user UUID everywhere; the iOS binding stores it in lower case.

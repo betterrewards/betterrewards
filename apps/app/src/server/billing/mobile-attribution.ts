@@ -231,6 +231,13 @@ export async function bindMobileAttributionToken(
     await lockAccount(tx, normalizedId);
     // The click purchases on either platform resolve to, so the rules hold across platforms.
     const existing = await findAccountBinding(tx, [normalizedId]);
+    // The same click again (each sign-in, each visit) keeps the time it was first bound: moved
+    // forward, a purchase made in between and reported later (the App Store's history is read every
+    // 12 hours) would look older than its binding and be credited to nobody.
+    if (existing?.clickId === click.clickId) {
+      await countReferredUser(tx, click, normalizedId, input.signup ?? false);
+      return { ok: true, bound: true };
+    }
     const current = existing
       ? await bindingClick({ db: tx, env: input.env }, existing.clickId)
       : null;
