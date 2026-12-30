@@ -4,12 +4,7 @@ import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { PageHeader } from "~/components/kit";
-import {
-  MobileLinksIcon,
-  ProviderIcon,
-  TrackingIcon,
-  WebTrackingIcon,
-} from "~/components/provider-icon";
+import { MobileLinksIcon, ProviderIcon, WebTrackingIcon } from "~/components/provider-icon";
 import {
   APP_BILLING_PROVIDERS,
   BILLING_PROVIDER_PREFERENCE,
@@ -29,7 +24,7 @@ export const Route = createFileRoute("/admin/integrations")({
 });
 
 type Status = { label: string; tone: Tone } | null;
-type InstallTab = "web" | "mobile" | "links";
+type InstallTab = "web" | "mobile";
 
 type Item = {
   key: string;
@@ -44,7 +39,7 @@ type Item = {
 
 function IntegrationsPage() {
   const t = useTranslations("integrations");
-  const { ready, connected, installDone, mobileLinks, shortLinks } = Route.useLoaderData();
+  const { ready, connected, installDone, mobileLinks } = Route.useLoaderData();
 
   const inUse = (provider: BillingProvider) => ready[provider] || connected[provider];
   const providerItem = (provider: BillingProvider): Item => {
@@ -72,7 +67,6 @@ function IntegrationsPage() {
   const webInUse = installDone || web.some(inUse);
   const appInUse = app.some(inUse);
   const mobileInUse = mobileLinks.ready || mobileLinks.started || appInUse;
-  const shortLinksInUse = Boolean(shortLinks.activeSource || shortLinks.pending);
 
   const webTracking: Item = {
     key: "install-web",
@@ -100,34 +94,15 @@ function IntegrationsPage() {
         : { label: t("notSetUp"), tone: "neutral" },
     action: mobileLinks.ready ? t("open") : t("setUp"),
   };
-  const shortLinksItem: Item = {
-    key: "install-links",
-    to: "/admin/install",
-    search: { tab: "links" },
-    icon: <TrackingIcon className="size-8" />,
-    name: t("shortLinksTitle"),
-    description: shortLinks.activeDomain
-      ? t("shortLinksActive", { domain: shortLinks.activeDomain })
-      : t("shortLinks"),
-    status:
-      shortLinks.activeSource && !shortLinks.pending
-        ? { label: t("active"), tone: "good" }
-        : shortLinks.pending
-          ? { label: t("unverified"), tone: "pending" }
-          : { label: t("notSetUp"), tone: "neutral" },
-    action: shortLinksInUse ? t("open") : t("setUp"),
-  };
 
   const usedProviders = BILLING_PROVIDER_PREFERENCE.filter(inUse).map(providerItem);
   const usedTracking = [
     ...(webInUse ? [webTracking] : []),
     ...(mobileInUse ? [mobileTracking] : []),
-    ...(shortLinksInUse ? [shortLinksItem] : []),
   ];
   const unusedTracking = [
     ...(webInUse ? [] : [webTracking]),
     ...(mobileInUse ? [] : [mobileTracking]),
-    ...(shortLinksInUse ? [] : [shortLinksItem]),
   ];
   const used = [...usedProviders, ...usedTracking];
 

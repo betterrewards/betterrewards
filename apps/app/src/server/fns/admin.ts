@@ -114,7 +114,7 @@ import {
 } from "../services/import-sources";
 import { linkDiscountCodes } from "../services/discount-links";
 import { DISCOUNT_LINKS_PER_REQUEST } from "../../lib/import-format";
-import { MAX_LEGACY_PARAMS, parseShortLinkTemplate } from "../../lib/links";
+import { MAX_LEGACY_PARAMS } from "../../lib/links";
 import { androidReady, appleAppSiteAssociation, assetLinks, iosReady } from "../../lib/app-links";
 import { APP_BILLING_PROVIDERS } from "../../lib/billing-providers";
 import { programTermsFromRow } from "../services/terms";
@@ -1266,7 +1266,6 @@ export const getIntegrationsFn = createServerFn({ method: "GET" }).handler(async
     readSettings(ctx.db),
   ]);
   const liveDomain = liveTrackingDomain(ctx.env, config);
-  const savedDomain = config?.trackingDomain ?? (ctx.env.TRACKING_DOMAIN || null);
   const appSettings = appLinkSettingsOf(config);
   const hasAppConfig = Boolean(
     iosReady(appSettings) ||
@@ -1274,20 +1273,6 @@ export const getIntegrationsFn = createServerFn({ method: "GET" }).handler(async
     appleAppSiteAssociation(appSettings) ||
     assetLinks(appSettings),
   );
-  const customTemplate = config?.shortLinkTemplate
-    ? parseShortLinkTemplate(config.shortLinkTemplate)
-    : null;
-  const shortLinks = liveDomain
-    ? { activeDomain: liveDomain, activeSource: "domain" as const, pending: false }
-    : customTemplate
-      ? {
-          activeDomain: customTemplate.host,
-          activeSource: "custom" as const,
-          pending: !config?.shortLinkVerifiedAt,
-        }
-      : savedDomain
-        ? { activeDomain: savedDomain, activeSource: null, pending: true }
-        : { activeDomain: null, activeSource: null, pending: false };
   return {
     /** Connected and proven, per provider. */
     ready: status.billingProviders,
@@ -1296,9 +1281,8 @@ export const getIntegrationsFn = createServerFn({ method: "GET" }).handler(async
     installDone: status.installDone,
     mobileLinks: {
       ready: Boolean(liveDomain && hasAppConfig),
-      started: Boolean(hasAppConfig || savedDomain),
+      started: hasAppConfig,
     },
-    shortLinks,
   };
 });
 
@@ -1330,6 +1314,7 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
     liveTrackingDomain: liveDomain,
     installDone: status.installDone,
     mobileLinksReady: Boolean(liveDomain && hasAppConfig),
+    mobileLinksStarted: hasAppConfig,
     hasAppBilling,
     trackingDomain: {
       ...domain,
@@ -1342,7 +1327,6 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
       settings: appSettings,
       suggested: { iosBundleId: storeApps.ios, androidPackageName: storeApps.android },
       trackingDomain: domain.domain,
-      trackingDomainVerified: Boolean(liveDomain),
       appUrl: ctx.env.APP_URL,
       canEdit: viewer.role === "owner",
       appStore: config?.appStoreListing ?? null,

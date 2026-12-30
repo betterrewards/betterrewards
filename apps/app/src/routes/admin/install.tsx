@@ -13,7 +13,7 @@ import { type Tone, toneClassName } from "~/lib/tone";
 import { cn } from "~/lib/utils";
 import { getInstallFn } from "~/server/fns/admin";
 
-const INSTALL_TABS = ["web", "mobile", "links"] as const;
+const INSTALL_TABS = ["web", "mobile"] as const;
 type InstallTab = (typeof INSTALL_TABS)[number];
 
 export const Route = createFileRoute("/admin/install")({
@@ -33,7 +33,7 @@ function TabDot({ tone }: { tone: Tone }) {
   );
 }
 
-/** Puts tracking in place across web, mobile app links, and short links. */
+/** Puts tracking in place across web and mobile app links. */
 function InstallPage() {
   const t = useTranslations("install");
   const tl = useTranslations("linkSettings");
@@ -66,18 +66,9 @@ function InstallPage() {
   const webTone: Tone = data.installDone ? "good" : "neutral";
   const mobileTone: Tone = data.mobileLinksReady
     ? "good"
-    : data.hasAppBilling || Boolean(data.trackingDomain.domain)
+    : data.hasAppBilling || data.mobileLinksStarted
       ? "pending"
       : "neutral";
-  const linksTone: Tone = liveDomain
-    ? "good"
-    : customTemplate
-      ? data.links.shortLinkVerifiedAt
-        ? "good"
-        : "pending"
-      : data.trackingDomain.domain
-        ? "pending"
-        : "neutral";
 
   const openTab = (next: InstallTab) => {
     void navigate({ search: { tab: next }, replace: true });
@@ -135,41 +126,24 @@ function InstallPage() {
           {t("tabs.mobile")}
           <TabDot tone={mobileTone} />
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === "links"}
-          data-status={activeTab === "links" ? "active" : undefined}
-          onClick={() => openTab("links")}
-          className={subNavItemClass}
-        >
-          {t("tabs.links")}
-          <TabDot tone={linksTone} />
-        </button>
       </div>
 
       {activeTab === "web" ? (
         <>
           <InstallGuide data={data} framed />
-          <Card title={tl("webTitle")} className="mt-4">
-            <LinkSettings data={data.links} section="web" />
+          <Card title={tl("title")} className="mt-4">
+            <LinkSettings data={data.links} overriddenBy={liveDomain} />
           </Card>
         </>
       ) : null}
 
       {activeTab === "mobile" ? (
-        <Card title={ta("title")}>
-          <AppLinkSettingsPanel data={data.appLinks} onOpenShortLinks={() => openTab("links")} />
-        </Card>
-      ) : null}
-
-      {activeTab === "links" ? (
         <div className="grid gap-4">
           <Card title={td("title")}>
             <TrackingDomainSettings data={data.trackingDomain} />
           </Card>
-          <Card title={tl("shortTitle")}>
-            <LinkSettings data={data.links} section="short" overriddenBy={liveDomain} />
+          <Card title={ta("title")}>
+            <AppLinkSettingsPanel data={data.appLinks} />
           </Card>
         </div>
       ) : null}
