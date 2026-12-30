@@ -110,6 +110,7 @@ function IntegrationsPage() {
     <>
       <PageHeader title={t("title")} description={t("description")} />
       {used.length > 0 ? <Group title={t("inUse")} items={used} /> : null}
+      <Group title={t("tracking")} items={unusedTracking} />
       <Group
         title={t("web")}
         hint={t("webHint")}
@@ -120,7 +121,6 @@ function IntegrationsPage() {
         hint={t("appHint")}
         items={app.filter((provider) => !inUse(provider)).map(providerItem)}
       />
-      <Group title={t("tracking")} items={unusedTracking} />
     </>
   );
 }
