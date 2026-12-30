@@ -72,6 +72,16 @@ describe("the App Store listing", () => {
     ).rejects.toMatchObject({ code: "app_not_found" });
   });
 
+  it("calls fetch without a receiver, as Cloudflare Workers require", async () => {
+    const listing = await fetchAppStoreListing("1234567890", {
+      fetch: async function (this: unknown) {
+        if (this !== undefined) throw new TypeError("Illegal invocation");
+        return json({ results: [{ trackName: "Acme" }] });
+      },
+    });
+    expect(listing.name).toBe("Acme");
+  });
+
   it("names why a store could not be read", () => {
     expect(storeProblem(Object.assign(new Error("t"), { name: "TimeoutError" })).code).toBe(
       "timeout",

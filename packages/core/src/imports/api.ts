@@ -55,6 +55,8 @@ function secondsToWait(headers: Headers): number {
 
 export function importApi(access: ImportSourceAccess, options: ImportApiOptions): ImportApi {
   const { name } = options;
+  // Called on its own, not as `access.fetch(…)`: Workers reject the global fetch with another `this`.
+  const { fetch: request } = access;
   const unexpected = () =>
     new ImportSourceError("unavailable", `${name} answered in a way we do not understand`);
 
@@ -81,7 +83,7 @@ export function importApi(access: ImportSourceAccess, options: ImportApiOptions)
         let response: Response;
         let body: object | null;
         try {
-          response = await access.fetch(url.href, {
+          response = await request(url.href, {
             headers: { accept: "application/json", authorization: options.authorization },
             // The key goes to the platform itself and nowhere it might point to.
             redirect: "manual",
