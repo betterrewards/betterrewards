@@ -122,6 +122,29 @@ describe("binding an app account to a click", () => {
     expect(await bind(newer)).toEqual({ ok: true, bound: true });
   });
 
+  it("keeps the time of the first binding when the same click is bound again", async () => {
+    const click = await linkClick("ada", new Date(NOW.getTime() - HOUR));
+    const newer = await linkClick("grace", NOW);
+    await bind(click);
+    const first = await findAccountBinding(db, [ACCOUNT]);
+
+    // Another visit, and a sign-in on another platform: purchases since the first still count.
+    expect(await bind(click)).toEqual({ ok: true, bound: true });
+    await bindMobileAttributionToken(db, {
+      env: CLICK_ENV,
+      platform: "web",
+      externalAccountId: ACCOUNT,
+      clickId: click,
+      now: NOW,
+    });
+    expect(await findAccountBinding(db, [ACCOUNT])).toEqual(first);
+
+    await bind(newer);
+    const moved = await findAccountBinding(db, [ACCOUNT]);
+    expect(moved?.clickId).toBe(newer);
+    expect(moved!.boundAt.getTime()).toBeGreaterThan(first!.boundAt.getTime());
+  });
+
   it("keeps a first click for its window, unless the user enters a code", async () => {
     const first = await linkClick("linus", new Date(NOW.getTime() - 2 * DAY));
     const later = await linkClick("ken", new Date(NOW.getTime() - DAY));

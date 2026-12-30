@@ -229,7 +229,8 @@ async function translateSubscriptionSnapshot(input: {
       ? {
           attributionId: input.claim.attributionId,
           externalAccountId: input.claim.externalAccountId,
-          purchasedAt: input.occurredAt,
+          // Reported after a renewal, the click must still predate the purchase itself.
+          purchasedAt: parseExpiryDate(sub.startTime) ?? input.occurredAt,
         }
       : undefined,
   );

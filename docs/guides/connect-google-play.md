@@ -55,9 +55,12 @@ Paste the JSON key (from `{` to `}`) and your app's package name, **Save**, then
 Service Account**. To manage it as configuration instead, set `GOOGLE_PLAY_PACKAGE_NAME` and
 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`.
 
-Real-time developer notifications (Pub/Sub) are optional: without them, the instance reconciles
-every 12 hours (`GOOGLE_PLAY_SYNC_CRON`). See the setup page's **Real-time Cloud Pub/Sub push**
-section to add them.
+Real-time developer notifications (Pub/Sub) are optional. Your app reports each new purchase, and
+the instance reconciles renewals and refunds every 12 hours (`GOOGLE_PLAY_SYNC_CRON`). Google has
+no list of purchases to look a missing one up in, so add Pub/Sub when your app cannot report its
+purchases, or to catch the ones it missed: see **Cloud Pub/Sub push** on the setup page. It also
+delivers one-time purchases, which earn commissions while the program has no Google Play products
+selected.
 
 See [Products and store offers](products-and-store-offers.md) for what the instance does with
 your base plans.

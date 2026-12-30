@@ -1818,7 +1818,7 @@ export const en = {
   googlePlay: {
     pageTitle: "Google Play Billing (Android)",
     pageDescription:
-      "Verify Android purchases on demand via POST /api/track/conversion (subscriptionsv2.get + orders.get for exact paid totals) with twice-daily renewal and voided-purchase reconciliation, plus optional Cloud Pub/Sub real-time push.",
+      "Verify Android purchases on demand via POST /api/track/conversion (subscriptionsv2.get + orders.get for exact paid totals) with twice-daily renewal and voided-purchase reconciliation, plus optional Cloud Pub/Sub push for purchases your app cannot report.",
     enable: "Track Google Play purchases",
     managedByEnv: "Managed by GOOGLE_PLAY_* environment variables. Remove them to edit here.",
     environment: "Environment",
@@ -1843,10 +1843,9 @@ export const en = {
       "Zero-Pub/Sub by default: your app reports purchaseToken right after purchase, BetterRewards verifies exact buyer-paid totals via subscriptionsv2.get + orders.get ($0 trials lock referrals without earning), and reconciles due renewals + voidedpurchases.list?type=1 refunds every 12 hours.",
     endpoint: 'Unified mobile conversion endpoint: POST with platform "android" and purchaseToken',
     billing: "Pass obfuscatedAccountId in Play Billing and report purchaseToken",
-    webhookSummary:
-      "Optional: Real-time Cloud Pub/Sub push (add a second subscription to your existing Topic)",
+    webhookSummary: "Optional: Cloud Pub/Sub push, for purchases your app cannot report",
     webhookHint:
-      "No Play Console change needed. If you already have a Pub/Sub Topic, simply add a second Push Subscription on the same Topic pointing to this URL for instant renewal and refund delivery.",
+      "Not needed when your app reports its purchases through the SDK. Add it when your app cannot report them, or to catch the ones it missed: Google has no list of purchases to look them up in. In Google Cloud, add a push subscription to the topic you already use for Google Play, with this address. While a program has no Google Play products selected, one-time purchases (credit packs, for example) earn commissions too.",
     rotateToken: "Rotate webhook token",
     logTitle: "Google Play transaction & sync log",
     setupServiceAccount: "1. Create the service account",
@@ -4567,7 +4566,7 @@ export const zh: DeepStrings<Messages> = {
   googlePlay: {
     pageTitle: "Google Play Billing（Android）",
     pageDescription:
-      "主力通过 POST /api/track/conversion 反查 Google Play Developer API（subscriptionsv2.get + orders.get）核验真实实付金额，后台每 12 小时自动定点对账到期续订与退款，可选接入 Cloud Pub/Sub 实时加速。",
+      "主力通过 POST /api/track/conversion 反查 Google Play Developer API（subscriptionsv2.get + orders.get）核验真实实付金额，后台每 12 小时自动定点对账到期续订与退款，App 无法上报的购买可选用 Cloud Pub/Sub 接收。",
     enable: "追踪 Google Play 购买",
     managedByEnv: "当前由环境变量 GOOGLE_PLAY_* 接管配置，如需在页面修改请先移除环境变量。",
     environment: "运行环境",
@@ -4592,9 +4591,9 @@ export const zh: DeepStrings<Messages> = {
       "默认零 Pub/Sub 即用：App 购买后上报 purchaseToken，BetterRewards 立即调用 Google Play subscriptionsv2.get + orders.get 核验真实实付金额（自动区分 $0 试用与首月折扣），后台每 12 小时自动定点查到期续订与 voidedpurchases.list?type=1 退款对账。",
     endpoint: '统一移动端转化上报端点：POST 传入 platform "android" 和 purchaseToken',
     billing: "Android Play Billing 透传 obfuscatedAccountId，成交后上报 purchaseToken",
-    webhookSummary: "可选：配置 Google Cloud Pub/Sub 实时加速（支持在现有 Topic 上直接新增订阅）",
+    webhookSummary: "可选：App 无法上报购买时，用 Pub/Sub 接收",
     webhookHint:
-      "无需修改 Play Console 里的 Topic。如果你已有 Pub/Sub Topic，只需在 GCP 控制台为同一个 Topic 新增一个 Push Subscription 指向下方 URL，即可实现续费/退款秒级到达。",
+      "App 已经接入 SDK 上报购买的话，不用配置。App 无法上报，或者想补上漏报的购买时再加：Google 没有可以查询的购买列表。在 Google Cloud 里，给 Google Play 现有的 Topic 新增一个推送订阅，指向下方地址。没有在 Program 里勾选 Google Play 商品时，一次性购买（比如加油包）也会算佣金。",
     rotateToken: "轮换 Webhook Token",
     setupServiceAccount: "1. 创建服务账号",
     setupServiceAccountHint:
