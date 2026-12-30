@@ -1845,7 +1845,7 @@ export const en = {
     billing: "Pass obfuscatedAccountId in Play Billing and report purchaseToken",
     webhookSummary: "Optional: Cloud Pub/Sub push, for purchases your app cannot report",
     webhookHint:
-      "Not needed when your app reports its purchases through the SDK. Add it when your app cannot report them, or to catch the ones it missed: Google has no list of purchases to look them up in. In Google Cloud, add a push subscription to the topic you already use for Google Play, with this address. While a program has no Google Play products selected, one-time purchases (credit packs, for example) earn commissions too.",
+      "Not needed when your app reports every purchase itself (reportConversion; adding the SDK alone does not). Add it when your app cannot, or to catch the ones it missed: Google has no list of purchases to look them up in. In Google Cloud, add a push subscription to the topic you already use for Google Play, with this address. While a program has no Google Play products selected, one-time purchases (credit packs, for example) earn commissions too.",
     rotateToken: "Rotate webhook token",
     logTitle: "Google Play transaction & sync log",
     setupServiceAccount: "1. Create the service account",
@@ -4593,7 +4593,7 @@ export const zh: DeepStrings<Messages> = {
     billing: "Android Play Billing 透传 obfuscatedAccountId，成交后上报 purchaseToken",
     webhookSummary: "可选：App 无法上报购买时，用 Pub/Sub 接收",
     webhookHint:
-      "App 已经接入 SDK 上报购买的话，不用配置。App 无法上报，或者想补上漏报的购买时再加：Google 没有可以查询的购买列表。在 Google Cloud 里，给 Google Play 现有的 Topic 新增一个推送订阅，指向下方地址。没有在 Program 里勾选 Google Play 商品时，一次性购买（比如加油包）也会算佣金。",
+      "App 自己会上报每笔购买（reportConversion）的话，不用配置；只接入 SDK 不会自动上报。App 无法上报，或者想补上漏报的购买时再加：Google 没有可以查询的购买列表。在 Google Cloud 里，给 Google Play 现有的 Topic 新增一个推送订阅，指向下方地址。没有在 Program 里勾选 Google Play 商品时，一次性购买（比如加油包）也会算佣金。",
     rotateToken: "轮换 Webhook Token",
     setupServiceAccount: "1. 创建服务账号",
     setupServiceAccountHint:
