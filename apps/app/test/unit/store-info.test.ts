@@ -29,6 +29,17 @@ describe("the program's discount on the app link page", () => {
   });
 });
 
+// An App Store page, as much of it as is read.
+const shot = (name: string) => ({
+  screenshot: { template: `https://is1-ssl.mzstatic.com/${name}.png/{w}x{h}{c}.{f}` },
+});
+const page = (app: object, items: object[]) => `<!doctype html><html><head>
+  <script id="organization" type="application/ld+json">{"@type":"Organization","name":"App Store"}</script>
+  <script id=software-application type="application/ld+json">${JSON.stringify({ "@type": "SoftwareApplication", ...app })}</script>
+  </head><body><script type="application/json" id="serialized-server-data">${JSON.stringify({
+    data: [{ data: { shelfMapping: { product_media_phone_: { items } } } }],
+  })}</script></body></html>`;
+
 describe("the App Store listing", () => {
   it("reads the public listing, trying other storefronts when one does not sell the app", async () => {
     const asked: string[] = [];
@@ -70,6 +81,64 @@ describe("the App Store listing", () => {
     await expect(
       fetchAppStoreListing("1", { fetch: async () => json({ results: [] }) }),
     ).rejects.toMatchObject({ code: "app_not_found" });
+  });
+
+  it("reads the app's public page where the lookup refuses, as Apple does on Workers", async () => {
+    const image = "https://is1-ssl.mzstatic.com/image/thumb/icon.png";
+    const asked: string[] = [];
+    const store =
+      (html: string): typeof fetch =>
+      async (input) => {
+        const url = urlOf(input);
+        asked.push(url);
+        if (url.includes("itunes.apple.com")) return new Response(null, { status: 403 });
+        if (url.includes("/us/")) return new Response("Not found", { status: 404 });
+        return new Response(html);
+      };
+
+    const full = page(
+      {
+        name: "Acme: Habit Tracker",
+        image: `${image}/1200x630wa.png`,
+        genre: ["Health & Fitness", "Lifestyle"],
+        author: { "@type": "Organization", name: "Acme Inc." },
+        aggregateRating: { ratingValue: 4.8, reviewCount: 84 },
+      },
+      [shot("1"), shot("2"), { video: {} }],
+    );
+    expect(await fetchAppStoreListing("1234567890", { fetch: store(full) })).toEqual({
+      name: "Acme: Habit Tracker",
+      developer: "Acme Inc.",
+      category: "Health & Fitness",
+      iconUrl: `${image}/512x512bb.png`,
+      rating: 4.8,
+      ratingCount: 84,
+      screenshots: [
+        "https://is1-ssl.mzstatic.com/1.png/400x800bb.jpg",
+        "https://is1-ssl.mzstatic.com/2.png/400x800bb.jpg",
+      ],
+    });
+    // The lookup is asked once; every country after that is a page.
+    expect(asked).toEqual([
+      "https://itunes.apple.com/lookup?id=1234567890&country=us&entity=software",
+      "https://apps.apple.com/us/app/id1234567890",
+      "https://apps.apple.com/gb/app/id1234567890",
+    ]);
+
+    // A new app without ratings, on a page whose drawing data changed: still a listing.
+    const bare = page({ name: "Acme" }, []).replace("shelfMapping", "renamed");
+    expect(await fetchAppStoreListing("1", { fetch: store(bare) })).toEqual({
+      name: "Acme",
+      developer: null,
+      category: null,
+      iconUrl: null,
+      rating: null,
+      ratingCount: null,
+      screenshots: [],
+    });
+    await expect(
+      fetchAppStoreListing("1", { fetch: store("<html></html>") }),
+    ).rejects.toMatchObject({ code: "lookup_failed" });
   });
 
   it("calls fetch without a receiver, as Cloudflare Workers require", async () => {

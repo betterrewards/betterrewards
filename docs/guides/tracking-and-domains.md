@@ -252,9 +252,10 @@ without Stripe: it then stays editable; with Stripe it is a Stripe coupon, fixed
 is created.
 
 The app itself (icon, name, developer, category, rating, screenshots) is the App Store listing,
-read from the public iTunes Search API by App Store ID, with no credentials: when you save
-Mobile app links, every day (`STORE_INFO_SYNC_CRON`, default `0 6 * * *`), and with **Refresh
-from the stores**. Android pages show the same listing without the App Store's rating: Google
+read from the public iTunes Search API by App Store ID, or from the app's public App Store page
+where that API refuses the request (it often does on Cloudflare), with no credentials: when you
+save Mobile app links, every day (`STORE_INFO_SYNC_CRON`, default `0 6 * * *`), and with
+**Refresh from the stores**. Android pages show the same listing without the App Store's rating: Google
 Play has no public listing API, and an app built with Expo looks the same on both. Without an App
 Store ID, both pages show the business name and logo.
 
