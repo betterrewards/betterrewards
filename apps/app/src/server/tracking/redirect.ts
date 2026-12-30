@@ -145,14 +145,16 @@ async function destination(
           percentOffBps: programs.discountBps,
           duration: programs.couponDuration,
           months: programs.couponDurationMonths,
+          appStoreOfferId: programs.appStoreOfferId,
+          googlePlayOfferId: programs.googlePlayOfferId,
         })
         .from(programs)
         .where(eq(programs.id, code.programId)),
     ]);
     const locale = pageLocale(request.headers.get("accept-language"));
-    // The program's customer discount, the same terms partners' web links give. Where the
-    // program picked this store's products, only the offers live there, worded per billing
-    // period ("first 3 months" monthly, "first year" yearly).
+    // The program's customer discount, only where this store gives it: through the offers that
+    // are live there, worded per billing period ("first 3 months" monthly, "first year" yearly),
+    // or through an offer the owner set up and entered under Mobile offers.
     const terms =
       program?.percentOffBps && program.duration
         ? {
@@ -162,14 +164,15 @@ async function destination(
           }
         : null;
     const appStore = storeForPlatform(platform);
-    const store =
-      terms && appStore ? await storeOfferPeriods(ctx.db, code.programId, appStore) : null;
+    const livePeriods =
+      terms && appStore ? await liveOfferPeriods(ctx.db, code.programId, appStore) : [];
+    const ownOfferId = platform === "ios" ? program?.appStoreOfferId : program?.googlePlayOfferId;
     const discount = !terms
       ? null
-      : store === null
-        ? describeDiscount(terms, locale)
-        : store.length > 0
-          ? describeDiscountForPeriods(terms, locale, store)
+      : livePeriods.length > 0
+        ? describeDiscountForPeriods(terms, locale, livePeriods)
+        : ownOfferId
+          ? describeDiscount(terms, locale)
           : null;
     return appLinkPage({
       platform,
@@ -190,31 +193,28 @@ async function destination(
   return redirect(website);
 }
 
-/**
- * Billing periods of the products whose referral offer is live in this store, or null when the
- * program selected none of its products (the discount is then mirrored by hand, if at all).
- */
-async function storeOfferPeriods(
+/** Billing periods of the program's products whose referral offer is live in this store. */
+async function liveOfferPeriods(
   db: Database,
   programId: string,
   provider: StoreProvider,
-): Promise<(string | null)[] | null> {
-  const selected = await db
-    .select({ id: storeProducts.id, period: storeProducts.billingPeriod })
+): Promise<(string | null)[]> {
+  const rows = await db
+    .selectDistinct({ id: storeProducts.id, period: storeProducts.billingPeriod })
     .from(programStoreProducts)
     .innerJoin(storeProducts, eq(storeProducts.id, programStoreProducts.storeProductId))
+    .innerJoin(
+      programStoreOffers,
+      and(
+        eq(programStoreOffers.programId, programStoreProducts.programId),
+        eq(programStoreOffers.storeProductId, programStoreProducts.storeProductId),
+        eq(programStoreOffers.status, "active"),
+      ),
+    )
     .where(
       and(eq(programStoreProducts.programId, programId), eq(storeProducts.provider, provider)),
     );
-  if (selected.length === 0) return null;
-  const live = await db
-    .select({ storeProductId: programStoreOffers.storeProductId })
-    .from(programStoreOffers)
-    .where(
-      and(eq(programStoreOffers.programId, programId), eq(programStoreOffers.status, "active")),
-    );
-  const liveIds = new Set(live.map((row) => row.storeProductId));
-  return selected.filter((row) => liveIds.has(row.id)).map((row) => row.period);
+  return rows.map((row) => row.period);
 }
 
 /**

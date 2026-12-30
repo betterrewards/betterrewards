@@ -150,5 +150,6 @@ const { offerId } = (await getPurchaseAttribution({ productId: "pro", basePlanId
 // offerToken you pass to BillingFlowParams.
 ```
 
-On the app link page, a store with chosen products shows the discount only once its offer is
-live there, worded per billing period ("20% off: first 3 months monthly, first year yearly").
+The app link page shows the discount only for a store that gives it: once an offer is live
+there, or when you entered your own under **Mobile offers**. A live offer is worded per billing
+period ("20% off: first 3 months monthly, first year yearly").
