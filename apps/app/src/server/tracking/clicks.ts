@@ -1,6 +1,7 @@
 import { CLICK_DAYS_PARAM, CLICK_PARAM, FIRST_CLICK_PARAM, VIA_PARAM } from "@betterrewards/sdk";
 import { createClickId, isProgramOpen } from "@betterrewards/core";
 import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { isbot } from "isbot";
 import type { Database } from "../db/index";
 import { createPostgresAnalyticsStore } from "../analytics/postgres-store";
@@ -8,6 +9,7 @@ import { type ClickContext, findClick, sealClickId } from "./click-ids";
 import {
   partners,
   programStoreOffers,
+  programStoreProducts,
   programs,
   promotionCodes,
   referralCodes,
@@ -244,26 +246,61 @@ export type ClickReferral = {
   promotionCode: { code: string; id: string } | null;
   mobileOffers: {
     /**
-     * The App Store product to sell referred customers: the one product with the program's
-     * introductory offer, or the owner's manual setting. With several, use `appStore`.
+     * The App Store product to sell referred customers: the one referral product, or the owner's
+     * manual setting. With several, use `appStore`.
      */
     appStoreOfferId: string | null;
     /** The Google Play offer for referred customers; with several base plans, use `googlePlay`. */
     googlePlayOfferId: string | null;
-    /** Per App Store product: the referral product whose introductory offer has the discount. */
+    /** Per App Store product: the product referred customers buy instead, at the discount. */
     appStore: { productId: string; referralProductId: string }[];
     /** Per Google Play base plan: the developer-determined offer with the discount. */
     googlePlay: { productId: string; basePlanId: string; offerId: string }[];
+    /** Per Google Play base plan: the cheaper base plan referred customers buy instead. */
+    googlePlayProducts: {
+      productId: string;
+      basePlanId: string;
+      referralProductId: string;
+      referralBasePlanId: string;
+    }[];
   };
 };
 
 const single = <T>(items: T[]) => (items.length === 1 ? items[0] : undefined);
 
-/** The store offers the instance has live for a program, per product. */
+/**
+ * The products the owner already sells at a lower price, which referred customers buy instead
+ * (`createOffer` off with a referral product): nothing is created in the store for these.
+ */
+export async function discountedProducts(db: Database, programId: string) {
+  const referral = alias(storeProducts, "referral_product");
+  return db
+    .select({
+      provider: storeProducts.provider,
+      productId: storeProducts.productId,
+      basePlanId: storeProducts.basePlanId,
+      billingPeriod: storeProducts.billingPeriod,
+      referralProductId: referral.productId,
+      referralBasePlanId: referral.basePlanId,
+    })
+    .from(programStoreProducts)
+    .innerJoin(storeProducts, eq(storeProducts.id, programStoreProducts.storeProductId))
+    .innerJoin(referral, eq(referral.id, programStoreProducts.referralProductId))
+    .where(
+      and(
+        eq(programStoreProducts.programId, programId),
+        eq(programStoreProducts.createOffer, false),
+        eq(referral.active, true),
+      ),
+    );
+}
+
+/** What referred customers buy in the stores, per product: the live offers and cheaper products. */
 export async function liveStoreOffers(
   db: Database,
   programId: string,
-): Promise<Pick<ClickReferral["mobileOffers"], "appStore" | "googlePlay">> {
+): Promise<Omit<ClickReferral["mobileOffers"], "appStoreOfferId" | "googlePlayOfferId">> {
+  const cheaper = await discountedProducts(db, programId);
   const rows = await db
     .select({
       provider: programStoreOffers.provider,
@@ -278,15 +315,26 @@ export async function liveStoreOffers(
       and(eq(programStoreOffers.programId, programId), eq(programStoreOffers.status, "active")),
     );
   return {
-    appStore: rows.flatMap((row) =>
-      row.provider === "app_store" && row.targetProductId
-        ? [{ productId: row.productId, referralProductId: row.targetProductId }]
-        : [],
-    ),
+    appStore: [
+      ...rows.flatMap((row) =>
+        row.provider === "app_store" && row.targetProductId
+          ? [{ productId: row.productId, referralProductId: row.targetProductId }]
+          : [],
+      ),
+      ...cheaper.flatMap(({ provider, productId, referralProductId }) =>
+        provider === "app_store" ? [{ productId, referralProductId }] : [],
+      ),
+    ],
     googlePlay: rows.flatMap((row) =>
       row.provider === "google_play" && row.offerId
         ? [{ productId: row.productId, basePlanId: row.basePlanId, offerId: row.offerId }]
         : [],
+    ),
+    googlePlayProducts: cheaper.flatMap(
+      ({ provider, productId, basePlanId, referralProductId, referralBasePlanId }) =>
+        provider === "google_play"
+          ? [{ productId, basePlanId, referralProductId, referralBasePlanId }]
+          : [],
     ),
   };
 }
@@ -321,7 +369,10 @@ export async function referralForClick(
     )
     .limit(1);
   if (!row) return null;
-  const live = await liveStoreOffers(db, row.programId);
+  // Store products are only sold cheaper for a program that discounts.
+  const live = row.discountBps
+    ? await liveStoreOffers(db, row.programId)
+    : { appStore: [], googlePlay: [], googlePlayProducts: [] };
   return {
     partner: { name: row.name },
     discount:
@@ -338,6 +389,7 @@ export async function referralForClick(
       googlePlayOfferId: row.googlePlayOfferId ?? single(live.googlePlay)?.offerId ?? null,
       appStore: live.appStore,
       googlePlay: live.googlePlay,
+      googlePlayProducts: live.googlePlayProducts,
     },
   };
 }

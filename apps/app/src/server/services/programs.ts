@@ -53,10 +53,11 @@ const discountSchema = z
   });
 
 /**
- * App Store / Google Play products the program pays on and discounts. An App Store product
- * names the referral product referred customers buy, whose introductory offer carries the
- * discount (null = commissions only). A Google Play product gets the offer itself, unless
- * `createOffer` is false (commissions only); omitted = true.
+ * App Store / Google Play products the program pays on and discounts. With `createOffer` (the
+ * default) the instance makes the discount an offer: on the product itself (Google Play), or as
+ * the introductory offer of the referral product referred customers buy (App Store; none without
+ * one). Without it, in both stores, the referral product is one that already sells at the lower
+ * price; without a referral product the product only earns commissions.
  */
 const storeProductsSchema = z
   .array(
@@ -165,10 +166,6 @@ export async function listPrograms(db: Database) {
 
 type StoreSelection = z.infer<typeof storeProductsSchema>;
 
-/**
- * Checks the selection against the imported catalog: known products, and for the App Store a
- * referral product that is another App Store subscription with the same billing period.
- */
 /** Web products a program pays on must be in the imported catalog. */
 async function assertWebSelection(db: Executor, productIds: readonly string[]) {
   const ids = [...new Set(productIds)];
@@ -185,6 +182,10 @@ async function assertWebSelection(db: Executor, productIds: readonly string[]) {
   }
 }
 
+/**
+ * Checks the selection against the imported catalog: known products, and referral products that
+ * are another subscription of the same store with the same billing period.
+ */
 async function assertStoreSelection(db: Executor, selection: StoreSelection) {
   const ids = [
     ...new Set(
@@ -206,20 +207,23 @@ async function assertStoreSelection(db: Executor, selection: StoreSelection) {
     if (!product) throw new ServiceError("unknown_store_product", "Import the store catalog again");
     if (!row.referralProductId) continue;
     const referral = known.get(row.referralProductId);
-    // Only a store whose offers go on a separate referral product (the App Store) takes one.
-    if (
-      !storeOffers(product.provider).usesReferralProduct ||
-      referral?.provider !== product.provider
-    ) {
+    if (referral?.provider !== product.provider) {
       throw new ServiceError(
         "invalid_referral_product",
-        "Only App Store products have a referral product",
+        "The referral product must be a product of the same store",
+      );
+    }
+    // Google Play offers go on the product itself: there, another product is one already cheaper.
+    if ((row.createOffer ?? true) && !storeOffers(product.provider).usesReferralProduct) {
+      throw new ServiceError(
+        "invalid_referral_product",
+        "On Google Play, a referral product takes the place of the offer: set createOffer to false",
       );
     }
     if (referral.id === product.id) {
       throw new ServiceError(
         "invalid_referral_product",
-        "The referral product must be a separate subscription: its introductory offer goes to everyone who buys it",
+        "The referral product must be a separate subscription: everyone can buy the product itself",
       );
     }
     if (referral.billingPeriod !== product.billingPeriod) {

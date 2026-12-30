@@ -19,7 +19,11 @@ vi.mock("~/server/fns/admin", () => ({
   syncStoreOffersFn: vi.fn<AsyncMock>(),
 }));
 
-const product = (id: string, provider: StoreCatalogProduct["provider"]): StoreCatalogProduct => ({
+const product = (
+  id: string,
+  provider: StoreCatalogProduct["provider"],
+  referencePriceMinor = 1000,
+): StoreCatalogProduct => ({
   id,
   provider,
   productId: id,
@@ -27,19 +31,30 @@ const product = (id: string, provider: StoreCatalogProduct["provider"]): StoreCa
   name: id,
   groupName: null,
   billingPeriod: "P1M",
-  referencePriceMinor: 1000,
+  referencePriceMinor,
   referenceCurrency: "usd",
   active: true,
 });
 const CATALOG = [product("play_pro", "google_play"), product("apple_pro", "app_store")];
+/** The same, with a product at the same price and a cheaper one next to each. */
+const WITH_CHEAPER = CATALOG.flatMap((row) => [
+  row,
+  product(`${row.id}.b`, row.provider),
+  product(`${row.id}.partner`, row.provider, 750),
+]);
 
-function Form(props: { initial: StoreSelection[]; onChange?: (rows: StoreSelection[]) => void }) {
+function Form(props: {
+  initial: StoreSelection[];
+  onChange?: (rows: StoreSelection[]) => void;
+  cheaper?: boolean;
+}) {
+  const catalog = props.cheaper ? WITH_CHEAPER : CATALOG;
   const [selection, setSelection] = useState(props.initial);
   return (
     <>
       <ProgramProductsField
         webCatalog={[]}
-        storeCatalog={CATALOG}
+        storeCatalog={catalog}
         stores={{ app_store: true, google_play: true }}
         eligible={[]}
         onEligible={() => {}}
@@ -54,39 +69,77 @@ function Form(props: { initial: StoreSelection[]; onChange?: (rows: StoreSelecti
         form={{ enabled: true, percent: "20", months: "12" }}
         webCatalog={[]}
         eligible={[]}
-        storeCatalog={CATALOG}
+        storeCatalog={catalog}
         selection={selection}
       />
     </>
   );
 }
 
-const offerSwitch = () =>
-  screen.queryByRole("checkbox", { name: "Create the discount offer in Google Play" });
+const choice = () =>
+  screen.getByRole<HTMLSelectElement>("combobox", { name: "Referred customers" });
+const GOOGLE_OFFER = "Get an offer we create on this product";
+const APPLE_OFFER = "Buy a product at the same price, with an offer we create";
+const CHEAPER = "Buy a product that already costs less";
 
-describe("the Google Play offer switch", () => {
-  it("is on for a picked product, and off leaves it at its regular price", async () => {
+describe("what referred customers get on a store product", () => {
+  it("is an offer on a picked Google Play product, and can be the regular price", async () => {
     const onChange = vi.fn<(rows: StoreSelection[]) => void>();
     const { user } = renderWithIntl(<Form initial={[]} onChange={onChange} />);
-    expect(offerSwitch()).toBeNull();
 
     await user.selectOptions(screen.getAllByRole("combobox").at(-1)!, "play_pro");
-    expect(offerSwitch()).toBeChecked();
+    expect(choice().selectedOptions[0]).toHaveTextContent(GOOGLE_OFFER);
     expect(screen.getByRole("cell", { name: "$8.00" })).toBeVisible();
 
-    await user.click(offerSwitch()!);
+    await user.selectOptions(choice(), "Pay the regular price (commissions only)");
     expect(onChange).toHaveBeenLastCalledWith([
       { id: "play_pro", referralProductId: null, createOffer: false },
     ]);
     expect(screen.queryByRole("cell", { name: "$8.00" })).toBeNull();
-    expect(screen.getByText("No offer created (commissions only)")).toBeVisible();
+    expect(screen.getByText("No discount (commissions only)")).toBeVisible();
   });
 
-  it("is not shown for an App Store product, which has its referral product", () => {
+  it.each(["play_pro", "apple_pro"])("can be a cheaper product in either store: %s", async (id) => {
+    const onChange = vi.fn<(rows: StoreSelection[]) => void>();
+    const { user } = renderWithIntl(
+      <Form
+        initial={[{ id, referralProductId: null, createOffer: false }]}
+        onChange={onChange}
+        cheaper
+      />,
+    );
+    await user.selectOptions(choice(), CHEAPER);
+    expect(onChange).toHaveBeenLastCalledWith([
+      { id, referralProductId: `${id}.partner`, createOffer: false },
+    ]);
+    // Its own price, not the program's percentage off it.
+    expect(screen.getByRole("cell", { name: "$7.50" })).toBeVisible();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Referral product" }), `${id}.b`);
+    expect(screen.getByText("This product does not cost less")).toBeVisible();
+  });
+
+  it("gives an App Store offer on a separate product at the same price", async () => {
+    const onChange = vi.fn<(rows: StoreSelection[]) => void>();
+    const { user } = renderWithIntl(
+      <Form
+        initial={[{ id: "apple_pro", referralProductId: null, createOffer: true }]}
+        onChange={onChange}
+        cheaper
+      />,
+    );
+    await user.selectOptions(choice(), APPLE_OFFER);
+    expect(onChange).toHaveBeenLastCalledWith([
+      { id: "apple_pro", referralProductId: "apple_pro.b", createOffer: true },
+    ]);
+    expect(screen.getByRole("cell", { name: "$8.00" })).toBeVisible();
+  });
+
+  it("offers no other product where the store has none", () => {
     renderWithIntl(
       <Form initial={[{ id: "apple_pro", referralProductId: null, createOffer: true }]} />,
     );
-    expect(offerSwitch()).toBeNull();
-    expect(screen.getByText("Referral product")).toBeVisible();
+    expect(screen.getByRole("option", { name: CHEAPER })).toBeDisabled();
+    expect(screen.getByRole("option", { name: APPLE_OFFER })).toBeDisabled();
   });
 });

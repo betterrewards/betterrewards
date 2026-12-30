@@ -59,8 +59,9 @@ export type StoreCatalogProduct = {
 
 export type StoreSelection = {
   id: string;
+  /** The product referred customers buy instead. */
   referralProductId: string | null;
-  /** Google Play: the instance makes the discount an offer on this product. */
+  /** The instance makes the discount an offer in the store; false = it makes none. */
   createOffer: boolean;
 };
 
@@ -69,6 +70,31 @@ const newSelection = (id: string): StoreSelection => ({
   referralProductId: null,
   createOffer: true,
 });
+
+/** What referred customers get on a picked store product. */
+const REFERRED_PRICES = ["regular", "offer", "cheaper"] as const;
+type ReferredPrice = (typeof REFERRED_PRICES)[number];
+
+function referredPrice(row: StoreSelection, provider: StoreProvider): ReferredPrice {
+  if (row.referralProductId) return row.createOffer ? "offer" : "cheaper";
+  return provider === "google_play" && row.createOffer ? "offer" : "regular";
+}
+
+/** The product most likely meant: named after this one, else priced as the choice needs. */
+function likelyReferral(
+  product: StoreCatalogProduct,
+  options: StoreCatalogProduct[],
+  price: ReferredPrice,
+): StoreCatalogProduct | undefined {
+  const regular = product.referencePriceMinor ?? 0;
+  const priced = options.filter((option) => {
+    const minor = option.referencePriceMinor ?? 0;
+    return price === "cheaper" ? minor < regular : minor === regular;
+  });
+  const named = (list: StoreCatalogProduct[]) =>
+    list.find((option) => option.productId.startsWith(product.productId));
+  return named(priced) ?? priced[0] ?? named(options) ?? options[0];
+}
 
 export type DiscountForm = { enabled: boolean; percent: string; months: string };
 
@@ -159,6 +185,10 @@ export function selectedPeriods(
   return [...stripe, ...store];
 }
 
+/** A store product as the stores name it: a product id, with the base plan on Google Play. */
+const storeProductId = (product: Pick<StoreCatalogProduct, "productId" | "basePlanId">) =>
+  product.basePlanId ? `${product.productId}:${product.basePlanId}` : product.productId;
+
 type PickOption = { key: string; label: string };
 
 /** Billing periods in reading order; anything else (one-time, prepaid) goes last. */
@@ -189,9 +219,9 @@ function PickerRow(props: {
   return (
     <div className="grid gap-2 sm:grid-cols-[7rem_1fr] sm:items-start">
       <div className="text-xs font-medium text-muted-foreground sm:pt-2.5">{props.label}</div>
-      <div className="grid min-w-0 gap-2">
+      <div className="grid min-w-0 grid-cols-1 gap-2">
         {props.chosen.map((option) => (
-          <div key={option.key} className="grid gap-1.5">
+          <div key={option.key} className="grid grid-cols-1 gap-1.5">
             <div className="flex min-w-0 items-center gap-2">
               <select
                 className={cn(nativeSelectClass, "min-w-0 flex-1")}
@@ -275,7 +305,7 @@ export function ProgramProductsField(props: {
     key: product.id,
     label: [
       product.name,
-      product.basePlanId ? `${product.productId}:${product.basePlanId}` : product.productId,
+      storeProductId(product),
       price(product.referencePriceMinor, product.referenceCurrency),
     ]
       .filter(Boolean)
@@ -323,49 +353,70 @@ export function ProgramProductsField(props: {
     const products = (storeByPeriod.get(period) ?? []).filter((row) => row.provider === provider);
     if (products.length === 0) return null;
     const chosen = products.filter((row) => selected.has(row.id));
-    const extra =
-      provider === "app_store"
-        ? (key: string) => {
-            const row = selected.get(key);
-            const product = products.find((item) => item.id === key);
-            if (!row || !product) return null;
-            const referralOptions = props.storeCatalog.filter(
-              (other) =>
-                other.provider === "app_store" &&
-                other.id !== product.id &&
-                other.billingPeriod === product.billingPeriod &&
-                (other.active || other.id === row.referralProductId),
-            );
-            return (
-              <label className="ml-3 flex min-w-0 items-center gap-2 border-l pl-3 text-xs text-muted-foreground">
-                <span className="shrink-0">{t("referralProduct")}</span>
-                <select
-                  className={cn(nativeSelectClass, "h-8 min-w-0 flex-1 text-xs")}
-                  value={row.referralProductId ?? ""}
-                  onChange={(event) =>
-                    patch(key, { referralProductId: event.target.value || null })
-                  }
-                >
-                  <option value="">{t("noReferralProduct")}</option>
-                  {referralOptions.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {storeOption(option).label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            );
-          }
-        : (key: string) => (
-            <label className="ml-3 flex cursor-pointer items-center gap-2 border-l py-1 pl-3 text-xs text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={selected.get(key)?.createOffer ?? true}
-                onChange={(event) => patch(key, { createOffer: event.target.checked })}
-              />
-              {t("createPlayOffer")}
+    const extra = (key: string) => {
+      const row = selected.get(key);
+      const product = products.find((item) => item.id === key);
+      if (!row || !product) return null;
+      const gets = referredPrice(row, provider);
+      const referralOptions = props.storeCatalog.filter(
+        (other) =>
+          other.provider === provider &&
+          other.id !== product.id &&
+          other.billingPeriod === product.billingPeriod &&
+          (other.active || other.id === row.referralProductId),
+      );
+      const choose = (next: ReferredPrice) => {
+        const needsProduct = next === "cheaper" || (next === "offer" && provider === "app_store");
+        patch(key, {
+          createOffer: next === "offer",
+          referralProductId: needsProduct
+            ? (likelyReferral(product, referralOptions, next)?.id ?? null)
+            : null,
+        });
+      };
+      const noOther = referralOptions.length === 0;
+      return (
+        <div className="ml-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 border-l pl-3 text-xs text-muted-foreground">
+          <label className="contents">
+            <span>{t("referredCustomers")}</span>
+            <select
+              className={cn(nativeSelectClass, "h-8 w-full min-w-0 text-xs")}
+              value={gets}
+              onChange={(event) => {
+                const next = REFERRED_PRICES.find((option) => option === event.target.value);
+                if (next) choose(next);
+              }}
+            >
+              <option value="regular">{t("referredPrice.regular")}</option>
+              <option value="offer" disabled={provider === "app_store" && noOther}>
+                {provider === "app_store"
+                  ? t("referredPrice.offerAppStore")
+                  : t("referredPrice.offerGooglePlay")}
+              </option>
+              <option value="cheaper" disabled={noOther}>
+                {t("referredPrice.cheaper")}
+              </option>
+            </select>
+          </label>
+          {row.referralProductId ? (
+            <label className="contents">
+              <span>{t("referralProduct")}</span>
+              <select
+                className={cn(nativeSelectClass, "h-8 w-full min-w-0 text-xs")}
+                value={row.referralProductId}
+                onChange={(event) => patch(key, { referralProductId: event.target.value })}
+              >
+                {referralOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {storeOption(option).label}
+                  </option>
+                ))}
+              </select>
             </label>
-          );
+          ) : null}
+        </div>
+      );
+    };
     return (
       <PickerRow
         label={provider === "app_store" ? t("storeAppStore") : t("storeGooglePlay")}
@@ -383,9 +434,11 @@ export function ProgramProductsField(props: {
     );
   };
 
-  const anyChosen = (provider: StoreProvider) =>
+  const anyGets = (provider: StoreProvider, gets: ReferredPrice) =>
     props.selection.some(
-      (row) => props.storeCatalog.find((item) => item.id === row.id)?.provider === provider,
+      (row) =>
+        props.storeCatalog.find((item) => item.id === row.id)?.provider === provider &&
+        referredPrice(row, provider) === gets,
     );
 
   return (
@@ -424,8 +477,10 @@ export function ProgramProductsField(props: {
       <div className="grid gap-1 text-xs text-muted-foreground">
         {props.webCatalog.length === 0 ? <p>{t("allProducts")}</p> : null}
         {props.eligible.length > 0 ? <p>{t("stripeWholeProduct")}</p> : null}
-        {anyChosen("app_store") ? <p>{t("referralProductHint")}</p> : null}
-        {anyChosen("google_play") ? <p>{t("createPlayOfferHint")}</p> : null}
+        {anyGets("app_store", "offer") ? <p>{t("referralProductHint")}</p> : null}
+        {anyGets("app_store", "cheaper") || anyGets("google_play", "cheaper") ? (
+          <p>{t("cheaperProductHint")}</p>
+        ) : null}
         {storeNotes && !props.stores.app_store ? <p>{t("appleNotConnected")}</p> : null}
         {storeNotes && !props.stores.google_play ? <p>{t("googleNotConnected")}</p> : null}
         {props.stores.app_store || props.stores.google_play ? (
@@ -510,6 +565,20 @@ export function DiscountPreview(props: {
   for (const row of props.selection) {
     const product = byId.get(row.id);
     if (!product) continue;
+    const referral = row.referralProductId ? byId.get(row.referralProductId) : undefined;
+    if (referral && !row.createOffer) {
+      const lower = (referral.referencePriceMinor ?? 0) < (product.referencePriceMinor ?? 0);
+      rows.push({
+        key: product.id,
+        store: product.provider === "app_store" ? t("storeAppStore") : t("storeGooglePlay"),
+        name: `${product.name} → ${storeProductId(referral)}`,
+        period: product.billingPeriod,
+        regular: money(product.referencePriceMinor, product.referenceCurrency),
+        discounted: money(referral.referencePriceMinor, referral.referenceCurrency),
+        note: lower ? t("previewOwnPrice") : t("previewNotCheaper"),
+      });
+      continue;
+    }
     if (product.provider === "google_play") {
       const plan = googlePlayOfferPlan(terms, product.billingPeriod);
       rows.push({
@@ -523,14 +592,13 @@ export function DiscountPreview(props: {
             ? money(product.referencePriceMinor, product.referenceCurrency, factor)
             : null,
         note: !row.createOffer
-          ? t("noPlayOffer")
+          ? t("commissionsOnly")
           : plan.ok
             ? span(product.billingPeriod)
             : t(`unsupported.${plan.reason}`),
       });
       continue;
     }
-    const referral = row.referralProductId ? byId.get(row.referralProductId) : undefined;
     const plan = appStoreOfferPlan(terms, referral?.billingPeriod ?? product.billingPeriod);
     rows.push({
       key: product.id,
@@ -546,7 +614,7 @@ export function DiscountPreview(props: {
           ? money(referral.referencePriceMinor, referral.referenceCurrency, factor)
           : null,
       note: !referral
-        ? t("noReferralProduct")
+        ? t("commissionsOnly")
         : plan.ok
           ? `${span(product.billingPeriod)} · ${t("previewApprox")}`
           : t(`unsupported.${plan.reason}`),

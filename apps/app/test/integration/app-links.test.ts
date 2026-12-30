@@ -8,6 +8,7 @@ import {
   programs,
   referralCodes,
   settings,
+  storeProducts,
   users,
 } from "~/server/db/schema/index";
 import { getAppLinkSettings, saveAppLinkSettings } from "~/server/services/app-links";
@@ -326,6 +327,26 @@ describe("short links for the owner's app", () => {
     expect(fullPrice).not.toContain("折");
     expect(fullPrice).toContain("Ada Reviews 的推荐码");
     expect(await (await tap(UA.iphone)).text()).toContain("20% off your first 3 months");
+
+    // Or the store sells referred customers a product that already costs less.
+    const yearly = { provider: "google_play" as const, basePlanId: "yearly", billingPeriod: "P1Y" };
+    await db.insert(storeProducts).values([
+      { ...yearly, id: "spr_pro", productId: "pro", name: "Pro" },
+      { ...yearly, id: "spr_pro_partner", productId: "pro_partner", name: "Pro (partner)" },
+    ]);
+    await updateProgram(
+      db,
+      programId,
+      {
+        ...discounted,
+        storeProducts: [
+          { id: "spr_pro", referralProductId: "spr_pro_partner", createOffer: false },
+        ],
+      },
+      "usr_o",
+    );
+    const cheaper = await (await tap(UA.androidChrome, { "accept-language": "zh-CN" })).text();
+    expect(cheaper).toContain('<div class="big">首年 8 折</div>');
   });
 
   it("serves the store badges on the short-link domain", async () => {

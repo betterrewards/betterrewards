@@ -344,4 +344,45 @@ describe("BetterRewardsProvider session lifecycle", () => {
       vi.useRealTimers();
     }
   });
+
+  it("loads the referral again when it could not be loaded at the start", async () => {
+    vi.useFakeTimers();
+    try {
+      let online = false;
+      let fetches = 0;
+      const client = createBetterRewardsClient({
+        instanceUrl: "https://rewards.example.com",
+        storage: createMemoryStorage(),
+        fetch: async () => {
+          fetches += 1;
+          if (!online) throw new TypeError("Network request failed");
+          return Response.json(REF_1);
+        },
+      });
+      await client.captureUrl(`https://example.com/?betterrewards_referral=${CLK_1}`);
+      let referral: Referral | null = null;
+      const session = createProviderSession(
+        { client, captureInstallReferrer: false },
+        {
+          onClickId: () => {},
+          onReferral: (next) => {
+            referral = next;
+          },
+          onReady: () => {},
+        },
+      );
+      await session.readyPromise;
+      expect(referral).toBeNull();
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(fetches).toBe(2);
+      online = true;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(referral).toEqual(REF_1);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(fetches).toBe(3);
+      session.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -33,12 +33,12 @@ import {
 } from "~/server/billing/providers/google-play/fns";
 import { disconnectBillingProviderFn } from "~/server/fns/providers";
 
-const PLAY_BILLING_SNIPPET = `// 1. Before purchase (@betterrewards/expo):
-const obfuscatedId = await br.getGooglePlayObfuscatedAccountId(); // clk_... (36 chars)
-// Pass obfuscatedId to BillingFlowParams.newBuilder().setObfuscatedAccountId(obfuscatedId)
-
-// 2. Right after purchase / onPurchasesUpdated:
-await br.reportConversion({ purchaseToken: purchase.purchaseToken });
+const PLAY_BILLING_SNIPPET = `// @betterrewards/expo, with expo-iap or react-native-iap.
+// 1. Who the user is, in your root layout:
+<BetterRewardsProvider linking={Linking} userId={user?.id}>
+// 2. Buy with the same id: obfuscatedAccountId: user.id
+// 3. After each purchase, and on start with getAvailablePurchases():
+await reportPurchases(purchases); // from useBetterRewards()
 // Server verifies via Google Play subscriptionsv2.get + orders.get (exact paid total).`;
 
 export function GooglePlayConnect({

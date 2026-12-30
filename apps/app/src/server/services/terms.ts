@@ -270,7 +270,7 @@ export async function loadAttributionPartners(
 /**
  * Whether a store purchase of `productId` earns under the program: yes when the program selected
  * no products of that store (as before the catalog), otherwise only for a selected product or
- * its App Store referral product. RevenueCat purchases are not filtered.
+ * the referral product customers buy instead. RevenueCat purchases are not filtered.
  */
 export async function storeProductEligible(
   db: Executor,

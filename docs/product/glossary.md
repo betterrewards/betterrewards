@@ -40,8 +40,9 @@ period: a yearly plan gets its first year. Separate from the commission duration
 **Store product**: an App Store subscription or a Google Play base plan, imported with its billing
 period so a program can pay on it and discount it.
 
-**Referral product**: a separate App Store subscription, priced like the one it stands in for,
-that referred customers buy; its introductory offer carries the program's discount.
+**Referral product**: a separate store product that referred customers buy instead of the one it
+stands in for. Either an App Store subscription at the same price whose introductory offer carries
+the program's discount, or, in both stores, a product the owner already sells at a lower price.
 
 **Store offer**: what the instance creates in a store for a program's product: a Google Play
 developer-determined offer, or App Store introductory offers on the referral product.

@@ -279,6 +279,7 @@ describe("referral link settings", () => {
         googlePlayOfferId: null,
         appStore: [],
         googlePlay: [],
+        googlePlayProducts: [],
       },
     });
     await db

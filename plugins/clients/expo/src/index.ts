@@ -10,6 +10,7 @@ export {
   type BetterRewardsNativeModule,
   type BetterRewardsPluginConfig,
 } from "./native.js";
+export { usePartnerCode, type PartnerCode, type PartnerCodeError } from "./partner-code.js";
 export {
   BetterRewardsProvider,
   useBetterRewards,
@@ -41,6 +42,7 @@ export type {
   LinkingLike,
   MobileOffers,
   MobilePlatform,
+  PartnerOffer,
   PlayInstallReferrer,
   PromotionCode,
   PurchaseAttribution,
@@ -48,5 +50,6 @@ export type {
   Referral,
   RevenueCatLike,
   SecureStoreLike,
+  StorePurchase,
   StoredAttribution,
 } from "./types.js";

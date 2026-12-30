@@ -756,12 +756,17 @@ export const en = {
     storeCatalogImported: "Products imported",
     referralProduct: "Referral product",
     referralProductHint:
-      "App Store referral product: a separate subscription in the same group, with the same price and period. Referred customers buy it, and its introductory offer carries the discount. It must have no introductory offer of its own in the countries you want discounted.",
-    noReferralProduct: "None (commissions only, no discount)",
-    createPlayOffer: "Create the discount offer in Google Play",
-    createPlayOfferHint:
-      "Google Play: turn the offer off for a product you already sell at a lower price or discount with your own offer. It still earns commissions.",
-    noPlayOffer: "No offer created (commissions only)",
+      "Same price, with an offer: a separate App Store subscription in the same group, with the same price and period. Its introductory offer carries the discount, so it must have none of its own in the countries you want discounted.",
+    cheaperProductHint:
+      "A product that costs less: a separate subscription with the same period that you price yourself. Nothing is created in the store. Pick it only once the store has approved it: from then on the app sells it to referred customers.",
+    referredCustomers: "Referred customers",
+    referredPrice: {
+      regular: "Pay the regular price (commissions only)",
+      offerAppStore: "Buy a product at the same price, with an offer we create",
+      offerGooglePlay: "Get an offer we create on this product",
+      cheaper: "Buy a product that already costs less",
+    },
+    commissionsOnly: "No discount (commissions only)",
     addProduct: "Add a product…",
     addAnotherProduct: "Add another product…",
     removeProduct: "Remove",
@@ -775,6 +780,8 @@ export const en = {
     previewDiscounted: "With the discount",
     previewFor: "For",
     previewApprox: "rounded to App Store price points",
+    previewOwnPrice: "the product's own price, renewals included",
+    previewNotCheaper: "This product does not cost less",
     storeOffers: "Store offers",
     retrySync: "Sync again",
     syncQueued: "Sync queued",
@@ -1853,7 +1860,7 @@ export const en = {
     billing: "Pass obfuscatedAccountId in Play Billing and report purchaseToken",
     webhookSummary: "Optional: Cloud Pub/Sub push, for purchases your app cannot report",
     webhookHint:
-      "Not needed when your app reports every purchase itself (reportConversion; adding the SDK alone does not). Add it when your app cannot, or to catch the ones it missed: Google has no list of purchases to look them up in. In Google Cloud, add a push subscription to the topic you already use for Google Play, with this address. While a program has no Google Play products selected, one-time purchases (credit packs, for example) earn commissions too.",
+      "Not needed when your app reports every purchase itself (reportPurchases; adding the SDK alone does not). Add it when your app cannot, or to catch the ones it missed: Google has no list of purchases to look them up in. In Google Cloud, add a push subscription to the topic you already use for Google Play, with this address. While a program has no Google Play products selected, one-time purchases (credit packs, for example) earn commissions too.",
     rotateToken: "Rotate webhook token",
     logTitle: "Google Play transaction & sync log",
     setupServiceAccount: "1. Create the service account",
@@ -3585,12 +3592,17 @@ export const zh: DeepStrings<Messages> = {
     storeCatalogImported: "商品已导入",
     referralProduct: "推荐版商品",
     referralProductHint:
-      "App Store 推荐版商品：同一订阅群组里另一个价格和周期相同的订阅。推荐来的客户购买它，它的推介促销优惠就是推荐折扣。在需要打折的国家或地区，它自己不能已有推介促销优惠。",
-    noReferralProduct: "不设（只计佣，不打折）",
-    createPlayOffer: "在 Google Play 自动创建折扣优惠",
-    createPlayOfferHint:
-      "Google Play：商品本身已经是折扣价，或者你已经自己设置了优惠时，请关掉自动创建。关掉后照常计佣。",
-    noPlayOffer: "不创建优惠（只计佣）",
+      "同价商品加优惠：同一订阅群组里另一个价格和周期相同的 App Store 订阅，它的推介促销优惠就是推荐折扣。在需要打折的国家或地区，它自己不能已有推介促销优惠。",
+    cheaperProductHint:
+      "更便宜的商品：你自己定价的另一个相同周期的订阅，系统不会在商店里创建任何东西。请等商店审核通过后再选：选好后 App 就会把它卖给推荐来的客户。",
+    referredCustomers: "推荐来的客户",
+    referredPrice: {
+      regular: "按原价购买（只计佣）",
+      offerAppStore: "改买同价商品，由系统创建优惠",
+      offerGooglePlay: "使用系统在这个商品上创建的优惠",
+      cheaper: "改买一个更便宜的商品",
+    },
+    commissionsOnly: "不打折（只计佣）",
     addProduct: "添加商品…",
     addAnotherProduct: "再添加一个商品…",
     removeProduct: "移除",
@@ -3603,6 +3615,8 @@ export const zh: DeepStrings<Messages> = {
     previewDiscounted: "折扣价",
     previewFor: "折扣时长",
     previewApprox: "按 App Store 价格档位取整",
+    previewOwnPrice: "商品自己的价格，续费也是这个价",
+    previewNotCheaper: "这个商品并不更便宜",
     storeOffers: "商店优惠",
     retrySync: "重新同步",
     syncQueued: "已加入同步队列",
@@ -4609,7 +4623,7 @@ export const zh: DeepStrings<Messages> = {
     billing: "Android Play Billing 透传 obfuscatedAccountId，成交后上报 purchaseToken",
     webhookSummary: "可选：App 无法上报购买时，用 Pub/Sub 接收",
     webhookHint:
-      "App 自己会上报每笔购买（reportConversion）的话，不用配置；只接入 SDK 不会自动上报。App 无法上报，或者想补上漏报的购买时再加：Google 没有可以查询的购买列表。在 Google Cloud 里，给 Google Play 现有的 Topic 新增一个推送订阅，指向下方地址。没有在 Program 里勾选 Google Play 商品时，一次性购买（比如加油包）也会算佣金。",
+      "App 自己会上报每笔购买（reportPurchases）的话，不用配置；只接入 SDK 不会自动上报。App 无法上报，或者想补上漏报的购买时再加：Google 没有可以查询的购买列表。在 Google Cloud 里，给 Google Play 现有的 Topic 新增一个推送订阅，指向下方地址。没有在 Program 里勾选 Google Play 商品时，一次性购买（比如加油包）也会算佣金。",
     rotateToken: "轮换 Webhook Token",
     setupServiceAccount: "1. 创建服务账号",
     setupServiceAccountHint:

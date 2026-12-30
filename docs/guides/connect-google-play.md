@@ -56,7 +56,7 @@ Service Account**. To manage it as configuration instead, set `GOOGLE_PLAY_PACKA
 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`.
 
 Real-time developer notifications (Pub/Sub) are optional. Your app reports each new purchase
-(`reportConversion`), and the instance reconciles renewals and refunds every 12 hours
+(`reportPurchases` in the Expo SDK), and the instance reconciles renewals and refunds every 12 hours
 (`GOOGLE_PLAY_SYNC_CRON`). Google has no list of purchases to look a missing one up in, so add
 Pub/Sub when your app cannot report its purchases, or to catch the ones it missed: see **Cloud
 Pub/Sub push** on the setup page. It also delivers one-time purchases, which earn commissions

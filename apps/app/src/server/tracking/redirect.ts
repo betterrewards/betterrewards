@@ -40,6 +40,7 @@ import {
   type ActiveCode,
   clickParams,
   closedProgramForCode,
+  discountedProducts,
   findActiveCode,
   normalizeChannel,
   recordClick,
@@ -193,7 +194,7 @@ async function destination(
   return redirect(website);
 }
 
-/** Billing periods of the program's products whose referral offer is live in this store. */
+/** Billing periods of the products this store sells referred customers at the discount. */
 async function liveOfferPeriods(
   db: Database,
   programId: string,
@@ -214,7 +215,10 @@ async function liveOfferPeriods(
     .where(
       and(eq(programStoreProducts.programId, programId), eq(storeProducts.provider, provider)),
     );
-  return rows.map((row) => row.period);
+  const cheaper = (await discountedProducts(db, programId)).filter(
+    (row) => row.provider === provider,
+  );
+  return [...rows.map((row) => row.period), ...cheaper.map((row) => row.billingPeriod)];
 }
 
 /**

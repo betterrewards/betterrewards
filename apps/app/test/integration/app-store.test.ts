@@ -703,6 +703,7 @@ describe("App Store end-to-end", () => {
       googlePlayOfferId: "partner-20-off",
       appStore: [],
       googlePlay: [],
+      googlePlayProducts: [],
     });
 
     const envWithKey: AppStoreEnv = {

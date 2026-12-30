@@ -7,9 +7,14 @@ export const ACCOUNT_STORAGE_KEY = "betterrewards.account.v1";
 export const SIGNUP_STORAGE_KEY = "betterrewards.signup.v1";
 /** Purchase reports the instance has not answered yet. */
 export const REPORTS_STORAGE_KEY = "betterrewards.reports.v1";
+/** The purchases the instance has accepted a report of. */
+export const REPORTED_STORAGE_KEY = "betterrewards.reported.v1";
 /** A secure store holds about 2 KB per key; a purchase token takes some 200 characters. */
 const MAX_PENDING_REPORTS = 5;
-const PENDING_REPORT_DAYS = 30;
+export const PENDING_REPORT_DAYS = 30;
+/** The last characters of an id are enough to recognise it, and keep the list small. */
+const REPORTED_ID_LENGTH = 32;
+const MAX_REPORTED = 30;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -155,6 +160,7 @@ export async function readStoredAttribution(
       clickId: parsed.clickId,
       expiresAt: parsed.expiresAt,
       attribution,
+      ...(typeof parsed.account === "string" ? { account: parsed.account } : {}),
       ...(typeof parsed.boundAccount === "string" ? { boundAccount: parsed.boundAccount } : {}),
     };
   } catch {
@@ -261,6 +267,38 @@ export async function writePendingReports(
     }
   } catch {
     // Never crash the host app on storage errors.
+  }
+}
+
+async function readReportedPurchases(storage: AttributionStorage): Promise<string[]> {
+  try {
+    const parsed: unknown = JSON.parse((await storage.getItem(REPORTED_STORAGE_KEY)) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function isReportedPurchase(
+  storage: AttributionStorage,
+  id: string,
+): Promise<boolean> {
+  return (await readReportedPurchases(storage)).includes(id.slice(-REPORTED_ID_LENGTH));
+}
+
+export async function rememberReportedPurchase(
+  storage: AttributionStorage,
+  id: string,
+): Promise<void> {
+  const short = id.slice(-REPORTED_ID_LENGTH);
+  const others = (await readReportedPurchases(storage)).filter((known) => known !== short);
+  try {
+    await storage.setItem(
+      REPORTED_STORAGE_KEY,
+      JSON.stringify([...others, short].slice(-MAX_REPORTED)),
+    );
+  } catch {
+    // Reported again on the next start, which the instance recognises.
   }
 }
 

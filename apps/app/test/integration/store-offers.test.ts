@@ -434,6 +434,7 @@ describe("store catalog and referral offers", () => {
         { productId: "pro", basePlanId: "monthly", offerId: "br-launch-2000-3" },
         { productId: "pro", basePlanId: "yearly", offerId: "br-launch-2000-1" },
       ]),
+      googlePlayProducts: [],
     });
 
     // Running again changes nothing.
@@ -483,7 +484,11 @@ describe("store catalog and referral offers", () => {
     expect(closed.every((r) => r.status === "removed")).toBe(true);
     expect(play.offers.get("pro/monthly/br-launch-2500-3")?.state).toBe("INACTIVE");
     expect(apple.offers.get("sub_pm_ref")?.map((offer) => offer.id)).toEqual(["intro_owner_trial"]);
-    expect(await liveStoreOffers(db, programId)).toEqual({ appStore: [], googlePlay: [] });
+    expect(await liveStoreOffers(db, programId)).toEqual({
+      appStore: [],
+      googlePlay: [],
+      googlePlayProducts: [],
+    });
   });
 
   it("says what a store cannot do instead of guessing", async () => {
@@ -598,6 +603,58 @@ describe("store catalog and referral offers", () => {
     ]);
     await turn(true);
     expect(offer()).toBe("ACTIVE");
+  });
+
+  it("sells referred customers a product that already costs less, in either store", async () => {
+    const discount = { bps: 2000, duration: "repeating" as const, months: 12 };
+    const mapped = [
+      {
+        id: await id("app_store pro_monthly"),
+        referralProductId: await id("app_store pro_monthly_ref"),
+        createOffer: false,
+      },
+      {
+        id: await id("google_play pro:monthly"),
+        referralProductId: await id("google_play pro:yearly"),
+        createOffer: false,
+      },
+    ];
+    // Google Play bills these two over different periods; made the same for this test.
+    const yearly = eq(storeProducts.id, await id("google_play pro:yearly"));
+    const create = () =>
+      createProgramForTest(
+        db,
+        { ...TERMS, slug: "cheaper", discount, storeProducts: mapped },
+        { actorUserId: "usr_o" },
+      );
+    await expect(create()).rejects.toMatchObject({ code: "invalid_referral_product" });
+    await db.update(storeProducts).set({ billingPeriod: "P1M" }).where(yearly);
+    try {
+      const programId = await create();
+      await sync(programId);
+      expect(apple.created).toEqual([]);
+      expect([...play.offers.keys()]).toEqual([]);
+      const offers = await liveStoreOffers(db, programId);
+      expect(offers).toEqual({
+        appStore: [{ productId: "pro_monthly", referralProductId: "pro_monthly_ref" }],
+        googlePlay: [],
+        googlePlayProducts: [
+          {
+            productId: "pro",
+            basePlanId: "monthly",
+            referralProductId: "pro",
+            referralBasePlanId: "yearly",
+          },
+        ],
+      });
+      expect(await storeProductEligible(db, programId, "app_store", "pro_monthly_ref")).toBe(true);
+
+      // Gone from the store: customers are back on the regular product.
+      await db.update(storeProducts).set({ active: false }).where(yearly);
+      expect((await liveStoreOffers(db, programId)).googlePlayProducts).toEqual([]);
+    } finally {
+      await db.update(storeProducts).set({ billingPeriod: "P1Y", active: true }).where(yearly);
+    }
   });
 
   it("earns only on the products a program picked, and their referral products", async () => {

@@ -12,10 +12,27 @@ export type MobileOffers = {
   appStoreOfferId: string | null;
   /** The Google Play offer for referred customers (one base plan, or the owner's setting). */
   googlePlayOfferId: string | null;
-  /** Per App Store product: the referral product whose introductory offer has the discount. */
+  /** Per App Store product: the product to sell referred customers instead, at the discount. */
   appStore?: { productId: string; referralProductId: string }[];
   /** Per Google Play base plan: the developer-determined offer with the discount. */
   googlePlay?: { productId: string; basePlanId: string; offerId: string }[];
+  /** Per Google Play base plan: the cheaper base plan to sell referred customers instead. */
+  googlePlayProducts?: {
+    productId: string;
+    basePlanId: string;
+    referralProductId: string;
+    referralBasePlanId: string;
+  }[];
+};
+
+/** What to sell a referred customer in place of a product the paywall shows. */
+export type PartnerOffer = {
+  /** The product to buy: another one than the paywall's when the discount is a product of its own. */
+  productId: string;
+  /** Google Play: the base plan to buy. */
+  basePlanId: string | null;
+  /** Google Play: the offer to buy it with, whose `offerToken` goes to the purchase. */
+  offerId: string | null;
 };
 
 /** Which product the paywall is about to sell, to pick that product's referral offer. */
@@ -44,6 +61,8 @@ export type StoredAttribution = {
   clickId: string;
   expiresAt: number;
   attribution: AttributionModel;
+  /** The user who was signed in with it: it is dropped when another one signs in (`setUser`). */
+  account?: string;
   /** The app user id the instance has bound to `clickId`; absent until a binding succeeds. */
   boundAccount?: string;
 };
@@ -84,9 +103,13 @@ export type IOSPurchaseAttribution = {
   platform: "ios";
   clickId: string | null;
   referral: Referral | null;
+  /** The product to buy: the one asked for, or the one referred customers buy instead. */
+  productId: string | null;
+  basePlanId: null;
   /**
-   * The App Store product to sell instead: the referral product of `productId`
-   * (`mobileOffers.appStore`), else `mobileOffers.appStoreOfferId`, unless overridden.
+   * The App Store product to sell instead (then the same as `productId`): the referral product of
+   * the one asked for (`mobileOffers.appStore`), else `mobileOffers.appStoreOfferId`, unless
+   * overridden. Null = the regular product.
    */
   offerId: string | null;
 };
@@ -95,9 +118,13 @@ export type AndroidPurchaseAttribution = {
   platform: "android";
   clickId: string | null;
   referral: Referral | null;
+  /** The product to buy: the one asked for, or the one referred customers buy instead. */
+  productId: string | null;
+  basePlanId: string | null;
   /**
    * The Google Play developer-determined offer for `productId` / `basePlanId`
-   * (`mobileOffers.googlePlay`), else `mobileOffers.googlePlayOfferId`, unless overridden.
+   * (`mobileOffers.googlePlay`), else `mobileOffers.googlePlayOfferId`, unless overridden. Null
+   * when `productId` is a cheaper product of its own.
    */
   offerId: string | null;
 };
@@ -127,6 +154,24 @@ export type ConversionReportInput =
       /** Optional explicit attribution/click id override (auto-read from storage when `userId` is set). */
       attributionId?: string;
     };
+
+/**
+ * A purchase as the store's library returns it: `Purchase` of `expo-iap` and `react-native-iap`,
+ * from the purchase listener or from `getAvailablePurchases`.
+ */
+export type StorePurchase = {
+  productId: string;
+  /** iOS: the StoreKit transaction id. */
+  transactionId?: string | null;
+  /** Android: the Play purchase token. */
+  purchaseToken?: string | null;
+  /** Epoch milliseconds. */
+  transactionDate?: number | null;
+  /** `"pending"` is not paid yet, and is left out. */
+  purchaseState?: unknown;
+  /** Android: the id the app gave Play for this purchase. */
+  obfuscatedAccountIdAndroid?: string | null;
+};
 
 /** Why a code was not applied. */
 export type ApplyCodeFailure =
