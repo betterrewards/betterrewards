@@ -3,7 +3,7 @@ import { useTranslations } from "use-intl";
 import { z } from "zod";
 import { BrandMark } from "~/components/brand";
 import { CodeForm } from "~/components/confirm-identity";
-import { LocaleSwitcher } from "~/components/locale-switcher";
+import { PublicFooter } from "~/components/powered-by";
 import { Button } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { safeNextPath } from "~/lib/safe-redirect";
@@ -28,9 +28,8 @@ function ConfirmPage() {
   const { next } = Route.useSearch();
   return (
     <main className="force-light flex min-h-screen flex-col bg-background text-foreground">
-      <div className="flex items-center justify-between px-6 pt-5 sm:px-8 lg:px-10">
+      <div className="px-6 pt-5 sm:px-8 lg:px-10">
         <BrandMark />
-        <LocaleSwitcher />
       </div>
       <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center gap-6 px-6 py-8">
         <div className="grid gap-2">
@@ -60,6 +59,7 @@ function ConfirmPage() {
         </CodeForm>
         <p className="m-0 text-xs text-muted-foreground">{t("lostApp")}</p>
       </div>
+      <PublicFooter className="px-6 pt-2 pb-6 sm:px-8 lg:px-10" />
     </main>
   );
 }

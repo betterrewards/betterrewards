@@ -13,6 +13,7 @@ import {
   PageHeader,
   useAction,
 } from "~/components/kit";
+import { PreferencesCard } from "~/components/preferences-card";
 import { TwoStepCard } from "~/components/two-step-card";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -173,6 +174,7 @@ function SettingsPage() {
           </form>
         </Card>
         <div className="grid gap-4 self-start">
+          <PreferencesCard />
           <TwoStepCard status={data.twoStep} />
           <Card title={t("team")}>
             <p className="-mt-2 mb-4 text-sm text-muted-foreground">{t("teamHint")}</p>

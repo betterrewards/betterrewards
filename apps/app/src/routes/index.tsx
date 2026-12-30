@@ -2,8 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ArrowRight, Calculator, ExternalLink, Gift, Sparkles } from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
 import { BrandLogo, BrandMark } from "~/components/brand";
-import { LocaleSwitcher } from "~/components/locale-switcher";
-import { PoweredByFooter } from "~/components/powered-by";
+import { PublicFooter } from "~/components/powered-by";
 import {
   DynamicProgramFaq,
   formatHeadlineCommission,
@@ -126,7 +125,6 @@ function LandingPage() {
                 <ExternalLink className="size-3.5" aria-hidden />
               </a>
             ) : null}
-            <LocaleSwitcher />
             <Button asChild variant="outline" size="sm">
               <Link to="/login">{t("signIn")}</Link>
             </Button>
@@ -343,7 +341,7 @@ function LandingPage() {
           />
         </div>
 
-        <PoweredByFooter className="mt-auto justify-start border-t pt-6" />
+        <PublicFooter className="mt-auto border-t pt-6" />
       </div>
     </main>
   );

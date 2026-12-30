@@ -1,6 +1,7 @@
 import { useTranslations } from "use-intl";
 import { BetterRewardsIcon, BetterRewardsWordmark } from "~/components/better-rewards-logo";
 import { useHostingEnv } from "~/components/brand";
+import { LocaleSwitcher } from "~/components/locale-switcher";
 import { cn } from "~/lib/utils";
 
 const BETTERREWARDS_NETWORK_URL = "https://betterrewards.network";
@@ -36,20 +37,26 @@ export function PoweredByBetterRewards({ className }: { className?: string }) {
 }
 
 /**
- * Low-profile attribution footer for public-facing pages (directory, join, sign-in).
- * Uses real brand anchor text and `rel="noopener"` (preserving Referer and crawl equity).
+ * Footer of the pages for visitors (directory, join, sign-in): the attribution and the language.
+ * Signed-in pages have the language in the account menu.
  */
-export function PoweredByFooter({ className }: { className?: string }) {
+export function PublicFooter({ className }: { className?: string }) {
+  return (
+    <footer className={cn("flex flex-col items-center gap-2 sm:flex-row sm:gap-6", className)}>
+      <PoweredBy />
+      {/* On phones the two do not fit on one line: centered, one under the other. */}
+      <LocaleSwitcher className="max-sm:border-transparent max-sm:bg-transparent sm:ml-auto" />
+    </footer>
+  );
+}
+
+/** Uses real brand anchor text and `rel="noopener"` (preserving Referer and crawl equity). */
+function PoweredBy() {
   const t = useTranslations("common");
   const { poweredBy } = useHostingEnv();
   if (!poweredBy) return null;
   return (
-    <footer
-      className={cn(
-        "flex items-center justify-center gap-2 text-xs text-muted-foreground",
-        className,
-      )}
-    >
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
       <BetterRewardsIcon className="size-4 flex-none" />
       <span>
         {t.rich("poweredBy", {
@@ -65,6 +72,6 @@ export function PoweredByFooter({ className }: { className?: string }) {
           ),
         })}
       </span>
-    </footer>
+    </div>
   );
 }
