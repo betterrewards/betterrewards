@@ -123,6 +123,31 @@ describe("BetterRewardsProvider session lifecycle", () => {
     expect(removed).toHaveBeenCalledTimes(1);
   });
 
+  it("sends a purchase report that failed before, when the app starts", async () => {
+    let online = false;
+    const paths: string[] = [];
+    const client = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage: createMemoryStorage(),
+      fetch: async (input) => {
+        if (!online) throw new TypeError("Network request failed");
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        paths.push(new URL(url).pathname);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    });
+    await client.reportConversion({ purchaseToken: "gp_tok_1" });
+    online = true;
+    const session = createProviderSession(
+      { client, captureInstallReferrer: false },
+      { onClickId: () => {}, onReferral: () => {}, onReady: () => {} },
+    );
+    await session.readyPromise;
+    expect(paths).toEqual(["/api/track/conversion"]);
+    session.stop();
+  });
+
   it("ignores linking failures during startup and never emits updates after stop()", async () => {
     const client = createBetterRewardsClient({
       instanceUrl: "https://rewards.example.com",

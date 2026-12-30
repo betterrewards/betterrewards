@@ -102,8 +102,9 @@ export function Paywall({ userId }: { userId: string }) {
     const { offerId } = (await getPurchaseAttribution({ productId, basePlanId })) ?? {};
     // Buy as usual, with YOUR user id as appAccountToken (iOS) / obfuscatedAccountId (Android).
     // When offerId is set, it is the App Store referral product to sell instead (iOS), or the
-    // Google Play offer whose offerToken goes into BillingFlowParams (Android). Then, optionally:
-    // await reportConversion({ transactionId }) or reportConversion({ purchaseToken })
+    // Google Play offer whose offerToken goes into BillingFlowParams (Android). Then, once
+    // it is paid, report it (required on Android without Pub/Sub, optional elsewhere):
+    // await reportConversion({ transactionId }) or reportConversion({ purchaseToken, productId })
   }
 }
 ```
@@ -111,12 +112,13 @@ export function Paywall({ userId }: { userId: string }) {
 How it attributes:
 
 - `applyCode(code, { userId })` calls `POST /api/track/attribution`, which records the code and binds `(platform, userId)` to it in one request. The SDK remembers the user id and binds it to any later code or link too. If the user signs in after entering a code, `identify(userId)` binds it; call `clearAttribution()` on sign-out.
-- Every purchase that carries that user id is then attributed, from whichever channel reaches your instance first: App Store Server Notifications (and the 12-hourly notification history sync), Google Play RTDN, the RevenueCat webhook, or `reportConversion`. A report that never arrives costs nothing as long as the store notifications are configured.
-- `reportConversion` only makes earnings appear sooner. It sends the remembered user id with the stored attribution, and returns the instance's error code (e.g. `transaction_not_found`) or `network_error` when it fails.
+- Every purchase that carries that user id is then attributed, from whichever channel reaches your instance first: App Store Server Notifications (and the 12-hourly notification history sync), Google Play RTDN, the RevenueCat webhook, or `reportConversion`.
+- `reportConversion` sends the remembered user id with the stored attribution, and returns the instance's error code (e.g. `transaction_not_found`) or `network_error` when it fails. On iOS and with RevenueCat it only makes earnings appear sooner. **On Android with Google Play Billing, call it for every purchase** (or set up Pub/Sub, below): Google offers no way to list purchases, so one that is neither notified nor reported is never seen.
+- A report the instance does not answer (offline, server error) is kept on the phone for up to 30 days and sent again on the next app start by the provider or `startAutoCapture`, by the provider's `refresh()`, or by `retryPendingReports()`. Reporting the same purchase twice is safe. The app can also be closed before it reports: on start, report again what `queryPurchasesAsync` (`getAvailablePurchases` in expo-iap) returns and you have not acknowledged yet.
 
 Requirements and rules:
 
-- **Configure store notifications** on your instance: App Store Server Notifications V2 for iOS and Real-time developer notifications (Pub/Sub) for Android. Google Play offers no way to list purchases, so on Android a purchase that is neither notified nor reported is never seen.
+- **Configure store notifications** on your instance: App Store Server Notifications V2 for iOS. For Android, Real-time developer notifications (Pub/Sub) are needed only when your app does not report every purchase; otherwise they are a safety net.
 - **Pass exactly the same id** to `identify` / `applyCode` and to the store. On iOS `appAccountToken` must be a UUID; on Android `obfuscatedAccountId` is any id up to 64 characters. Ids are compared ignoring case, and across platforms: use the same id for a user on iOS and Android, and a code entered on one phone credits a purchase on the other. With RevenueCat, pass RevenueCat's `appUserID`.
 - **Use ids nobody can guess** (random UUIDs, not sequential numbers): anyone who knows an id can change its binding, which decides who is credited for that user's next purchase.
 - **A binding only moves forward.** An account moves to a newer click and never back to an older one; under first-click attribution it keeps its first click for the window unless the user enters a code. When the instance keeps the earlier click, `identify` returns `{ ok: true, bound: false }`.

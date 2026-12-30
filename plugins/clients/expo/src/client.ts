@@ -4,10 +4,13 @@ import {
   hasHandledInstallReferrer,
   isClickId,
   markInstallReferrerHandled,
+  readPendingReports,
   readPendingSignup,
   readStoredAccount,
   readStoredAttribution,
   resolveStorage,
+  type PendingReport,
+  writePendingReports,
   writePendingSignup,
   writeStoredAccount,
   writeStoredAttribution,
@@ -190,10 +193,21 @@ export type BetterRewardsClient = {
    *
    * The user id given to `identify` is sent as `userId` unless one is passed, with
    * the stored `attributionId`, so the instance can verify it against the store-signed purchase.
-   * Store notifications attribute bound users' purchases too, so this mainly makes earnings
-   * appear sooner.
+   *
+   * The App Store's own records also bring in bound users' purchases, so on iOS this mainly makes
+   * earnings appear sooner. Google Play has no list of purchases: without Real-time developer
+   * notifications, one that is not reported is never seen.
+   *
+   * A report the instance does not answer (offline, timeout, server error) is kept on the phone
+   * for up to 30 days, and `retryPendingReports` sends it again.
    */
   reportConversion(input: ConversionReportInput): Promise<ConversionReportResult>;
+  /**
+   * Sends the purchase reports that failed earlier. `<BetterRewardsProvider>` and
+   * `startAutoCapture` call it on start (the provider also on refresh); apps without either can
+   * call it when they start.
+   */
+  retryPendingReports(): Promise<void>;
   /**
    * Returns the referral and offer for a native purchase on iOS or Android. When `platform` is
    * omitted, uses the platform reported by the native Expo module or client options.
@@ -340,6 +354,23 @@ export function createBetterRewardsClient(
       }
     }
     return result;
+  }
+
+  let reportsTurn: Promise<void> = Promise.resolve();
+  /** Changes the stored reports one change at a time, so two at once do not lose one. */
+  function updateReports(change: (reports: PendingReport[]) => PendingReport[]): Promise<void> {
+    reportsTurn = reportsTurn.then(async () =>
+      writePendingReports(storage, change(await readPendingReports(storage, now()))),
+    );
+    return reportsTurn;
+  }
+
+  /** Sends one report and forgets it once the instance has answered, whatever the answer. */
+  async function sendReport({ id, payload }: PendingReport) {
+    const { status, data } = await postJson("/api/track/conversion", payload);
+    const answered = status !== 0 && status !== 429 && status < 500;
+    if (answered) await updateReports((reports) => reports.filter((report) => report.id !== id));
+    return { answered, status, data };
   }
 
   /** The binding to send along with a capture, so the instance binds in the same request. */
@@ -602,7 +633,16 @@ export function createBetterRewardsClient(
           ...(attributionId ? { attributionId } : {}),
         };
       }
-      const { status, data } = await postJson("/api/track/conversion", payload);
+      const id = payload.purchaseToken ?? payload.transactionId ?? "";
+      let report: PendingReport = { id, at: now(), payload };
+      // Stored before it is sent: the app can be closed while the request is out. Reported again
+      // while it waits, a purchase keeps the user and the referral it was made with.
+      await updateReports((reports) => {
+        const earlier = reports.find((pending) => pending.id === id);
+        if (earlier) report = { ...earlier, payload: { ...payload, ...earlier.payload } };
+        return [...reports.filter((pending) => pending.id !== id), report];
+      });
+      const { status, data } = await sendReport(report);
       if (!isRecord(data) || data.ok !== true) {
         // The instance's error code (e.g. "transaction_not_found"), or why there was no answer.
         const code = isRecord(data) && isRecord(data.error) ? data.error.code : undefined;
@@ -614,6 +654,14 @@ export function createBetterRewardsClient(
         result: typeof outcome?.result === "string" ? outcome.result : undefined,
         reason: typeof outcome?.reason === "string" ? outcome.reason : undefined,
       };
+    },
+
+    async retryPendingReports() {
+      await reportsTurn;
+      for (const report of await readPendingReports(storage, now())) {
+        // Still no answer: the others wait for the next start too.
+        if (!(await sendReport(report)).answered) return;
+      }
     },
 
     async getPurchaseAttribution(params) {
@@ -671,6 +719,9 @@ export function createBetterRewardsClient(
           }
         }
         if (installReferrer && !stopped) await client.captureInstallReferrer().catch(() => null);
+        // Reports first: each carries the referral it was made with, which a binding made only
+        // now, after the purchase, could no longer claim.
+        if (!stopped) await client.retryPendingReports().catch(() => null);
         if (!stopped) await client.retryPendingIdentify().catch(() => null);
       })();
 
