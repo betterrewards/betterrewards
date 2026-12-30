@@ -130,7 +130,7 @@ export type ConversionReportInput =
 
 /** Why a code was not applied. */
 export type ApplyCodeFailure =
-  /** Empty, or longer than 64 characters. */
+  /** Empty, or neither a code nor a partner's link and longer than 64 characters. */
   | "invalid_code"
   /** No active partner code by that name. */
   | "unknown_code"
@@ -154,6 +154,9 @@ export type ApplyCodeResult =
       /** The attribution id still stored on the device, if any. */
       attributionId: string | null;
     };
+
+/** `applyCode`'s result for the link the user copied, with its code to show in the code field. */
+export type ApplyCopiedLinkResult = ApplyCodeResult & { code: string };
 
 export type IdentifyResult =
   | {

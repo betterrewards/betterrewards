@@ -124,8 +124,9 @@ Each story names the test that covers it. Paths are relative to the repository r
   amount from the device, and books the commission. *(`app-store.test.ts`, `google-play.test.ts`)*
 - **O37.** Renewals, refunds and expirations are reconciled every 12 hours without changing my
   own store notification setup. *(`app-store.test.ts`, `google-play.test.ts`)*
-- **O38.** A user who types a partner code in the app (`POST /api/track/attribution`) is
-  attributed without counting as a link click. *(`google-play.test.ts`)*
+- **O38.** A user who types a partner code in the app, or pastes the partner's link
+  (`POST /api/track/attribution`), is attributed without counting as a link click.
+  *(`google-play.test.ts`, `entered-code.test.ts`)*
 - **O39.** If my app already uses its own user id as `appAccountToken` / `obfuscatedAccountId`, I
   report it as `userId`; it is checked against the store's signed data before it is
   bound. *(`app-store.test.ts`, `google-play.test.ts`)*

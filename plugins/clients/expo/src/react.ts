@@ -12,6 +12,7 @@ import { type BetterRewardsClient, createBetterRewardsClient } from "./client.js
 import { type BetterRewardsPluginConfig, readPluginConfig } from "./native.js";
 import type {
   ApplyCodeResult,
+  ApplyCopiedLinkResult,
   BetterRewardsExpoOptions,
   IdentifyResult,
   LinkingLike,
@@ -29,8 +30,16 @@ export type BetterRewardsContextValue = {
   referral: Referral | null;
   /** True once initial storage, deep link, and Play Install Referrer checks have completed. */
   ready: boolean;
-  /** Apply a partner code entered on the paywall, binding the app's user id when given or known. */
+  /**
+   * Apply a partner code entered on the paywall, or the partner's link pasted there, binding the
+   * app's user id when given or known.
+   */
   applyCode: (code: string, options?: { userId?: string }) => Promise<ApplyCodeResult>;
+  /**
+   * iPhone only: apply the partner's link the user copied before installing. Call it when the
+   * paywall opens; it asks at most once per install, and only when a web address was copied.
+   */
+  applyCopiedLink: (options?: { userId?: string }) => Promise<ApplyCopiedLinkResult | null>;
   /**
    * Tell the instance who the user is (the id the app gives StoreKit `appAccountToken`, Play
    * `obfuscatedAccountId` or RevenueCat), after sign-in and on launch with a session; pass
@@ -189,6 +198,11 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
       await sync(result.attributionId);
       return result;
     },
+    async applyCopiedLink(options?: { userId?: string }) {
+      const result = await client.applyCopiedLink(options);
+      if (result) await sync(result.attributionId);
+      return result;
+    },
     identify(userId: string | null, options?: { signup?: boolean }) {
       return client.identify(userId, options);
     },
@@ -277,6 +291,8 @@ export function createProviderSession(
     sync: (knownClickId?: string | null) => controller.sync(knownClickId),
     applyCode: (code: string, applyOptions?: { userId?: string }) =>
       controller.applyCode(code, applyOptions),
+    applyCopiedLink: (applyOptions?: { userId?: string }) =>
+      controller.applyCopiedLink(applyOptions),
     identify: (userId: string | null, identifyOptions?: { signup?: boolean }) =>
       controller.identify(userId, identifyOptions),
     clearAttribution: () => controller.clearAttribution(),
@@ -361,6 +377,11 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
     [controller],
   );
 
+  const applyCopiedLink = useCallback(
+    (options?: { userId?: string }) => controller.applyCopiedLink(options),
+    [controller],
+  );
+
   const identify = useCallback(
     (userId: string | null, options?: { signup?: boolean }) => controller.identify(userId, options),
     [controller],
@@ -391,6 +412,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       referral,
       ready,
       applyCode,
+      applyCopiedLink,
       identify,
       clearAttribution,
       reportConversion,
@@ -403,6 +425,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
       referral,
       ready,
       applyCode,
+      applyCopiedLink,
       identify,
       clearAttribution,
       reportConversion,

@@ -73,7 +73,7 @@ attributes the checkout to its partner and beats a click.
 recorded by the instance. A *visit* is a click not flagged as a bot. Clicks are analytics; only
 the click id carried into a checkout or a store purchase attributes revenue.
 
-**Attribution id**: the same `clk_…` id, also issued when someone types a partner code in an app
+**Attribution id**: the same `clk_…` id, also issued when someone enters a partner's code or link in an app
 (`POST /api/track/attribution`, source *code*); code entries are not counted as link clicks. On the
 web it lives in the `betterrewards_referral` cookie and in the checkout metadata key of the same
 name.

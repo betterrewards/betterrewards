@@ -153,13 +153,31 @@ Partner short links on the instance's short-link domain (`https://go.your-app.co
 |---|---|---|
 | iPhone or Android, app installed | The link opens the app directly | `captureUrl` sees `https://go.your-app.com/alice` and records the click (`trackingDomain`) |
 | Android, no app | A page with the app as the App Store lists it, the program's discount and the partner's code, and "Get it on Google Play", which continues to Play with the click in `&referrer=` | The provider reads the Play Install Referrer on first launch |
-| iPhone, no app | The same page with "Download on the App Store", which copies the partner's code first | The user pastes the code on the paywall (`applyCode`) |
+| iPhone, no app | The same page with "Download on the App Store", which copies the partner's link first | `applyCopiedLink` on the paywall, or the user enters the code (`applyCode`) |
 | Inside another app's browser | The same page; "Already installed? Open …" when you set an app URL scheme | The link carries the click id |
 | Computer | The website, as before | The web snippet |
 
 A short link's click request carries the remembered user id, so the instance records the click and binds the user in one step; a click id from a link or the Install Referrer is bound right after it is stored. A binding that fails (offline, server error) is kept pending and retried by the provider's `refresh()`, the next app start, or `retryPendingIdentify()`, so store notifications still credit the partner without a code. Codes stay as the fallback, and an entered code always replaces a link.
 
-For the iPhone case, a paste button avoids iOS's paste permission prompt (iOS 16 and later; check `isPasteButtonAvailable` from `expo-clipboard` and show a text field otherwise):
+The App Store passes nothing to a new install, so for the iPhone case let the app pick up the copied link when the paywall opens, as soon as you know the user id:
+
+```tsx
+const { applyCopiedLink } = useBetterRewards();
+
+useEffect(() => {
+  void applyCopiedLink({ userId }).then((result) => {
+    // null: nothing to apply. Otherwise the link's code, applied (`ok`) or not (offline).
+    if (result && !result.ok) setCode(result.code);
+  });
+}, [applyCopiedLink, userId]);
+```
+
+- It looks once per install, and only while no referral is stored. Asking iOS whether a web address was copied shows nothing. Only if there is one does the app read it, and iOS then asks the user to allow the paste (iOS 16 and later).
+- Only `https://<trackingDomain>/<code>` is used. Any other address is dropped on the phone and never sent.
+- If the user does not allow it, the result is null and the code field is the fallback.
+- iOS simulators may not show the prompt and refuse the paste; test it on an iPhone.
+
+Keep a code field on the paywall. `applyCode` takes the code or the partner's link, so do not limit the field's length to a code's 64 characters. A paste button avoids the permission prompt there (iOS 16 and later; check `isPasteButtonAvailable` from `expo-clipboard` and show a text field otherwise):
 
 ```tsx
 import { ClipboardPasteButton } from "expo-clipboard";

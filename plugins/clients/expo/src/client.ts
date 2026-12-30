@@ -18,6 +18,7 @@ import {
 import type {
   ApplyCodeFailure,
   ApplyCodeResult,
+  ApplyCopiedLinkResult,
   AttributionModel,
   IdentifyResult,
   BetterRewardsExpoOptions,
@@ -99,6 +100,21 @@ function shortLinkCode(url: URL, linkHosts: ReadonlySet<string>): string | null 
   }
 }
 
+/** The code of a partner's link the user pasted, with or without `https://`; null for other text. */
+function pastedLinkCode(
+  text: string,
+  linkHosts: ReadonlySet<string>,
+  params: readonly string[],
+): string | null {
+  if (!/[/?]/.test(text)) return null;
+  try {
+    const url = new URL(text.replace(/^(https?:\/\/)?/i, "https://"));
+    return shortLinkCode(url, linkHosts) ?? readReferralCode(url.searchParams, params);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * True for a URL the SDK captures attribution from: one carrying a click id, `?via=` or one of
  * the extra `params` the client is configured with, a short link on one of `linkDomains`, or the
@@ -148,13 +164,25 @@ export type BetterRewardsClient = {
    */
   captureInstallReferrer(rawReferrer?: string | null): Promise<string | null>;
   /**
-   * Applies a partner code the user entered (e.g. on the paywall, before buying) and, with the
-   * app's user id (`userId`, or the one given to `identify`), binds that user to it
-   * in the same request. Store notifications then attribute the user's purchases from the
+   * Applies a partner code the user entered (e.g. on the paywall, before buying), or the code in
+   * the partner's link they pasted: a short link or an address with `?via=`. With the app's user
+   * id (`userId`, or the one given to `identify`) it binds that user to the code in the same
+   * request. Store notifications then attribute the user's purchases from the
    * `appAccountToken` / `obfuscatedAccountId` the app sets itself, even if no purchase is reported.
    * An entered code replaces the stored attribution, whatever the attribution model.
    */
   applyCode(code: string, options?: { userId?: string }): Promise<ApplyCodeResult>;
+  /**
+   * iPhone only: applies the partner's link the user copied on the way to the App Store, which
+   * passes nothing to a new install. Call it when the paywall opens, once `userId` is known. It
+   * looks at most once per install, and only while no referral is stored; iOS asks the user before
+   * the app reads the link, and nothing is asked unless a web address was copied. An address that
+   * is not `https://<link domain>/<code>` is dropped on the phone, never sent.
+   *
+   * Null when there was nothing to apply. When applying fails (offline), the result still has the
+   * `code`, to put into the code field.
+   */
+  applyCopiedLink(options?: { userId?: string }): Promise<ApplyCopiedLinkResult | null>;
   /**
    * Tells the instance who the user is: remembers the app's own user id (the value it passes to
    * StoreKit `appAccountToken`, Play `obfuscatedAccountId` or RevenueCat's `logIn`) and binds it
@@ -451,7 +479,8 @@ export function createBetterRewardsClient(
       attributionId: await stored(),
     });
 
-    const clean = code.trim();
+    const entry = code.trim();
+    const clean = pastedLinkCode(entry, linkHosts, acceptedParams) ?? entry;
     if (!clean || clean.length > 64) return fail("invalid_code");
     const given = applyOptions?.userId?.trim();
     if (given) await writeStoredAccount(storage, given);
@@ -551,6 +580,18 @@ export function createBetterRewardsClient(
 
     async applyCode(code: string, applyOptions?: { userId?: string }) {
       return exchangeCodeAttribution(code, applyOptions);
+    },
+
+    async applyCopiedLink(applyOptions?: { userId?: string }) {
+      if (linkHosts.size === 0 || (await client.getClickId())) return null;
+      try {
+        const copied = await nativeModule.takeCopiedLinkAsync?.();
+        const code = copied ? shortLinkCode(new URL(copied.trim()), linkHosts) : null;
+        return code ? { ...(await exchangeCodeAttribution(code, applyOptions)), code } : null;
+      } catch {
+        // Not a web address after all, or the pasteboard could not be read.
+        return null;
+      }
     },
 
     async identify(userId: string | null, identifyOptions?: { signup?: boolean }) {
