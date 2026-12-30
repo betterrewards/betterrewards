@@ -23,9 +23,11 @@ export async function fetchAppStoreListing(
   appStoreId: string,
   deps: { fetch: typeof fetch },
 ): Promise<StoreListing> {
+  // Called on its own, not as `deps.fetch(…)`: Workers reject the global fetch with another `this`.
+  const { fetch: request } = deps;
   for (const country of LOOKUP_COUNTRIES) {
     const url = `https://itunes.apple.com/lookup?id=${encodeURIComponent(appStoreId)}&country=${country}&entity=software`;
-    const response = await deps.fetch(url, { signal: AbortSignal.timeout(10_000) });
+    const response = await request(url, { signal: AbortSignal.timeout(10_000) });
     if (!response.ok)
       throw new StoreInfoError("lookup_failed", `App Store lookup ${response.status}`);
     const body: unknown = await response.json();

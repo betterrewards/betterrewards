@@ -44,6 +44,18 @@ describe("reading another platform's API", () => {
     ).rejects.toMatchObject({ code: "unavailable" });
   });
 
+  it("calls fetch without a receiver, as Cloudflare Workers require", async () => {
+    const access = {
+      apiKey: "secret",
+      fetch: async function (this: unknown) {
+        if (this !== undefined) throw new TypeError("Illegal invocation");
+        return Response.json({ ok: true });
+      },
+    };
+    const options = { name: "Old Tool", url: "https://old.example.com/v1", authorization: "" };
+    await expect(importApi(access, options).get("/people")).resolves.toEqual({ ok: true });
+  });
+
   it.each([
     ["retry-after", () => "30", 30],
     ["ratelimit-reset", () => "20", 20],
