@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { ChevronsUpDown, LogOut, Monitor, Moon, Sun } from "lucide-react";
 import { DropdownMenu as Menu } from "radix-ui";
 import { type ReactNode, useState } from "react";
-import { useLocale, useTranslations } from "use-intl";
+import { useTranslations } from "use-intl";
 import { useTheme } from "~/components/theme";
 import {
   DropdownMenu,
@@ -11,8 +11,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
-import { setClientLocale } from "~/i18n/client-locale";
-import { setLocale } from "~/i18n/locale";
 import { authClient } from "~/lib/auth-client";
 import { cn } from "~/lib/utils";
 
@@ -89,9 +87,9 @@ function Choice<Value extends string>(props: {
 }
 
 /**
- * The signed-in person, and everything that is about them rather than the page: language, theme
- * and signing out. A card at the bottom of the sidebar; on phones (`compact`) only the mark, in
- * the top corner.
+ * The signed-in person, and everything that is about them rather than the page: the theme and
+ * signing out. The language is on the settings page. A card at the bottom of the sidebar; on
+ * phones (`compact`) only the mark, in the top corner.
  */
 export function AccountMenu(props: {
   /** What the card shows: the person, or the workspace they act in. */
@@ -107,7 +105,6 @@ export function AccountMenu(props: {
 }) {
   const t = useTranslations("common");
   const router = useRouter();
-  const locale = useLocale();
   const [theme, setTheme] = useTheme();
   const name = props.name?.trim();
 
@@ -159,18 +156,6 @@ export function AccountMenu(props: {
         </div>
         <DropdownMenuSeparator />
         {props.children}
-        <Choice
-          label={t("language")}
-          value={locale === "zh" ? "zh" : "en"}
-          onChange={(next) => {
-            setClientLocale(next);
-            void setLocale({ data: { locale: next } }).then(() => router.invalidate());
-          }}
-          options={[
-            { value: "en", label: "English", content: "English" },
-            { value: "zh", label: "中文", content: "中文" },
-          ]}
-        />
         <Choice
           label={t("theme")}
           value={theme}

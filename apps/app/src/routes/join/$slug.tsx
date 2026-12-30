@@ -5,8 +5,7 @@ import { type ReactNode, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { ApplyForm } from "~/components/apply-form";
 import { BrandLogo } from "~/components/brand";
-import { LocaleSwitcher } from "~/components/locale-switcher";
-import { PoweredByFooter } from "~/components/powered-by";
+import { PublicFooter } from "~/components/powered-by";
 import { AudienceLabels, ProductGallery } from "~/components/product-gallery";
 import {
   DynamicProgramFaq,
@@ -191,7 +190,6 @@ function JoinPage() {
               {t("visitSite")}
               <ExternalLink className="size-3.5" aria-hidden />
             </a>
-            <LocaleSwitcher />
           </div>
         </header>
 
@@ -444,7 +442,7 @@ function JoinPage() {
           </div>
         </div>
 
-        <PoweredByFooter className="mt-auto justify-start border-t pt-6" />
+        <PublicFooter className="mt-auto border-t pt-6" />
       </div>
     </main>
   );

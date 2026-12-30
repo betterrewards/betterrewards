@@ -218,6 +218,8 @@ function AdminOnboardingPage() {
   const tsc = useTranslations("stripeConnect");
   const tpt = useTranslations("partners");
   const tc = useTranslations("common");
+  const tn = useTranslations("nav");
+  const { viewer } = Route.useRouteContext();
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const router = useRouter();
@@ -637,6 +639,8 @@ function AdminOnboardingPage() {
   return (
     <OnboardingFrame
       eyebrow={t("eyebrow")}
+      viewer={viewer}
+      accountDetail={tn("roles.ownerAccount")}
       steps={steps}
       currentStep={currentStep}
       onSelectStep={(key) => {

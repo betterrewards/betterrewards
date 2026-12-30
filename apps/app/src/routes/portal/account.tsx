@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Card, PageHeader, PromptButton, StatusBadge, useAction } from "~/components/kit";
 import { PartnerProfileForm } from "~/components/partner-profile-form";
 import { PayeeCard } from "~/components/portal";
+import { PreferencesCard } from "~/components/preferences-card";
 import { TwoStepCard } from "~/components/two-step-card";
 import { Button } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
@@ -69,19 +70,22 @@ function AccountPage() {
       </div>
 
       {activeTab === "profile" ? (
-        <Card title={t("promotionProfile")}>
-          {approved ? (
-            <p className="-mt-2 mb-4 text-sm text-muted-foreground">{t("profileApprovedHint")}</p>
-          ) : null}
-          <PartnerProfileForm
-            defaultName={data.name}
-            initialProfile={data.profile}
-            submitLabel={tc("save")}
-            // Once approved nothing is under review: keep it editable without required fields.
-            requireDetails={data.reviewRequired && !approved}
-            requireProof={false}
-          />
-        </Card>
+        <div className="grid gap-4">
+          <Card title={t("promotionProfile")}>
+            {approved ? (
+              <p className="-mt-2 mb-4 text-sm text-muted-foreground">{t("profileApprovedHint")}</p>
+            ) : null}
+            <PartnerProfileForm
+              defaultName={data.name}
+              initialProfile={data.profile}
+              submitLabel={tc("save")}
+              // Once approved nothing is under review: keep it editable without required fields.
+              requireDetails={data.reviewRequired && !approved}
+              requireProof={false}
+            />
+          </Card>
+          <PreferencesCard />
+        </div>
       ) : null}
 
       {activeTab === "payout" ? (

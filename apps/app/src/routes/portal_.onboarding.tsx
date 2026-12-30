@@ -66,6 +66,8 @@ function PartnerOnboardingPage() {
   const tpr = useTranslations("programs");
   const tj = useTranslations("join");
   const tc = useTranslations("common");
+  const tn = useTranslations("nav");
+  const { viewer } = Route.useRouteContext();
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const router = useRouter();
@@ -182,6 +184,8 @@ function PartnerOnboardingPage() {
   return (
     <OnboardingFrame
       eyebrow={t("eyebrow")}
+      viewer={viewer}
+      accountDetail={tn("roles.partnerAccount")}
       company={data.company.name || data.company.logoUrl ? data.company : null}
       steps={steps}
       currentStep={currentStep}

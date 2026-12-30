@@ -110,6 +110,10 @@ export const en = {
     lostApp:
       "Lost your phone? Use one of the recovery codes you saved. Without them, whoever runs this server can turn two-step verification off for you.",
   },
+  preferences: {
+    title: "Your preferences",
+    hint: "Only for you: these pages and the emails we send you.",
+  },
   twoStep: {
     title: "Two-step verification",
     offHint:
@@ -2999,6 +3003,10 @@ export const zh: DeepStrings<Messages> = {
     lostApp:
       "手机丢了？用你保存的恢复码。恢复码也没有的话，可以让这台服务器的管理者为你关闭两步验证。",
   },
+  preferences: {
+    title: "个人偏好",
+    hint: "只影响你自己看到的页面和收到的邮件。",
+  },
   twoStep: {
     title: "两步验证",
     offHint: "未开启。能看到你邮箱的人就能登录你的账号。开启后，登录还需要手机应用里的验证码。",
@@ -5582,3 +5590,6 @@ export const zh: DeepStrings<Messages> = {
 export const MESSAGES = { en, zh } as const;
 export type Locale = keyof typeof MESSAGES;
 export const LOCALES: readonly Locale[] = ["en", "zh"];
+
+/** Each language in its own words, as the pickers list it. */
+export const LOCALE_NAMES: Record<Locale, string> = { en: "English", zh: "中文" };

@@ -1,11 +1,8 @@
-import { useRouter } from "@tanstack/react-router";
 import { Check, Lock } from "lucide-react";
 import type { ReactNode } from "react";
-import { useTranslations } from "use-intl";
+import { AccountMenu } from "~/components/account-menu";
 import { BrandLogo, BrandMark } from "~/components/brand";
 import { LocaleSwitcher } from "~/components/locale-switcher";
-import { Button } from "~/components/ui/button";
-import { authClient } from "~/lib/auth-client";
 import { cn } from "~/lib/utils";
 
 export type OnboardingStepItem = {
@@ -19,6 +16,9 @@ export type OnboardingStepItem = {
 /** Distraction-free full-page shell for first-time Product & Partner onboarding. */
 export function OnboardingFrame(props: {
   eyebrow: string;
+  /** Who is signed in, and what the account is ("Owner account"). */
+  viewer: { email: string; name?: string | null; image?: string | null };
+  accountDetail: string;
   company?: { name: string; logoUrl: string | null } | null;
   steps: OnboardingStepItem[];
   currentStep: string;
@@ -26,15 +26,13 @@ export function OnboardingFrame(props: {
   aside?: ReactNode;
   children: ReactNode;
 }) {
-  const tc = useTranslations("common");
-  const router = useRouter();
   const currentIndex = Math.max(
     0,
     props.steps.findIndex((step) => step.key === props.currentStep),
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
       <header className="border-b border-sidebar-border bg-sidebar text-sidebar-foreground">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
@@ -51,20 +49,14 @@ export function OnboardingFrame(props: {
               {props.eyebrow}
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <LocaleSwitcher className="h-8 text-xs" />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void authClient
-                  .signOut()
-                  .then(() => router.navigate({ to: "/login", search: { signedOut: true } }));
-              }}
-            >
-              {tc("signOut")}
-            </Button>
-          </div>
+          <AccountMenu
+            compact
+            label={props.viewer.name?.trim() || props.viewer.email}
+            detail={props.accountDetail}
+            name={props.viewer.name}
+            image={props.viewer.image}
+            email={props.viewer.email}
+          />
         </div>
 
         <nav aria-label="Onboarding steps" className="border-t border-sidebar-border bg-sidebar">
@@ -118,7 +110,7 @@ export function OnboardingFrame(props: {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
         <div className="mb-2 text-xs font-medium text-muted-foreground">
           {currentIndex + 1} / {props.steps.length}
         </div>
@@ -131,6 +123,9 @@ export function OnboardingFrame(props: {
           <div className="min-w-0 max-w-3xl">{props.children}</div>
         )}
       </main>
+      <footer className="mx-auto flex w-full max-w-5xl justify-center px-4 pb-6 sm:justify-end sm:px-6">
+        <LocaleSwitcher className="max-sm:border-transparent max-sm:bg-transparent" />
+      </footer>
     </div>
   );
 }

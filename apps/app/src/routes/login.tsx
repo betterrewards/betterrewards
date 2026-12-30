@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 import { z } from "zod";
 import { BrandMark, useBrand } from "~/components/brand";
-import { LocaleSwitcher } from "~/components/locale-switcher";
 import { LoginPreview } from "~/components/login-preview";
 import {
   isBetterRewardsOidc,
@@ -13,7 +12,7 @@ import {
   OidcMessage,
   startOidcSignIn,
 } from "~/components/oidc-sign-in";
-import { PoweredByFooter } from "~/components/powered-by";
+import { PublicFooter } from "~/components/powered-by";
 import { ButtonSpinner, useHydrated } from "~/components/ui/button";
 import { authClient } from "~/lib/auth-client";
 import { errorMessage } from "~/lib/format";
@@ -256,9 +255,6 @@ function LoginPage() {
       </aside>
 
       <main className="flex flex-1 flex-col">
-        <div className="flex justify-end px-6 pt-5 sm:px-8 lg:px-10">
-          <LocaleSwitcher />
-        </div>
         <div className="flex flex-1 items-center justify-center px-6 py-8 sm:px-8 lg:px-12 lg:py-12">
           <div className="flex w-full max-w-[440px] flex-col gap-7">
             <div className="flex flex-col gap-3">
@@ -431,7 +427,7 @@ function LoginPage() {
             )}
           </div>
         </div>
-        <PoweredByFooter className="px-6 pt-2 pb-6 sm:px-8 lg:px-10" />
+        <PublicFooter className="px-6 pt-2 pb-6 sm:px-8 lg:px-10" />
       </main>
     </div>
   );
