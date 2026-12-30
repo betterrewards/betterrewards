@@ -20,6 +20,27 @@ export function normalizeCode(code: string): string | null {
   return /^[a-z0-9][a-z0-9_-]{1,62}$/.test(value) ? value : null;
 }
 
+/**
+ * The code in what a user typed or pasted into the app: the code itself, or a partner's link, which
+ * is a short link on this instance's `linkDomain` or any address with `?via=`. Other text is
+ * returned as it is, for `findActiveCode` to refuse.
+ */
+export function enteredCode(entry: string, linkDomain: string | null): string {
+  const text = entry.trim();
+  if (!/[/?]/.test(text)) return text;
+  try {
+    const url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+    const via = url.searchParams.get(VIA_PARAM);
+    if (via) return via;
+    const [code, ...rest] = url.pathname.split("/").filter(Boolean);
+    return code && rest.length === 0 && url.hostname === linkDomain?.toLowerCase()
+      ? decodeURIComponent(code)
+      : text;
+  } catch {
+    return text;
+  }
+}
+
 const CHANNEL_PARAM = "br_ch";
 
 /** The partner's own tag from a link (`br_ch`): lowercase letters, digits, `-` and `_`. */

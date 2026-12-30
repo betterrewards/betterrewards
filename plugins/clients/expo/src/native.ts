@@ -5,6 +5,11 @@ export type BetterRewardsNativeModule = {
   platform?: MobilePlatform;
   /** Android only: reads the Google Play Install Referrer string once on first launch. */
   getInstallReferrerAsync(): Promise<PlayInstallReferrer | null>;
+  /**
+   * iOS only: the copied text when it is a web address, on the first call after an install, else
+   * null. iOS asks the user before it hands over what another app copied.
+   */
+  takeCopiedLinkAsync?(): Promise<string | null>;
 };
 
 const fallbackModule: BetterRewardsNativeModule = {
@@ -58,11 +63,17 @@ export function getNativeModule(): BetterRewardsNativeModule {
     return { ...fallbackModule, platform: readReactNativePlatform() };
   }
   const readReferrer = native.getInstallReferrerAsync;
+  const takeCopiedLink = native.takeCopiedLinkAsync;
   return {
     platform: readPlatform(native.platform) ?? readReactNativePlatform(),
     async getInstallReferrerAsync() {
       const value: unknown = await readReferrer.call(native);
       return isPlayInstallReferrer(value) ? value : null;
+    },
+    async takeCopiedLinkAsync() {
+      const value: unknown =
+        typeof takeCopiedLink === "function" ? await takeCopiedLink.call(native) : null;
+      return typeof value === "string" ? value : null;
     },
   };
 }

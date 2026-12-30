@@ -219,7 +219,7 @@ Every short-link request records the click first, then sends the visitor on:
 |---|---|
 | Phone with the app | Never reaches the instance: the phone opens the app, and the SDK records the click |
 | Android phone | The app link page with a Google Play button. The button is `intent://go.example.com/<code>?…` with `browser_fallback_url` to Google Play: the app opens if installed, otherwise Play, with `via`, `betterrewards_referral`, `br_days` (and `br_first`) in `&referrer=` for the Play Install Referrer. In Android WebViews (in-app browsers) the button goes to Play directly |
-| iPhone | The app link page with an App Store button, which also copies the partner's code |
+| iPhone | The app link page with an App Store button, which also copies the partner's link |
 | Computer, iPad on iPadOS (it reports a Mac), bots | The program's landing page, as before |
 
 Each platform is routed only once its store is known (App Store ID for iPhones, package name for
@@ -266,8 +266,12 @@ The badges are Apple's and Google's official artwork, served by the instance fro
 own border frames them.
 
 The page is the only path on iPhones that needs the user's help: the App Store does not pass
-anything to a newly installed app, so the user pastes the copied code on the paywall. The
-instance does not match installs to clicks by IP address or device characteristics.
+anything to a newly installed app. The App Store button therefore copies the partner's link, and
+the Expo SDK's `applyCopiedLink` (0.4.0 and later) picks it up when the app first opens its paywall:
+iOS asks the user to allow the paste, once, and only when a web address was copied. An address that
+is not on your short-link domain is dropped on the phone. Users who do not allow it, and apps
+without the SDK, enter the code from the page; the code field also takes the link. The instance
+does not match installs to clicks by IP address or device characteristics.
 
 A custom short link on your own site (above) is a redirect rule this instance never sees, so it
 cannot route phones or serve these files; apps need the short-link domain. Your own redirect may also

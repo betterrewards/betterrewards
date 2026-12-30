@@ -16,10 +16,17 @@ import {
 import { consumeRateLimit, RATE_LIMITS } from "~/server/rate-limit";
 import { constantTimeEqual } from "~/server/crypto";
 import { installCheckClickId, installCheckCode } from "~/server/services/install";
-import { findActiveCode, recordCodeAttribution, referralForClick } from "~/server/tracking/clicks";
+import { readLiveTrackingDomain } from "~/server/services/tracking-domain";
+import {
+  enteredCode,
+  findActiveCode,
+  recordCodeAttribution,
+  referralForClick,
+} from "~/server/tracking/clicks";
 
 const bodySchema = z.object({
-  code: z.string().trim().min(1).max(64),
+  /** The code, or the partner's link: what the app's code field received. */
+  code: z.string().trim().min(1).max(2048),
   /** Optional: identify your own user id in the same roundtrip. */
   platform: z.enum(["ios", "android", "web"]).optional(),
   userId: z.string().trim().min(1).max(128).optional(),
@@ -29,7 +36,7 @@ const bodySchema = z.object({
  * Attribution resource:
  * - `GET /api/track/attribution?id=<clk_...>` returns public partner, discount, Stripe promotion
  *   code, and mobile offer metadata for an active attribution/click id (for banners & paywalls).
- * - `POST /api/track/attribution` exchanges a manually entered referral or coupon code for a
+ * - `POST /api/track/attribution` exchanges an entered referral code, or a pasted partner link, for a
  *   server-issued attribution token (`source: "code"`, excluded from link click funnel metrics).
  */
 export const Route = createFileRoute("/api/track/attribution")({
@@ -105,7 +112,11 @@ export const Route = createFileRoute("/api/track/attribution")({
           );
         }
 
-        const code = await findActiveCode(ctx.db, parsed.data.code);
+        const entry = parsed.data.code;
+        const linkDomain = entry.includes("/")
+          ? await readLiveTrackingDomain(ctx.db, ctx.env)
+          : null;
+        const code = await findActiveCode(ctx.db, enteredCode(entry, linkDomain));
         if (!code) return errorResponse(404, "unknown_code", "Unknown code", { headers: cors });
 
         const attributionId = await recordCodeAttribution(ctx.db, {

@@ -30,6 +30,7 @@ export type {
   AndroidPurchaseAttribution,
   ApplyCodeFailure,
   ApplyCodeResult,
+  ApplyCopiedLinkResult,
   AttributionModel,
   AttributionStorage,
   BetterRewardsExpoOptions,

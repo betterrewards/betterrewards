@@ -100,14 +100,18 @@ export type AppLinkPageInput = {
   domain: string;
 };
 
+/** A string as a JavaScript literal inside the page's script. */
+const script = (value: string) => JSON.stringify(value).replaceAll("<", "\\u003c");
+
 const compact = (count: number, locale: Locale) =>
   new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en-US", { notation: "compact" }).format(count);
 
 /**
  * The page a phone without the app sees: the app as its store shows it, the partner's offer and
- * code as a coupon, and the official store badge. iPhones copy the code on the way to the App
- * Store; on Android, Google Play hands the referral to the app, so the code is a fallback.
- * Works without JavaScript; the script only copies the code.
+ * code as a coupon, and the official store badge. iPhones copy the partner's link on the way to the
+ * App Store, for the app to recognize (a link, unlike a code, can be told from other copied text
+ * without reading it); on Android, Google Play hands the referral to the app. The code is the
+ * fallback on both. Works without JavaScript; the script only copies.
  */
 export function appLinkPage(input: AppLinkPageInput): Response {
   const t = MESSAGES[input.locale].appLinkPage;
@@ -192,12 +196,11 @@ ${openApp}
 <a class="link web" href="${e(input.websiteUrl)}">${e(t.website)}</a>
 </main><footer>${e(fill(t.official, { app: input.app.name }))} · ${e(input.domain)}</footer>
 <script nonce="${nonce}">
-(function(){var text=${JSON.stringify(input.code.toUpperCase()).replaceAll("<", "\\u003c")};
-function fallback(){var area=document.createElement("textarea");area.value=text;area.setAttribute("readonly","");area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();try{document.execCommand("copy")}catch(e){}document.body.removeChild(area)}
-function copy(){try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).catch(fallback)}else{fallback()}}catch(e){fallback()}
-var button=document.getElementById("copy");if(button)button.textContent=button.getAttribute("data-copied")||""}
-var button=document.getElementById("copy");if(button)button.addEventListener("click",copy);
-${ios ? 'var store=document.getElementById("store");if(store)store.addEventListener("click",copy);' : ""}})();
+(function(){
+function fallback(text){var area=document.createElement("textarea");area.value=text;area.setAttribute("readonly","");area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();try{document.execCommand("copy")}catch(e){}document.body.removeChild(area)}
+function copy(text){try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).catch(function(){fallback(text)})}else{fallback(text)}}catch(e){fallback(text)}}
+var button=document.getElementById("copy");if(button)button.addEventListener("click",function(){copy(${script(input.code.toUpperCase())});button.textContent=button.getAttribute("data-copied")||""});
+${ios ? `var store=document.getElementById("store");if(store)store.addEventListener("click",function(){copy(${script(`https://${input.domain}/${input.code}`)})});` : ""}})();
 </script></body></html>`;
   return new Response(html, {
     status: 200,

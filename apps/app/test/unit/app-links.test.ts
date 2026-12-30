@@ -248,8 +248,9 @@ describe("the app link page", () => {
     expect(html).toContain("Ada &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; invited you");
     expect(html).not.toContain("<script>alert");
     expect(html).not.toContain("Already installed");
-    // The App Store badge copies the code too.
-    expect(html).toContain('store.addEventListener("click",copy)');
+    // The Copy button copies the code; the App Store badge the link, for the app to recognize.
+    expect(html).toContain('copy("ALICE")');
+    expect(html).toContain('copy("https://go.example.com/alice")');
 
     // Only the page's own script runs; images may come from the stores' CDNs.
     const csp = response.headers.get("content-security-policy") ?? "";
@@ -274,7 +275,8 @@ describe("the app link page", () => {
     expect(html).toContain("Applied automatically when you install");
     expect(html).toContain("Install from here and the referral is applied for you.");
     expect(html).not.toContain("ratings");
-    expect(html).not.toContain('store.addEventListener("click",copy)');
+    expect(html).toContain('copy("ALICE")');
+    expect(html).not.toContain('copy("https://');
   });
 
   it("without an offer shows the code alone; in Chinese with Chinese badges", async () => {
