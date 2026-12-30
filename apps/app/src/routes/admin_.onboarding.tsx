@@ -547,6 +547,7 @@ function AdminOnboardingPage() {
     storeProducts: programForm.storeProducts.map((row) => ({
       id: row.id,
       referralProductId: row.referralProductId,
+      createOffer: row.createOffer,
     })),
   });
 

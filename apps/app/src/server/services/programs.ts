@@ -55,13 +55,15 @@ const discountSchema = z
 /**
  * App Store / Google Play products the program pays on and discounts. An App Store product
  * names the referral product referred customers buy, whose introductory offer carries the
- * discount (null = commissions only).
+ * discount (null = commissions only). A Google Play product gets the offer itself, unless
+ * `createOffer` is false (commissions only); omitted = true.
  */
 const storeProductsSchema = z
   .array(
     z.object({
       id: z.string().min(1).max(64),
       referralProductId: z.string().min(1).max(64).nullable().optional(),
+      createOffer: z.boolean().optional(),
     }),
   )
   .max(200);
@@ -153,7 +155,11 @@ export async function listPrograms(db: Database) {
       .map((row) => row.productId),
     storeProducts: store
       .filter((row) => row.programId === program.id)
-      .map((row) => ({ id: row.storeProductId, referralProductId: row.referralProductId })),
+      .map((row) => ({
+        id: row.storeProductId,
+        referralProductId: row.referralProductId,
+        createOffer: row.createOffer,
+      })),
   }));
 }
 
@@ -234,6 +240,7 @@ async function writeStoreSelection(db: Executor, programId: string, selection: S
       programId,
       storeProductId: row.id,
       referralProductId: row.referralProductId ?? null,
+      createOffer: row.createOffer ?? true,
     })),
   );
 }

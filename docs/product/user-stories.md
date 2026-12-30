@@ -137,7 +137,8 @@ Each story names the test that covers it. Paths are relative to the repository r
 - **O42.** The program's discount is set up in the stores for me: a developer-determined offer
   on each picked Play base plan, and introductory offers on the referral product of each picked
   App Store subscription, each in the product's own billing period (a yearly plan gets its first
-  year). Offers I made myself are left alone. *(`store-offers.test.ts`)*
+  year). Offers I made myself are left alone, and I can turn the Play offer off for a base plan
+  that should only earn commissions. *(`store-offers.test.ts`, `program-products.test.tsx`)*
 - **O43.** When I change the discount, drop a product or close the program, the store offers
   follow; I see each one's state and can sync again. *(`store-offers.test.ts`)*
 - **O44.** Before saving, I see what customers will pay for each picked product, on every

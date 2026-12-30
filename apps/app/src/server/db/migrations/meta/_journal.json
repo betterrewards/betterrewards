@@ -421,6 +421,13 @@
       "when": 1799886522061,
       "tag": "0059_product_page",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1799972922061,
+      "tag": "0060_play_offer_switch",
+      "breakpoints": true
     }
   ]
 }

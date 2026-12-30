@@ -50,7 +50,9 @@ under every period it has an active price for, and choosing it in one period cov
 - **Stripe**: the products whose line items earn commissions. With a discount, the coupon
   applies only to them, and they are fixed once the coupon exists.
 - **App Store** and **Google Play**: the subscriptions or base plans whose purchases earn
-  commissions and get the discount.
+  commissions. Each one also says whether the instance gives it the discount: an App Store
+  product through its **Referral product**, a Google Play base plan through **Create the discount
+  offer in Google Play** (on by default).
 
 A store with nothing chosen works as before: every product there earns, and the instance
 discounts nothing there (you can still enter an offer you set up yourself under **Mobile
@@ -77,6 +79,11 @@ points>-<periods>` (for example `br-launch-2000-3`):
 - no eligibility rule (developer-determined): the app decides who gets it, so only referred
   customers do;
 - tagged `betterrewards`, then activated.
+
+Turn **Create the discount offer in Google Play** off for a base plan that should only earn
+commissions: one that already sells at a lower price (the offer would discount it again), or one
+you discount with an offer of your own (enter that one under **Mobile offers**). If the instance
+had made an offer for it, the sync deactivates it.
 
 It needs the service account's **Manage store presence** permission on the app in Play Console
 (see [Connect Google Play](connect-google-play.md)). Writes name Google's latest regions version,
@@ -120,8 +127,8 @@ when it ends. Each chosen product shows its state under the program:
 | Removed | Taken down |
 
 When the terms change (possible while a program has no Stripe coupon), the old offers come
-down and new ones go up. A product that is no longer chosen, a removed discount or a closed
-program takes its offers down: Play offers are deactivated, the App Store introductory offers
+down and new ones go up. A product that is no longer chosen, a Play offer turned off, a removed
+discount or a closed program takes its offers down: Play offers are deactivated, the App Store introductory offers
 the instance created are deleted.
 
 ## 6. In the app

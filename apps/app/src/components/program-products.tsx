@@ -57,7 +57,18 @@ export type StoreCatalogProduct = {
   active: boolean;
 };
 
-export type StoreSelection = { id: string; referralProductId: string | null };
+export type StoreSelection = {
+  id: string;
+  referralProductId: string | null;
+  /** Google Play: the instance makes the discount an offer on this product. */
+  createOffer: boolean;
+};
+
+const newSelection = (id: string): StoreSelection => ({
+  id,
+  referralProductId: null,
+  createOffer: true,
+});
 
 export type DiscountForm = { enabled: boolean; percent: string; months: string };
 
@@ -171,7 +182,7 @@ function PickerRow(props: {
   onAdd: (key: string) => void;
   onRemove: (key: string) => void;
   onReplace: (from: string, to: string) => void;
-  /** Extra controls under a picked product (the App Store referral product). */
+  /** Extra controls under a picked product: how the store gives the discount. */
   extra?: (key: string) => ReactNode;
 }) {
   const t = useTranslations("programs");
@@ -303,6 +314,11 @@ export function ProgramProductsField(props: {
     (a, b) => periodRank(a) - periodRank(b),
   );
 
+  const patch = (key: string, change: Partial<StoreSelection>) =>
+    props.onSelection(
+      props.selection.map((item) => (item.id === key ? { ...item, ...change } : item)),
+    );
+
   const storeRow = (period: string, provider: "app_store" | "google_play") => {
     const products = (storeByPeriod.get(period) ?? []).filter((row) => row.provider === provider);
     if (products.length === 0) return null;
@@ -327,13 +343,7 @@ export function ProgramProductsField(props: {
                   className={cn(nativeSelectClass, "h-8 min-w-0 flex-1 text-xs")}
                   value={row.referralProductId ?? ""}
                   onChange={(event) =>
-                    props.onSelection(
-                      props.selection.map((item) =>
-                        item.id === key
-                          ? { ...item, referralProductId: event.target.value || null }
-                          : item,
-                      ),
-                    )
+                    patch(key, { referralProductId: event.target.value || null })
                   }
                 >
                   <option value="">{t("noReferralProduct")}</option>
@@ -346,21 +356,26 @@ export function ProgramProductsField(props: {
               </label>
             );
           }
-        : undefined;
+        : (key: string) => (
+            <label className="ml-3 flex cursor-pointer items-center gap-2 border-l py-1 pl-3 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={selected.get(key)?.createOffer ?? true}
+                onChange={(event) => patch(key, { createOffer: event.target.checked })}
+              />
+              {t("createPlayOffer")}
+            </label>
+          );
     return (
       <PickerRow
         label={provider === "app_store" ? t("storeAppStore") : t("storeGooglePlay")}
         chosen={chosen.map(storeOption)}
         available={products.filter((row) => !selected.has(row.id)).map(storeOption)}
-        onAdd={(key) =>
-          props.onSelection([...props.selection, { id: key, referralProductId: null }])
-        }
+        onAdd={(key) => props.onSelection([...props.selection, newSelection(key)])}
         onRemove={(key) => props.onSelection(props.selection.filter((item) => item.id !== key))}
         onReplace={(from, to) =>
           props.onSelection(
-            props.selection.map((item) =>
-              item.id === from ? { id: to, referralProductId: null } : item,
-            ),
+            props.selection.map((item) => (item.id === from ? newSelection(to) : item)),
           )
         }
         extra={extra}
@@ -368,9 +383,10 @@ export function ProgramProductsField(props: {
     );
   };
 
-  const anyAppleChosen = props.selection.some(
-    (row) => props.storeCatalog.find((item) => item.id === row.id)?.provider === "app_store",
-  );
+  const anyChosen = (provider: StoreProvider) =>
+    props.selection.some(
+      (row) => props.storeCatalog.find((item) => item.id === row.id)?.provider === provider,
+    );
 
   return (
     <fieldset className="grid gap-3">
@@ -408,7 +424,8 @@ export function ProgramProductsField(props: {
       <div className="grid gap-1 text-xs text-muted-foreground">
         {props.webCatalog.length === 0 ? <p>{t("allProducts")}</p> : null}
         {props.eligible.length > 0 ? <p>{t("stripeWholeProduct")}</p> : null}
-        {anyAppleChosen ? <p>{t("referralProductHint")}</p> : null}
+        {anyChosen("app_store") ? <p>{t("referralProductHint")}</p> : null}
+        {anyChosen("google_play") ? <p>{t("createPlayOfferHint")}</p> : null}
         {storeNotes && !props.stores.app_store ? <p>{t("appleNotConnected")}</p> : null}
         {storeNotes && !props.stores.google_play ? <p>{t("googleNotConnected")}</p> : null}
         {props.stores.app_store || props.stores.google_play ? (
@@ -501,10 +518,15 @@ export function DiscountPreview(props: {
         name: `${product.name} (${product.basePlanId})`,
         period: product.billingPeriod,
         regular: money(product.referencePriceMinor, product.referenceCurrency),
-        discounted: plan.ok
-          ? money(product.referencePriceMinor, product.referenceCurrency, factor)
-          : null,
-        note: plan.ok ? span(product.billingPeriod) : t(`unsupported.${plan.reason}`),
+        discounted:
+          row.createOffer && plan.ok
+            ? money(product.referencePriceMinor, product.referenceCurrency, factor)
+            : null,
+        note: !row.createOffer
+          ? t("noPlayOffer")
+          : plan.ok
+            ? span(product.billingPeriod)
+            : t(`unsupported.${plan.reason}`),
       });
       continue;
     }
