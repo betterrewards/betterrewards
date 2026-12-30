@@ -40,73 +40,48 @@ const page = (app: object, items: object[]) => `<!doctype html><html><head>
     data: [{ data: { shelfMapping: { product_media_phone_: { items } } } }],
   })}</script></body></html>`;
 
+const image = "https://is1-ssl.mzstatic.com/image/thumb/icon.png";
+const app = {
+  name: "Acme: Habit Tracker",
+  image: `${image}/1200x630wa.png`,
+  genre: ["Health & Fitness", "Lifestyle"],
+  author: { "@type": "Organization", name: "Acme Inc." },
+  aggregateRating: { ratingValue: 4.8, reviewCount: 84 },
+};
+const found = {
+  trackName: "Acme: Habit Tracker",
+  sellerName: "Acme Inc.",
+  primaryGenreName: "Health & Fitness",
+  artworkUrl512: "https://is1-ssl.mzstatic.com/icon512.png",
+  averageUserRating: 4.8,
+  userRatingCount: 12345,
+  screenshotUrls: ["https://is1-ssl.mzstatic.com/old.png"],
+};
+/** Apple, answering for the page and the lookup; it notes what it was asked. */
+const apple = (answers: { page: (url: string) => Response; lookup: () => Response }) => {
+  const asked: string[] = [];
+  const fetch: typeof globalThis.fetch = async (input) => {
+    const url = urlOf(input);
+    asked.push(url);
+    return url.includes("itunes.apple.com") ? answers.lookup() : answers.page(url);
+  };
+  return { asked, fetch };
+};
+const lookup = () => json({ results: [found] });
+/** A page whose drawing data moved, so only what it tells search engines can be read. */
+const changed = () =>
+  new Response(page({ name: "Acme" }, [shot("1")]).replace("shelfMapping", "renamed"));
+
 describe("the App Store listing", () => {
-  it("reads the public listing, trying other storefronts when one does not sell the app", async () => {
-    const asked: string[] = [];
-    const listing = await fetchAppStoreListing("1234567890", {
-      fetch: async (input) => {
-        const url = urlOf(input);
-        asked.push(new URL(url).searchParams.get("country") ?? "");
-        if (url.includes("country=us")) return json({ resultCount: 0, results: [] });
-        return json({
-          resultCount: 1,
-          results: [
-            {
-              trackName: "Acme: Habit Tracker",
-              sellerName: "Acme Inc.",
-              primaryGenreName: "Health & Fitness",
-              artworkUrl512: "https://is1-ssl.mzstatic.com/icon512.png",
-              averageUserRating: 4.8,
-              userRatingCount: 12345,
-              screenshotUrls: [
-                "https://is1-ssl.mzstatic.com/1.png",
-                "https://is1-ssl.mzstatic.com/2.png",
-              ],
-            },
-          ],
-        });
-      },
+  it("reads the app's public page, trying other storefronts when one does not sell it", async () => {
+    const { asked, fetch } = apple({
+      page: (url) =>
+        url.includes("/us/")
+          ? new Response("Not found", { status: 404 })
+          : new Response(page(app, [shot("1"), shot("2"), { video: {} }])),
+      lookup,
     });
-    expect(asked).toEqual(["us", "gb"]);
-    expect(listing).toEqual({
-      name: "Acme: Habit Tracker",
-      developer: "Acme Inc.",
-      category: "Health & Fitness",
-      iconUrl: "https://is1-ssl.mzstatic.com/icon512.png",
-      rating: 4.8,
-      ratingCount: 12345,
-      screenshots: ["https://is1-ssl.mzstatic.com/1.png", "https://is1-ssl.mzstatic.com/2.png"],
-    });
-
-    await expect(
-      fetchAppStoreListing("1", { fetch: async () => json({ results: [] }) }),
-    ).rejects.toMatchObject({ code: "app_not_found" });
-  });
-
-  it("reads the app's public page where the lookup refuses, as Apple does on Workers", async () => {
-    const image = "https://is1-ssl.mzstatic.com/image/thumb/icon.png";
-    const asked: string[] = [];
-    const store =
-      (html: string): typeof fetch =>
-      async (input) => {
-        const url = urlOf(input);
-        asked.push(url);
-        if (url.includes("itunes.apple.com")) return new Response(null, { status: 403 });
-        if (url.includes("/us/")) return new Response("Not found", { status: 404 });
-        return new Response(html);
-      };
-
-    const full = page(
-      {
-        name: "Acme: Habit Tracker",
-        image: `${image}/1200x630wa.png`,
-        genre: ["Health & Fitness", "Lifestyle"],
-        author: { "@type": "Organization", name: "Acme Inc." },
-        aggregateRating: { ratingValue: 4.8, reviewCount: 84 },
-      },
-      [shot("1"), shot("2"), { video: {} }],
-    );
-    expect(await fetchAppStoreListing("1234567890", { fetch: store(full) })).toEqual({
+    expect(await fetchAppStoreListing("1234567890", { fetch })).toEqual({
       name: "Acme: Habit Tracker",
       developer: "Acme Inc.",
       category: "Health & Fitness",
@@ -118,34 +93,79 @@ describe("the App Store listing", () => {
         "https://is1-ssl.mzstatic.com/2.png/400x800bb.jpg",
       ],
     });
-    // The lookup is asked once; every country after that is a page.
+    // The lookup, whose screenshots can be older, is not asked.
     expect(asked).toEqual([
-      "https://itunes.apple.com/lookup?id=1234567890&country=us&entity=software",
       "https://apps.apple.com/us/app/id1234567890",
       "https://apps.apple.com/gb/app/id1234567890",
     ]);
 
-    // A new app without ratings, on a page whose drawing data changed: still a listing.
-    const bare = page({ name: "Acme" }, []).replace("shelfMapping", "renamed");
-    expect(await fetchAppStoreListing("1", { fetch: store(bare) })).toEqual({
+    await expect(
+      fetchAppStoreListing("1", {
+        fetch: apple({ page: () => new Response(null, { status: 404 }), lookup: () => json({}) })
+          .fetch,
+      }),
+    ).rejects.toMatchObject({ code: "app_not_found" });
+  });
+
+  it("asks the lookup where the page cannot be read", async () => {
+    const listing = {
+      name: "Acme: Habit Tracker",
+      developer: "Acme Inc.",
+      category: "Health & Fitness",
+      iconUrl: "https://is1-ssl.mzstatic.com/icon512.png",
+      rating: 4.8,
+      ratingCount: 12345,
+      screenshots: ["https://is1-ssl.mzstatic.com/old.png"],
+    };
+    for (const unreadable of [
+      () => new Response(null, { status: 503 }),
+      () => new Response("<html></html>"),
+      () => {
+        throw new TypeError("network");
+      },
+    ]) {
+      const { fetch } = apple({ page: unreadable, lookup });
+      expect(await fetchAppStoreListing("1", { fetch })).toEqual(listing);
+    }
+
+    // Neither answers: the owner sees both statuses.
+    await expect(
+      fetchAppStoreListing("1", {
+        fetch: apple({
+          page: () => new Response(null, { status: 503 }),
+          lookup: () => new Response(null, { status: 403 }),
+        }).fetch,
+      }),
+    ).rejects.toMatchObject({
+      code: "lookup_failed",
+      message: "App Store page 503, lookup 403",
+    });
+  });
+
+  it("completes a page whose drawing data changed with the lookup's screenshots", async () => {
+    const bare = {
       name: "Acme",
       developer: null,
       category: null,
       iconUrl: null,
       rating: null,
       ratingCount: null,
-      screenshots: [],
+    };
+    const both = apple({ page: changed, lookup });
+    expect(await fetchAppStoreListing("1", both)).toEqual({
+      ...bare,
+      screenshots: ["https://is1-ssl.mzstatic.com/old.png"],
     });
-    await expect(
-      fetchAppStoreListing("1", { fetch: store("<html></html>") }),
-    ).rejects.toMatchObject({ code: "lookup_failed" });
+    // Without the lookup it is still a listing.
+    const refused = apple({ page: changed, lookup: () => new Response(null, { status: 403 }) });
+    expect(await fetchAppStoreListing("1", refused)).toEqual({ ...bare, screenshots: [] });
   });
 
   it("calls fetch without a receiver, as Cloudflare Workers require", async () => {
     const listing = await fetchAppStoreListing("1234567890", {
       fetch: async function (this: unknown) {
         if (this !== undefined) throw new TypeError("Illegal invocation");
-        return json({ results: [{ trackName: "Acme" }] });
+        return new Response(page({ name: "Acme" }, [shot("1")]));
       },
     });
     expect(listing.name).toBe("Acme");

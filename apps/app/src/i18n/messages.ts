@@ -2241,7 +2241,7 @@ export const en = {
       "Programs send phone visitors to the app by default. A program can turn it off under Programs → Edit.",
     storeTitle: "From the stores",
     storeHint:
-      "The page shows your app as the App Store lists it: icon, name, developer, rating and screenshots, on iPhones and Android phones alike (Android without the rating). It is read when you save here, and once a day. The offer on the page is each program's customer discount.",
+      "The page shows your app as the App Store lists it: icon, name, developer, rating and screenshots, on iPhones and Android phones alike (Android without the rating). It is read when you save here, and once a day. The page also shows the program's customer discount, if that phone's store gives it.",
     refresh: "Refresh from the stores",
     lastRead: "Last read {date}",
     notRead: "Not read yet",
@@ -4968,7 +4968,7 @@ export const zh: DeepStrings<Messages> = {
     programsNote: "所有计划默认把手机访客带到 App。可以在「计划 → 编辑」里为单个计划关闭。",
     storeTitle: "从商店读取",
     storeHint:
-      "页面上的 App 信息（图标、名称、开发者、评分、截图）按 App Store 上的内容显示，iPhone 和 Android 都用这一份（Android 不显示评分）。在这里保存时读取一次，之后每天刷新。页面上的优惠来自各计划的客户折扣。",
+      "页面上的 App 信息（图标、名称、开发者、评分、截图）按 App Store 上的内容显示，iPhone 和 Android 都用这一份（Android 不显示评分）。在这里保存时读取一次，之后每天刷新。如果这部手机的应用商店里有对应的优惠，页面还会显示计划的客户折扣。",
     refresh: "从商店刷新",
     lastRead: "上次读取：{date}",
     notRead: "尚未读取",

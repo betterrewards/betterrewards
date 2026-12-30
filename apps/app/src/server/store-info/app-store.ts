@@ -1,9 +1,10 @@
 import type { StoreListing } from "../../lib/store-listings";
 import { StoreInfoError } from "./errors";
 
-// The App Store listing of the owner's app, without credentials: from the public iTunes lookup, or,
-// where that refuses us, from the app's public App Store page. Apple answers many lookups
-// from Cloudflare Workers with 403, while the page opens from there.
+// The App Store listing of the owner's app, without credentials: from the app's public App Store
+// page, or, where that cannot be read, from the public iTunes lookup. The page comes first because
+// it shows what customers see: the lookup can give another, older set of screenshots, and answers
+// many requests from Cloudflare Workers with 403.
 
 type Json = Record<string, unknown>;
 
@@ -103,26 +104,29 @@ export async function fetchAppStoreListing(
       signal: AbortSignal.timeout(10_000),
     });
   const id = encodeURIComponent(appStoreId);
-  let lookupRefused = false;
   for (const country of LOOKUP_COUNTRIES) {
-    if (!lookupRefused) {
-      const response = await ask(
-        `https://itunes.apple.com/lookup?id=${id}&country=${country}&entity=software`,
-      );
-      if (response.ok) {
-        const listing = listingFromLookup(await response.json());
-        if (listing) return listing;
-        continue;
-      }
-      lookupRefused = true;
-    }
-    const page = await ask(`https://apps.apple.com/${country}/app/id${id}`);
+    const page = await ask(`https://apps.apple.com/${country}/app/id${id}`).catch(() => null);
     // Not sold in this country.
-    if (page.status === 404) continue;
-    if (!page.ok) throw new StoreInfoError("lookup_failed", `App Store page ${page.status}`);
-    const listing = listingFromPage(await page.text());
-    if (!listing) throw new StoreInfoError("lookup_failed", "App Store page without an app");
-    return listing;
+    if (page?.status === 404) continue;
+    const listing = page?.ok ? listingFromPage(await page.text()) : null;
+    if (listing && listing.screenshots.length > 0) return listing;
+
+    // No page, or one whose drawing data changed: the lookup has the rest.
+    const response = await ask(
+      `https://itunes.apple.com/lookup?id=${id}&country=${country}&entity=software`,
+    ).catch((error: unknown) => {
+      if (listing) return null;
+      throw error;
+    });
+    const found = response?.ok ? listingFromLookup(await response.json()) : null;
+    if (listing) return { ...listing, screenshots: found?.screenshots ?? [] };
+    if (found) return found;
+    if (!response?.ok) {
+      throw new StoreInfoError(
+        "lookup_failed",
+        `App Store page ${page?.status ?? "unreachable"}, lookup ${response?.status}`,
+      );
+    }
   }
   throw new StoreInfoError("app_not_found", `No App Store app with id ${appStoreId}`);
 }

@@ -291,11 +291,15 @@ describe("short links for the owner's app", () => {
         },
       })
       .where(eq(settings.id, 1));
-    // The offer is the program's customer discount, set here without Stripe.
+    // The offer is the program's customer discount, which the owner's own store offers give here.
+    const discounted = {
+      ...TERMS,
+      discount: { bps: 2000, duration: "repeating" as const, months: 3 },
+    };
     await updateProgram(
       db,
       programId,
-      { ...TERMS, discount: { bps: 2000, duration: "repeating", months: 3 } },
+      { ...discounted, appStoreOfferId: "pro_ref", googlePlayOfferId: "launch" },
       "usr_o",
     );
 
@@ -310,6 +314,18 @@ describe("short links for the owner's app", () => {
     expect(android).toContain("<b>Acme: Habit Tracker</b>");
     expect(android).toContain('src="https://is1-ssl.mzstatic.com/1.png"');
     expect(android).not.toContain("个评分");
+
+    // A store without an offer sells at the full price: its page promises no discount.
+    await updateProgram(
+      db,
+      programId,
+      { ...discounted, appStoreOfferId: "pro_ref", googlePlayOfferId: null },
+      "usr_o",
+    );
+    const fullPrice = await (await tap(UA.androidChrome, { "accept-language": "zh-CN" })).text();
+    expect(fullPrice).not.toContain("折");
+    expect(fullPrice).toContain("Ada Reviews 的推荐码");
+    expect(await (await tap(UA.iphone)).text()).toContain("20% off your first 3 months");
   });
 
   it("serves the store badges on the short-link domain", async () => {
