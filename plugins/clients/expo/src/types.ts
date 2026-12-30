@@ -183,7 +183,7 @@ export type ConversionReportResult = {
   /**
    * Why: the outcome's reason when `ok`, else the instance's error code (e.g.
    * "transaction_not_found", "not_configured") or "rate_limited" / "network_error" /
-   * "server_error". Retry a "network_error" later; store notifications still attribute bound users.
+   * "server_error". A report without an answer is sent again on the next start.
    */
   reason?: string;
 };

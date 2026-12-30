@@ -5,6 +5,11 @@ export const INSTALL_REFERRER_STORAGE_KEY = "betterrewards.install_referrer_hand
 export const ACCOUNT_STORAGE_KEY = "betterrewards.account.v1";
 /** The user id whose sign-up `identify` has not told the instance yet. */
 export const SIGNUP_STORAGE_KEY = "betterrewards.signup.v1";
+/** Purchase reports the instance has not answered yet. */
+export const REPORTS_STORAGE_KEY = "betterrewards.reports.v1";
+/** A secure store holds about 2 KB per key; a purchase token takes some 200 characters. */
+const MAX_PENDING_REPORTS = 5;
+const PENDING_REPORT_DAYS = 30;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -211,6 +216,48 @@ export async function writeStoredAccount(
       await storage.setItem(ACCOUNT_STORAGE_KEY, externalAccountId);
     } else {
       await storage.removeItem(ACCOUNT_STORAGE_KEY);
+    }
+  } catch {
+    // Never crash the host app on storage errors.
+  }
+}
+
+export type PendingReport = { id: string; at: number; payload: Record<string, string> };
+
+/** Purchase reports still to be sent, oldest first. */
+export async function readPendingReports(
+  storage: AttributionStorage,
+  now: number,
+): Promise<PendingReport[]> {
+  try {
+    const parsed: unknown = JSON.parse((await storage.getItem(REPORTS_STORAGE_KEY)) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    const oldest = now - PENDING_REPORT_DAYS * 86_400_000;
+    return parsed.flatMap((item: unknown) => {
+      if (!isRecord(item) || typeof item.id !== "string" || typeof item.at !== "number") return [];
+      if (!isRecord(item.payload) || item.at <= oldest) return [];
+      const fields = Object.entries(item.payload).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      );
+      return [{ id: item.id, at: item.at, payload: Object.fromEntries(fields) }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function writePendingReports(
+  storage: AttributionStorage,
+  reports: readonly PendingReport[],
+): Promise<void> {
+  try {
+    if (reports.length > 0) {
+      await storage.setItem(
+        REPORTS_STORAGE_KEY,
+        JSON.stringify(reports.slice(-MAX_PENDING_REPORTS)),
+      );
+    } else {
+      await storage.removeItem(REPORTS_STORAGE_KEY);
     }
   } catch {
     // Never crash the host app on storage errors.

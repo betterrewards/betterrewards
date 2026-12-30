@@ -754,6 +754,89 @@ describe("@betterrewards/expo client", () => {
       },
     ]);
   });
+  it("sends a purchase report again on the next start, until the instance answers it", async () => {
+    const storage = createMemoryStorage();
+    const reports: unknown[] = [];
+    let status = 0;
+    let time = 1_700_000_000_000;
+    /** The app started anew: only storage is left. */
+    const start = () =>
+      createBetterRewardsClient(
+        {
+          instanceUrl: "https://rewards.example.com",
+          storage,
+          now: () => time,
+          fetch: async (_input, init) => {
+            reports.push(typeof init?.body === "string" ? JSON.parse(init.body) : null);
+            if (status === 0) throw new TypeError("Network request failed");
+            return status === 200
+              ? respond(200, { ok: true, outcome: { result: "earned" } })
+              : respond(status, { error: { code: "google_play_api_error" } });
+          },
+        },
+        { platform: "android", getInstallReferrerAsync: async () => null },
+      );
+    const purchase = { purchaseToken: "gp_tok_1", productId: "pro", userId: "user-1" };
+
+    let client = start();
+    expect(await client.reportConversion({ ...purchase, attributionId: CLK_1 })).toEqual({
+      ok: false,
+      reason: "network_error",
+    });
+    // Reported again by the app, now with a newer click: the first one stays.
+    status = 502;
+    await client.reportConversion({ ...purchase, attributionId: CLK_2 });
+    const first = {
+      platform: "android",
+      purchaseToken: "gp_tok_1",
+      productId: "pro",
+      userId: "user-1",
+      attributionId: CLK_1,
+    };
+    expect(reports).toEqual([first, first]);
+
+    status = 200;
+    client = start();
+    client.startAutoCapture({ installReferrer: false });
+    await vi.waitFor(() => expect(reports).toHaveLength(3));
+    expect(reports.at(-1)).toEqual(first);
+    await client.retryPendingReports();
+    await start().retryPendingReports();
+    expect(reports).toHaveLength(3);
+
+    // An answer that will not change (an unknown purchase) is final, and so is a month.
+    status = 404;
+    await client.reportConversion({ purchaseToken: "gp_unknown" });
+    status = 0;
+    await client.reportConversion({ purchaseToken: "gp_old" });
+    time += 31 * 86_400_000;
+    await start().retryPendingReports();
+    expect(reports).toHaveLength(5);
+  });
+
+  it("keeps every report when several fail at once", async () => {
+    const storage = createMemoryStorage();
+    let online = false;
+    const sent: string[] = [];
+    const client = createBetterRewardsClient({
+      instanceUrl: "https://rewards.example.com",
+      storage,
+      fetch: async (_input, init) => {
+        if (!online) throw new TypeError("Network request failed");
+        const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+        sent.push(body.transactionId);
+        return respond(200, { ok: true });
+      },
+    });
+    await Promise.all(
+      ["1", "2", "3"].map((transactionId) => client.reportConversion({ transactionId })),
+    );
+    online = true;
+    await client.retryPendingReports();
+    expect(sent).toEqual(["1", "2", "3"]);
+    expect(await storage.getItem("betterrewards.reports.v1")).toBeNull();
+  });
+
   it("says a code is bound only when the instance bound it", async () => {
     const client = createBetterRewardsClient(
       {

@@ -227,7 +227,10 @@ export function createProviderController(client: BetterRewardsClient, revenueCat
           await client.captureInstallReferrer().catch(() => null);
         }
         if (!active) return;
-        // Identifying the user failed last time (offline, timeout): retried on each start.
+        // What failed last time (offline, timeout) is retried on each start. Reports first: each
+        // carries the referral it was made with, which a binding made only now, after the purchase,
+        // could no longer claim.
+        await client.retryPendingReports().catch(() => null);
         await client.retryPendingIdentify().catch(() => null);
         await sync();
         if (active) nextCallbacks.onReady();
@@ -376,6 +379,7 @@ export function BetterRewardsProvider(props: BetterRewardsProviderProps): ReactN
   );
 
   const refresh = useCallback(async () => {
+    await client.retryPendingReports().catch(() => null);
     await client.retryPendingIdentify().catch(() => null);
     await controller.sync();
   }, [client, controller]);
