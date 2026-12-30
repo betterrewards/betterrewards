@@ -1,0 +1,1 @@
+ALTER TABLE "program_store_products" ADD COLUMN "create_offer" boolean DEFAULT true NOT NULL;

@@ -59,7 +59,7 @@ export const storeProducts = pgTable(
 );
 
 /**
- * Store products a program pays on and discounts. No rows for a store = every product of that
+ * Store products a program pays on, and can discount. No rows for a store = every product of that
  * store is commissionable (as before the catalog existed) and nothing is discounted there.
  */
 export const programStoreProducts = pgTable(
@@ -73,6 +73,11 @@ export const programStoreProducts = pgTable(
      * carries the program's discount. Null = the product earns commissions without a discount.
      */
     referralProductId: text("referral_product_id"),
+    /**
+     * Whether the instance makes the program's discount an offer in the store. False = the product
+     * earns commissions without one, e.g. because the owner discounts it themselves.
+     */
+    createOffer: boolean("create_offer").notNull().default(true),
   },
   (table) => [
     ...tenantScoped("program_store_products", table),

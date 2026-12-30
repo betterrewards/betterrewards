@@ -144,7 +144,11 @@ export async function syncProgramStoreOffers(
   const now = deps.now();
   const referral = alias(storeProducts, "referral_product");
   const selections = await db
-    .select({ selection: storeProducts, referral })
+    .select({
+      selection: storeProducts,
+      referral,
+      createOffer: programStoreProducts.createOffer,
+    })
     .from(programStoreProducts)
     .innerJoin(storeProducts, eq(storeProducts.id, programStoreProducts.storeProductId))
     .leftJoin(referral, eq(referral.id, programStoreProducts.referralProductId))
@@ -159,7 +163,8 @@ export async function syncProgramStoreOffers(
   const open = isProgramOpen({ status: program.status, endsAt: program.endsAt }, now);
   const wanted = new Map<string, Wanted>();
   if (discount && open) {
-    for (const { selection, referral: target } of selections) {
+    for (const { selection, referral: target, createOffer } of selections) {
+      if (!createOffer) continue;
       const offerTarget = storeOffers(selection.provider).target(selection, target);
       if (!offerTarget) continue;
       wanted.set(selection.id, { selection, target: offerTarget });

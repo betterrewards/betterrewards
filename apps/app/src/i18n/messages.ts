@@ -729,7 +729,7 @@ export const en = {
     defaultNameBrand: "{brand} Partner Program",
     needsStripe: "A discount needs STRIPE_API_KEY with Coupons: Write.",
     discountAppHint:
-      'Partner short links show it on phones too (for example "20% off your first 3 months"). For the App Store and Google Play products picked above, the instance sets the offer up in the stores; for others, set it up yourself and enter it under Mobile offers.',
+      'Partner short links show it on phones too (for example "20% off your first 3 months"). For App Store products with a referral product and Google Play products with the offer turned on, the instance sets it up in the stores; for others, set it up yourself and enter it under Mobile offers.',
     discountWithoutStripe:
       "No web payment provider that creates codes is connected, so it is not applied on the web; it is shown on the app link page, and can still be changed later.",
     discountNoSource:
@@ -739,7 +739,7 @@ export const en = {
       "1 = the first payment only. At most 12: yearly plans get their first year, monthly plans the first N months.",
     products: "Products",
     productsHint:
-      "What the program pays on and discounts. Nothing picked in a store: every product there earns commissions, and nothing is discounted there.",
+      "What the program pays on. Each App Store and Google Play product also says whether it gets the discount. Nothing picked in a store: every product there earns commissions, and nothing is discounted there.",
     storeWeb: "Web",
     storeAppStore: "App Store",
     storeGooglePlay: "Google Play",
@@ -752,8 +752,12 @@ export const en = {
     storeCatalogImported: "Products imported",
     referralProduct: "Referral product",
     referralProductHint:
-      "A separate subscription in the same group, with the same price and period. Referred customers buy it, and its introductory offer carries the discount. It must have no introductory offer of its own in the countries you want discounted.",
+      "App Store referral product: a separate subscription in the same group, with the same price and period. Referred customers buy it, and its introductory offer carries the discount. It must have no introductory offer of its own in the countries you want discounted.",
     noReferralProduct: "None (commissions only, no discount)",
+    createPlayOffer: "Create the discount offer in Google Play",
+    createPlayOfferHint:
+      "Google Play: turn the offer off for a product you already sell at a lower price or discount with your own offer. It still earns commissions.",
+    noPlayOffer: "No offer created (commissions only)",
     addProduct: "Add a product…",
     addAnotherProduct: "Add another product…",
     removeProduct: "Remove",
@@ -3552,7 +3556,7 @@ export const zh: DeepStrings<Messages> = {
     defaultNameBrand: "{brand} 推广计划",
     needsStripe: "设置折扣需要配置带 Coupons: Write 权限的 STRIPE_API_KEY。",
     discountAppHint:
-      "手机访客打开推广短链时也会看到它（例如「前 3 个月 8 折」）。对上面选中的 App Store 和 Google Play 商品，系统会自动在商店里设置优惠；其他商品请自行设置，并填在「移动端优惠」里。",
+      "手机访客打开推广短链时也会看到它（例如「前 3 个月 8 折」）。上面设了推荐版商品的 App Store 商品，和打开了自动创建的 Google Play 商品，系统会自动在商店里设置优惠；其他商品请自行设置，并填在「移动端优惠」里。",
     discountWithoutStripe:
       "还没有连接能创建推广码的网页支付通道，网页上不会应用这个折扣，只显示在 App 推荐页上，之后也可以修改。",
     discountNoSource:
@@ -3561,7 +3565,7 @@ export const zh: DeepStrings<Messages> = {
     discountMonthsHint: "填 1 表示只打首期。最多 12 个月：年付按首年打折，月付按前 N 个月打折。",
     products: "商品",
     productsHint:
-      "这个计划对哪些商品计佣和打折。某个商店一个都不选时：该商店的所有商品都计佣，但都不打折。",
+      "这个计划对哪些商品计佣。App Store 和 Google Play 的商品还可以单独设置要不要打折。某个商店一个都不选时：该商店的所有商品都计佣，但都不打折。",
     storeWeb: "网页",
     storeAppStore: "App Store",
     storeGooglePlay: "Google Play",
@@ -3573,8 +3577,12 @@ export const zh: DeepStrings<Messages> = {
     storeCatalogImported: "商品已导入",
     referralProduct: "推荐版商品",
     referralProductHint:
-      "同一订阅群组里另一个价格和周期相同的订阅。推荐来的客户购买它，它的推介促销优惠就是推荐折扣。在需要打折的国家或地区，它自己不能已有推介促销优惠。",
+      "App Store 推荐版商品：同一订阅群组里另一个价格和周期相同的订阅。推荐来的客户购买它，它的推介促销优惠就是推荐折扣。在需要打折的国家或地区，它自己不能已有推介促销优惠。",
     noReferralProduct: "不设（只计佣，不打折）",
+    createPlayOffer: "在 Google Play 自动创建折扣优惠",
+    createPlayOfferHint:
+      "Google Play：商品本身已经是折扣价，或者你已经自己设置了优惠时，请关掉自动创建。关掉后照常计佣。",
+    noPlayOffer: "不创建优惠（只计佣）",
     addProduct: "添加商品…",
     addAnotherProduct: "再添加一个商品…",
     removeProduct: "移除",

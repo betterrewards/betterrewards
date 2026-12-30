@@ -283,6 +283,7 @@ function ProgramForm(props: { program: Program | null; data: Data; onDone: () =>
       storeProducts: form.storeProducts.map((row) => ({
         id: row.id,
         referralProductId: row.referralProductId,
+        createOffer: row.createOffer,
       })),
       // The program runs through the chosen day in the admin's time zone. An untouched date
       // keeps its exact moment.

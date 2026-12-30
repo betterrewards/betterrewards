@@ -27,7 +27,7 @@ import type { Database } from "~/server/db/index";
 import { referralCodes, storeProducts } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
 import { setProgramArchived } from "~/server/services/program-lifecycle";
-import { updateProgram } from "~/server/services/programs";
+import { listPrograms, updateProgram } from "~/server/services/programs";
 import { importStoreCatalog } from "~/server/services/store-catalog";
 import { listStoreOffers, syncProgramStoreOffers } from "~/server/services/store-offers";
 import { storeProductEligible } from "~/server/services/terms";
@@ -547,6 +547,57 @@ describe("store catalog and referral offers", () => {
     await sync(programId);
     expect((await reasons())[1]).toEqual(["google_play", "unsupported", "unsupported_period"]);
     await db.update(storeProducts).set({ billingPeriod: "P1M" }).where(monthly);
+  });
+
+  it("makes no Play offer where the owner turned it off, and still pays on the product", async () => {
+    const discount = { bps: 2000, duration: "repeating" as const, months: 3 };
+    const monthly = await id("google_play pro:monthly");
+    const yearly = await id("google_play pro:yearly");
+    const programId = await createProgramForTest(
+      db,
+      {
+        ...TERMS,
+        slug: "switch",
+        discount,
+        storeProducts: [{ id: monthly, createOffer: false }, { id: yearly }],
+      },
+      { actorUserId: "usr_o" },
+    );
+    const offer = () => play.offers.get("pro/monthly/br-switch-2000-3")?.state;
+    const turn = async (createOffer: boolean) => {
+      await updateProgram(
+        db,
+        programId,
+        {
+          ...TERMS,
+          discount,
+          storeProducts: [{ id: monthly, createOffer }, { id: yearly }],
+        },
+        "usr_o",
+      );
+      await sync(programId);
+    };
+
+    await sync(programId);
+    expect([...play.offers.keys()]).toEqual(["pro/yearly/br-switch-2000-1"]);
+    expect(await storeProductEligible(db, programId, "google_play", "pro")).toBe(true);
+    const saved = (await listPrograms(db)).find((program) => program.id === programId);
+    expect(new Map(saved?.storeProducts.map((row) => [row.id, row.createOffer]))).toEqual(
+      new Map([
+        [monthly, false],
+        [yearly, true],
+      ]),
+    );
+
+    await turn(true);
+    expect(offer()).toBe("ACTIVE");
+    await turn(false);
+    expect(offer()).toBe("INACTIVE");
+    expect((await liveStoreOffers(db, programId)).googlePlay).toEqual([
+      { productId: "pro", basePlanId: "yearly", offerId: "br-switch-2000-1" },
+    ]);
+    await turn(true);
+    expect(offer()).toBe("ACTIVE");
   });
 
   it("earns only on the products a program picked, and their referral products", async () => {
