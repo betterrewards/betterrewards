@@ -240,21 +240,23 @@ The page shows, in English or Chinese following the browser:
 - "Already installed? Open Acme" (`<scheme>://betterrewards?…`, when an app URL scheme is set),
   and the website.
 
-The discount is the one the program gives on the web (**Programs → Customer discount**), worded
-in the visitor's language: "20% off your first payment" / "首期 8 折", "20% off your first 3
-months" / "前 3 个月 8 折". When the program picked products of this phone's store, the page
-shows the discount only once the instance has made the store offer for them, worded per billing
-period: "20% off: first 3 months monthly, first year yearly" / "8 折：月付前 3 个月，年付首年"
-(see [Products and store offers](products-and-store-offers.md)). When it picked none, the page
-shows the program's discount as it is, and the store offer is yours to set up (**Mobile
-offers**). A program without a discount shows the code alone. Programs can have a discount
-without Stripe: it then stays editable; with Stripe it is a Stripe coupon, fixed once the program
-is created.
+The discount is the program's (**Programs → Customer discount**), in the visitor's language, and
+only where this phone's store gives it:
+
+- the instance made the store offer for products the program picked, and it is live. It is worded
+  per billing period: "20% off: first 3 months monthly, first year yearly" / "8 折：月付前 3 个月，
+  年付首年" (see [Products and store offers](products-and-store-offers.md));
+- or you set up the offer yourself and entered it under **Mobile offers**: "20% off your first 3
+  months" / "前 3 个月 8 折".
+
+Otherwise the page shows the code alone, as for a program without a discount. Programs can have a
+discount without Stripe: it then stays editable; with Stripe it is a Stripe coupon, fixed once the
+program is created.
 
 The app itself (icon, name, developer, category, rating, screenshots) is the App Store listing,
-read from the public iTunes Search API by App Store ID, or from the app's public App Store page
-where that API refuses the request (it often does on Cloudflare), with no credentials: when you
-save Mobile app links, every day (`STORE_INFO_SYNC_CRON`, default `0 6 * * *`), and with
+read by App Store ID from the app's public App Store page, or, where that cannot be read, from the
+public iTunes Search API (its screenshots can be older), with no credentials: when you save
+Mobile app links, every day (`STORE_INFO_SYNC_CRON`, default `0 6 * * *`), and with
 **Refresh from the stores**. Android pages show the same listing without the App Store's rating: Google
 Play has no public listing API, and an app built with Expo looks the same on both. Without an App
 Store ID, both pages show the business name and logo.

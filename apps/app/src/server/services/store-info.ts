@@ -6,7 +6,7 @@ import type { AppStoreListing } from "../../lib/store-listings";
 import { getAppLinkSettings } from "./app-links";
 
 // The owner's app as the App Store lists it, for the app link page (iPhones and Android phones
-// alike): read from the public iTunes lookup when Mobile app links are saved, on "Refresh", and
+// alike): read from its public App Store page when Mobile app links are saved, on "Refresh", and
 // once a day, and kept in the database. Google Play has no public listing API.
 
 export type StoreInfoDeps = {
