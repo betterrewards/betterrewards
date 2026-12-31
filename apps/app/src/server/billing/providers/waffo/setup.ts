@@ -8,6 +8,7 @@ import { isPublicHttpsUrl } from "../../../url-safety";
 import { type BillingConnection, billingWebhookUrl } from "../../connector";
 import { latestBillingEventAt } from "../../events";
 import { listProviderWebCatalog } from "../../web/catalog";
+import { enteredOrSavedKey } from "../../web/credentials";
 import { buildWebBillingView, type WebBillingView } from "../../web/view";
 import { importWaffoCatalog } from "./catalog";
 import { createWaffoClient, WaffoApiError, type WaffoClient } from "./client";
@@ -123,7 +124,8 @@ export async function saveWaffoConfig(
 ): Promise<{ ok: true; mode: ProviderMode; webhook: WaffoWebhookSetup }> {
   const { db, env } = deps;
   waffoCredentials.assertNotManagedByEnvironment(env, "Waffo Pancake billing");
-  const apiKey = input.apiKey.trim();
+  const before = await readWaffoCredentials(db, env);
+  const apiKey = enteredOrSavedKey(input.apiKey, before);
   const merchantId = input.merchantId.trim();
   await importRsaKey(apiKey, "sign").catch(() => {
     throw new ServiceError(
@@ -141,12 +143,12 @@ export async function saveWaffoConfig(
       mode,
       ...(deps.fetch ? { fetch: deps.fetch } : {}),
     });
-  const account = await readAccount(connect("", input.mode ?? "sandbox"));
+  const account = await readAccount(connect("", input.mode ?? before.mode));
   const mode: ProviderMode = account.environment
     ? account.environment === "prod"
       ? "live"
       : "sandbox"
-    : (input.mode ?? "sandbox");
+    : (input.mode ?? before.mode);
   const wantedStore = input.storeId?.trim();
   const store = wantedStore
     ? account.stores.find(({ id }) => id === wantedStore)
@@ -164,7 +166,6 @@ export async function saveWaffoConfig(
   }
 
   const client = connect(store.id, mode);
-  const before = await readWaffoCredentials(db, env);
   const webhookUrl = billingWebhookUrl(deps.appUrl, "waffo");
   const previousId = before.storeId === store.id ? before.webhookEndpointId : null;
   let webhook: WaffoWebhookSetup;

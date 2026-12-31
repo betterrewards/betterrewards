@@ -442,8 +442,9 @@ export function createFakePaddleApi(options: FakePaddleApiOptions = {}): FakePad
     const authorization = headers.authorization ?? "";
     if (
       !authorization.startsWith("Bearer ") ||
-      (expectedApiKey && authorization !== `Bearer ${expectedApiKey}`) ||
-      !authorization.slice("Bearer ".length).startsWith("pdl_")
+      (expectedApiKey
+        ? authorization !== `Bearer ${expectedApiKey}`
+        : !authorization.slice("Bearer ".length).startsWith("pdl_"))
     ) {
       return apiError(403, "invalid_token", "Invalid or revoked API key.");
     }

@@ -15,6 +15,7 @@ import {
   type DodoWebhookEndpoint,
   verifyDodoApiKey,
 } from "./client";
+import { enteredOrSavedKey } from "../../web/credentials";
 import { dodoCredentials, type DodoEnv } from "./config";
 
 /** The webhook setup outcome shown in save's result. */
@@ -189,7 +190,8 @@ export async function saveDodoConfig(
   actorUserId: string,
 ): Promise<DodoSaveResult> {
   dodoCredentials.assertNotManagedByEnvironment(deps.env);
-  const apiKey = input.apiKey.trim();
+  const before = await dodoCredentials.read(deps.db, deps.env);
+  const apiKey = enteredOrSavedKey(input.apiKey, before);
   if (apiKey.length === 0) {
     throw new ServiceError("invalid_key", "Enter a Dodo Payments API key", 400);
   }
@@ -208,7 +210,6 @@ export async function saveDodoConfig(
     );
   }
 
-  const before = await dodoCredentials.read(deps.db, deps.env);
   const webhookUrl = billingWebhookUrl(deps.appUrl, "dodo");
   const manualSecret = input.webhookSecret?.trim() || null;
   let endpointId: string | null = before.webhookEndpointId;
@@ -229,7 +230,11 @@ export async function saveDodoConfig(
       webhookSecret = ensured.secret;
       webhook = ensured.status === "created" ? "created" : "existing";
     } catch (error) {
-      if (before.webhookSecretSource === "database" && before.webhookSecret) {
+      if (
+        before.webhookSecretSource === "database" &&
+        before.webhookSecret &&
+        before.mode === account.mode
+      ) {
         // The key still works and the previously stored secret keeps its endpoint alive; leave
         // the manual fallback to the owner instead of losing the saved connection.
         endpointId = before.webhookEndpointId;

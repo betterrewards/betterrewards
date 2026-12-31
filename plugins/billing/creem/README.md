@@ -41,10 +41,11 @@ Setup guide: <https://betterrewards.network/docs/connect-creem>.
    checkout's `metadata`.
 
 2. Connect the instance from **Admin → Creem** (or set `CREEM_API_KEY` and
-   `CREEM_WEBHOOK_SECRET`). The key prefix selects the API: `creem_test_` (the only
-   documented prefix) uses `https://test-api.creem.io/v1`, `creem_live_` uses
-   `https://api.creem.io/v1`. On the setup page another `creem_` key uses the mode chosen on the
-   form; from `CREEM_API_KEY` it is treated as live. The setup page
+   `CREEM_WEBHOOK_SECRET`). `creem_test_` keys use `https://test-api.creem.io/v1`. Live keys are
+   plain `creem_…` and use `https://api.creem.io/v1`; the setup page asks both environments, and
+   from `CREEM_API_KEY` such a key is treated as live. A restricted key needs `products:read`,
+   `customers:read`, `webhooks:read` and `webhooks:write`, plus `discounts:read` and
+   `discounts:write` for customer discounts. The setup page
    validates the key through `GET /v1/products/search` and creates a webhook endpoint through
    `POST /v1/webhooks` (or accepts a signing secret pasted for an endpoint the owner created in
    the dashboard).

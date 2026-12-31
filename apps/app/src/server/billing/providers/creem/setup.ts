@@ -6,6 +6,7 @@ import { ServiceError } from "../../../services/errors";
 import { isPublicHttpsUrl } from "../../../url-safety";
 import { importCreemCatalog } from "./catalog";
 import { createCreemClient, creemModeFromKey, type CreemClient, type CreemMode } from "./client";
+import { enteredOrSavedKey, modesToTry } from "../../web/credentials";
 import { creemCredentials, creemEffectiveMode } from "./config";
 import type { CreemEnv } from "./env";
 
@@ -88,6 +89,28 @@ export async function ensureCreemWebhookEndpoint(
   return { status: "created", id: created.id, secret };
 }
 
+/** The client for a key Creem accepts, found by asking the environment the key may belong to. */
+async function connectCreem(
+  apiKey: string,
+  preferredMode: CreemMode,
+  fetchImpl: typeof fetch | undefined,
+): Promise<CreemClient> {
+  const known = creemModeFromKey(apiKey);
+  for (const mode of known ? [known] : modesToTry(preferredMode)) {
+    const client = createCreemClient({ apiKey, mode, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
+    const valid = await client.verifyCredentials().catch((error: unknown) => {
+      if (error instanceof ServiceError) throw error;
+      throw new ServiceError("provider_unreachable", "Could not reach Creem to check the key", 502);
+    });
+    if (valid) return client;
+  }
+  throw new ServiceError(
+    "invalid_key",
+    "Creem did not accept this API key. A restricted key needs products:read",
+    400,
+  );
+}
+
 /**
  * Saves Creem's API key (validated against the API first), stores it encrypted, creates or
  * reuses the webhook endpoint and best-effort imports the catalog. A manual signing secret (or
@@ -101,51 +124,18 @@ export async function saveCreemConfig(
   const { db, env } = deps;
   creemCredentials.assertNotManagedByEnvironment(env, "Creem billing");
 
-  const apiKey = input.apiKey.trim();
-  const detectedMode = creemModeFromKey(apiKey);
-  if (!detectedMode && !apiKey.startsWith("creem_")) {
-    throw new ServiceError(
-      "invalid_key",
-      "A Creem API key starts with creem_test_ (sandbox) or creem_live_ (live)",
-      400,
-    );
-  }
-  const mode: CreemMode = detectedMode ?? input.mode ?? "sandbox";
-  const manualSecret = input.webhookSecret?.trim() || null;
   const before = await creemCredentials.read(db, env);
-  const storedSecret = before.webhookSecretSource === "database" ? before.webhookSecret : null;
+  const apiKey = enteredOrSavedKey(input.apiKey, before);
+  if (!apiKey.startsWith("creem_")) {
+    throw new ServiceError("invalid_key", "A Creem API key starts with creem_", 400);
+  }
+  const client = await connectCreem(apiKey, input.mode ?? "live", deps.fetch);
+  const mode = client.mode;
+  const manualSecret = input.webhookSecret?.trim() || null;
+  // A signing secret from the other environment would only hide that no webhook arrives.
+  const storedSecret =
+    before.webhookSecretSource === "database" && before.mode === mode ? before.webhookSecret : null;
   const webhookUrl = billingWebhookUrl(deps.appUrl, "creem");
-
-  // Keys without the documented prefix are kept for manual verification (Test connection),
-  // without guessing which API environment they belong to.
-  if (!detectedMode) {
-    await creemCredentials.save(db, env, {
-      apiKey,
-      webhookSecret: manualSecret,
-      mode,
-      config: {
-        webhookEndpointId: manualSecret ? null : before.webhookEndpointId,
-        keyValid: false,
-        webhookConfigured: Boolean(manualSecret ?? storedSecret),
-      },
-      actorUserId,
-      audit: { provider: "creem", webhook: manualSecret ? "manual" : "failed", mode },
-    });
-    return { ok: true, mode, webhook: manualSecret ? "manual" : "failed" };
-  }
-
-  const client = createCreemClient({
-    apiKey,
-    mode,
-    ...(deps.fetch ? { fetch: deps.fetch } : {}),
-  });
-  const valid = await client.verifyCredentials().catch((error: unknown) => {
-    if (error instanceof ServiceError) throw error;
-    throw new ServiceError("provider_unreachable", "Could not reach Creem to check the key", 502);
-  });
-  if (!valid) {
-    throw new ServiceError("invalid_key", "Creem did not accept this API key", 400);
-  }
 
   let webhook: CreemWebhookSetup;
   let webhookSecret: string | null = manualSecret ?? storedSecret;

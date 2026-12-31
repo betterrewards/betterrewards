@@ -1339,6 +1339,7 @@ export const getInstallFn = createServerFn({ method: "GET" }).handler(async () =
     legacyParams: config?.legacyReferralParams ?? [],
     outboundDomains: config?.outboundDomains ?? [],
     webProviders: readyBillingProvidersFor(status.billingProviders, "web"),
+    codeSaleDone: status.codeSaleDone,
     links: {
       legacyParams: config?.legacyReferralParams ?? [],
       outboundDomains: config?.outboundDomains ?? [],

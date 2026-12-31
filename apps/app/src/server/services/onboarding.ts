@@ -1,6 +1,6 @@
 import { createId, isProgramOpen } from "@betterrewards/core";
 import type { BillingProvider } from "../../lib/provider-ids";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, like, or } from "drizzle-orm";
 import { z } from "zod";
 import {
   AUDIENCE_SIZES,
@@ -15,7 +15,7 @@ import {
   type ProofAllowedMime,
 } from "../../lib/onboarding";
 import type { SecretList } from "../crypto";
-import { APP_BILLING_PROVIDERS } from "../../lib/billing-providers";
+import { APP_BILLING_PROVIDERS, CODE_ONLY_LINK_PROVIDERS } from "../../lib/billing-providers";
 import { isReady } from "../billing/connector";
 import {
   type BillingConnectorEnv,
@@ -376,8 +376,13 @@ export type AdminOnboardingStatus = {
   billingLive: boolean;
   programDone: boolean;
   installDone: boolean;
-  /** A payment arrived carrying a click id (the install check's, or a real one), any provider. */
+  /**
+   * A payment arrived carrying a click id (the install check's, or a real one), any provider. Or
+   * a partner's code credited one, where hosted links can carry nothing else.
+   */
   attributionDone: boolean;
+  /** A sale of such a provider was credited through a partner's discount code. */
+  codeSaleDone: boolean;
   /** Some App Store / Google Play / RevenueCat event reached this instance: the webhook works. */
   mobileEventsDone: boolean;
   /** Optional: at least one API payout provider (PayPal or Wise) is enabled. */
@@ -423,6 +428,7 @@ async function loadAdminOnboardingStatus(
     config,
     activeProgramCount,
     clickReferralCount,
+    codeReferralCount,
     enabledProviderCount,
     connections,
     mobileEventCount,
@@ -430,6 +436,17 @@ async function loadAdminOnboardingStatus(
     readSettings(db),
     countActivePrograms(db),
     db.$count(referrals, eq(referrals.source, "click")),
+    db.$count(
+      referrals,
+      and(
+        eq(referrals.source, "promotion_code"),
+        or(
+          ...CODE_ONLY_LINK_PROVIDERS.map((provider) =>
+            like(referrals.customerKey, `${provider}:%`),
+          ),
+        ),
+      ),
+    ),
     db.$count(payoutProviderConfigs, eq(payoutProviderConfigs.enabled, true)),
     readBillingConnections(db, env ?? null),
     // Only an app's purchase proves the app side; web providers log events here too.
@@ -449,7 +466,9 @@ async function loadAdminOnboardingStatus(
   );
   const programDone = activeProgramCount > 0;
   const installDone = Boolean(config?.installVerifiedAt) || clickReferralCount > 0;
-  const attributionDone = Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0;
+  const codeSaleDone = codeReferralCount > 0;
+  const attributionDone =
+    Boolean(config?.attributionVerifiedAt) || clickReferralCount > 0 || codeSaleDone;
   const payoutsDone = enabledProviderCount > 0;
   const requiredComplete = brandDone && programDone;
   // Web snippet & Stripe checkout attribution are required when Stripe is used. App stores need
@@ -472,6 +491,7 @@ async function loadAdminOnboardingStatus(
     programDone,
     installDone,
     attributionDone,
+    codeSaleDone,
     mobileEventsDone,
     payoutsDone,
     requiredComplete,

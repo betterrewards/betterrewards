@@ -16,15 +16,11 @@ export const CREEM_API_BASE: Record<CreemMode, string> = {
 };
 
 /**
- * `creem_test_` keys belong to the sandbox (documented). // Unverified: the live key prefix
- * `creem_live_` comes from ecosystem docs rather than docs.creem.io; other `creem_` values fall
- * back to the saved mode and are verified by Test connection.
+ * `creem_test_` keys belong to the sandbox. Live keys are plain `creem_…`, which does not rule out
+ * an old test key, so those are checked with Creem (https://docs.creem.io/api-reference/introduction).
  */
 export function creemModeFromKey(apiKey: string): CreemMode | null {
-  const key = apiKey.trim();
-  if (key.startsWith("creem_test_")) return "sandbox";
-  if (key.startsWith("creem_live_")) return "live";
-  return null;
+  return apiKey.trim().startsWith("creem_test_") ? "sandbox" : null;
 }
 
 export class CreemApiError extends Error {

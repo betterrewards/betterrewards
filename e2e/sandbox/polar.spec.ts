@@ -113,9 +113,16 @@ async function payCheckout(page: Page, url?: string, buyer = `${RUN}-buyer@maili
     'input[type="email"], input[name="email"], input[name="customer_email"]',
   );
   await email.first().waitFor({ timeout: 60_000 });
-  if (!(await email.first().inputValue())) await email.first().fill(buyer);
   const name = page.locator('input[name="name"], input[name="customer_name"]');
-  if ((await name.count().catch(() => 0)) > 0) await name.first().fill("Polar Buyer");
+  // The page clears what is typed before its scripts have loaded: checked again before paying.
+  const fillBuyer = async () => {
+    if ((await email.count()) === 0) return;
+    if (!(await email.first().inputValue())) await email.first().fill(buyer);
+    if ((await name.count()) > 0 && !(await name.first().inputValue())) {
+      await name.first().fill("Polar Buyer");
+    }
+  };
+  await fillBuyer();
   // The billing country is required (a session can prefill it; a Checkout Link cannot).
   await chooseOption(page, "Country", "United States");
   // A US address also needs the street, postal code, city and state.
@@ -134,6 +141,7 @@ async function payCheckout(page: Page, url?: string, buyer = `${RUN}-buyer@maili
   await chooseOption(page, "State", "New York");
 
   for (let step = 0; step < 6; step += 1) {
+    await fillBuyer().catch(() => {});
     await fillCard(page).catch(() => {});
     const payButton = page
       .getByRole("button", { name: /^(Pay|Subscribe|Confirm|Complete|Continue|Pay now|Start)/i })

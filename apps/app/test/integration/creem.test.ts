@@ -105,6 +105,9 @@ export function fakeCreemApi(
     existingEndpoints?: CreemWebhookEndpoint[];
     existingDiscounts?: CreemDiscountRecord[];
     failEndpointCalls?: boolean;
+    /** The key this API accepts, and the environment it belongs to. */
+    apiKey?: string;
+    host?: string;
   } = {},
 ): FakeCreemApi {
   let counter = 0;
@@ -156,7 +159,10 @@ export function fakeCreemApi(
     const body: unknown =
       typeof rawBody === "string" && rawBody.length > 0 ? JSON.parse(rawBody) : null;
     calls.push({ method, path: `${url.pathname}${url.search}`, body, apiKey });
-    if (!apiKey || apiKey !== VALID_API_KEY) {
+    if (
+      apiKey !== (options.apiKey ?? VALID_API_KEY) ||
+      url.host !== (options.host ?? "test-api.creem.io")
+    ) {
       return jsonResponse(
         { trace_id: "trace_1", status: 401, error: "Unauthorized", message: ["Invalid API Key"] },
         401,
@@ -1487,15 +1493,42 @@ describe("Creem billing end-to-end", () => {
       expect(fallbackView.webhookEndpointManaged).toBe(false);
       expect(fallbackView.webhookSecretConfigured).toBe(false);
 
-      // A key without a documented prefix is stored for manual verification, without API calls.
-      await connector.admin.disconnect?.(baseDeps, "usr_owner");
-      const legacy = await save.run(
+      // A live key is plain `creem_…`: the environment is found by asking Creem, so the webhook is
+      // created like for a test key. The test endpoint's secret is not carried over.
+      await save.run(
         baseDeps,
-        { apiKey: "creem_legacy_key", mode: "live" },
+        { apiKey: VALID_API_KEY, webhookSecret: "whsec_test_mode" },
         "usr_owner",
       );
-      expect(legacy).toMatchObject({ webhook: "failed" });
-      expect((await connector.admin.view(baseDeps)).apiKeyConfigured).toBe(true);
+      const LIVE = { apiKey: "creem_fixture_key", host: "api.creem.io" };
+      const limitedLive = fakeCreemApi({ ...LIVE, failEndpointCalls: true });
+      spy.mockImplementation(limitedLive.fetchMock);
+      expect(await save.run(baseDeps, { apiKey: LIVE.apiKey }, "usr_owner")).toMatchObject({
+        mode: "live",
+        webhook: "failed",
+      });
+      expect((await connector.admin.view(baseDeps)).webhookSecretConfigured).toBe(false);
+
+      // The key may now create webhooks: saving again without typing it keeps the saved one.
+      const live = fakeCreemApi(LIVE);
+      spy.mockImplementation(live.fetchMock);
+      expect(await save.run(baseDeps, { apiKey: "" }, "usr_owner")).toMatchObject({
+        mode: "live",
+        webhook: "created",
+      });
+      expect(await connector.admin.view(baseDeps)).toMatchObject({
+        connected: true,
+        verified: true,
+        mode: "live",
+        webhookEndpointManaged: true,
+      });
+      expect(await creemCredentials.read(db, ENV)).toMatchObject({ apiKey: LIVE.apiKey });
+      // An older test key without the prefix is found too.
+      const oldTest = fakeCreemApi({ apiKey: "creem_old_test_key" });
+      spy.mockImplementation(oldTest.fetchMock);
+      expect(await save.run(baseDeps, { apiKey: "creem_old_test_key" }, "usr_owner")).toMatchObject(
+        { mode: "sandbox", webhook: "created" },
+      );
 
       // Environment-managed credentials override and refuse edits/removal.
       const managedEnv = {

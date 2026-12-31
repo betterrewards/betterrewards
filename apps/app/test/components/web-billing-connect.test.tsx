@@ -70,7 +70,7 @@ describe("WebBillingConnect", () => {
     mocks.disconnect.mockReset();
   });
 
-  it("saves the API key, mode and manual signing secret, and calls test/import", async () => {
+  it("saves the API key and manual signing secret, and calls test/import", async () => {
     mocks.savePaddle.mockResolvedValue({ ok: true });
     mocks.testPaddle.mockResolvedValue({ ok: true });
     mocks.importPaddle.mockResolvedValue({ products: 1, prices: 1 });
@@ -83,21 +83,46 @@ describe("WebBillingConnect", () => {
       screen.getByText("https://rewards.example.com/api/webhooks/billing/paddle"),
     ).toBeVisible();
     const saveButton = screen.getByRole("button", { name: "Save" });
-    expect(saveButton).toBeDisabled();
+    // The key says which environment it belongs to: there is nothing to choose.
+    expect(screen.queryByLabelText("Environment")).toBeNull();
+    expect(screen.getByText("Sandbox")).toBeVisible();
 
     await user.type(screen.getByLabelText(/Paddle API key/), "pdl_live_key");
-    await user.selectOptions(screen.getByLabelText("Environment"), "live");
     await user.type(screen.getByLabelText("Paddle webhook signing secret"), "pdl_secret");
     expect(saveButton).toBeEnabled();
     await user.click(saveButton);
     expect(mocks.savePaddle).toHaveBeenCalledWith({
-      data: { apiKey: "pdl_live_key", webhookSecret: "pdl_secret", mode: "live" },
+      data: { apiKey: "pdl_live_key", webhookSecret: "pdl_secret" },
     });
 
     await user.click(screen.getByRole("button", { name: "Test connection" }));
     expect(mocks.testPaddle).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole("button", { name: "Import products" }));
     expect(mocks.importPaddle).toHaveBeenCalledTimes(1);
+  });
+
+  it("needs a key the first time, and keeps the saved one afterwards", async () => {
+    mocks.savePaddle.mockResolvedValue({ ok: true });
+    const first = renderWithIntl(
+      <WebBillingConnect
+        provider="paddle"
+        config={{ ...BASE_CONFIG, source: "none", apiKeyConfigured: false }}
+        canEdit
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.queryByText("Sandbox")).toBeNull();
+    first.unmount();
+
+    // Paddle shows a key once: adding the signing secret later must not ask for it again.
+    const { user } = renderWithIntl(
+      <WebBillingConnect provider="paddle" config={BASE_CONFIG} canEdit />,
+    );
+    await user.type(screen.getByLabelText("Paddle webhook signing secret"), "pdl_secret");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mocks.savePaddle).toHaveBeenCalledWith({
+      data: { apiKey: "", webhookSecret: "pdl_secret" },
+    });
   });
 
   it("renders recent events and disables edits when managed by the environment", () => {
@@ -138,6 +163,20 @@ describe("WebBillingConnect", () => {
     expect(screen.queryByLabelText("Paddle webhook signing secret")).toBeNull();
   });
 
+  it("says where the signing secret goes when the key comes from the environment", () => {
+    renderWithIntl(
+      <WebBillingConnect
+        provider="polar"
+        config={{ ...BASE_CONFIG, source: "environment", webhookSecretConfigured: false }}
+        canEdit
+      />,
+    );
+    expect(screen.getByText(/set its signing secret as POLAR_WEBHOOK_SECRET/)).toBeVisible();
+    // Nothing can be saved here, so nothing asks for it.
+    expect(screen.queryByText(/Leave this empty to keep it/)).toBeNull();
+    expect(screen.queryByText("I created the webhook myself")).toBeNull();
+  });
+
   it("asks Waffo Pancake's merchant and store instead of a signing secret", async () => {
     mocks.saveWaffo.mockResolvedValue({ ok: true });
     const { user } = renderWithIntl(
@@ -153,10 +192,11 @@ describe("WebBillingConnect", () => {
     await user.type(screen.getByLabelText(/private key/i), "MIIE");
     expect(saveButton).toBeDisabled();
     await user.type(screen.getByLabelText(/Merchant ID/), "MER_1");
+    await user.selectOptions(screen.getByLabelText("Environment"), "live");
     expect(screen.getByLabelText(/Store ID/)).toHaveValue("STO_saved");
     await user.click(saveButton);
     expect(mocks.saveWaffo).toHaveBeenCalledWith({
-      data: { apiKey: "MIIE", merchantId: "MER_1", storeId: "STO_saved", mode: "sandbox" },
+      data: { apiKey: "MIIE", merchantId: "MER_1", storeId: "STO_saved", mode: "live" },
     });
   });
 
