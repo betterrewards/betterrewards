@@ -31,6 +31,7 @@ const ADMIN_PAGES = [
   "/admin/polar",
   "/admin/creem",
   "/admin/dodo",
+  "/admin/waffo",
   "/admin/app-store",
   "/admin/google-play",
   "/admin/revenuecat",

@@ -86,6 +86,7 @@ const SAMPLE_CUSTOMER_IDS: Record<string, string> = {
   polar: "00000000-0000-4000-8000-000000000123",
   creem: "cust_example123",
   dodo: "cus_example123",
+  waffo: "customer123@example.com",
 };
 
 /** An example file with the published headings; its two halves belong together. */

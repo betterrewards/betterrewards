@@ -49,6 +49,7 @@ describe("billing connector registry", () => {
       polar: ["web"],
       creem: ["web"],
       dodo: ["web"],
+      waffo: ["web"],
       app_store: ["ios"],
       google_play: ["android"],
       revenuecat: ["ios", "android"],
@@ -59,6 +60,7 @@ describe("billing connector registry", () => {
       polar: "web",
       creem: "web",
       dodo: "web",
+      waffo: "web",
       app_store: "app",
       google_play: "app",
       revenuecat: "app",
@@ -173,7 +175,7 @@ describe("billing connector registry", () => {
     });
     // The web providers start scaffolded and gain their webhook/promotion-code capabilities in
     // their own folders; the common setup surface is what the shared UI relies on.
-    for (const provider of ["paddle", "polar", "creem", "dodo"] as const) {
+    for (const provider of ["paddle", "polar", "creem", "dodo", "waffo"] as const) {
       expect(offers[provider]).toMatchObject({
         save: true,
         disconnect: true,

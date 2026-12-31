@@ -20,8 +20,8 @@ that share a host's database are kept apart by row-level security
 - Infrastructure secrets come from environment variables: `AUTH_SECRET`, `SMTP_PASSWORD`,
   `RESEND_API_KEY`, `GOOGLE_CLIENT_SECRET`, `CRON_SECRET`, the database password. None are written
   to the database or logs.
-- Billing and payout provider credentials (Stripe, Paddle, Polar, Creem, Dodo Payments, App Store,
-  Google Play, RevenueCat, PayPal, Wise) come from environment variables when set. Otherwise the
+- Billing and payout provider credentials (Stripe, Paddle, Polar, Creem, Dodo Payments, Waffo
+  Pancake, App Store, Google Play, RevenueCat, PayPal, Wise) come from environment variables when set. Otherwise the
   owner configures them in the admin UI and they are stored encrypted (AES-256-GCM, key derived from
   `AUTH_SECRET` with HKDF), as are partner payout details. A database dump alone does not reveal
   them; the UI only ever shows masked suffixes (last four characters), and only the owner can edit
@@ -93,7 +93,8 @@ forward) and refuse deletes and truncation. Every transition is logged in the ap
 
 - Clicks store no IP address (not even a hash) and no user agent.
 - Stripe event payloads are deleted once processed. The instance keeps billing ids (customer,
-  payment/transaction), amounts and currencies, not customer names, emails or addresses.
+  payment/transaction), amounts and currencies, not customer names, emails or addresses. Waffo
+  Pancake identifies customers by email address, so those are kept as a hash.
 - The instance sends nothing anywhere on its own. The Admin API (`/api/v1`, off until the owner
   creates a token or the host sets `ADMIN_API_TOKEN`) gives each token only the scopes it was
   created with. Its reads carry product settings, program terms, partner names, emails and

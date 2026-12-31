@@ -22,6 +22,7 @@ import { paddleConnector } from "./providers/paddle/connector";
 import { polarConnector } from "./providers/polar/connector";
 import { revenueCatConnector } from "./providers/revenuecat/connector";
 import { stripeConnector } from "./providers/stripe/connector";
+import { waffoConnector } from "./providers/waffo/connector";
 
 /**
  * Every billing integration. Keyed by provider, so a provider added to the protocol does not
@@ -34,6 +35,7 @@ const CONNECTORS = {
   polar: polarConnector,
   creem: creemConnector,
   dodo: dodoConnector,
+  waffo: waffoConnector,
   app_store: appStoreConnector,
   google_play: googlePlayConnector,
   revenuecat: revenueCatConnector,

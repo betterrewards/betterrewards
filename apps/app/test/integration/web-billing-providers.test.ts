@@ -14,12 +14,14 @@ const AUTH_SECRET = "a".repeat(32);
 const PROVIDERS: {
   provider: WebBillingProvider;
   apiKeyEnv: keyof BillingConnectorEnv;
-  webhookEnv: keyof BillingConnectorEnv;
+  /** Null when the provider signs webhooks with its own key, so there is no secret. */
+  webhookEnv: keyof BillingConnectorEnv | null;
 }[] = [
   { provider: "paddle", apiKeyEnv: "PADDLE_API_KEY", webhookEnv: "PADDLE_WEBHOOK_SECRET" },
   { provider: "polar", apiKeyEnv: "POLAR_ACCESS_TOKEN", webhookEnv: "POLAR_WEBHOOK_SECRET" },
   { provider: "creem", apiKeyEnv: "CREEM_API_KEY", webhookEnv: "CREEM_WEBHOOK_SECRET" },
   { provider: "dodo", apiKeyEnv: "DODO_API_KEY", webhookEnv: "DODO_WEBHOOK_SECRET" },
+  { provider: "waffo", apiKeyEnv: "WAFFO_PRIVATE_KEY", webhookEnv: null },
 ];
 
 // The contract every web provider shares through `web/credentials` and `web/view`; each provider's
@@ -76,22 +78,22 @@ describe("web billing providers: shared setup contract", () => {
       const managedEnv = {
         AUTH_SECRET,
         [apiKeyEnv]: "env_key_9999",
-        [webhookEnv]: "env_secret_value",
+        ...(webhookEnv ? { [webhookEnv]: "env_secret_value" } : {}),
       } as BillingConnectorEnv;
       const managedDeps = { ...baseDeps, env: managedEnv };
       const managed = await connector.admin.view(managedDeps);
       expect(managed).toMatchObject({
         source: "environment",
         apiKeyConfigured: true,
-        webhookSecretConfigured: true,
+        webhookSecretConfigured: webhookEnv !== null,
       });
       expect(JSON.stringify(managed)).not.toContain("env_key_9999");
       expect(JSON.stringify(managed)).not.toContain("env_secret_value");
       const save = connector.admin.save;
       if (!save) throw new Error(`${provider} has no save action`);
-      await expect(save.run(managedDeps, { apiKey: "new_key" }, "usr_owner")).rejects.toMatchObject(
-        { code: "managed_by_environment" },
-      );
+      await expect(
+        save.run(managedDeps, { apiKey: "new_key", merchantId: "MER_1" }, "usr_owner"),
+      ).rejects.toMatchObject({ code: "managed_by_environment" });
       await expect(connector.admin.disconnect?.(managedDeps, "usr_owner")).rejects.toMatchObject({
         code: "managed_by_environment",
       });
@@ -100,7 +102,8 @@ describe("web billing providers: shared setup contract", () => {
   }
 
   // An instance configured only through its environment has no saved mode, so production keys must
-  // not fall back to the sandbox API: the key says which (Paddle, Creem, Dodo), or POLAR_MODE.
+  // not fall back to the sandbox API: the key says which (Paddle, Creem, Dodo), or POLAR_MODE
+  // and WAFFO_MODE.
   const LIVE_ENV: { provider: WebBillingProvider; env: Partial<BillingConnectorEnv> }[] = [
     {
       provider: "paddle",
@@ -114,6 +117,7 @@ describe("web billing providers: shared setup contract", () => {
     // Creem documents only creem_test_; a live key may carry no live prefix.
     { provider: "creem", env: { CREEM_API_KEY: "creem_01", CREEM_WEBHOOK_SECRET: "s" } },
     { provider: "dodo", env: { DODO_API_KEY: "dodo_live_01", DODO_WEBHOOK_SECRET: "s" } },
+    { provider: "waffo", env: { WAFFO_PRIVATE_KEY: "key_01", WAFFO_MODE: "live" } },
   ];
   for (const { provider, env } of LIVE_ENV) {
     const key = Object.values(env)[0];

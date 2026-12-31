@@ -20,7 +20,7 @@ All browser suites share one Playwright config (`e2e/playwright.config.ts`, proj
 (`e2e/app.sh`, `e2e/sandbox/*.sh`, sharing `e2e/stack.sh`). Failures keep a trace, a
 screenshot and a video in the HTML report (`playwright-report/`), uploaded by CI.
 
-The web payment providers (Paddle, Polar, Creem and Dodo Payments) share the kernel in
+The web payment providers (Paddle, Polar, Creem, Dodo Payments and Waffo Pancake) share the kernel in
 `apps/app/src/server/billing/web`: its unit/DB suite is `apps/app/test/unit/web-coupons.test.ts`
 and `apps/app/test/integration/web-billing-kernel.test.ts`, the shared Standard Webhooks
 verifier has its own suite in `plugins/billing/standard-webhooks/test`, and each provider's

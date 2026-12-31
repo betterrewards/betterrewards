@@ -12,6 +12,7 @@ import { creemCustomerKey } from "@betterrewards/creem";
 import { dodoCustomerKey } from "@betterrewards/dodo";
 import { paddleCustomerKey } from "@betterrewards/paddle";
 import { polarCustomerKey } from "@betterrewards/polar";
+import { waffoCustomerKey } from "@betterrewards/waffo";
 import { z } from "zod";
 import type { partners, programs } from "../db/schema/index";
 import { slugify } from "../../lib/links";
@@ -28,7 +29,14 @@ const MAX_EXTERNAL_ID_LENGTH = 128;
 const MAX_DISCOUNT_CODE_LENGTH = 128;
 
 /** The payment providers whose customers can be imported. */
-export const IMPORT_CUSTOMER_PROVIDERS = ["stripe", "paddle", "polar", "creem", "dodo"] as const;
+export const IMPORT_CUSTOMER_PROVIDERS = [
+  "stripe",
+  "paddle",
+  "polar",
+  "creem",
+  "dodo",
+  "waffo",
+] as const;
 export type ImportCustomerProvider = (typeof IMPORT_CUSTOMER_PROVIDERS)[number];
 
 /**
@@ -36,7 +44,8 @@ export type ImportCustomerProvider = (typeof IMPORT_CUSTOMER_PROVIDERS)[number];
  * itself, the web providers keep their plugins' own functions (one table, never hand-built
  * here). The pattern is the documented id shape where the provider has one, so an email or a
  * subscription id pasted in that column is a row error, not a dead row. Polar documents no
- * prefix (its ids are UUIDs), so any token-like id passes.
+ * prefix (its ids are UUIDs), so any token-like id passes. Waffo Pancake knows customers by email
+ * address, so that is their id there (or its `cus_…` form, the same address encoded).
  */
 export const CUSTOMER_KEY_PROVIDERS = {
   stripe: { pattern: /^cus_[A-Za-z0-9]+$/, makeKey: (id: string) => id },
@@ -44,9 +53,10 @@ export const CUSTOMER_KEY_PROVIDERS = {
   polar: { pattern: /^[A-Za-z0-9_-]{8,128}$/, makeKey: polarCustomerKey },
   creem: { pattern: /^cust_[A-Za-z0-9]+$/, makeKey: creemCustomerKey },
   dodo: { pattern: /^cus_[A-Za-z0-9]+$/, makeKey: dodoCustomerKey },
+  waffo: { pattern: /^cus_[A-Za-z0-9+/_=-]+$|@/, makeKey: waffoCustomerKey },
 } as const satisfies Record<
   ImportCustomerProvider,
-  { pattern: RegExp; makeKey: (id: string) => string }
+  { pattern: RegExp; makeKey: (id: string) => string | null }
 >;
 
 /** The `referrals.customer_key` of a customer id, or null when it is not one of the provider's. */

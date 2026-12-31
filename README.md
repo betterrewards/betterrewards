@@ -50,7 +50,7 @@ the referral travels with the store purchase itself.
 
 | Area | Supported |
 |---|---|
-| **Web billing** | [Stripe](https://betterrewards.network/docs/connect-stripe), [Paddle](https://betterrewards.network/docs/connect-paddle), [Polar](https://betterrewards.network/docs/connect-polar), [Creem](https://betterrewards.network/docs/connect-creem), [Dodo Payments](https://betterrewards.network/docs/connect-dodo) |
+| **Web billing** | [Stripe](https://betterrewards.network/docs/connect-stripe), [Paddle](https://betterrewards.network/docs/connect-paddle), [Polar](https://betterrewards.network/docs/connect-polar), [Creem](https://betterrewards.network/docs/connect-creem), [Dodo Payments](https://betterrewards.network/docs/connect-dodo), [Waffo Pancake](https://betterrewards.network/docs/connect-waffo) |
 | **Mobile apps** | [App Store](https://betterrewards.network/docs/connect-app-store), [Google Play](https://betterrewards.network/docs/connect-google-play), [RevenueCat](https://betterrewards.network/docs/connect-revenuecat), [Expo](https://betterrewards.network/docs/integrate-expo) |
 | **Payouts** | [PayPal](https://betterrewards.network/docs/paying-partners#pay-with-one-click), [Wise](https://betterrewards.network/docs/paying-partners#pay-with-one-click), or [by hand with a CSV](https://betterrewards.network/docs/paying-partners#pay-by-hand) |
 | **Moving from** | [Affonso](https://betterrewards.network/docs/switching#2-import-partners-and-customers), [Rewardful](https://betterrewards.network/docs/switching#2-import-partners-and-customers) and [Tolt](https://betterrewards.network/docs/switching#2-import-partners-and-customers) directly, or [any other tool by CSV](https://betterrewards.network/docs/import-files) |

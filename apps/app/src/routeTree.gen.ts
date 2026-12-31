@@ -37,6 +37,7 @@ import { Route as AdminProgramsRouteImport } from './routes/admin/programs'
 import { Route as AdminRevenuecatRouteImport } from './routes/admin/revenuecat'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminStripeRouteImport } from './routes/admin/stripe'
+import { Route as AdminWaffoRouteImport } from './routes/admin/waffo'
 import { Route as AdminWebhooksRouteImport } from './routes/admin/webhooks'
 import { Route as AdminOnboardingRouteImport } from './routes/admin_.onboarding'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -233,6 +234,11 @@ const AdminSettingsRoute = AdminSettingsRouteImport.update({
 const AdminStripeRoute = AdminStripeRouteImport.update({
   id: '/stripe',
   path: '/stripe',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminWaffoRoute = AdminWaffoRouteImport.update({
+  id: '/waffo',
+  path: '/waffo',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminWebhooksRoute = AdminWebhooksRouteImport.update({
@@ -566,6 +572,7 @@ export interface FileRoutesByFullPath {
   '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/stripe': typeof AdminStripeRoute
+  '/admin/waffo': typeof AdminWaffoRoute
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/admin/onboarding': typeof AdminOnboardingRoute
   '/api/health': typeof ApiHealthRoute
@@ -651,6 +658,7 @@ export interface FileRoutesByTo {
   '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/stripe': typeof AdminStripeRoute
+  '/admin/waffo': typeof AdminWaffoRoute
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/admin/onboarding': typeof AdminOnboardingRoute
   '/api/health': typeof ApiHealthRoute
@@ -739,6 +747,7 @@ export interface FileRoutesById {
   '/admin/revenuecat': typeof AdminRevenuecatRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/stripe': typeof AdminStripeRoute
+  '/admin/waffo': typeof AdminWaffoRoute
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/admin_/onboarding': typeof AdminOnboardingRoute
   '/api/health': typeof ApiHealthRoute
@@ -828,6 +837,7 @@ export interface FileRouteTypes {
     | '/admin/revenuecat'
     | '/admin/settings'
     | '/admin/stripe'
+    | '/admin/waffo'
     | '/admin/webhooks'
     | '/admin/onboarding'
     | '/api/health'
@@ -913,6 +923,7 @@ export interface FileRouteTypes {
     | '/admin/revenuecat'
     | '/admin/settings'
     | '/admin/stripe'
+    | '/admin/waffo'
     | '/admin/webhooks'
     | '/admin/onboarding'
     | '/api/health'
@@ -1000,6 +1011,7 @@ export interface FileRouteTypes {
     | '/admin/revenuecat'
     | '/admin/settings'
     | '/admin/stripe'
+    | '/admin/waffo'
     | '/admin/webhooks'
     | '/admin_/onboarding'
     | '/api/health'
@@ -1310,6 +1322,13 @@ declare module '@tanstack/react-router' {
       path: '/stripe'
       fullPath: '/admin/stripe'
       preLoaderRoute: typeof AdminStripeRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/waffo': {
+      id: '/admin/waffo'
+      path: '/waffo'
+      fullPath: '/admin/waffo'
+      preLoaderRoute: typeof AdminWaffoRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/webhooks': {
@@ -1735,6 +1754,7 @@ interface AdminRouteRouteChildren {
   AdminRevenuecatRoute: typeof AdminRevenuecatRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStripeRoute: typeof AdminStripeRoute
+  AdminWaffoRoute: typeof AdminWaffoRoute
   AdminWebhooksRoute: typeof AdminWebhooksRoute
   AdminIndexRoute: typeof AdminIndexRoute
   AdminPartnersIdRoute: typeof AdminPartnersIdRoute
@@ -1766,6 +1786,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminRevenuecatRoute: AdminRevenuecatRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminStripeRoute: AdminStripeRoute,
+  AdminWaffoRoute: AdminWaffoRoute,
   AdminWebhooksRoute: AdminWebhooksRoute,
   AdminIndexRoute: AdminIndexRoute,
   AdminPartnersIdRoute: AdminPartnersIdRoute,

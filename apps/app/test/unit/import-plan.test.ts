@@ -518,6 +518,19 @@ describe("planImport: customers", () => {
     expect(plan.counts.noFirstPaymentDate).toBe(0);
   });
 
+  it("takes Waffo customers by email address, or by the customer id that encodes it", () => {
+    const id = `cus_${Buffer.from("buyer@example.com").toString("base64")}`;
+    const [byEmail, byId] = [["Buyer@Example.com"], [id]].map(
+      ([customer]) => planCustomers([[customer!, "", "ada", ""]], customerState(), "waffo").actions,
+    );
+    expect(byEmail).toEqual([expect.objectContaining({ type: "create_customer" })]);
+    expect(byId).toEqual(byEmail);
+    expect(JSON.stringify(byEmail)).not.toMatch(/example\.com/i);
+    const refused = planCustomers([["cus_123", "", "ada", ""]], customerState(), "waffo");
+    expect(refused.actions).toEqual([]);
+    expect(refused.errors).toEqual([expect.objectContaining({ code: "invalid_customer_id" })]);
+  });
+
   it("counts a customer without a date as new (no anchor)", () => {
     const plan = planCustomers([["cus_123", "", "ada", ""]], customerState());
     expect(plan.actions).toEqual([

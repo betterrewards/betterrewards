@@ -66,8 +66,8 @@ name. Changing a group's terms, or moving a partner, affects later payments only
 
 **Referral code**: the code in a partner's links (`?via=<code>`, `go.example.com/<code>`).
 
-**Promotion code**: a discount code at the web payment provider (Stripe, Paddle, Polar, Creem or
-Dodo Payments), tied to a partner and giving the customer the program's discount. A redeemed code
+**Promotion code**: a discount code at the web payment provider (Stripe, Paddle, Polar, Creem,
+Dodo Payments or Waffo Pancake), tied to a partner and giving the customer the program's discount. A redeemed code
 attributes the checkout to its partner and beats a click.
 
 **Click**: one tracked visit through a partner's link, with an id (`clk_…`) and a timestamp
@@ -85,8 +85,8 @@ name.
 **Attribution model**: per program, which click counts when a visitor clicks links from several
 partners: the latest (default) or the first.
 
-**Referral**: an attributed customer (a customer at Stripe, Paddle, Polar, Creem or Dodo Payments,
-an App Store original transaction, a Google Play purchase or a RevenueCat app user), linked to one
+**Referral**: an attributed customer (a customer at Stripe, Paddle, Polar, Creem, Dodo Payments
+or Waffo Pancake, an App Store original transaction, a Google Play purchase or a RevenueCat app user), linked to one
 partner. Created on the customer's first attributed checkout or payment; every later payment of the
 customer resolves through it.
 
@@ -127,8 +127,8 @@ entries become paid and a signed `payout.confirmed` notification is sent.
 pays a batch in one click; payouts are *submitted*, then *paid* or *failed* when the provider
 confirms. Manual payouts are always available.
 
-**Billing provider**: where payments come from: Stripe, Paddle, Polar, Creem or Dodo Payments (web),
-the App Store (StoreKit 2), Google Play Billing or RevenueCat. Each reports which platforms it
+**Billing provider**: where payments come from: Stripe, Paddle, Polar, Creem, Dodo Payments or
+Waffo Pancake (web), the App Store (StoreKit 2), Google Play Billing or RevenueCat. Each reports which platforms it
 covers (web, iOS, Android).
 
 **Conversion report**: an app's `POST /api/track/conversion` with a StoreKit 2 `transactionId`

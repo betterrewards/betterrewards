@@ -27,6 +27,7 @@ export type BillingProviderInfo<P extends BillingProvider = BillingProvider> = {
     | "/admin/polar"
     | "/admin/creem"
     | "/admin/dodo"
+    | "/admin/waffo"
     | "/admin/app-store"
     | "/admin/google-play"
     | "/admin/revenuecat";
@@ -84,6 +85,16 @@ const PROVIDERS: { readonly [P in BillingProvider]: BillingProviderInfo<P> } = {
     adminPath: "/admin/dodo",
     docsUrl: DOCS.dodoGuide,
   },
+  waffo: {
+    id: "waffo",
+    label: "Waffo Pancake",
+    shortLabel: "Waffo Pancake",
+    tracking: "web",
+    defaultPlatforms: ["web"],
+    appStore: null,
+    adminPath: "/admin/waffo",
+    docsUrl: DOCS.waffoGuide,
+  },
   app_store: {
     id: "app_store",
     label: "Apple App Store",
@@ -134,6 +145,7 @@ export const BILLING_PROVIDER_PREFERENCE = [
   "polar",
   "creem",
   "dodo",
+  "waffo",
   "revenuecat",
   "app_store",
   "google_play",
@@ -159,6 +171,7 @@ export function perBillingProvider<T>(
     polar: fn("polar"),
     creem: fn("creem"),
     dodo: fn("dodo"),
+    waffo: fn("waffo"),
     app_store: fn("app_store"),
     google_play: fn("google_play"),
     revenuecat: fn("revenuecat"),
