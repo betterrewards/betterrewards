@@ -40,7 +40,7 @@ test("a Paddle-only owner is asked for the snippet and shown how Paddle takes th
     await expect(owner.getByText("Stripe Payment Links / Pricing Table")).toHaveCount(0);
     await owner.getByRole("tab", { name: "Paddle.js buttons" }).click();
     await expect(owner.getByText(/data-custom-data when they are clicked/)).toBeVisible();
-    await owner.getByRole("tab", { name: "Paddle.Checkout.open" }).click();
+    await owner.getByRole("tab", { name: "Custom Paddle Checkout" }).click();
     await expect(
       owner.getByText(/customData: \{ betterrewards_referral: referral \}/),
     ).toBeVisible();

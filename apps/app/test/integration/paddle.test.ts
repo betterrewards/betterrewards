@@ -1251,6 +1251,36 @@ describe("Paddle billing end-to-end", () => {
       webhookEndpointManaged: false,
     });
 
+    // A key from before May 2025 does not name its environment: the live API is asked as well, and
+    // the sandbox endpoint's secret is not kept for it.
+    const legacyApi = createFakePaddleApi({ expectedApiKey: "legacy_live_key" });
+    legacyApi.failures.notificationSettings = "fail";
+    const legacyFetch: typeof fetch = async (request, init) => {
+      const { host } = new URL(request instanceof Request ? request.url : request);
+      return host === "api.paddle.com"
+        ? legacyApi.fetch(request, init)
+        : Response.json({ error: { code: "forbidden" } }, { status: 403 });
+    };
+    expect(
+      await savePaddleConfig(deps, { apiKey: "legacy_live_key" }, "usr_owner", {
+        fetch: legacyFetch,
+      }),
+    ).toMatchObject({ mode: "live", webhook: "manual" });
+    expect(await paddleCredentials.read(db, env)).toMatchObject({
+      apiKey: "legacy_live_key",
+      mode: "live",
+      webhookSecret: null,
+    });
+    // The signing secret is added later without entering the key again.
+    await savePaddleConfig(deps, { apiKey: "", webhookSecret: "pdl_ntfset_live" }, "usr_owner", {
+      fetch: legacyFetch,
+    });
+    expect(await paddleCredentials.read(db, env)).toMatchObject({
+      apiKey: "legacy_live_key",
+      mode: "live",
+      webhookSecret: "pdl_ntfset_live",
+    });
+
     const managedEnv: PaddleEnv = {
       AUTH_SECRET,
       PADDLE_API_KEY: PADDLE_TEST_API_KEY,

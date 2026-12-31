@@ -109,6 +109,7 @@ export const getAdminOnboardingFn = createServerFn({ method: "GET" }).handler(as
       outboundDomains: config?.outboundDomains ?? [],
       landingUrl: activePrograms[0]?.destinationUrl ?? config?.websiteUrl ?? null,
       webProviders: readyBillingProvidersFor(status.billingProviders, "web"),
+      codeSaleDone: status.codeSaleDone,
     },
     links: {
       legacyParams: config?.legacyReferralParams ?? [],

@@ -225,3 +225,9 @@ export function readyBillingProvidersFor(
     (provider) => PROVIDERS[provider].tracking === tracking,
   );
 }
+
+/**
+ * Providers whose hosted links cannot carry the click id: a sale through one is credited by the
+ * partner's discount code only.
+ */
+export const CODE_ONLY_LINK_PROVIDERS: readonly BillingProvider[] = ["waffo"];

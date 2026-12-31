@@ -8,13 +8,13 @@ export const creemCredentials = webCredentialStore({
   env: (env: CreemEnv) => ({
     apiKey: env.CREEM_API_KEY,
     webhookSecret: env.CREEM_WEBHOOK_SECRET,
-    // Creem documents only the test prefix (creem_test_); any other key from the environment is
-    // a live key, so it must not fall back to the test API.
+    // Only test keys have a prefix of their own (creem_test_); any other key from the environment
+    // is a live key, so it must not fall back to the test API.
     mode: env.CREEM_API_KEY ? (creemModeFromKey(env.CREEM_API_KEY) ?? "live") : undefined,
   }),
 });
 
-/** The mode the key belongs to (`creem_test_` = sandbox, `creem_live_` = live), else the saved mode. */
+/** The mode the key belongs to: `creem_test_` is the sandbox, else the mode found when it was saved. */
 export function creemEffectiveMode(
   credentials: Pick<WebBillingCredentials, "apiKey" | "mode">,
 ): CreemMode {

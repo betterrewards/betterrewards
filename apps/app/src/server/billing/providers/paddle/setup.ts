@@ -13,6 +13,7 @@ import {
   type PaddleClient,
   type PaddleNotificationSetting,
 } from "./client";
+import { enteredOrSavedKey, modesToTry } from "../../web/credentials";
 import { paddleCredentials, type PaddleConfigFlags, resolvePaddleConnection } from "./config";
 import type { PaddleEnv } from "./env";
 
@@ -143,6 +144,26 @@ export async function ensurePaddleWebhookEndpoint(
   }
 }
 
+/** The client for a key Paddle accepts. Keys from before May 2025 do not name their environment. */
+async function connectPaddle(
+  apiKey: string,
+  preferredMode: ProviderMode,
+  options: PaddleFetchOptions,
+): Promise<PaddleClient> {
+  const known = paddleModeFromApiKey(apiKey);
+  for (const mode of known ? [known] : modesToTry(preferredMode)) {
+    const client = createPaddleClient({ apiKey, mode, fetch: options.fetch });
+    try {
+      await client.verifyCredentials();
+      return client;
+    } catch (error) {
+      if (isAuthFailure(error)) continue;
+      throw new ServiceError("paddle_unreachable", "Could not verify the Paddle API key", 502);
+    }
+  }
+  throw new ServiceError("invalid_key", "Paddle did not accept this API key", 400);
+}
+
 /**
  * Validates and stores the API key, then (unless a manual signing secret was given) creates or
  * reuses the webhook endpoint and stores its `endpoint_secret_key`. Product import is best effort.
@@ -156,25 +177,18 @@ export async function savePaddleConfig(
   const { db, env } = deps;
   paddleCredentials.assertNotManagedByEnvironment(env, "Paddle billing");
 
-  const apiKey = input.apiKey.trim();
-  if (!apiKey) throw new ServiceError("invalid_key", "A Paddle API key is required", 400);
-  const mode = paddleModeFromApiKey(apiKey) ?? input.mode ?? "sandbox";
-  const client = createPaddleClient({ apiKey, mode, fetch: options.fetch });
-  try {
-    await client.verifyCredentials();
-  } catch (error) {
-    if (isAuthFailure(error)) {
-      throw new ServiceError("invalid_key", "Paddle did not accept this API key", 400);
-    }
-    throw new ServiceError("paddle_unreachable", "Could not verify the Paddle API key", 502);
-  }
-
   const [before, state] = await Promise.all([
     paddleCredentials.read(db, env),
     paddleCredentials.readState(db),
   ]);
+  const apiKey = enteredOrSavedKey(input.apiKey, before);
+  if (!apiKey) throw new ServiceError("invalid_key", "A Paddle API key is required", 400);
+  const client = await connectPaddle(apiKey, input.mode ?? before.mode, options);
+  const mode = client.mode;
   const existingConfig = (state?.config ?? {}) as PaddleConfigFlags & Record<string, unknown>;
-  const existingSecret = before.webhookSecretSource === "database" ? before.webhookSecret : null;
+  // A signing secret from the other environment would only hide that no webhook arrives.
+  const existingSecret =
+    before.webhookSecretSource === "database" && before.mode === mode ? before.webhookSecret : null;
   const existingEndpointId =
     before.webhookEndpointId ??
     (typeof existingConfig.webhookEndpointId === "string"
@@ -228,7 +242,7 @@ export async function savePaddleConfig(
   }
 
   await paddleCredentials.save(db, env, {
-    ...(storedSecret ? { webhookSecret: storedSecret } : {}),
+    webhookSecret: storedSecret,
     mode,
     config: {
       ...existingConfig,

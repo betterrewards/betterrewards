@@ -45,9 +45,8 @@ describe("Creem client", () => {
       live: "https://api.creem.io/v1",
     });
     expect(creemModeFromKey("creem_test_abc")).toBe("sandbox");
-    expect(creemModeFromKey("creem_live_abc")).toBe("live");
-    expect(creemModeFromKey("creem_other")).toBeNull();
-    expect(creemModeFromKey("creem_live_")).toBe("live");
+    // Live keys have no prefix of their own.
+    expect(creemModeFromKey("creem_abc")).toBeNull();
 
     const { fetchMock, calls } = fakeFetch(({ url }) => {
       expect(url.origin).toBe("https://test-api.creem.io");
@@ -68,7 +67,7 @@ describe("Creem client", () => {
     expect(verifyUrl.searchParams.get("page_number")).toBe("1");
     expect(verifyUrl.searchParams.get("page_size")).toBe("1");
 
-    const live = createCreemClient({ apiKey: "creem_live_key", mode: "live", fetch: fetchMock });
+    const live = createCreemClient({ apiKey: "creem_key", mode: "live", fetch: fetchMock });
     expect(live.baseUrl).toBe("https://api.creem.io/v1");
   });
 

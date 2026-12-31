@@ -1929,16 +1929,17 @@ export const en = {
     ownerOnly: "Only instance owners can change the connection.",
     statusConnected: "Connected",
     statusVerified: "Verified",
-    apiKeyHint: "Stored encrypted; never shown again.",
+    apiKeyHint: "Saved, and never shown again. Leave this empty to keep it.",
     webhookUrl: "Webhook URL",
     webhookManaged: "betterrewards created and manages this endpoint.",
     webhookAuto:
       "Nothing to do here: betterrewards creates this endpoint in {provider} when you save your key.",
     webhookManual:
       "betterrewards could not create this endpoint in {provider}. Check that the key may write webhooks and save it again, or create the endpoint there with this URL and enter its signing secret under “I created the webhook myself”.",
+    webhookManualEnv:
+      "Create this endpoint in {provider} with this URL and the events below, then set its signing secret as {variable}.",
     ownWebhook: "I created the webhook myself",
     webhookConfigured: "Webhook signing secret configured",
-    webhookMissing: "Webhook signing secret missing",
     webhookSecretHint: "Only needed when you create the endpoint yourself.",
     webhookSecretSaved: "Saved; enter a new secret to replace it.",
     requiredEvents: "Events to send",
@@ -1979,15 +1980,15 @@ export const en = {
   },
   creem: {
     keyWhere:
-      "In Creem: open Developers in the sidebar and copy the API key. For a test key, turn on Test Mode at the bottom of the sidebar first.",
+      "In Creem: Developers → API Keys, then create a key. For a test key, turn on Test Mode at the bottom of the sidebar first.",
     pageTitle: "Creem",
     pageDescription:
       "Connect Creem to track web checkout, subscription renewals, refunds and disputes.",
     apiKeyLabel: "Creem API key",
-    apiKeyPlaceholder: "creem_test_…",
+    apiKeyPlaceholder: "creem_…",
     webhookSecretLabel: "Creem webhook signing secret",
     webhookSecretPlaceholder: "whsec_…",
-    help: "Use a Creem API key with product, subscription, checkout, discount and webhook access. betterrewards creates its webhook when you save the key.",
+    help: "Use a Creem API key with full access, or a restricted one with the products:read, customers:read, webhooks:read and webhooks:write scopes, plus discounts:read/write for program discounts. Test and live keys are detected automatically.",
   },
   dodo: {
     keyWhere:
@@ -1999,7 +2000,7 @@ export const en = {
     apiKeyPlaceholder: "dodo_test_… or dodo_live_…",
     webhookSecretLabel: "Dodo Payments webhook signing secret",
     webhookSecretPlaceholder: "whsec_…",
-    help: "Use a Dodo Payments API key with product, subscription, payment and webhook access; test and live keys are detected automatically. betterrewards creates the webhook endpoint with its signing secret, or paste the secret of an endpoint you manage.",
+    help: "Use a Dodo Payments API key with Read access to Products and Subscriptions and Write access to Webhooks, plus Write access to Discounts for program discounts. Test and live keys are detected automatically.",
   },
   waffo: {
     keyWhere:
@@ -2013,6 +2014,7 @@ export const en = {
     merchantIdHint: "Shown next to your API keys.",
     storeIdLabel: "Store ID",
     storeIdHint: "Only needed when your account has several stores.",
+    modeHint: "Only used when Waffo Pancake does not say which one the key belongs to.",
     webhookReceiving: "Events are arriving from this endpoint.",
     webhookManual:
       "betterrewards could not create this endpoint in Waffo Pancake. The key's account must be an owner or admin of the store, and a store holds at most 20 webhooks. Save the key again, or add the endpoint under Settings → Webhooks with this URL and the events below.",
@@ -2140,15 +2142,16 @@ export const en = {
     checkouts: {
       stripe: {
         noCode: "Stripe Payment Links / Pricing Table",
-        noCodeHint: "No code — the snippet handles it automatically.",
+        noCodeHint:
+          "No code for links on buy.stripe.com and for pricing tables: the snippet handles them. It does not reach Buy Buttons or links on your own domain: use Custom Stripe Checkout for those.",
         code: "Custom Stripe Checkout",
         codeHint: "Your server passes the click id into the Checkout Session.",
       },
       paddle: {
         noCode: "Paddle.js buttons",
         noCodeHint:
-          "No code for buttons with the paddle_button class: the snippet adds the click id to their data-custom-data when they are clicked, and keeps your other custom data.",
-        code: "Paddle.Checkout.open",
+          "No code for buttons with the paddle_button class: the snippet adds the click id to their data-custom-data when they are clicked, and keeps your other custom data. Paddle's payment links (?_ptxn=) cannot carry it: use Custom Paddle Checkout for those.",
+        code: "Custom Paddle Checkout",
         codeHint:
           "Pass the click id as customData when you open the checkout. If your server creates the transaction, put the same object in custom_data.",
       },
@@ -2156,30 +2159,35 @@ export const en = {
         noCode: "Polar Checkout Links",
         noCodeHint:
           "No code — the snippet adds the click id to the link as reference_id. A link that already has your own reference_id is left alone.",
-        code: "Checkout sessions from your server",
+        code: "Custom Polar Checkout",
         codeHint: "Your server passes the click id in the checkout's metadata.",
       },
       creem: {
         noCode: "Creem payment links",
-        noCodeHint: "No code — the snippet adds the click id to the link as checkout metadata.",
-        code: "Checkout sessions from your server",
+        noCodeHint:
+          "No code for links on creem.io: the snippet adds the click id as checkout metadata. It does not reach l.creem.io short links, storefronts or links on your own domain: use Custom Creem Checkout for those.",
+        code: "Custom Creem Checkout",
         codeHint: "Your server passes the click id in the checkout's metadata.",
       },
       dodo: {
         noCode: "Dodo Payments payment links",
-        noCodeHint: "No code — the snippet adds the click id to the link as payment metadata.",
-        code: "Checkout sessions from your server",
+        noCodeHint:
+          "No code for links on checkout.dodopayments.com/buy: the snippet adds the click id as payment metadata. It does not reach short links: use the full link, or Custom Dodo Payments Checkout.",
+        code: "Custom Dodo Payments Checkout",
         codeHint: "Your server passes the click id in the checkout session's metadata.",
       },
       waffo: {
         noCode: "Waffo Pancake product links",
         noCodeHint:
-          "A product link cannot carry the click id, so a click alone earns nothing there. Give each partner a discount code: a sale with the code is credited. Buyers can type it, or your link can carry it as discount_code. To credit clicks too, create the checkout on your server.",
-        code: "Checkout sessions from your server",
+          "Only a sale with a partner's discount code earns a commission here: product links cannot carry the click. Turn on Customer discount in your program, and every partner gets a code. No discount? Use Custom Waffo Pancake Checkout.",
+        code: "Custom Waffo Pancake Checkout",
         codeHint:
           "Your server passes the click id in the session's metadata. Create the session with your API key; one created with a store slug drops the metadata.",
       },
     },
+    codeOnlyBadge: "Needs a discount code",
+    codeOnlyLinkHint:
+      "Buyers can type the code at checkout. This script fills it in for them, so the discount and the credit come by themselves:",
     step3: "3. Check that it works",
     step3Hint:
       "Open your site with a test link. The snippet reports back here, and no click is recorded.",
@@ -2193,6 +2201,11 @@ export const en = {
     step4: "4. Check that payments carry the click",
     step4Hint:
       "In the same browser, right after opening the test page, sign up or pay on your site. When your payment provider sends that payment with the test click, this turns green. Nobody is credited for it. With live keys, make a small real purchase and refund it.",
+    step4Code: "4. Check that a code credits the partner",
+    step4CodeHint:
+      "Buy through a product link with a partner's discount code. When Waffo Pancake sends the payment, this turns green. The partner earns a commission for it, so void it under Commissions if it was only a test.",
+    codeSaleNotVerified: "No sale with a partner's code yet.",
+    codeSaleVerified: "Working: a sale with a partner's code was credited.",
     attributionWaiting: "Waiting for a payment that carries the test click…",
     attributionNotVerified: "No payment with the test click yet.",
     attributionVerified: "Working: a payment on {date} carried the click.",
@@ -4720,15 +4733,16 @@ export const zh: DeepStrings<Messages> = {
     ownerOnly: "仅站点 Owner 可修改连接。",
     statusConnected: "已连接",
     statusVerified: "已验证",
-    apiKeyHint: "加密保存，之后不再显示。",
+    apiKeyHint: "已保存，不再显示。留空则继续使用这个密钥。",
     webhookUrl: "Webhook 地址",
     webhookManaged: "该端点由 betterrewards 自动创建并管理。",
     webhookAuto: "这里不用做什么：保存密钥时，betterrewards 会自动在 {provider} 里创建这个端点。",
     webhookManual:
       "没能在 {provider} 里自动创建这个端点。请确认密钥有写入 Webhook 的权限后重新保存；也可以用这个地址自建端点，再把签名密钥填到“我自己创建了 Webhook”里。",
+    webhookManualEnv:
+      "请用这个地址和下面的事件在 {provider} 里创建端点，再把签名密钥设置为环境变量 {variable}。",
     ownWebhook: "我自己创建了 Webhook",
     webhookConfigured: "已配置 Webhook 签名密钥",
-    webhookMissing: "缺少 Webhook 签名密钥",
     webhookSecretHint: "仅在你自行创建端点时需要填写。",
     webhookSecretSaved: "已保存；如需替换请填写新的密钥。",
     requiredEvents: "需要订阅的事件",
@@ -4767,14 +4781,14 @@ export const zh: DeepStrings<Messages> = {
   },
   creem: {
     keyWhere:
-      "在 Creem 侧边栏打开 Developers，复制 API 密钥。需要测试密钥时，先打开侧边栏底部的 Test Mode。",
+      "在 Creem 打开 Developers → API Keys，创建一个密钥。需要测试密钥时，先打开侧边栏底部的 Test Mode。",
     pageTitle: "Creem",
     pageDescription: "连接 Creem，追踪 Web 结账、订阅续费、退款与争议。",
     apiKeyLabel: "Creem API 密钥",
-    apiKeyPlaceholder: "creem_test_…",
+    apiKeyPlaceholder: "creem_…",
     webhookSecretLabel: "Creem Webhook 签名密钥",
     webhookSecretPlaceholder: "whsec_…",
-    help: "请使用具有商品、订阅、结账、折扣与 Webhook 访问权限的 Creem API 密钥。保存密钥时会自动创建 Webhook。",
+    help: "请使用 Full access 的 Creem API 密钥；也可以用受限密钥，勾选 products:read、customers:read、webhooks:read 和 webhooks:write，计划要给客户折扣时再加 discounts:read/write。测试与正式密钥会自动识别。",
   },
   dodo: {
     keyWhere:
@@ -4785,7 +4799,7 @@ export const zh: DeepStrings<Messages> = {
     apiKeyPlaceholder: "dodo_test_… 或 dodo_live_…",
     webhookSecretLabel: "Dodo Payments Webhook 签名密钥",
     webhookSecretPlaceholder: "whsec_…",
-    help: "请使用具有商品、订阅、支付与 Webhook 访问权限的 Dodo Payments API 密钥；测试与正式密钥会自动识别。betterrewards 会创建 Webhook 端点并保存其签名密钥，也可以粘贴你自行创建端点的密钥。",
+    help: "请使用对 Products、Subscriptions 有 Read 权限、对 Webhooks 有 Write 权限的 Dodo Payments API 密钥；计划要给客户折扣时再加 Discounts 的 Write 权限。测试与正式密钥会自动识别。",
   },
   waffo: {
     keyWhere:
@@ -4798,6 +4812,7 @@ export const zh: DeepStrings<Messages> = {
     merchantIdHint: "显示在 API 密钥旁边。",
     storeIdLabel: "Store ID",
     storeIdHint: "账号下有多个店铺时才需要填。",
+    modeHint: "只有 Waffo Pancake 没说明密钥属于哪个环境时才会用到。",
     webhookReceiving: "这个端点已经在接收事件。",
     webhookManual:
       "betterrewards 没能在 Waffo Pancake 创建这个端点。密钥所属账号必须是店铺的 owner 或 admin，且每个店铺最多 20 个 Webhook。请重新保存密钥，或在 Settings → Webhooks 用这个 URL 和下面的事件手动添加。",
@@ -4918,15 +4933,16 @@ export const zh: DeepStrings<Messages> = {
     checkouts: {
       stripe: {
         noCode: "Stripe Payment Links / 定价表",
-        noCodeHint: "不需要任何代码——由代码片段自动处理。",
+        noCodeHint:
+          "buy.stripe.com 的链接和定价表不需要写代码，由代码片段自动处理。Buy Button 和你自有域名的链接带不上点击，请用「自建 Stripe 收银台」。",
         code: "自建 Stripe 收银台",
         codeHint: "由你的服务端把点击 ID 传进收银台会话。",
       },
       paddle: {
         noCode: "Paddle.js 按钮",
         noCodeHint:
-          "带 paddle_button 类名的按钮不需要写代码：点击时代码片段会把点击 ID 写进它的 data-custom-data，你原有的自定义数据会保留。",
-        code: "Paddle.Checkout.open",
+          "带 paddle_button 类名的按钮不需要写代码：点击时代码片段会把点击 ID 写进它的 data-custom-data，你原有的自定义数据会保留。Paddle 的付款链接（?_ptxn=）带不上点击，请用「自建 Paddle 收银台」。",
+        code: "自建 Paddle 收银台",
         codeHint:
           "打开收银台时把点击 ID 放进 customData。如果交易由你的服务端创建，就把同样的内容放进 custom_data。",
       },
@@ -4934,30 +4950,35 @@ export const zh: DeepStrings<Messages> = {
         noCode: "Polar Checkout Links",
         noCodeHint:
           "不需要任何代码——代码片段会把点击 ID 作为 reference_id 加到链接上。链接上已经有你自己的 reference_id 时不会改动。",
-        code: "由服务端创建结账会话",
+        code: "自建 Polar 收银台",
         codeHint: "由你的服务端把点击 ID 放进结账会话的 metadata。",
       },
       creem: {
         noCode: "Creem 支付链接",
-        noCodeHint: "不需要任何代码——代码片段会把点击 ID 作为结账 metadata 加到链接上。",
-        code: "由服务端创建结账会话",
+        noCodeHint:
+          "creem.io 的链接不需要写代码，代码片段会把点击 ID 作为结账 metadata 加上去。l.creem.io 短链接、店铺页和你自有域名的链接带不上点击，请用「自建 Creem 收银台」。",
+        code: "自建 Creem 收银台",
         codeHint: "由你的服务端把点击 ID 放进结账会话的 metadata。",
       },
       dodo: {
         noCode: "Dodo Payments 支付链接",
-        noCodeHint: "不需要任何代码——代码片段会把点击 ID 作为付款 metadata 加到链接上。",
-        code: "由服务端创建结账会话",
+        noCodeHint:
+          "checkout.dodopayments.com/buy 的链接不需要写代码，代码片段会把点击 ID 作为付款 metadata 加上去。短链接带不上点击，请换成完整链接，或用「自建 Dodo Payments 收银台」。",
+        code: "自建 Dodo Payments 收银台",
         codeHint: "由你的服务端把点击 ID 放进结账会话的 metadata。",
       },
       waffo: {
         noCode: "Waffo Pancake 商品链接",
         noCodeHint:
-          "商品链接带不了点击 ID，只靠点击不会产生佣金。给每位伙伴一个折扣码：用码成交会自动归给伙伴。买家可以自己输入，也可以用 discount_code 参数带在链接上。想让点击也算数，请在服务器上创建结账。",
-        code: "由服务器创建结账会话",
+          "这种方式只有用了推广者折扣码的订单才有佣金，因为商品链接带不了点击信息。请在推广计划里打开「客户折扣」，每位推广者会得到自己的折扣码。不想打折？请用「自建 Waffo Pancake 收银台」。",
+        code: "自建 Waffo Pancake 收银台",
         codeHint:
           "服务器把点击 ID 写进会话的 metadata。请用 API 密钥创建会话；用 store slug 创建的会话会丢掉 metadata。",
       },
     },
+    codeOnlyBadge: "需要折扣码",
+    codeOnlyLinkHint:
+      "买家可以在结账页自己输入折扣码。加上这段脚本会自动填好，折扣和佣金归属都不用买家操心：",
     step3: "3. 验证是否生效",
     step3Hint: "用测试链接打开你的网站。代码片段会回报到这里，不会记录为点击。",
     pageLabel: "已安装代码片段的页面",
@@ -4970,6 +4991,11 @@ export const zh: DeepStrings<Messages> = {
     step4: "4. 验证付款带上了点击信息",
     step4Hint:
       "打开测试页面后，在同一个浏览器里到你的网站注册或付款。支付通道把这笔带测试点击的付款发过来后，这里会变绿。这笔付款不会算给任何人。如果用的是正式密钥，可以真实买一笔小额商品，再退款。",
+    step4Code: "4. 验证折扣码能归给推广者",
+    step4CodeHint:
+      "用推广者的折扣码，通过商品链接买一笔。Waffo Pancake 把付款发过来后，这里会变绿。这笔会给推广者记佣金，如果只是测试，请到「佣金」里作废。",
+    codeSaleNotVerified: "还没有收到使用推广者折扣码的订单。",
+    codeSaleVerified: "已生效：有一笔使用推广者折扣码的订单归给了推广者。",
     attributionWaiting: "正在等待带有测试点击的付款…",
     attributionNotVerified: "还没有收到带测试点击的付款。",
     attributionVerified: "已生效：{date} 的一笔付款带上了点击信息。",

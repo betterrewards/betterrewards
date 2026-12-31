@@ -69,6 +69,19 @@ export type WebCredentialStore<Env extends ProviderSecretEnv> = {
   remove(db: Database, env: Env, actorUserId: string): Promise<void>;
 };
 
+/** The key to save: the one entered, or the saved one when the form left the field empty. */
+export function enteredOrSavedKey(
+  entered: string,
+  saved: Pick<WebBillingCredentials, "apiKey">,
+): string {
+  return entered.trim() || saved.apiKey || "";
+}
+
+/** Which environments to try a key in when it does not say: the likelier one first. */
+export function modesToTry(first: ProviderMode): ProviderMode[] {
+  return first === "live" ? ["live", "sandbox"] : ["sandbox", "live"];
+}
+
 export function webCredentialStore<Env extends ProviderSecretEnv>(config: {
   provider: WebBillingProvider;
   /** Reads this provider's environment variables (see its `env.ts`). */

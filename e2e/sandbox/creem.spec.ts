@@ -157,7 +157,6 @@ test("Creem: setup, hosted checkout, commission and API refund", async ({
     // The setup page validates the key, creates the endpoint through the API and imports the catalog.
     await owner.goto("/admin/creem");
     await owner.getByLabel(/Creem API key/).fill(API_KEY);
-    await owner.getByLabel("Environment").selectOption("sandbox");
     await owner.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(() => webProductExists(db, productId), { timeout: 60_000 }).toBe(true);
 

@@ -18,6 +18,7 @@ import {
   webProducts,
 } from "~/server/db/schema/index";
 import type { JobSender } from "~/server/queue";
+import { getAdminOnboardingStatus } from "~/server/services/onboarding";
 import { mapPromotionCode, syncPromotionCode } from "~/server/services/partners";
 import { findActiveCode, recordClick } from "~/server/tracking/clicks";
 import {
@@ -249,6 +250,11 @@ describe("Waffo Pancake billing end-to-end", () => {
     ]);
     expect(await ledger(owner.partnerId)).toEqual(["earning 160 pending"]);
     expect(await ledger(clicked.partnerId)).toEqual([]);
+    // Product links carry a code and never a click, so this proves that sales are credited.
+    expect(await getAdminOnboardingStatus(db)).toMatchObject({
+      codeSaleDone: true,
+      attributionDone: true,
+    });
   });
 
   it("earns only on the program's products", async () => {

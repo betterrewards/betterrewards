@@ -6,9 +6,10 @@ import { useLocale, useTranslations } from "use-intl";
 import { Card, CopyField, Field, StatusBadge } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { billingProviderInfo } from "~/lib/billing-providers";
+import { billingProviderInfo, CODE_ONLY_LINK_PROVIDERS } from "~/lib/billing-providers";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import { formatCleanUrl, snippetTag } from "~/lib/links";
+import { toneClassName } from "~/lib/tone";
 import { cn } from "~/lib/utils";
 
 export type InstallGuideData = {
@@ -24,6 +25,8 @@ export type InstallGuideData = {
   outboundDomains: string[];
   /** The ready web payment providers, most preferred first: step 2 shows how each takes the click. */
   webProviders: BillingProvider[];
+  /** A sale was credited by discount code at a provider whose links cannot carry the click. */
+  codeSaleDone: boolean;
 };
 
 const SNIPPET_WATCH_MS = 2 * 60_000;
@@ -105,6 +108,7 @@ Paddle.Checkout.open({
 const POLAR_SAMPLE = `// On your server, when you create the Polar checkout:
 const referral = cookies.get("betterrewards_referral"); // set by the snippet
 
+// With a test token: https://sandbox-api.polar.sh
 await fetch("https://api.polar.sh/v1/checkouts/", {
   method: "POST",
   headers: { Authorization: \`Bearer \${POLAR_ACCESS_TOKEN}\`, "Content-Type": "application/json" },
@@ -118,6 +122,7 @@ await fetch("https://api.polar.sh/v1/checkouts/", {
 const CREEM_SAMPLE = `// On your server, when you create the Creem checkout:
 const referral = cookies.get("betterrewards_referral"); // set by the snippet
 
+// With a test key: https://test-api.creem.io
 await fetch("https://api.creem.io/v1/checkouts", {
   method: "POST",
   headers: { "x-api-key": CREEM_API_KEY, "Content-Type": "application/json" },
@@ -131,6 +136,7 @@ await fetch("https://api.creem.io/v1/checkouts", {
 const DODO_SAMPLE = `// On your server, when you create the Dodo Payments checkout session:
 const referral = cookies.get("betterrewards_referral"); // set by the snippet
 
+// With a test key: https://test.dodopayments.com
 await fetch("https://live.dodopayments.com/checkouts", {
   method: "POST",
   headers: { Authorization: \`Bearer \${DODO_API_KEY}\`, "Content-Type": "application/json" },
@@ -156,6 +162,19 @@ const session = await waffo.checkout.createSession({
 });
 // Send the customer to session.checkoutUrl`;
 
+const WAFFO_LINK_SAMPLE = `<!-- After the snippet: adds the partner's discount code to your product links -->
+<script>
+  addEventListener("load", async () => {
+    const promotion = await window.BetterRewards?.getPromotionCode();
+    if (!promotion) return; // no partner, or their program has no discount
+    for (const link of document.querySelectorAll('a[href*=".waffo.ai/store/"]')) {
+      const url = new URL(link.href);
+      url.searchParams.set("discount_code", promotion.code);
+      link.href = url.href;
+    }
+  });
+</script>`;
+
 /** The web providers step 2 can explain, with the code each one's checkout takes. */
 const CHECKOUT_SAMPLES = {
   stripe: [STRIPE_SAMPLE, STRIPE_SIGNUP_SAMPLE],
@@ -174,8 +193,6 @@ const CHECKOUT_PROVIDERS: CheckoutProvider[] = [
   "dodo",
   "waffo",
 ];
-/** Hosted links that cannot carry the click id: their sales are credited by discount code only. */
-const CODE_ONLY_LINKS: readonly CheckoutProvider[] = ["waffo"];
 const isCheckoutProvider = (provider: BillingProvider): provider is CheckoutProvider =>
   provider in CHECKOUT_SAMPLES;
 
@@ -211,6 +228,8 @@ export function InstallGuide({
   const [pickedProvider, setCheckoutProvider] = useState<CheckoutProvider | null>(null);
   const checkoutProvider = pickedProvider ?? suggested ?? checkoutProviders[0] ?? "stripe";
   const [checkoutPath, setCheckoutPath] = useState<"code" | "noCode">("code");
+  /** The picked way credits sales by the partner's discount code, not by the click. */
+  const codeOnly = checkoutPath === "noCode" && CODE_ONLY_LINK_PROVIDERS.includes(checkoutProvider);
   const [snippetSince, setSnippetSince] = useState<number | null>(null);
   const [paymentSince, setPaymentSince] = useState<number | null>(null);
 
@@ -325,21 +344,39 @@ export function InstallGuide({
                 variant={checkoutPath === key ? "secondary" : "outline"}
                 onClick={() => setCheckoutPath(key)}
               >
-                {t(`checkouts.${checkoutProvider}.${key}`)}
+                {t(`checkouts.${checkoutProvider}.${key}`)}{" "}
+                {key === "noCode" && CODE_ONLY_LINK_PROVIDERS.includes(checkoutProvider) ? (
+                  <span
+                    className={cn(
+                      "rounded-sm px-1.5 py-0.5 text-xs font-medium",
+                      toneClassName("pending", "badge"),
+                    )}
+                  >
+                    {t("codeOnlyBadge")}
+                  </span>
+                ) : null}
               </Button>
             ))}
           </div>
           {checkoutPath === "noCode" ? (
-            <p
-              className={cn(
-                "rounded-lg border p-3 text-sm",
-                CODE_ONLY_LINKS.includes(checkoutProvider)
-                  ? "border-warning/40 bg-warning-soft"
-                  : "border-success/40 bg-success-soft",
-              )}
-            >
-              {t(`checkouts.${checkoutProvider}.noCodeHint`)}
-            </p>
+            <div className="grid min-w-0 gap-3">
+              <p
+                className={cn(
+                  "rounded-lg border p-3 text-sm",
+                  codeOnly
+                    ? "border-warning/40 bg-warning-soft"
+                    : "border-success/40 bg-success-soft",
+                )}
+              >
+                {t(`checkouts.${checkoutProvider}.noCodeHint`)}
+              </p>
+              {codeOnly ? (
+                <>
+                  <p className="text-xs text-muted-foreground">{t("codeOnlyLinkHint")}</p>
+                  <CodeBlock code={WAFFO_LINK_SAMPLE} />
+                </>
+              ) : null}
+            </div>
           ) : (
             <div className="grid min-w-0 gap-3">
               <p className="text-xs text-muted-foreground">
@@ -409,8 +446,8 @@ export function InstallGuide({
       )}
       {section(
         "check-payment",
-        t("step4"),
-        t("step4Hint"),
+        codeOnly ? t("step4Code") : t("step4"),
+        codeOnly ? t("step4CodeHint") : t("step4Hint"),
         <div className="grid gap-3">
           <div>
             <Button
@@ -425,16 +462,20 @@ export function InstallGuide({
             </Button>
           </div>
           <p role="status" data-testid="attribution-status" className="text-sm">
-            {paymentWaiting
-              ? t("attributionWaiting")
-              : paymentVerified
-                ? t("attributionVerified", {
-                    date: formatDateTime(data.attributionVerifiedAt, locale, timeZone),
-                  })
-                : t("attributionNotVerified")}
+            {codeOnly
+              ? data.codeSaleDone
+                ? t("codeSaleVerified")
+                : t("codeSaleNotVerified")
+              : paymentWaiting
+                ? t("attributionWaiting")
+                : paymentVerified
+                  ? t("attributionVerified", {
+                      date: formatDateTime(data.attributionVerifiedAt, locale, timeZone),
+                    })
+                  : t("attributionNotVerified")}
           </p>
         </div>,
-        paymentVerified ? "active" : "pending",
+        (codeOnly ? data.codeSaleDone : paymentVerified) ? "active" : "pending",
       )}
     </div>
   );

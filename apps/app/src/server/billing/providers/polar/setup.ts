@@ -11,10 +11,12 @@ import {
   type PolarFetch,
   type PolarWebhookEndpoint,
 } from "./client";
+import { enteredOrSavedKey } from "../../web/credentials";
 import { polarCredentials } from "./config";
 import type { PolarEnv } from "./env";
 
 export type PolarSaveInput = {
+  /** Empty keeps the saved token. */
   apiKey: string;
   webhookSecret?: string | null;
   mode?: ProviderMode;
@@ -83,12 +85,14 @@ export async function savePolarConfig(
   actorUserId: string,
 ): Promise<PolarSaveResult> {
   polarCredentials.assertNotManagedByEnvironment(deps.env);
-  const apiKey = input.apiKey.trim();
+  const prior = await polarCredentials.read(deps.db, deps.env);
+  const apiKey = enteredOrSavedKey(input.apiKey, prior);
+  if (!apiKey) throw new ServiceError("invalid_key", "A Polar access token is required", 400);
   let mode: ProviderMode;
   try {
     mode = await detectPolarMode({
       apiKey,
-      preferredMode: input.mode,
+      preferredMode: input.mode ?? prior.mode,
       fetch: deps.fetch,
     });
   } catch (error) {
@@ -110,7 +114,6 @@ export async function savePolarConfig(
     webhookEndpointId = null;
     webhook = "manual";
   } else {
-    const prior = await polarCredentials.read(deps.db, deps.env);
     try {
       const ensured = await ensureWebhookEndpoint(client, {
         url: webhookUrl,

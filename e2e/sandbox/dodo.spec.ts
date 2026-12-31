@@ -202,10 +202,9 @@ test.describe.serial("Dodo Payments end-to-end money path", () => {
     await owner.goto("/admin/dodo");
     await field(owner, "Dodo Payments API key").fill(API_KEY);
     await owner.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(owner.getByText("Webhook signing secret configured")).toBeVisible({
+    await expect(owner.getByText("betterrewards created and manages this endpoint.")).toBeVisible({
       timeout: 30_000,
     });
-    await expect(owner.getByText("betterrewards created and manages this endpoint.")).toBeVisible();
     expect(await db.select().from(billingEvents).where(eq(billingEvents.provider, "dodo"))).toEqual(
       [],
     );
