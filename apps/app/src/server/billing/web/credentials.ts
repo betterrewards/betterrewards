@@ -11,11 +11,14 @@ import {
 /**
  * Credentials of a web payment provider that keeps an API key and a webhook signing secret:
  * stored encrypted in `billing_provider_configs` (`provider = <provider>`) and overridden by
- * environment variables when set. Shared by Paddle, Polar, Creem and Dodo Payments; Stripe keeps
- * its own restricted-key handling.
+ * environment variables when set. Shared by Paddle, Polar, Creem, Dodo Payments and Waffo Pancake
+ * (which has no signing secret); Stripe keeps its own restricted-key handling.
  */
 
-export type WebBillingProvider = Extract<BillingProvider, "paddle" | "polar" | "creem" | "dodo">;
+export type WebBillingProvider = Extract<
+  BillingProvider,
+  "paddle" | "polar" | "creem" | "dodo" | "waffo"
+>;
 
 export type WebCredentialSource = "environment" | "database";
 export type WebBillingSource = WebCredentialSource | "none";

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   savePaddle: vi.fn<AsyncMock>(),
   testPaddle: vi.fn<AsyncMock>(),
   importPaddle: vi.fn<AsyncMock>(),
+  saveWaffo: vi.fn<AsyncMock>(),
   disconnect: vi.fn<AsyncMock>(),
 }));
 
@@ -39,6 +40,11 @@ vi.mock("~/server/billing/providers/dodo/fns", () => ({
   saveDodoConfigFn: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   testDodoConnectionFn: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   importDodoCatalogFn: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+}));
+vi.mock("~/server/billing/providers/waffo/fns", () => ({
+  saveWaffoConfigFn: mocks.saveWaffo,
+  testWaffoConnectionFn: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
+  importWaffoCatalogFn: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
 }));
 
 const BASE_CONFIG: WithPlatforms<WebBillingView> = {
@@ -130,6 +136,28 @@ describe("WebBillingConnect", () => {
     expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
     // Managed endpoints show no manual signing-secret field.
     expect(screen.queryByLabelText("Paddle webhook signing secret")).toBeNull();
+  });
+
+  it("asks Waffo Pancake's merchant and store instead of a signing secret", async () => {
+    mocks.saveWaffo.mockResolvedValue({ ok: true });
+    const { user } = renderWithIntl(
+      <WebBillingConnect
+        provider="waffo"
+        config={{ ...BASE_CONFIG, account: { merchantId: null, storeId: "STO_saved" } }}
+        canEdit
+      />,
+    );
+    expect(screen.queryByText("Use your own webhook endpoint")).toBeNull();
+    expect(screen.queryByLabelText(/signing secret/)).toBeNull();
+    const saveButton = screen.getByRole("button", { name: "Save" });
+    await user.type(screen.getByLabelText(/private key/i), "MIIE");
+    expect(saveButton).toBeDisabled();
+    await user.type(screen.getByLabelText(/Merchant ID/), "MER_1");
+    expect(screen.getByLabelText(/Store ID/)).toHaveValue("STO_saved");
+    await user.click(saveButton);
+    expect(mocks.saveWaffo).toHaveBeenCalledWith({
+      data: { apiKey: "MIIE", merchantId: "MER_1", storeId: "STO_saved", mode: "sandbox" },
+    });
   });
 
   it("is read-only for someone who may not edit", () => {

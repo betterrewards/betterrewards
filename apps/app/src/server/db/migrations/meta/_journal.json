@@ -428,6 +428,13 @@
       "when": 1799972922061,
       "tag": "0060_play_offer_switch",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1800059322061,
+      "tag": "0061_waffo_provider",
+      "breakpoints": true
     }
   ]
 }

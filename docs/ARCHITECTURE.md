@@ -3,7 +3,7 @@
 betterrewards is a referral service that you run yourself or have hosted. One instance belongs to
 one SaaS business and can run multiple programs. It is the source of truth for clicks, attributed
 customers, the commission ledger and payouts. It accepts billing events from Stripe, Paddle, Polar,
-Creem, Dodo Payments, the App Store, Google Play and RevenueCat, and can pay partners manually,
+Creem, Dodo Payments, Waffo Pancake, the App Store, Google Play and RevenueCat, and can pay partners manually,
 through PayPal Payouts or through Wise. It does not hold funds itself.
 
 The same code runs in two ways:
@@ -23,7 +23,7 @@ is not in this repository; see [Tenancy](#tenancy) for where the line is.
  visitor ─?via=─▶ SaaS site ─br.js─ POST /api/track/click ─┐
  visitor ──────▶ tracking domain/<code> ──302──────────────┤
  mobile app ── POST /api/track/attribution / conversion ───┤
- Stripe / Paddle / Polar / Creem / Dodo ─ webhooks ────────┤
+ Stripe / Paddle / Polar / Creem / Dodo / Waffo ─ webhooks ┤
  Apple / Google / RevenueCat ─ verified events ───────────┼─▶ apps/app
  PayPal / Wise ─ verified payout webhooks ────────────────┤        │
  owner / admin / partner ── UI + API ────────────────────┘        ▼
@@ -50,7 +50,7 @@ last tick is stored in `job_ticks`, so late or jittered triggers do not silently
 
 `apps/app` holds the UI, server functions, routes, Drizzle schema, services, provider adapters and
 job handlers. Each billing provider has its own folder under `server/billing/providers/` (`stripe`,
-`paddle`, `polar`, `creem`, `dodo`, `app-store`, `google-play`, `revenuecat`) with its settings,
+`paddle`, `polar`, `creem`, `dodo`, `waffo`, `app-store`, `google-play`, `revenuecat`) with its settings,
 event processing and a `connector.ts`; see [Billing providers](#billing-providers). `apps/worker` is
 the long-running process and CLI. `packages/core` is pure business logic with no Node, database or
 framework imports. `plugins/clients/` contains the browser and Expo SDKs; `plugins/billing/`
@@ -78,8 +78,8 @@ path list.
    Checkout, customer or PaymentIntent `metadata.betterrewards_referral`; the snippet sets
    `client_reference_id` on Payment Links and pricing tables. The instance accepts either.
    `@betterrewards/stripe` is the in-repo reference used by the end-to-end tests.
-   Paddle, Polar, Creem and Dodo Payments carry the same key in their checkout metadata
-   (`custom_data` on Paddle).
+   Paddle, Polar, Creem, Dodo Payments and Waffo Pancake carry the same key in their checkout
+   metadata (`custom_data` on Paddle).
 3. Mobile clients can use the id as StoreKit 2 `appAccountToken` or Play `obfuscatedAccountId`.
    `POST /api/track/attribution` also returns the converted Apple UUID and supports binding an
    app-managed account id. `mobile_attribution_tokens` preserves that binding for renewals.
@@ -89,7 +89,7 @@ path list.
 5. The first attributed payment creates a referral. Later payments resolve through the existing
    referral without another cookie. `referrals.customer_key` is the Stripe customer id, or a
    provider-prefixed key for every other provider (`paddle:…`, `polar:…`, `creem:…`, `dodo:…`,
-   `apple:…`, `gplay:…`, `rc:…`).
+   `waffo:…` with a hash of the email Waffo knows the customer by, `apple:…`, `gplay:…`, `rc:…`).
 6. Core `decideAttribution` gives precedence to an existing referral, then a mapped promotion code,
    then an unexpired click. New referrals require an approved partner; suspended partners keep
    earning on customers they already referred.
@@ -111,7 +111,7 @@ of its client-safe entry in `lib/billing-providers.ts` (name, tracking proof, de
 setup page, guide): its connection state, its setup page (`admin`), recent events, webhook and
 mobile conversion ingress, and the optional capabilities it has: an event `inbox` worked off a
 queue (Stripe), a scheduled `sync` (App Store, Google Play), `promotionCodes` (Stripe, Paddle,
-Polar, Creem, Dodo Payments) and `store` catalog
+Polar, Creem, Dodo Payments, Waffo Pancake) and `store` catalog
 and offer mirroring (App Store, Google Play; `server/billing/store.ts`).
 `server/billing/connectors.ts` is the one list of them, keyed by `BillingProvider`
 (`lib/provider-ids.ts`); onboarding, the setup pages, the instance capabilities, webhook/conversion routing, the jobs and
@@ -139,7 +139,7 @@ Every provider records inbound events in one shared log, `billing_events` (`serv
 Stripe's webhook route only verifies, deduplicates and enqueues into `billing_events` with its
 `payload`; its connector's `inbox` processes the stored event from the `stripe-event` queue with
 retries and clears its payload afterward. Every other provider is applied while its request is
-answered: Paddle, Polar, Creem and Dodo Payments through one shared intake
+answered: Paddle, Polar, Creem, Dodo Payments and Waffo Pancake through one shared intake
 (`server/billing/web/ingest.ts`), the stores and RevenueCat through their own. They translate
 their native payloads or verified API snapshots into `CanonicalBillingEvent` values in
 `server/billing/canonical.ts`. Both paths write through the same kernel,
@@ -267,7 +267,7 @@ those. A partner who brings a code is left out of the promotion-code jobs below.
 Customer ids become `customer_key`s through one table (`CUSTOMER_KEY_PROVIDERS`) that reuses
 each web provider plugin's own key function — only for providers connected on the instance —
 with the documented id shape checked first (`cus_…`, `ctm_…`, `cust_…`; Polar documents no
-prefix). An imported referral has `source = manual`; with a first payment date its
+prefix, Waffo Pancake's customer id is an email address). An imported referral has `source = manual`; with a first payment date its
 `created_at` is that date (so overview, analytics, Admin API reports and portal counts place
 the customer then, not on import day) and `earned_since` carries the same instant; without a
 date both fall back to the import moment and the customer counts as new. After the commit,

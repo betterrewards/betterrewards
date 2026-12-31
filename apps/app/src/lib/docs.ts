@@ -9,6 +9,7 @@ export const DOCS = {
   polarGuide: `${BASE}/connect-polar`,
   creemGuide: `${BASE}/connect-creem`,
   dodoGuide: `${BASE}/connect-dodo`,
+  waffoGuide: `${BASE}/connect-waffo`,
   appStoreGuide: `${BASE}/connect-app-store`,
   googlePlayGuide: `${BASE}/connect-google-play`,
   revenueCatGuide: `${BASE}/connect-revenuecat`,

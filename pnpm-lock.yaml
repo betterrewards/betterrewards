@@ -105,6 +105,9 @@ importers:
       '@betterrewards/stripe':
         specifier: workspace:*
         version: link:../../plugins/billing/stripe
+      '@betterrewards/waffo':
+        specifier: workspace:*
+        version: link:../../plugins/billing/waffo
       '@tanstack/react-router':
         specifier: 1.170.46
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -317,6 +320,12 @@ importers:
   plugins/billing/standard-webhooks: {}
 
   plugins/billing/stripe: {}
+
+  plugins/billing/waffo:
+    dependencies:
+      '@betterrewards/core':
+        specifier: workspace:*
+        version: link:../../../packages/core
 
   plugins/clients/expo:
     devDependencies:

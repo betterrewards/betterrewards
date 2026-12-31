@@ -177,6 +177,7 @@ function AdminLayout() {
                 "/admin/polar",
                 "/admin/creem",
                 "/admin/dodo",
+                "/admin/waffo",
                 "/admin/revenuecat",
                 "/admin/app-store",
                 "/admin/google-play",

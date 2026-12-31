@@ -9,6 +9,7 @@ import { Input } from "~/components/ui/input";
 import { billingProviderInfo } from "~/lib/billing-providers";
 import { formatDateTime, useDisplayTimeZone } from "~/lib/format";
 import { formatCleanUrl, snippetTag } from "~/lib/links";
+import { cn } from "~/lib/utils";
 
 export type InstallGuideData = {
   appUrl: string;
@@ -140,6 +141,21 @@ await fetch("https://live.dodopayments.com/checkouts", {
   }),
 });`;
 
+const WAFFO_SAMPLE = `// On your server, when you create the Waffo Pancake checkout session:
+import { WaffoPancake } from "@waffo/pancake-ts";
+
+const waffo = new WaffoPancake({ merchantId: WAFFO_MERCHANT_ID, privateKey: WAFFO_PRIVATE_KEY });
+const referral = cookies.get("betterrewards_referral"); // set by the snippet
+
+const session = await waffo.checkout.createSession({
+  productId: "PROD_…",
+  currency: "USD",
+  successUrl,
+  allowPromotionCodes: true, // lets customers type a partner's code
+  ...(referral ? { metadata: { betterrewards_referral: referral } } : {}),
+});
+// Send the customer to session.checkoutUrl`;
+
 /** The web providers step 2 can explain, with the code each one's checkout takes. */
 const CHECKOUT_SAMPLES = {
   stripe: [STRIPE_SAMPLE, STRIPE_SIGNUP_SAMPLE],
@@ -147,9 +163,19 @@ const CHECKOUT_SAMPLES = {
   polar: [POLAR_SAMPLE],
   creem: [CREEM_SAMPLE],
   dodo: [DODO_SAMPLE],
+  waffo: [WAFFO_SAMPLE],
 } as const;
 type CheckoutProvider = keyof typeof CHECKOUT_SAMPLES;
-const CHECKOUT_PROVIDERS: CheckoutProvider[] = ["stripe", "paddle", "polar", "creem", "dodo"];
+const CHECKOUT_PROVIDERS: CheckoutProvider[] = [
+  "stripe",
+  "paddle",
+  "polar",
+  "creem",
+  "dodo",
+  "waffo",
+];
+/** Hosted links that cannot carry the click id: their sales are credited by discount code only. */
+const CODE_ONLY_LINKS: readonly CheckoutProvider[] = ["waffo"];
 const isCheckoutProvider = (provider: BillingProvider): provider is CheckoutProvider =>
   provider in CHECKOUT_SAMPLES;
 
@@ -304,7 +330,14 @@ export function InstallGuide({
             ))}
           </div>
           {checkoutPath === "noCode" ? (
-            <p className="rounded-lg border border-success/40 bg-success-soft p-3 text-sm">
+            <p
+              className={cn(
+                "rounded-lg border p-3 text-sm",
+                CODE_ONLY_LINKS.includes(checkoutProvider)
+                  ? "border-warning/40 bg-warning-soft"
+                  : "border-success/40 bg-success-soft",
+              )}
+            >
               {t(`checkouts.${checkoutProvider}.noCodeHint`)}
             </p>
           ) : (

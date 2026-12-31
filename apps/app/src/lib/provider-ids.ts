@@ -11,6 +11,7 @@ export const billingProviderSchema = z.enum([
   "polar",
   "creem",
   "dodo",
+  "waffo",
   "app_store",
   "google_play",
   "revenuecat",

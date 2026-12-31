@@ -222,6 +222,7 @@ export const en = {
     polar: "Polar",
     creem: "Creem",
     dodo: "Dodo Payments",
+    waffo: "Waffo Pancake",
     revenueCat: "RevenueCat",
     appStore: "App Store",
     googlePlay: "Google Play",
@@ -1709,7 +1710,7 @@ export const en = {
     title: "Platforms covered",
     hint: "Shown on your join pages. Select every platform this provider sells on.",
     defaults:
-      "Defaults: Stripe, Paddle, Polar, Creem, Dodo Payments → Web · RevenueCat → iOS + Android · App Store → iOS · Google Play → Android.",
+      "Defaults: Stripe, Paddle, Polar, Creem, Dodo Payments, Waffo Pancake → Web · RevenueCat → iOS + Android · App Store → iOS · Google Play → Android.",
     save: "Save platforms",
     empty: "Choose at least one platform.",
     web: "Web",
@@ -2000,6 +2001,23 @@ export const en = {
     webhookSecretPlaceholder: "whsec_…",
     help: "Use a Dodo Payments API key with product, subscription, payment and webhook access; test and live keys are detected automatically. betterrewards creates the webhook endpoint with its signing secret, or paste the secret of an endpoint you manage.",
   },
+  waffo: {
+    keyWhere:
+      "In Waffo Pancake: API & Development → API Keys → Create API Key. Choose test or production there, then paste the whole key file you download. It is shown once.",
+    pageTitle: "Waffo Pancake",
+    pageDescription:
+      "Connect Waffo Pancake to track web checkout, subscription renewals, refunds and chargebacks.",
+    apiKeyLabel: "Waffo Pancake private key",
+    apiKeyPlaceholder: "MIIEv…",
+    merchantIdLabel: "Merchant ID",
+    merchantIdHint: "Shown next to your API keys.",
+    storeIdLabel: "Store ID",
+    storeIdHint: "Only needed when your account has several stores.",
+    webhookReceiving: "Events are arriving from this endpoint.",
+    webhookManual:
+      "betterrewards could not create this endpoint in Waffo Pancake. The key's account must be an owner or admin of the store, and a store holds at most 20 webhooks. Save the key again, or add the endpoint under Settings → Webhooks with this URL and the events below.",
+    help: "The key signs every request to Waffo Pancake and is stored encrypted. Saving it creates the webhook, imports your products and detects whether it is a test or a live key.",
+  },
   logs: {
     type: "Type",
     transaction: "Transaction",
@@ -2085,6 +2103,7 @@ export const en = {
       polar: "Open-source merchant of record for developers, with license keys and downloads.",
       creem: "Merchant of record aimed at SaaS and AI products.",
       dodo: "Merchant of record with local payment methods for selling worldwide.",
+      waffo: "Merchant of record with cards, Alipay and WeChat Pay, open to individuals.",
       revenuecat:
         "iOS and Android subscriptions you already manage in RevenueCat, in one connection.",
       app_store: "iOS purchases reported by Apple directly, without RevenueCat.",
@@ -2151,6 +2170,14 @@ export const en = {
         noCodeHint: "No code — the snippet adds the click id to the link as payment metadata.",
         code: "Checkout sessions from your server",
         codeHint: "Your server passes the click id in the checkout session's metadata.",
+      },
+      waffo: {
+        noCode: "Waffo Pancake product links",
+        noCodeHint:
+          "A product link cannot carry the click id, so a click alone earns nothing there. Give each partner a discount code: a sale with the code is credited. Buyers can type it, or your link can carry it as discount_code. To credit clicks too, create the checkout on your server.",
+        code: "Checkout sessions from your server",
+        codeHint:
+          "Your server passes the click id in the session's metadata. Create the session with your API key; one created with a store slug drops the metadata.",
       },
     },
     step3: "3. Check that it works",
@@ -2708,6 +2735,10 @@ export const en = {
             title: "Dodo Payments",
             subtitle: "Web merchant of record",
           },
+          waffo: {
+            title: "Waffo Pancake",
+            subtitle: "Web merchant of record",
+          },
           revenueCat: {
             title: "RevenueCat",
             subtitle: "iOS + Android via 1 webhook",
@@ -3113,6 +3144,7 @@ export const zh: DeepStrings<Messages> = {
     polar: "Polar",
     creem: "Creem",
     dodo: "Dodo Payments",
+    waffo: "Waffo Pancake",
     revenueCat: "RevenueCat",
     appStore: "App Store",
     googlePlay: "Google Play",
@@ -4476,7 +4508,7 @@ export const zh: DeepStrings<Messages> = {
     title: "覆盖平台",
     hint: "会在加入页上展示。勾选这个支付通道实际接入的所有平台。",
     defaults:
-      "默认：Stripe、Paddle、Polar、Creem、Dodo Payments → Web · RevenueCat → iOS + Android · App Store → iOS · Google Play → Android。",
+      "默认：Stripe、Paddle、Polar、Creem、Dodo Payments、Waffo Pancake → Web · RevenueCat → iOS + Android · App Store → iOS · Google Play → Android。",
     save: "保存平台",
     empty: "至少选择一个平台。",
     web: "Web",
@@ -4755,6 +4787,22 @@ export const zh: DeepStrings<Messages> = {
     webhookSecretPlaceholder: "whsec_…",
     help: "请使用具有商品、订阅、支付与 Webhook 访问权限的 Dodo Payments API 密钥；测试与正式密钥会自动识别。betterrewards 会创建 Webhook 端点并保存其签名密钥，也可以粘贴你自行创建端点的密钥。",
   },
+  waffo: {
+    keyWhere:
+      "在 Waffo Pancake 打开 API & Development → API Keys → Create API Key，选择测试或生产环境，然后把下载的密钥文件内容完整粘贴进来。密钥只显示一次。",
+    pageTitle: "Waffo Pancake",
+    pageDescription: "连接 Waffo Pancake，追踪 Web 结账、订阅续费、退款与拒付。",
+    apiKeyLabel: "Waffo Pancake 私钥",
+    apiKeyPlaceholder: "MIIEv…",
+    merchantIdLabel: "Merchant ID",
+    merchantIdHint: "显示在 API 密钥旁边。",
+    storeIdLabel: "Store ID",
+    storeIdHint: "账号下有多个店铺时才需要填。",
+    webhookReceiving: "这个端点已经在接收事件。",
+    webhookManual:
+      "betterrewards 没能在 Waffo Pancake 创建这个端点。密钥所属账号必须是店铺的 owner 或 admin，且每个店铺最多 20 个 Webhook。请重新保存密钥，或在 Settings → Webhooks 用这个 URL 和下面的事件手动添加。",
+    help: "这把密钥用来给发往 Waffo Pancake 的请求签名，会加密保存。保存后会自动创建 Webhook、导入商品，并识别是测试还是正式密钥。",
+  },
   logs: {
     type: "类型",
     transaction: "交易",
@@ -4835,6 +4883,7 @@ export const zh: DeepStrings<Messages> = {
       polar: "面向开发者的开源 Merchant of Record，支持许可证密钥和文件下载。",
       creem: "专注 SaaS 和 AI 产品的 Merchant of Record。",
       dodo: "支持各地本地支付方式的 Merchant of Record，适合全球销售。",
+      waffo: "支持银行卡、支付宝和微信支付的 Merchant of Record，个人也能开通。",
       revenuecat: "已在 RevenueCat 管理的 iOS 和 Android 订阅，一次接入。",
       app_store: "由 Apple 直接上报的 iOS 购买，不经过 RevenueCat。",
       google_play: "由 Google 直接上报的 Android 购买，不经过 RevenueCat。",
@@ -4899,6 +4948,14 @@ export const zh: DeepStrings<Messages> = {
         noCodeHint: "不需要任何代码——代码片段会把点击 ID 作为付款 metadata 加到链接上。",
         code: "由服务端创建结账会话",
         codeHint: "由你的服务端把点击 ID 放进结账会话的 metadata。",
+      },
+      waffo: {
+        noCode: "Waffo Pancake 商品链接",
+        noCodeHint:
+          "商品链接带不了点击 ID，只靠点击不会产生佣金。给每位伙伴一个折扣码：用码成交会自动归给伙伴。买家可以自己输入，也可以用 discount_code 参数带在链接上。想让点击也算数，请在服务器上创建结账。",
+        code: "由服务器创建结账会话",
+        codeHint:
+          "服务器把点击 ID 写进会话的 metadata。请用 API 密钥创建会话；用 store slug 创建的会话会丢掉 metadata。",
       },
     },
     step3: "3. 验证是否生效",
@@ -5422,6 +5479,10 @@ export const zh: DeepStrings<Messages> = {
           },
           dodo: {
             title: "Dodo Payments",
+            subtitle: "Web 记录商户",
+          },
+          waffo: {
+            title: "Waffo Pancake",
             subtitle: "Web 记录商户",
           },
           revenueCat: {

@@ -110,6 +110,7 @@ const BILLING_CARD_TEXT = {
   polar: "polar",
   creem: "creem",
   dodo: "dodo",
+  waffo: "waffo",
   app_store: "apple",
   google_play: "googlePlay",
   revenuecat: "revenueCat",
@@ -909,7 +910,8 @@ function AdminOnboardingPage() {
           ) : billingProvider === "paddle" ||
             billingProvider === "polar" ||
             billingProvider === "creem" ||
-            billingProvider === "dodo" ? (
+            billingProvider === "dodo" ||
+            billingProvider === "waffo" ? (
             <WebBillingConnect
               provider={billingProvider}
               config={data.billing[billingProvider]}

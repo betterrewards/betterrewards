@@ -70,7 +70,7 @@ One row per customer:
 
 | Column | Meaning |
 |---|---|
-| `customer_id` | required; the id in the payment provider (for Stripe, `cus_…`). Only connected providers are offered: Stripe, Paddle, Polar, Creem and Dodo Payments |
+| `customer_id` | required; the id in the payment provider (for Stripe, `cus_…`; for Waffo Pancake, the customer's email address). Only connected providers are offered: Stripe, Paddle, Polar, Creem, Dodo Payments and Waffo Pancake |
 | `partner_email` | the partner this customer belongs to — this or the next column, or both |
 | `partner_code` | that partner's referral code |
 | `first_payment_date` | important: when this customer first paid (`YYYY-MM-DD`) |

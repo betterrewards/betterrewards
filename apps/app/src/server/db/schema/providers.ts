@@ -12,6 +12,7 @@ export const BILLING_PROVIDER_IDS = [
   "polar",
   "creem",
   "dodo",
+  "waffo",
   "app_store",
   "google_play",
   "revenuecat",

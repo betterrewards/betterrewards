@@ -7,7 +7,7 @@ import { defineConfig, devices } from "@playwright/test";
 //               reset before each test, so tests are independent.
 //   stripe      sandbox: the money path against a real Stripe test account (e2e/sandbox/stripe.sh).
 //   revenuecat  sandbox: purchases in RevenueCat's Test Store (e2e/sandbox/revenuecat.sh).
-//   paddle, polar, creem, dodo
+//   paddle, polar, creem, dodo, waffo
 //               sandbox: the web money path against each provider's test account, its webhooks
 //               reaching the stack through a public tunnel (e2e/sandbox/<provider>.sh).
 //
@@ -73,7 +73,7 @@ export default defineConfig<SuiteOptions>({
       timeout: 0,
       expect: { timeout: 30_000 },
     },
-    ...(["paddle", "polar", "creem", "dodo"] as const).map((name) => ({
+    ...(["paddle", "polar", "creem", "dodo", "waffo"] as const).map((name) => ({
       name,
       testDir: "./sandbox",
       testMatch: `${name}.spec.ts`,

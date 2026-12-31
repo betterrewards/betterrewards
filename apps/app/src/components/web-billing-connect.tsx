@@ -44,10 +44,19 @@ import {
   savePolarConfigFn,
   testPolarConnectionFn,
 } from "~/server/billing/providers/polar/fns";
+import {
+  importWaffoCatalogFn,
+  saveWaffoConfigFn,
+  testWaffoConnectionFn,
+} from "~/server/billing/providers/waffo/fns";
+import type { WaffoBillingView } from "~/server/billing/providers/waffo/setup";
 import { disconnectBillingProviderFn } from "~/server/fns/providers";
 
 type WebBillingSaveInput = {
   apiKey: string;
+  /** Waffo Pancake only: whose key it is, and which of their stores to follow. */
+  merchantId?: string;
+  storeId?: string;
   webhookSecret?: string | null;
   mode?: "sandbox" | "live";
 };
@@ -62,6 +71,8 @@ async function saveProviderConfig(provider: WebBillingProvider, input: WebBillin
       return saveCreemConfigFn({ data: input });
     case "dodo":
       return saveDodoConfigFn({ data: input });
+    case "waffo":
+      return saveWaffoConfigFn({ data: { ...input, merchantId: input.merchantId ?? "" } });
     default:
       throw new Error(`Unsupported web billing provider: ${String(provider)}`);
   }
@@ -77,6 +88,8 @@ async function testProviderConnection(provider: WebBillingProvider) {
       return testCreemConnectionFn();
     case "dodo":
       return testDodoConnectionFn();
+    case "waffo":
+      return testWaffoConnectionFn();
     default:
       throw new Error(`Unsupported web billing provider: ${String(provider)}`);
   }
@@ -92,6 +105,8 @@ async function importProviderCatalog(provider: WebBillingProvider) {
       return importCreemCatalogFn();
     case "dodo":
       return importDodoCatalogFn();
+    case "waffo":
+      return importWaffoCatalogFn();
     default:
       throw new Error(`Unsupported web billing provider: ${String(provider)}`);
   }
@@ -99,8 +114,9 @@ async function importProviderCatalog(provider: WebBillingProvider) {
 
 /**
  * Shared setup panel for the web providers that keep an API key and webhook signing secret
- * (Paddle, Polar, Creem, Dodo Payments), driven by their `WebBillingView` and provider id. The
- * provider's own labels and help text live in its message block.
+ * (Paddle, Polar, Creem, Dodo Payments), driven by their `WebBillingView` and provider id. Waffo
+ * Pancake signs webhooks with its own key, so it asks for the merchant and store instead of a
+ * secret. The provider's own labels and help text live in its message block.
  */
 export function WebBillingConnect({
   provider,
@@ -110,7 +126,7 @@ export function WebBillingConnect({
   compact = false,
 }: {
   provider: WebBillingProvider;
-  config: WithPlatforms<WebBillingView>;
+  config: WithPlatforms<WebBillingView & Partial<Pick<WaffoBillingView, "account">>>;
   events?: BillingEventSummary[];
   canEdit: boolean;
   compact?: boolean;
@@ -119,6 +135,7 @@ export function WebBillingConnect({
   const tl = useTranslations("logs");
   const t = useTranslations("webBilling");
   const tp = useTranslations(provider);
+  const tw = useTranslations("waffo");
   const locale = useLocale();
   const timeZone = useDisplayTimeZone();
   const { run, pending } = useAction();
@@ -126,6 +143,15 @@ export function WebBillingConnect({
   const [apiKey, setApiKey] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
   const [mode, setMode] = useState<"sandbox" | "live">(config.mode);
+
+  // Until they are edited, the fields show what is saved (the store may have been found on save).
+  const [account, setAccount] = useState<{ merchantId?: string; storeId?: string }>({});
+  const merchantId = account.merchantId ?? config.account?.merchantId ?? "";
+  const storeId = account.storeId ?? config.account?.storeId ?? "";
+  const hasSigningSecret = provider !== "waffo";
+  const receivesEvents = hasSigningSecret
+    ? config.webhookSecretConfigured
+    : config.webhookEndpointManaged || config.lastEventAt !== null;
 
   const managedByEnv = config.source === "environment";
   const disabled = !canEdit || managedByEnv || pending;
@@ -137,6 +163,7 @@ export function WebBillingConnect({
       () =>
         saveProviderConfig(provider, {
           apiKey,
+          ...(hasSigningSecret ? {} : { merchantId, storeId }),
           ...(webhookSecret.trim() ? { webhookSecret } : {}),
           mode,
         }),
@@ -145,6 +172,7 @@ export function WebBillingConnect({
       if (!result) return;
       setApiKey("");
       setWebhookSecret("");
+      setAccount({});
     });
   }
 
@@ -170,6 +198,26 @@ export function WebBillingConnect({
           <StatusBadge state={config.verified ? "verified" : "pending"} />
         </div>
 
+        {hasSigningSecret ? null : (
+          <Field
+            label={tw("merchantIdLabel")}
+            hint={tw("merchantIdHint")}
+            htmlFor="waffo-merchant-id"
+            required
+          >
+            <Input
+              id="waffo-merchant-id"
+              autoComplete="off"
+              spellCheck={false}
+              required
+              disabled={disabled}
+              placeholder="MER_…"
+              value={merchantId}
+              onChange={(event) => setAccount({ ...account, merchantId: event.target.value })}
+            />
+          </Field>
+        )}
+
         <Field
           label={tp("apiKeyLabel")}
           hint={config.apiKeyConfigured ? t("apiKeyHint") : tp("keyWhere")}
@@ -189,6 +237,20 @@ export function WebBillingConnect({
           />
         </Field>
 
+        {hasSigningSecret ? null : (
+          <Field label={tw("storeIdLabel")} hint={tw("storeIdHint")} htmlFor="waffo-store-id">
+            <Input
+              id="waffo-store-id"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={disabled}
+              placeholder="STO_…"
+              value={storeId}
+              onChange={(event) => setAccount({ ...account, storeId: event.target.value })}
+            />
+          </Field>
+        )}
+
         <div className="grid gap-1.5">
           <label htmlFor={`${provider}-mode`} className="text-sm font-medium">
             {t("mode")}
@@ -205,7 +267,7 @@ export function WebBillingConnect({
           </select>
         </div>
 
-        {!config.webhookEndpointManaged ? (
+        {hasSigningSecret && !config.webhookEndpointManaged ? (
           <details
             className="rounded-md border p-3 text-sm"
             open={config.apiKeyConfigured && !config.webhookSecretConfigured ? true : undefined}
@@ -240,7 +302,12 @@ export function WebBillingConnect({
             size="sm"
             variant={compact ? "outline" : "default"}
             loading={pending}
-            disabled={!canEdit || managedByEnv || !apiKey.trim()}
+            disabled={
+              !canEdit ||
+              managedByEnv ||
+              !apiKey.trim() ||
+              (!hasSigningSecret && !merchantId.trim())
+            }
           >
             {tc("save")}
           </Button>
@@ -289,16 +356,24 @@ export function WebBillingConnect({
       <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
         {config.webhookEndpointManaged
           ? t("webhookManaged")
-          : config.webhookSecretConfigured
-            ? t("webhookConfigured")
+          : receivesEvents
+            ? hasSigningSecret
+              ? t("webhookConfigured")
+              : tw("webhookReceiving")
             : config.apiKeyConfigured
-              ? t("webhookManual", { provider: providerName })
+              ? hasSigningSecret
+                ? t("webhookManual", { provider: providerName })
+                : tw("webhookManual")
               : t("webhookAuto", { provider: providerName })}
       </p>
-      <div className="flex items-center justify-between gap-2 text-sm">
-        <span>{config.webhookSecretConfigured ? t("webhookConfigured") : t("webhookMissing")}</span>
-        <StatusBadge state={config.webhookSecretConfigured ? "verified" : "pending"} />
-      </div>
+      {hasSigningSecret ? (
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span>
+            {config.webhookSecretConfigured ? t("webhookConfigured") : t("webhookMissing")}
+          </span>
+          <StatusBadge state={config.webhookSecretConfigured ? "verified" : "pending"} />
+        </div>
+      ) : null}
       {config.requiredEvents.length > 0 ? (
         <div>
           <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("requiredEvents")}</p>
@@ -324,11 +399,11 @@ export function WebBillingConnect({
       {config.catalog.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("catalogEmpty")}</p>
       ) : (
-        <ul className="grid gap-1 text-sm sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-1 text-sm">
           {config.catalog.map((product) => (
-            <li key={product.id} className="flex justify-between gap-2">
-              <span>{product.name}</span>
-              <span className="font-mono text-xs text-muted-foreground">{product.id}</span>
+            <li key={product.id} className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate">{product.name}</span>
+              <span className="shrink-0 font-mono text-xs text-muted-foreground">{product.id}</span>
             </li>
           ))}
         </ul>
