@@ -122,6 +122,16 @@ export const partners = pgTable(
     /** Set when the partner left the program themselves; the owner cannot reinstate them. */
     leftAt: timestamptz("left_at"),
     statusChangedAt: timestamptz("status_changed_at"),
+    /**
+     * When their first welcome email went out. The start emails (services/start-emails.ts) count
+     * from here, so nobody gets one who was never welcomed, e.g. partners imported quietly.
+     */
+    welcomedAt: timestamptz("welcomed_at"),
+    /** When the two start emails went out: each is sent once. */
+    startEmailAt: timestamptz("start_email_at"),
+    checkInEmailAt: timestamptz("check_in_email_at"),
+    /** They asked for no more start emails; holds for every membership of this address. */
+    startEmailsStoppedAt: timestamptz("start_emails_stopped_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

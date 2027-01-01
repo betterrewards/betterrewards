@@ -173,9 +173,18 @@ export function fallbackLink(
 <p style="margin:0 0 4px;padding:10px 12px;background:${C.soft};border-radius:10px;font-family:${FONT.mono};font-size:12px;line-height:18px;color:${C.ink};word-break:break-all">${e(url)}</p>`;
 }
 
+/** Text to copy, its line breaks kept, under a label. */
+export function copyText(label: string, text: string): string {
+  return `<p style="margin:0 0 6px;font-family:${FONT.sans};font-size:14px;line-height:20px;color:${C.muted}">${e(label)}</p>
+<p style="margin:0 0 20px;padding:12px 14px;background:${C.soft};border-radius:10px;font-family:${FONT.sans};font-size:14px;line-height:22px;color:${C.ink};overflow-wrap:anywhere">${e(text).replaceAll("\n", "<br>")}</p>`;
+}
+
 /** Small print under a hairline, at the bottom of the card. */
-export function finePrint(text: string): string {
-  return `<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid ${C.line};font-family:${FONT.sans};font-size:12px;line-height:18px;color:${C.muted}">${e(text)}</p>`;
+export function finePrint(text: string, link?: { label: string; url: string }): string {
+  const a = link
+    ? ` <a href="${e(link.url)}" style="color:${C.muted};text-decoration:underline">${e(link.label)}</a>`
+    : "";
+  return `<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid ${C.line};font-family:${FONT.sans};font-size:12px;line-height:18px;color:${C.muted}">${e(text)}${a}</p>`;
 }
 
 // ───────────────────────────── Shell ─────────────────────────────

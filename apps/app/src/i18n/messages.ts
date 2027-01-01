@@ -358,6 +358,21 @@ export const en = {
       "Your top partners appear here once they bring customers. Share your program link to get the first applications.",
     applicationMore: "+{count} more",
   },
+  stopEmails: {
+    ask: {
+      title: "Stop these emails?",
+      text: "You will get no more tips for getting started. Emails about your account, commissions and payouts still reach you.",
+      button: "Stop them",
+    },
+    done: {
+      title: "You will get no more of these.",
+      text: "Emails about your account, commissions and payouts still reach you.",
+    },
+    invalid: {
+      title: "This link does not work.",
+      text: "Open it from the email again, or reply to that email and ask to be taken off.",
+    },
+  },
   partners: {
     title: "Partners",
     rulesHint:
@@ -377,6 +392,11 @@ export const en = {
         hint: "They also add a screenshot, media kit or stats link.",
       },
     },
+    startEmails: "Email new partners who have not started",
+    startEmailsHint:
+      "When a partner's link has fewer than 3 visits 3 days after their welcome email, they get a short how-to: where to put the link, what a customer earns them, and text to use. After 10 days they get one question about what is missing, and the answer goes to your contact email. The emails stop once visitors come.",
+    startEmailsNoContact:
+      "Add a contact email in Settings to send the second one: the answers need somewhere to go.",
     add: "Add partner",
     payee: "Payout method",
     payeeMissing: "Not provided yet (the partner adds it in the portal).",
@@ -3297,6 +3317,21 @@ export const zh: DeepStrings<Messages> = {
     noPartnersYet: "推广者带来客户后，头部推广者会显示在这里。分享你的计划链接，获取第一批申请。",
     applicationMore: "还有 {count} 项",
   },
+  stopEmails: {
+    ask: {
+      title: "不再接收这类邮件？",
+      text: "你不会再收到上手提示。账号、佣金和打款相关的邮件仍会照常发送。",
+      button: "不再接收",
+    },
+    done: {
+      title: "已停止发送",
+      text: "账号、佣金和打款相关的邮件仍会照常发送。",
+    },
+    invalid: {
+      title: "这个链接无效",
+      text: "请从邮件里重新打开，或直接回复那封邮件，请对方停止发送。",
+    },
+  },
   partners: {
     title: "推广者",
     rulesHint: "对所有推广计划生效。你邀请的人也要按这里的规则申请。",
@@ -3315,6 +3350,10 @@ export const zh: DeepStrings<Messages> = {
         hint: "申请人还要提供后台截图、Media Kit 或数据链接。",
       },
     },
+    startEmails: "给还没开始的新推广者发邮件",
+    startEmailsHint:
+      "欢迎邮件发出 3 天后，如果推广链接的访问不到 3 次，会发一封简短的上手说明：链接放在哪里、一位客户能带来多少佣金、可以直接用的文案。10 天后再问一次还差什么，回复会发到你的联系邮箱。链接开始带来访客后，就不再发送。",
+    startEmailsNoContact: "第二封邮件会请对方回复，请先在设置里填写联系邮箱，否则不会发送。",
     add: "添加推广者",
     payee: "收款方式",
     payeeMissing: "尚未填写（推广者在门户中填写）。",

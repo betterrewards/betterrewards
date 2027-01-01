@@ -24,6 +24,7 @@ import type { Mailer } from "../email/mailer";
 import type { CapabilitiesEnv } from "../services/instance-info";
 import { PartlySentError, sendNotification } from "../services/notifications";
 import { queueProgramEndedEmails, sweepPrograms } from "../services/program-lifecycle";
+import { queueStartEmails } from "../services/start-emails";
 import { enqueueStoreOfferSync, syncProgramStoreOffers } from "../services/store-offers";
 import { deliverWebhooksSoon } from "../services/change-events";
 import { sweepRiskFlags } from "../services/risk";
@@ -181,7 +182,7 @@ export async function runMaintenanceJob(deps: JobDeps) {
   return { requeued, prunedWebhookDeliveries };
 }
 
-/** Closes programs past their end date. */
+/** Closes programs past their end date, then emails new partners who have not started. */
 export async function runProgramSweepJob(deps: JobDeps) {
   const result = await sweepPrograms(deps.db, await promotionCodes(deps), deps.now());
   for (const programId of result.endedProgramIds) {
@@ -189,7 +190,8 @@ export async function runProgramSweepJob(deps: JobDeps) {
     // Their store offers come down too.
     await enqueueStoreOfferSync(deps.db, deps.jobs, programId);
   }
-  return result;
+  const startEmails = await queueStartEmails(deps.db, deps.jobs, deps.now());
+  return { ...result, startEmails };
 }
 
 /** Mirrors one program's customer discount into the App Store and Google Play. */
@@ -270,6 +272,7 @@ export async function runNotificationJob(deps: JobDeps, data: unknown) {
     db: deps.db,
     mailer: deps.mailer,
     appUrl: deps.appUrl,
+    authSecret: deps.authSecret,
     poweredBy: deps.poweredBy,
     trackingDomain: deps.trackingDomain,
     sellsInApp: () => sellsInApp(deps.db, resolveProviderEnv(deps.authSecret, deps.env)),

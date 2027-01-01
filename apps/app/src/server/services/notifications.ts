@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Database } from "../db/index";
 import {
   commissionEntries,
+  partnerProfiles,
   partners,
   payeeDetails,
   payoutItems,
@@ -18,15 +19,18 @@ import {
 import { brandEmail } from "../email/brand";
 import type { Mailer } from "../email/mailer";
 import type { Locale } from "../../i18n/messages";
-import { describeDiscount } from "../../lib/referral-discount";
+import { fillMaterialText } from "../../lib/materials";
+import { describeDiscount, type ReferralDiscount } from "../../lib/referral-discount";
 import {
   commissionEarnedEmail,
   commissionReversedEmail,
   commissionsApprovedEmail,
   partnerAppliedEmail,
   partnerApprovedEmail,
+  partnerCheckInEmail,
   partnerInvitedEmail,
   partnerRejectedEmail,
+  partnerStartEmail,
   payeeChangedEmail,
   payoutBatchReadyEmail,
   payoutFailedEmail,
@@ -37,6 +41,15 @@ import {
 import { partnerShortLink, partnerViaLink } from "../../lib/links";
 import { getBranding } from "./branding";
 import { programDiscountLive } from "./discount-live";
+import { listOfferedMaterials } from "./materials";
+import { readPublicPriceContext, typicalPrice } from "./typical-price";
+import {
+  customerEarnings,
+  noteWelcome,
+  promotionPlaces,
+  sendStartEmail,
+  stopEmailsUrl,
+} from "./start-emails";
 import { durationColumns, effectiveTerms, rateColumns } from "./terms";
 import { liveTrackingDomain } from "./tracking-domain";
 
@@ -46,6 +59,8 @@ import { liveTrackingDomain } from "./tracking-domain";
 export const notificationSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("partner_applied"), partnerId: z.string() }),
   z.object({ type: z.literal("partner_approved"), partnerId: z.string() }),
+  z.object({ type: z.literal("partner_start"), partnerId: z.string() }),
+  z.object({ type: z.literal("partner_check_in"), partnerId: z.string() }),
   z.object({ type: z.literal("partner_rejected"), partnerId: z.string() }),
   z.object({ type: z.literal("program_ended"), partnerId: z.string() }),
   z.object({
@@ -126,6 +141,8 @@ export type NotifyDeps = {
   db: Database;
   mailer: Mailer;
   appUrl: string;
+  /** Signs the link that stops the start emails; without it they are not sent. */
+  authSecret?: string;
   /** TRACKING_DOMAIN, where set; the domain saved in the console is read with the settings. */
   trackingDomain?: string;
   /** False hides "Powered by" in every email (POWERED_BY=false). */
@@ -301,6 +318,140 @@ async function startingKit(
   };
 }
 
+/** Longer texts are for the portal, where they can be copied with one click. */
+const COPY_MAX = 600;
+
+/**
+ * What the start email tells about this product and this partner, all of it from what the owner
+ * and the partner already entered: nothing is made up, and what is missing is left out.
+ */
+async function startFacts(
+  db: Database,
+  partner: typeof partners.$inferSelect,
+  kit: Awaited<ReturnType<typeof startingKit>>,
+  brand: { name: string; tagline: string | null },
+  locale: Locale,
+) {
+  const zh = locale === "zh";
+  const [terms, [program], [config], [profile], priceContext] = await Promise.all([
+    effectiveTerms(db, [partner.id]).then((all) => all.get(partner.id)),
+    db.select().from(programs).where(eq(programs.id, partner.programId)),
+    db.select({ payoutDay: settings.payoutDay, minimums: settings.payoutMinimums }).from(settings),
+    partner.userId
+      ? db
+          .select({ websiteUrl: partnerProfiles.websiteUrl, channels: partnerProfiles.channels })
+          .from(partnerProfiles)
+          .where(eq(partnerProfiles.userId, partner.userId))
+      : Promise.resolve([]),
+    readPublicPriceContext(db),
+  ]);
+  if (!terms || !program) throw new Error(`Partner ${partner.id} has no program terms`);
+  const discount: ReferralDiscount | null =
+    program.discountBps && program.couponDuration && (await programDiscountLive(db, program))
+      ? {
+          percentOff: program.discountBps / 100,
+          duration: program.couponDuration,
+          months: program.couponDurationMonths,
+        }
+      : null;
+  const shownTerms = termsText(
+    { ...rateColumns(terms.rate), ...durationColumns(terms.duration) },
+    locale,
+  );
+
+  const price = typicalPrice(
+    priceContext.prices,
+    priceContext.eligibleByProgram.get(program.id) ?? [],
+  );
+  const earned = customerEarnings(terms, price, discount);
+  const earnedPrice = earned?.price ? money(earned.price, earned.currency, locale) : null;
+  const perMonth = price?.monthly ? (zh ? "/月" : " a month") : "";
+  const afterDiscount = discount
+    ? zh
+      ? `，已扣除给客户的 ${discount.percentOff}% 折扣`
+      : ` after their ${discount.percentOff}% discount`
+    : "";
+  const percent = terms.rate.type === "percent" ? `${terms.rate.bps / 100}%` : "";
+  const { duration } = terms;
+  const share =
+    duration.kind === "first_payment"
+      ? zh
+        ? `首次付款的 ${percent}`
+        : `${percent} of their first payment`
+      : duration.kind === "fixed_months"
+        ? zh
+          ? `${duration.months} 个月内每笔付款的 ${percent}`
+          : `${percent} of each payment for ${duration.months} months`
+        : zh
+          ? `每笔付款的 ${percent}`
+          : `${percent} of every payment`;
+  const earnings = earned && {
+    label: zh
+      ? earned.per === "customer"
+        ? "一位客户最多能给你带来"
+        : "客户每付一次款，你能得到约"
+      : earned.per === "customer"
+        ? "One customer can earn you up to"
+        : "Each payment of a customer earns you about",
+    value: money(earned.amount, earned.currency, locale),
+    note: earnedPrice
+      ? zh
+        ? `${share}，按 ${earnedPrice}${perMonth}的价格计算${afterDiscount}。`
+        : `${share}, on a price of ${earnedPrice}${perMonth}${afterDiscount}.`
+      : shownTerms,
+  };
+
+  const link = kit.shortLink ?? kit.referralLink;
+  const code = kit.promotionCode ?? kit.referralCode;
+  const materials = await listOfferedMaterials(db, program.id, program.destinationUrl);
+  // The owner's own words first, as long as they bring people to this partner's link or code.
+  const written = materials
+    .flatMap(({ body }) => (body && /\{link\}|\{code\}/.test(body) ? [body] : []))
+    .map((body) => fillMaterialText(body, { link, code }))
+    .find((text) => text.length <= COPY_MAX && !/\{link\}|\{code\}/.test(text));
+  const product = brand.name.trim() || program.name;
+  const tagline = brand.tagline?.trim();
+  const offer = discount && describeDiscount(discount, locale);
+  const composed =
+    tagline && link
+      ? zh
+        ? `${product}：${tagline}\n${offer ? `用我的链接，${offer}` : "我的推广链接"}：${link}`
+        : `${product}: ${tagline}\n${offer ? `${offer} with my link` : "My partner link"}: ${link}`
+      : null;
+
+  // In the currency of the earnings; without them, only when there is no choice to get wrong.
+  const minimums = Object.entries(config?.minimums ?? {}).filter(([, amount]) => amount > 0);
+  const minimum =
+    minimums.find(([currency]) => currency === earned?.currency) ??
+    (!earned && minimums.length === 1 ? minimums[0] : undefined);
+  const least = minimum && money(minimum[1], minimum[0], locale);
+  const conditions = zh
+    ? [
+        ...(terms.holdDays > 0 ? [`满 ${terms.holdDays} 天`] : []),
+        ...(least ? [`累计达到 ${least}`] : []),
+      ]
+    : [
+        ...(terms.holdDays > 0 ? [`are ${terms.holdDays} days old`] : []),
+        ...(least ? [`come to ${least}`] : []),
+      ];
+  const monthly = Boolean(config?.payoutDay);
+  const payout =
+    conditions.length === 0 && !monthly
+      ? null
+      : zh
+        ? `佣金${conditions.length > 0 ? `${conditions.join("、")} 后，` : ""}${monthly ? "每月" : ""}打款。`
+        : `Commissions are paid out${monthly ? " every month" : ""}${conditions.length > 0 ? `${monthly ? "," : ""} once they ${conditions.join(" and ")}` : ""}.`;
+
+  return {
+    terms: shownTerms,
+    earnings,
+    places: promotionPlaces(profile ?? null, code !== null),
+    copy: written ?? composed,
+    payout,
+    hasMaterials: materials.length > 0,
+  };
+}
+
 /** Returns how many emails were sent. */
 export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<number> {
   const notification = notificationSchema.parse(raw);
@@ -348,11 +499,14 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
       // override included — never the group itself; the invite email above keeps the
       // program's, because its reader has not joined anything yet.
       const effective = (await effectiveTerms(deps.db, [row.partner.id])).get(row.partner.id);
+      // Before sending: a retry after a failed send only keeps the first date.
+      await noteWelcome(deps.db, row.partner.id);
       await mailer.send(
         partnerApprovedEmail({
           to: row.partner.email,
           name: row.partner.name,
           programName: row.programName,
+          productName: brand.name.trim() || row.programName,
           url: url(`/portal/links?program=${row.partner.programId}`),
           terms: effective
             ? termsText(
@@ -371,6 +525,36 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
         }),
       );
       return 1;
+    }
+    case "partner_start":
+    case "partner_check_in": {
+      const row = await membership(deps.db, notification.partnerId);
+      if (!row || !deps.authSecret) return 0;
+      const person = {
+        to: row.partner.email,
+        name: row.partner.name,
+        programName: row.programName,
+        productName: brand.name.trim() || row.programName,
+        stopUrl: stopEmailsUrl(deps.appUrl, deps.authSecret, row.partner.id),
+        locale: await partnerLocale(deps.db, row.partner),
+      };
+      const kit = await startingKit(
+        deps.db,
+        row.partner.id,
+        row.program,
+        deps.trackingDomain,
+        deps.sellsInApp,
+      );
+      const email =
+        notification.type === "partner_start"
+          ? partnerStartEmail({
+              ...person,
+              ...kit,
+              ...(await startFacts(deps.db, row.partner, kit, brand, person.locale)),
+              url: url(`/portal/links?program=${row.partner.programId}`),
+            })
+          : partnerCheckInEmail({ ...person, link: kit.shortLink ?? kit.referralLink });
+      return sendStartEmail(deps.db, notification.type, row.partner.id, () => mailer.send(email));
     }
     case "partner_rejected": {
       const row = await membership(deps.db, notification.partnerId);

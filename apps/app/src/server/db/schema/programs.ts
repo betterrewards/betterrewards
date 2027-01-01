@@ -69,6 +69,8 @@ export const settings = pgTable(
      * Off: a name and one channel are enough, and proof stays optional.
      */
     requirePartnerProof: boolean("require_partner_proof").notNull().default(false),
+    /** New partners whose link brings no visitors are emailed how to start (services/start-emails.ts). */
+    startEmails: boolean("start_emails").notNull().default(true),
     /**
      * The owner's display currency (lowercase ISO 4217): reports and totals are converted into
      * it at reference rates; commissions and payouts keep their own currency. Null until chosen.

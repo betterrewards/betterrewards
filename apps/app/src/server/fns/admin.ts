@@ -453,6 +453,8 @@ export const getApplicationRulesFn = createServerFn({ method: "GET" }).handler(a
   return {
     approval: partnerApproval(config),
     partnerTerms: config?.partnerTerms ?? null,
+    startEmails: config?.startEmails ?? true,
+    hasContactEmail: Boolean(config?.contactEmail),
     openRiskHints,
     viewerRole: viewer.role,
   };
@@ -1602,6 +1604,7 @@ export const updateSettingsFn = createServerFn({ method: "POST" })
         partnerTerms: z.string().trim().max(20_000).nullable(),
         autoApprovePartners: z.boolean(),
         requirePartnerProof: z.boolean(),
+        startEmails: z.boolean(),
         payoutMinimums: z.record(z.string().regex(/^[a-z]{3}$/), z.number().int().min(0)),
         payoutDay: z.number().int().min(1).max(28).nullable(),
         displayCurrency: z.enum(DISPLAY_CURRENCIES).nullable(),

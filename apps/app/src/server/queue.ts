@@ -14,7 +14,10 @@ export const QUEUES = {
   webhookDelivery: "webhook-delivery",
   /** Housekeeping: re-enqueue stalled Stripe events, prune rate-limit counters. Scheduled. */
   maintenance: "maintenance",
-  /** Archive programs past their end date; retry turning off their Stripe codes. Scheduled. */
+  /**
+   * Archive programs past their end date; retry turning off their Stripe codes; queue the start
+   * emails that are due. Scheduled.
+   */
   programSweep: "program-sweep",
   /** Daily: prepare a payout batch on the owner's payout day. */
   payoutSchedule: "payout-schedule",

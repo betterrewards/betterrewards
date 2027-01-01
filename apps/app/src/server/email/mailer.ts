@@ -14,6 +14,11 @@ export type EmailMessage = {
   replyTo?: string;
   /** The recipient's language; the shell's footer follows it. English when unset. */
   locale?: "en" | "zh";
+  /**
+   * Where a POST stops this kind of email, for emails nobody has to get: mail apps then show
+   * their own "Unsubscribe" (RFC 8058).
+   */
+  unsubscribeUrl?: string;
 };
 
 export type Mailer = {
@@ -34,16 +39,28 @@ export function smtpTransportOptions(env: SmtpEnv): SMTPTransport.Options {
   };
 }
 
-/** The part of a nodemailer Transporter the mailer uses; tests pass a fake. */
+/** One-click unsubscribing is https only; Cloudflare refuses the headers with anything else. */
+const headers = ({ unsubscribeUrl }: EmailMessage) =>
+  unsubscribeUrl?.startsWith("https://")
+    ? {
+        headers: {
+          "List-Unsubscribe": `<${unsubscribeUrl}>`,
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
+      }
+    : {};
+
 /** What a transport sends: the message without the shell-only fields (sender name, locale). */
-const content = ({ to, subject, text, html, replyTo }: EmailMessage) => ({
-  to,
-  subject,
-  text,
-  html,
-  ...(replyTo ? { replyTo } : {}),
+const content = (message: EmailMessage) => ({
+  to: message.to,
+  subject: message.subject,
+  text: message.text,
+  html: message.html,
+  ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+  ...headers(message),
 });
 
+/** The part of a nodemailer Transporter the mailer uses; tests pass a fake. */
 export type MailTransport = {
   sendMail(mail: SendMailOptions): Promise<unknown>;
 };
@@ -94,6 +111,7 @@ export function createResendMailer(
           html: message.html,
           text: message.text,
           ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+          ...headers(message),
         }),
       });
       if (!response.ok) {

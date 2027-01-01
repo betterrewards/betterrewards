@@ -276,6 +276,19 @@ promotion codes for changed partners of discount programs are queued in portions
 one job at a time, and pg-boss retries failures), and approval emails are an opt-in per
 partner. Guide: [guides/import-partners.md](guides/import-partners.md).
 
+## Start emails
+
+`services/start-emails.ts` finds partners who were welcomed and have fewer than 3 visits and no
+entered codes or customers, and queues `partner_start` (days 3 to 7 after the welcome email) and `partner_check_in`
+(days 10 to 17). One SQL condition (`due`) decides it, in the sweep and again in the update that
+takes the email right before it is sent, so a start in between cancels it and two jobs cannot send
+it twice; a failed send gives it back. They count from `partners.welcomed_at`, not from the approval,
+so a quiet import or switching them on never mails old partners. The upper bounds do the same after
+an outage. `startFacts` (services/notifications.ts) gathers what the first one says from settings,
+terms, prices, materials and the partner's profile. Each carries `List-Unsubscribe` headers; the
+link is an HMAC of the partner id, opening it changes nothing, and a POST stops them for that
+address in every program.
+
 ## The product page
 
 What an owner tells about the product (**Product page** in the console): a tagline, a description, who it
