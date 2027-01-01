@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPartnerLink, buildPartnerMaterialLink } from "~/lib/links";
+import { buildPartnerLink, buildPartnerMaterialLink, partnerShareLink } from "~/lib/links";
 import {
   fillMaterialText,
   isMaterialUrlOnProgramSite,
@@ -163,6 +163,30 @@ describe("partner link building (shared with the link builder)", () => {
     expect(buildPartnerLink("https://acme.example.com/?via=ada", "", "YouTube")).toEqual({
       url: "https://acme.example.com?via=ada&br_ch=youtube",
     });
+  });
+
+  it("shares the short link while it can do what the partner asks", () => {
+    const via = "https://acme.example.com?via=ada";
+    const domain = { via, short: "https://go.acme.com/ada" };
+    expect(partnerShareLink(domain, "", "")).toEqual({ url: domain.short, short: true });
+    expect(partnerShareLink(domain, "", "YouTube")).toEqual({
+      url: "https://go.acme.com/ada?br_ch=youtube",
+      short: true,
+    });
+    // It leads to one page only.
+    expect(partnerShareLink(domain, "/pricing", "")).toEqual({
+      url: "https://acme.example.com/pricing?via=ada",
+      short: false,
+    });
+    // The owner's own redirect rule may drop the tag.
+    const custom = { via, short: "https://acme.example.com/r/ada" };
+    expect(partnerShareLink(custom, "", "")).toEqual({ url: custom.short, short: true });
+    expect(partnerShareLink(custom, "", "youtube")).toEqual({
+      url: "https://acme.example.com?via=ada&br_ch=youtube",
+      short: false,
+    });
+    expect(partnerShareLink({ via, short: null }, "", "")).toEqual({ url: via, short: false });
+    expect(partnerShareLink(domain, "", "bad tag!")).toEqual({ error: "channel" });
   });
 
   it("stamps a stored material link with the partner's via, keeping query and hash", () => {

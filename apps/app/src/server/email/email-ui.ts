@@ -81,6 +81,8 @@ export type Row = {
   value: string;
   kind?: "text" | "mono" | "code" | "link";
   href?: string;
+  /** A line under the value: how to use it. Not for links. */
+  hint?: string;
 };
 
 /** Label / value list, like the console's detail lists. */
@@ -105,10 +107,14 @@ export function rows(items: Row[]): string {
       } else {
         value = `<span style="font-family:${FONT.sans};font-size:14px;font-weight:600;color:${C.ink}">${e(r.value)}</span>`;
       }
+      const hint = r.hint
+        ? `<tr><td colspan="2" style="padding:0 0 12px;${border}font-family:${FONT.sans};font-size:13px;line-height:20px;color:${C.muted}">${e(r.hint)}</td></tr>`
+        : "";
+      const line = r.hint ? "" : border;
       return `<tr>
-<td class="br-row-label" valign="middle" style="padding:12px 12px 12px 0;${border}font-family:${FONT.sans};font-size:14px;line-height:20px;color:${C.muted};white-space:nowrap">${e(r.label)}</td>
-<td class="br-row-value" valign="middle" align="right" style="padding:12px 0;${border}line-height:20px">${value}</td>
-</tr>`;
+<td class="br-row-label" valign="middle" style="padding:12px 12px 12px 0;${line}font-family:${FONT.sans};font-size:14px;line-height:20px;color:${C.muted};white-space:nowrap">${e(r.label)}</td>
+<td class="br-row-value" valign="middle" align="right" style="padding:12px 0;${line}line-height:20px">${value}</td>
+</tr>${hint}`;
     })
     .join("");
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px;border-top:1px solid ${C.line}">${cells}</table>`;

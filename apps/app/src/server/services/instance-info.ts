@@ -45,6 +45,7 @@ import {
 } from "../db/schema/index";
 import { getEnabledPayoutProviders, type PayoutProviderEnv } from "../payout-providers/registry";
 import { resolveProviderEnv } from "../provider-env";
+import { type AppPlatform, shortLinkApps } from "./app-links";
 import { liveDiscountProgramIds, shownDiscountBps } from "./discount-live";
 import { balances } from "./ledger";
 import { isPayoutReady } from "./partner-nav";
@@ -527,6 +528,8 @@ export type MembershipSummary = {
   referralCode: string | null;
   referralUrl: string | null;
   shortUrl: string | null;
+  /** The phones `shortUrl` takes to the app or its store. */
+  shortLinkApps: AppPlatform[];
   promotionCode: string | null;
   balances: { currency: string; pending: number; approved: number; paid: number }[];
   stats: { clicks30d: number; customers30d: number; clicksTotal: number; customersTotal: number };
@@ -616,6 +619,8 @@ export async function partnerAccountSummary(
         shortLinkTemplate: settings.shortLinkTemplate,
         trackingDomain: settings.trackingDomain,
         trackingDomainVerifiedAt: settings.trackingDomainVerifiedAt,
+        appStoreId: settings.appStoreId,
+        androidPackageName: settings.androidPackageName,
       })
       .from(settings)
       .limit(1),
@@ -743,6 +748,9 @@ export async function partnerAccountSummary(
       referralCode: linkable ? activeCode : null,
       referralUrl,
       shortUrl,
+      shortLinkApps: shortUrl
+        ? shortLinkApps({ appLinks: program.appLinks, trackingDomain, app: configRows[0] })
+        : [],
       promotionCode: linkable ? activePromo : null,
       balances: partnerBalances.map((b) => ({
         currency: b.currency,

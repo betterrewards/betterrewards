@@ -4,11 +4,12 @@ import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { readLocale } from "../../i18n/locale.server";
 import { partnerShortLink, partnerViaLink } from "../../lib/links";
+import { shortLinkApps } from "../services/app-links";
 import { payableByCurrency, upcomingPayout } from "../services/payout-timeline";
 import { liveTrackingDomain } from "../services/tracking-domain";
 import { balances } from "../services/ledger";
 import { currentUser, HttpError, requireUser } from "../auth/session.server";
-import { promotionCodeIssuer, sellsInApp } from "../billing/connectors";
+import { promotionCodeIssuer, sellingPlatforms } from "../billing/connectors";
 import { getContext } from "../context";
 import { oidcLabel } from "../env";
 import { programs, settings } from "../db/schema/index";
@@ -87,7 +88,7 @@ export const getPortal = createServerFn({ method: "GET" })
       [payee, availablePayeeMethods],
       billingReady,
       liveDiscounts,
-      codeInApp,
+      platforms,
       config,
       [overview, entries],
     ] = await Promise.all([
@@ -99,7 +100,7 @@ export const getPortal = createServerFn({ method: "GET" })
       // be recorded until it is — the portal says so instead of letting partners share in vain.
       isBillingReady(ctx.db),
       liveDiscountProgramIds(ctx.db, [program]),
-      sellsInApp(ctx.db, ctx.env),
+      sellingPlatforms(ctx.db, ctx.env),
       earning
         ? ctx.db
             .select({
@@ -107,6 +108,8 @@ export const getPortal = createServerFn({ method: "GET" })
               shortLinkTemplate: settings.shortLinkTemplate,
               trackingDomain: settings.trackingDomain,
               trackingDomainVerifiedAt: settings.trackingDomainVerifiedAt,
+              appStoreId: settings.appStoreId,
+              androidPackageName: settings.androidPackageName,
             })
             .from(settings)
             .then(([row]) => row)
@@ -139,7 +142,7 @@ export const getPortal = createServerFn({ method: "GET" })
         checklist,
         programOpen,
         billingReady,
-        codeInApp,
+        platforms,
         program: {
           id: program.id,
           slug: program.slug,
@@ -192,7 +195,7 @@ export const getPortal = createServerFn({ method: "GET" })
       checklist,
       programOpen,
       billingReady,
-      codeInApp,
+      platforms,
       program: {
         id: program.id,
         name: program.name,
@@ -221,6 +224,12 @@ export const getPortal = createServerFn({ method: "GET" })
                 },
                 code,
               ),
+              /** The phones the short link takes to the app or its store. */
+              shortApps: shortLinkApps({
+                appLinks: program.appLinks,
+                trackingDomain: liveTrackingDomain(ctx.env, config),
+                app: config,
+              }),
             }
           : null,
     };

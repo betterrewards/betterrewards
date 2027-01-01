@@ -40,8 +40,9 @@ Every approved partner gets a referral code, for example `adaexample`. Codes are
    add one redirect rule on your site that sends `/r/<code>` to `/?via=<code>`; the instance does
    not serve it. See [Custom short links](#custom-short-links).
 
-Partners see the `?via=` link and, when configured, the short link in their portal. A custom
-short link takes the place of the one on the short-link domain.
+Partners are given the short link to share when there is one, and the `?via=` link otherwise or when
+they point it at a specific page. All forms keep working. The short-link domain comes before a custom
+short link.
 
 ## Custom short links
 
