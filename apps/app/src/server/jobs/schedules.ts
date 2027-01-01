@@ -23,7 +23,10 @@ export const scheduleEnvShape = {
   WEBHOOK_DELIVERY_CRON: cron("0 */6 * * *"),
   /** Re-enqueue stalled billing events and prune expired rate limits and sessions. */
   MAINTENANCE_CRON: cron("0 */6 * * *"),
-  /** Archive programs past their end date and deactivate their promotion codes. */
+  /**
+   * Archive programs past their end date and deactivate their promotion codes; email new partners
+   * whose link brings no visitors yet.
+   */
   PROGRAM_SWEEP_CRON: cron("0 */6 * * *"),
   /** Create a payout batch automatically, e.g. "0 9 1 * *". Empty = only from the admin UI. */
   PAYOUT_BATCH_CRON: cron(""),

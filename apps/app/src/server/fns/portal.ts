@@ -37,11 +37,8 @@ import {
   savePayeeDetails,
 } from "../services/payees";
 import { getAvailablePayeeMethods } from "../payout-providers/registry";
-import {
-  pickDefaultEstimatePrice,
-  readPublicInstanceCapabilities,
-  readPublicPriceContext,
-} from "../services/public-pages";
+import { readPublicInstanceCapabilities } from "../services/public-pages";
+import { pickDefaultEstimatePrice, readPublicPriceContext } from "../services/typical-price";
 import {
   listEntries,
   partnerForUserInProgram,

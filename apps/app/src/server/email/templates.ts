@@ -1,8 +1,10 @@
 import type { Locale } from "../../i18n/messages";
+import type { PromotionPlace } from "../services/start-emails";
 import type { EmailMessage } from "./mailer";
 import {
   button,
   callout,
+  copyText,
   eyebrow,
   fallbackLink,
   finePrint,
@@ -186,12 +188,8 @@ export function partnerAppliedEmail(input: {
   );
 }
 
-/** To a partner whose membership was approved. */
-export function partnerApprovedEmail(input: {
-  to: string;
-  name: string;
-  programName: string;
-  url: string;
+/** What a partner shares: their link and codes, as `startingKit` reads them. */
+export type StartingKit = {
   referralLink?: string | null;
   shortLink?: string | null;
   /** The code people enter at checkout for the discount. */
@@ -200,12 +198,13 @@ export function partnerApprovedEmail(input: {
   discountPercent?: number | null;
   /** The partner's own code, to type into the app; null when nothing is sold in an app. */
   referralCode?: string | null;
-  /** The program's terms in a few words, e.g. "20% · 12 months". */
-  terms?: string | null;
-  locale?: Locale;
-}): EmailMessage {
-  const locale = input.locale ?? "en";
-  const zh = locale === "zh";
+};
+
+const linkRow = (link: string | null | undefined, zh: boolean): Row[] =>
+  link ? [{ label: zh ? "你的推广链接" : "Your link", value: link, kind: "link", href: link }] : [];
+
+/** The partner's link and codes, each with how it is used. */
+function kitRows(input: StartingKit, zh: boolean): Row[] {
   const link = input.shortLink ?? input.referralLink;
   // Normally one code does both. An owner can also give a partner a code they already had at the
   // payment provider: then each is listed with its own use.
@@ -223,18 +222,8 @@ export function partnerApprovedEmail(input: {
     hint: codeHint({ ...use, discountPercent: input.discountPercent ?? null }, zh),
   });
   const ownCode = zh ? "你的推荐码" : "Your referral code";
-  const details: Row[] = [
-    ...(input.terms ? [{ label: zh ? "佣金" : "Commission", value: input.terms }] : []),
-    ...(link
-      ? [
-          {
-            label: zh ? "你的推广链接" : "Your link",
-            value: link,
-            kind: "link" as const,
-            href: link,
-          },
-        ]
-      : []),
+  return [
+    ...linkRow(link, zh),
     ...(promotionCode
       ? [
           code(
@@ -247,6 +236,38 @@ export function partnerApprovedEmail(input: {
     ...(referralCode && !oneCode
       ? [code(referralCode, { atCheckout: false, inApp: true }, ownCode)]
       : []),
+  ];
+}
+
+/**
+ * The quickest start there is, for any product and any partner: no new content, only a link that
+ * then counts for them.
+ */
+const swapStep = (product: string, zh: boolean) =>
+  zh
+    ? `如果你已经在文章、视频简介或个人主页里提到过 ${product}，把那里的链接换成你的。`
+    : `if you already mention ${product} somewhere (a page, a video description, your bio), replace that link with yours.`;
+
+/** To a partner whose membership was approved. */
+export function partnerApprovedEmail(
+  input: StartingKit & {
+    to: string;
+    name: string;
+    programName: string;
+    /** What is promoted, e.g. "Podwise". */
+    productName: string;
+    url: string;
+    /** The program's terms in a few words, e.g. "20% · 12 months". */
+    terms?: string | null;
+    locale?: Locale;
+  },
+): EmailMessage {
+  const locale = input.locale ?? "en";
+  const zh = locale === "zh";
+  const firstStep = swapStep(input.productName, zh);
+  const details: Row[] = [
+    ...(input.terms ? [{ label: zh ? "佣金" : "Commission", value: input.terms }] : []),
+    ...kitRows(input, zh),
   ];
   if (zh) {
     return message(
@@ -261,8 +282,9 @@ export function partnerApprovedEmail(input: {
           `${input.name}，你好！${input.programName} 已通过你的申请。下面这些可以直接分享：`,
         ),
         rows(details),
+        paragraph(`第一步：${firstStep}`),
         paragraph(
-          "下一步：发一条带链接的内容，第一位粉丝付款后你会收到邮件。用这个邮箱登录即可随时查看点击、佣金和打款。",
+          "第一位客户付款后，你会收到邮件。用这个邮箱登录，可以随时查看点击、佣金和打款。",
           {
             muted: true,
           },
@@ -272,7 +294,10 @@ export function partnerApprovedEmail(input: {
       [
         `${input.name}，你好！${input.programName} 已通过你的申请。`,
         ...textRows(details, locale),
-        "用这个邮箱登录即可查看点击、佣金和打款。",
+        "",
+        `第一步：${firstStep}`,
+        "",
+        "第一位客户付款后，你会收到邮件。用这个邮箱登录，可以随时查看点击、佣金和打款。",
         "",
         `打开推广者门户：${input.url}`,
       ],
@@ -290,8 +315,9 @@ export function partnerApprovedEmail(input: {
         `Hi ${input.name}, ${input.programName} approved your partner account. Here’s what to share:`,
       ),
       rows(details),
+      paragraph(`Start here: ${firstStep}`),
       paragraph(
-        "Next: post something with your link. You get an email when your first customer pays. Sign in with this email to see your clicks, commissions and payouts.",
+        "You get an email when your first customer pays. Sign in with this email to see your clicks, commissions and payouts.",
         { muted: true },
       ),
       button("Open your partner portal", input.url),
@@ -299,11 +325,250 @@ export function partnerApprovedEmail(input: {
     [
       `Hi ${input.name}, you're in: ${input.programName} approved your partner account.`,
       ...textRows(details, locale),
-      "Sign in with this email to see your clicks, commissions and payouts.",
+      "",
+      `Start here: ${firstStep}`,
+      "",
+      "You get an email when your first customer pays. Sign in with this email to see your clicks, commissions and payouts.",
       "",
       `Open your partner portal: ${input.url}`,
     ],
   );
+}
+
+// ───────────────────────────── Start emails ─────────────────────────────
+
+const PLATFORM_NAMES: Partial<Record<PromotionPlace["channel"], Record<Locale, string>>> = {
+  youtube: { en: "YouTube", zh: "YouTube" },
+  bilibili: { en: "Bilibili", zh: "B 站" },
+  x: { en: "X", zh: "X" },
+  linkedin: { en: "LinkedIn", zh: "LinkedIn" },
+  weibo: { en: "Weibo", zh: "微博" },
+  zhihu: { en: "Zhihu", zh: "知乎" },
+  tiktok: { en: "TikTok", zh: "TikTok" },
+  instagram: { en: "Instagram", zh: "Instagram" },
+  xiaohongshu: { en: "Xiaohongshu", zh: "小红书" },
+  douyin: { en: "Douyin", zh: "抖音" },
+  wechat_channels: { en: "WeChat Channels", zh: "视频号" },
+};
+
+type Tip = (input: { where: string; product: string; code: string | null }) => string;
+
+/** Where the link goes in one of the partner's own places. */
+const PLACE_TIPS: Record<Locale, Record<PromotionPlace["kind"], Tip>> = {
+  en: {
+    page: ({ where, product }) =>
+      `On ${where}: add ${product} where readers already look for a recommendation, like a review, a “best of” list or a resources page.`,
+    newsletter: ({ product }) =>
+      `In your newsletter: one line about ${product} with your link, in an issue where it fits the topic.`,
+    video: ({ where }) =>
+      `On ${where}: put your link in the first line of the description and in a pinned comment. Videos you already published count too.`,
+    bio: ({ where }) =>
+      `On ${where}: put your link in your bio. Links in captions can’t be tapped.`,
+    post: ({ where, product }) =>
+      `On ${where}: describe ${product} the way you would to a friend, add your link, and pin the post.`,
+    podcast: ({ code }) =>
+      code
+        ? `On your podcast: put your link in the show notes and say your code, ${code}, in the episode.`
+        : "On your podcast: put your link in the show notes.",
+    community: ({ product }) =>
+      `In your community: when someone asks for what ${product} does, answer with your link and say that it’s a partner link.`,
+    article: () => "In your WeChat articles: set your link as the “Read more” link.",
+    code: ({ where, code }) =>
+      `On ${where}: links in posts don’t open, so give people your code, ${code}.`,
+  },
+  zh: {
+    page: ({ where, product }) =>
+      `${where}：把 ${product} 放进读者本来就会找推荐的页面，比如测评、清单、资源页。`,
+    newsletter: ({ product }) =>
+      `在你的邮件通讯里：找一期话题相关的，用一句话介绍 ${product}，带上链接。`,
+    video: ({ where }) => `${where}：把链接放在简介第一行和置顶评论里，以前发布的视频也可以补上。`,
+    bio: ({ where }) => `${where}：把链接放进主页简介，正文里的链接点不开。`,
+    post: ({ where, product }) => `${where}：像跟朋友推荐一样介绍 ${product}，带上链接，然后置顶。`,
+    podcast: ({ code }) =>
+      code
+        ? `在你的播客里：把链接放进节目简介，节目里念出你的推荐码 ${code}。`
+        : "在你的播客里：把链接放进节目简介。",
+    community: ({ product }) =>
+      `在你的社群里：有人问到 ${product} 能解决的问题时，回答时带上链接，并说明这是你的推广链接。`,
+    article: () => "在公众号里：把你的链接设为文章的“阅读原文”。",
+    code: ({ where, code }) => `${where}：内容里的链接点不开，直接给粉丝你的推荐码 ${code}。`,
+  },
+};
+
+/** A few days after the welcome, while the link brings nobody: how to start, and why. */
+export function partnerStartEmail(
+  input: StartingKit & {
+    to: string;
+    name: string;
+    programName: string;
+    productName: string;
+    url: string;
+    /** What one customer can earn them; null when it cannot be said. */
+    earnings: { label: string; value: string; note: string } | null;
+    /** Shown where there are no `earnings`, e.g. "20% · 12 months". */
+    terms: string;
+    places: readonly PromotionPlace[];
+    /** Text to post as it is, their link in it. */
+    copy: string | null;
+    /** When they are paid, as a sentence. */
+    payout: string | null;
+    hasMaterials: boolean;
+    stopUrl: string;
+    locale: Locale;
+  },
+): EmailMessage {
+  const { locale, productName: product } = input;
+  const zh = locale === "zh";
+  const code = input.promotionCode ?? input.referralCode ?? null;
+  const details: Row[] = [
+    ...(input.earnings ? [] : [{ label: zh ? "佣金" : "Commission", value: input.terms }]),
+    ...kitRows(input, zh),
+  ];
+  const tips = input.places.map(({ kind, host, channel }) =>
+    PLACE_TIPS[locale][kind]({
+      where: host ?? PLATFORM_NAMES[channel]?.[locale] ?? "",
+      product,
+      code,
+    }),
+  );
+  const words = zh
+    ? {
+        subject: `提到过 ${product} 吗？把链接换成你的`,
+        pre: "你的推广链接还没有带来访客，最快的开始方式只要一分钟。",
+        intro: `${input.name}，你好！你的推广链接还没有带来访客。最快的开始方式：找到你已经提到 ${product} 的地方，把那里的链接换成你的。`,
+        tips: "还没有提到过？可以从这里开始：",
+        tip: "还没有提到过？",
+        copy: "可以直接用的文案，也可以按你的语气改：",
+        pay: `${input.payout ?? ""}记得说明这是推广链接。`,
+        button: input.hasMaterials ? "查看链接和素材" : "查看我的链接",
+        why: `你加入了 ${input.programName}，而链接还没有带来访客，所以收到这封邮件。这类邮件最多两封。`,
+        stop: "不再接收",
+      }
+    : {
+        subject: `Already mention ${product}? Swap in your link`,
+        pre: "Your link isn’t bringing visitors yet. The quickest start takes a minute.",
+        intro: `Hi ${input.name}, your link isn’t bringing visitors yet. The quickest start takes a minute: find a place where you already mention ${product}, and replace that link with yours.`,
+        tips: "Haven’t mentioned it yet? Start here:",
+        tip: "Haven’t mentioned it yet? ",
+        copy: "Text you can use as it is, or put in your own words:",
+        pay: `${input.payout ? `${input.payout} ` : ""}Tell people that it’s a partner link.`,
+        button: input.hasMaterials ? "Open your links and materials" : "Open your links",
+        why: `You get this because you joined ${input.programName} and your link has few or no visits yet. There are at most two of these emails.`,
+        stop: "Stop them",
+      };
+  return {
+    ...message(
+      locale,
+      input.to,
+      words.subject,
+      [
+        preheader(words.pre),
+        title(`${words.subject}${zh ? "" : "."}`),
+        paragraph(words.intro),
+        rows(details),
+        input.earnings ? highlight(input.earnings) : "",
+        // One tip reads as a sentence, several as a list.
+        tips.length > 1
+          ? paragraph(words.tips) + steps(tips)
+          : tips.length === 1
+            ? paragraph(`${words.tip}${tips.join("")}`)
+            : "",
+        input.copy ? copyText(words.copy, input.copy) : "",
+        paragraph(words.pay, { muted: true }),
+        button(words.button, input.url),
+        finePrint(words.why, { label: words.stop, url: input.stopUrl }),
+      ],
+      [
+        words.intro,
+        "",
+        ...textRows(details, locale),
+        ...(input.earnings
+          ? [
+              `${input.earnings.label}${zh ? "：" : ": "}${input.earnings.value}`,
+              input.earnings.note,
+            ]
+          : []),
+        ...(tips.length > 0 ? ["", words.tips, ...tips.map((tip) => `- ${tip}`)] : []),
+        ...(input.copy ? ["", words.copy, "", input.copy] : []),
+        "",
+        words.pay,
+        "",
+        `${words.button}${zh ? "：" : ": "}${input.url}`,
+        "",
+        words.why,
+        `${words.stop}${zh ? "：" : ": "}${input.stopUrl}`,
+      ],
+    ),
+    unsubscribeUrl: input.stopUrl,
+  };
+}
+
+/** The second and last one: asks what is in the way, and makes answering it one keystroke. */
+export function partnerCheckInEmail(input: {
+  to: string;
+  name: string;
+  programName: string;
+  productName: string;
+  link: string | null;
+  stopUrl: string;
+  locale: Locale;
+}): EmailMessage {
+  const { locale, productName: product } = input;
+  const zh = locale === "zh";
+  const words = zh
+    ? {
+        subject: `推广 ${product}，还差什么？`,
+        pre: "回复一个数字就行。",
+        intro: `${input.name}，你好！你的推广链接还没有带来访客。是哪一种情况？回复一个数字就行：`,
+        reasons: [
+          `我自己还没用过 ${product}。`,
+          "我需要一些东西：截图、Logo，或者一个问题的答案。",
+          "跟我现在做的内容不太合适。",
+        ],
+        reader: `你的回复会直接发给 ${product}。`,
+        ready: "准备好了？这是你的链接：",
+        why: `你加入了 ${input.programName}，而链接还没有带来访客，所以收到这封邮件。这是最后一封。`,
+      }
+    : {
+        subject: `What’s missing before you share ${product}?`,
+        pre: "Just reply with a number.",
+        intro: `Hi ${input.name}, your link isn’t bringing visitors yet. Which one is it? Just reply with the number:`,
+        reasons: [
+          `I haven’t tried ${product} myself yet.`,
+          "I need something first: screenshots, a logo, or an answer to a question.",
+          "It doesn’t fit what I publish right now.",
+        ],
+        reader: `Your reply goes straight to ${product}.`,
+        ready: "Ready to go? Here is your link again:",
+        why: `You get this because you joined ${input.programName} and your link has few or no visits yet. This is the last one.`,
+      };
+  return {
+    ...message(
+      locale,
+      input.to,
+      words.subject,
+      [
+        preheader(words.pre),
+        title(words.subject),
+        paragraph(words.intro),
+        steps(words.reasons),
+        paragraph(words.reader),
+        input.link ? copyText(words.ready, input.link) : "",
+        finePrint(words.why),
+      ],
+      [
+        words.intro,
+        "",
+        ...words.reasons.map((reason, i) => `${i + 1}. ${reason}`),
+        "",
+        words.reader,
+        ...(input.link ? ["", words.ready, input.link] : []),
+        "",
+        words.why,
+      ],
+    ),
+    unsubscribeUrl: input.stopUrl,
+  };
 }
 
 /** To someone whose application to a program was not approved. */

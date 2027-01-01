@@ -41,6 +41,7 @@ import { Route as AdminWaffoRouteImport } from './routes/admin/waffo'
 import { Route as AdminWebhooksRouteImport } from './routes/admin/webhooks'
 import { Route as AdminOnboardingRouteImport } from './routes/admin_.onboarding'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as EmailsStopRouteImport } from './routes/emails/stop'
 import { Route as JoinSlugRouteImport } from './routes/join/$slug'
 import { Route as PortalIndexRouteImport } from './routes/portal/index'
 import { Route as PortalAccountRouteImport } from './routes/portal/account'
@@ -254,6 +255,11 @@ const AdminOnboardingRoute = AdminOnboardingRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EmailsStopRoute = EmailsStopRouteImport.update({
+  id: '/emails/stop',
+  path: '/emails/stop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JoinSlugRoute = JoinSlugRouteImport.update({
@@ -576,6 +582,7 @@ export interface FileRoutesByFullPath {
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/admin/onboarding': typeof AdminOnboardingRoute
   '/api/health': typeof ApiHealthRoute
+  '/emails/stop': typeof EmailsStopRoute
   '/join/$slug': typeof JoinSlugRoute
   '/portal/account': typeof PortalAccountRoute
   '/portal/analytics': typeof PortalAnalyticsRoute
@@ -662,6 +669,7 @@ export interface FileRoutesByTo {
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/admin/onboarding': typeof AdminOnboardingRoute
   '/api/health': typeof ApiHealthRoute
+  '/emails/stop': typeof EmailsStopRoute
   '/join/$slug': typeof JoinSlugRoute
   '/portal/account': typeof PortalAccountRoute
   '/portal/analytics': typeof PortalAnalyticsRoute
@@ -751,6 +759,7 @@ export interface FileRoutesById {
   '/admin/webhooks': typeof AdminWebhooksRoute
   '/admin_/onboarding': typeof AdminOnboardingRoute
   '/api/health': typeof ApiHealthRoute
+  '/emails/stop': typeof EmailsStopRoute
   '/join/$slug': typeof JoinSlugRoute
   '/portal/account': typeof PortalAccountRoute
   '/portal/analytics': typeof PortalAnalyticsRoute
@@ -841,6 +850,7 @@ export interface FileRouteTypes {
     | '/admin/webhooks'
     | '/admin/onboarding'
     | '/api/health'
+    | '/emails/stop'
     | '/join/$slug'
     | '/portal/account'
     | '/portal/analytics'
@@ -927,6 +937,7 @@ export interface FileRouteTypes {
     | '/admin/webhooks'
     | '/admin/onboarding'
     | '/api/health'
+    | '/emails/stop'
     | '/join/$slug'
     | '/portal/account'
     | '/portal/analytics'
@@ -1015,6 +1026,7 @@ export interface FileRouteTypes {
     | '/admin/webhooks'
     | '/admin_/onboarding'
     | '/api/health'
+    | '/emails/stop'
     | '/join/$slug'
     | '/portal/account'
     | '/portal/analytics'
@@ -1082,6 +1094,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   AdminOnboardingRoute: typeof AdminOnboardingRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  EmailsStopRoute: typeof EmailsStopRoute
   JoinSlugRoute: typeof JoinSlugRoute
   PortalOnboardingRoute: typeof PortalOnboardingRoute
   ApiAdminLogoRoute: typeof ApiAdminLogoRoute
@@ -1350,6 +1363,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/emails/stop': {
+      id: '/emails/stop'
+      path: '/emails/stop'
+      fullPath: '/emails/stop'
+      preLoaderRoute: typeof EmailsStopRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/join/$slug': {
@@ -1833,6 +1853,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   AdminOnboardingRoute: AdminOnboardingRoute,
   ApiHealthRoute: ApiHealthRoute,
+  EmailsStopRoute: EmailsStopRoute,
   JoinSlugRoute: JoinSlugRoute,
   PortalOnboardingRoute: PortalOnboardingRoute,
   ApiAdminLogoRoute: ApiAdminLogoRoute,

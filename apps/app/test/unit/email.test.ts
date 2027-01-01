@@ -29,6 +29,7 @@ const approvalText = (codes: {
     to: "pat@example.com",
     name: "Pat",
     programName: "Acme Pro",
+    productName: "Acme",
     url: "https://rewards.acme.example.com/portal/links",
     ...codes,
   }).text;
@@ -252,6 +253,7 @@ describe("branded emails", () => {
       to: "pat@example.com",
       name: "Pat",
       programName: "Acme Pro",
+      productName: "Acme",
       url: "https://rewards.acme.example.com/portal?program=prg_1",
       referralLink: "https://acme.example.com/?via=visualstudio",
       shortLink: "https://go.acme.example.com/r/visualstudio",
@@ -306,6 +308,7 @@ describe("branded emails", () => {
       to: "pat@example.com",
       name: "小鹿",
       programName: "Lumen 创作者计划",
+      productName: "Lumen",
       url: "https://rewards.acme.example.com/portal/links",
       referralLink: "https://lumen.example/?via=xiaolu",
       referralCode: "xiaolu",
@@ -315,6 +318,7 @@ describe("branded emails", () => {
     expect(welcome.subject).toBe("欢迎加入 Lumen 创作者计划");
     expect(welcome.text).toContain("佣金：20% · 12 个月");
     expect(welcome.text).toContain("你的推荐码：xiaolu");
+    expect(welcome.text).toContain("提到过 Lumen，把那里的链接换成你的");
     const shell = brandEmail(welcome, { name: "Lumen", logoUrl: null, websiteUrl: null });
     expect(shell.html).toContain('<html lang="zh-CN"');
     expect(shell.html).toContain("提供支持");

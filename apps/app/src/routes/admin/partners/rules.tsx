@@ -23,6 +23,7 @@ function ApplicationRulesPage() {
   const { run, pending } = useAction();
   const [approval, setApproval] = useState(data.approval);
   const [partnerTerms, setPartnerTerms] = useState(data.partnerTerms ?? "");
+  const [startEmails, setStartEmails] = useState(data.startEmails);
   const isOwner = data.viewerRole === "owner";
   return (
     <>
@@ -42,6 +43,7 @@ function ApplicationRulesPage() {
                   data: {
                     ...approvalSettings(approval),
                     partnerTerms: partnerTerms.trim() || null,
+                    startEmails,
                   },
                 }),
               tc("saved"),
@@ -79,6 +81,24 @@ function ApplicationRulesPage() {
               onChange={(event) => setPartnerTerms(event.target.value)}
             />
           </Field>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={startEmails}
+              disabled={!isOwner}
+              onChange={(event) => setStartEmails(event.target.checked)}
+            />
+            <span>
+              {t("startEmails")}
+              <span className="block text-xs text-muted-foreground">{t("startEmailsHint")}</span>
+              {startEmails && !data.hasContactEmail ? (
+                <span className="mt-1 block text-xs text-warning-foreground">
+                  {t("startEmailsNoContact")}
+                </span>
+              ) : null}
+            </span>
+          </label>
           <div className="flex justify-end">
             <Button type="submit" loading={pending} disabled={!isOwner}>
               {tc("save")}

@@ -243,3 +243,27 @@ SMTP, Resend or Cloudflare Email Service is configured):
 | Owner and admins | someone applies on a join page or through the Admin API; the scheduled payout batch is ready |
 | Partner | approved, not approved, or invited to a program; first commission from a new customer; commissions passed the hold period; a payout method is needed |
 | Partner | a payout is paid or failed; the program ended |
+| Partner | 3 and 10 days after the welcome email, while their link brings no visitors (see below) |
+
+### Partners who have not started
+
+Most partners who never earn anything never place their link. So a new partner whose link has
+fewer than 3 visits (their own tries look the same as anyone's) gets at most two more emails:
+
+1. **After 3 days, how to start.** Put the link where they already mention your product, what one
+   customer earns them, where the link goes on the channels they told you about, and text to use.
+   All of it is read from your settings: the product name and tagline (**Product page**), web
+   prices, commission and discount, payout day and minimum, and your **Materials**. A text material
+   with `{link}` or `{code}` (up to 600 characters) is used before the tagline. What you have not
+   filled in is left out.
+2. **After 10 days, what is missing.** They answer with a number, and the reply goes to your contact
+   email. Without a contact email this one is not sent.
+
+They stop with the third visit, or a first entered code or customer, and when the partner leaves, is suspended,
+or clicks "Stop them". Bot clicks do not count as visits. Nothing is sent while the instance cannot
+know about visits: the install check or the short-link domain has to be verified, or a visit
+recorded. Partners who never got a welcome email, such as those imported without one, get none of
+these either.
+
+The switch is under **Partners → Application rules**. They go out with the `PROGRAM_SWEEP_CRON` job,
+every 6 hours.
