@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "~/server/context";
 import type { Database } from "~/server/db/index";
-import { auditEvents, referralCodes, settings, users } from "~/server/db/schema/index";
+import { auditEvents, programs, referralCodes, settings, users } from "~/server/db/schema/index";
 import type { DomainsBinding } from "~/server/runtime";
 import { partnerAccountSummary } from "~/server/services/instance-info";
 import { sendNotification } from "~/server/services/notifications";
@@ -96,6 +96,24 @@ describe("the short-link domain saved in the console", () => {
     // Another domain starts over.
     await save("links.acme.example.com");
     expect(await shortUrl()).toBeNull();
+  });
+
+  it("says which phones the short links take to the app", async () => {
+    const phones = async () =>
+      (await partnerAccountSummary(db, {}, partnerId))?.memberships[0]?.shortLinkApps;
+    await save(DOMAIN);
+    await db.update(settings).set({ appStoreId: "1234567890" });
+    await db.update(programs).set({ appLinks: true });
+    // Not checked yet: partners have no such link.
+    expect(await phones()).toEqual([]);
+    await verify(await token());
+    expect(await phones()).toEqual(["ios"]);
+    await db.update(settings).set({ androidPackageName: "com.acme.app" });
+    expect(await phones()).toEqual(["ios", "android"]);
+    // The program keeps phones on the website.
+    await db.update(programs).set({ appLinks: false });
+    expect(await phones()).toEqual([]);
+    await db.update(settings).set({ appStoreId: null, androidPackageName: null });
   });
 
   it("serves short links on it, and nothing on other hosts", async () => {

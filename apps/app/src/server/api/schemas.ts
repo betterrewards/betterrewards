@@ -183,6 +183,8 @@ export const partnerSummarySchema = z
         referral_code: z.string().nullable(),
         referral_url: z.string().nullable(),
         short_url: z.string().nullable(),
+        /** The phones `short_url` takes to the product's app or its store instead of the website. */
+        short_link_apps: z.array(z.enum(["ios", "android"])),
         promotion_code: z.string().nullable(),
         balances: z.array(
           z.object({

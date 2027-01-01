@@ -19,6 +19,20 @@ import {
   partnerApprovedEmail,
 } from "~/server/email/templates";
 
+/** The approval email with these codes, as plain text. */
+const approvalText = (codes: {
+  promotionCode?: string;
+  referralCode?: string;
+  discountPercent?: number;
+}) =>
+  partnerApprovedEmail({
+    to: "pat@example.com",
+    name: "Pat",
+    programName: "Acme Pro",
+    url: "https://rewards.acme.example.com/portal/links",
+    ...codes,
+  }).text;
+
 describe("smtpTransportOptions", () => {
   it("omits auth when no credentials are configured", () => {
     const options = smtpTransportOptions({
@@ -241,18 +255,40 @@ describe("branded emails", () => {
       url: "https://rewards.acme.example.com/portal?program=prg_1",
       referralLink: "https://acme.example.com/?via=visualstudio",
       shortLink: "https://go.acme.example.com/r/visualstudio",
-      promotionCode: "VISUAL20",
     });
     expect(mail.html).toContain('colspan="2"');
     expect(mail.html).toContain("overflow-wrap:anywhere");
     expect(mail.html).not.toContain("word-break:break-all");
+    // One link: the short one when there is one.
+    expect(mail.text).toContain("Your link: https://go.acme.example.com/r/visualstudio");
     expect(mail.html).toContain("https://go.acme.example.com/r/visualstudio");
-    // The short link comes first: it opens the app on phones.
-    expect(mail.text).toContain(
-      "Your link (use this one): https://go.acme.example.com/r/visualstudio",
-    );
-    expect(mail.text).toContain("Website link: https://acme.example.com/?via=visualstudio");
-    expect(mail.text).toContain("Code for your audience: VISUAL20");
+    expect(mail.text).not.toContain("?via=");
+  });
+
+  it("says in the approval email where the code works", () => {
+    // Website and app, one code.
+    const both = approvalText({ promotionCode: "PAT", referralCode: "pat", discountPercent: 20 });
+    expect(both).toContain("Your referral code: PAT\nPeople enter it at checkout on the website");
+    expect(both).toContain("for 20% off, or in the app");
+    expect(both.match(/referral code/g)).toHaveLength(1);
+    // Website only.
+    const web = approvalText({ promotionCode: "PAT", discountPercent: 20 });
+    expect(web).toContain("People enter it at checkout for 20% off");
+    expect(web).not.toContain("the app");
+    // No discount: only the app has somewhere to enter it.
+    const app = approvalText({ referralCode: "pat" });
+    expect(app).toContain("People enter it in the app");
+    expect(app).not.toContain("checkout");
+    // The owner mapped a code of their own.
+    const mapped = approvalText({
+      promotionCode: "SPRING",
+      referralCode: "pat",
+      discountPercent: 20,
+    });
+    expect(mapped).toContain("Your discount code: SPRING\nPeople enter it at checkout for 20% off");
+    expect(mapped).toContain("Your referral code: pat\nPeople enter it in the app");
+    // Nowhere to enter a code: none is shown.
+    expect(approvalText({})).not.toContain("code");
   });
 
   it("writes every email in the recipient's language", () => {

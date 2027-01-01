@@ -47,7 +47,33 @@ function message(
 
 /** Plain-text version of label/value rows. */
 const textRows = (items: Row[], locale: Locale) =>
-  items.map((r) => `${r.label}${locale === "zh" ? "：" : ": "}${r.value}`);
+  items.flatMap((r) => [
+    `${r.label}${locale === "zh" ? "：" : ": "}${r.value}`,
+    ...(r.hint ? [r.hint] : []),
+  ]);
+
+/** Where people enter a partner's code, and what it does there. */
+function codeHint(
+  input: { atCheckout: boolean; discountPercent: number | null; inApp: boolean },
+  zh: boolean,
+): string {
+  const off = input.discountPercent;
+  if (!input.atCheckout) {
+    return zh
+      ? "粉丝在 App 里输入，成交就算你的，不需要点链接。"
+      : "People enter it in the app and the sale counts for you, no link needed.";
+  }
+  if (zh) {
+    const discount = off ? `可享 ${off}% 折扣` : "可享折扣";
+    return input.inApp
+      ? `粉丝在网站结账时输入${discount}，在 App 里也能输入，成交都算你的，不需要点链接。`
+      : `粉丝结账时输入${discount}，成交就算你的，不需要点链接。`;
+  }
+  const discount = off ? `${off}% off` : "a discount";
+  return input.inApp
+    ? `People enter it at checkout on the website for ${discount}, or in the app. Either way the sale counts for you, no link needed.`
+    : `People enter it at checkout for ${discount} and the sale counts for you, no link needed.`;
+}
 
 /** Sign-in email for better-auth's magic link plugin. Keep the expiry in sync with the plugin. */
 export function magicLinkEmail(input: {
@@ -168,7 +194,10 @@ export function partnerApprovedEmail(input: {
   url: string;
   referralLink?: string | null;
   shortLink?: string | null;
+  /** The code people enter at checkout for the discount. */
   promotionCode?: string | null;
+  /** The program's discount, for `promotionCode`. */
+  discountPercent?: number | null;
   /** The partner's own code, to type into the app; null when nothing is sold in an app. */
   referralCode?: string | null;
   /** The program's terms in a few words, e.g. "20% · 12 months". */
@@ -177,51 +206,47 @@ export function partnerApprovedEmail(input: {
 }): EmailMessage {
   const locale = input.locale ?? "en";
   const zh = locale === "zh";
+  const link = input.shortLink ?? input.referralLink;
+  // Normally one code does both. An owner can also give a partner a code they already had at the
+  // payment provider: then each is listed with its own use.
+  const { promotionCode = null, referralCode = null } = input;
+  const oneCode =
+    promotionCode !== null && promotionCode.toLowerCase() === referralCode?.toLowerCase();
+  const code = (
+    value: string,
+    use: { atCheckout: boolean; inApp: boolean },
+    label: string,
+  ): Row => ({
+    label,
+    value,
+    kind: "code",
+    hint: codeHint({ ...use, discountPercent: input.discountPercent ?? null }, zh),
+  });
+  const ownCode = zh ? "你的推荐码" : "Your referral code";
   const details: Row[] = [
     ...(input.terms ? [{ label: zh ? "佣金" : "Commission", value: input.terms }] : []),
-    ...(input.shortLink
+    ...(link
       ? [
           {
-            label: zh ? "推广链接（推荐用这个）" : "Your link (use this one)",
-            value: input.shortLink,
+            label: zh ? "你的推广链接" : "Your link",
+            value: link,
             kind: "link" as const,
-            href: input.shortLink,
+            href: link,
           },
         ]
       : []),
-    ...(input.referralLink
+    ...(promotionCode
       ? [
-          {
-            label: input.shortLink
-              ? zh
-                ? "网页链接"
-                : "Website link"
-              : zh
-                ? "你的推广链接"
-                : "Your referral link",
-            value: input.referralLink,
-            kind: "link" as const,
-            href: input.referralLink,
-          },
+          code(
+            promotionCode,
+            { atCheckout: true, inApp: oneCode },
+            oneCode || !referralCode ? ownCode : zh ? "你的折扣码" : "Your discount code",
+          ),
         ]
       : []),
-    ...(input.promotionCode
-      ? [
-          {
-            label: zh ? "粉丝专属优惠码" : "Code for your audience",
-            value: input.promotionCode,
-            kind: "code" as const,
-          },
-        ]
-      : input.referralCode
-        ? [
-            {
-              label: zh ? "你的推荐码" : "Your referral code",
-              value: input.referralCode,
-              kind: "code" as const,
-            },
-          ]
-        : []),
+    ...(referralCode && !oneCode
+      ? [code(referralCode, { atCheckout: false, inApp: true }, ownCode)]
+      : []),
   ];
   if (zh) {
     return message(

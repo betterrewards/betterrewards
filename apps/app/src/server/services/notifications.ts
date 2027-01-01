@@ -221,6 +221,7 @@ async function membership(db: Database, partnerId: string) {
         status: programs.status,
         endsAt: programs.endsAt,
         destinationUrl: programs.destinationUrl,
+        discountBps: programs.discountBps,
         rateType: programs.rateType,
         rateBps: programs.rateBps,
         rateAmount: programs.rateAmount,
@@ -247,11 +248,11 @@ const money = (amount: number, currency: string, locale: Locale = "en") => {
   }
 };
 
-/** The partner's link, short link (if configured) and discount code, so the welcome email is enough to start. */
+/** The partner's links and codes, so the welcome email is enough to start. */
 async function startingKit(
   db: Database,
   partnerId: string,
-  destinationUrl: string,
+  program: { destinationUrl: string; discountBps: number | null },
   trackingDomain?: string,
   sellsInApp?: () => Promise<boolean>,
 ) {
@@ -262,7 +263,7 @@ async function startingKit(
       .where(and(eq(referralCodes.partnerId, partnerId), sql`${referralCodes.disabledAt} is null`))
       .limit(1),
     db
-      .select({ code: promotionCodes.code })
+      .select({ code: promotionCodes.code, origin: promotionCodes.origin })
       .from(promotionCodes)
       .where(and(eq(promotionCodes.partnerId, partnerId), eq(promotionCodes.active, true)))
       .limit(1),
@@ -279,7 +280,7 @@ async function startingKit(
   let referralLink: string | null = null;
   let shortLink: string | null = null;
   if (code) {
-    referralLink = partnerViaLink(destinationUrl, code.code);
+    referralLink = partnerViaLink(program.destinationUrl, code.code);
     shortLink = partnerShortLink(
       {
         template: config?.shortLinkTemplate ?? null,
@@ -292,6 +293,9 @@ async function startingKit(
     referralLink,
     shortLink,
     promotionCode: promo?.code ?? null,
+    // A code the owner made themselves takes off whatever they set on it.
+    discountPercent:
+      promo?.origin === "created" && program.discountBps ? program.discountBps / 100 : null,
     // Sold on the web only, the code can be typed nowhere: the link carries it.
     referralCode: codeInApp ? (code?.code ?? null) : null,
   };
@@ -360,7 +364,7 @@ export async function sendNotification(deps: NotifyDeps, raw: unknown): Promise<
           ...(await startingKit(
             deps.db,
             row.partner.id,
-            row.program.destinationUrl,
+            row.program,
             deps.trackingDomain,
             deps.sellsInApp,
           )),

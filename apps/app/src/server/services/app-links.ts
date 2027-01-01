@@ -30,6 +30,24 @@ export async function getAppLinkSettings(db: Pick<Database, "select">): Promise<
   return appLinkSettingsOf(row);
 }
 
+export type AppPlatform = "ios" | "android";
+
+/**
+ * The phones a partner's short link takes to the app, or to its store page, instead of the
+ * website: the program sends phones to the app, and the link is on the domain that can.
+ */
+export function shortLinkApps(input: {
+  appLinks: boolean;
+  trackingDomain: string | null;
+  app: Pick<typeof settings.$inferSelect, "appStoreId" | "androidPackageName"> | null | undefined;
+}): AppPlatform[] {
+  if (!input.appLinks || !input.trackingDomain) return [];
+  return [
+    ...(input.app?.appStoreId ? (["ios"] as const) : []),
+    ...(input.app?.androidPackageName ? (["android"] as const) : []),
+  ];
+}
+
 /** The app link settings in a settings row (say, the one a page load already read). */
 export function appLinkSettingsOf(
   row:

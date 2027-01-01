@@ -196,6 +196,31 @@ export function buildPartnerLink(
 }
 
 /**
+ * The link a partner shares. Their short link while it can do what they ask: it always leads to
+ * the program's landing page, and only one on the short-link domain (`go.acme.com/<code>`)
+ * records a channel itself. A custom one (`acme.com/r/<code>`) is a redirect rule on the owner's
+ * site, which may drop it. Otherwise their `?via=` link; `short` says which one it is.
+ */
+export function partnerShareLink(
+  links: { via: string; short: string | null },
+  page: string,
+  channel: string,
+): { url: string; short: boolean } | { error: "page" | "channel" } {
+  const full = buildPartnerLink(links.via, page, channel);
+  if ("error" in full) return full;
+  if (links.short && !page.trim()) {
+    const url = new URL(links.short);
+    const tag = channel.trim().toLowerCase();
+    if (!tag) return { url: links.short, short: true };
+    if (url.pathname.split("/").filter(Boolean).length === 1) {
+      url.searchParams.set("br_ch", tag);
+      return { url: url.toString(), short: true };
+    }
+  }
+  return { ...full, short: false };
+}
+
+/**
  * A stored material link (a page on the owner's site, saved without `via`) as one
  * partner gets it: the same page with their `?via=` added, keeping any query and #hash.
  * Null when the stored value is not a usable absolute URL.

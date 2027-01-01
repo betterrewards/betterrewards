@@ -125,7 +125,13 @@ function PortalLinks() {
   const brand = useBrand();
 
   if (!data) return <NoMembership />;
-  const activePromos = data.overview?.promotionCodes.filter((promo) => promo.active) ?? [];
+  // Normally the discount code is the referral code itself, which the first card shows. An owner
+  // can also give a partner a code they already had at the payment provider.
+  const shownCode = data.overview?.codes[0]?.toLowerCase();
+  const activePromos =
+    data.overview?.promotionCodes.filter(
+      (promo) => promo.active && promo.code.toLowerCase() !== shownCode,
+    ) ?? [];
   // The partner's own link, the share kit's choice: short link first, else the via link.
   const partnerLink = data.links ? (data.links.short ?? data.links.via) : null;
   // A closed program's links and codes no longer work: nothing with them in it is offered.
@@ -151,29 +157,25 @@ function PortalLinks() {
                 link={data.links.short ?? data.links.via}
                 code={data.overview.codes[0] ?? null}
                 discountPercent={data.program.discountBps ? data.program.discountBps / 100 : null}
-                codeInApp={data.codeInApp}
+                platforms={data.platforms}
               />
             </div>
           ) : null}
-          {/* One link card: the referral link (adjustable), then the short link and codes. */}
+          {/* One link card: the link to share (adjustable), then the codes. */}
           {data.links ? (
-            <LinkBuilder baseLink={data.links.via}>
-              {data.links.short || activePromos.length > 0 ? (
-                <>
-                  {data.links.short ? (
-                    <div>
-                      <div className="mb-1 text-xs text-muted-foreground">{t("shortLink")}</div>
-                      <CopyField value={data.links.short} label={t("copyShortLink")} />
-                    </div>
-                  ) : null}
-                  {activePromos.map((promo) => (
+            <LinkBuilder
+              via={data.links.via}
+              short={data.links.short}
+              shortLinkApps={data.links.shortApps}
+            >
+              {activePromos.length > 0
+                ? activePromos.map((promo) => (
                     <div key={promo.code}>
                       <div className="mb-1 text-xs text-muted-foreground">{t("promotionCode")}</div>
                       <CopyField value={promo.code} label={t("copyPromoCode")} />
                     </div>
-                  ))}
-                </>
-              ) : null}
+                  ))
+                : null}
             </LinkBuilder>
           ) : (
             <Card>

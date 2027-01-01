@@ -1,11 +1,11 @@
-import type { BillingProvider } from "../../lib/provider-ids";
+import type { BillingPlatform, BillingProvider } from "../../lib/provider-ids";
 import { appStoreFor, BILLING_PROVIDERS, perBillingProvider } from "../../lib/billing-providers";
 import type { Database } from "../db/index";
 import type { QueueName } from "../queue";
 import type { ProviderAdminDeps } from "../provider-admin";
 import type { BillingConnection, BillingConnector, WithPlatforms } from "./connector";
 import type { BillingConnectorEnv } from "./env";
-import { readBillingPlatformsMap } from "./platforms";
+import { normalizeBillingPlatforms, readBillingPlatformsMap } from "./platforms";
 import type { PromotionCodeIssuer } from "./promotion-codes";
 import {
   perStoreProvider,
@@ -106,18 +106,26 @@ export async function readBillingConnections(
   });
 }
 
+/** Where customers buy, from the connected providers: the platforms a partner can earn on. */
+export async function sellingPlatforms(
+  db: Database,
+  env: BillingConnectorEnv | null,
+): Promise<BillingPlatform[]> {
+  const [platforms, connections] = await Promise.all([
+    readBillingPlatformsMap(db),
+    readBillingConnections(db, env),
+  ]);
+  return normalizeBillingPlatforms(
+    billingConnectors().flatMap(({ id }) => (connections[id].connected ? platforms[id] : [])),
+  );
+}
+
 /**
  * Whether customers buy in a mobile app, the one place a partner's own code can be typed in.
  * On the web that code is only the last part of the link.
  */
 export async function sellsInApp(db: Database, env: BillingConnectorEnv | null): Promise<boolean> {
-  const [platforms, connections] = await Promise.all([
-    readBillingPlatformsMap(db),
-    readBillingConnections(db, env),
-  ]);
-  return billingConnectors().some(
-    ({ id }) => connections[id].connected && platforms[id].some((platform) => platform !== "web"),
-  );
+  return (await sellingPlatforms(db, env)).some((platform) => platform !== "web");
 }
 
 /**

@@ -1383,7 +1383,6 @@ export const en = {
     filterPayable: "Approved",
     filterPaid: "Paid",
     filterVoid: "Void",
-    copyShortLink: "Copy short link",
     copyPromoCode: "Copy discount code",
     columnDate: "Date",
     columnProgram: "Program",
@@ -1423,7 +1422,6 @@ export const en = {
     taxId: "Tax ID (optional)",
     taxIdHint: "If the product owner needs it for tax reporting.",
     yourLink: "Your referral link",
-    shortLink: "Short link",
     promotionCode: "Discount code for your audience",
     clicks: "Clicks (30 days)",
     customers: "Customers referred · 30 days",
@@ -2331,12 +2329,12 @@ export const en = {
   links: {
     builder: "Your link",
     copyBuiltLink: "Copy this link",
-    builderHint:
-      "Copy it as it is, or point it at another page and tag where you post it to compare channels.",
+    builderHint: "Copy it and post it anywhere. Sales that come through it are yours.",
+    customize: "Customize the link: choose a page, tag a channel",
     page: "Page",
     pageHint: "A path like /pricing, or a full URL on the same site.",
     pageError: "Use a page on the product's own site.",
-    channel: "Channel tag (optional)",
+    channel: "Channel tag",
     channelHint: "Letters, digits, - and _. It shows up in your analytics.",
     channelError: "Use letters, digits, - and _.",
     yourLink: "Link to share",
@@ -2350,10 +2348,22 @@ export const en = {
     yourCode: "Your referral code",
     yourCodeHint:
       "Say it in videos and posts: buyers enter it at checkout for the discount, and the sale counts for you, no link needed.",
+    yourCodeHintBoth:
+      "Say it in videos and posts: buyers enter it at checkout for the discount, or in the app. Either way the sale counts for you, no link needed.",
     yourCodeHintApp:
+      "Say it in videos and posts: buyers type it in the app and it counts for you, no link needed.",
+    yourCodeHintAppWeb:
       "Say it in videos and posts: buyers type it in the app and it counts for you, no link needed. On the website, a sale counts when they came through your link.",
     yourCodeHintLink:
       "It is the last part of your link. Always share the link: a sale counts when the buyer came through it, and there is nowhere to enter the code by itself.",
+    countsOn: "You earn when people you refer pay on",
+    platformNames: { web: "Website", ios: "iOS app", android: "Android app" },
+    appTip:
+      "Promoting the app? Give the link and the code together: someone who installs from the store on their own counts for you once they enter your code in the app.",
+    fullLinkHint:
+      "Your short link cannot carry these settings, so this is your full link. It counts for you just the same.",
+    shortLinkApps:
+      "On {phones, select, both {iPhone and Android} ios {iPhone} other {Android}}, this link leads to the app: it opens if installed, otherwise visitors are shown how to get it.",
     copyCode: "Copy code",
     caption: "Caption",
     copyCaption: "Copy caption",
@@ -4219,7 +4229,6 @@ export const zh: DeepStrings<Messages> = {
     filterPayable: "已确认",
     filterPaid: "已付",
     filterVoid: "已作废",
-    copyShortLink: "复制短链接",
     copyPromoCode: "复制优惠码",
     columnDate: "日期",
     columnProgram: "计划",
@@ -4257,7 +4266,6 @@ export const zh: DeepStrings<Messages> = {
     taxId: "税号（选填）",
     taxIdHint: "如果产品方报税需要。",
     yourLink: "你的推广链接",
-    shortLink: "短链接",
     promotionCode: "给你的受众的折扣码",
     clicks: "点击（30 天）",
     customers: "带来的客户 · 30 天",
@@ -5116,11 +5124,12 @@ export const zh: DeepStrings<Messages> = {
   links: {
     builder: "你的推广链接",
     copyBuiltLink: "复制这个链接",
-    builderHint: "直接复制，或者指向产品的其他页面并标记发布渠道，方便比较效果。",
+    builderHint: "复制后发到哪里都行，通过它成交的都算你的。",
+    customize: "自定义链接：指定页面、标记渠道",
     page: "页面",
     pageHint: "路径如 /pricing，或同一网站的完整网址。",
     pageError: "请使用产品官网上的页面。",
-    channel: "渠道标记（选填）",
+    channel: "渠道标记",
     channelHint: "字母、数字、- 和 _，会显示在你的数据分析里。",
     channelError: "请使用字母、数字、- 和 _。",
     yourLink: "要分享的链接",
@@ -5134,10 +5143,20 @@ export const zh: DeepStrings<Messages> = {
     yourCode: "你的推荐码",
     yourCodeHint:
       "在视频和笔记里口播它：粉丝结账时输入即可享受折扣，这笔成交就算你的，不需要点链接。",
-    yourCodeHintApp:
+    yourCodeHintBoth:
+      "在视频和笔记里口播它：粉丝结账时输入可以享受折扣，在 App 里也能输入，成交都算你的，不需要点链接。",
+    yourCodeHintApp: "在视频和笔记里口播它：粉丝在 App 里输入就算你的，不需要点链接。",
+    yourCodeHintAppWeb:
       "在视频和笔记里口播它：粉丝在 App 里输入就算你的，不需要点链接。在网站上购买时，要通过你的链接进入才算。",
     yourCodeHintLink:
       "它是你推广链接的结尾部分。请始终分享链接：买家通过链接进入，成交才算你的；没有单独输入推荐码的地方。",
+    countsOn: "你推荐的人在这些地方付款，都算你的",
+    platformNames: { web: "网站", ios: "iOS App", android: "Android App" },
+    appTip:
+      "推广 App 时，请把链接和推荐码一起给出去：粉丝自己去应用商店下载的，在 App 里输入你的推荐码才算你的。",
+    fullLinkHint: "短链接带不上这些设置，所以这里换成了完整链接，一样算你的。",
+    shortLinkApps:
+      "{phones, select, both {iPhone 和 Android 手机} ios {iPhone} other {Android 手机}}点开这个链接会进入 App：已安装就直接打开，没安装会引导去下载。",
     copyCode: "复制推荐码",
     caption: "文案",
     copyCaption: "复制文案",

@@ -4,11 +4,8 @@ import { useTranslations } from "use-intl";
 import { Card, CopyField, Field, useHydrated } from "~/components/kit";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { buildPartnerLink } from "~/lib/links";
+import { partnerShareLink } from "~/lib/links";
 import { qrModules, qrPath } from "~/lib/qr";
-
-// The link stamping itself lives in lib/links, shared with program-material links.
-export { buildPartnerLink } from "~/lib/links";
 
 function downloadCanvas(canvas: HTMLCanvasElement, name: string) {
   canvas.toBlob((blob) => {
@@ -153,13 +150,15 @@ export function ShareKit(props: {
   code: string | null;
   /** The audience discount in percent, when the program can actually give one. */
   discountPercent: number | null;
-  /** Buyers can type the code in the product's iOS or Android app. */
-  codeInApp: boolean;
+  /** Where buyers can pay: in an app they can type the code. */
+  platforms: readonly ("web" | "ios" | "android")[];
 }) {
   const t = useTranslations("links");
+  const inApp = props.platforms.some((platform) => platform !== "web");
+  const onWeb = props.platforms.includes("web");
   // On the web only a discount code can be entered (at checkout). A code nobody can enter is not
   // put into captions and posters: those sales would be credited to no one.
-  const spokenCode = props.discountPercent || props.codeInApp ? props.code : null;
+  const spokenCode = props.discountPercent || inApp ? props.code : null;
   const [tone, setTone] = useState<"neutral" | "trying" | "using">("neutral");
   const headline =
     props.discountPercent && spokenCode
@@ -209,13 +208,33 @@ export function ShareKit(props: {
             </div>
             <p className="mt-1 mb-0 text-xs text-muted-foreground">
               {t(
-                props.discountPercent
-                  ? "yourCodeHint"
-                  : props.codeInApp
+                inApp && onWeb
+                  ? props.discountPercent
+                    ? "yourCodeHintBoth"
+                    : "yourCodeHintAppWeb"
+                  : inApp
                     ? "yourCodeHintApp"
-                    : "yourCodeHintLink",
+                    : props.discountPercent
+                      ? "yourCodeHint"
+                      : "yourCodeHintLink",
               )}
             </p>
+          </div>
+        ) : null}
+        {inApp ? (
+          <div>
+            <div className="mb-1 text-xs text-muted-foreground">{t("countsOn")}</div>
+            <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+              {props.platforms.map((platform) => (
+                <li
+                  key={platform}
+                  className="rounded-sm border bg-secondary px-2 py-0.5 text-xs font-medium"
+                >
+                  {t(`platformNames.${platform}`)}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 mb-0 text-xs text-muted-foreground">{t("appTip")}</p>
           </div>
         ) : null}
         <div>
@@ -332,73 +351,101 @@ function QrCode({
 }
 
 /**
- * The partner's one link card: the referral link ready to copy, pointed at another page or
- * tagged with a channel if they want, and anything passed as children (short link, codes).
+ * The partner's one link card: the link to share (their short link when there is one), and
+ * anything passed as children (codes). Most partners copy it as it is, so pointing it at another
+ * page or tagging it with a channel is folded away.
  */
-export function LinkBuilder({ baseLink, children }: { baseLink: string; children?: ReactNode }) {
+export function LinkBuilder(props: {
+  via: string;
+  short?: string | null;
+  /** The phones the short link takes to the app. */
+  shortLinkApps?: readonly ("ios" | "android")[];
+  children?: ReactNode;
+}) {
+  const { children, short = null, shortLinkApps: apps = [] } = props;
   const t = useTranslations("links");
   const [page, setPage] = useState("");
   const [channel, setChannel] = useState("");
-  const result = buildPartnerLink(baseLink, page, channel);
+  const links = { via: props.via, short };
+  const custom = partnerShareLink(links, page, channel);
+  const error = "error" in custom ? custom.error : null;
+  // While a setting cannot be used, the card keeps the plain link: it works as it is.
+  const result = "error" in custom ? { url: short ?? props.via, short: short !== null } : custom;
   return (
     <Card title={t("builder")} className="mt-4">
       <p className="mb-4 text-sm text-muted-foreground">{t("builderHint")}</p>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label={t("page")} hint={t("pageHint")} htmlFor="link-page">
-          <Input
-            id="link-page"
-            placeholder="/pricing"
-            value={page}
-            onChange={(event) => setPage(event.target.value)}
-          />
-        </Field>
-        <Field label={t("channel")} hint={t("channelHint")} htmlFor="link-channel">
-          <Input
-            id="link-channel"
-            placeholder="youtube"
-            maxLength={40}
-            value={channel}
-            onChange={(event) => setChannel(event.target.value)}
-          />
-        </Field>
-      </div>
-      {"url" in result ? (
-        <div className="mt-4 flex flex-wrap items-start justify-between gap-6 border-t pt-4">
-          <div className="grid min-w-0 flex-1 basis-64 gap-3">
-            <div className="min-w-0">
-              <div className="mb-1 text-xs text-muted-foreground">{t("yourLink")}</div>
-              <div data-testid="built-link" className="min-w-0">
-                <CopyField value={result.url} label={t("copyBuiltLink")} />
-              </div>
+      <div className="flex flex-wrap items-start justify-between gap-6">
+        <div className="grid min-w-0 flex-1 basis-64 gap-3">
+          <div className="min-w-0">
+            <div className="mb-1 text-xs text-muted-foreground">{t("yourLink")}</div>
+            <div data-testid="built-link" className="min-w-0">
+              <CopyField value={result.url} label={t("copyBuiltLink")} />
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Button asChild type="button" variant="outline" size="sm">
-                <a
-                  href={`https://x.com/intent/tweet?url=${encodeURIComponent(result.url)}`}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  <Share2 className="size-3.5" aria-hidden />
-                  {t("shareX")}
-                </a>
-              </Button>
-              <Button asChild type="button" variant="outline" size="sm">
-                <a
-                  href={`mailto:?subject=${encodeURIComponent(t("shareSubject"))}&body=${encodeURIComponent(result.url)}`}
-                >
-                  <Mail className="size-3.5" aria-hidden />
-                  {t("shareEmail")}
-                </a>
-              </Button>
-            </div>
+            {short && !result.short ? (
+              <p className="mt-1 mb-0 text-xs text-muted-foreground">{t("fullLinkHint")}</p>
+            ) : result.short && apps.length > 0 ? (
+              <p className="mt-1 mb-0 text-xs text-muted-foreground">
+                {t("shortLinkApps", { phones: apps.length > 1 ? "both" : (apps[0] ?? "") })}
+              </p>
+            ) : null}
           </div>
-          <QrCode value={result.url} label={t("qr")} downloadLabel={t("downloadQr")} />
+          <div className="flex flex-wrap gap-2">
+            <Button asChild type="button" variant="outline" size="sm">
+              <a
+                href={`https://x.com/intent/tweet?url=${encodeURIComponent(result.url)}`}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                <Share2 className="size-3.5" aria-hidden />
+                {t("shareX")}
+              </a>
+            </Button>
+            <Button asChild type="button" variant="outline" size="sm">
+              <a
+                href={`mailto:?subject=${encodeURIComponent(t("shareSubject"))}&body=${encodeURIComponent(result.url)}`}
+              >
+                <Mail className="size-3.5" aria-hidden />
+                {t("shareEmail")}
+              </a>
+            </Button>
+          </div>
+          <details>
+            <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+              {t("customize")}
+            </summary>
+            <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <Field
+                label={t("page")}
+                hint={t("pageHint")}
+                error={error === "page" ? t("pageError") : null}
+                htmlFor="link-page"
+              >
+                <Input
+                  id="link-page"
+                  placeholder="/pricing"
+                  value={page}
+                  onChange={(event) => setPage(event.target.value)}
+                />
+              </Field>
+              <Field
+                label={t("channel")}
+                hint={t("channelHint")}
+                error={error === "channel" ? t("channelError") : null}
+                htmlFor="link-channel"
+              >
+                <Input
+                  id="link-channel"
+                  placeholder="youtube"
+                  maxLength={40}
+                  value={channel}
+                  onChange={(event) => setChannel(event.target.value)}
+                />
+              </Field>
+            </div>
+          </details>
         </div>
-      ) : (
-        <p className="mt-4 text-sm text-destructive">
-          {result.error === "page" ? t("pageError") : t("channelError")}
-        </p>
-      )}
+        <QrCode value={result.url} label={t("qr")} downloadLabel={t("downloadQr")} />
+      </div>
       {children ? (
         <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-t pt-4">{children}</div>
       ) : null}

@@ -448,26 +448,14 @@ function PartnerOnboardingPage() {
                 ) : null}
               </Card>
               {data.share.via ? (
-                <LinkBuilder baseLink={data.share.via}>
-                  {data.share.short || data.share.promoCode ? (
-                    <>
-                      {data.share.short ? (
-                        <div className="min-w-0">
-                          <div className="mb-1 text-xs text-muted-foreground">
-                            {tp("shortLink")}
-                          </div>
-                          <CopyField value={data.share.short} label={tp("copyShortLink")} />
-                        </div>
-                      ) : null}
-                      {data.share.promoCode ? (
-                        <div className="min-w-0">
-                          <div className="mb-1 text-xs text-muted-foreground">
-                            {tp("promotionCode")}
-                          </div>
-                          <CopyField value={data.share.promoCode} label={tp("copyPromoCode")} />
-                        </div>
-                      ) : null}
-                    </>
+                <LinkBuilder via={data.share.via} short={data.share.short}>
+                  {data.share.promoCode ? (
+                    <div className="min-w-0">
+                      <div className="mb-1 text-xs text-muted-foreground">
+                        {tp("promotionCode")}
+                      </div>
+                      <CopyField value={data.share.promoCode} label={tp("copyPromoCode")} />
+                    </div>
                   ) : null}
                 </LinkBuilder>
               ) : null}
